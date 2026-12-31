@@ -366,6 +366,11 @@ fn a_stored_filter_does_not_stop_the_id_0_error() {
 
 /// `filters`, then a Find with `form` that meets no row, on `BareKeyed`: the error's code and text.
 fn bare_find(filters: &str, form: &str) -> (String, String) {
+    bare_find_keyed("Integer", filters, form)
+}
+
+/// [`bare_find`] with a key `Id` of the type `key`.
+fn bare_find_keyed(key: &str, filters: &str, form: &str) -> (String, String) {
     let call = match form {
         "First" => "Row.FindFirst();".to_string(),
         _ => format!("Row.Find('{form}');"),
@@ -376,7 +381,7 @@ table 50361 BareKeyed
 {{
     fields
     {{
-        field(1; Id; Integer) {{ }}
+        field(1; Id; {key}) {{ }}
         field(2; Bare; Integer) {{ FieldClass = FlowField; }}
         field(3; "Day Filter"; Integer) {{ FieldClass = FlowFilter; }}
         field(4; "Stored Code"; Code[10]) {{ }}
@@ -446,9 +451,51 @@ fn the_find_forms_answer_by_whether_one_record_is_fixed() {
 /// A filter on the key of a kind no cell holds: no ID 0 error.
 #[test]
 fn a_key_filter_no_cell_holds_keeps_the_answer() {
-    for filters in ["Row.SetFilter(Id, '55');", "Row.SetFilter(Id, '>%1', 5);"] {
+    for filters in ["Row.SetFilter(Id, '55|56');", "Row.SetFilter(Id, '>%1', 5);"] {
         assert_eq!(bare_find(filters, "First").0, "DB:NothingInsideFilter", "{filters}");
     }
+}
+
+/// corpus PR 3097, "GFS Key Find Form Tests": OneValue_IntegerKey, OneValue_CodeKey and OneValue_AtSignRefusedBySetFilter.
+/// One value written as `=V`, `V`, `V|V` or `%1` fixes the record; `V..V` and `@V` do not.
+#[test]
+fn one_value_fixes_the_record_and_a_range_or_at_sign_does_not() {
+    let cases = [
+        ("Integer", "Row.SetFilter(Id, '=55');", true),
+        ("Integer", "Row.SetFilter(Id, '55');", true),
+        ("Integer", "Row.SetFilter(Id, '55|55');", true),
+        ("Integer", "Row.SetFilter(Id, '%1', 55);", true),
+        ("Integer", "Row.SetFilter(Id, '55..55');", false),
+        ("Code[10]", "Row.SetFilter(Id, 'AB');", true),
+        ("Code[10]", "Row.SetFilter(Id, 'AB..AB');", false),
+        ("Code[10]", "Row.SetFilter(Id, '@AB');", false),
+    ];
+    for (key, filters, fixed) in cases {
+        let want = if fixed { "DB:NothingInsideFilter" } else { "AL:MetadataNotFound" };
+        assert_eq!(bare_find_keyed(key, filters, "First").0, want, "{key} {filters}");
+    }
+    // `=` next to `@AB` depends on what ran before on BC: the answer stays.
+    assert_eq!(bare_find_keyed("Code[10]", "Row.SetFilter(Id, '@AB');", "=").0, "DB:RecordNotFound");
+}
+
+/// corpus PR 3097, "GFS Key Find Form Tests"/MarkedOnly_MatchingRow: a marked row that meets the stored filters raises the
+/// error with the ID 0 under MarkedOnly. With one record fixed by the key, BC raises a .NET error: the answer stays.
+#[test]
+fn a_marked_row_that_meets_the_filters_is_not_fixed_by_marked_only() {
+    let marked = "Row.Id := 55; Row.Insert(); Row.Mark(true); Row.Id := 0; Row.MarkedOnly(true);";
+    for form in ["First", "-", "+", ">", "<=", "=>"] {
+        assert_eq!(bare_find(marked, form).0, "AL:MetadataNotFound", "{form}");
+    }
+    assert_ne!(bare_find(marked, "=").0, "AL:MetadataNotFound");
+    let fixed = format!("{marked} Row.SetRange(Id, 55);");
+    let (_, kept) = bare_find(&fixed, "First");
+    assert_eq!(kept, "You must define a CalcFormula for the Bare FlowField in the BareKeyed table.");
+    // The row is marked, but the stored filters leave it out: not measured, the answer stays.
+    let outside = format!("{marked} Row.SetRange(\"Stored Code\", 'S');");
+    assert_eq!(bare_find(&outside, "First").0, "DB:NothingInsideFilter");
+    // Not marked: MarkedOnly answers as a fixed record.
+    let unmarked = "Row.Id := 55; Row.Insert(); Row.Id := 0; Row.MarkedOnly(true);";
+    assert_eq!(bare_find(unmarked, "First").0, "DB:NothingInsideFilter");
 }
 
 const BARE: &str = r#"

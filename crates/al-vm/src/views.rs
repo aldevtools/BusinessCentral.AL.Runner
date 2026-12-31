@@ -88,7 +88,7 @@ impl Session {
     /// without a CalcFormula ([`crate::filter_order::bare_find`]); `None` outside the measured states. Raises the error for
     /// the table with the ID 0 here, before any row is read.
     pub(crate) fn formula_less_find(
-        &self,
+        &mut self,
         rec: &Rec,
         t: &TableDef,
         method: RecordOp,
@@ -97,23 +97,43 @@ impl Session {
         if self.ret_used || !self.formula_less_find_state(rec) {
             return Ok(None);
         }
-        let schema = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .expect("table");
+        let engine = self.engine.clone();
+        let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
+        let filters = Self::filters_in_field_order(rec);
+        let marked = {
+            let r = rec.borrow();
+            r.marked_only.then(|| !r.marks.is_empty())
+        };
         let answer = crate::filter_order::bare_find(
             method,
             which,
-            &Self::filters_in_field_order(rec),
+            &filters,
             &schema.fields,
             schema.keys.first().map_or(&[][..], Vec::as_slice),
-            rec.borrow().marked_only,
-        );
+            marked,
+            || self.row_meets_the_other_filters(rec, t, &filters, &schema.fields),
+        )?;
         if answer == Some(BareFind::IdZero) {
             crate::filter_order::mark();
             return Err(self.missing_object("Table", 0));
         }
         Ok(answer)
+    }
+
+    /// Whether a row of `rec` (under MarkedOnly a marked one) meets every filter but those on the FlowFields without a
+    /// CalcFormula. Read on a copy of the record.
+    fn row_meets_the_other_filters(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        filters: &[FieldFilter],
+        fields: &[al_ir::Field],
+    ) -> Result<bool, Signal> {
+        let mut copy: RecordState = rec.borrow().clone();
+        for f in filters.iter().filter(|f| crate::filter_order::formula_less(&fields[f.field])) {
+            copy.filters.remove_key(f.field, f.group);
+        }
+        Ok(self.scan(&Rc::new(RefCell::new(copy)), t, true, None)?.is_some())
     }
 
     /// `enum_filter_members` of an enum id in the session language, for `filter::parse_filter_with`.

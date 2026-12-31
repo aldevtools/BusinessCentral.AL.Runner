@@ -13,6 +13,7 @@ use crate::hostvalues::{SYSTEM_ID, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION};
 use crate::platform::mat::single_value;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 
 fn rank(f: &ir::Field, system_fields_after_stored: impl FnOnce() -> bool) -> u8 {
     match f.id {
@@ -43,7 +44,7 @@ pub(crate) fn listed(
 }
 
 /// A FlowField that declares no CalcFormula.
-fn formula_less(f: &ir::Field) -> bool {
+pub(crate) fn formula_less(f: &ir::Field) -> bool {
     !f.stored
         && !f.flow_filter
         && f.calc.is_none()
@@ -69,10 +70,29 @@ pub(crate) enum BareFind {
     ClassList,
 }
 
-/// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId. A filter
-/// on another field decides nothing. `None` where a filter on a key field or SystemId is of a kind no cell holds: a cell
-/// holds `SetRange(F, A)` on both, a range and `<>` on a primary key field, and `<>` on SystemId (corpus PR 3097,
-/// "GFS Bare Find Form Tests"/BareFind_ObjectZero_OtherFilters and BareFind_SingleRecordFilter).
+/// The key field types one value was written on as a filter text (corpus PR 3097, "GFS Key Find Form Tests").
+fn text_forms_measured(f: &ir::Field) -> bool {
+    matches!(f.ty, RtType::Integer | RtType::Code(_) | RtType::Guid)
+}
+
+/// `@V` on a Code field, with no wildcard.
+fn at_sign_value(f: &ir::Field, e: &FilterExpr) -> bool {
+    matches!(f.ty, RtType::Code(_)) && matches!(e, FilterExpr::Like(p, true) if !p.contains(['*', '?']))
+}
+
+/// `V|V`: one value written twice.
+fn value_twice(parts: &[FilterExpr]) -> bool {
+    matches!(parts, [FilterExpr::Eq(a), FilterExpr::Eq(b)]
+        if single_value(&FilterExpr::Range(Some(a.clone()), Some(b.clone()))))
+}
+
+/// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId, whatever
+/// the current key and direction. A filter on another field decides nothing. One value is `SetRange(F, A)`,
+/// `SetRange(F, A, A)`, `=A`, `A`, `A|A` or `%1`; `A..A` and `@A` fix nothing. `None` where a filter on a key field or
+/// SystemId is of a kind no cell holds. Corpus PR 3097: "GFS Key Find Form Tests" CompositeKey_AllFields,
+/// CompositeKey_NotAllFields, SecondaryKeysAndSystemFields, CurrentKeyAndDirection, OneValue_IntegerKey, OneValue_CodeKey,
+/// OneValue_SystemId, OneValue_AtSignRefusedBySetFilter; "GFS Bare Find Form Tests" BareFind_ObjectZero_OtherFilters (a
+/// range and `<>`).
 fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]) -> Option<bool> {
     let (mut key_values, mut system_id) = (0, false);
     for f in filters {
@@ -81,45 +101,84 @@ fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]
         if !primary && !id {
             continue;
         }
-        match &f.expr {
-            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && single_value(&f.expr) => {
-                key_values += usize::from(primary);
-                system_id |= id;
-            }
-            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && primary => {}
-            FilterExpr::Ne(_) if primary || id => {}
+        let text = text_forms_measured(&fields[f.field]);
+        let one = match &f.expr {
+            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && single_value(&f.expr) => true,
+            FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && primary => false,
+            FilterExpr::Range(Some(_), Some(_)) if text && single_value(&f.expr) => false,
+            FilterExpr::RangeSame(_) if text => false,
+            FilterExpr::Eq(_) if text => true,
+            FilterExpr::Or(parts) if text && value_twice(parts) => true,
+            FilterExpr::Ne(_) => false,
+            e if at_sign_value(&fields[f.field], e) => false,
             _ => return None,
+        };
+        if one {
+            key_values += usize::from(primary);
+            system_id |= id;
         }
     }
     Some(system_id || key_values == key.len())
 }
 
-/// The one rule for such a Find: its form, and whether the record is MarkedOnly or its filters fix a single record
-/// ([`fixes_one_record`]). `None` where no cell holds the form or a filter. Corpus PR 3097, "GFS Bare Find Form Tests":
-/// BareFind_ObjectZero, BareFind_ObjectZero_OtherFilters, BareFind_SingleRecordFilter, BareFind_MarkedOnly,
-/// ExtendedTable_BareFlowField; FindLast and FindSet with "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain.
-pub(crate) fn bare_find(
+/// The one rule for such a Find: its form, whether its filters fix a single record ([`fixes_one_record`]), and what the
+/// stored rows say. `marked` is `None` without MarkedOnly, else whether the record holds any mark. `row_meets` tells
+/// whether a row (under MarkedOnly: a marked one) meets every filter but those on the formula-less FlowFields.
+///
+/// `=` never raises the error for the ID 0. The other forms raise it unless one record is fixed; MarkedOnly fixes one
+/// while it has no mark. A marked row that meets the filters undoes that. `None`, the answer the runner gave before,
+/// where no cell holds the form, a filter or the state, and where BC raises a .NET error that AL cannot catch: a fixed
+/// record with such a row (but `=` without MarkedOnly), and `=` under MarkedOnly with a marked one. Corpus PR 3097:
+/// "GFS Key Find Form Tests" MarkedOnly_MatchingRow, NotFixed_MatchingRow, FindSet_EmptyTable;
+/// "GFS Bare Find Form Tests" BareFind_ObjectZero, BareFind_MarkedOnly, ExtendedTable_BareFlowField; FindLast and
+/// FindSet with "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain.
+pub(crate) fn bare_find<E>(
     method: RecordOp,
     which: &str,
     filters: &[FieldFilter],
     fields: &[ir::Field],
     key: &[usize],
-    marked_only: bool,
-) -> Option<BareFind> {
+    marked: Option<bool>,
+    row_meets: impl FnOnce() -> Result<bool, E>,
+) -> Result<Option<BareFind>, E> {
     if !formula_less_flowfield(filters, fields) {
-        return None;
+        return Ok(None);
     }
-    let one = fixes_one_record(filters, fields, key)? || marked_only;
-    let unless_one = |answer| if one { answer } else { BareFind::IdZero };
-    match (method, which) {
+    let Some(one) = fixes_one_record(filters, fields, key) else {
+        return Ok(None);
+    };
+    let answer = match (method, which) {
         (RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet, _) | (RecordOp::Find, "-" | "+") => {
-            Some(unless_one(BareFind::ClassList))
+            BareFind::ClassList
         }
-        (RecordOp::Find, "=") => Some(BareFind::KeyText),
-        (RecordOp::Find, ">=" | "<=") => Some(unless_one(BareFind::KeyText)),
-        (RecordOp::Find, ">" | "<" | "=>" | "=<" | "=><") => Some(unless_one(BareFind::DirectionText)),
-        _ => None,
-    }
+        (RecordOp::Find, "=") => {
+            // With `@V` on the key, BC's answer to `=` depends on what ran before.
+            let at_sign = filters.iter().any(|f| {
+                (key.contains(&f.field) || fields[f.field].id == SYSTEM_ID) && at_sign_value(&fields[f.field], &f.expr)
+            });
+            let crashes = marked.is_some() && row_meets()?;
+            return Ok((!at_sign && !crashes).then_some(BareFind::KeyText));
+        }
+        (RecordOp::Find, ">=" | "<=") => BareFind::KeyText,
+        (RecordOp::Find, ">" | "<" | "=>" | "=<" | "=><") => BareFind::DirectionText,
+        _ => return Ok(None),
+    };
+    let fixed = match marked {
+        None => {
+            if one && row_meets()? {
+                return Ok(None);
+            }
+            one
+        }
+        Some(any_mark) => match row_meets()? {
+            true if one => return Ok(None),
+            true => false,
+            // A mark on a row the filters leave out was not measured.
+            false if any_mark => return Ok(None),
+            false => true,
+        },
+    };
+    Ok(Some(if fixed { answer } else { BareFind::IdZero }))
 }
 
 /// The name and field number a listing writes for the field `id` in place of its own: SystemRowVersion is `timestamp`,
