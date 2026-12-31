@@ -187,7 +187,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/expr_set_value.rs`: expression control after `New`. Entry: `control_set_value_or_refuse`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
-- `pages/open/owed_round.rs`, `owed_host_insert.rs`, `leave_typed_line.rs`: `New()`'s owed rounds and the move off its line. Entry: `pay_owed_rounds`.
+- `pages/open/owed_round.rs`, `owed_host_insert.rs`: `New()`'s owed rounds and the insert before a part action. Entry: `pay_owed_rounds`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold. Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.

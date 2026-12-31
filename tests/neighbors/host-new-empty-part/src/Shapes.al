@@ -69,8 +69,53 @@ page 54725 "NHE Doc Move"
     }
 }
 
+page 54726 "NHE List Move"
+{
+    PageType = List;
+    SourceTable = "NHE Host";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+            part(Lines; "NHE Lines Act") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
+        }
+    }
+}
+
 codeunit 54704 "NHE Shape Tests"
 {
+    [Test]
+    procedure StoredHostThenNext()
+    var
+        P: TestPage "NHE Doc Move";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Look.Invoke();
+        Log.Add('|');
+        P.Next();
+        Stop();
+    end;
+
+    [Test]
+    procedure ListHostPartAction()
+    var
+        P: TestPage "NHE List Move";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
+        Log.Add('|');
+        P.Lines.Look.Invoke();
+        Stop();
+    end;
+
     Subtype = Test;
     TestPermissions = Disabled;
 

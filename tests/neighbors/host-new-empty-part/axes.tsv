@@ -1,4 +1,4 @@
-# gate: al-vm/src/pages/open/owed_round.rs, owed_round_shape, differs_before_new, takes_lines_on_edit_host, pay_owed_rounds; leave_typed_line.rs, leaves_typed_line
+# gate: al-vm/src/pages/open/owed_round.rs, owed_round_shape, differs_before_new, takes_lines_on_edit_host, pay_owed_rounds; owed_host_insert.rs, store_host_for_part
 host page type	cells	Card|Document|ListPlus|List|Worksheet
 host is a part	cells	false
 open route	rule
@@ -44,4 +44,4 @@ moved view host	no-shape	part action or key before; Next with lines; FindLast wi
 kind of app	no-shape	other than the test app: not measured, the gate does not read it
 page driver	no-shape	client session: not measured, the gate does not read it
 part page extension and subscriber entries	no-shape	present: not measured, the gate does not read it
-test move off a typed line	cells	First|Last|Next|Previous|SetFilter|GoToKey
+test move off the row of New()	no-shape	First|Last|Next|Previous|SetFilter|GoToKey|GoToRecord|Find*Field: keeps main's answer, the gate does not serve it (issue 12803)

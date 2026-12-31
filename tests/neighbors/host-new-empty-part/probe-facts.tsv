@@ -124,10 +124,10 @@ host page type	ListPlus	corpus-pr3171:"HNT Tests"/HostNewTiming_ListPlus_Edit_Pa
 host page type	Worksheet	corpus-pr3171:"HNT Tests"/HostNewTiming_Worksheet_Edit_PartRead
 host page type	List	corpus-pr3171:"HNT Tests"/HostNewTiming_List_Edit_PartRead
 part triggers	OnFindRecord only	corpus-pr3175:"HM Tests"/DocF_NX_T
-test move off a typed line	First	corpus-pr3175:"HM Tests"/Doc_FI_T_PA
-test move off a typed line	Last	corpus-pr3175:"HM Tests"/Doc_LA_T_PA
-test move off a typed line	Next	corpus-pr3175:"HM Tests"/Doc_NX_T_PA
-test move off a typed line	Previous	corpus-pr3175:"HM Tests"/Doc_PV_T_PA
-test move off a typed line	SetFilter	corpus-pr3175:"HM Tests"/Doc_FL_T_PA
-test move off a typed line	GoToKey	corpus-pr3175:"HM Tests"/Doc_GK_T_PA
-test move off a typed line	GoToRecord	NOT MEASURED no probe cell
+test move off the row of New()	First	corpus-pr3175:"HM Tests"/Doc_FI_T_PA
+test move off the row of New()	Last	corpus-pr3175:"HM Tests"/Doc_LA_T_PA
+test move off the row of New()	Next	corpus-pr3175:"HM Tests"/Doc_NX_T_PA
+test move off the row of New()	Previous	corpus-pr3175:"HM Tests"/Doc_PV_T_PA
+test move off the row of New()	SetFilter	corpus-pr3175:"HM Tests"/Doc_FL_T_PA
+test move off the row of New()	GoToKey	corpus-pr3175:"HM Tests"/Doc_GK_T_PA
+test move off the row of New()	GoToRecord	NOT MEASURED no probe cell
