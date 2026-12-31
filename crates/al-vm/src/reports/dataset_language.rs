@@ -84,10 +84,11 @@ impl Session {
             .map(str::to_string);
         fresh.language_fixed = variable.or(held).is_some();
         // A dataset in a held or surrounding language was written in the session's before: its unmeasured texts still are.
+        // In 1031, main refused only a report with texts, or any report with the company block in its header.
         fresh.refuses_unmeasured_text = from_report.is_none()
             && fresh.text_language.is_some()
             && language != 1033
-            && (language != 1031 || refused_texts);
+            && (language != 1031 || refused_texts || self.company_captions_in_header());
         // The culture of a dataset in session or variable language 1031 is pinned; its texts mark themselves.
         if from_report.is_some() || matches!(language, 2057 | 3079) {
             assume(Assumption::ReportLanguageEveryStart);
