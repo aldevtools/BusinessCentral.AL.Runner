@@ -49,6 +49,19 @@ codeunit 50300 "RV Visible Tests"
     begin
     end;
 
+    // Before any refused test: main passes these, and a test after a refused one is flagged.
+    [Test]
+    procedure SaveAsXml()
+    begin
+        Save(Report::"RV Report", ReportFormat::Xml);
+    end;
+
+    [Test]
+    procedure WordSaveAsXml()
+    begin
+        Save(Report::"RV Word Report", ReportFormat::Xml);
+    end;
+
     [Test]
     procedure RunModalTwiceWithRecordNoPage()
     var
@@ -99,6 +112,168 @@ codeunit 50300 "RV Visible Tests"
         TempBlob.CreateOutStream(OutStr);
         Report.SaveAs(Report::"RV Report", '', ReportFormat::Pdf, OutStr);
     end;
+
+    local procedure Save(ReportId: Integer; Format: ReportFormat)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(ReportId, '', Format, OutStr);
+    end;
+
+    [Test]
+    procedure SaveAsWordOfRdlc()
+    begin
+        Save(Report::"RV Report", ReportFormat::Word);
+    end;
+
+    [Test]
+    procedure SaveAsExcelOfRdlc()
+    begin
+        Save(Report::"RV Report", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure WordRunModal()
+    begin
+        Report.RunModal(Report::"RV Word Report", false);
+    end;
+
+    [Test]
+    procedure WordSaveAsPdf()
+    var
+        Row: Record "RV Row";
+    begin
+        Row.Insert();
+        Save(Report::"RV Word Report", ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure ExcelRunModal()
+    begin
+        asserterror Report.RunModal(Report::"RV Excel Report", false);
+    end;
+
+    [Test]
+    procedure ExcelSaveAsExcel()
+    begin
+        Save(Report::"RV Excel Report", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure PrinterSelectionOfAnotherReport()
+    var
+        PrinterSelection: Record "Printer Selection";
+    begin
+        PrinterSelection."Report ID" := Report::"RV Word Report";
+        PrinterSelection."Printer Name" := 'P';
+        PrinterSelection.Insert(false);
+        Report.RunModal(Report::"RV Report", false);
+    end;
+
+}
+
+// The states that keep main's answer, in a codeunit of their own: a refused test flags the ones after it.
+codeunit 50325 "RV State Tests"
+{
+    Subtype = Test;
+
+    var
+        ReportManagement: Codeunit ReportManagement;
+
+    local procedure Save(ReportId: Integer; Format: ReportFormat)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(ReportId, '', Format, OutStr);
+    end;
+
+    [Test]
+    procedure PrinterSelectionOfAllReports()
+    var
+        PrinterSelection: Record "Printer Selection";
+    begin
+        PrinterSelection."Printer Name" := 'P';
+        PrinterSelection.Insert(false);
+        Report.RunModal(Report::"RV Report", false);
+    end;
+
+    [Test]
+    procedure PrinterSelectionOfTheReportSaveAs()
+    var
+        PrinterSelection: Record "Printer Selection";
+    begin
+        PrinterSelection."Report ID" := Report::"RV Report";
+        PrinterSelection."Printer Name" := 'P';
+        PrinterSelection.Insert(false);
+        Save(Report::"RV Report", ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure CustomReportLayoutRow()
+    var
+        CustomReportLayout: Record "Custom Report Layout";
+    begin
+        CustomReportLayout.Code := 'RV1';
+        CustomReportLayout."Report ID" := Report::"RV Report";
+        CustomReportLayout.Insert(false);
+        Report.RunModal(Report::"RV Report", false);
+    end;
+
+    [Test]
+    procedure ReportLayoutSelectionRow()
+    var
+        ReportLayoutSelection: Record "Report Layout Selection";
+    begin
+        ReportLayoutSelection."Report ID" := Report::"RV Report";
+        ReportLayoutSelection."Company Name" := CopyStr(CompanyName(), 1, MaxStrLen(ReportLayoutSelection."Company Name"));
+        ReportLayoutSelection.Type := ReportLayoutSelection.Type::"RDLC (built-in)";
+        ReportLayoutSelection.Insert(false);
+        Report.RunModal(Report::"RV Report", false);
+    end;
+
+    [Test]
+    procedure DesignTimeSelectionHeld()
+    var
+        DesignTimeReportSelection: Codeunit "Design-time Report Selection";
+    begin
+        DesignTimeReportSelection.SetSelectedLayout('RV1');
+        Report.RunModal(Report::"RV Report", false);
+        DesignTimeReportSelection.ClearLayoutSelection();
+    end;
+}
+
+report 50301 "RV Word Report"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'src/w.docx';
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+}
+
+report 50302 "RV Excel Report"
+{
+    UsageCategory = None;
+    DefaultLayout = Excel;
+    ExcelLayout = 'src/x.xlsx';
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+        }
+    }
 }
 
 codeunit 50301 "RV PrinterName Tests"

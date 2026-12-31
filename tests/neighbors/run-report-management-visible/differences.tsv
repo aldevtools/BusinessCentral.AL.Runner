@@ -4,4 +4,19 @@ RV Visible Tests::RunModalNoPage	ASSUMED report-run-without-output
 RV Visible Tests::RunModalTwiceWithRecordNoPage	ASSUMED report-run-without-output
 RV Visible Tests::RunStatic	ASSUMED report-run-without-output
 RV Visible Tests::RunVariable	ASSUMED report-run-without-output
-RV Visible Tests::SaveAsPdf	ASSUMED report-pdf-placeholder
+RV Visible Tests::WordRunModal	ASSUMED report-run-without-output
+RV Visible Tests::PrinterSelectionOfAnotherReport	ASSUMED report-run-without-output
+RV Visible Tests::ExcelRunModal	ASSUMED report-run-without-output
+RV Visible Tests::SaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
+RV Visible Tests::WordSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
+RV Visible Tests::SaveAsWordOfRdlc	ASSUMED report-word-placeholder,report-run-without-output
+RV Visible Tests::SaveAsExcelOfRdlc	ASSUMED report-excel-placeholder,report-run-without-output
+RV Visible Tests::ExcelSaveAsExcel	ASSUMED report-excel-placeholder,report-run-without-output
+RV Download Tests::SubscriberToForwardOfDownload	REFUSED a run of report "RV Report" with a subscriber to
+RV HasCustom Tests::SubscriberToForwardOfHasCustomLayout	REFUSED a run of report "RV Report" with a subscriber to
+RV Own Layout Tests::OwnSubscriberToLayoutEvent	REFUSED a run of report "RV Report" with a subscriber to
+RV Own Platform Tests::OwnSubscriberToPrinterEvent	REFUSED a run of report "RV Report" with a subscriber to
+RV PaperTray Tests::SubscriberToForwardOfPaperTray	REFUSED a run of report "RV Report" with a subscriber to
+RV PrinterName Tests::SubscriberToForwardOfPrinterName	REFUSED a run of report "RV Report" with a subscriber to
+RV Printers Tests::SubscriberToForwardOfSetupPrinters	REFUSED a run of report "RV Report" with a subscriber to
+RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	REFUSED a run of report "RV Report" with a subscriber to
