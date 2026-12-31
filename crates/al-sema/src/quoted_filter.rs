@@ -60,9 +60,7 @@ pub(crate) fn calc_formula_read(inner: &str, ty: &Ty) -> CalcQuoted {
         _ => false,
     };
     if measured && !inner.contains(['%', '"']) {
-        // `?` alone among the operators: a wildcard, which no pinned case holds.
-        let assumed = marked || other.contains('?');
-        CalcQuoted::Reader(assumed.then_some(Assumption::CalcFormulaQuotedFilterText))
+        CalcQuoted::Reader(marked.then_some(Assumption::CalcFormulaQuotedFilterText))
     } else if marked {
         CalcQuoted::Refused
     } else if inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\'']) {
@@ -80,7 +78,8 @@ mod tests {
     fn measured_types_read_through_the_filter_reader() {
         let assumed = CalcQuoted::Reader(Some(Assumption::CalcFormulaQuotedFilterText));
         for ty in [Ty::Code(None), Ty::Integer, Ty::Boolean, Ty::Guid] {
-            assert_eq!(calc_formula_read("A?", &ty), assumed);
+            assert_eq!(calc_formula_read("<A", &ty), assumed);
+            assert_eq!(calc_formula_read("A?", &ty), CalcQuoted::Reader(None));
             assert_eq!(calc_formula_read("abc", &ty), CalcQuoted::Reader(None));
             assert_eq!(calc_formula_read("1..2|3", &ty), CalcQuoted::Reader(None));
         }

@@ -9,6 +9,7 @@ use crate::Session;
 use crate::transactions::al_error_code;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{self, FilterExpr};
+use al_builtins::filter_option_caption::{CaptionMatches, with_captions};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
@@ -33,9 +34,25 @@ impl Session {
             })
         } else {
             let enums = self.enum_members_fn();
-            filter::with_date_context(self.date_filter_context_for(text), || {
-                filter::parse_filter_both_at_signs_measured(text, &[], ty, &enums)
-            })
+            let parse = || {
+                filter::with_date_context(self.date_filter_context_for(text), || {
+                    filter::parse_filter_both_at_signs_measured(text, &[], ty, &enums)
+                })
+            };
+            // An Option member named by its caption, where the captions are of the kind SetFilter measures.
+            let captions = (self.global_language() == 1033)
+                .then(|| self.measured_option_captions(t, pos))
+                .flatten();
+            match captions {
+                Some((captions, _)) => {
+                    let (parsed, matches) = with_captions(captions, parse);
+                    if matches != CaptionMatches::default() {
+                        assume(Assumption::CalcFormulaQuotedFilterText);
+                    }
+                    parsed
+                }
+                None => parse(),
+            }
         };
         match parsed {
             Ok(expr) => {
