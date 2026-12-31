@@ -49,9 +49,39 @@ table 83401 "NQ Head"
     }
 }
 
+// A TableRelation's quoted filter text is not a CalcFormula's: it keeps main's reading.
+table 83403 "NQ Link"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Ref; Code[20]) { TableRelation = "NQ Row"."No." where("No." = filter('A.*')); }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+
 codeunit 83402 "NQ Tests"
 {
     Subtype = Test;
+
+    [Test]
+    procedure RelationWildcardFilterValidates()
+    var
+        Head: Record "NQ Head";
+        Link: Record "NQ Link";
+    begin
+        Setup(Head);
+        Add('A.1', 16, 0, false, 20260301D, 5);
+        Link.Validate(Ref, 'A.1');
+        if Link.Ref <> 'A.1' then
+            Error('Got %1', Link.Ref);
+        asserterror Link.Validate(Ref, 'B');
+        if GetLastErrorText() = '' then
+            Error('A value outside the filter must raise');
+    end;
 
     local procedure Setup(var Head: Record "NQ Head")
     var
