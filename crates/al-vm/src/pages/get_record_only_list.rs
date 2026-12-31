@@ -280,7 +280,13 @@ impl Session {
     ///   (QgGoToKeyNextCall.al:278);
     /// - which row a loading GoToKey reads last: codeunit 68335;
     /// - the real chain: the 28 H5 cells of corpus pull request 2703.
+    ///
+    /// After a header filter that `opened_row.rs` served, `filter_new_line.rs` owns the read of Close, as without a GoToKey
+    /// (corpus PR 3115, "LT ORQ Tests": the cells `3.*.1.*`, `3.*.5.*`, `5.*.1.*` and `5.*.5.*`).
     pub(super) fn read_at_close_after_goto(&mut self, st: &St, quiet: bool) -> Result<(), Signal> {
+        if Self::opened_row_filtered(st) {
+            return Ok(());
+        }
         if quiet {
             return self.read_after_goto_move(st, true);
         }
