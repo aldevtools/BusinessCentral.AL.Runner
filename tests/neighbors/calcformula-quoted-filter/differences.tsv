@@ -1,1 +1,7 @@
 # key	entry
+NQ Tests::BooleanTrailingOr	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::CodeLessThan	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::IntegerGreaterThan	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::IntegerNotAValue	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::IntegerParentheses	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::OptionByCaption	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)

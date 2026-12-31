@@ -94,7 +94,17 @@ impl Session {
         if self.global_language() != 1033 {
             return refused();
         }
-        let (message, code) = if let Some((type_name, value)) = e
+        let (message, code) = if text.trim() == ".." {
+            (filter::BOTH_SIDES_EMPTY.to_string(), SYNTAX)
+        } else if let Some((type_name, value)) = not_a_number(e) {
+            (not_evaluated(value, type_name), EVALUATE)
+        } else if let Some(word) = e
+            .strip_prefix("text filter value `")
+            .and_then(|rest| rest.split_once("` for Date:"))
+            .and_then(|(word, _)| word.contains(['*', '@']).then_some(word))
+        {
+            (crate::records::date_format_reason(word), EVALUATE)
+        } else if let Some((type_name, value)) = e
             .strip_prefix(filter::NOT_EVALUATED)
             .and_then(|rest| rest.split_once('\t'))
         {
@@ -111,6 +121,11 @@ impl Session {
         } else if let Some(word) = e
             .strip_prefix(filter::OPTION_NOT_MEMBER)
             .or_else(|| e.strip_prefix(filter::ENUM_NOT_MEMBER))
+            // A wildcard or `@` on an Option field.
+            .or_else(|| {
+                let word = e.strip_prefix('`')?.strip_suffix("` is not an option member")?;
+                word.contains(['*', '?', '@']).then_some(word)
+            })
         {
             let members = match self.members_of_field(t, pos) {
                 Ok(Some((_, members))) => members,
@@ -136,6 +151,18 @@ impl Session {
         assume(Assumption::CalcFormulaQuotedFilterText);
         al_error_code(&message, code)
     }
+}
+
+/// The type and the value of the reader's error for a text that is no Integer or Decimal.
+fn not_a_number(e: &str) -> Option<(&'static str, &str)> {
+    let rest = e.strip_prefix('`')?;
+    ["Integer", "Decimal"].into_iter().find_map(|type_name| {
+        let value = rest.strip_suffix(type_name)?;
+        let value = value
+            .strip_suffix("` is not an ")
+            .or_else(|| value.strip_suffix("` is not a "))?;
+        Some((type_name, value))
+    })
 }
 
 /// One value with nothing after its `|` or `&`, the measured shapes of an empty filter term.
