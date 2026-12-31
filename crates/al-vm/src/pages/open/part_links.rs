@@ -27,47 +27,6 @@ impl Session {
             })
     }
 
-    /// Whether `New()` of host `host` runs no trigger of its part `st`, which shows no row: BC runs none of the part's own, its
-    /// page extension's or its subscribers' (assumption `host-new-empty-part`; corpus PR 2952 "HNE Tests", the `new`
-    /// observation `[N:;C:;]` of every `NewRunsNoPartTrigger` case). The shapes are those the PR varies: a ListPart linked by
-    /// one field, const or filter or not linked, on a Card, Document, ListPlus, List or Worksheet host that is no part itself.
-    /// `New()` is the whole call: it stores a typed new line first, and that links the part afresh too (`[I:N1;N:;C:;]`). A
-    /// part with OnFindRecord keeps the earlier answer: BC runs that trigger neither, which is not implemented. Every part
-    /// page of the PR declares AutoSplitKey and DelayedInsert and no temporary source, so only such a part is served.
-    pub(in crate::pages) fn host_new_skips_part_triggers(&self, st: &St) -> bool {
-        let Some((host, control)) = st.borrow().host.clone().and_then(|(h, c)| h.upgrade().map(|h| (h, c))) else {
-            return false;
-        };
-        if self.host_new_running.is_none() && !host.borrow().new_saving {
-            return false;
-        }
-        let part = st.borrow().object as usize;
-        let object = host.borrow().object as usize;
-        let measured_link = page_of(&self.engine, &host).controls[control]
-            .part_link
-            .as_ref()
-            .is_none_or(|link| link.provider.is_none() && link.entries.len() <= 1);
-        host.borrow().host.is_none()
-            && !self.declares_or_ext_declares(st, "onfindrecord")
-            && self.engine.object_facts[part].page_type_lower() == "listpart"
-            && self.page_property_true(st, "AutoSplitKey")
-            && self.page_property_true(st, "DelayedInsert")
-            && !self.page_property_true(st, "SourceTableTemporary")
-            && matches!(
-                self.engine.object_facts[object].page_type_lower(),
-                "card" | "document" | "listplus" | "list" | "worksheet"
-            )
-            && measured_link
-    }
-
-    /// `TestPage.New()` of page `st`, with `new_saving` up while it runs (for [`Self::host_new_skips_part_triggers`]).
-    pub(in crate::pages) fn new_as_host(&mut self, st: &St) -> Result<Value, Signal> {
-        let before = std::mem::replace(&mut st.borrow_mut().new_saving, true);
-        let r = self.filter_line_new(st);
-        st.borrow_mut().new_saving = before;
-        r
-    }
-
     /// The blank line of a part that shows no row of an editable host, as the host opens or the part is linked afresh: the
     /// client runs the part's OnNewRecord three times, the link field validated before the first and the third
     /// (pages/parts/PartLineBeforeHostKey.al:672 PYB_OpenNew_Document_LogOnly `L.OnValidate(Document No.): |
@@ -116,11 +75,13 @@ impl Session {
         let object = st.borrow().object as usize;
         let observes_curr = self.declares(st, "onaftergetcurrrecord")
             || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");
-        // The relink as the host's `New()` stores a typed line: no flag is up yet, the part runs nothing (see the predicate).
-        if self.host_new_running.is_none() && self.host_new_skips_part_triggers(st) {
-            if !self.unextended_unsubscribed(st) || observes_curr || self.declares(st, "onnewrecord") {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
-            }
+        // The relink as the host's `New()` stores a typed line: the part runs nothing (`owed_round.rs`). A part without any page
+        // trigger keeps the landing below, which validates its link field.
+        if self.host_new_running.is_none()
+            && (!self.unextended_unsubscribed(st) || observes_curr || self.declares(st, "onnewrecord"))
+            && self.host_new_skips_part_triggers(st)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
             self.set_xrec(st);
             return Ok(());
         }
@@ -153,7 +114,7 @@ impl Session {
                     host.borrow_mut().trapped_empty_part_skipped = true;
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
                 } else if !measured && self.host_new_skips_part_triggers(st) {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
+                    self.skip_refused_round(st);
                 } else if !measured {
                     return unsupported(
                         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",

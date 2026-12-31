@@ -1437,6 +1437,8 @@ pub struct PageState {
     pub new_by_call: bool,
     /// Set while `TestPage.New()` of this page runs (`Session::new_as_host`).
     pub new_saving: bool,
+    /// A part: the blank round it owes since the `New()` of its host (`open/owed_round.rs`).
+    pub owed_round: crate::pages::open::OwedRound,
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the
     /// current one (`array_element_editable.rs`).
     pub new_line_entry: crate::pages::array_element_editable::NewLineEntry,

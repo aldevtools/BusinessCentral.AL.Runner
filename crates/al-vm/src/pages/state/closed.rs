@@ -388,6 +388,7 @@ closed_check! {
     row_handed: !*row_handed,
     new_by_call: !*new_by_call,
     new_saving: !*new_saving,
+    owed_round: untouched(owed_round),
     new_line_entry: untouched(new_line_entry),
     typed_handler: !*typed_handler,
     typed_run_handler: !*typed_run_handler,

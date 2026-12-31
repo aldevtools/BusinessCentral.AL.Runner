@@ -516,7 +516,12 @@ impl Session {
                             || ["onnewrecord", "onaftergetcurrrecord"]
                                 .iter()
                                 .any(|t| self.declares(st, t)))));
+            // On the line that `New()` started, the part runs its round once, as on a host row (`owed_round.rs`).
+            let line_of_new = view_part_no_host_row && !new_skips && self.on_line_of_host_new(st);
+            let runs_new = runs_new || line_of_new;
             if new_skips {
+                self.skip_refused_round(st);
+            } else if line_of_new {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
             } else if view_part_no_host_row {
                 return unsupported(

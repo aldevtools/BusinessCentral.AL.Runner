@@ -331,6 +331,7 @@ impl Session {
                 self.refuse_held_part_page_method(&st, method)?;
                 self.client_call_after_action(&st, method.method(), None)?;
                 self.factbox_line_call(method, &st, None, args)?;
+                self.pay_owed_rounds(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
                 }
@@ -355,6 +356,7 @@ impl Session {
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
+                self.pay_owed_rounds(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;
                 let result = self.code_close_client_call(method, &page, |s| {

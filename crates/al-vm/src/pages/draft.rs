@@ -1104,7 +1104,9 @@ impl Session {
                     .iter()
                     .any(|t| self.engine().events.is_subscribed(object, t));
             if observes && c.borrow().cursor != Cursor::Row && self.has_source(&c) {
-                if !pinned && !worksheet {
+                if !pinned && !worksheet && self.on_line_of_host_new(&c) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
+                } else if !pinned && !worksheet {
                     return unsupported(
                         "closing a new host row while a part that shows no row declares OnNewRecord or OnAfterGetCurrRecord (BC runs neither, the relink does; not implemented)",
                     );
