@@ -1,6 +1,22 @@
-# gate: al-vm/src/report_save/html_init.rs, measured_report and init_before_format_error
-layouts	cells	rdlc only
-answer form	cells	statement|used
-report target	cells	stream
-OnInitReport	cells	declared
-report variable	cells	yes
+# gate: al-vm/src/report_save/html_init.rs, html_layout and init_before_format_error
+# gate: al-vm/src/reports/target_format.rs, every_trigger_read
+# axis	kind	served or reason
+html: default layout	cells	RDLC|Word
+html: layout declaration	cells	property|rendering section
+html: layouts beside an RDLC default	rule
+html: layouts beside a Word default	cells	none
+html: selected layout	cells	none|same kind
+html: start	cells	static|SaveAsHtml|RecordRef|variable
+html: answer form	rule
+html: OnInitReport body	rule
+html: parameters string	cells	none
+html: request page code	cells	none
+html: ProcessingOnly	cells	no
+html: reportextension	cells	none|report triggers only
+target: save target	rule
+target: layout declaration	cells	property|rendering section
+target: default layout	cells	RDLC
+target: start	cells	static
+target: parameters string	cells	none
+target: RecordRef	cells	no
+target: reportextension	cells	none
