@@ -156,7 +156,7 @@ pub(super) fn stored_item(stored: &Saved, slot: usize, page: bool) -> Option<Rec
         None => Some(held.clone()),
         Some(left) if left.changed => None,
         Some(left) => {
-            let mut held = held.borrow().clone();
+            let mut held = held.borrow().working_copy();
             held.filter_group = left.group;
             Some(Rc::new(RefCell::new(held)))
         }
@@ -314,7 +314,7 @@ impl Session {
     /// a record that holds none, or that is started.
     pub(crate) fn without_stored_view(&self, rec: &Rec) -> Option<Rec> {
         let OnStored { first, stored, .. } = self.item_on_stored(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().working_copy();
         copy.view_assumptions.clear();
         without_stored(&rec.borrow(), first, &stored).put(&mut copy);
         Some(Rc::new(RefCell::new(copy)))

@@ -288,7 +288,7 @@ impl Session {
         st.borrow_mut().open_changes = self.store.change_counter();
         st.borrow_mut().open_stamp = self.last_stamp;
         let handed = self.data_caption_handed(st, record.as_ref());
-        let handed_record = record.as_ref().map(|r| r.borrow().clone());
+        let handed_record = record.as_ref().map(|r| r.borrow().transfer(al_builtins::marks::Transfer::PageRun));
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
         self.note_open_new_line_landings(st);
@@ -953,7 +953,7 @@ impl Session {
         if rec.borrow().temporary {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::Count, &probe, &mut [])?,
@@ -1208,7 +1208,7 @@ impl Session {
                 // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow,
                 // corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow).
                 let filtered_view = self.find_page_filtered_view(st);
-                let handed = rec.borrow().clone();
+                let handed = rec.borrow().working_copy();
                 let handed_row = self.row_key(&rec)?;
                 if with_record && !self.nav_find(st, which)? {
                     // A card whose filtered view leaves out the handed row is asked `=` and then `=><`, and opens on what that
@@ -1405,7 +1405,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if let Value::Boolean(true) = self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             if Self::same_key(&self.row_key(&probe)?, &key) {
@@ -1575,7 +1575,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let first = match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             Value::Boolean(true) => Some(self.row_key(&probe)?),
@@ -1638,7 +1638,7 @@ impl Session {
             }
             // Where `=><` from Rec lands, as the open does (`open_on_rec_moved_by_onopenpage`): on the first row of the view the
             // page opens as it always did.
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if !matches!(
                 self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".into())])?,
@@ -1669,7 +1669,7 @@ impl Session {
         // A List in lookup mode on another row, another key or OnNextRecord are not pinned.
         if !rec.borrow().temporary && rec.borrow().key == 0 && !self.declares(st, "onnextrecord") {
             let list_lookup_on_last = list_type && st.borrow().lookup && {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 match self.record_op(RecordOp::FindLast, &probe, &mut [])? {
                     Value::Boolean(true) => Self::same_key(&self.row_key(&probe)?, &key),
@@ -1792,7 +1792,7 @@ impl Session {
         let find = self.declares(st, "onfindrecord");
         // The first row of the view, to tell whether `=><` lands on it (a copy of the record, so the page's own is not moved).
         let first = if list {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
                 Value::Boolean(true) => Some(self.row_key(&probe)?),
