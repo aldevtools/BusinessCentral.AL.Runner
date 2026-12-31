@@ -3,3 +3,4 @@ PL Table Tests::HolderAnAskForABaseApplicationTableFills	ASSUMED enum-lists-base
 PL Table Tests::HolderTheAskForTheJobQueueEntryTableFills	ASSUMED enum-lists-base-and-derived-interface,partner-login-through-microsoft (corpus PR 3102, open)
 PL Table Tests::HolderTheAskForTheUserTableFills	ASSUMED enum-lists-base-and-derived-interface,partner-login-through-microsoft (corpus PR 3102, open)
 PL Table Tests::TablesAskedBeforeTheLogin	ASSUMED enum-lists-base-and-derived-interface,partner-login-through-microsoft (corpus PR 3102, open)
+PL Table Tests::TablesAskedBesideLibraryAssert	ASSUMED enum-lists-base-and-derived-interface,partner-login-through-microsoft (corpus PR 3102, open)

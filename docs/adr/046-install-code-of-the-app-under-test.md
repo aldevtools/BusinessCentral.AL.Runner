@@ -1492,8 +1492,10 @@ the event to the partner subscribers alone, and refuses a test that reads such a
   writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
 - Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). Two sets
   are measured: with the Base Application (corpus PR 3102, "LFH T First Session", T01) and with the System Application
-  alone (the same PR, "LFS T First Session", T01). The first set is compared by equality: System Application, Base
-  Application, Business Foundation, System Application Test Library, Any and Permissions Mock. With any other set, also a
-  part of it or one with Library Assert, there is no second run and the first refusal stands.
+  alone (the same PR, "LFS T First Session", T01). An app without code between the start of the session and the end of
+  the login cannot change what is asked (`second_login::apps_on_the_way`), so Library Assert may be there and Any and
+  Permissions Mock may be missing. The apps with such code must be those of a measured set: Base Application, Business
+  Foundation and System Application Test Library, or none beside the System Application. Else there is no second run and
+  the first refusal stands.
 - End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login
   then runs through Microsoft's code in the first run, and this second run and the assumption id are deleted.

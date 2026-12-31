@@ -34,6 +34,15 @@ codeunit 60974 "PL Table Tests"
         Expect(Holder.Get(), 'asked 2000000073 9008 9150 9152 9151 9153 472 2000000175 2000000184 2000000185 1990 3712 1997 1991 1992 1996 ');
     end;
 
+    [Test]
+    procedure TablesAskedBesideLibraryAssert()
+    var
+        Assert: Codeunit "Library Assert";
+        Holder: Codeunit "PL Ask Log";
+    begin
+        Assert.AreEqual('asked 2000000073 9008 9150 9152 9151 9153 472 2000000175 2000000184 2000000185 1990 3712 1997 1991 1992 1996 ', Holder.Get(), '');
+    end;
+
     local procedure Expect(Got: Text; Want: Text)
     begin
         if Got <> Want then
