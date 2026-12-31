@@ -164,8 +164,8 @@ pub fn parse_broken(text: &str, prefix: &str, uri: &str) -> Option<BrokenTree> {
 pub enum InNamespace {
     /// Every element is in the namespace; names are local and the declarations of that namespace are dropped.
     Tree(Elem),
-    /// The root element is in another namespace or in none; its local name.
-    RootElsewhere(String),
+    /// The root element is in another namespace, or in none (`ns` is empty).
+    RootElsewhere { local: String, ns: String },
     /// The root is in the namespace and its first child element is in no namespace: the local names of both.
     FirstChildInNone { root: String, child: String },
     /// The root is in the namespace and carries an attribute prefixed into that namespace: the attribute's local name (the
@@ -485,6 +485,10 @@ mod tests {
 
     #[test]
     fn a_document_in_the_ports_namespace_reads_with_local_names() {
+        let elsewhere = |ns: &str| InNamespace::RootElsewhere {
+            local: "a".into(),
+            ns: ns.into(),
+        };
         let ns = "urn:n";
         let Ok(InNamespace::Tree(e)) = parse_in_namespace("<p:a xmlns:p=\"urn:n\"><p:b>1</p:b></p:a>", ns, &[]) else {
             panic!()
@@ -495,13 +499,10 @@ mod tests {
             parse_in_namespace("<a xmlns=\"urn:n\"><b/></a>", ns, &[]),
             Ok(InNamespace::Tree(_))
         ));
-        assert_eq!(
-            parse_in_namespace("<a><b/></a>", ns, &[]),
-            Ok(InNamespace::RootElsewhere("a".into()))
-        );
+        assert_eq!(parse_in_namespace("<a><b/></a>", ns, &[]), Ok(elsewhere("")));
         assert_eq!(
             parse_in_namespace("<a xmlns=\"urn:o\"/>", ns, &[]),
-            Ok(InNamespace::RootElsewhere("a".into()))
+            Ok(elsewhere("urn:o"))
         );
         assert_eq!(
             parse_in_namespace("<a xmlns=\"urn:n\"><b xmlns=\"\"/></a>", ns, &[]),
@@ -536,7 +537,10 @@ mod tests {
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:other\"><b/></a>",
         ] {
-            assert_eq!(read(doc), Ok(InNamespace::RootElsewhere("a".into())), "{doc}");
+            assert!(
+                matches!(read(doc), Ok(InNamespace::RootElsewhere { local, .. }) if local == "a"),
+                "{doc}"
+            );
         }
         for doc in [
             "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
