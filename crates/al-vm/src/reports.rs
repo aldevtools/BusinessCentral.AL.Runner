@@ -176,6 +176,10 @@ impl Session {
             // the same after 1031, ibid.).
             // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
             // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
+            ids::REPORT_LANGUAGE_1 if self.language_read_after_run(&receiver, args).is_some() => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                Ok(Value::Integer(self.language_read_after_run(&receiver, args).expect("checked")))
+            }
             ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
                 let inst = self.language_variable(&receiver, args).expect("checked");
                 let i = self.variable_culture(&inst)?;
@@ -524,6 +528,7 @@ impl Session {
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report_mark_started(&inst, Started::RunModal);
+                    self.variable_language_kept(&inst);
                 }
                 result.map(|()| Value::Null)
             }
@@ -1377,6 +1382,9 @@ impl Session {
         self.report.report_preview_pinned.pop();
         self.pop_format();
         self.ext_close_run_ended(inst, &ran)?;
+        if variable_language.is_some() && ran.is_ok() {
+            self.variable_language_ran(inst, matches!(entry, Entry::Execute(_)));
+        }
         ran.map(|_| ())
     }
 

@@ -56,6 +56,8 @@ impl Session {
             region: None,
             spent: false,
             ran: false,
+            assigned: None,
+            read_after: None,
         });
         Ok(self.report.variable_culture.len() - 1)
     }
@@ -379,18 +381,52 @@ impl Session {
         Ok((language, region))
     }
 
-    /// After its Run the variable holds `fresh` instead of `old`. What its Language is then is not measured, so `fresh` counts
-    /// as run too.
+    /// A run that used the own Language of `inst` ended without error. After an Execute the variable reads the last value a
+    /// trigger or the caller set (corpus PR 3151 "Test Report Language After"); Run and RunModal say so themselves
+    /// ([`Session::variable_culture_ran`], [`Session::variable_language_kept`]).
+    pub(super) fn variable_language_ran(&mut self, inst: &Inst, by_execute: bool) {
+        if let Some((i, language, _)) = self.variable_culture_of(inst) {
+            let culture = &mut self.report.variable_culture[i];
+            culture.assigned = culture.assigned.or(language);
+            if by_execute {
+                culture.read_after = culture.assigned;
+            }
+        }
+    }
+
+    /// `RunModal` of the variable ended: it keeps its instance, and reads as after an Execute (ibid.).
+    pub(super) fn variable_language_kept(&mut self, inst: &Inst) {
+        if let Some((i, ..)) = self.variable_culture_of(inst) {
+            let culture = &mut self.report.variable_culture[i];
+            culture.read_after = culture.assigned;
+        }
+    }
+
+    /// What `Language` of the variable `receiver` reads after the run that used it, when that is measured.
+    pub(super) fn language_read_after_run(&self, receiver: &Option<Value>, args: &[Value]) -> Option<i32> {
+        let inst = self.language_variable(receiver, args).filter(|_| args.is_empty())?;
+        let (i, ..) = self.variable_culture_of(&inst)?;
+        self.report.variable_culture[i].read_after
+    }
+
+    /// After its Run the variable holds `fresh` instead of `old`, and reads -1 (ibid.). Business Central runs OnInitReport again
+    /// on the new instance, which is measured with a constant language only and is not done here: such a report is refused.
+    /// `fresh` counts as run too, and what `old` reads is not measured.
     pub(super) fn variable_culture_ran(&mut self, old: &Inst, fresh: &Inst) {
         if let Some((i, language, region)) = self.variable_culture_of(old)
             && self.report.variable_culture[i].ran
         {
+            self.report.variable_culture[i].read_after = None;
+            let ran_to_the_end = self.report.variable_culture[i].assigned.is_some();
+            let no_on_init = self.report_variable_run_schema(fresh).is_ok_and(|s| s.report().on_init.is_none());
             self.report.variable_culture.push(crate::state::VariableCulture {
                 inst: Rc::downgrade(fresh),
                 language,
                 region,
                 spent: true,
                 ran: true,
+                assigned: None,
+                read_after: (ran_to_the_end && no_on_init).then_some(-1),
             });
         }
     }

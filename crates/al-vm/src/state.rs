@@ -1002,6 +1002,10 @@ pub(crate) struct VariableCulture {
     pub(crate) spent: bool,
     /// That run was a Run or an Execute: no later run or save of the variable is measured.
     pub(crate) ran: bool,
+    /// The last `CurrReport.Language` a trigger of that run set; once the run ended without error, `language` when none did.
+    pub(crate) assigned: Option<i32>,
+    /// What `Language` of the variable reads after that run, when it is measured.
+    pub(crate) read_after: Option<i32>,
 }
 
 /// The report being run: language, trigger flow, dataset.

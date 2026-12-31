@@ -134,8 +134,72 @@ report 50986 "RS Outer"
     end;
 }
 
+report 50988 "RS Bare"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(T; "RS Row")
+        {
+            trigger OnAfterGetRecord()
+            var L: Codeunit "RS Log";
+            begin
+                if L.Get() <> 0 then
+                    CurrReport.Language := L.Get();
+            end;
+        }
+    }
+}
+
 codeunit 50987 "RS Tests"
 {
+    // `Language` of the variable after `Start`: of a report without OnInitReport ("B..."), else of "RS Plain".
+    procedure After(Start: Text; I: Integer; P: Integer; G: Integer): Text
+    var
+        Row: Record "RS Row";
+        L: Codeunit "RS Log";
+        A: Report "RS Plain";
+        B: Report "RS Bare";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        L.Setup(I, P, G, '');
+        if Start.StartsWith('B') then begin
+            B.Language := 1031;
+            B.UseRequestPage(false);
+            case Start of
+                'BR': B.Run();
+                'BM': B.RunModal();
+                'BE': B.Execute('');
+            end;
+            exit(Format(B.Language, 0, 9));
+        end;
+        A.Language := 1031;
+        case Start of
+            'R': A.Run();
+            'M': A.RunModal();
+            'E': A.Execute('');
+        end;
+        exit(Format(A.Language, 0, 9));
+    end;
+
+    procedure Again(Start: Text): Text
+    var
+        Row: Record "RS Row";
+        B: Report "RS Bare";
+    begin
+        B.Language := 1031;
+        B.UseRequestPage(false);
+        B.Run();
+        if Start = 'set' then
+            B.Language := 2057
+        else
+            B.Run();
+        exit(Format(B.Language, 0, 9));
+    end;
+
     procedure Row()
     var B: Record "RS Row";
     begin
@@ -381,6 +445,35 @@ fn a_nested_run_has_its_own_language() {
         ("Nested('VR', 0, 0)", nested(K1, 1031)),
         ("Nested('VE', 0, 0)", nested(K1, 1031)),
     ]);
+}
+
+/// `Language` of the variable after the run that used it: -1 after Run, which leaves a new instance; after RunModal and
+/// Execute the last value a trigger or the caller set, also one that changed no formatting.
+#[test]
+fn the_language_of_a_variable_reads_back_after_its_run() {
+    check(&[
+        ("After('BR', 0, 0, 0)", "-1".to_string()),
+        ("After('BR', 0, 0, 1036)", "-1".to_string()),
+        ("After('BM', 0, 0, 0)", "1031".to_string()),
+        ("After('BE', 0, 0, 0)", "1031".to_string()),
+        ("After('BE', 0, 0, 1036)", "1036".to_string()),
+        ("After('M', 0, 0, 0)", "1031".to_string()),
+        ("After('E', 2057, 0, 0)", "1031".to_string()),
+        ("After('E', 0, 1036, 0)", "1036".to_string()),
+        ("After('E', 0, 1036, 2057)", "2057".to_string()),
+    ]);
+}
+
+/// Business Central runs OnInitReport again on the instance a Run leaves (measured with a constant language only), and the
+/// runner does not. A second run and a later assignment are not served either.
+#[test]
+fn what_is_not_measured_after_a_run_is_refused() {
+    for call in ["After('R', 0, 0, 0)", "Again('set')", "Again('run')"] {
+        match run(call) {
+            Err(Signal::Unsupported(_)) => {}
+            other => panic!("{call}: expected a refusal, got {other:?}"),
+        }
+    }
 }
 
 /// The dataset of a SaveAs in 2057 or 3079 while a FormatRegion is in force, or set to `en-US` after it, is not measured.

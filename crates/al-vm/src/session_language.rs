@@ -85,7 +85,12 @@ impl Session {
     /// ExecuteVariable1031_GetAssigns1036).
     pub(crate) fn set_report_language(&mut self, n: i32, running: &Rc<RefCell<Instance>>) -> bool {
         let initializing = self.report.report_preview_pinned.last() == Some(&ReportStart::Init);
-        let own = self.variable_culture_of(running).and_then(|(_, language, _)| language);
+        let culture = self.variable_culture_of(running);
+        if !initializing && let Some((i, ..)) = culture {
+            // Read back after the run, also when it has no effect on the run.
+            self.report.variable_culture[i].assigned = Some(n);
+        }
+        let own = culture.and_then(|(_, language, _)| language);
         // Assigning the variable's own language changes nothing, so it keeps the unmarked answer.
         if !initializing && own.is_some_and(|own| own != n && self.variable_language_wins(own)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
