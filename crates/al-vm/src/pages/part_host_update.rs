@@ -292,13 +292,16 @@ impl Session {
                     && self.part_held_line(st, *control, child)?.is_some()
                     && !self.part_needs_a_further_load(child)?
                 {
-                    assume(Assumption::SubformKeepsShownLine);
                     child.borrow_mut().action_save = ActionSave::Saving(None);
                     kept.push(child.clone());
                 }
             }
         }
         let saved = self.save_edit_and_refresh(st);
+        // A failed save is not covered (`load_parts_the_save_left`).
+        if !kept.is_empty() && st.borrow().save_before_action != Some(false) {
+            assume(Assumption::SubformKeepsShownLine);
+        }
         // The load after the action is by the link values the save left, from the held line (`part_reload_landing.rs`).
         for child in kept {
             let mut c = child.borrow_mut();
