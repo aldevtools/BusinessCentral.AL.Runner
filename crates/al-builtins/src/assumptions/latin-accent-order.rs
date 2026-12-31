@@ -4,7 +4,7 @@ LatinAccentOrder => {
     tests: "No Microsoft test. An outside report (al-runner issue 12244) measured 31 values and 24 filters on two BC versions, with the same rows for a Code in the primary key, a Code and a Text in a secondary key, lookup FlowFields and temporary records.",
     probe: "Corpus PR 3114 (open), tests/al-language/record/filters/FilterCollationLetters.al and FilterCollationPaths.al: every letter of the table in the keys and filters of Code and Text, and the values of al-runner issue 12244 through a query, report, XmlPort, page and FlowField. FilterCollationPairs.al: pairs of spellings as primary and secondary keys, Rename targets and query order, stored and temporary. FilterCollationWrites.al (commit d14df1d1210b): Modify, Delete, ModifyAll and DeleteAll through the other spelling. FilterCollationWriteRoutes.al (commit d4673c75e50b): page saves, temporary variables and RecordRef reads. FilterCollationBuffered.al: the variable of a plain Insert. FilterCollationSends.al (\"Write Collation Sends\"): which steps send the queued rows. FilterCollationSendKinds.al (commit 6e989d5775b3, \"Write Collation Send Kinds\"): batch sizes, table kinds and XmlPort and page rows.",
     awaiting: Awaiting {
-        issues: &[12244],
+        issues: &[12244, 12659, 12682],
         cases: &[r#"corpus-pr3114:"Filter Collation Letters""#, r#"corpus-pr3114:"Filter Collation Paths""#, r#"corpus-pr3114:"Filter Collation Pairs""#, r#"corpus-pr3114:"Write Collation Pairs""#, r#"corpus-pr3114:"Write Collation Routes""#, r#"corpus-pr3114:"Write Collation Sends""#, r#"corpus-pr3114:"Write Collation Send Kinds""#],
         since: "2026-12-30",
     },
