@@ -51,7 +51,6 @@ mod tests_rgba;
 
 use std::sync::Arc;
 
-use crate::dispatch::BoundAt;
 pub(crate) use crate::report_placeholder::Format;
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::SaveCall;
@@ -483,8 +482,8 @@ impl Session {
 
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word
     /// layout of the report (`report_placeholder::run`; it joins the table in round 3).
-    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_run_layout_subscribers(schema, self.since(at, false))?;
+    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        self.refuse_run_layout_subscribers(schema, since)?;
         let selection = self.selection_fact(schema, None)?.selection;
         if matches!(selection, Selection::None | Selection::SameKind | Selection::OtherKind) {
             return Ok(());

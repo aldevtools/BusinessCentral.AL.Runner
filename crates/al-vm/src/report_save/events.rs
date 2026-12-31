@@ -56,8 +56,9 @@ pub(crate) enum ReadySeen {
 pub(crate) struct Since {
     /// The manual bindings the first check read.
     pub at: BoundAt,
-    /// A save held a design-time layout selection before its selection events, which clear it. A run raises none before its
-    /// checks and passes `false`.
+    /// ReportManagement's own subscribers are not exempt whatever the state is now: a save held a design-time layout
+    /// selection before its selection events, which clear it, or a run raises no events while somebody listens
+    /// (`report_placeholder::run_events`, `since_unserved`).
     pub held: bool,
     /// `ReportState::management_state_seen` then.
     pub seen: u64,
@@ -107,7 +108,8 @@ impl Session {
     ///
     /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard,
     /// another subscriber to the platform event GetFilename, or [`Session::report_management_state_unmeasured`].
-    /// GetFilename is not raised and no list of refused events has it, so a run that goes on would skip it silently.
+    /// A save does not raise GetFilename and no list of refused events has it, so a save that goes on would skip it
+    /// silently. A served run raises it (`report_placeholder::file_name`) and keeps the refusal of main here.
     pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
         let own = self.report_management_object();
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
