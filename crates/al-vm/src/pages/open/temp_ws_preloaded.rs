@@ -1,14 +1,11 @@
-//! A Worksheet without OnOpenPage that opens on the row its Page variable's Rec was left on.
+//! A temporary Worksheet without OnOpenPage whose rows a procedure of the page variable inserted before `Run()` or
+//! `RunModal()`, in the key of its SourceTableView (al-runner issue 7420; corpus:"PNL Page Var Open Row").
 //!
-//! Temporary rows that a page procedure inserted before `Run()` or `RunModal()`, in the key of its SourceTableView: the
-//! open on Rec's row and, for the pinned edit, the refill of `CurrPage.Update(false)` (al-runner issue 7420,
-//! corpus:"PNL Page Var Open Row"). A trapped `Run()` of a temporary or stored Worksheet: the same open row, by the
-//! assumption testfilter-eq-text-extended-worksheet (corpus PR 3128; al-runner issue 12646). There a primary key
-//! assigned without a read names its row, and a stored source with a blank Rec opens on the first row of the view.
-//! Entry points:
+//! A temporary Worksheet without OnOpenPage whose rows a page procedure inserted before Run or
+//! RunModal, in its SourceTableView key: the open on Rec's row and, for the pinned edit, the refill
+//! of `CurrPage.Update(false)` (al-runner issue 7420, corpus:"PNL Page Var Open Row"). Entry points:
 //! `temp_ws_preloaded_without_onopenpage` (the entry predicate), `open_temp_ws_preloaded`,
-//! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`),
-//! `trapped_worksheet_opens_on_rec` and `view_leaves_rec_on_its_row` (by the page open).
+//! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`).
 
 use super::*;
 use crate::pages::pinned_shape::{PinnedCode, TestCall};
@@ -77,82 +74,6 @@ impl Session {
         self.ret_used = true;
         let above = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-2)])?;
         Ok(matches!(above, Value::Integer(0 | -1)))
-    }
-
-    /// Whether page `st` opens where `=><` lands from Rec, on another row than the first of its view: a trapped Worksheet whose
-    /// Page variable ran page code before `Run()` (corpus PR 3128 "XA R3 WFM Tests"/RowTemp_*, RowStored_*; al-runner issue
-    /// 12646), without code that sees the open (OnOpenPage, a record-read trigger) or a subscriber that could.
-    pub(super) fn trapped_worksheet_opens_on_rec(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.trapped_worksheet_opens_unseen(st) {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        // A stored source with a blank Rec opens on the first row of the view (corpus PR 3128 "XA R4O
-        // Tests"/Open_SDesc_3_blank).
-        if !rec.borrow().temporary && self.rec_is_blank(&rec) {
-            return Ok(false);
-        }
-        let keyed = self.row_of_recs_primary_key(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        if let Some(fields) = &keyed {
-            probe.borrow_mut().fields = fields.clone().into();
-        }
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
-        let row = self.row_key(&probe)?;
-        let other = matches!(found, Value::Boolean(true))
-            && self
-                .first_view_row_key(st)?
-                .is_some_and(|first| !Self::same_key(&row, &first));
-        if other {
-            if let Some(fields) = keyed {
-                rec.borrow_mut().fields = fields.into();
-            }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextExtendedWorksheet);
-        }
-        Ok(other)
-    }
-
-    /// The row a primary key assigned without a read stands for, also under another sorting key (corpus PR 3128
-    /// "XA R4O Tests"/Open_SGrp_3_keyonly, Open_TGrp_3_keyonly): the first row of the view at or after the sorting key of
-    /// the row with that primary key, filters ignored, counted ascending also on a descending view. For a row outside the
-    /// view this is an assumption (cells `Key_*` of a standalone run, corpus PR 3128). `None`: no row has the key, or no
-    /// row of the view is at or after it.
-    fn row_of_recs_primary_key(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        let Some(stored) = self.stored_row(rec)? else {
-            return Ok(None);
-        };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        {
-            let mut probe = probe.borrow_mut();
-            probe.fields = stored.into();
-            probe.ascending = true;
-        }
-        self.ret_used = true;
-        let held = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=>".to_string().into())])?;
-        Ok(matches!(held, Value::Boolean(true)).then(|| probe.borrow().fields.to_vec()))
-    }
-
-    /// The page and the run of `trapped_worksheet_opens_on_rec`, without a look at the rows.
-    fn trapped_worksheet_opens_unseen(&self, st: &St) -> bool {
-        let ran = {
-            let s = st.borrow();
-            s.trapped_variable_run_edit()
-                && s.trapped_built_variable
-                && self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet)
-        };
-        ran && !self.declares_or_ext_declares(st, "onopenpage")
-            && Self::reads_no_trigger(page_of(&self.engine(), st))
-            && self.unwatched_reads(st, true)
-    }
-
-    /// Whether the view of a `SetTableView` alone leaves the temporary Rec of page `st` on the row the page's own code left it on:
-    /// a view carries no position (corpus PR 3128 "XA R3 WFM Tests"/RowTemp_SetTableView, `pre=5` with Rec on 6 and the view
-    /// 2..5). Every other open takes the blank buffer that comes with the view.
-    pub(super) fn view_leaves_rec_on_its_row(&self, st: &St) -> bool {
-        let view_alone =
-            st.borrow().trapped_run == Some(crate::pages::page_run_close::PageRunCall::VariableAfterSetTableView);
-        view_alone && self.page_rec(st).borrow().temporary && self.trapped_worksheet_opens_unseen(st)
     }
 
     /// The page opens on the row Rec was left on. The client reads that row first, then the rows from it to the end of the view,

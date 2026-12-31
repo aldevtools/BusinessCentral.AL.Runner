@@ -606,12 +606,9 @@ impl Session {
 
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
-            let own_row = self.view_leaves_rec_on_its_row(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            if !own_row {
-                dst.take_buffer(&src);
-            }
+            dst.take_buffer(&src);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
@@ -1340,7 +1337,9 @@ impl Session {
                         })
                 {
                     let rec = self.page_rec(st);
-                    if self.rec_is_blank(&rec) {
+                    let table = rec.borrow().table as usize;
+                    let initial = self.initial_fields(table);
+                    if Self::same_values(&rec.borrow().fields, &initial) {
                         // Pinned by corpus:"LT TW View Order Tests" (was assumption `page-run-blank-record-descending-view-first-row`).
                         return self.page_first_row(st);
                     }
@@ -1386,17 +1385,7 @@ impl Session {
         if self.open_part_on_moved_rec(st)? {
             return Ok(());
         }
-        if self.trapped_worksheet_opens_on_rec(st)? {
-            return self.page_first_row_from(st, "=><", true, Forward::No);
-        }
         self.page_first_row(st)
-    }
-
-    /// Whether `rec` holds the values of a fresh record of its table.
-    pub(super) fn rec_is_blank(&mut self, rec: &Rec) -> bool {
-        let table = rec.borrow().table as usize;
-        let initial = self.initial_fields(table);
-        Self::same_values(&rec.borrow().fields, &initial)
     }
 
     /// A report request page with a source table whose OnOpenPage left Rec on a stored row other than the first of its view: true
