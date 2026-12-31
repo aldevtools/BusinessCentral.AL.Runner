@@ -1,0 +1,129 @@
+codeunit 54040 "NB34 Tests"
+{
+    Subtype = Test;
+
+    local procedure Seed(Rows: Integer; Position: Integer; OnOpen: Boolean)
+    var
+        Head: Record "NB34 Head";
+        Setup: Codeunit "NB34 Setup";
+    begin
+        Head.DeleteAll();
+        Head."No." := 'A';
+        Head.Insert();
+        Head."No." := 'B';
+        Head.Insert();
+        Setup.Set(Rows, Position, OnOpen);
+    end;
+
+    [Test]
+    procedure FilledOnRowOne()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 1, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure FilledOnRowThree()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure CardPartOnRowThree()
+    var
+        Card: TestPage "NB34 Card Part Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure FindRecordOnlyOnRowThree()
+    var
+        Card: TestPage "NB34 Find Only Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure FilledInHostOnOpenPage()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 3, true);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure DescendingViewOnRowTwo()
+    var
+        Card: TestPage "NB34 Desc Host";
+    begin
+        Seed(3, 2, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure CurrRecordPartOnRowThree()
+    var
+        Card: TestPage "NB34 Curr Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure PositionedByOwnFindRecord()
+    var
+        Card: TestPage "NB34 Self Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TwentyOneRows()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(21, 21, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure ReadAgainAfterHostMove()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 1, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Next();
+        Card.P.First();
+        Card.Close();
+    end;
+}

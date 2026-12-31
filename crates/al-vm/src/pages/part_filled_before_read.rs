@@ -20,14 +20,17 @@ impl Session {
         Ok(())
     }
 
-    /// Whether `st` is a part whose Rec, before any trigger of this read, already stands on a row, set after its OnOpenPage:
-    /// the host filled it (Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree `filled@3` before `F=><`).
-    pub(super) fn part_stands_on_filled_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().host.is_none() || st.borrow().positioned_at_part_open {
-            return Ok(false);
+    /// Notes, before the part's first OnFindRecord, whether Rec already stands on a row: the host filled it
+    /// (Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree `filled@3` before `F=><`). A row OnFindRecord itself
+    /// positions is not the measured shape.
+    pub(super) fn note_part_rec_before_find(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().host.is_none() || st.borrow().stood_before_first_find.is_some() {
+            return Ok(());
         }
         let rec = self.page_rec(st);
-        Ok(!self.on_blank_key(&rec)? && self.row_exists(&rec)?)
+        let stood = !self.on_blank_key(&rec)? && self.row_exists(&rec)?;
+        st.borrow_mut().stood_before_first_find = Some(stood);
+        Ok(())
     }
 
     /// Previous on the first row of a part served as filled answers false and reads nothing

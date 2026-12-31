@@ -614,6 +614,8 @@ pub struct PageState {
     pub filled_part_read: bool,
     /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
     pub positioned_at_part_open: bool,
+    /// Whether Rec stood on a row when this part's first OnFindRecord was asked (`part_filled_before_read.rs`).
+    pub stood_before_first_find: Option<bool>,
     /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
     pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts

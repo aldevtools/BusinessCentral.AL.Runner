@@ -445,7 +445,10 @@ impl Session {
         self.part_window_read_starts(st);
         let first_read = !std::mem::replace(&mut st.borrow_mut().window_was_read, true);
         st.borrow_mut().filled_part_read = false;
-        let filled_before = first_read && self.part_stands_on_filled_row(st)?;
+        let filled_before = first_read && {
+            let s = st.borrow();
+            s.stood_before_first_find == Some(true) && !s.positioned_at_part_open
+        };
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
         st.borrow_mut().window.eof = false;
@@ -1021,7 +1024,7 @@ impl Session {
     /// OpenOnRow_SetPositionInOnOpenPage `...;R:R1006;N:1=0;R:R1004;N:-1=-1;R:R1003;N:-1=-1;R:R1002;N:-1=-1;R:R1001;N:-1=0`,
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
     /// rows; more rows than a window in all are refused for it. A ListPart's first read (`first_of_part`) with OnFindRecord and
-    /// OnNextRecord that holds fewer rows than a window in all steps back the same way, to the first row (assumption
+    /// OnNextRecord that holds no more rows than a window in all steps back the same way, to the first row (assumption
     /// `part-open-rows-before-first`, corpus PR 3127); every other part read with a short first window is refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
