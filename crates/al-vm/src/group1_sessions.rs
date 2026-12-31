@@ -47,7 +47,7 @@ use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
 use bulk::put_group1;
-pub(crate) use bulk::{EventRow, HandedRef, note_shown_view_read};
+pub(crate) use bulk::{EventWrites, HandedRef, note_shown_view_read};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Weak;

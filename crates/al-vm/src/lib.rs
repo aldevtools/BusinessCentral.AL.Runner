@@ -1303,13 +1303,8 @@ pub struct Session {
     /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
     /// value does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: Option<bool>,
-    /// The row of a `DeleteAll` or `ModifyAll` whose write runs, while a database event shows the statement's view
-    /// (`group1_sessions/bulk.rs`).
-    pub(crate) bulk_row: Option<group1_sessions::EventRow>,
-    /// The RecordRef of the `Delete` or `Rename` event that runs (`group1_sessions/bulk.rs`).
-    pub(crate) handed_ref: Option<group1_sessions::HandedRef>,
-    /// Table and new primary key of each marked row that kept its mark over a Rename (`group1_sessions/bulk.rs`).
-    pub(crate) renamed_marks: RefCell<Vec<(u32, Vec<Value>)>>,
+    /// What the database events of a write over a filter group 1 set see (`group1_sessions/bulk.rs`).
+    pub(crate) event_writes: group1_sessions::EventWrites,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1518,11 +1513,7 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // The session of a run with test data works in the restored company.
-        let host = match &engine.test_data {
-            Some(td) => host.in_company(td.provider.company()),
-            None => host,
-        };
+        let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
@@ -1737,9 +1728,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: None,
-            bulk_row: None,
-            handed_ref: None,
-            renamed_marks: Default::default(),
+            event_writes: Default::default(),
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,

@@ -37,8 +37,26 @@ pub(crate) struct BulkRows {
     at: Option<Vec<Value>>,
 }
 
+/// What the session keeps for the database events of a write over a filter group 1 set.
+#[derive(Default)]
+pub(crate) struct EventWrites {
+    /// The row of a `DeleteAll` or `ModifyAll` whose write runs, while a database event shows the statement's view.
+    row: Option<EventRow>,
+    /// The RecordRef of the `Delete` or `Rename` event that runs.
+    handed_ref: Option<HandedRef>,
+    /// Table and new primary key of each marked row that kept its mark over a Rename.
+    renamed_marks: RefCell<Vec<(u32, Vec<Value>)>>,
+}
+
+impl EventWrites {
+    /// No statement or event of one runs, and no mark followed a Rename.
+    pub(crate) fn is_fresh(&self) -> bool {
+        self.row.is_none() && self.handed_ref.is_none() && self.renamed_marks.borrow().is_empty()
+    }
+}
+
 /// The row whose write runs, and the view its event shows.
-pub(crate) struct EventRow {
+struct EventRow {
     row: Rec,
     view: Rec,
 }
@@ -190,15 +208,15 @@ impl Session {
             row: row.clone(),
             view: view.clone(),
         });
-        let outer = std::mem::replace(&mut self.bulk_row, this);
+        let outer = std::mem::replace(&mut self.event_writes.row, this);
         let r = write(self);
-        self.bulk_row = outer;
+        self.event_writes.row = outer;
         r
     }
 
     /// The view that the event of the write of `rec` shows, where `rec` is the row of the statement that runs.
     fn bulk_view_of(&self, rec: &Rec) -> Option<Rec> {
-        let b = self.bulk_row.as_ref()?;
+        let b = self.event_writes.row.as_ref()?;
         Rc::ptr_eq(&b.row, rec).then(|| b.view.clone())
     }
 
@@ -235,15 +253,15 @@ impl Session {
 
     /// Runs `raise`, the event that got the RecordRef `handed`.
     pub(crate) fn with_handed_ref<T>(&mut self, handed: HandedRef, raise: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = self.handed_ref.replace(handed);
+        let outer = self.event_writes.handed_ref.replace(handed);
         let r = raise(self);
-        self.handed_ref = outer;
+        self.event_writes.handed_ref = outer;
         r
     }
 
     /// Gives `rec`, the record of an event's RecordRef, the group 2 filters its writer got since the event began.
     pub(super) fn show_group2_of_writer(&self, rec: &Rec) {
-        let Some(h) = &self.handed_ref else {
+        let Some(h) = &self.event_writes.handed_ref else {
             return;
         };
         let Some(writer) = h.writer.upgrade().filter(|_| h.copy.as_ptr() == Rc::as_ptr(rec)) else {
@@ -273,7 +291,10 @@ impl Session {
         for i in 0..r.marks.len() {
             if ops::compare_keys(&r.marks[i], old)? && !ops::compare_keys(&new, old)? {
                 r.marks[i] = new.clone();
-                self.renamed_marks.borrow_mut().push((t.object, new.clone()));
+                self.event_writes
+                    .renamed_marks
+                    .borrow_mut()
+                    .push((t.object, new.clone()));
             }
         }
         Ok(())
@@ -281,7 +302,7 @@ impl Session {
 
     /// A read found the mark of the row `key` of `table`: assumed where the row kept it over a Rename.
     pub(crate) fn note_renamed_mark(&self, table: u32, key: &[Value]) -> Result<(), Signal> {
-        for (renamed, k) in self.renamed_marks.borrow().iter() {
+        for (renamed, k) in self.event_writes.renamed_marks.borrow().iter() {
             if *renamed == table && ops::compare_keys(k, key)? {
                 assume(Assumption::GroupOneFilterFormsOtherVariable);
                 break;
