@@ -8,9 +8,9 @@
 use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
 use super::page_run_close::PageRunClose;
 use super::relation_lookup_close::closing_error;
+use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use super::state::ModalRun;
 use al_builtins::native::AlError;
 use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
