@@ -1235,7 +1235,7 @@ impl Session {
 
     /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
     fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
-        if crate::records::media_key_marked(src) {
+        if self.lookup_key_copy_mark(src)?.is_none() && crate::records::media_key_marked(src) {
             return Err(Signal::unsupported(format!(
                 "RecordRef.GetTable of a record {}",
                 crate::records::MEDIA_KEY
@@ -1292,6 +1292,8 @@ impl Session {
                 // as any RecordRef: GetView, SetView, SetFilter, FindFirst (corpus
                 // corpus:"LT RSV RunPageLink SetView", RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
                 forget_run_page_link_open(&mut copy);
+                copy.get_table_lookup_key =
+                    matches!(args.first(), Some(Value::Record(_))) && self.lookup_key_copy_mark(&src)?.is_some();
                 self.variant_refs
                     .install_get_table_buffer(lib, copy, record_source(from_variant, args))?;
                 return Ok(Value::Null);
@@ -1376,6 +1378,7 @@ impl Session {
         }
         let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
+        Self::ref_method_on_walk(method, &rec, args);
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
                 self.engine.program.objects[t.object as usize].id,
@@ -1730,6 +1733,7 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s);
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
@@ -1740,6 +1744,14 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
             }
             d.take_mark_set(&s);
+            // The RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField, also with a temporary record on
+            // either side or on both; with ShareTable true the target gets none.
+            let auto_calc = if share { Vec::new() } else { s.auto_calc.clone() };
+            if d.auto_calc != auto_calc {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+            }
+            d.auto_calc = auto_calc;
+            d.auto_calc_dropped = !share && s.auto_calc_dropped;
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

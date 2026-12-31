@@ -619,6 +619,7 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
+                self.close_page_of_read_denial(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
@@ -812,6 +813,8 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
+        self.hand_records((object, routine), true, &site.record_params, &mut values);
+        self.next_call.own_records = self.own_record_args(&site.args, &values, f);
         // Taken by the callee's frame; cleared here too when the call ends before its frame (a refused or blocked call). The
         // frame's index stays noted in `iface_frames` while the call runs (records/running_call_xrec.rs reads it).
         self.next_interface_call = true;
@@ -819,6 +822,7 @@ impl Session {
         let result = self.finish_call(object, routine, inst, &site.args, values, false, f);
         self.iface_frames.pop();
         self.next_interface_call = false;
+        self.next_call = Default::default();
         result
     }
 
@@ -1106,15 +1110,20 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
+        self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()
             },
             receiver: site.instance.is_some(),
+            own_records: self.own_record_args(&site.args, &values, f),
         };
         let r = self.call_site(
             site.object,

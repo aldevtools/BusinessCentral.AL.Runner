@@ -66,7 +66,7 @@ pub struct PageRun {
     committed: bool,
     /// The session's count of commits when the run started: no pin commits after it.
     commits: u64,
-    phase: PageRunPhase,
+    pub(super) phase: PageRunPhase,
     /// The store's change counter and the session's write mark (`write_mark`: it moves by one with every insert and
     /// modify) when the run started.
     changes: u64,
@@ -147,7 +147,9 @@ impl PageRun {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
         let alone = Session::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
+        let built = from.borrow().instance.is_some();
         let mut t = trap.borrow_mut();
+        t.trapped_built_variable = built;
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
@@ -172,7 +174,7 @@ pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PageRunPhase {
+pub(super) enum PageRunPhase {
     /// The page is open: before or inside its handler.
     Open,
     /// The handler returned and left the page open: the platform closes it.
@@ -183,7 +185,7 @@ enum PageRunPhase {
 
 /// The error a pinned handler ends with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HandlerEnd {
+pub(super) enum HandlerEnd {
     /// Its own `Error('CEM handler error')` (corpus:"CEM Page Handler Tests"/CemCardRun, mode 7).
     Error,
     /// `P.Cancel().Invoke()` on a page that has no Cancel (corpus:"CEM Page Handler Tests"/CemCardRun, mode 2, `TestActionNotFound`).

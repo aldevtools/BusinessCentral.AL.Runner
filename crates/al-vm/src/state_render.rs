@@ -319,12 +319,18 @@ impl<'a> Render<'a> {
         }
         let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
-            (Some(t), true) if !t.rows_unmeasured() => {
+            (Some(t), true) if !t.rows_watched() => {
                 let n = self.temp_table(t.id());
                 temp = Some(n);
-                format!("temp table {n}")
+                match t.variant_content() {
+                    al_builtins::value::VariantContent::Shared => format!("temp table {n}"),
+                    al_builtins::value::VariantContent::Assigned => format!("temp table {n} of an assigned Variant"),
+                    al_builtins::value::VariantContent::Unmeasured => {
+                        format!("temp table {n} of an unmeasured Variant")
+                    }
+                }
             }
-            (Some(_), true) => return Err("temporary Record whose rows are not measured".into()),
+            (Some(_), true) => return Err("temporary Record whose rows rest on an assumption".into()),
             (None, false) => format!(
                 "table {}",
                 self.session.engine.program.objects[r.table as usize].id.unwrap_or(0)
@@ -1021,10 +1027,10 @@ mod tests {
             render.value(&disagree, 0),
             Err("Record whose temporary flag and table disagree".into())
         );
-        temp.borrow().temp_id.as_ref().unwrap().mark_rows_unmeasured();
+        temp.borrow_mut().temp_id.as_mut().unwrap().flag_rows();
         assert_eq!(
             render.value(&globals[1], 0),
-            Err("temporary Record whose rows are not measured".into())
+            Err("temporary Record whose rows rest on an assumption".into())
         );
     }
 
