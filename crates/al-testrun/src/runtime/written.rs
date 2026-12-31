@@ -33,6 +33,8 @@ mod also_written;
 mod builtin_class;
 mod own_entries;
 
+use also_written::{Companies, OtherCompany};
+
 pub(crate) mod state {
     /// The session's `Random` sequence (`Random`, `Randomize`). Whether a later test reads it is what it drew when it
     /// ran (`run.rs`), not its reach.
@@ -229,6 +231,8 @@ pub(crate) struct ReachIndex {
     own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
     /// Per table object: the tables a Rename of its rows rewrites (al-vm `tables_a_rename_rewrites`), asked once.
     rewritten: Vec<OnceLock<BTreeSet<u32>>>,
+    /// Per codeunit: the tables whose records its own code can leave naming another company ([`also_written`]).
+    left_naming: Vec<OnceLock<OtherCompany>>,
 }
 
 impl ReachIndex {
@@ -310,6 +314,7 @@ impl ReachIndex {
             first_routine,
             own_entries_taken: OnceLock::new(),
             rewritten: objs.iter().map(|_| OnceLock::new()).collect(),
+            left_naming: objs.iter().map(|_| OnceLock::new()).collect(),
         }
     }
 
@@ -343,7 +348,8 @@ impl ReachIndex {
             match step {
                 Step::Write(Some(t), _) => out.push(*t),
                 // A persistent write always comes with its `Write` step; what the runtime writes itself is no write of `r`.
-                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) | Step::Also(_) => {}
+                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
+                Step::Also(_) | Step::OtherCompany(_) => {}
                 Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
                     return None;
                 }
@@ -542,6 +548,8 @@ pub(crate) fn global_triggers_reach_facts(
     let mut walk = Walk::new(events, lowered, index);
     // Pushed here, as `Walk::note_table_write` pushes them, and not again at a write.
     walk.global_triggers = true;
+    // Their RecordRef is the row a write of another walk hands over: its company is not known here.
+    walk.companies.named.note(None);
     for &(o, r) in skip {
         walk.first_visit(o, r);
     }
@@ -564,7 +572,9 @@ pub(crate) fn global_triggers_reach_facts(
 /// first write (`Walk::note_table_write`). So the full reach is the reach without that edge, plus, when that reach writes
 /// (a known table or `writes_any`), the reach of those subscribers; a write inside their reach adds nothing, since they
 /// are pushed already. Every fact is a union over the routines visited (sets and bits), so it holds of the full reach
-/// exactly when it holds of one of the parts.
+/// exactly when it holds of one of the parts. The subscribers of the related rows a Rename rewrites are entered by what the
+/// walk knows of the companies ([`also_written`]); the walk of the database events takes each as not known, so it enters
+/// all of them.
 pub(crate) struct JoinedReach<'a> {
     own: &'a ReachFacts,
     database_events: Option<&'a ReachFacts>,
@@ -821,6 +831,8 @@ struct Walk<'a> {
     login: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
+    /// What decides which Renames can run in another company ([`also_written`]).
+    companies: Companies,
 }
 
 impl<'a> Walk<'a> {
@@ -842,12 +854,13 @@ impl<'a> Walk<'a> {
             runs_in_calls: false,
             login: false,
             visited: None,
+            companies: Companies::default(),
         }
     }
 
     /// Follows the stack until it is empty or `stop` holds of what the walk found.
     fn run(&mut self, stop: &dyn Fn(&ReachFacts) -> bool) {
-        while let Some((o, r)) = self.stack.pop() {
+        while let Some((o, r)) = self.next_routine() {
             if stop(&self.out) {
                 break;
             }
@@ -1103,6 +1116,7 @@ impl<'a> Walk<'a> {
                 Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
                 Step::Also(a) => self.also(*a),
+                Step::OtherCompany(t) => self.companies.named.note(*t),
             }
         }
     }
@@ -1156,6 +1170,8 @@ enum Step {
     Persistent(Option<u32>),
     /// What the runtime writes itself ([`ReachFacts::also_written`]).
     Also(AlsoWritten),
+    /// Records of this table, or of any (none), can name another company from here on.
+    OtherCompany(Option<u32>),
 }
 
 /// Whether a slot of type `ty` holds a Record, also as the elements of an array.
@@ -1754,6 +1770,7 @@ impl Rec<'_> {
         for &a in al_vm::also_written_by_call(kind, method) {
             self.step(Step::Also(a));
         }
+        self.names_other_company((kind, method), self.record_table(o, r, receiver).0, args);
         match builtin_class::class(kind, method, has_args, receiver.is_some()) {
             Class::Neutral => {}
             Class::State { reads, writes } => {

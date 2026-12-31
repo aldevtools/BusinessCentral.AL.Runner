@@ -1,3 +1,11 @@
 # key	entry
 # The control: the related table has no subscriber, so no write of the skipped Rename reaches the audit table.
 PR Silent Reader::ReadsTheAuditOfARenameWithoutSubscriber	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+# A Rename in the session company raises no event of a related row, so its subscriber's table is not changed either.
+PR R Ses Key Write::ReadsSesKeyWrite	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+PR R Ses Fld Write::ReadsSesFldWrite	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+PR R Ses Other Tab::ReadsSesOtherTab	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+PR R Ses Global::ReadsSesGlobal	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+PR R Ses Empty Name::ReadsSesEmptyName	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
+# A related field in the primary key raises the rename's event, not the modify's.
+PR R Ses Key Modify::ReadsSesKeyModify	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError

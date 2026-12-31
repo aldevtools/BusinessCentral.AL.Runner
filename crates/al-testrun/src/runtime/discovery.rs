@@ -289,7 +289,7 @@ fn on_run_of(o: &al_ir::Object) -> Option<usize> {
 }
 
 /// Whether `o` is a codeunit with `SingleInstance = true`.
-fn single_instance(o: &al_ir::Object) -> bool {
+pub(super) fn single_instance(o: &al_ir::Object) -> bool {
     al_ir::ObjectFacts::of_properties(&o.properties).single_instance
 }
 
