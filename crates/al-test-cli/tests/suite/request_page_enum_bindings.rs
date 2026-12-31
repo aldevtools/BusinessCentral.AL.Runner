@@ -1,5 +1,5 @@
 //! A request page control bound to a record field, an array element or a variable of the `requestpage` section takes a
-//! member name by SetValue (al-runner issues 12637 and 12638; corpus pull request 3108). The served shape and its
+//! member name by SetValue (al-runner issues 12637 and 12638; corpus pull request 3134). The served shape and its
 //! owner are `pages/request_binding.rs`; every other row keeps the base answer.
 
 use al_testrun::Outcome;
@@ -236,11 +236,10 @@ fn a_member_name_reaches_the_variable_behind_the_control() {
         "SectionWithoutValidate",
         "CaptionedMember",
         "SectionRead",
+        "ExtraProperty",
     ] {
         assert_eq!(outcome(&all, name), Outcome::Pass, "{name}");
     }
-    // A control with a Caption over a record field is not measured.
-    assert!(matches!(outcome(&all, "ExtraProperty"), Outcome::NotRun(_)));
 }
 
 /// Corpus pull request 3134, codeunit "LT RqM Tests": R08Time, A08Time, S08Time (the declared type), S02Code

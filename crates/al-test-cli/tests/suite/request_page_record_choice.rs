@@ -242,17 +242,19 @@ fn a_text_not_in_a_variant_on_an_option_field_of_a_global_record_is_refused() {
     refused("TextNotInVariant", "SetValue of");
 }
 
-/// A data item's field, an Enum field of an array element and a control with another property than ApplicationArea are not
-/// measured: they do not take the field's type (corpus:report:"RPT RpOpt List"; `request_binding` in al-vm) and keep the base
-/// refusal.
+/// A data item's field, an Enum field of an array element of records and a control that is not editable are not measured:
+/// they do not take the field's type (corpus:report:"RPT RpOpt List"; `request_binding` in al-vm) and keep the base refusal.
+/// A Caption or an OptionCaption on the control leaves it the field's type (corpus pull request 3134, codeunit
+/// "LT RqM Tests").
 #[test]
 fn only_the_pinned_control_shape_takes_the_field_type() {
+    for name in ["ControlWithCaption", "ControlWithOptionCaption"] {
+        assert_eq!(outcome(name), Outcome::Pass, "{name}");
+    }
     for name in [
         "DataItemField",
         "ArrayElementEnumField",
         "NotEditableControl",
-        "ControlWithCaption",
-        "ControlWithOptionCaption",
     ] {
         match outcome(name) {
             Outcome::NotRun(why) => assert!(
