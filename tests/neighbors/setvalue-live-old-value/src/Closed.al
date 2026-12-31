@@ -79,6 +79,25 @@ page 78754 "SVO Closed Lines"
                     Rec.Delete();
                 end;
             }
+            action(NarrowOtherGroup)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetRange("No.", 1, 2);
+                    Rec.FilterGroup(0);
+                end;
+            }
+            action(ShowMarked)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.Mark(true);
+                    Rec.MarkedOnly(true);
+                end;
+            }
         }
     }
 
@@ -288,6 +307,26 @@ codeunit 78754 "SVO Closed Tests"
     begin
         Open(Lines, 2);
         Lines.Remove.Invoke();
+        Lines.Plain.SetValue(5);
+    end;
+
+    [Test]
+    procedure Action_FiltersOtherGroup()
+    var
+        Lines: TestPage "SVO Closed Lines";
+    begin
+        Open(Lines, 3);
+        Lines.NarrowOtherGroup.Invoke();
+        Lines.Plain.SetValue(5);
+    end;
+
+    [Test]
+    procedure Action_ShowsMarkedOnly()
+    var
+        Lines: TestPage "SVO Closed Lines";
+    begin
+        Open(Lines, 3);
+        Lines.ShowMarked.Invoke();
         Lines.Plain.SetValue(5);
     end;
 

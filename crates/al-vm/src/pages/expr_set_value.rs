@@ -21,26 +21,42 @@ use super::draft::unnamed_validation_error;
 use super::shown::{DOUBT_ACTION, DOUBT_ASSUMED, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS, DOUBT_SET_VALUE};
 use super::state::ModalRun;
 use super::*;
+use crate::consistent_marks::ArgRecord;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 /// The calls after which this module serves a SetValue although a read is refused.
 const MEASURED_CALLS: u16 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
 
-/// The page's Rec, its view and the write mark (`action_keeps`).
+/// The page's Rec as an action found it, and the write mark (`action_keeps`).
 pub(super) struct ActionKeeps {
+    rec: Rec,
+    /// The filters of every group, the current group, the marks and MarkedOnly.
+    view: ArgRecord,
     fields: Vec<Value>,
-    view: String,
+    order: RowOrder,
+    company: Option<String>,
     writes: (i64, u64),
 }
 
-impl PartialEq for ActionKeeps {
-    fn eq(&self, other: &Self) -> bool {
-        self.view == other.view
-            && self.writes == other.writes
-            && self.fields.len() == other.fields.len()
-            && self.fields.iter().zip(&other.fields).all(|(a, b)| a.identical(b))
+impl ActionKeeps {
+    /// Whether Rec and the database (`writes`, the write mark now) are still as the action found them.
+    pub(super) fn still_holds(&self, writes: (i64, u64)) -> bool {
+        let r = self.rec.borrow();
+        self.writes == writes
+            && self.order == row_order(&r)
+            && self.company == r.company
+            && self.fields.len() == r.fields.len()
+            && self.fields.iter().zip(r.fields.iter()).all(|(a, b)| a.identical(b))
+            && self.view.filters_kept()
     }
+}
+
+/// The current key, an ad-hoc key and the direction.
+type RowOrder = (usize, Option<(usize, Vec<usize>)>, bool, u32);
+
+fn row_order(r: &al_builtins::value::RecordState) -> RowOrder {
+    (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
 }
 
 /// A copy of a field of Rec that a later write in place does not change: a Blob's buffer is its own.
@@ -164,6 +180,10 @@ impl Session {
             return Err(refusal);
         }
         if old.case == Some(ExprSetValue::InsertsNewRow) && !st.borrow().draft {
+            // A page extension's OnInsertRecord answered false, so no row is stored: no cell holds it.
+            if self.pages.ext_vetoed {
+                return Err(refusal);
+            }
             old.saves_again = !std::mem::take(&mut self.pages.trigger_inserted_row);
             if !old.saves_again && !self.trigger_insert_measured(st) {
                 return Err(refusal);
@@ -203,22 +223,37 @@ impl Session {
     }
 
     /// What an action must leave as it was for the SetValue after it to run on "the current row": the page's Rec, its
-    /// filters and sorting, and the database. `None`: `target` is not an action of a page with a source table.
+    /// filters, marks and sorting, and the database. `None`: `target` is not an action of a page with a source table and
+    /// a control bound to an expression. Reads the record's own state: building its view can record an assumption.
     pub(super) fn action_keeps(&mut self, st: &St, target: Option<&ControlTarget>) -> Option<ActionKeeps> {
         let Some(ControlTarget::Control(i)) = target else {
             return None;
         };
-        if page_of(&self.engine(), st).controls[*i].kind != ir::ControlKind::Action || !self.has_source(st) {
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let has_expression = controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Expr(_)));
+        if controls[*i].kind != ir::ControlKind::Action || !has_expression || !self.has_source(st) {
             return None;
         }
         let rec = self.page_rec(st);
-        let table = self.table(&rec).ok()?;
-        let view = self.get_view(&rec, &table, false).ok()?;
-        let fields = rec.borrow().fields.iter().map(field_as_it_is).collect();
+        let view = ArgRecord::of(Some(&Value::Record(rec.clone())))?;
+        let writes = self.write_mark();
+        let r = rec.borrow();
+        let (fields, order, company) = (
+            r.fields.iter().map(field_as_it_is).collect(),
+            row_order(&r),
+            r.company.clone(),
+        );
+        drop(r);
         Some(ActionKeeps {
-            fields,
+            rec,
             view,
-            writes: self.write_mark(),
+            fields,
+            order,
+            company,
+            writes,
         })
     }
 
@@ -366,7 +401,7 @@ impl Session {
 
     /// The insert of the new row that `activate` made for expression control `idx` failed with `e`: kept for
     /// `raise_failed_insert`. Measured: a duplicate key and an Error of the table's OnInsert, on a Card or Document over a
-    /// database table, without DelayedInsert and OnInsertRecord, whose code wrote nothing. Every other failed insert
+    /// database table, without DelayedInsert and other insert code, whose code wrote nothing. Every other failed insert
     /// keeps `refusal`, the refusal of the read the insert was made after (`refused_read`).
     pub(super) fn keep_failed_insert(
         &mut self,
@@ -377,22 +412,18 @@ impl Session {
     ) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower();
-        // The Error must be the table's own OnInsert's: no subscriber and no table extension code runs in this insert.
-        let t = self.table(&self.page_rec(st))?;
-        let other_code = ["OnBeforeInsert", "OnInsert", "OnAfterInsert"]
-            .iter()
-            .any(|n| !self.ext_triggers(&t, n).is_empty())
-            || ["onbeforeinsertevent", "onafterinsertevent"]
-                .iter()
-                .any(|e| self.engine.events.is_subscribed(t.object as usize, e));
+        let rec = self.page_rec(st);
+        let t = self.table(&rec)?;
+        // The Error must be the table's own OnInsert's: no other code takes part in this insert. A table extension's
+        // OnAfterInsert runs after the write, so it is not in the list of code before it.
         if wrote
-            || other_code
             || (e.code == "Dialog" && self.table_trigger(&t, "OnInsert").is_none())
             || !matches!(page_type, "card" | "document")
             || self.page_property_true(st, "DelayedInsert")
-            || self.page_rec(st).borrow().temporary
-            || self.declares(st, "oninsertrecord")
+            || rec.borrow().temporary
             || !matches!(e.code.as_str(), "DB:RecordExists" | "Dialog")
+            || !self.ext_triggers(&t, "OnAfterInsert").is_empty()
+            || self.insert_code_besides_table_on_insert(st, &rec)?
         {
             return Err(refusal);
         }
