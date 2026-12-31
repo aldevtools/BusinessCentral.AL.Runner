@@ -1,0 +1,9 @@
+{
+  "id": "7f1b6a10-3c4d-4e8a-9b51-12524a000002",
+  "name": "Events Raised Outside Page Neighbors",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "idRanges": [{ "from": 50000, "to": 50099 }],
+  "runtime": "16.0",
+  "target": "Cloud"
+}
