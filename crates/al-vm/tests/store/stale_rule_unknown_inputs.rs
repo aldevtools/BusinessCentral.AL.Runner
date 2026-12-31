@@ -185,6 +185,17 @@ fn a_modifyall_of_no_row_as_one_statement_writes_the_stale_buffer() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ModifyAllNoRow")), "start|5");
 }
 
+// Same assumption, local BC cells R37 and X25: the row's last write is a one-statement ModifyAll, so a Modify of a
+// held buffer without LockTable raises, also after another variable's Modify.
+#[test]
+fn a_modifyall_of_the_row_as_one_statement_raises_for_the_stale_buffer() {
+    let r = al_testkit::run_in(SRC, "C", "ModifyAllWithRow");
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.message.starts_with("Sorry, we just updated this page")),
+        "{r:?}"
+    );
+}
+
 #[test]
 fn inputs_no_cell_measured_refuse_the_write() {
     for routine in [
@@ -198,7 +209,6 @@ fn inputs_no_cell_measured_refuse_the_write() {
         "RollbackThenFindSet",
         "CommittedReadAfterRollback",
         "CommittedFindModifyTrue",
-        "ModifyAllWithRow",
         "TruncateOther",
     ] {
         let r = al_testkit::run_in(SRC, "C", routine);

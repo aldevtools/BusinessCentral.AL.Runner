@@ -473,7 +473,23 @@ codeunit 61010 "BWS Held Tests"
         Expect(Stale);
     end;
 
-    // No cell: a ReadIsolation lock of another variable, or one assigned before the last Commit. Main's answer stays.
+    // Cell L13: the variable's own UpdLock, also assigned before the last Commit.
+    [Test]
+    procedure P_UpdLockAssignedBeforeCommit_Modify_L13()
+    var
+        V: Record "BWS Plain";
+    begin
+        NewPlain(true);
+        V.ReadIsolation := IsolationLevel::UpdLock;
+        Commit();
+        V.Get('a');
+        BulkPlain();
+        V.Qty := 9;
+        asserterror V.Modify();
+        Expect(Stale);
+    end;
+
+    // No cell: a ReadIsolation lock of another variable. Main's answer stays.
     [Test]
     procedure P_OtherVariableUpdLock_Modify()
     var
@@ -483,20 +499,6 @@ codeunit 61010 "BWS Held Tests"
         NewPlain(true);
         L.ReadIsolation := IsolationLevel::UpdLock;
         L.Get('a');
-        V.Get('a');
-        BulkPlain();
-        V.Qty := 9;
-        V.Modify();
-    end;
-
-    [Test]
-    procedure P_UpdLockAssignedBeforeCommit_Modify()
-    var
-        V: Record "BWS Plain";
-    begin
-        NewPlain(true);
-        V.ReadIsolation := IsolationLevel::UpdLock;
-        Commit();
         V.Get('a');
         BulkPlain();
         V.Qty := 9;

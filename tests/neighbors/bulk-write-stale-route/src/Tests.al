@@ -156,6 +156,7 @@ codeunit 61004 "BWS Tests"
         V.Modify();
     end;
 
+    // Cell T06: Modify(true) raises it too, after the table's trigger; this table has none.
     [Test]
     procedure Plain_ModifyAll_Then_Held_ModifyTrue()
     var
@@ -166,7 +167,8 @@ codeunit 61004 "BWS Tests"
         V.Get('a');
         B.ModifyAll(Qty, 7);
         V.Qty := 9;
-        V.Modify(true);
+        asserterror V.Modify(true);
+        Expect(Stale);
     end;
 
     [Test]

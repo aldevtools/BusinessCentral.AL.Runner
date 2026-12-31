@@ -111,7 +111,7 @@ impl Session {
         // A buffer that the last Commit left behind, and that no lock or one-statement ModifyAll concerns, keeps the rule
         // below; `bulk_stale_verdict` answers only where that one refuses.
         let left_behind = committed.is_some_and(|c| mine < c);
-        if (!left_behind || self.set_version(theirs) || origin.is_some_and(|o| o.locked))
+        if (!left_behind || self.set_version(theirs) || origin.is_some_and(|o| o.locked == Some(true)))
             && let Some(verdict) = self.bulk_stale_verdict(t, rec, &row, write)?
         {
             return Ok(verdict);
