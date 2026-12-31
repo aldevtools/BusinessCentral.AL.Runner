@@ -62,3 +62,10 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-ke
 # Refused by main and head: ActionWithoutOnAction_HostWithRowTriggers_AsMain (BC: r20 A E CD1 r20 r30 r20 r10, line 20) and, for
 # CurrPage.Update, SaveChangesLink_UpdateThenError_AsMain, both UpdateRefreshFails_AsMain rows, UpdateAddsLines_MoreThanOneLoad_AsMain
 # and RefreshFailsInCurrRecord_AsMain; these expect what BC gives (issue 12745).
+# Round 16. The two LoadsOnlyWhereTheSaveDidBefore rows expect main's lines; only the flag differs.
+NB SR Round 16 Tests::CommitThenError_FirstAndNextAreUsedUpByTheLoad	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::CommitThenError_CurrRecordPart_LoadsFromTheLineTheMoveReached	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::CommitThenError_ReadOfTheThirdPartLoadsTheChain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::CommitThenError_LastLoadsOnlyWhereTheSaveDidBefore	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::CommitThenError_FindFirstFieldLoadsOnlyWhereTheSaveDidBefore	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::NoOnAction_ExtensionTriggerEmptyError_LoadsTheNewLink	ASSUMED subform-keeps-shown-line (corpus PR 3123)
