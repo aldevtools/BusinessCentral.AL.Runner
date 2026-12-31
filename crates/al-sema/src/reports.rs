@@ -178,7 +178,17 @@ pub struct Layout {
     pub preview_hidden: bool,
 }
 
-/// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
+/// Why a SaveAs is refused for a `labels` section with `label(Name; ..)` entries: which text each language gets is not
+/// served, so the dataset would be written without the label.
+fn label_entry_refusal(section: &ast::Section) -> Option<String> {
+    let entry = section.sections().next()?;
+    Some(format!(
+        "label(Name; ..) entry {} in a labels section (its text in the dataset is not supported yet)",
+        entry.args().first().cloned().unwrap_or_default()
+    ))
+}
+
+/// The property entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
 /// none of which reaches the dataset; an empty text reads as the name (corpus:"PZ Report Labels":
 /// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal.
 fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String> {
@@ -571,10 +581,13 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             }
             // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
-            "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
-                Err(why) => out.dataset_reasons.push(why),
-            },
+            "labels" => {
+                out.dataset_reasons.extend(label_entry_refusal(&top));
+                match label_entries(&top) {
+                    Ok(l) => out.labels.extend(l),
+                    Err(why) => out.dataset_reasons.push(why),
+                }
+            }
             n if LAYOUT_SECTIONS.contains(&n) => out
                 .output
                 .push(format!("report section {n} (a layout) is not supported yet")),
@@ -877,6 +890,8 @@ pub struct ExtLayout {
     pub reasons: Vec<String>,
     /// The `labels` section of the extension.
     pub labels: Vec<(String, String)>,
+    /// Why a SaveAs of the base report is refused (`Layout::dataset_reasons`); a run that writes no dataset runs.
+    pub dataset_reasons: Vec<String>,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
     /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
@@ -921,6 +936,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         adds: Vec::new(),
         reasons: Vec::new(),
         labels: Vec::new(),
+        dataset_reasons: Vec::new(),
         output: Vec::new(),
         layouts: Vec::new(),
         layout_properties: al_ir::report_layouts::layout_property_files(|n| object_property(obj, n))
@@ -1018,10 +1034,13 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
             }
             "requestpage" => {}
             // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
-            "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
-                Err(why) => out.reasons.push(format!("reportextension {why}")),
-            },
+            "labels" => {
+                out.dataset_reasons.extend(label_entry_refusal(&top));
+                match label_entries(&top) {
+                    Ok(l) => out.labels.extend(l),
+                    Err(why) => out.reasons.push(format!("reportextension {why}")),
+                }
+            }
             n if LAYOUT_SECTIONS.contains(&n) => {
                 out.output
                     .push(format!("reportextension section {n} (a layout) is not supported yet"));

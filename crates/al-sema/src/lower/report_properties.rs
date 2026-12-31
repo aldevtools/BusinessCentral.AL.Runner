@@ -158,11 +158,9 @@ fn add_extension_layouts(
                 }
             }
             l.extension_layouts.extend(el.layouts.iter().cloned());
-            l.output.extend(
-                el.output
-                    .iter()
-                    .map(|w| format!("reportextension \"{}\": {w}", ws.objects[e].name)),
-            );
+            let of_extension = |w: &String| format!("reportextension \"{}\": {w}", ws.objects[e].name);
+            l.output.extend(el.output.iter().map(of_extension));
+            l.dataset_reasons.extend(el.dataset_reasons.iter().map(of_extension));
         }
     }
 }
