@@ -436,6 +436,9 @@ impl Session {
 }
 
 #[cfg(test)]
+mod kind_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
