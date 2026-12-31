@@ -842,15 +842,13 @@ fn run_codeunit_inner(
     // them are not built yet.
     let al_runner_object = scratch.runner.filter(|_| data_driven.is_empty());
     // Corpus PR 1465 measured what a failed test leaves under this runner (isolation::failed_test_runner_measured).
-    let runner = runner_key(lowered, al_runner_object);
-    let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner, scratch.hub, execute);
+    let runner_id = runner_key(lowered, al_runner_object);
+    let measured_runner = crate::isolation::failed_test_runner_measured(isolation, runner_id, scratch.hub, execute);
     // BcContainerHelper's route: the codeunit's transaction, and with it that of its number sequences, begins before OnRun
     // (corpus PR 1713 PB3n, PB4n, SqPlainRow.al:48-49; al-vm `sequence_tx.rs`).
     if measured_runner && scratch.driver.one_session() {
-        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner), false);
+        session.begin_sequence_tx(crate::isolation::runner_commit_measured(runner_id), false);
     }
-    // Corpus PR 1624 ran under this runner with TestIsolation = Function (isolation::runner_function_measured).
-    let runner_function_measured = crate::isolation::runner_function_measured(runner);
     // The test codeunit run: called here, or from the OnRun of the test runner codeunit `al_runner_object` when it runs
     // the test codeunit (ADR-066 decision 1, `al_runner.rs`). An error is a result that skips what follows below.
     let ends = std::cell::Cell::new(super::Ends::default());
@@ -873,7 +871,6 @@ fn run_codeunit_inner(
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
         let th = super::test_handlers::Handlers::begin(session, lowered, object, execute)
             .map_err(|w| all(Outcome::NotRun(w)))?;
-        let on_run_rows = scratch.on_run_rows;
         // Under `OnRunRows::TestRunner`, the tests of a codeunit with a declared OnRun that did not raise: their rows rest on
         // the unprobed reporting of OnRun (ADR-055).
         let mut on_run_shape_assumed = false;
@@ -967,7 +964,7 @@ fn run_codeunit_inner(
                     }
                     Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
                     Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
-                        if on_run_rows == OnRunRows::PerTest {
+                        if scratch.on_run_rows == OnRunRows::PerTest {
                             return Err(all(Outcome::NotRun(format!(
                                 "OnRun failed (runner behaviour not pinned): {}",
                                 e.message
@@ -998,7 +995,7 @@ fn run_codeunit_inner(
                     Err(_) => {}
                 }
                 on_run_marks = session.take_marks_for_later();
-                on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
+                on_run_shape_assumed = scratch.on_run_rows == OnRunRows::TestRunner;
                 None
             };
             if let Some(why) = refused {
@@ -1044,9 +1041,8 @@ fn run_codeunit_inner(
         let mut stopped: Option<String> = None;
         let mut queue = data_driven::queue(lowered, object, &tests, &data_driven);
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
-        let mut data_driven_rows: Vec<usize> = Vec::new();
-        // Data-driven procedures whose source read a carried isolated storage key: their cases rest on it (`marks_of_row`).
-        let mut listed_from_carried_key: Vec<usize> = Vec::new();
+        // And the data-driven procedures whose source read a carried key: each of their cases rests on it.
+        let (mut data_driven_rows, mut listed_from_carried_key) = (Vec::new(), Vec::new());
         let mut cases_ok = true;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
         scratch.per_test.note_before_tests(session, &scratch.leak_hits);
@@ -1057,8 +1053,7 @@ fn run_codeunit_inner(
                 if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
-                // The data rows carry what their source read.
-                note_listed_source(session, r, &mut listed_from_carried_key);
+                note_carried_key_read(session, r, &mut listed_from_carried_key);
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -1475,7 +1470,8 @@ fn run_codeunit_inner(
             crate::isolation::after_test(
                 session,
                 checkpoint.as_ref(),
-                runner_function.then_some(runner_function_measured),
+                // Corpus PR 1624 ran under this runner with TestIsolation = Function.
+                runner_function.then(|| crate::isolation::runner_function_measured(runner_id)),
                 sequences.as_mut(),
                 ending,
                 &routine.name,
@@ -2663,10 +2659,10 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
     }
 }
 
-/// Adds `routine`, a data-driven procedure whose source just ran, to `listed` when the source read a carried key.
-fn note_listed_source(session: &mut Session, routine: usize, listed: &mut Vec<usize>) {
+/// The data rows of `r` carry what their source read: notes in `listed` a source that read a carried key.
+fn note_carried_key_read(session: &mut Session, r: usize, listed: &mut Vec<usize>) {
     if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
-        listed.push(routine);
+        listed.push(r);
     }
 }
 
