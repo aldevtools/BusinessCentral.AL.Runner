@@ -183,7 +183,7 @@ impl Session {
         if !on_first {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let mut more = matches!(
             self.record_op(RecordOp::FindSet, &probe, &mut [])?,

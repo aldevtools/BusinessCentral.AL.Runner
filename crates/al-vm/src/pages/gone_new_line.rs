@@ -38,7 +38,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let rows = matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -117,7 +117,7 @@ impl Session {
             return Ok(());
         }
         if let Some(found) = self.neighbor_of_gone_row(&rec)? {
-            *rec.borrow_mut() = found.borrow().clone();
+            *rec.borrow_mut() = found.borrow().working_copy();
             st.borrow_mut().gone_closed_on_row = true;
             return self.populate_current(st);
         }
@@ -141,7 +141,7 @@ impl Session {
     /// The row after `rec` in its view, else the one before it.
     fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
         for which in [">", "<"] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
             if matches!(found, Value::Boolean(true)) {

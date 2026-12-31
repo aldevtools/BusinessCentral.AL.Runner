@@ -395,7 +395,7 @@ impl Session {
     pub(super) fn begin_later_close(&mut self, st: &St) -> Result<bool, Signal> {
         if let Some((shown, true)) = st.borrow().forced_close_vetoed.clone() {
             let rec = self.page_rec(st);
-            let kept = Rc::new(RefCell::new(rec.borrow().clone()));
+            let kept = Rc::new(RefCell::new(rec.borrow().working_copy()));
             kept.borrow_mut().fields = shown.into();
             if self.gate_read(|s| s.stored_row(&kept))?.is_none() {
                 return unsupported(
