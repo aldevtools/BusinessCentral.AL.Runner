@@ -35,3 +35,109 @@ subscriber error	TestField	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_Tf
 subscriber error	Confirm	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell B_CfE_Q
 subscriber error	handler error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell F_HeE_Q
 subscriber error	Message or StrMenu or page	NOT MEASURED an unhandled dialog other than Confirm in the subscriber
+r3 page	Card	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 page	Document	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell DocE2q_msg
+r3 open	OpenEdit	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 open	RunModal	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell M2q_msg
+r3 rows-left	one	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 rows-left	none	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E1q_msg
+r3 event	query	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 event	close	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2c_msg
+r3 subscriber-ui	Message	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 subscriber-ui	StrMenu	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_menu
+r3 subscriber-ui	RunModal	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_rm
+r3 subscriber-ui	Page.Run	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_run
+r3 subscriber-ui	Confirm	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E1q_cf
+r3 handler	none	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg
+r3 handler	answers	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_msg_h
+r3 handler	raises	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_bad
+r3 error	Get	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_get
+r3 error	Modify	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_mod
+r3 error	FieldError	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_fe
+r3 error	division	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_div
+r3 error	ErrorInfo	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_info
+r3 binding	bound-by-test	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell BndTestE2
+r3 binding	bound-by-page	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell BndPageE2
+r3 binding	unbound-before-delete	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell BndUnboundE2
+r3 binding	unbound-in-action	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell BndActE2
+r3 part-trigger-raises	OnQueryClosePage	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell CE2pq
+r3 part-trigger-raises	OnClosePage	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell CE2pc
+r3 part-extension	OnQueryClosePage	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell XQE2
+r3 part-extension	OnClosePage	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell XCE2
+r3 part-extension	both	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell XBE2
+r3 kept-by	veto	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2veto_again
+r3 kept-by	handled-query-error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2q_again
+r3 kept-by	handled-trigger-error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2tqh_again
+r3 after-raise	OnClosePage-trigger	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2tc_again
+r3 second-action	OnAction	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2veto_again
+r3 second-action	RunObject	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell E2veto_run
+open mode	OpenEdit	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_OpenEdit_A1
+open mode	Run	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_Run_A1
+open mode	RunRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunRec_A1
+open mode	RunFld	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunFld_A1
+open mode	Run0	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_Run0_A1
+open mode	VRun	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRun_A1
+open mode	VRunRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunRec_A1
+open mode	VRunView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunView_A1
+open mode	VRunBoth	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunBoth_A1
+open mode	HObj	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_HObj_A1
+open mode	HCode	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_HCode_A1
+open mode	HCodeNo	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_HCodeNo_A1
+open mode	PhRun	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_PhRun_A1
+open mode	PhRunRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_PhRunRec_A1
+open mode	PhVRun	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_PhVRun_A1
+open mode	MFn	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFn_A1
+open mode	MFnRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnRec_A1
+open mode	MFnFld	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnFld_A1
+open mode	MFn0	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFn0_A1
+open mode	MSt	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MSt_A1
+open mode	MStRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MStRec_A1
+open mode	MV	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MV_A1
+open mode	MVRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVRec_A1
+open mode	MVView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVView_A1
+open mode	MVBoth	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVBoth_A1
+open mode	MVLook	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVLook_A1
+open mode	MVSt	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVSt_A1
+open mode	ONewGo	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_ONewGo_A1
+open mode	OViewEdit	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_OViewEdit_A1
+open mode	OEditView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_OEditView_A1
+open mode	LOnRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LOnRec_A1
+open mode	LLink	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LLink_A1
+open mode	LMView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LMView_A1
+open mode	LMEdit	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LMEdit_A1
+open mode	LPView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LPView_A1
+open mode	LView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LView_A1
+open mode	LEdit	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_LEdit_A1
+open mode	RelLook	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelLook_A1
+open mode	RelCnt	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelCnt_A1
+open mode	RelOnLook	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelOnLook_A1
+open mode	RelDrill	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelDrill_A1
+open mode	VRunLook	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunLook_A1
+open mode	VRunEd	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunEd_A1
+open mode	VRunProc	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VRunProc_A1
+open mode	MVProc	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVProc_A1
+open mode	RunVar	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunVar_A1
+open mode	MVar	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVar_A1
+open mode	MLookRec	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MLookRec_A1
+open mode	OE	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_OE_A1
+open mode	OEF	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_OEF_A1
+open mode	RunId	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunId_A1
+open mode	RunNum	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunNum_A1
+open mode	RunOr	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunOr_A1
+open mode	RunG2	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RunG2_A1
+open mode	VTvId	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvId_A1
+open mode	VTvNum	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1
+open mode	VSrNum	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VSrNum_A1
+open mode	MFnNum	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnNum_A1
+open mode	MVTvNum	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVTvNum_A1
+open mode	MVGet	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MVGet_A1
+open mode	relation lookup	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelLook_V1
+view filter on one field	SourceTableView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell S_OE_A1
+view filter on one field	SetTableView	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1
+view filter on one field	caller record	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnNum_A1
+page type of the blank record	Card	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1
+page type of the blank record	Document	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1 of the Document app
+subscriber of the blank record	heard	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1
+subscriber of the blank record	none	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1 of the app without subscribers
+later close in a handler of a kept page	relation lookup	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelLook_V1
+later close in a handler of a kept page	RunModal	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnNum_V1
