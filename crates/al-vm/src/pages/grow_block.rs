@@ -73,11 +73,10 @@ impl Session {
             && (self.page_code_is(st, &CODE)? || self.page_code_is(st, &WITH_NEW_RECORD)?))
     }
 
-    /// The open has read a full load, which ends on the row `last`: whether a row follows it is settled now, not from the
-    /// rows that exist later (corpus PR 3115, "LT ORX Tests": `Opened20_FilterRemoved_InsertAfterView`,
-    /// `Opened20_FilterRemoved_InsertAtTableEnd`, `Opened21_FilterRemoved_NoInsert_NoDownLoad`). On a page of the shape the
-    /// block knows its end by it (corpus PR 2470: a view of 20 rows never loads again, one of 21 does even after a row
-    /// was deleted). Reads that row without a trigger and leaves Rec as it was.
+    /// A fill has read a full load, which ends on the row `last`: whether a row follows it is settled now. On a page of the
+    /// shape the block knows its end by it (corpus PR 2470: a view of 20 rows never loads again, one of 21 does even after
+    /// a row was deleted). Every other page only keeps the answer, for a filter to compare (`opened_fill.rs`). Reads that
+    /// row without a trigger and leaves Rec as it was.
     pub(super) fn note_end_at_full_open(&mut self, st: &St, last: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let grows = self.page_grows_one_block(st)?;
@@ -95,7 +94,7 @@ impl Session {
         if grows && !followed {
             window.mark_end_known();
         }
-        window.note_later_load(followed);
+        window.note_followed_at_fill(followed);
         Ok(())
     }
 

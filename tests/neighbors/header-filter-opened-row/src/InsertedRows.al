@@ -1,6 +1,6 @@
-// A List that opens on exactly 20 rows has shown the end of its view when the open's fill ends: a row the OnValidate
-// inserts afterwards, before it removes the filter, does not change that. The page and the traces are those of corpus
-// PR 3115, "LT ORX Tests" (`Opened20_FilterRemoved_*`, `Opened21_FilterRemoved_NoInsert_NoDownLoad`).
+// A List that opens on 20 or 21 rows, with a row written between the open's fill and the filter. The page and the traces
+// of the OnValidate inserts are those of corpus PR 3115, "LT ORX Tests" (`Opened20_FilterRemoved_*`). The expected values
+// here are main's answers: BC's are in differences.tsv.
 table 77460 "HFN Split Row"
 {
     DataClassification = SystemMetadata;
@@ -48,6 +48,15 @@ codeunit 77460 "HFN Split Log"
     begin
         if InsertNo <> 0 then
             Put(InsertNo, 1);
+        InsertNo := 0;
+    end;
+
+    procedure DeleteRow(No: Integer)
+    var
+        Row: Record "HFN Split Row";
+    begin
+        Row.Get(No);
+        Row.Delete();
     end;
 
     local procedure Put(No: Integer; Batch: Integer)
@@ -136,6 +145,22 @@ page 77460 "HFN Split List"
                     Log.Add('A' + Format(Rec."No."));
                 end;
             }
+            action(Add)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('I');
+                    Log.InsertNew();
+                end;
+            }
+            action(Drop)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('D');
+                    Log.DeleteRow(31);
+                end;
+            }
         }
     }
 
@@ -181,6 +206,36 @@ codeunit 77461 "HFN Inserted Row Tests"
         Run(20, 999, '11>11>11 O;R11-30;R11;|F;V11;v11;R11-30;R11;R30;R101-120;=;|A;R11;R11;A11;R11;R11-30;R11;R30;R101-120;=;|X;R11;');
     end;
 
+    [Test]
+    procedure Opened20_InsertBeforeFirst()
+    begin
+        Run(20, 5, '?');
+    end;
+
+    [Test]
+    procedure Opened20_ActionInsertsAfterView()
+    begin
+        Before := 'Add';
+        Run(20, 50, '?');
+    end;
+
+    [Test]
+    procedure Opened20_ActionInsertsBeforeView()
+    begin
+        Before := 'Add';
+        Run(20, 5, '?');
+    end;
+
+    [Test]
+    procedure Opened21_ActionDeletesFollowingRow()
+    begin
+        Before := 'Drop';
+        Run(21, 0, '?');
+    end;
+
+    var
+        Before: Text;
+
     local procedure Run(ViewCount: Integer; InsertNo: Integer; Expected: Text)
     var
         P: TestPage "HFN Split List";
@@ -190,6 +245,10 @@ codeunit 77461 "HFN Inserted Row Tests"
         Log.Start(ViewCount, InsertNo);
         P.OpenEdit();
         Out := P.NoCtl.Value();
+        if Before = 'Add' then
+            P.Add.Invoke();
+        if Before = 'Drop' then
+            P.Drop.Invoke();
         Log.Add('|F');
         P.SelCtl.SetValue(1);
         Log.Add('=');

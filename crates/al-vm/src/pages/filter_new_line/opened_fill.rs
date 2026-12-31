@@ -32,23 +32,29 @@ impl Session {
         }
         // The count holds the row itself.
         let above_before = self.rows_from(&left, -1, load_size() + 1)?.len().saturating_sub(1);
-        line.held_end |= self.end_was_shown(st, &left)?;
+        let Some(shown) = self.end_was_shown(st, &left)? else {
+            return Ok(None);
+        };
+        line.held_end |= shown;
         line.above_before = Some(above_before);
         Ok(Some(self.reads_around(st, view, above_before, line.held_end)))
     }
 
     /// Whether a read of the page has shown it the end of the view `left`, which it leaves (`Refresh::held`). A load that
     /// ends short shows it. A full load shows it only in a fill (cell `Rn.U.P.21.19.FA`), not in a GoToKey, also when its
-    /// last row is the last of the view. The fill of the open settles that when it ends (`note_end_at_full_open`); only
-    /// after another fill the table is asked here.
-    fn end_was_shown(&mut self, st: &St, left: &Rec) -> Result<bool, Signal> {
+    /// last row is the last of the view. The fill settles that when it ends (`note_end_at_full_open`). `None`: a row
+    /// follows its last one now and did not then, or the other way round, after a write between the fill and the filter.
+    /// No cell has that with a row before the filter, so the page keeps the answer without these rules.
+    fn end_was_shown(&mut self, st: &St, left: &Rec) -> Result<Option<bool>, Signal> {
         let last = st.borrow().window.last_of_a_full_fill().map(|w| w.stored.clone());
         let Some(last) = last else {
-            return Ok(st.borrow().window.end_was_shown());
+            return Ok(Some(st.borrow().window.end_was_shown()));
         };
         let probe = Rc::new(RefCell::new(left.borrow().clone()));
         probe.borrow_mut().fields = last.into();
-        Ok(self.rows_from(&probe, 1, 2)?.len() == 1)
+        let followed = self.rows_from(&probe, 1, 2)?.len() == 2;
+        let settled = st.borrow().window.followed_at_fill();
+        Ok(settled.is_none_or(|s| s == followed).then_some(!followed))
     }
 
     /// The same for the refresh after an action, which repeats the count above of the filter before it
