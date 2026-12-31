@@ -1,0 +1,5 @@
+# key	entry
+SVO Served Tests::New_Text	PINNED corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable after TestPage.New the write is the ordinary one
+SVO Served Tests::New_Boolean	PINNED corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable after TestPage.New the write is the ordinary one
+SVO Served Tests::New_OnValidateRuns	PINNED corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable after TestPage.New the write is the ordinary one
+SVO Served Tests::Part_New_OnValidateRuns	PINNED corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable after TestPage.New the write is the ordinary one

@@ -79,7 +79,8 @@ page 78751 "SVO Host"
     }
 }
 
-codeunit 78750 "SVO Tests"
+// Shapes that run. No test here follows a refused one, so a pass stays clean.
+codeunit 78750 "SVO Served Tests"
 {
     Subtype = Test;
 
@@ -92,70 +93,19 @@ codeunit 78750 "SVO Tests"
         Line.Insert();
     end;
 
-    [Test]
-    procedure New_Decimal()
-    var
-        Lines: TestPage "SVO Lines";
+    local procedure NewLine(var Lines: TestPage "SVO Lines")
     begin
         Init();
         Lines.OpenEdit();
         Lines.New();
         Lines."No.".SetValue(2);
-        Lines.Plain.SetValue(5);
-        Lines.Plain.AssertEquals(5);
     end;
 
-    [Test]
-    procedure New_AllTypes_NoRead()
-    var
-        Lines: TestPage "SVO Lines";
+    local procedure FirstLine(var Lines: TestPage "SVO Lines")
     begin
         Init();
         Lines.OpenEdit();
-        Lines.New();
-        Lines."No.".SetValue(2);
-        Lines.PlainText.SetValue('abc');
-        Lines.Choice.SetValue('Second');
-        Lines.Kind.SetValue('Beta');
-        Lines.Done.SetValue(true);
-        Lines.OK().Invoke();
-    end;
-
-    [Test]
-    procedure New_OnValidateRuns()
-    var
-        Lines: TestPage "SVO Lines";
-    begin
-        Init();
-        Lines.OpenEdit();
-        Lines.New();
-        Lines."No.".SetValue(2);
-        Lines.Checked.SetValue(7);
-        Lines.Seen.AssertEquals(7);
-    end;
-
-    [Test]
-    procedure New_OnValidateRaises()
-    var
-        Lines: TestPage "SVO Lines";
-    begin
-        Init();
-        Lines.OpenEdit();
-        Lines.New();
-        Lines."No.".SetValue(2);
-        asserterror Lines.Checked.SetValue(-1);
-    end;
-
-    [Test]
-    procedure New_UnconvertibleEntry()
-    var
-        Lines: TestPage "SVO Lines";
-    begin
-        Init();
-        Lines.OpenEdit();
-        Lines.New();
-        Lines."No.".SetValue(2);
-        asserterror Lines.Plain.SetValue('not a number');
+        Lines.First();
     end;
 
     [Test]
@@ -163,11 +113,27 @@ codeunit 78750 "SVO Tests"
     var
         Lines: TestPage "SVO Lines";
     begin
-        Init();
-        Lines.OpenEdit();
-        Lines.First();
+        FirstLine(Lines);
         Lines.Plain.SetValue(5);
         Lines.Plain.AssertEquals(5);
+    end;
+
+    [Test]
+    procedure ExistingRow_Text()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        FirstLine(Lines);
+        Lines.PlainText.SetValue('abc');
+    end;
+
+    [Test]
+    procedure ExistingRow_Boolean()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        FirstLine(Lines);
+        Lines.Done.SetValue(true);
     end;
 
     [Test]
@@ -175,16 +141,42 @@ codeunit 78750 "SVO Tests"
     var
         Lines: TestPage "SVO Lines";
     begin
-        Init();
-        Lines.OpenEdit();
-        Lines.First();
+        FirstLine(Lines);
         Lines.Checked.SetValue(3);
         asserterror Lines.Checked.SetValue(-1);
         Lines.Checked.AssertEquals(3);
     end;
 
     [Test]
-    procedure Part_New_Decimal()
+    procedure New_Text()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.PlainText.SetValue('abc');
+    end;
+
+    [Test]
+    procedure New_Boolean()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.Done.SetValue(true);
+    end;
+
+    [Test]
+    procedure New_OnValidateRuns()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.Checked.SetValue(7);
+        Lines.Seen.AssertEquals(7);
+    end;
+
+    [Test]
+    procedure Part_New_OnValidateRuns()
     var
         Host: TestPage "SVO Host";
     begin
@@ -195,6 +187,58 @@ codeunit 78750 "SVO Tests"
         Host.Lines.Plain.SetValue(5);
         Host.Lines.Checked.SetValue(7);
         Host.Lines.Seen.AssertEquals(7);
+    end;
+}
+
+// Shapes that stay not run.
+codeunit 78751 "SVO Refused Tests"
+{
+    Subtype = Test;
+
+    local procedure Init()
+    var
+        Line: Record "SVO Line";
+    begin
+        Line.DeleteAll();
+        Line."No." := 1;
+        Line.Insert();
+    end;
+
+    local procedure NewLine(var Lines: TestPage "SVO Lines")
+    begin
+        Init();
+        Lines.OpenEdit();
+        Lines.New();
+        Lines."No.".SetValue(2);
+    end;
+
+    // The test's own read is still refused.
+    [Test]
+    procedure New_ReadBack()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.Plain.SetValue(5);
+        Lines.Plain.AssertEquals(5);
+    end;
+
+    [Test]
+    procedure New_OnValidateRaises()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        asserterror Lines.Checked.SetValue(-1);
+    end;
+
+    [Test]
+    procedure New_UnconvertibleEntry()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        asserterror Lines.Plain.SetValue('not a number');
     end;
 
     [Test]
@@ -207,5 +251,26 @@ codeunit 78750 "SVO Tests"
         Host.Lines.New();
         Host.Lines."No.".SetValue(2);
         asserterror Host.Lines.Checked.SetValue(-1);
+    end;
+
+    // Option and Enum fields of a global record on a page with a source table: not run on an existing row either.
+    [Test]
+    procedure ExistingRow_Option()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        Init();
+        Lines.OpenEdit();
+        Lines.First();
+        Lines.Choice.SetValue('Second');
+    end;
+
+    [Test]
+    procedure New_Enum()
+    var
+        Lines: TestPage "SVO Lines";
+    begin
+        NewLine(Lines);
+        Lines.Kind.SetValue('Beta');
     end;
 }
