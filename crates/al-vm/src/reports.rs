@@ -465,20 +465,28 @@ impl Session {
                             let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
                             self.report.end_run(outer);
+                            // A RunModal whose trigger raises leaves the Language of a new instance, which the probe of corpus
+                            // PR 3103 measures; nothing else of the variable is measured there, so it stays. The bare
+                            // `RunModal()` in a procedure of the instance keeps the Language too.
+                            if id == ids::REPORT_RUNMODAL_1
+                                && matches!(ran, Err(Signal::Error(_)))
+                                && !Rc::ptr_eq(&running, &inst)
+                            {
+                                self.language_of_new_instance(&inst);
+                            }
                             ran
                         }
-                        Err(e) => Err(e),
+                        // A RunModal whose request page the platform refuses to open (a pending write) leaves the
+                        // variable reset: the next Execute runs OnInitReport again
+                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute).
+                        Err(e) => {
+                            if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
+                                self.report_clear(&inst)?;
+                            }
+                            Err(e)
+                        }
                     }
                 };
-                // A RunModal that raises leaves the variable reset: the next use runs OnInitReport again. Its request page could
-                // not open (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute), or a trigger raised, which the
-                // probe of corpus PR 3103 measures. The bare `RunModal()` in a procedure of the instance keeps it.
-                if id == ids::REPORT_RUNMODAL_1
-                    && matches!(result, Err(Signal::Error(_)))
-                    && !Rc::ptr_eq(&running, &inst)
-                {
-                    self.report_clear(&inst)?;
-                }
                 // "With the Run method, the variable is automatically cleared after the method is
                 // run" (the file header of corpus:"STV Tests"); a global read afterwards belongs
                 // to a new instance (the file header of corpus:"Test Report Run RequestPage",
@@ -923,6 +931,7 @@ impl Session {
         let caller_language = self.report.curr_report_language;
         let r = self.call(object, on_init, inst.clone(), Vec::new());
         self.report.curr_report_language = caller_language;
+        self.note_language_of_init(inst);
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
