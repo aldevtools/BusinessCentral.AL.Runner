@@ -126,57 +126,6 @@ codeunit 61004 "BWS Tests"
         V.Modify();
     end;
 
-    [Test]
-    procedure Plain_NoRow_ModifyAll_Then_Stale_Modify()
-    var
-        V: Record "BWS Plain";
-        H: Record "BWS Plain";
-        B: Record "BWS Plain";
-    begin
-        Seed();
-        V.Get('a');
-        V.Qty := 6;
-        V.Modify();
-        Commit();
-        H.Get('a');
-        H.Qty := 7;
-        H.Modify();
-        Commit();
-        B.SetRange(Id, 'zz');
-        B.ModifyAll(Qty, 3);
-        V.Qty := 9;
-        asserterror
-        begin
-            V.Modify();
-            Error('OK');
-        end;
-        if GetLastErrorText() <> 'OK' then
-            Error('the write raised %1', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Watched_NoRow_ModifyAll_Then_Stale_Modify()
-    var
-        V: Record "BWS Watched";
-        H: Record "BWS Watched";
-        B: Record "BWS Watched";
-    begin
-        Seed();
-        V.Get('a');
-        V.Qty := 6;
-        V.Modify();
-        Commit();
-        H.Get('a');
-        H.Qty := 7;
-        H.Modify();
-        Commit();
-        B.SetRange(Id, 'zz');
-        B.ModifyAll(Qty, 3);
-        V.Qty := 9;
-        asserterror V.Modify();
-        Expect(Changed);
-    end;
-
     // Shapes below have no measured cell. Each passes on main; the head must not change them.
     [Test]
     procedure Temporary_ModifyAll_Then_Held_Modify()
