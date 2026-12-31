@@ -132,7 +132,15 @@ codeunit 50446 "RE Fn Tests"
             Row."No." := I;
             Row.Insert();
         end;
+        Release();
         BindSubscription(Subs);
+    end;
+
+    // The global stays bound from one test to the next.
+    local procedure Release()
+    begin
+        if UnbindSubscription(Subs) then;
+        Clear(Subs);
     end;
 
     local procedure Check(Want: Text)
@@ -258,6 +266,7 @@ codeunit 50446 "RE Fn Tests"
         Leaving: Codeunit "RE Fn Leaving Subs";
         Row: Record "RE Row";
     begin
+        Release();
         Row.DeleteAll();
         Row."No." := 1;
         Row.Insert();

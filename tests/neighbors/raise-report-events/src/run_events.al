@@ -203,6 +203,7 @@ codeunit 50432 "RE Run Driver"
     procedure Go(Kind: Text; Change: Text; Rows: Integer) Got: Text
     var
         Row: Record "RE Row";
+        P: Record "Printer Selection";
         Subs: Codeunit "RE Run Subs";
         I: Integer;
     begin
@@ -220,6 +221,9 @@ codeunit 50432 "RE Run Driver"
             Got := L.Take() + ' error'
         else
             Got := L.Take() + ' ' + GetLastErrorText();
+        // The run committed a row of `PrinterRow`; the next test starts without one.
+        P.SetRange("Report ID", Report::"RE Run Rdlc");
+        P.DeleteAll();
     end;
 
     [TryFunction]
