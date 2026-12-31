@@ -303,11 +303,10 @@ impl Session {
         self.declares(part, "onfindrecord") && self.declares(part, "onaftergetcurrrecord")
     }
 
-    /// Part `st` lands on a stored row after the `New()` of its host: OnFindRecord(`=`) (cell A_FC_N_REP). A part with
+    /// Part `st` lands on a stored row in an action after the `New()` of its host: OnFindRecord(`=`) (cell A_FC_N_REP). A part with
     /// OnAfterGetRecord asks it in `populate_window`.
     pub(in crate::pages) fn find_landed_row(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().owed_round != OwedRound::Nothing
-            && st.borrow().landing_first
+        if matches!(st.borrow().owed_round, OwedRound::RanInAction(_))
             && self.finds_current_row(st)
             && !self.declares(st, "onaftergetrecord")
         {
