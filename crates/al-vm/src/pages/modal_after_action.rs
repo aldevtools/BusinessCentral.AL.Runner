@@ -236,8 +236,9 @@ impl Session {
         if (still_stored || not_blank) && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        self.card_query_close_before_forced_close(st)?;
-        self.page_trigger(st, "onclosepage", vec![])?;
+        if !self.run_forced_close_code(st, !still_stored)? {
+            return Ok(());
+        }
         if measured {
             let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
