@@ -1,0 +1,211 @@
+interface "NB IShape"
+{
+    procedure Name(): Text;
+}
+
+interface "NB IWide" extends "NB IShape"
+{
+    procedure Width(): Integer;
+}
+
+codeunit 78620 "NB Shape" implements "NB IWide"
+{
+    procedure Name(): Text
+    begin
+        exit('a');
+    end;
+
+    procedure Width(): Integer
+    begin
+        exit(1);
+    end;
+}
+
+enum 78620 "NB Kind" implements "NB IShape"
+{
+    value(0; Plain)
+    {
+        Implementation = "NB IShape" = "NB Shape";
+    }
+}
+
+codeunit 78621 "NB Events"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnNobody(S: Interface "NB IShape")
+    begin
+    end;
+}
+
+codeunit 78622 "NB Neighbors"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Assigned_ByValueAndExitAndListAdd()
+    var
+        S: Interface "NB IShape";
+        L: List of [Interface "NB IShape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        L.Add(Returned(S));
+        Check(Named(S) = 'a', 'by value');
+        Check(L.Count() = 1, 'count');
+    end;
+
+    [Test]
+    procedure Assigned_IntoVariant()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+        V: Variant;
+    begin
+        S := Impl;
+        V := S;
+        Check(V.IsCodeunit(), 'variant');
+    end;
+
+    [Test]
+    procedure Unset_PassedByVar()
+    var
+        S: Interface "NB IShape";
+    begin
+        TakeByVar(S);
+    end;
+
+    [Test]
+    procedure Unset_IsAndAs()
+    var
+        S: Interface "NB IShape";
+    begin
+        Check(not (S is "NB IWide"), 'is');
+    end;
+
+    [Test]
+    procedure Unset_DiscardedResult()
+    begin
+        NoShape();
+    end;
+
+    [Test]
+    procedure Unset_PublisherWithoutSubscriber()
+    var
+        S: Interface "NB IShape";
+        Events: Codeunit "NB Events";
+    begin
+        Events.OnNobody(S);
+    end;
+
+    [Test]
+    procedure Extended_Assigned_AsBase()
+    var
+        W: Interface "NB IWide";
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        W := Impl;
+        S := W;
+        Check(Named(W) = 'a', 'wide by value');
+        Check(S.Name() = 'a', 'base');
+    end;
+
+    [Test]
+    procedure Extended_Unset_ByValue()
+    var
+        W: Interface "NB IWide";
+    begin
+        asserterror Named(W);
+        Check(GetLastErrorText() = 'Interface not initialized', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Enum_IntoInterface()
+    var
+        S: Interface "NB IShape";
+    begin
+        S := "NB Kind"::Plain;
+        Check(Named(S) = 'a', 'enum');
+    end;
+
+    [Test]
+    procedure AddRange_OfAList()
+    var
+        S: Interface "NB IShape";
+        Source: List of [Interface "NB IShape"];
+        Target: List of [Interface "NB IShape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Source.Add(S);
+        Target.AddRange(Source);
+        Check(Target.Count() = 1, 'count');
+    end;
+
+    [Test]
+    procedure RemoveStatement_Unset()
+    var
+        S: Interface "NB IShape";
+        L: List of [Interface "NB IShape"];
+    begin
+        asserterror L.Remove(S);
+        Check(GetLastErrorText() <> '', 'error');
+    end;
+
+    [Test]
+    procedure RemoveStatement_Assigned()
+    var
+        S: Interface "NB IShape";
+        L: List of [Interface "NB IShape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        L.Add(S);
+        asserterror L.Remove(S);
+        Check(GetLastErrorText() <> '', 'error');
+    end;
+
+    [Test]
+    procedure CodeunitList_Search()
+    var
+        L: List of [Codeunit "NB Shape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        L.Add(Impl);
+        asserterror if L.Contains(Impl) then;
+        Check(GetLastErrorText() <> '', 'error');
+    end;
+
+    [Test]
+    procedure In_OtherTypes()
+    var
+        I: Integer;
+    begin
+        I := 2;
+        Check(I in [1, 2], 'in');
+    end;
+
+    local procedure NoShape(): Interface "NB IShape"
+    begin
+    end;
+
+    local procedure Returned(S: Interface "NB IShape"): Interface "NB IShape"
+    begin
+        exit(S);
+    end;
+
+    local procedure Named(S: Interface "NB IShape"): Text
+    begin
+        exit(S.Name());
+    end;
+
+    local procedure TakeByVar(var S: Interface "NB IShape")
+    begin
+    end;
+
+    local procedure Check(Ok: Boolean; What: Text)
+    begin
+        if not Ok then
+            Error(What);
+    end;
+}
