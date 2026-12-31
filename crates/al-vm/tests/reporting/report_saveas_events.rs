@@ -279,7 +279,7 @@ codeunit 50978 "SE Header Tests"
     procedure NoAddress(): Boolean begin exit(SaveAs('')); end;
     procedure WithCity(): Boolean begin exit(SaveAs('Town')); end;
 
-    procedure CaptionMlLabelIn1031(): Boolean
+    procedure CaptionClassIn1031(): Boolean
     var
         B: Record "SE Blob";
         OutS: OutStream;
@@ -288,7 +288,7 @@ codeunit 50978 "SE Header Tests"
         B.Insert();
         B.Data.CreateOutStream(OutS);
         GlobalLanguage(1031);
-        exit(Report.SaveAs(Report::"SE Ml Label", '', ReportFormat::Xml, OutS));
+        exit(Report.SaveAs(Report::"SE Class Caption", '', ReportFormat::Xml, OutS));
     end;
 
     procedure NoTextsIn1031(): Boolean
@@ -298,20 +298,24 @@ codeunit 50978 "SE Header Tests"
     end;
 }
 
-report 50979 "SE Ml Label"
+table 50979 "SE Classed"
 {
-    dataset { dataitem(T; "SE Blob") { column(TId; Id) { } } }
-    labels { label(LblMl; ENU = 'LmlEn', DEU = 'LmlDe'); }
+    fields { field(1; Id; Integer) { CaptionClass = '1,1,1'; } }
+}
+
+report 50979 "SE Class Caption"
+{
+    dataset { dataitem(T; "SE Classed") { column(TId; Id) { IncludeCaption = true; } } }
 }
 "#;
 
 /// The company block of the header alone made a SaveAs in 1031 refuse, so a text that is not measured there still does: a
-/// `label(..)` with its own entry for the language (not served by assumption `report-language-every-start`).
+/// CaptionClass on an IncludeCaption column (not served by assumption `report-language-every-start`).
 #[test]
 fn an_unmeasured_text_beside_the_company_block_is_refused_in_1031() {
     assert_refused(
-        al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "CaptionMlLabelIn1031"),
-        "with a CaptionML",
+        al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "CaptionClassIn1031"),
+        "the caption of field Id (not pinned)",
     );
 }
 
