@@ -832,6 +832,7 @@ pub const INVENTED_IDS: &[&str] = &[
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
     "Interface.Read#1",
+    "List.AddRangeInterfaces#1",
     "Interface.Searched#1",
     "Interface.Removed#1",
     "Interface.Compare#2",

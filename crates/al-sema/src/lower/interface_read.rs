@@ -17,6 +17,7 @@ use super::*;
 const READ: &str = "Interface.Read#1";
 const SEARCHED: &str = "Interface.Searched#1";
 const REMOVED: &str = "Interface.Removed#1";
+const ADD_RANGE: &str = "List.AddRangeInterfaces#1";
 const COMPARE: &str = "Interface.Compare#2";
 
 impl Lowerer<'_> {
@@ -28,7 +29,8 @@ impl Lowerer<'_> {
         match self.list_search_of(n) {
             Some((method, _)) if method == "contains" || method == "indexof" => Some(SEARCHED),
             Some((method, true)) if method == "remove" => Some(REMOVED),
-            // A `Remove` statement and `LastIndexOf` are not measured: the value goes in unchecked.
+            // An element of `AddRange` goes in as it is: the List raises when it reaches it (`interface_add_range`).
+            // A `Remove` statement and `LastIndexOf` are not measured: they go in unchecked too.
             Some(_) => None,
             None => Some(READ),
         }
@@ -44,17 +46,37 @@ impl Lowerer<'_> {
         })
     }
 
+    /// `e`, the lowered call `n`: `AddRange` on a List of interfaces adds element by element and raises at the first
+    /// unset one, so it is its own builtin (corpus:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
+    pub(crate) fn interface_add_range(&self, n: &SyntaxNode, mut e: ir::Expr) -> L<ir::Expr> {
+        if matches!(self.list_method_of(n), Some((method, _)) if method == "addrange")
+            && let ir::Expr::Builtin { id, .. } = &mut e
+            && *id == super::call::builtin_id("List.AddRange#1")?
+        {
+            *id = super::call::builtin_id(ADD_RANGE)?;
+        }
+        Ok(e)
+    }
+
     /// The name of the search method of a List of interfaces whose argument `n` is, and whether its result is used.
     fn list_search_of(&self, n: &SyntaxNode) -> Option<(String, bool)> {
         let args = n.parent().filter(|p| p.kind() == SyntaxKind::ArgList)?;
-        let call = args.parent().filter(|p| p.kind() == SyntaxKind::CallExpr)?;
-        let member = call.children().next().filter(|m| m.kind() == SyntaxKind::MemberExpr)?;
-        let list = member.children().next()?;
-        if !matches!(self.ty_ref(&list), Ty::List(e) if matches!(*e, Ty::Object(ObjKind::Interface, _))) {
+        self.list_method_of(&args.parent()?)
+    }
+
+    /// The method `call` calls on a List of interfaces, of those with their own answer here, and whether its result is
+    /// used.
+    fn list_method_of(&self, call: &SyntaxNode) -> Option<(String, bool)> {
+        if call.kind() != SyntaxKind::CallExpr {
             return None;
         }
-        let method = sig_tokens(&member).last()?.text().to_ascii_lowercase();
-        if !matches!(method.as_str(), "contains" | "indexof" | "lastindexof" | "remove") {
+        let member = call.children().next().filter(|m| m.kind() == SyntaxKind::MemberExpr)?;
+        let list = member.children().next()?;
+        if !matches!(self.ty_ref(&list), Ty::List(e) if matches!(**e, Ty::Object(ObjKind::Interface, _))) {
+            return None;
+        }
+        let method = member.children().nth(1)?.text().to_string().trim().to_ascii_lowercase();
+        if !matches!(method.as_str(), "contains" | "indexof" | "lastindexof" | "remove" | "addrange") {
             return None;
         }
         let used = call.parent().is_none_or(|p| p.kind() != SyntaxKind::ExprStmt);

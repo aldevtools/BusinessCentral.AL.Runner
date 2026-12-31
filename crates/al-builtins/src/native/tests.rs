@@ -254,6 +254,7 @@ fn every_registered_id_is_in_the_catalog() {
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
         "Interface.Read#1",
+        "List.AddRangeInterfaces#1",
         "Interface.Searched#1",
         "Interface.Removed#1",
         "Interface.Compare#2",

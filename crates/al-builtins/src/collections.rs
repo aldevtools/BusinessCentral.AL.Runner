@@ -92,6 +92,20 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Null)
         })
     }),
+    // `AddRange` of elements on a List of interfaces (al-sema `lower/interface_read.rs` picks it): element by element,
+    // raising at the first unset one (corpus:"LT UNI Uses Tests").
+    ("List.AddRangeInterfaces#1", |_, r, a| {
+        refuse_read_only(&r, "List.AddRange")?;
+        with_list(r, |l| {
+            let unset = a.iter().position(|v| matches!(v, Value::Null));
+            l.extend(a[..unset.unwrap_or(a.len())].iter().map(kept));
+            if unset.is_some() {
+                assume(Assumption::UnassignedInterfaceRead);
+                return crate::native::raise("Interface not initialized", "InvalidOperation");
+            }
+            Ok(Value::Null)
+        })
+    }),
     ("List.AddRange#2", |_, r, a| {
         refuse_read_only(&r, "List.AddRange")?;
         let items = list_items(&a[0])?;
