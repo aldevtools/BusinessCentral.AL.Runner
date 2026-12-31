@@ -347,7 +347,11 @@ impl Session {
         if fits {
             al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
             let trapped = st.borrow().trapped_variable_run_edit();
-            let end = if trapped { TRAPPED_WORKSHEET_END } else { EXTENDED_WORKSHEET_END };
+            let end = if trapped {
+                TRAPPED_WORKSHEET_END
+            } else {
+                EXTENDED_WORKSHEET_END
+            };
             st.borrow_mut().pinned_end = Some(end);
         }
         fits
@@ -355,9 +359,9 @@ impl Session {
 
     /// What GetFilter reads for a filter that AL code set on a Boolean or Enum field of a trapped Worksheet, temporary or
     /// stored, before and after a '=' text: numbers for one value, `<>` and a range (corpus PR 3128 "XA R3 WFM
-    /// Tests"/Kept_True_Bool, Kept_Text_Bool, Kept_NotEqual_Bool, Kept_Range_Bool; "XA R4 Line Tests"/S_Proc_Eq,
-    /// S_Proc_Ne, S_Proc_Name_Text), words for a list, empty for an empty caption in it (T_Proc_List). `None`: the read
-    /// of any other filter.
+    /// Tests"/Kept_True_Bool, Kept_Text_Bool, Kept_NotEqual_Bool, Kept_Range_Bool; "XA R4F Tests"/
+    /// GetFilter_S_Procedure_Value, GetFilter_S_Procedure_NotEqual, GetFilter_S_Procedure_SetByNameWithText), words for a
+    /// list, empty for an empty caption in it (GetFilter_T_Procedure_List). `None`: the read of any other filter.
     pub(super) fn trapped_kept_read(
         &self,
         st: &St,

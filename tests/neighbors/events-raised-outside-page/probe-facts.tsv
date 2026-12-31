@@ -110,6 +110,34 @@ Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =5	corpus-pr31
 Enum members and typed ordinal	ordinals 0 1 5 9, captions differ, =2	corpus-pr3128:"XA R3 WFM Tests"/Member_Gap_2
 Enum members and typed ordinal	ordinals 1 2 3, =0	corpus-pr3128:"XA R3 WFM Tests"/Member_NoZero_0
 Enum members and typed ordinal	ordinals 1 2 3, =1	corpus-pr3128:"XA R3 WFM Tests"/Member_NoZero_1
-# Not measured (corpus PR 3128): manual subscriber; event with IncludeSender; List page; table that is not temporary; InsertAllowed true;
-# part or modal page; enum with an empty caption, extensible enum, enumextension, CaptionML; other filter texts and field types;
-# OnNewRecord together with a trapped Run; the 27 and 29 series (the CI of the corpus PR).
+# Not measured (corpus PR 3128): manual subscriber; event with IncludeSender; List page; part or modal page; a '=' text on an
+# enum with an empty caption, CaptionML or an extension; other filter texts and field types; the 27 and 29 series (the CI of
+# the corpus PR).
+# Round 4 (corpus PR 3128, "XA R4O Tests" and "XA R4F Tests", measured on the 28 series only). Actions that filter or move, an
+# action after First or Next, a subscriber extension, a FactBox and SourceTableView filters ran in a standalone app only.
+source of the trapped page	temporary	corpus-pr3128:"XA R4O Tests"/Open_TDesc_3_blank
+source of the trapped page	stored	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
+Rec before the trapped Run	blank, stored source	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
+Rec before the trapped Run	blank, temporary source	corpus-pr3128:"XA R4O Tests"/Open_TDesc_3_blank
+Rec before the trapped Run	blank after SetCurrentKey	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_setkey
+Rec before the trapped Run	blank after Ascending(false)	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_ascfalse
+Rec before the trapped Run	blank after a filter	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_filter
+Rec before the trapped Run	blank through a page variable	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_pagevar
+Rec before the trapped Run	primary key assigned without a read	corpus-pr3128:"XA R4O Tests"/Open_SGrp_3_keyonly
+Rec before the trapped Run	a key no row has	corpus-pr3128:"XA R4O Tests"/Open_SNone_3_gone
+earlier filter, stored source	none	corpus-pr3128:"XA R4F Tests"/Text_S_NoFilter
+earlier filter, stored source	single value	corpus-pr3128:"XA R4F Tests"/Text_S_Single1
+earlier filter, stored source	range	corpus-pr3128:"XA R4F Tests"/Text_S_Range
+earlier filter, stored source	list	corpus-pr3128:"XA R4F Tests"/Text_S_List
+earlier filter, stored source	not equal	corpus-pr3128:"XA R4F Tests"/Text_S_NotEqual
+earlier filter, stored source	enum value	corpus-pr3128:"XA R4F Tests"/Text_S_EnumSingle
+GetFilter of a filter AL code set	one value by a procedure	corpus-pr3128:"XA R4F Tests"/GetFilter_T_Procedure_Value
+GetFilter of a filter AL code set	not equal	corpus-pr3128:"XA R4F Tests"/GetFilter_T_Procedure_NotEqual
+GetFilter of a filter AL code set	list, also with an empty caption	corpus-pr3128:"XA R4F Tests"/GetFilter_T_Procedure_List
+GetFilter of a filter AL code set	set by name	corpus-pr3128:"XA R4F Tests"/GetFilter_T_Procedure_SetByName
+GetFilter of a filter AL code set	set by SetTableView	corpus-pr3128:"XA R4F Tests"/GetFilter_T_SetTableView_Value
+GetFilter of a filter AL code set	stored source	corpus-pr3128:"XA R4F Tests"/GetFilter_S_Procedure_Value
+actions before the text	0	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_0
+actions before the text	1	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_1
+actions before the text	2	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_2
+actions before the text	3	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_3

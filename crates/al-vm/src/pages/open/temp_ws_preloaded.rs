@@ -3,7 +3,9 @@
 //! Temporary rows that a page procedure inserted before `Run()` or `RunModal()`, in the key of its SourceTableView: the
 //! open on Rec's row and, for the pinned edit, the refill of `CurrPage.Update(false)` (al-runner issue 7420,
 //! corpus:"PNL Page Var Open Row"). A trapped `Run()` of a temporary or stored Worksheet: the same open row, by the
-//! assumption testfilter-eq-text-extended-worksheet (corpus PR 3128; al-runner issue 12646). Entry points:
+//! assumption testfilter-eq-text-extended-worksheet (corpus PR 3128; al-runner issue 12646). There a primary key
+//! assigned without a read names its row, and a stored source with a blank Rec opens on the first row of the view.
+//! Entry points:
 //! `temp_ws_preloaded_without_onopenpage` (the entry predicate), `open_temp_ws_preloaded`,
 //! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`),
 //! `trapped_worksheet_opens_on_rec` and `view_leaves_rec_on_its_row` (by the page open).
@@ -85,7 +87,8 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        // A stored source with a blank Rec opens on the first row of the view (corpus PR 3128 "XA R4 Open Tests").
+        // A stored source with a blank Rec opens on the first row of the view (corpus PR 3128 "XA R4O
+        // Tests"/Open_SDesc_3_blank).
         if !rec.borrow().temporary && self.rec_is_blank(&rec) {
             return Ok(false);
         }
@@ -111,7 +114,7 @@ impl Session {
     }
 
     /// The fields of the row of the view that has Rec's primary key: a key assigned without a read is a position, also
-    /// under another sorting key (corpus PR 3128 "XA R4 Open Tests").
+    /// under another sorting key (corpus PR 3128 "XA R4O Tests"/Open_SGrp_3_keyonly, Open_TGrp_3_keyonly).
     fn row_of_recs_primary_key(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let Some(stored) = self.stored_row(rec)? else {
             return Ok(None);

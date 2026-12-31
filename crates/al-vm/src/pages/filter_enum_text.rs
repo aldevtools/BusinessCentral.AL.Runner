@@ -203,8 +203,8 @@ impl Session {
     }
 
     /// What GetFilter reads for the list `of` of Enum values when one of them has an empty caption: that one reads empty,
-    /// the others as one value of a text (corpus PR 3128 "XA R4 Line Tests"/T_Proc_List, S_Proc_List_Text). `None`: any other
-    /// list.
+    /// the others as one value of a text (corpus PR 3128 "XA R4F Tests"/GetFilter_T_Procedure_List,
+    /// GetFilter_S_Procedure_ListWithText). `None`: any other list.
     pub(super) fn enum_list_with_empty_caption(&self, of: &[FilterExpr]) -> Option<String> {
         let mut empty_seen = false;
         let parts: Option<Vec<String>> = of
