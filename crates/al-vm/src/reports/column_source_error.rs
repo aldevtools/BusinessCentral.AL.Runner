@@ -84,7 +84,7 @@ const WRAPPED_CODES: &[&str] = &[
 
 /// The codes a source that calls no procedure of its own raised wrapped in the cells, beyond [`WRAPPED_CODES`]
 /// (corpus-pr3142:"PColE Tests"): a JsonValue conversion, an unknown FieldRef number, a SelectStr index, and the Modify of a
-/// stale record inside `1 + Fn()` or `Row.Method()`.
+/// stale record inside `1 + Fn()` or `Row.Method()` (corpus-pr3142:"PColS Tests").
 const EXPRESSION_CODES: &[&str] = &["Conversion", "FieldNotFound", "InvalidStringFormat", "DB:RecordChanged"];
 
 /// Whether the cells measure an error that leaves a column's source call as wrapped: its code is one of [`WRAPPED_CODES`], read
@@ -361,7 +361,8 @@ impl Session {
     /// procedure wrapped under the assumption (a fresh error: only the text and the code are measured, not the exception, the
     /// origin or the frames of the wrapped error), the error of an operator of the arguments left as it is on a BC major that does not wrap it, and
     /// an error with no message other than `Error('')` refused.
-    /// `measured`: the expression that failed is a source that calls a procedure, or a format expression (`evaluate_column_format`).
+    /// `source`: which measurements cover the expression that failed, a column source or a format expression
+    /// (`evaluate_column_format`).
     pub(super) fn column_source_error(
         &mut self,
         c: &ir::ReportColumn,
