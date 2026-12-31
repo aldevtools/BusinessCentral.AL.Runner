@@ -623,7 +623,7 @@ impl Session {
             s.cursor = Cursor::Row;
             if reload && ends_unread {
                 // The walk ends with the rows above the line, nearest first: the top row is the last one read.
-                s.last_row_read = rows.first().cloned();
+                s.last_row_read = rows.first().cloned().map_or_else(Default::default, LastRowRead::Row);
             }
         }
         self.current_record_trigger(st, before)

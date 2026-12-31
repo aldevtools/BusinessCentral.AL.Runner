@@ -17,14 +17,26 @@ use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
+/// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
+#[derive(Clone, Default)]
+pub(in crate::pages) enum LastRowRead {
+    /// The row it shows.
+    #[default]
+    Shown,
+    /// Another row: the top one of the walk that read it again.
+    Row(Vec<Value>),
+    /// A test call moved in the part since its rows were read: the shown row is not it.
+    TestMoved,
+}
+
 /// The line a part holds before a reload.
 pub(super) struct HeldLine {
     /// Its fields; Find reads the key fields among them.
     fields: Vec<Value>,
     /// It is the blank line of an empty view.
     blank: bool,
-    /// The row it read last, when that is not the line it shows (`PageState::last_row_read`).
-    last_read: Option<Vec<Value>>,
+    /// The row it read last (`PageState::last_row_read`).
+    last_read: LastRowRead,
 }
 
 /// What became of the line a part held.
@@ -247,11 +259,20 @@ impl Session {
         held: HeldLine,
         host_moved: bool,
     ) -> Result<bool, Signal> {
+        // A part without OnAfterGetCurrRecord in which the test moved does not land from the shown line: BC 28 lands from the
+        // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
+        // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
+        if host_moved
+            && matches!(held.last_read, LastRowRead::TestMoved)
+            && !self.declares(child, "onaftergetcurrrecord")
+        {
+            return Ok(false);
+        }
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         // A move of the host finds from the row the part read last, an action keeps the shown line.
         let (from, from_shown) = match held.last_read {
-            Some(row) if host_moved => {
+            LastRowRead::Row(row) if host_moved => {
                 let shown = Self::same_values(&row, &held.fields);
                 (row, shown)
             }

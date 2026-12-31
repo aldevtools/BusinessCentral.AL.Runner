@@ -1271,7 +1271,7 @@ impl Session {
         if held_line.is_some() && self.part_stays_over_host_move(host, control, child)? {
             return Ok(false);
         }
-        child.borrow_mut().last_row_read = None;
+        child.borrow_mut().last_row_read = Default::default();
         let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;

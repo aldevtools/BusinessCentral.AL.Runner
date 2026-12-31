@@ -23,9 +23,10 @@ codeunit 80601 "NB SR Tests"
         Check('RD1 CD1 RD2 CD2 r15 r25 r35 r15', Log.Take(), '15', Host.Lines."Line No.".Value());
     end;
 
-    // Without a host move in between, a move of the test in the part ends the held position: the part lands from the shown line.
+    // Local observation on BC 28.5: after a test move in a part without OnAfterGetCurrRecord the part does not land from the
+    // line the test moved to. Main's answer is BC's.
     [Test]
-    procedure ReadOnlyPart_TestMovesAfterAction()
+    procedure ReadOnlyPart_TestMovesAfterAction_AsMain()
     var
         Host: TestPage "NB SR Read Doc";
     begin
@@ -35,8 +36,37 @@ codeunit 80601 "NB SR Tests"
         Host.Lines.GoToKey(20);
         Host.Act.Invoke();
         Host.Lines.GoToKey(20);
+        Log.Take();
         Host.GoToKey('D2');
-        Check('', '', '25', Host.Lines."Line No.".Value());
+        Check('RD1 CD1 RD2 CD2 r15 r25 r35 r15', Log.Take(), '15', Host.Lines."Line No.".Value());
+    end;
+
+    [Test]
+    procedure ReadOnlyPart_TestMoves_AsMain()
+    var
+        Host: TestPage "NB SR Read Doc";
+    begin
+        Initialize(0);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('RD1 CD1 RD2 CD2 r15 r25 r35 r15', Log.Take(), '15', Host.Lines."Line No.".Value());
+    end;
+
+    [Test]
+    procedure PartWithoutRowTriggers_TestMoves_AsMain()
+    var
+        Host: TestPage "NB SR Plain Doc";
+    begin
+        Initialize(0);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('RD1 CD1 RD2 CD2', Log.Take(), '15', Host.Lines."Line No.".Value());
     end;
 
     // Agr_dirty_upd

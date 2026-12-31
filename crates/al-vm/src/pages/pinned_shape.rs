@@ -514,7 +514,7 @@ impl Session {
                         | PageMethod::Visible
                 )
         ) {
-            s.last_row_read = None;
+            s.last_row_read = LastRowRead::TestMoved;
         }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
