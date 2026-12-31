@@ -9,16 +9,21 @@
 //!   of the row, and a filter or an order on an assumed column ([`marked`]).
 //! - An enum, enum extension or permission set extension with a long name: only a read of the cut name or caption
 //!   ([`value_mark`]), and a filter or an order on one of them ([`marked`]). A count or a read of another column does not.
+//!
+//! A filter or an order on a name or caption marks only when the cut and the uncut value answer it differently
+//! ([`tells_apart`]). The other columns of a CDS table's Table Metadata row have no second value and mark when read.
 
 use super::mat::Entry;
 use super::objects::{ALL_OBJ, ALL_OBJ_WITH_CAPTION, Catalog, caption_value, is_cds, object_type, prop, truncate};
 use crate::Engine;
 use crate::platform::{cell, column, columns};
 use al_builtins::assumptions::Assumption;
+use al_builtins::filter::{FieldFilter, OR_GROUP, key_cmp};
 use al_builtins::record_fields::ValueMark;
 use al_builtins::value::Value;
-use al_data::TableDef;
+use al_data::{Row, TableDef};
 use al_ir::ObjectHead;
+use std::borrow::Cow;
 
 const LENGTH: usize = 30;
 const OBJECT_NAME: u32 = 4;
@@ -78,11 +83,65 @@ pub(super) fn marked(t: &TableDef, o: &ObjectHead, e: Entry) -> Entry {
         return e;
     }
     let cols = assumed_columns(t);
-    match (cols.is_empty(), whole_row) {
-        (true, _) => e,
-        (false, true) => e.assuming_in(Assumption::LongObjectName, cols),
-        (false, false) => e.and_in(Assumption::LongObjectName, cols),
+    if cols.is_empty() {
+        return e;
     }
+    let uncut = uncut_values(t, o, &cols);
+    let e = e.with_uncut(uncut);
+    match whole_row {
+        true => e.assuming_in(Assumption::LongObjectName, cols),
+        false => e.and_in(Assumption::LongObjectName, cols),
+    }
+}
+
+/// What the name and caption columns `cols` of object `o`'s row would hold if they were not cut. Table Metadata cuts
+/// neither, so its row has none.
+fn uncut_values(t: &TableDef, o: &ObjectHead, cols: &[usize]) -> Vec<(usize, Value)> {
+    if &*t.name == "Table Metadata" {
+        return Vec::new();
+    }
+    let caption = column(t, OBJECT_CAPTION).filter(|_| &*t.name == "AllObjWithCaption");
+    cols.iter()
+        .map(|&c| match Some(c) == caption {
+            true => (c, caption_value(o, 249)),
+            false => (c, Value::Text(o.name.clone().into())),
+        })
+        .collect()
+}
+
+/// Whether a scan with `filters`, in the order of the columns `order`, answers differently on the cut and the uncut row
+/// of each pair: a filter lets one of them in and not the other, or the rows it lets in come in another order.
+pub(super) fn tells_apart<'a>(
+    t: &TableDef,
+    pairs: impl Iterator<Item = (&'a Row, Cow<'a, Row>)>,
+    filters: &[FieldFilter],
+    order: &[usize],
+) -> bool {
+    let place = |r: &Row| -> Vec<Value> { order.iter().chain(&t.keys[0]).map(|&c| r[c].clone()).collect() };
+    let mut kept = Vec::new();
+    for (cut, uncut) in pairs {
+        let passes = |r: &Row| {
+            filters
+                .iter()
+                .filter(|f| f.group != OR_GROUP)
+                .all(|f| f.expr.matches_checked(&r[f.field]))
+        };
+        // A filter of the cross-column OR group does not leave a row out on its own: each is compared by itself.
+        let one_of_or = filters
+            .iter()
+            .filter(|f| f.group == OR_GROUP)
+            .any(|f| f.expr.matches_checked(&cut[f.field]) != f.expr.matches_checked(&uncut[f.field]));
+        let kept_cut = passes(cut);
+        if one_of_or || kept_cut != passes(&uncut) {
+            return true;
+        }
+        if kept_cut && !order.is_empty() {
+            kept.push((place(cut), place(&uncut)));
+        }
+    }
+    kept.sort_by(|a, b| key_cmp(&a.0, &b.0));
+    kept.windows(2)
+        .any(|w| key_cmp(&w[0].1, &w[1].1) != std::cmp::Ordering::Less)
 }
 
 /// [`marked`] over the rows of object `o` that `rows` holds from index `from` on (the Field and Key rows).
