@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+<file datatype="xml" source-language="en-US" target-language="en-US" original="Scratch 12593 r8">
+<body><group id="body">
+<trans-unit id="Table 2231185312 - Field 1557983838 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve"><source>BCap</source><target>BCap-US</target></trans-unit>
+<trans-unit id="Table 2231185312 - Field 3513102363 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve"><source>DUCap</source><target>DUCap-US</target></trans-unit>
+<trans-unit id="Table 2231185312 - Field 3096905608 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve"><source>U1Cap</source><target>U1Cap-US</target></trans-unit>
+<trans-unit id="Report 3300856762 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve"><source>TxtCap</source><target>TxtCap-US</target></trans-unit>
+<trans-unit id="Report 3300856762 - ReportLabel 3237635140" size-unit="char" translate="yes" xml:space="preserve"><source>BLbl</source><target>BLbl-US</target></trans-unit>
+<trans-unit id="Report 3300856762 - ReportLabel 1911468693" size-unit="char" translate="yes" xml:space="preserve"><source>DULbl</source><target>DULbl-US</target></trans-unit>
+<trans-unit id="Report 3300856762 - ReportLabel 2471025346" size-unit="char" translate="yes" xml:space="preserve"><source>U1Lbl</source><target>U1Lbl-US</target></trans-unit>
+</group></body></file></xliff>
