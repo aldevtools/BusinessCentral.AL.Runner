@@ -5,6 +5,7 @@ codeunit 50130 "HSI Log"
     var
         Txt: Text;
         Raise: Boolean;
+        Quitting: Boolean;
 
     procedure SetRaising(V: Boolean)
     begin
@@ -14,6 +15,16 @@ codeunit 50130 "HSI Log"
     procedure Raising(): Boolean
     begin
         exit(Raise);
+    end;
+
+    procedure SetQuitting(V: Boolean)
+    begin
+        Quitting := V;
+    end;
+
+    procedure IsQuitting(): Boolean
+    begin
+        exit(Quitting);
     end;
 
     procedure Add(V: Text)
@@ -451,4 +462,68 @@ table 50100 "HSI Blob"
     {
         key(PK; "Code") { }
     }
+}
+
+report 50114 "HSI Switch"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L) { Type = RDLC; LayoutFile = './src/rdlc.rdl'; }
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('i');
+        if Log.IsQuitting() then
+            CurrReport.Quit();
+        if Log.Raising() then
+            Error('boom');
+        G := 'g';
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+        G: Text;
+        N: Integer;
+
+    procedure Poke(): Text
+    begin
+        N += 1;
+        exit(G + Format(N));
+    end;
+}
+
+report 50115 "HSI Switch ProcOnly"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnInitReport()
+    begin
+        Log.Add('i');
+        if Log.Raising() then
+            Error('boom');
+    end;
+
+    var
+        Log: Codeunit "HSI Log";
+        N: Integer;
+
+    procedure Poke(): Text
+    begin
+        N += 1;
+        exit(Format(N));
+    end;
 }

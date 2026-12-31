@@ -447,4 +447,184 @@ codeunit 50131 "HSI Tests"
         asserterror Ok := Rep.SaveAs('', ReportFormat::Html, O);
         Expect('boom', GetLastErrorText());
     end;
+
+    // One operation on the variable, as <result>|<error code>|<OnInitReport runs>.
+    local procedure Op(var Rep: Report "HSI Switch"; Kind: Text; var O: OutStream): Text
+    var
+        Num: Record Integer;
+        Res: Text;
+    begin
+        ClearLastError();
+        asserterror
+        begin
+            case Kind of
+                'poke':
+                    Res := Rep.Poke();
+                'view':
+                    begin
+                        Num.SetRange(Number, 1);
+                        Rep.SetTableView(Num);
+                    end;
+                'nopage':
+                    Rep.UseRequestPage(false);
+                'getpage':
+                    Res := Format(Rep.UseRequestPage());
+                'html':
+                    Res := Format(Rep.SaveAs('', ReportFormat::Html, O));
+                'htmlstmt':
+                    Rep.SaveAs('', ReportFormat::Html, O);
+                'xml':
+                    Res := Format(Rep.SaveAs('', ReportFormat::Xml, O));
+                'run':
+                    Rep.Run();
+                'clear':
+                    Clear(Rep);
+            end;
+            Error('ok');
+        end;
+        exit(Kind + '=' + Res + '|' + GetLastErrorText() + '|' + Log.Take());
+    end;
+
+    local procedure Ops(Raising: Boolean; First: Text; Second: Text; Third: Text): Text
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+        R: Text;
+    begin
+        Start(O);
+        Log.SetQuitting(false);
+        Log.SetRaising(Raising);
+        R := Op(Rep, First, O) + ' ';
+        Log.SetRaising(false);
+        R += Op(Rep, Second, O) + ' ';
+        R += Op(Rep, Third, O);
+        exit(R);
+    end;
+
+    // Raises at the first use, raises again, then succeeds.
+    local procedure RaisedThen(Use: Text): Text
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+        R: Text;
+    begin
+        Start(O);
+        Log.SetQuitting(false);
+        Log.SetRaising(true);
+        R := Op(Rep, 'poke', O) + ' ';
+        R += Op(Rep, Use, O) + ' ';
+        Log.SetRaising(false);
+        R += Op(Rep, 'poke', O);
+        exit(R);
+    end;
+
+    [Test]
+    procedure T39_Raised_Procedure()
+    begin
+        Expect('', RaisedThen('poke'));
+    end;
+
+    [Test]
+    procedure T40_Raised_SetTableView()
+    begin
+        Expect('', RaisedThen('view'));
+    end;
+
+    [Test]
+    procedure T41_Raised_UseRequestPageFalse()
+    begin
+        Expect('', RaisedThen('nopage'));
+    end;
+
+    [Test]
+    procedure T42_Raised_HtmlSave()
+    begin
+        Expect('', RaisedThen('html'));
+    end;
+
+    [Test]
+    procedure T43_Raised_GetterKept()
+    begin
+        Expect('', Ops(true, 'poke', 'getpage', 'poke'));
+    end;
+
+    [Test]
+    procedure T44_Raised_RunKept()
+    begin
+        Expect('', Ops(true, 'poke', 'run', 'poke'));
+    end;
+
+    [Test]
+    procedure T45_Raised_XmlSaveKept()
+    begin
+        Expect('', Ops(true, 'poke', 'xml', 'poke'));
+    end;
+
+    [Test]
+    procedure T46_Raised_ClearThenProcedure()
+    begin
+        Expect('', Ops(true, 'poke', 'clear', 'poke'));
+    end;
+
+    [Test]
+    procedure T47_Raised_ThenQuit_Procedure()
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+        R: Text;
+    begin
+        Start(O);
+        Log.SetQuitting(false);
+        Log.SetRaising(true);
+        R := Op(Rep, 'poke', O) + ' ';
+        Log.SetRaising(false);
+        Log.SetQuitting(true);
+        R += Op(Rep, 'poke', O);
+        Log.SetQuitting(false);
+        Expect('', R);
+    end;
+
+    [Test]
+    procedure T48_TwoHtmlSaves()
+    begin
+        Expect('', Ops(false, 'html', 'htmlstmt', 'poke'));
+    end;
+
+    [Test]
+    procedure T49_HtmlSave_Xml()
+    begin
+        Expect('', Ops(false, 'html', 'xml', 'poke'));
+    end;
+
+    [Test]
+    procedure T50_HtmlSave_Clear_HtmlSave()
+    var
+        Rep: Report "HSI Switch";
+        O: OutStream;
+    begin
+        Start(O);
+        Log.SetQuitting(false);
+        Log.SetRaising(false);
+        Expect('', Op(Rep, 'html', O) + ' ' + Op(Rep, 'clear', O) + ' ' + Op(Rep, 'html', O));
+    end;
+
+    [Test]
+    procedure T51_HtmlSave_Run_HtmlSave()
+    begin
+        Expect('', Ops(false, 'html', 'run', 'html'));
+    end;
+
+    [Test]
+    procedure T52_Raised_ProcessingOnly_Kept()
+    var
+        Rep: Report "HSI Switch ProcOnly";
+        R: Text;
+    begin
+        Log.Take();
+        Log.SetRaising(true);
+        ClearLastError();
+        asserterror R := Rep.Poke();
+        Log.SetRaising(false);
+        Expect('', GetLastErrorText() + '|' + Rep.Poke() + '|' + Log.Take());
+    end;
 }

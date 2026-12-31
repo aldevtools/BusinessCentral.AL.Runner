@@ -689,8 +689,9 @@ impl Session {
     /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
     /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
     /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
-    /// An Html save of the measured layouts answers false after every error, whatever the target and with a RecordRef too
-    /// (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitInsert, corpus-pr3119:"H8 Html Matrix Tests"/Word_InitError).
+    /// An Html save of the measured layouts answers false after every error, to a stream, to a server file and with a
+    /// RecordRef, RDLC (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitInsert, corpus-pr3119:"H8 Html Globals Tests"/Rdlc_ById_InitFailedGet)
+    /// and one Word layout (corpus-pr3119:"H8 Html Matrix Tests"/Word_InitError, corpus-pr3119:"H8 Html Globals Tests"/Word_ById_InitFailedGet).
     pub(crate) fn static_save_init(
         &mut self,
         inst: &Inst,
