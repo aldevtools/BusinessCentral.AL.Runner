@@ -301,7 +301,7 @@ impl Session {
             && !Self::other_part_reached(host, child)
     }
 
-    fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
+    pub(super) fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
         let control = child.borrow().host.as_ref().map(|&(_, i)| i);
         control.is_some_and(|i| page_of(&self.engine(), host).controls[i].factbox)
     }

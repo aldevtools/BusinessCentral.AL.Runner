@@ -49,6 +49,7 @@ impl Session {
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
+        self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
@@ -62,7 +63,12 @@ impl Session {
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
         }
-        if let (Ok(_), Some(held)) = (&r, refill_held) {
+        let header_refill = st.borrow_mut().header_refill.take();
+        let read_as_refill = match header_refill {
+            Some(start) if r.is_ok() => self.read_header_refill(st, start)?,
+            _ => false,
+        };
+        if let (Ok(_), Some(held), false) = (&r, refill_held, read_as_refill) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
                 && self.held_rows_changed(st, writes_before)?
@@ -520,7 +526,7 @@ impl Session {
                 if let Some(v) = blank {
                     if !pinned_card
                         && !pinned_list_not_blank
-                        && !self.request_variable_takes_spaces(st, idx, (*id, v), from_variant)
+                        && !self.variable_takes_spaces(st, idx, (*id, v), from_variant)
                     {
                         return unsupported(
                             "SetValue of a blank text on an Enum control with a blank caption on a list or a page without a row (not pinned)",
@@ -563,6 +569,7 @@ impl Session {
         }
         // An Integer that is no value of the Enum is refused naming the ordinal the control held before, on a card with a row
         // (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank `int5` from blank names '0', corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBeta from Beta names '2'; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank).
+        // So does a plain variable control of a card without a source table (`sourceless_card_variable`).
         // Elsewhere it is not pinned.
         // An Option control does the same (corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBlank from blank, corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBeta from Beta; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VOpt_VariantInts_FromBlank).
         let mut old_ordinal = None;
@@ -582,7 +589,10 @@ impl Session {
         // So does a request page control bound to an Option or Enum field of a global record, and Value then shows the held
         // ordinal (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused).
         if let Some(held) = not_a_value {
-            if !pinned_card && self.request_record_choice_type(st, idx).is_none() {
+            if !pinned_card
+                && self.request_record_choice_type(st, idx).is_none()
+                && (from_variant || !self.sourceless_card_variable(st, idx))
+            {
                 return unsupported(
                     "SetValue of an Integer that is no value of the Enum or Option on a list or a page without a row (not pinned)",
                 );
@@ -1047,6 +1057,7 @@ impl Session {
             true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
             false => Ok(None),
         };
+        self.begin_header_refill_trigger(st, idx)?;
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
@@ -1488,6 +1499,9 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
+                if name == "Preview" && self.is_request_page(st) {
+                    self.request_preview_print_pinned(st, name, true)?;
+                }
                 self.reread_after_goto(st, name)?;
                 self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open

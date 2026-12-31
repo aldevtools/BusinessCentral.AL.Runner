@@ -329,144 +329,7 @@ impl Session {
                 ));
             }
         }
-        self.no_company_gate(&t, method, rec, &cx.company, args)?;
-        if matches!(
-            method,
-            RecordOp::Insert
-                | RecordOp::Modify
-                | RecordOp::Delete
-                | RecordOp::DeleteAll
-                | RecordOp::ModifyAll
-                | RecordOp::Rename
-                | RecordOp::Truncate
-        ) && !rec.borrow().temporary
-        {
-            self.bg_refuse_write(t.object as usize, method.name())?;
-            // At a type that does not write (Snapshot, Browse, Report) the write raises.
-            self.gate_read_only_type(method, &t, rec, args, &cx)?;
-            self.gate_write(method)?;
-            self.api_web_service_unmeasured_write(&cx, &t, rec, method, args)?;
-            // Modify and Delete ask further down, after they looked for the row.
-            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
-                && let Some(e) = self.read_only_platform_table(&t, rec, method)
-            {
-                return Err(Signal::Error(Box::new(e)));
-            }
-            if self.engine.program.objects[t.object as usize].id == Some(2_000_000_130) {
-                return Err(self.device_write(&t, method, args)?);
-            }
-            // Inside a TryFunction whose result is used only Insert is pinned (corpus:"LT CU Try Tests");
-            // writes to a temporary record are allowed (corpus:"LT CU Try Tests"/TryInsertOnly_ExpressionForm, corpus:"LT CU Try Tests"/TryTemporaryWrites_ExpressionForm), and never reach here. A write to a CRM table goes to its
-            // table connection, not to SQL: inside such a TryFunction Insert, Modify, Delete and Rename run and raise their own
-            // errors (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, `rename` ok, `insert duplicate`
-            // DB:RecordExists, `modify missing` DB:RecordNotFound).
-            if rec.borrow().crm
-                && matches!(
-                    method,
-                    RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::Rename
-                )
-            {
-            } else if matches!(method, RecordOp::Insert | RecordOp::Modify) {
-                self.gate_used_try_row_write(&t, method)?;
-            } else {
-                self.gate_used_try_other_write(&t, method)?;
-            }
-            self.user_bulk_refusal(&t, rec.borrow().temporary, method)?;
-            // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
-            self.moment_db_call(method, true);
-            self.note_tx_call(method, &t, rec, args);
-            // A write call starts the transaction, also a DeleteAll that finds no row
-            // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
-            // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
-            self.tx.phase = crate::transactions::TxPhase::Write;
-        }
-        if !rec.borrow().temporary && Self::is_read_call(method) {
-            self.note_tx_call(method, &t, rec, args);
-            if self.tx.phase == crate::transactions::TxPhase::Fresh {
-                // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
-                self.tx.phase = crate::transactions::TxPhase::Read;
-            }
-            // A read call is a step of the moment an Update report is measured at (`OpenTx::moment`).
-            self.moment_db_call(method, false);
-            // What LastUsedRowVersion reports after a read of a table the open transaction inserted into.
-            let company = rec.borrow().company.clone();
-            // GetBySystemId, Find('='), Find('-'), Find('+') and a CalcFields of a record whose own table holds inserted rows
-            // send those rows too (metadata/platform-tables/PlTRowVersionValue.al:917-980
-            // NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction, _InsertThenFind_OpenTransaction, :1009-1040
-            // _InsertThenCalcFields_OpenTransaction). corpus:"LT RV Tests" NP4_RowVersions_InsertA_FindSetNextOfB and
-            // _InsertA_FindFormsOfB: Next() and Find('='/'>'/'<'/'-'/'+') of another table send nothing;
-            // _InsertA_FindSetNextAndFindGreaterOfA: Find('>') of the inserted table sends its rows. A CalcFields whose own
-            // table holds none, Next or Find('<') of the inserted table, Next(N) and other Find forms stay unpinned.
-            let own_pending = self
-                .tx
-                .open
-                .row_versions
-                .pending_inserts
-                .iter()
-                .any(|(o, c, _, _)| *o == t.object && *c == company);
-            let find_form = match args.first() {
-                Some(Value::Text(w)) => Some(w.as_str()),
-                _ => None,
-            };
-            let next_or_find_form = match method {
-                RecordOp::Find => match find_form {
-                    Some(">") => true,
-                    Some("<") => !own_pending,
-                    _ => false,
-                },
-                // Only Next() is pinned: Next(1) and other steps stay unpinned.
-                RecordOp::Next => !own_pending && args.is_empty(),
-                _ => false,
-            };
-            let more = next_or_find_form
-                || match method {
-                    RecordOp::GetBySystemId => true,
-                    RecordOp::Find => matches!(find_form, Some("=" | "-" | "+")),
-                    RecordOp::CalcFields => own_pending,
-                    _ => false,
-                };
-            let sends = more || super::stale::is_row_version_send_read(method);
-            self.note_read_for_row_versions(
-                t.object,
-                &company,
-                sends,
-                self.measured_send_read(method, find_form, &rec.borrow()),
-            );
-            self.restamped_find(&cx, &t, &rec.borrow(), method, find_form)?;
-            use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
-            // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
-            // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
-            // transaction leaves IsInWriteTransaction No and a guarded Codeunit.Run runs (corpus PR 896
-            // corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetBeforeCommit_FirstRead, Y9_RepeatableRead_SetBeforeCommit_FirstRead
-            // `before=No|...|after=No`, `ran=Yes tx=No`). Another read there (FindFirst, FindSet, FindLast, another Find) is not
-            // pinned. A ReadCommitted read opens none (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState); a ReadUncommitted
-            // read opens none under an assumption.
-            let pinned_read = match method {
-                RecordOp::Get | RecordOp::IsEmpty | RecordOp::Count | RecordOp::Next | RecordOp::CalcFields => true,
-                RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "="),
-                _ => false,
-            };
-            self.tx.open.locks.db_reads += 1;
-            let locks = &mut self.tx.open.locks;
-            match rec.borrow().read_isolation.assigned() {
-                ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
-                    if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
-                {
-                    locks.isolation_lock = true;
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
-                }
-                ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK => {
-                    if !locks.lock_tx && !pinned_read {
-                        locks.locking_read_tx_unpinned = true;
-                    }
-                    // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
-                    // only cause (see `read_of_others_only` in the stale-buffer decision).
-                    locks.note_unpinned(UnpinnedLock::LockingRead);
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
-                }
-                _ => {}
-            }
-        }
+        self.database_call_starts(&t, method, rec, args, &cx)?;
         self.failed_insert_id_written(method, &t, rec);
         match method {
             RecordOp::Init => {
@@ -674,6 +537,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
+                crate::variant_copy::note_insert(rec);
                 let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
@@ -1144,10 +1008,7 @@ impl Session {
                     "=" => {
                         let fields = rec.borrow().fields.clone();
                         let pk = Self::exact_key(rec, &t, &fields, "Find('=')")?;
-                        let row = self
-                            .store_for(rec)?
-                            .get(&cx, &t, &pk)
-                            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                        let row = self.one_row(rec, &cx, &t, &pk)?;
                         match row {
                             Some(row) if self.row_passes(rec, &t, &row)? || Self::on_own_row(rec, &pk)? => {
                                 self.row_of_find_equal(rec, &t, row)?
@@ -1183,10 +1044,7 @@ impl Session {
                                 '=' => {
                                     let fields = rec.borrow().fields.clone();
                                     let pk = Self::exact_key(rec, &t, &fields, "Find")?;
-                                    let exact = self
-                                        .store_for(rec)?
-                                        .get(&cx, &t, &pk)
-                                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
+                                    let exact = self.one_row(rec, &cx, &t, &pk)?;
                                     match exact {
                                         Some(row) if self.row_passes(rec, &t, &row)? => {
                                             self.row_at_position(rec, &t, row, &pos)?
@@ -2176,6 +2034,160 @@ impl Session {
             | RecordOp::SetBaseLoadFields => self.load_fields_op(method, rec, &t, args),
             other => self.record_meta_op(other, rec, &t, args),
         }
+    }
+
+    /// What a database call checks and notes before the operation itself. It is a function of its own so that its locals are
+    /// off the stack while the operation runs: a write can nest in the triggers of another write up to `MAX_OPEN_CALLS` deep.
+    #[inline(never)]
+    fn database_call_starts(
+        &mut self,
+        t: &std::sync::Arc<TableDef>,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+        cx: &al_data::AccessContext,
+    ) -> Result<(), Signal> {
+        self.no_company_gate(t, method, rec, &cx.company, args)?;
+        if matches!(
+            method,
+            RecordOp::Insert
+                | RecordOp::Modify
+                | RecordOp::Delete
+                | RecordOp::DeleteAll
+                | RecordOp::ModifyAll
+                | RecordOp::Rename
+                | RecordOp::Truncate
+        ) && !rec.borrow().temporary
+        {
+            self.bg_refuse_write(t.object as usize, method.name())?;
+            // At a type that does not write (Snapshot, Browse, Report) the write raises.
+            self.gate_read_only_type(method, t, rec, args, cx)?;
+            self.gate_write(method)?;
+            self.api_web_service_unmeasured_write(cx, t, rec, method, args)?;
+            // Modify and Delete ask further down, after they looked for the row.
+            if !matches!(method, RecordOp::Modify | RecordOp::Delete)
+                && let Some(e) = self.read_only_platform_table(t, rec, method)
+            {
+                return Err(Signal::Error(Box::new(e)));
+            }
+            if self.engine.program.objects[t.object as usize].id == Some(2_000_000_130) {
+                return Err(self.device_write(t, method, args)?);
+            }
+            // Inside a TryFunction whose result is used only Insert is pinned (corpus:"LT CU Try Tests");
+            // writes to a temporary record are allowed (corpus:"LT CU Try Tests"/TryInsertOnly_ExpressionForm, corpus:"LT CU Try Tests"/TryTemporaryWrites_ExpressionForm), and never reach here. A write to a CRM table goes to its
+            // table connection, not to SQL: inside such a TryFunction Insert, Modify, Delete and Rename run and raise their own
+            // errors (corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_FindSetOrderAndFilters, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ModifyDeleteRename, corpus:"LT Y16 CRM Connection Ops"/Y16_Crm_ErrorsWithConnection, `rename` ok, `insert duplicate`
+            // DB:RecordExists, `modify missing` DB:RecordNotFound).
+            if rec.borrow().crm
+                && matches!(
+                    method,
+                    RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::Rename
+                )
+            {
+            } else if matches!(method, RecordOp::Insert | RecordOp::Modify) {
+                self.gate_used_try_row_write(t, method)?;
+            } else {
+                self.gate_used_try_other_write(t, method)?;
+            }
+            self.user_bulk_refusal(t, rec.borrow().temporary, method)?;
+            // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
+            // It starts the transaction, also a DeleteAll that finds no row
+            // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
+            // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
+            if !(method == RecordOp::Truncate && self.truncate_answers_without_write(t, rec)?) {
+                self.moment_db_call(method, true);
+                self.note_tx_call(method, t, rec, args);
+                self.tx.phase = crate::transactions::TxPhase::Write;
+            }
+        }
+        if !rec.borrow().temporary && Self::is_read_call(method) {
+            self.note_tx_call(method, t, rec, args);
+            if self.tx.phase == crate::transactions::TxPhase::Fresh {
+                // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
+                self.tx.phase = crate::transactions::TxPhase::Read;
+            }
+            // A read call is a step of the moment an Update report is measured at (`OpenTx::moment`).
+            self.moment_db_call(method, false);
+            // What LastUsedRowVersion reports after a read of a table the open transaction inserted into.
+            let company = rec.borrow().company.clone();
+            // GetBySystemId, Find('='), Find('-'), Find('+') and a CalcFields of a record whose own table holds inserted rows
+            // send those rows too (metadata/platform-tables/PlTRowVersionValue.al:917-980
+            // NP3_RowVersions_InsertThenGetBySystemId_OpenTransaction, _InsertThenFind_OpenTransaction, :1009-1040
+            // _InsertThenCalcFields_OpenTransaction). corpus:"LT RV Tests" NP4_RowVersions_InsertA_FindSetNextOfB and
+            // _InsertA_FindFormsOfB: Next() and Find('='/'>'/'<'/'-'/'+') of another table send nothing;
+            // _InsertA_FindSetNextAndFindGreaterOfA: Find('>') of the inserted table sends its rows. A CalcFields whose own
+            // table holds none, Next or Find('<') of the inserted table, Next(N) and other Find forms stay unpinned.
+            let own_pending = self
+                .tx
+                .open
+                .row_versions
+                .pending_inserts
+                .iter()
+                .any(|(o, c, _, _)| *o == t.object && *c == company);
+            let find_form = match args.first() {
+                Some(Value::Text(w)) => Some(w.as_str()),
+                _ => None,
+            };
+            let next_or_find_form = match method {
+                RecordOp::Find => match find_form {
+                    Some(">") => true,
+                    Some("<") => !own_pending,
+                    _ => false,
+                },
+                // Only Next() is pinned: Next(1) and other steps stay unpinned.
+                RecordOp::Next => !own_pending && args.is_empty(),
+                _ => false,
+            };
+            let more = next_or_find_form
+                || match method {
+                    RecordOp::GetBySystemId => true,
+                    RecordOp::Find => matches!(find_form, Some("=" | "-" | "+")),
+                    RecordOp::CalcFields => own_pending,
+                    _ => false,
+                };
+            let sends = more || super::stale::is_row_version_send_read(method);
+            self.note_read_for_row_versions(
+                t.object,
+                &company,
+                sends,
+                self.measured_send_read(method, find_form, &rec.borrow()),
+            );
+            self.restamped_find(cx, t, &rec.borrow(), method, find_form)?;
+            use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
+            // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
+            // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
+            // transaction leaves IsInWriteTransaction No and a guarded Codeunit.Run runs (corpus PR 896
+            // corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetBeforeCommit_FirstRead, Y9_RepeatableRead_SetBeforeCommit_FirstRead
+            // `before=No|...|after=No`, `ran=Yes tx=No`). Another read there (FindFirst, FindSet, FindLast, another Find) is not
+            // pinned. A ReadCommitted read opens none (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState); a ReadUncommitted
+            // read opens none under an assumption.
+            let pinned_read = match method {
+                RecordOp::Get | RecordOp::IsEmpty | RecordOp::Count | RecordOp::Next | RecordOp::CalcFields => true,
+                RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "="),
+                _ => false,
+            };
+            self.tx.open.locks.db_reads += 1;
+            let locks = &mut self.tx.open.locks;
+            match rec.borrow().read_isolation.assigned() {
+                ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
+                    if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
+                {
+                    locks.isolation_lock = true;
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                }
+                ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK => {
+                    if !locks.lock_tx && !pinned_read {
+                        locks.locking_read_tx_unpinned = true;
+                    }
+                    // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
+                    // only cause (see `read_of_others_only` in the stale-buffer decision).
+                    locks.note_unpinned(UnpinnedLock::LockingRead);
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// `Record.Count` and `Record.IsEmpty`.

@@ -6,8 +6,9 @@
 //!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
 //!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
-//!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). Pinned for a report
-//!   without OnInitReport, request page or reportextension; with one of them, whether it runs first is not pinned.
+//!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). That pins a report
+//!   without OnInitReport, request page or reportextension. With an Excel rendering default, the three are served too
+//!   (assumption `report-extension-layout-properties`); another Excel default with one of them is refused.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
 //! - Before any of these: a subscriber the test can see to a layout or printer event, a layout selection, and a run that would
 //!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
@@ -60,7 +61,18 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
                 Ok(())
             }
-            "excel" if report.on_init.is_none() && !report.has_request_page && report.extensions.is_empty() => {
+            // With an Excel rendering default, reportextensions, OnInitReport and the request page change nothing (assumption
+            // `report-extension-layout-properties`). Another Excel default: only a report without all three.
+            "excel" => {
+                let plain = report.on_init.is_none() && !report.has_request_page && report.extensions.is_empty();
+                if !plain {
+                    if !report.excel_rendering_default() {
+                        return refused();
+                    }
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties,
+                    );
+                }
                 Err(Signal::Error(Box::new(AlError {
                     message: "The current report operation is not supported for Excel Layout reports.".into(),
                     code: "ReportUnsupportedOperation".into(),

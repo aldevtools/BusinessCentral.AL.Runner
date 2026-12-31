@@ -139,6 +139,7 @@ mod hostvalues;
 mod http;
 mod http_prompt;
 pub mod impact;
+mod install_facts;
 mod install_left;
 mod login_image;
 mod option_captions;
@@ -177,6 +178,7 @@ mod query_captions;
 mod query_date_filter;
 mod query_getter_pins;
 mod query_group_key;
+mod query_join;
 mod query_opening;
 mod query_reopen;
 mod query_save_as;
@@ -233,6 +235,7 @@ mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
+mod table_watch;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
@@ -266,6 +269,7 @@ mod views;
 mod views_cross_enum;
 mod xmlports;
 mod xrec_blobs;
+pub use install_facts::{InstallFacts, OpenedByOthers};
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
@@ -358,8 +362,6 @@ pub struct Engine {
     /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
     /// first ask; shared with the siblings, which have the same program.
     pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
-    /// The tables a non-manual subscriber listens to the delete events of (see
-    /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
     pub(crate) profile_seeds: std::sync::OnceLock<Vec<(usize, i32, bool)>>,
     /// The tables `seed_platform_rows` visits (`platform::seed::seed_tables`), found on the first session; shared with
@@ -373,7 +375,8 @@ pub struct Engine {
     /// ADR-069 decision 11 (`AL_PRIVATE_BASELINE=1`): each thread builds its own rows of the test data, as before
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
-    pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
+    /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
+    pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
@@ -393,77 +396,6 @@ pub struct Engine {
     /// What the install code of the program leaves that this runtime cannot know (ADR-046), worked out from the program
     /// once by the runner (`al-testrun` `install.rs`) before the first install routine runs.
     pub install_facts: std::sync::OnceLock<InstallFacts>,
-}
-
-/// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
-#[derive(Debug, Default, Clone)]
-pub struct InstallFacts {
-    /// Table object -> why its rows are not known: a table whose rows depend on the order of the install routines of one
-    /// app and part (amendment 1, A2 items a to c). (Decision 4c, a shared table that per-company install code writes, is
-    /// gone: the default mode models a database with one company, amendment 4.) A read whose answer depends on the rows
-    /// is refused outside install code, as for `Engine::unseeded`.
-    pub unknown: std::collections::HashMap<usize, String>,
-    /// The tables of the apps under test (ADR-046 decision 5): under the opt-in, the only per-company tables answered in
-    /// a declared company other than the session company.
-    pub under_test_tables: std::collections::HashSet<usize>,
-    /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
-    pub row_order: std::collections::HashMap<usize, String>,
-    /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
-    /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
-    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
-    /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
-    /// table outside install code is a flagged pass, through each of them.
-    pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
-    /// al-testrun `install::refuse_company_open_elsewhere`.
-    pub company_open_elsewhere: std::collections::HashSet<usize>,
-    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
-    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
-    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
-    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
-    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
-    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
-    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
-    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
-    /// The routines (object, routine) whose filter group 1 sets corpus:"LT G1S Install Session Tests" measured to end with
-    /// their install session: the install codeunits' per-company triggers and the OnAfterLogin subscribers.
-    pub pinned_group1_sets: std::collections::HashSet<(usize, usize)>,
-}
-
-/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
-/// installing app (index in `Program::apps`), in every install session of the run.
-#[derive(Debug, Default, Clone)]
-pub struct OpenedByOthers {
-    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
-    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
-    pub unfollowed: std::collections::BTreeSet<u32>,
-}
-
-impl OpenedByOthers {
-    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
-    /// there, or one of them did not run to its end.
-    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
-        match self.unfollowed.contains(&app) {
-            true => None,
-            false => self.changed.get(&app),
-        }
-    }
-}
-
-impl InstallFacts {
-    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
-    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
-    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
-        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
-        let followed = self.company_triggers_marks.get();
-        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
-        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
-        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
-        others.chain(own)
-    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -1825,6 +1757,7 @@ impl Session {
     pub fn start_test_method(&mut self) {
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -2164,6 +2097,7 @@ impl Session {
     pub fn mark_install_end(&mut self) {
         self.install_row_version = self.next_row_version;
         self.reset_query_cache();
+        self.global_group1.install_ended();
     }
 
     /// The `SessionId()` this session answers: an install session's own id, else the host's.
@@ -2559,6 +2493,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let aliases = std::mem::take(&mut self.events.next_aliases);
         let subscriber = std::mem::take(&mut self.events.next_is_subscriber);
+        let own_records = std::mem::take(&mut self.next_call.own_records);
         let by_value = records::ByValueCall::new(
             (object, routine),
             &instance,
@@ -2621,10 +2556,9 @@ impl Session {
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
                 // (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, corpus:"Test Temp Table Contracts"/InsertIntoTempByValue).
                 // Assigning the record to a Variant variable is a by-value copy
-                // (:TempRecord_AssignedToVariantVariable).
+                // (:TempRecord_AssignedToVariantVariable), and so is what such a Variant hands on (`variant_copy.rs`).
                 (Value::Record(rc), false) if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().temporary => {
-                    let st = rc.borrow().copy_as_unmeasured_variable();
-                    Value::Record(Rc::new(RefCell::new(st)))
+                    self.out_of_variant(&rc, false)
                 }
                 // A temporary record handed by value to a parameter that is NOT declared temporary gives the callee a record of the
                 // stored table, not a temporary one: IsTemporary is No, Count sees the stored rows, Insert, Modify and DeleteAll reach the
@@ -2747,6 +2681,7 @@ impl Session {
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
             bound_fields: self.take_bound_fields(facts.binds_fields),
+            own_records,
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2980,6 +2915,9 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
+    /// The `var` parameters bound to an object's own `Rec` that holds a temporary record (`Session::own_record_args`). Empty
+    /// for almost every call.
+    own_records: Vec<(usize, variant_copy::OwnRecord)>,
     /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
     bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made

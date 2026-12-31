@@ -545,13 +545,7 @@ impl Session {
             c.probed_source = Default::default();
             content(&c)
         };
-        never_written
-            && alone
-            && !t.is_by_value_copy()
-            && !t.rows_unmeasured()
-            && own(a)
-            && own(b)
-            && rest(a) == rest(b)
+        never_written && alone && !t.is_by_value_copy() && !t.rows_flagged() && own(a) && own(b) && rest(a) == rest(b)
     }
 }
 

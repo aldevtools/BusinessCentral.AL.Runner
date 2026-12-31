@@ -139,7 +139,7 @@ impl Session {
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
+            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }
