@@ -260,7 +260,11 @@ impl Session {
     fn empty_part_rec_shape(&mut self, st: &St, host: &St) -> Result<Shape, Signal> {
         let (host_row, host_view) = {
             let h = host.borrow();
-            let row = (h.cursor == Cursor::Row && !h.draft) || (h.draft && !h.draft_stored && h.draft_from_open);
+            // The new row of a measured Create action, whose parts read before `draft_from_open` is set (corpus-pr3173
+            // T02_Lines `lines:OnAfterGetCurrRecord [Order,]`, R01_RealActivate again after the insert).
+            let by_create = h.create_action_filters.is_some();
+            let row = (h.cursor == Cursor::Row && !h.draft)
+                || (h.draft && !h.draft_stored && (h.draft_from_open || by_create));
             (row, h.mode == PageMode::View)
         };
         if !host_row {

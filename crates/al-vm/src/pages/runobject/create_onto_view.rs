@@ -13,19 +13,33 @@ use al_builtins::value::Value;
 use al_ir as ir;
 
 use crate::pages::pinned_body::page_table;
-use crate::pages::{Cursor, St};
-use crate::{Engine, Session, Signal};
+use crate::pages::{Cursor, St, page_of};
+use crate::{Engine, Session, Signal, unsupported};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
 /// new row outside its filters: every call but those of [`reads_outside_view`] refuses.
 pub(in crate::pages) const OUTSIDE_VIEW_OF_CREATE: &str =
     "a page an action opened with RunPageMode = Create after it inserted a new row outside its filters (not pinned)";
 
+/// The same after `Activate()` inserted the row there: only `Close` is measured (corpus-pr3173 O01_Activate,
+/// A01_ActivateOther: the error, then `OnQueryClosePage(OK)` and the row stays stored).
+pub(in crate::pages) const ACTIVATED_OUTSIDE_VIEW_OF_CREATE: &str = "a page an action opened with RunPageMode = Create after Activate() inserted a new row outside its filters (not pinned)";
+
 /// Whether `call` is a control value read, `Editable` or `Close` of a page in the state [`OUTSIDE_VIEW_OF_CREATE`]
-/// (`Name shown = [Second,N1,,typed] editable=Yes`, `Close = returned`).
+/// (`Name shown = [Second,N1,,typed] editable=Yes`, `Close = returned`), or `Close` in [`ACTIVATED_OUTSIDE_VIEW_OF_CREATE`].
 pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
-    st.borrow().unpinned_state.as_deref() == Some(OUTSIDE_VIEW_OF_CREATE)
-        && matches!(call, PageMethod::Value | PageMethod::Editable | PageMethod::Close)
+    match st.borrow().unpinned_state.as_deref() {
+        Some(OUTSIDE_VIEW_OF_CREATE) => matches!(call, PageMethod::Value | PageMethod::Editable | PageMethod::Close),
+        Some(ACTIVATED_OUTSIDE_VIEW_OF_CREATE) => call == PageMethod::Close,
+        _ => false,
+    }
+}
+
+/// The page as the insert of a SetValue outside its filters left it, before the control's own OnValidate runs.
+pub(crate) struct OutsideValidate {
+    fields: Vec<Value>,
+    filters: Vec<al_builtins::filter::FieldFilter>,
+    writes: (i64, u64),
 }
 
 impl Session {
@@ -38,7 +52,7 @@ impl Session {
     /// Ends the reads of [`reads_outside_view`] once the page's new row is no longer stored: `asserterror` rolled its
     /// insert back, which no cell measures (the cells raise in a TryFunction, the row stays). Called before a client call.
     pub(in crate::pages) fn end_reads_of_rolled_back_row(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().unpinned_state.as_deref() != Some(OUTSIDE_VIEW_OF_CREATE) {
+        if !reads_outside_view(st, PageMethod::Close) {
             return Ok(());
         }
         let mut row = self.page_rec(st).borrow().clone();
@@ -58,6 +72,67 @@ impl Session {
             s.unpinned_close = true;
         }
         Ok(())
+    }
+
+    /// Whether control `idx` of a page [`Self::create_onto_measured`] opened takes a SetValue whose insert leaves the filters:
+    /// no code but the control's own OnValidate validates it (corpus-pr3173 O04_SetLinked: `OnInsertRecord`, then
+    /// `page:OnValidate`, then the error).
+    pub(in crate::pages) fn create_validate_code_measured(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let subscribed = |event| engine.events.is_subscribed(object, event);
+        page_of(&engine, st).controls[idx].ext_triggers.is_empty()
+            && !subscribed("onbeforevalidateevent")
+            && !subscribed("onaftervalidateevent")
+    }
+
+    /// Notes the page before the control's own OnValidate runs (`create_validate_done` compares).
+    pub(in crate::pages) fn note_create_validate(&mut self, st: &St) {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        self.pages.create_validate = Some(OutsideValidate {
+            fields: rec.fields.to_vec(),
+            filters: rec.filters.to_vec(),
+            writes: self.write_mark(),
+        });
+    }
+
+    /// The end of such a SetValue of control `idx`: the measured OnValidate raised nothing, wrote nothing and changed no other
+    /// field and no filter. Any other outcome is refused, and so is every later call.
+    pub(in crate::pages) fn create_validate_done(
+        &mut self,
+        st: &St,
+        idx: usize,
+        set: Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        let Some(before) = self.pages.create_validate.take() else {
+            return set;
+        };
+        let own = match page_of(&self.engine(), st).controls[idx].binding {
+            ir::Binding::Field(pos) => Some(pos),
+            _ => None,
+        };
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let others_kept = before
+            .fields
+            .iter()
+            .zip(rec.fields.iter())
+            .enumerate()
+            .all(|(pos, (old, new))| {
+                Some(pos) == own || Self::same_values(std::slice::from_ref(old), std::slice::from_ref(new))
+            });
+        let measured = !matches!(set, Err(Signal::Error(_)))
+            && others_kept
+            && crate::records::same_filters(&rec.filters, &before.filters)
+            && self.write_mark() == before.writes;
+        if measured {
+            return set;
+        }
+        st.borrow_mut().unpinned_close = true;
+        unsupported(
+            "an OnValidate that raised, wrote or changed more than its field after SetValue inserted a new row outside the filters of a page opened with RunPageMode = Create (not pinned)",
+        )
     }
 }
 
@@ -107,9 +182,9 @@ fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
     })
 }
 
-/// The page properties a measured target may state: those the pages of the probe state, and captions and teaching texts,
+/// The page properties a measured target or host may state: those the pages of the probes state, and captions and teaching texts,
 /// which do not take part in a new row.
-const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
+const MEASURED_PAGE_PROPERTIES: [&str; 10] = [
     "PageType",
     "ApplicationArea",
     "UsageCategory",
@@ -119,6 +194,8 @@ const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
     "CaptionML",
     "AboutTitle",
     "AboutText",
+    // No effect on the target or the host (corpus-pr3173 T04_Refresh, H04_Refresh).
+    "RefreshOnActivate",
 ];
 
 /// Whether every page property the target states is one of [`MEASURED_PAGE_PROPERTIES`].
@@ -183,9 +260,9 @@ impl Session {
     }
 
     /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher
-    /// (`"LT RCV Launcher"`): a Card the test opened with OpenEdit, no part, mode not switched, not in lookup mode, which
+    /// (`"LT RCV Launcher"`): a Card the test opened with OpenEdit or OpenView, no part, mode not switched, not in lookup mode, which
     /// states no `SourceTableView` and only the properties of [`stated_properties_measured`]; it stands on a stored row
-    /// of a Rec that is not temporary and holds no filter; a linked field is a Normal field that holds a non-blank Code.
+    /// of a Rec that is not temporary and holds no filter but on a FlowFilter field (corpus-pr3173 H05_FlowFilter); a linked field is a Normal field that holds a non-blank Code.
     /// An action without both reads nothing of the host.
     fn create_onto_host_measured(&self, host: &St, ro: &ir::RunObject) -> bool {
         let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
@@ -206,7 +283,7 @@ impl Session {
         let (rec, host) = (rec.borrow(), host.borrow());
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
-        host.test_open_edit()
+        (host.test_open_edit() || host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
@@ -215,7 +292,10 @@ impl Session {
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary
-            && rec.filters.is_empty()
+            && rec
+                .filters
+                .iter()
+                .all(|f| self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter)
             && linked.all(|field| {
                 self.engine.field_facts[rec.table as usize][field].class == ir::FieldClass::Normal
                     && matches!(&rec.fields[field], Value::Code(code) if !code.is_empty())

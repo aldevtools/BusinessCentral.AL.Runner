@@ -236,7 +236,8 @@ impl Session {
     ///
     /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
     /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
-    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`).
+    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`). `Activate()` on a Card or Document raises it at once
+    /// and validates nothing (corpus-pr3173 O01_Activate, A01_ActivateOther).
     pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
@@ -257,25 +258,29 @@ impl Session {
         // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
         // Only while the filters are those the action and `SourceTableView` gave: no cell has one from OnOpenPage or the test.
         let own_filters = |f: &Vec<_>| crate::records::same_filters(&rec.borrow().filters, f);
-        let by_create = setting_value && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
+        let by_create = (setting_value || !self.is_list_page(st))
+            && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
         let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let plain_field = ctl.trigger("onvalidate").is_none()
+        let own_validate = ctl.trigger("onvalidate").is_some();
+        let plain_field = (!own_validate || by_create && self.create_validate_code_measured(st, idx))
             && self.control_field(st, idx).is_some_and(|f| {
                 f.on_validate.is_none()
                     && f.ext_before_validate.is_empty()
                     && f.ext_after_validate.is_empty()
                     && !f.relation
             });
-        if !shape || !plain_field {
+        if !shape || !(plain_field || by_create && !setting_value) {
             return unsupported(
                 "a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list (not pinned)",
             );
         }
         {
             let mut s = st.borrow_mut();
-            let why = if by_create {
+            let why = if by_create && !setting_value {
+                super::runobject::ACTIVATED_OUTSIDE_VIEW_OF_CREATE
+            } else if by_create {
                 super::runobject::OUTSIDE_VIEW_OF_CREATE
             } else {
                 "a list page after it inserted a new row outside its filters (not pinned)"
@@ -288,6 +293,12 @@ impl Session {
         }
         if by_create {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            if !setting_value {
+                return Err(view_filtered_error());
+            }
+            if own_validate {
+                self.note_create_validate(st);
+            }
             self.pages.set_value_insert_error = Some(view_filtered_error());
             return Ok(());
         }

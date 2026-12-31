@@ -52,8 +52,9 @@ impl Session {
         self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
+        let set = self.control_set_value_now(st, idx, args);
         let r = match (
-            self.control_set_value_now(st, idx, args),
+            self.create_validate_done(st, idx, set),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),

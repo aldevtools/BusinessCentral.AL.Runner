@@ -470,6 +470,7 @@ mod refresh_new_line;
 mod rows;
 mod rows_above;
 mod rows_client;
+pub(crate) use runobject::OutsideValidate;
 mod runobject;
 mod server_row_lag;
 mod shown;
