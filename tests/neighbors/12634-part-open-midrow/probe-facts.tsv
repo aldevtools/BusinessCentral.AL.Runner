@@ -55,7 +55,7 @@ close by	handler error	corpus-pr3146:"PHF Part Open Tests"/Run_HandlerRaises_Clo
 close by	Cancel	NOT MEASURED no cell closes with Cancel
 filled parts	1	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 filled parts	2	corpus-pr3146:"PHF Part Open Tests"/TwoParts_CloseReadsTheSecondPartFirst
-filled parts	3	NOT MEASURED no cell has three filled parts
+filled parts	3	corpus-pr3179:"PHF Part Open Tests"/ThreeParts_CloseReadsTheLastPartFirst
 close triggers	none	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 close triggers	host and part	corpus-pr3146:"PHF Part Open Tests"/CloseTriggers_PartRowIsReadBeforeTheCloseTriggers
 part Rec moved by AL	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
@@ -71,3 +71,6 @@ called inside a handler	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsTh
 called inside a handler	true	NOT MEASURED no cell calls Close() in a Page.Run handler
 part read again	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 part read again	true	NOT MEASURED no cell closes after a second read
+cursor row at close	18	corpus-pr3179:"PHF Part Open Tests"/Card_MovedToRowEighteenOfNineteen_CloseReadsRowEighteen
+cursor row at close	19	corpus-pr3179:"PHF Part Open Tests"/Card_PartFilledOnRowNineteenOfTwenty_CloseReadsRowNineteen
+cursor row at close	20	corpus-pr3179:"PHF Part Open Tests"/Card_PartFilledOnRowTwentyOfTwenty_CloseReadsRowTwenty

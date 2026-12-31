@@ -1,7 +1,7 @@
 //! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read, leaving Rec past the first row
 //! (al-runner issue 12634). The open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
 //! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (merged, not at the pin yet),
-//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PR 3146), assumption `part-open-rows-before-first`.
+//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PRs 3146 and 3179), assumption `part-open-rows-before-first`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -91,8 +91,8 @@ impl Session {
             .is_some_and(|w| Self::same_key(&w.key, &s.filled_cursor_key)))
     }
 
-    /// The close of a host reads the cursor row of each part served as filled, before the close triggers, a second part before
-    /// the first (CloseTriggers_PartRowIsReadBeforeTheCloseTriggers, TwoParts_CloseReadsTheSecondPartFirst). Measured: the test's
+    /// The close of a host reads the cursor row of each part served as filled, before the close triggers, the last part first
+    /// (ThreeParts_CloseReadsTheLastPartFirst, CloseTriggers_PartRowIsReadBeforeTheCloseTriggers, TwoParts_CloseReadsTheSecondPartFirst). Measured: the test's
     /// `Close()` on a page that is not modal, the end of a handler that left the page open, and OK
     /// (Card_PartFilledOnRowThree_CloseReadsRowThree, Run_HandlerLeavesOpen_CloseReadsThePartRow, Card_OkReadsThePartRow,
     /// Modal_HandlerInvokesOk_ReadsThePartRowInTheHandlerOnly). `Close()` on a modal page raises in BC
@@ -134,9 +134,6 @@ impl Session {
             return unsupported(
                 "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() outside a handler on a page that is not modal (not pinned)",
             );
-        }
-        if parts.len() > 2 {
-            return unsupported("closing a page with more than two parts filled before their first read (not pinned)");
         }
         for (_, child) in parts.iter().rev() {
             let (changed, reread, on_row, on_first) = {
