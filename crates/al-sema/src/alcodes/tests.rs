@@ -452,6 +452,28 @@ codeunit 50001 H { Subtype = Test;
     assert!(codes_with_platform(&[src, report], other).is_empty());
 }
 
+/// must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al: a `Report::` constant under
+/// `ObjectType::Codeunit` is only the report's id, and no codeunit has it: AL0185, although a codeunit has the name.
+#[test]
+fn al0185_subscriber_constant_whose_id_no_codeunit_has() {
+    let publisher = "report 50000 \"MNC Alone\" { ProcessingOnly = true; }\n\
+                     codeunit 50001 \"MNC Alone\" { [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+    let sub = "codeunit 50002 S { [EventSubscriber(ObjectType::Codeunit, Report::\"MNC Alone\", 'OnX', '', false, false)] \
+               local procedure OnX() begin end; }";
+    let other = "codeunit 2000000001 Other { }";
+    assert_eq!(
+        messages_with_platform(&[publisher, sub], other),
+        vec!["AL0185 Codeunit '50000' is missing".to_string()]
+    );
+    // A codeunit of that id, in the app or in a dependency: no error.
+    let of_id = "codeunit 50000 Target { }";
+    assert!(codes_with_platform(&[publisher, sub, of_id], other).is_empty());
+    assert!(codes_with_platform(&[publisher, sub], of_id).is_empty());
+    // Without the platform app, or with a dependency that is not loaded, the codeunit may exist.
+    assert!(codes(&[publisher, sub]).is_empty());
+    assert!(codes_with_dependency(&[publisher, sub], None).is_empty());
+}
+
 /// must-not-compile 0213-unknown-codeunit-var.al:7: a variable of a codeunit type nobody declares is AL0185
 /// `Codeunit 'X' is missing`. Judged only when every app the file sees is loaded, the platform app included.
 #[test]
