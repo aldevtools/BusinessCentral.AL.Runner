@@ -318,7 +318,7 @@ impl Session {
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
         let held_saved = self.close_saves_held_edit_first(st, test_close, handler_close)?;
-        let saved = self.save_parts(st, handler_close);
+        let saved = self.save_parts_at_close(st, handler_close, test_close);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
         }
