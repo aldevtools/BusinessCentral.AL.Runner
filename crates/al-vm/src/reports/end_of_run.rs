@@ -3,6 +3,7 @@
 //! `report-document-ready-event`): the document and its event, OnPostReport of the report, OnPostReport of its extensions.
 
 use super::{Flow, Run, Schema, Session, Signal, TrigKind};
+use crate::dataset::Dataset;
 use crate::dispatch::BoundAt;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -14,6 +15,8 @@ impl Session {
         // Neither ReportManagement's event nor the platform's has a subscriber yet.
         let quiet = unheard && !self.document_ready_is_seen(at);
         self.hand_over_document(run, schema, at)?;
+        // A raise still to come calls whoever is bound then, so it leaves nobody out.
+        let late = run.dataset && self.report.dataset.as_ref().is_some_and(Dataset::raises_after_run);
         self.save_items_done(run);
         if let Some(r) = schema.report().on_post {
             let flow = self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
@@ -32,7 +35,7 @@ impl Session {
         }
         // A subscriber bound since the event's place: not called, which only the assumption measures
         // (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).
-        if unheard && self.after_document_ready_is_seen(at) || quiet && self.document_ready_is_seen(at) {
+        if !late && (unheard && self.after_document_ready_is_seen(at) || quiet && self.document_ready_is_seen(at)) {
             assume(Assumption::ReportDocumentReadyEvent);
         }
         Ok(())

@@ -182,6 +182,19 @@ report 50133 "P St Word Zero"
     dataset { dataitem(Row; "P Ready Row") { column(TextC; Id) { } } }
 }
 
+report 50135 "P St Processing"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    ProcessingOnly = true;
+    dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
+
+    var
+        Log: Codeunit "P St Log";
+
+    trigger OnPostReport() begin if Log.OnPost('Post') then CurrReport.Quit(); end;
+}
+
 codeunit 50133 "P St Tests"
 {
     Subtype = Test;
@@ -276,6 +289,8 @@ codeunit 50133 "P St Tests"
     [Test] procedure Rebound_Language() begin Start(6, false, false, false); Log.BindKept(); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,Added No,Platform,Added No,|Yes|Yes|'); end;
     // The same report in the run's own place (formats built): a binding made in OnPostReport is not called, and is marked.
     [Test] procedure Bound_Xml_PlatformOnly() begin Start(4, false, false, false); Save(1, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
+    // No document for the assumption: the raise stays after the run.
+    [Test] procedure Bound_Processing_PlatformOnly() begin Start(4, false, false, false); Save(1, 50135, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
 
     [Test] procedure SubError_Ext_Run() begin Start(0, true, true, false); Run(1, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;
     [Test] procedure SubError_Ext_RunModal() begin Start(0, true, true, false); Run(2, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;

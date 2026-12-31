@@ -15,9 +15,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::unsupported;
 use al_builtins::stream::BlobRef;
 use al_builtins::stream_borrowed::{Route, write_routed};
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::Value;
 use std::cell::RefCell;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 /// The event of ReportManagement this module serves, as `events` spells it.
 pub(super) const SERVED: &str = "onafterdocumentready";
@@ -77,18 +77,9 @@ pub(crate) struct SaveDocument {
     /// The event had the document, so the save writes nothing after the run.
     pub(crate) handed: bool,
     /// `OnDocumentReady` is still to raise, after the run.
-    pub(crate) after_run: Option<LateRaise>,
+    pub(crate) after_run: bool,
     /// What `target` held before the run.
     before: al_builtins::stream::BlobBuf,
-}
-
-/// An `OnDocumentReady` raised after the run.
-#[derive(Clone)]
-pub(crate) struct LateRaise {
-    /// Who was bound at the event's place, which alone is called: a binding made in OnPostReport never is
-    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). `None`: a save whose event this
-    /// module does not serve (parameters, a record or processing-only), so who is bound at the raise is called.
-    bound_then: Option<Vec<Weak<RefCell<Instance>>>>,
 }
 
 impl SaveDocument {
@@ -101,8 +92,8 @@ impl SaveDocument {
 
 impl crate::dataset::Dataset {
     /// The `OnDocumentReady` of this save that is still to raise (`SaveDocument::after_run`).
-    pub(crate) fn raises_after_run(&self) -> Option<LateRaise> {
-        self.document.as_ref().and_then(|d| d.after_run.clone())
+    pub(crate) fn raises_after_run(&self) -> bool {
+        self.document.as_ref().is_some_and(|d| d.after_run)
     }
 }
 
@@ -140,31 +131,27 @@ impl Session {
                 plain,
                 platform_event,
                 handed: false,
-                after_run: (platform_event && !plain).then_some(LateRaise { bound_then: None }),
+                after_run: platform_event && !plain,
                 before: blob.borrow().clone(),
             });
         }
     }
 
     /// The `OnDocumentReady` of an Xml save that was not raised in the run (`SaveDocument::after_run`): no cell measures its
-    /// place. `true`: a subscriber set Success, and what it wrote is the output.
+    /// place, so who is bound then is called. `true`: a subscriber set Success, and what it wrote is the output.
     pub(crate) fn raise_document_ready_after_run(
         &mut self,
         schema: &Schema,
         target: &SaveTarget,
-        late: Option<LateRaise>,
+        late: bool,
     ) -> Result<bool, Signal> {
-        let Some(late) = late else {
+        if !late {
             return Ok(false);
-        };
+        }
         let SaveTarget::Stream(blob) = target else {
             unreachable!("only a stream target raises the events")
         };
-        let replaced = match &late.bound_then {
-            Some(then) => self.as_bound(then, |s| s.raise_document_ready(schema, None)),
-            None => self.raise_document_ready(schema, None),
-        };
-        let Some(written) = replaced? else {
+        let Some(written) = self.raise_document_ready(schema, None)? else {
             return Ok(false);
         };
         write_routed(blob, &written, Route::Unmeasured);
@@ -172,8 +159,8 @@ impl Session {
     }
 
     /// The `OnDocumentReady` of an Xml save whose document no subscriber of ReportManagement gets: what a subscriber that set
-    /// Success wrote goes to the stream instead of the dataset. Only in the run when OnPostReport follows: a subscriber the
-    /// test can see shows the order, which only the assumption measures; so is the false answer of its error.
+    /// Success wrote goes to the stream instead of the dataset. Only in the run for a document that OnPostReport follows: a
+    /// subscriber the test can see shows the order, which only the assumption measures; so is the false answer of its error.
     fn raise_platform_event(&mut self, schema: &Schema, save: &mut SaveDocument, at: BoundAt) -> Result<(), Signal> {
         if self.document_ready_is_seen(at) {
             assume(Assumption::ReportDocumentReadyEvent);
@@ -228,13 +215,15 @@ impl Session {
             let handed = match self.save_goes_to_subscriber(schema, &save, at) {
                 Ok(true) => self.hand_over_save(schema, &mut save),
                 Ok(false) if save.platform_event && save.plain => {
-                    // In the run only where the order can show and the subscriber can Format in the report's language
-                    // (`region_unpinned`); else after the run.
-                    if has_on_post(run, schema) && al_builtins::format::FormatCtx::region_unpinned(self).is_none() {
+                    // In the run only for a document, where the order can show and the subscriber can Format in the report's
+                    // language (`region_unpinned`); else after the run.
+                    if save_makes_a_document(schema, &save)
+                        && has_on_post(run, schema)
+                        && al_builtins::format::FormatCtx::region_unpinned(self).is_none()
+                    {
                         self.raise_platform_event(schema, &mut save, at)
                     } else {
-                        let bound_then = save_makes_a_document(schema, &save).then(|| self.bound_now());
-                        save.after_run = Some(LateRaise { bound_then });
+                        save.after_run = true;
                         Ok(())
                     }
                 }
