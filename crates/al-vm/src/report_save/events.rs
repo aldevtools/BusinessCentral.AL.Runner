@@ -37,11 +37,7 @@ const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
 /// The forwards of ReportManagement whose raise no cell measures: OnGetFilename (no cell subscribes to GetFilename), and
 /// the merger and print-ready events (the RDLC cells of corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal log
 /// neither; no other layout is measured). While one is heard, ReportManagement's own subscribers count like any other.
-const UNMEASURED_FORWARDS: &[&str] = &[
-    "ongetfilename",
-    "oncustomdocumentmergerex",
-    "onafterdocumentprintready",
-];
+const UNMEASURED_FORWARDS: &[&str] = &["ongetfilename", "oncustomdocumentmergerex", "onafterdocumentprintready"];
 
 const REPORT_MANAGEMENT: &str = "ReportManagement";
 
