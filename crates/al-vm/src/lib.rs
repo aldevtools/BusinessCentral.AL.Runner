@@ -235,6 +235,7 @@ mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
+mod table_watch;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
@@ -1761,6 +1762,7 @@ impl Session {
     pub fn start_test_method(&mut self) {
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this

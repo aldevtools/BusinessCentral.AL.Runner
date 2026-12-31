@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::page_var_view::{marked_mismatch, mismatch_leaving_on_action, mismatch_leaving_run_object};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -896,6 +897,24 @@ impl Session {
         }
     }
 
+    /// Saves the edit before an action and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+        // On a Document page this save runs the host's CaptionClass expressions and not the part's
+        // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
+        let doc = st.borrow().host.is_none()
+            && st.borrow().field_captions_opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
+        }
+        self.save_edit_before_action_read(st)?;
+        let r = self.run_refresh(st);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
+        }
+        r
+    }
+
     pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // An actionref invokes the action it stands for.
         let idx = match page_of(&self.engine(), st).controls[idx].action_ref.clone() {
@@ -984,21 +1003,11 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            // On a Document page this save runs the host's CaptionClass expressions and not the part's
-            // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
-            let doc = st.borrow().host.is_none()
-                && st.borrow().field_captions_opened
-                && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
-            }
-            self.save_edit_before_action_read(st)?;
-            let r = self.run_refresh(st);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
-            }
-            r?;
+            self.save_edit_and_refresh(st)?;
             st.borrow_mut().refresh.cancel();
+        }
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.filter_line_reload_after_error(st)?;
         }
         // The client reads the row it stands on before an action runs (corpus
         // corpus:"PC Reads Probe"/Card_ReadsAfterEachAction and List_ReadsAfterEachAction: one
@@ -1132,6 +1141,7 @@ impl Session {
                 (other, _) => other,
             };
             return match run {
+                Err(Signal::Error(e)) if marked_mismatch(&e) => Err(mismatch_leaving_run_object(e)),
                 Err(Signal::Error(mut e)) if e.code.as_str() == "Dialog" && ro.kind == ir::RunKind::Codeunit => {
                     e.code = "TestWrapped:Dialog".into();
                     Err(Signal::Error(e))
@@ -1181,6 +1191,7 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
+                    mismatch_leaving_on_action(&mut e);
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);
                     if add_in {
                         self.read_row_after_add_in_error(st)?;
@@ -1189,6 +1200,9 @@ impl Session {
                 }
                 other => other,
             };
+            if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
+                self.filter_line_action_failed(st)?;
+            }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
@@ -1540,7 +1554,7 @@ impl Session {
         if st.borrow().close.is_left_open_without_row() {
             return Ok(None);
         }
-        if self.on_filter_line(st) {
+        if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
         let shape = {

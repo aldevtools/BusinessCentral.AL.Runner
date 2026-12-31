@@ -1730,6 +1730,9 @@ mod tests {
         assert_eq!(line["flagged"], true, "{line:?}");
         let row = doc["tests"][0].as_object().unwrap().clone();
         assert_eq!(test_line(row), line, "the serve line is the output-json row");
+        // Al-runner issue 9914: a skipped row is flagged on its line too.
+        event.outcome = al_testrun::Outcome::Skipped("off".into());
+        assert_eq!(event_line(&event)["flagged"], true);
         let summary = summary_head(&doc, 0);
         assert_eq!(
             (summary["passed"].clone(), summary["flagged"].clone()),

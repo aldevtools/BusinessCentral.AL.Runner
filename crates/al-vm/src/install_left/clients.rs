@@ -87,6 +87,10 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         parts_read_past_insert,
         early_stored_hosts,
         test_open,
+        // A counter only ever compared with itself across one load.
+        opens_started: _,
+        // An error in flight, which no company keeps.
+        read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
         page_events_running,
@@ -409,6 +413,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only with a `format_region`, and set again by the setter that writes one.
+        region_after_language: _,
         variable_culture,
         run_language,
         variable_region,
