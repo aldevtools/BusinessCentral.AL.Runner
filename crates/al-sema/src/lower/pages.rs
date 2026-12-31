@@ -322,11 +322,7 @@ impl Lowerer<'_> {
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
-                            // A variable of the report's own `requestpage` section has a prefixed slot name (`lower/shared.rs`).
-                            None => globals.iter().position(|g| g.name.eq_ignore_ascii_case(&v)).or_else(|| {
-                                let section = format!("requestpage.{v}");
-                                globals.iter().position(|g| g.name.eq_ignore_ascii_case(&section))
-                            }),
+                            None => own_slot(globals.iter().map(|g| g.name.as_str()), &v),
                             Some(e) => self.ext_slots[e].get(&v.to_lowercase()).copied(),
                         };
                         match slot {
@@ -1079,6 +1075,13 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         factbox: false,
         fixed_or_grid: false,
     }
+}
+
+/// The slot of the variable `v` that a control of the object itself names: a global, or else a variable of the report's own
+/// `requestpage` section, whose slot name has a prefix (`lower/shared.rs`).
+fn own_slot<'a>(names: impl Iterator<Item = &'a str> + Clone, v: &str) -> Option<usize> {
+    let find = |wanted: &str| names.clone().position(|n| n.eq_ignore_ascii_case(wanted));
+    find(v).or_else(|| find(&format!("requestpage.{v}")))
 }
 
 /// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
