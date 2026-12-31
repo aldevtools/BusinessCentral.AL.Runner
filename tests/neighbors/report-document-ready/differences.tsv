@@ -1,0 +1,109 @@
+# test	status
+P Ready Tests::R_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::R_Excel_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_NoLayout_Var_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_NoLayout_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Rdlc_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::R_Rdlc_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::R_Rdlc_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::R_Rdlc_Var_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Rdlc_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::R_Rdlc_Xml	ASSUMED report-document-ready-event
+P Ready Tests::R_Word_Html	ASSUMED report-document-ready-event,report-html-placeholder
+P Ready Tests::R_Word_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::R_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::R_Word_Xml	ASSUMED report-document-ready-event
+P Ready Tests::Refused_Rdlc_Pdf_Read	REFUSED a read of the content of a placeholder Pdf
+P Ready Tests::W1_NoLayout_Write	ASSUMED report-document-ready-event
+P Ready Tests::W1_Rdlc_PdfWrite	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W1_Rdlc_Write	ASSUMED report-document-ready-event
+P Ready Tests::W2_NoLayout_Success	ASSUMED report-document-ready-event
+P Ready Tests::W2_Rdlc_PdfSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W2_Rdlc_RunSuccess	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Tests::W2_Rdlc_Success	ASSUMED report-document-ready-event
+P Ready Tests::W3_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Tests::W3_NoLayout_WriteSuccess	ASSUMED report-document-ready-event
+P Ready Tests::W3_Rdlc_PdfWriteSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Tests::W3_Rdlc_WordWriteSuccess	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::W3_Rdlc_WriteSuccess	ASSUMED report-document-ready-event
+P Ready Tests::W3_Word_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Tests::W4_NoLayout_WriteFalse	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Pdf_WriteSuccess	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::E_Xml_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_SubError_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_SubError_Used	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Success	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Used	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_Write	ASSUMED report-document-ready-event
+P Ready Zero Tests::E_Xml_WriteSuccess	ASSUMED report-document-ready-event
+P Ready Zero Tests::S_Pdf_SubError_Used	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::S_Run_SubError	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::S_Xml_SubError_Stmt	ASSUMED report-document-ready-event
+P Ready Zero Tests::Z_Excel_Excel	ASSUMED report-document-ready-event,report-excel-placeholder
+P Ready Zero Tests::Z_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::Z_Rdlc_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::Z_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::Z_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::E_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Rebound_Run	REFUSED a run of report
+P Order Tests::O_Xml	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_Quit	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_Error	ASSUMED report-document-ready-event
+P Order Tests::O_Xml_OtherError	ASSUMED report-document-ready-event
+P Order Tests::O_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_Quit	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_Error	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_OtherError	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_Pdf_BoundInPost	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Order Tests::O_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Order Tests::O_Run_Error	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Neighbors::N_Rdlc_Pdf_Parameters_AssertError	REFUSED Report.SaveAs of report
+P Ready Neighbors::N_Rdlc_Pdf_Record_AssertError	REFUSED Report.SaveAs of report
+# run of a Word or RDLC layout raises the event once with a PDF placeholder (corpus PR 3091)
+P Order Tests::O_Run	ASSUMED binding-after-failed-test,report-document-ready-event,report-run-without-output
+P Ready Neighbors::N_Word_Run	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Execute	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Run	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+P St Tests::Word_Zero_Run	REFUSED a run of report "P St Word Zero" without a dataset row, with a Word layout or an error in OnPostReport, and a subscriber
+# error in OnPostReport: event first, then the error (corpus PR 3091)
+P Ready Zero Tests::Refused_E_Word	ASSUMED report-document-ready-event,report-word-placeholder
+P Ready Zero Tests::X_Base_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Base_Xml	ASSUMED report-document-ready-event
+P Ready Zero Tests::X_Ext_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P Ready Zero Tests::X_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
+P Ready Zero Tests::X_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+# bound in OnPostReport: not called (corpus PR 3091 Matrix BoundInOnPostReport_IsNotCalled)
+P St Tests::Bound_Xml_PlatformOnly	ASSUMED report-document-ready-event
+P St Tests::Bound_Xml_Static	ASSUMED report-document-ready-event
+P St Tests::Bound_Xml_Variable	ASSUMED report-document-ready-event
+# save as Xml: the event before OnPostReport; an unpinned session language stays refused
+P St Tests::Extended_Xml	ASSUMED report-document-ready-event
+P St Tests::Language_Xml	REFUSED Report.SaveAs with the session language 1030, the report variable's Language not set and FormatRegion not set
+P St Tests::Platform_Error_Used	ASSUMED ran-after-refused-step,report-document-ready-event
+P St Tests::Platform_Xml	ASSUMED ran-after-refused-step,report-document-ready-event
+# same answer as main, only the order flag of the runner differs
+P St Tests::Platform_Language	ASSUMED ran-after-refused-step
+# save with an error in OnPostReport, rendered output of an RDLC layout
+P St Tests::PostError_Excel	ASSUMED ran-after-refused-step,report-document-ready-event,report-excel-placeholder
+P St Tests::PostError_Word_Rdlc	ASSUMED ran-after-refused-step,report-document-ready-event,report-word-placeholder
+# Quit in OnPostReport: the event is already over (corpus PR 3091)
+P St Tests::Quit_Base_Xml	ASSUMED report-document-ready-event
+P St Tests::Quit_Extended_Xml	ASSUMED report-document-ready-event
+# subscriber error with a report extension ends the start (corpus PR 3091)
+P St Tests::SubError_Ext_Execute	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-placeholder
+P St Tests::SubError_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
+P St Tests::SubError_Ext_Xml	ASSUMED report-document-ready-event
+# merge with main: a raising OnPostReport and a bound subscriber the test does not name; the delivery came first (corpus PR 3091)
+P Meet Tests::M_BoundOnly_PostError_Quiet	ASSUMED report-document-ready-event
+P Meet Tests::M_BoundOnly_PostError_Success	ASSUMED report-document-ready-event
+# the same refusal as main, only flagged: the platform raise in the run passes the entry
+P Meet Tests::M_BoundOnly_PostError_Platform	REFUSED a failed Report.SaveAs of report "P Post Error" with a bound subscriber

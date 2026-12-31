@@ -17,6 +17,7 @@ use al_builtins::pagefmt::{self, Blank, ControlFormat};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
+use part_reload_landing::LastRowRead;
 use rust_decimal::prelude::ToPrimitive;
 use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size, step_back_fills_a_load};
 use std::cell::RefCell;
@@ -452,6 +453,7 @@ mod part_refresh_find_forward;
 mod part_reload_landing;
 mod part_reload_reads;
 mod part_reload_two_parts;
+mod part_reread_after_host_rebuild;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
@@ -511,7 +513,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }

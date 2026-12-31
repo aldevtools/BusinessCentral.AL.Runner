@@ -519,7 +519,7 @@ impl Session {
     }
 
     /// A linked part its host reads again (`part_reload_landing.rs`): the walk of `read_other_part_rows_around` without the read
-    /// of the row before it. More rows above than a load holds come in loads: the row again, then on from the last row read.
+    /// of the row before it, for a view that one load serves above and below the row.
     /// `kept`: the part held this row already; one in another key then reads it once more before the walk.
     pub(super) fn read_reloaded_part_rows_around(
         &mut self,
@@ -579,11 +579,7 @@ impl Session {
         }
         if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
-            for (n, r) in rows[..at].iter().rev().enumerate() {
-                if reload && n > 0 && n % load_size() == 0 {
-                    self.read_refilled_row(st, &rec, &rows[at])?;
-                    self.read_refilled_row(st, &rec, &rows[at - n])?;
-                }
+            for r in rows[..at].iter().rev() {
                 if steps {
                     self.nav_next(st, -1)?;
                 }
@@ -621,6 +617,10 @@ impl Session {
             }
             hold_refilled_rows(&mut s, held, whole);
             s.cursor = Cursor::Row;
+            if reload && ends_unread {
+                // The walk ends with the rows above the line, nearest first: the top row is the last one read.
+                s.last_row_read = rows.first().cloned().map_or_else(Default::default, LastRowRead::Row);
+            }
         }
         self.current_record_trigger(st, before)
     }

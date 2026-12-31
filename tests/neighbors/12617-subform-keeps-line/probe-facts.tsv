@@ -59,3 +59,12 @@ part triggers	OnFindRecord or OnNextRecord	NOT MEASURED probe header
 part link	by Provider to the subform	NOT MEASURED 10 of 464 cells differ, the landing at a Provider move is not measured on its own
 page type	a host other than Document, Card, ListPlus, or a part inside a part	NOT MEASURED probe header
 part link	field() or const() without a Provider	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
+test move before a host move	part with OnAfterGetCurrRecord	corpus-pr3123:"LT SL Shape Tests"/NoAgr_move
+test move before a host move	part without OnAfterGetCurrRecord	NOT MEASURED no corpus case, a local observation gives main's answer
+part link	filter()	NOT MEASURED no cell
+part filter	set by test, held line deleted in a range	corpus-pr3123:"LT SL Walk Tests"/kRng_pre_del
+part filter	set by test, held line kept in a list	corpus-pr3123:"LT SL Walk Tests"/fLst_pre_out
+action trigger	no OnAction, page extension calls CurrPage.Update	corpus-pr3123:"LT SL Walk Tests"/NoRows_NBF_del
+host dirty	before an action, host without row triggers	corpus-pr3123:"LT SL Walk Tests"/NoRows_NBF_dirty
+line count	more than one load	NOT MEASURED measured, not served: main answer (issue 12668)
+host move	filter the test set, other than <>X	NOT MEASURED measured, not served: BC walks the host records (issue 12665)

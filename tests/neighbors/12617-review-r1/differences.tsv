@@ -1,0 +1,20 @@
+# key	entry
+NB SR Tests::ReadOnlyPart_HostMove_LandsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ReadOnlyPart_TestMovesAfterAction_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ReadOnlyPart_DirtyHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::TwoReadOnlyParts_BothReadBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::BesideFactBox_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithoutRowTriggers_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithOnFindRecord_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ConstLink_HostMove_PartStays	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::ActionWithoutOnAction_BareHost_DeletedLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::ActionWithoutOnAction_BareHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::DirtyBareHost_ReadsLineOnce	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::SortedViewOneLine_Action	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterList_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterNotEqual_HostMove_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterRange_Action_DeletedLine_ShowsPrevious	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Differs from BC: the Provider part (Sub) shows the line main shows, BC shows another one (issue 12648). The Lines part is as BC.
+NB SR Round 3 Tests::DescendingProviderPart_Action_SubAsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Same as main and differs from BC: TestFilterRange_HostMove_AsMain (BC walks the host records, issue 12665) and
+# LongPart_HostMove_AsMain (more than one load of lines, issue 12668).

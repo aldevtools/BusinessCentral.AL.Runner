@@ -3,9 +3,13 @@
 //! [`Session::land_part_from_held_line`] after.
 //!
 //! The host moved to another record (the link filters changed): `Find('=><')`, so the line itself, else the next, else the
-//! previous one. The host stayed (an action, `CurrPage.Update`): the line itself, else a line beside it
-//! ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that blank line.
-//! The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
+//! previous one. That Find starts from the row the part read last (`PageState::last_row_read`): the shown line, but after a walk
+//! of a part with OnAfterGetRecord alone the top row it read. The host stayed (an action, `CurrPage.Update`): the shown line
+//! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
+//! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
+//!
+//! A part linked by const() values alone keeps a later line over a host move and reads nothing
+//! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
 
 use super::parts::LINK_GROUP;
 use super::*;
@@ -13,12 +17,28 @@ use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
+/// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
+#[derive(Clone, Default)]
+pub(crate) enum LastRowRead {
+    /// The row it shows.
+    #[default]
+    Shown,
+    /// Another row: the top one of the walk that read it again.
+    Row(Vec<Value>),
+    /// A test call moved in the part since its rows were read: the shown row is not it.
+    TestMoved,
+}
+
 /// The line a part holds before a reload.
 pub(super) struct HeldLine {
     /// Its fields; Find reads the key fields among them.
     fields: Vec<Value>,
     /// It is the blank line of an empty view.
     blank: bool,
+    /// The row it read last (`PageState::last_row_read`).
+    last_read: LastRowRead,
+    /// Its test filter is served at a host action, not over a move of the host.
+    action_only: bool,
 }
 
 /// What became of the line a part held.
@@ -43,12 +63,18 @@ impl Session {
             .part_link
             .as_ref()
             .is_some_and(|l| {
+                // A filter() entry, also of one value, has no cell.
                 l.provider.is_none()
                     && !l.entries.is_empty()
-                    && (l.entries.iter()).all(|e| matches!(e, ir::LinkEntry::Field(..) | ir::LinkEntry::Filter(..)))
+                    && (l.entries.iter().enumerate())
+                        .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
         // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
-        // of the part's own that names more than one value.
+        // of the part's own that names more than one value. A filter the test set changes nothing at a host action, whatever
+        // it names (assumed, corpus PR 3123 cells); over a move of the host only `<>X` on a part with OnAfterGetCurrRecord is
+        // measured (BC walks the host records, which is not modelled for the other filters).
+        let current_record = self.declares(child, "onaftergetcurrrecord");
+        let mut action_only = false;
         let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
@@ -58,15 +84,18 @@ impl Session {
                 && (r.key == 0 || !self.declares_only_after_get_record(child))
                 && r.filters.iter().all(|f| {
                     // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
-                    // range or a list. The test's own filter may name any.
-                    let one_value = match &f.expr {
+                    // range or a list.
+                    if f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field) {
+                        action_only |= !(current_record && matches!(f.expr, al_builtins::filter::FilterExpr::Ne(_)));
+                        return true;
+                    }
+                    match &f.expr {
                         al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
                             Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
                         }
                         al_builtins::filter::FilterExpr::Eq(_) => true,
                         _ => false,
-                    };
-                    one_value || f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field)
+                    }
                 })
         };
         let stands = {
@@ -89,6 +118,8 @@ impl Session {
         Ok(Some(HeldLine {
             fields: self.page_rec(child).borrow().fields.to_vec(),
             blank: child.borrow().cursor != Cursor::Row,
+            last_read: child.borrow().last_row_read.clone(),
+            action_only,
         }))
     }
 
@@ -100,13 +131,37 @@ impl Session {
         }
     }
 
+    /// The host moved and the link of `child` names no field of the host, only `const()` values: the part keeps its line and
+    /// reads nothing. Measured on a later line; a part on its first line reads as a part that opens.
+    pub(super) fn part_stays_over_host_move(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let by_const = (page_of(&engine, host).controls[control].part_link.as_ref())
+            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))));
+        if self.host_move_running.is_none() || !by_const || self.part_on_later_row(child)?.is_none() {
+            return Ok(false);
+        }
+        assume(Assumption::SubformKeepsShownLine);
+        Ok(true)
+    }
+
     /// After an action the host reads its row twice; between the two reads a linked part reads
     /// - with OnAfterGetRecord and OnAfterGetCurrRecord, when the action deleted its shown line: the line it shows instead, twice,
     ///   then OnAfterGetCurrRecord (`RD1 r10 r10 c10 RD1 CD1`), and it holds that line from then on;
     /// - with OnAfterGetRecord alone, when it asked for its own `CurrPage.Update` on a later line: that line
     ///   (`RD1 r20 RD1 CD1`).
+    ///
+    /// A host without row triggers has the reads of the part too. The host is open on a stored row and its OnAction ran.
     pub(super) fn read_parts_between_host_reads(&mut self, host: &St) -> Result<(), Signal> {
-        if !self.action_reads_later_part_rows(host) {
+        let engine = self.engine();
+        let measured = {
+            let h = host.borrow();
+            let ran = h.running_action.is_some_and(|i| {
+                let action = &page_of(&engine, host).controls[i];
+                action.run_object.is_none() && action.trigger("onaction").is_some()
+            });
+            ran && h.open && h.cursor == Cursor::Row && !h.draft
+        };
+        if !measured {
             return Ok(());
         }
         let parts = host.borrow().parts.clone();
@@ -117,7 +172,7 @@ impl Session {
             let rec = self.page_rec(child);
             if self.declares_only_after_get_record(child) {
                 if child.borrow().refresh.asked() {
-                    self.read_later_part_row(child, false)?;
+                    let _read = self.read_later_part_row(child, false)?;
                 }
             } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -209,13 +264,31 @@ impl Session {
     pub(super) fn land_part_from_held_line(
         &mut self,
         host: &St,
+        control: usize,
         child: &St,
         held: HeldLine,
         host_moved: bool,
     ) -> Result<bool, Signal> {
+        // A part without OnAfterGetCurrRecord in which the test moved does not land from the shown line: BC 28 lands from the
+        // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
+        // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
+        if host_moved
+            && (held.action_only
+                || matches!(held.last_read, LastRowRead::TestMoved) && !self.declares(child, "onaftergetcurrrecord"))
+        {
+            return Ok(false);
+        }
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = held.fields.into();
+        // A move of the host finds from the row the part read last, an action keeps the shown line.
+        let (from, from_shown) = match held.last_read {
+            LastRowRead::Row(row) if host_moved => {
+                let shown = Self::same_values(&row, &held.fields);
+                (row, shown)
+            }
+            _ => (held.fields, true),
+        };
+        probe.borrow_mut().fields = from.into();
         let now = match host_moved {
             true => self.finds(&probe, "=><")?.then_some(LineNow::OfOtherHostRow),
             false => self.line_after_action(host, &probe, held.blank)?,
@@ -223,6 +296,16 @@ impl Session {
         let Some(now) = now else {
             return Ok(false);
         };
+        // The landed line, then the lines above it from the nearest up.
+        let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
+        let at = rows.len() - 1;
+        rows.reverse();
+        rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
+        // A reload that needs a further load, of the lines above or of the line and those below it, is not served: main's
+        // answer stays. How many loads such a part reads depends on the lines it held before.
+        if exceeds_a_load(at) || exceeds_a_load(rows.len() - at) {
+            return Ok(false);
+        }
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
         // (corpus PR 3123 cells: `r10 r10 r30 r10`).
         if now == LineNow::Deleted && self.declares_only_after_get_record(child) {
@@ -230,30 +313,37 @@ impl Session {
             let landed = probe.borrow().fields.to_vec();
             self.read_refilled_row(child, &rec, &landed)?;
         }
-        // The landed line, then the lines above it from the nearest up.
-        let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
-        let at = rows.len() - 1;
-        rows.reverse();
-        rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
-        // On the first line only two shapes differ from a part that opens: an action on a view longer than a load, and a move of the
-        // host with a part in another key than the primary key.
-        let long = exceeds_a_load(rows.len());
-        let first_line_measured = match rec.borrow().key {
-            0 => !host_moved && long,
-            _ => host_moved && !long && rows.len() > 1 && self.declares(child, "onaftergetcurrrecord"),
-        };
+        // On the first line a part in the primary key reads as a part that opens. In another key it differs after a move of
+        // the host, and on a view of one line also after an action that keeps it.
+        let first_line_measured = rec.borrow().key != 0
+            && self.declares(child, "onaftergetcurrrecord")
+            && (host_moved || now == LineNow::Kept && rows.len() == 1);
         if at == 0 && !first_line_measured {
             return Ok(false);
         }
         let pinned = match host_moved {
-            true => self.shown_by_link_alone(child) && Self::moved_back_to_last_line(child, rows.len(), at),
-            false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
+            // The pins have a link by field() alone, and a part that shows the row it read last.
+            true => {
+                from_shown
+                    && self.link_by_fields_only(host, control)
+                    && self.shown_by_link_alone(child)
+                    && Self::moved_back_to_last_line(child, rows.len(), at)
+            }
+            false => now == LineNow::Kept && rows.len() <= 3 && self.kept_line_reads_pinned(host, child),
         };
         if !pinned {
             assume(Assumption::SubformKeepsShownLine);
         }
         self.read_reloaded_part_rows_around(child, &rows, at, now == LineNow::Kept)?;
         Ok(true)
+    }
+
+    /// Whether a reload around the line `child` stands on would need a further load (`land_part_from_held_line`).
+    pub(super) fn part_needs_a_further_load(&mut self, child: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        let above = self.rows_from(&rec, -1, load_size() + 2)?.len() - 1;
+        let from_line = self.rows_from(&rec, 1, load_size() + 1)?.len();
+        Ok(exceeds_a_load(above) || exceeds_a_load(from_line))
     }
 
     /// [`Self::shown_by_link_alone`] of a part without a SubPageView.
