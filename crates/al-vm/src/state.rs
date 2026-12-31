@@ -948,8 +948,8 @@ pub(crate) struct EventState {
     /// the ask, so that the frames from there on are the ask's own (`Session::note_dotnet`). Also marks the read the
     /// subscribers make under a restricted set (permission_trigger_setup.rs).
     pub(crate) db_setup_ask: Option<usize>,
-    /// While [`crate::Session::ask_setup_of`] makes one of the asks of BC's login: a write in it asks nothing (globaltriggers.rs).
-    pub(crate) login_ask: bool,
+    /// While [`crate::Session::ask_setup_of`] makes one of the asks of BC's login: whether its code wrote to the database.
+    pub(crate) login_ask_wrote: Option<bool>,
     /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
     /// (single_unmeasured.rs). `None`: none runs.
     pub(crate) marked_uses: Option<crate::MarkedUses>,

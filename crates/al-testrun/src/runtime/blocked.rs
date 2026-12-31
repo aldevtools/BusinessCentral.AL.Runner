@@ -240,11 +240,6 @@ impl<'a> SubscriberWalk<'a> {
         }
     }
 
-    /// Every routine the walk visited: the roots, what they call, and the subscribers reached with what those call.
-    pub(crate) fn visited(&self) -> &BTreeSet<(usize, usize)> {
-        &self.seen
-    }
-
     /// Adds the reach of each of `roots`; the subscribers it reaches that no earlier root did.
     pub(crate) fn grow(&mut self, roots: &[(usize, usize)]) -> Vec<(usize, usize)> {
         let (engine, lowered, events) = (self.engine, self.lowered, &self.engine.events);

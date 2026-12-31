@@ -160,9 +160,6 @@ impl Session {
             self.reads_again(&s.uses, &s.held);
             return Ok(s);
         }
-        if self.in_login_ask() {
-            return Ok(GlobalSetup::default());
-        }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
         let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
@@ -287,10 +284,17 @@ impl Session {
         Ok([1, 2, 3, 4].map(|i| matches!(args[i], Value::Boolean(true))))
     }
 
-    /// Whether a subscriber runs that answers an ask of BC's login ([`Session::ask_setup_of`]). Its writes ask for no setup
-    /// (assumption `partner-login-through-microsoft`). Nothing is noted as asked, so a later write of the table asks.
-    pub(crate) fn in_login_ask(&self) -> bool {
-        self.events.login_ask && self.events.db_setup_ask.is_some()
+    /// A record method that writes ran on `rec`, whatever became of it: a write to the database in an ask of BC's login ends
+    /// that login ([`Session::ask_setup_of`]).
+    pub(crate) fn note_login_ask_write(&mut self, rec: &Rec) {
+        if let Some(wrote) = &mut self.events.login_ask_wrote {
+            *wrote |= !rec.borrow().temporary;
+        }
+    }
+
+    /// What no subscriber may change in an ask of BC's login: the rows, the open transaction and the GlobalLanguage.
+    fn login_ask_state(&self) -> (u64, u64, i32) {
+        (self.store.change_counter(), self.tx.ended, self.global_language())
     }
 
     /// The ask of BC's login for table id `id` that comes before the OnCompanyOpen subscribers. BC sets the work date after
@@ -303,12 +307,19 @@ impl Session {
     }
 
     /// Asks the subscribers for the setup of table id `id`, as BC's login does: a later write to it does not ask again. A
-    /// table the program does not hold is asked about too (al-testrun `second_login.rs`).
+    /// table the program does not hold is asked about too (al-testrun `second_login.rs`). What BC does after a subscriber
+    /// wrote to the database, ended the transaction or set the language there is not measured: refused, so the second run
+    /// does not open.
     pub fn ask_setup_of(&mut self, id: i32) -> Result<(), Signal> {
-        self.events.login_ask = true;
+        let before = self.login_ask_state();
+        self.events.login_ask_wrote = Some(false);
         let asked = self.ask_setup_of_table(id);
-        self.events.login_ask = false;
-        asked
+        let wrote = self.events.login_ask_wrote.take() == Some(true);
+        asked?;
+        if wrote || self.login_ask_state() != before {
+            return unsupported("Global Triggers: a write, a Commit or a GlobalLanguage in a setup ask of the login");
+        }
+        Ok(())
     }
 
     fn ask_setup_of_table(&mut self, id: i32) -> Result<(), Signal> {

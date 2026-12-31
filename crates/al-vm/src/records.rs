@@ -2498,6 +2498,7 @@ impl Session {
             e.note_raised_on(&rec.borrow());
         }
         if method.writes() {
+            self.note_login_ask_write(rec);
             self.note_write_end(method, rec, args, &r, began);
         }
         if recorded {

@@ -8,7 +8,6 @@
 //! apps was measured ([`measured_asks`]).
 //! Entry points: [`run_codeunit`], [`asks_of_run`], [`keep_first`].
 
-use super::blocked::SubscriberWalk;
 use super::run::{LANE_SINGLES, Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
 use crate::isolation::TestIsolation;
@@ -35,9 +34,15 @@ const ASKED_WITH_BASE_APPLICATION: [i32; 16] = [
 /// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
 const ASKED_WITHOUT_BASE_APPLICATION: usize = 2;
 
-/// The Microsoft apps on the way to the login ([`apps_on_the_way`]) beside the System Application in the database where the
+/// The Microsoft apps in every database an ask was measured in: the platform's symbols and the app that runs the tests.
+const IN_EVERY_DATABASE: [&str; 2] = [
+    al_sema::workspace::PLATFORM_APP_ID,
+    al_builtins::moduleinfo::TEST_RUNNER_APP_ID,
+];
+
+/// The Microsoft apps with code of their own ([`apps_with_own_code`]) beside the System Application in the database where the
 /// 16 asks were measured: of those the corpus app tests/al-language depends on, directly or through another one. The two
-/// others, Any and Permissions Mock, are not on the way.
+/// others, Any and Permissions Mock, have none.
 pub(super) const APPS_WITH_BASE_APPLICATION: [&str; 3] = [
     al_ir::BASE_APPLICATION_APP_ID,
     "f3552374-a1f2-4356-848e-196002525837", // Business Foundation
@@ -60,13 +65,16 @@ pub(crate) fn asks_of_run(lowered: &Lowered, engine: &Engine, run: LoginRun) -> 
     (run == LoginRun::MicrosoftAfterHolderRefused).then(|| measured_asks(lowered, engine))?
 }
 
-/// The asks of BC's login with the apps of the program, `None` when they were not measured: an app without code on the
-/// way to the login ([`apps_on_the_way`]) cannot change what is asked, so the apps with such code decide.
+/// The asks of BC's login with the apps of the program, `None` when they were not measured: an app without code of its own
+/// ([`apps_with_own_code`]) cannot change what is asked, so the apps with such code decide.
 fn measured_asks(lowered: &Lowered, engine: &Engine) -> Option<LoginAsks> {
+    if partner_answers_the_mask(lowered, engine) {
+        return None;
+    }
     let raiser = login_raisers(lowered, &engine.events).next()?;
     let raiser_app = lowered.program.objects[raiser.0].app;
-    let on_the_way = engine.derived(|| AppsOnTheWay(apps_on_the_way(lowered, engine)));
-    let beside: BTreeSet<String> = (on_the_way.0.iter())
+    let own_code = engine.derived(|| AppsWithOwnCode(apps_with_own_code(lowered, engine)));
+    let beside: BTreeSet<String> = (own_code.0.iter())
         .filter(|&&app| app != raiser_app)
         .map(|&app| lowered.program.apps[app as usize].id.to_ascii_lowercase())
         .collect();
@@ -85,41 +93,46 @@ fn measured_asks(lowered: &Lowered, engine: &Engine) -> Option<LoginAsks> {
     })
 }
 
-/// [`apps_on_the_way`], worked out once per engine.
-struct AppsOnTheWay(BTreeSet<u32>);
+/// [`apps_with_own_code`], worked out once per engine.
+struct AppsWithOwnCode(BTreeSet<u32>);
 
-/// The dependency apps, but the partner apps, with code that can run between the start of a session and the end of its
-/// login. Code of another app starts code of theirs only through a subscriber, an implementation of an interface or a
-/// trigger of a table extension. So an app is on the way when it subscribes to `Company Triggers` or `Global Triggers`, when
-/// the reach of those subscribers holds a subscriber or an implementation of it, or when it has a table extension with a
-/// trigger. A manual subscriber does not count: nothing is bound when a session starts. Code of theirs that a partner
-/// app calls does not count either: the runner runs that call itself, with its asks.
-fn apps_on_the_way(lowered: &Lowered, engine: &Engine) -> BTreeSet<u32> {
+/// The dependency apps, but the partner apps and [`IN_EVERY_DATABASE`], with code that runs although no code of a partner
+/// app calls it: a subscriber, an implementation of an interface, a trigger of a table extension, or install code (its rows
+/// can change what the login does). A manual subscriber does not count: nothing is bound when a session starts. Whether the
+/// login reaches the code is not asked: a write through a `RecordRef` or a run by id hides it.
+fn apps_with_own_code(lowered: &Lowered, engine: &Engine) -> BTreeSet<u32> {
     let objects = &lowered.program.objects;
     let heads = objects.heads();
-    let counts = |o: usize| {
-        lowered.dependency[o]
-            && !crate::install_orders::is_partner(lowered, heads[o].app)
-            && !al_ir::ObjectFacts::of_properties(&heads[o].properties).manual_subscriber
-    };
-    let roots: Vec<(usize, usize)> = [al_vm::events::COMPANY_TRIGGERS, engine.events.global_key]
-        .into_iter()
-        .flat_map(|publisher| engine.events.subscribers_of(publisher).iter().copied())
-        .filter(|&(o, _)| counts(o))
+    let subscribers: BTreeSet<usize> = (engine.events.subscribers.values().flatten())
+        .filter(|s| !s.manual)
+        .map(|s| s.object)
         .collect();
-    let mut walk = SubscriberWalk::new(engine, lowered, false);
-    let reached = walk.grow(&roots);
-    let implements = |o: usize| (heads[o].properties.iter()).any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE);
-    let implementations = (walk.visited().iter()).map(|&(o, _)| o).filter(|&o| implements(o));
-    let extensions = (0..heads.len()).filter(|&o| {
-        heads[o].kind == ObjKind::TableExtension && counts(o) && objects[o].routines.iter().any(|r| r.is_trigger)
-    });
-    (roots.iter().chain(&reached).map(|&(o, _)| o))
-        .chain(implementations)
-        .chain(extensions)
-        .filter(|&o| counts(o))
+    let microsoft = |app: u32| {
+        let id = &lowered.program.apps[app as usize].id;
+        !crate::install_orders::is_partner(lowered, app)
+            && !IN_EVERY_DATABASE.iter().any(|known| known.eq_ignore_ascii_case(id))
+    };
+    (0..heads.len())
+        .filter(|&o| {
+            lowered.dependency[o]
+                && (subscribers.contains(&o)
+                    || crate::install::is_install(&heads[o])
+                    || heads[o].properties.iter().any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE)
+                    || heads[o].kind == ObjKind::TableExtension && objects[o].routines.iter().any(|r| r.is_trigger))
+        })
         .map(|o| heads[o].app)
+        .filter(|&app| microsoft(app))
         .collect()
+}
+
+/// Whether an app that is not Microsoft's answers the other question of an ask, `GetGlobalTableTriggerMask`: what BC's login
+/// does with it is not measured.
+fn partner_answers_the_mask(lowered: &Lowered, engine: &Engine) -> bool {
+    let subscribers = (engine.events.subscribers).get(&(engine.events.global_key, "getglobaltabletriggermask".into()));
+    (subscribers.into_iter().flatten()).any(|s| {
+        let app = lowered.program.objects.heads()[s.object].app;
+        !lowered.dependency[s.object] || crate::install_orders::is_partner(lowered, app)
+    })
 }
 
 /// A second run whose tests `taken` were exchanged with the first run's: it holds the first run's rows of those tests.

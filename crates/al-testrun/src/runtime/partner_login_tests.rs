@@ -176,10 +176,17 @@ fn a_holder_sees_every_setup_ask_before_the_login_once_and_in_order() {
 fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
     let run_with = |asked: &str, base: &[(&str, &[&str], &str)], after: &str| {
         let [sys, partner] = lazy_apps("");
-        // Its login code runs the implementation of an enum that another app can extend.
+        // Its login code runs the implementation of an enum that another app can extend, and writes a table through a
+        // `RecordRef` whose table only the run knows.
         let sys = sys
-            .replace("L: Record \"Sys Log\";", "L: Record \"Sys Log\"; I: Interface ISys; K: Enum \"Sys Kind\";")
-            .replace("begin if L.Insert() then;", "begin if L.Insert() then; I := K; I.P();")
+            .replace(
+                "L: Record \"Sys Log\";",
+                "L: Record \"Sys Log\"; I: Interface ISys; K: Enum \"Sys Kind\"; Ref: RecordRef; Id: Integer;",
+            )
+            .replace(
+                "begin if L.Insert() then;",
+                "begin if L.Insert() then; I := K; I.P(); Id := L.RecordId().TableNo(); Ref.Open(Id); if Ref.Insert() then;",
+            )
             + "interface ISys { procedure P(); }
             codeunit 156 \"Sys Kind A\" implements ISys { procedure P() begin end; }
             enum 157 \"Sys Kind\" implements ISys { Extensible = true; value(0; A) { Implementation = ISys = \"Sys Kind A\"; } }";
@@ -233,9 +240,16 @@ fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
         );
         assert_eq!(run_with("9150", base, further), Outcome::Pass, "{further}");
     }
-    // One with code on the way: a subscriber the session raises, a subscriber the login's code raises, an implementation
-    // its interface call reaches, a trigger of a table extension.
+    // One with code that runs without a call: a subscriber the session raises, a subscriber the login's code raises, a
+    // subscriber of a table no code names (a write through a RecordRef can still raise it), an implementation of an
+    // interface, a trigger of a table extension, install code.
+    let of_table = "table 60991 \"Further Row\" { fields { field(1; No; Integer) { } } }
+        codeunit 60990 \"Further\" {
+            [EventSubscriber(ObjectType::Table, Database::\"Further Row\", 'OnAfterInsertEvent', '', false, false)]
+            local procedure S() begin end; }";
     for further in [
+        of_table,
+        "codeunit 60990 \"Further\" { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }",
         &subscriber("", "Company Triggers", "OnCompanyOpen", ""),
         &subscriber("", "Global Triggers", "OnDatabaseInsert", "RecRef: RecordRef"),
         &subscriber("", "System Initialization", "OnAfterLogin", ""),
@@ -256,6 +270,51 @@ fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
     assert_eq!(run("9150", base), Outcome::Pass);
     assert_eq!(run("2000000073", &[]), Outcome::Pass);
     assert_eq!(run("2000000073", base), Outcome::Pass);
+}
+
+// What a subscriber may do inside an ask of the login (corpus PR 3102, "LAE T First Session"/T03 to T07 measured a WorkDate,
+// a manual binding and a SingleInstance write). After a write to the database, a Commit or another GlobalLanguage, and with
+// any partner subscriber of the mask ask, the first refusal stands.
+#[test]
+fn a_write_inside_an_ask_of_the_login_keeps_the_first_refusal() {
+    let [sys, partner] = lazy_apps("");
+    let run = |event: &str, parameters: &str, act: &str| {
+        let acts = format!(
+            "table 60980 Row {{ fields {{ field(1; No; Integer) {{ }} field(2; T; Text[10]) {{ }} }} }}
+            codeunit 60981 Act {{
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", '{event}', '', false, false)]
+                local procedure S({parameters}) var R: Record Row; T: Record Row temporary; Ref: RecordRef;
+                begin if TableId = 9008 then begin {act} end; end; }}"
+        );
+        run_apps(&sys, &format!("{partner}\n{acts}"), &lazy_tests(READS_LAZY)).0.remove(0).1
+    };
+    let setup = "TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean";
+    let asks = [
+        ("GetDatabaseTableTriggerSetup", setup),
+        ("GetGlobalTableTriggerMask", "TableId: Integer; var TableTriggerMask: Integer"),
+    ];
+    let served = ["WorkDate(20300101D);", "T.No := 1; T.Insert(); T.DeleteAll();", "if R.FindFirst() then;"];
+    for act in served {
+        assert_eq!(run(asks[0].0, setup, act), Outcome::Pass, "{act}");
+        let o = run(asks[1].0, asks[1].1, act);
+        assert!(not_run_for(&o, "changed it before the first test"), "mask: {act} {o:?}");
+    }
+    for (event, parameters) in asks {
+        for act in [
+            "if R.Insert() then;",
+            "if R.Modify() then;",
+            "if R.Delete() then;",
+            "if R.Rename(2) then;",
+            "R.DeleteAll();",
+            "R.ModifyAll(T, 'x');",
+            "Ref.Open(60980); if Ref.Insert() then;",
+            "Commit();",
+            "GlobalLanguage(1031);",
+        ] {
+            let o = run(event, parameters, act);
+            assert!(not_run_for(&o, "changed it before the first test"), "{event} {act} {o:?}");
+        }
+    }
 }
 
 /// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.

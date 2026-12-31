@@ -47,8 +47,7 @@ impl Session {
     /// statement `Insert()` of AL code (its return value not used, read before any subscriber runs) with RunTrigger false; not through a RecordRef is read here): the two measured cells of the module header, else [`Session::global_setup`].
     pub(crate) fn insert_setup(&mut self, t: &TableDef, plain: bool) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
-        // In an ask of the login the cells below do not decide: `Session::global_setup` answers.
-        if self.in_login_ask() || !(plain && !self.through_recordref && self.measured_ask_shape(table)) {
+        if !(plain && !self.through_recordref && self.measured_ask_shape(table)) {
             return self.global_setup(t);
         }
         // The probe's nested Inserts run in asks raised while the test session opens the company (LoginA.al:393, :473,

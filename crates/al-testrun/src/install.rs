@@ -85,7 +85,7 @@ impl AppInstall {
     }
 }
 
-fn is_install(o: &al_ir::ObjectHead) -> bool {
+pub(crate) fn is_install(o: &al_ir::ObjectHead) -> bool {
     o.is_kind(al_ir::ObjKind::Codeunit)
         && o.properties
             .iter()
