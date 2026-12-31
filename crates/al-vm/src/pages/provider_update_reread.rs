@@ -84,8 +84,8 @@ impl Session {
             return Ok(true);
         }
         let key = self.row_key(&rec)?;
-        let first = self.view_rows(&rec, 1)?;
-        Ok(first.first().is_some_and(|k| Self::same_key(k, &key)))
+        let first = self.first_view_row_key(part)?;
+        Ok(first.is_some_and(|k| Self::same_key(&k, &key)))
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {
