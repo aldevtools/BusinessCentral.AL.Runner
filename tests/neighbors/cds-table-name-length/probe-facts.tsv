@@ -8,6 +8,7 @@ name-length	118	corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCa
 table-type	CDS	corpus-pr3121:"Test Cds Long Table Names"/AllObjWithCaptionNameIsCutCaptionIsNot
 caption	none	corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCaptionAreNotCut
 caption	declared-50	corpus-pr3121:"Test Cds Long Table Names"/AllObjWithCaptionNameIsCutCaptionIsNot
+caption	none	corpus-pr3121:"Test Cds Long Table Names"/AllObjWithCaptionNameIsCutCaptionIsNot
 object-type-row	Table	corpus-pr3121:"Test Cds Long Table Names"/AllObjObjectNameIsCutTo30
 object-type-row	TableData	corpus-pr3121:"Test Cds Long Table Names"/AllObjObjectNameIsCutTo30
 assignment	direct-same-declared-length	corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAssignedDirectlyToText30KeepsTheFullText

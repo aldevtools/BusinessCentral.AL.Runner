@@ -1604,9 +1604,6 @@ mod tests {
         assert!(!take_hits().contains(&a));
     }
 
-    /// With a poisoned neighbor row (the band is then the whole table), a scan that filters or orders on an assumed column
-    /// marks the assumed row only when every filter on a real column (the key, a known column of a poisoned row, a column
-    /// outside the row's assumed ones) keeps the row.
     /// A row with the uncut value of its column: a filter marks only when the two values answer it differently, a sort only
     /// when they place the rows differently.
     #[test]
@@ -1655,6 +1652,9 @@ mod tests {
         assert!(!take_hits().contains(&a));
     }
 
+    /// With a poisoned neighbor row (the band is then the whole table), a scan that filters or orders on an assumed column
+    /// marks the assumed row only when every filter on a real column (the key, a known column of a poisoned row, a column
+    /// outside the row's assumed ones) keeps the row.
     #[test]
     fn a_filter_on_a_real_column_that_leaves_the_assumed_row_out_marks_nothing() {
         use al_builtins::assumptions::{Assumption, take_hits};

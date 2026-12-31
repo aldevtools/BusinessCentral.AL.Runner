@@ -22,7 +22,7 @@ use al_builtins::filter::{FieldFilter, OR_GROUP, key_cmp};
 use al_builtins::record_fields::ValueMark;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
-use al_ir::ObjectHead;
+use al_ir::{ObjKind, ObjectHead};
 use std::borrow::Cow;
 
 const LENGTH: usize = 30;
@@ -39,11 +39,13 @@ fn is_long(o: &ObjectHead) -> bool {
     o.name.chars().count() > LENGTH
 }
 
+/// The object kinds whose long name BC cuts in "Object Caption" too.
+const CUT_CAPTION_KINDS: [ObjKind; 3] = [ObjKind::Enum, ObjKind::EnumExtension, ObjKind::PermissionSetExtension];
+
 /// An enum, enum extension or permission set extension whose name is longer than 30 characters: BC cuts its name and its
 /// caption (corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30).
 fn cuts_caption(o: &ObjectHead) -> bool {
-    use al_ir::ObjKind::{Enum, EnumExtension, PermissionSetExtension};
-    matches!(o.kind, Enum | EnumExtension | PermissionSetExtension) && is_long(o)
+    CUT_CAPTION_KINDS.contains(&o.kind) && is_long(o)
 }
 
 /// A CDS table whose name is longer than 30 characters: the only table that compiles with one (AL0305).
@@ -171,6 +173,10 @@ pub(crate) fn value_mark(engine: &Engine, table: u32, t: &TableDef, row: &[Value
         return None;
     };
     let (ty, id) = (*ty, u32::try_from(*id).ok()?);
+    // Many names have 30 characters: only a row of these kinds searches the objects.
+    if !CUT_CAPTION_KINDS.iter().any(|k| object_type(*k) == Some(ty)) {
+        return None;
+    }
     let c = Catalog::new(engine);
     c.objects
         .iter()
