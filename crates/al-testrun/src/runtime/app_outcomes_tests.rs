@@ -3,7 +3,7 @@ use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 use al_sema::AppSource;
 
-/// Microsoft's app Library Assert, which has no code on the way to the login (`second_login::apps_on_the_way`).
+/// Microsoft's app Library Assert, which has no code that runs uncalled (`second_login::apps_with_own_code`).
 pub(super) const LIBRARY_ASSERT: &str = "dd0be2ea-f733-4d65-bb34-a28f4624fb14";
 
 /// Stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft), each with code on the way to the

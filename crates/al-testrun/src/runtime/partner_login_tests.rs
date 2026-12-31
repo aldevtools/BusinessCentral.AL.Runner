@@ -214,7 +214,7 @@ fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
         let o = run("2000000073", &stand_ins(&set));
         assert!(matches!(&o, Outcome::NotRun(_)), "{set:?} {o:?}");
     }
-    // A further Microsoft app without code on the way: nothing but procedures, a manual subscriber, a table extension
+    // A further Microsoft app without code that runs uncalled: nothing but procedures, a manual subscriber, a table extension
     // without a trigger.
     let subscriber = |properties: &str, publisher: &str, event: &str, parameters: &str| {
         format!(
@@ -310,6 +310,7 @@ fn a_write_inside_an_ask_of_the_login_keeps_the_first_refusal() {
             "Ref.Open(60980); if Ref.Insert() then;",
             "Commit();",
             "GlobalLanguage(1031);",
+            "Error('x');",
         ] {
             let o = run(event, parameters, act);
             assert!(not_run_for(&o, "changed it before the first test"), "{event} {act} {o:?}");

@@ -5,7 +5,7 @@
 # installed Microsoft apps: the gate reads the loaded apps. This app loads no Base Application, ../partner-login-second-run-base
 # loads it; both are served, each with the asks of its own set. Without it a holder that only the ask of a Base
 # Application table would fill keeps the login's value (test HolderAnAskForABaseApplicationTableFills). Only the
-# apps with code on the way to the login count (second_login::apps_on_the_way). Any other set of those starts no second
+# apps with code that runs without a call count (second_login::apps_with_own_code). Any other set of those starts no second
 # run: Rust test a_holder_only_a_base_application_ask_fills_depends_on_that_app.
 what the ask does with the holder	rule
 holder global types	rule

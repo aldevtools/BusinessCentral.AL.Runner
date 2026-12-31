@@ -556,6 +556,10 @@ pub const EXTENDS_PROFILE: &str = "$ExtendsProfile";
 /// `Yes`), resolved or not: an Interface, List or Dictionary of an interface can hold an instance of it.
 pub const IMPLEMENTS_INTERFACE: &str = "$ImplementsInterface";
 
+/// The name of an object property the lowering adds to the shell of a codeunit whose source has code that runs without a
+/// call that names it: an automatic subscriber, install code or an interface it implements.
+pub const SHELL_RUNS_UNCALLED: &str = "$ShellRunsUncalled";
+
 /// The name of an object property the lowering adds to a test codeunit with ITestHandler callbacks (BC 29): its handler
 /// codeunits in call order, `D<id>` for a DefaultTestHandler handler and `O<id>` for one its TestHandlers names, separated
 /// by commas (al-sema `lower/test_handlers.rs`).

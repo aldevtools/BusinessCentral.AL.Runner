@@ -20,24 +20,6 @@ codeunit 60971 "PQ Tests"
         Expect(Day.Get(), 'ask0;login1;');
     end;
 
-    // An insert inside an ask asks nothing for its own table, and the row stays.
-    [Test]
-    procedure InsertInAnAskAsksNothing()
-    var
-        Nested: Codeunit "PQ Nested";
-    begin
-        Expect(Nested.Get(), 'insert;login;');
-    end;
-
-    [Test]
-    procedure RowInsertedInAnAskStays()
-    var
-        Nested: Codeunit "PQ Nested";
-        R: Record "PQ Written In Ask";
-    begin
-        Expect(CopyStr(Nested.Get(), 1, 6) + Format(R.Count()), 'insert1');
-    end;
-
     // A manual binding made in the first ask gets the later asks of the login and those of the test.
     [Test]
     procedure BindingMadeInAnAskStays()

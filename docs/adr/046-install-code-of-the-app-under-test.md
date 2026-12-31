@@ -1466,9 +1466,11 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    database, in BC's order (`second_login::asks_of_run`): 2000000073 before the OnCompanyOpen subscribers, the others
    right before the subscriber that raises the login. With the Base Application set: 2000000073, 9008, 9150, 9152, 9151, 9153, 472, 2000000175, 2000000184, 2000000185,
    1990, 3712, 1997, 1991, 1992 and 1996. With the System Application alone: 2000000073 and 9008. The answer of each ask is kept, so a
-   later write of that table asks no second time. A write inside an ask asks for no setup. What a setup subscriber leaves
-   (rows, SingleInstance globals, a manual binding, WorkDate) stays, except a WorkDate set in the ask for 2000000073: BC
-   sets the work date after that ask.
+   later write of that table asks no second time. What a setup subscriber leaves (SingleInstance globals, a manual binding,
+   WorkDate) stays, except a WorkDate set in the ask for 2000000073: BC
+   sets the work date after that ask. A setup subscriber that runs a writing record method on a non-temporary record, a
+   `Commit` or a `GlobalLanguage` change in an ask, and a partner subscriber of `GetGlobalTableTriggerMask`, are not
+   measured: the second run does not open.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
@@ -1492,9 +1494,10 @@ the event to the partner subscribers alone, and refuses a test that reads such a
   writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
 - Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). Two sets
   are measured: with the Base Application (corpus PR 3102, "LFH T First Session", T01) and with the System Application
-  alone (the same PR, "LFS T First Session", T01). An app without code between the start of the session and the end of
-  the login cannot change what is asked (`second_login::apps_on_the_way`), so Library Assert may be there and Any and
-  Permissions Mock may be missing. The apps with such code must be those of a measured set: Base Application, Business
+  alone (the same PR, "LFS T First Session", T01). An app without code that runs uncalled (an automatic subscriber,
+  an interface implementation, a table extension trigger, install code; `second_login::apps_with_own_code`) cannot change
+  what is asked, so Library Assert may be there and Any and Permissions Mock may be missing. Test Runner was in both
+  measured databases and does not count. The apps with such code must be those of a measured set: Base Application, Business
   Foundation and System Application Test Library, or none beside the System Application. Else there is no second run and
   the first refusal stands.
 - End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login

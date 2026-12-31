@@ -1,6 +1,6 @@
 # gate: al-testrun/src/runtime/second_login.rs, measured_asks
 # The other conditions of the second run: ../partner-login-second-run/axes.tsv.
-# Only apps with code on the way to the login count (second_login::apps_on_the_way). This app loads Library Assert, which no
+# Only apps with code that runs without a call count (second_login::apps_with_own_code). This app loads Library Assert, which no
 # measured database had, and not Permissions Mock, which one had: neither has such code (test
 # TablesAskedBesideLibraryAssert).
 installed Microsoft apps	cells	the System Application and the Base Application

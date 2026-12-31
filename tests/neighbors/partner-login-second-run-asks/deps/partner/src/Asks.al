@@ -5,11 +5,6 @@ table 60900 "PQ Other"
     fields { field(1; No; Integer) { } }
 }
 
-table 60901 "PQ Written In Ask"
-{
-    fields { field(1; No; Integer) { } }
-}
-
 table 60902 "PQ Written By Test"
 {
     fields { field(1; No; Integer) { } }
@@ -26,25 +21,6 @@ codeunit 60903 "PQ Work Date"
     procedure Add(At: Text)
     begin
         Value += At + Format(WorkDate() - Today()) + ';';
-    end;
-
-    procedure Get(): Text
-    begin
-        exit(Value);
-    end;
-}
-
-codeunit 60904 "PQ Nested"
-{
-    SingleInstance = true;
-
-    var
-        Value: Text;
-        O: Record "PQ Other";
-
-    procedure Add(NewValue: Text)
-    begin
-        Value += NewValue + ';';
     end;
 
     procedure Get(): Text
@@ -99,19 +75,12 @@ codeunit 60907 "PQ Asks"
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     var
         Day: Codeunit "PQ Work Date";
-        Nested: Codeunit "PQ Nested";
         Asks: Codeunit "PQ Bound Asks";
-        R: Record "PQ Written In Ask";
     begin
-        if TableId = Database::"PQ Written In Ask" then
-            Nested.Add('nested');
         if TableId <> 2000000073 then
             exit;
         Day.Add('ask');
         WorkDate(Today() + 100);
-        R.No := 1;
-        if R.Insert() then
-            Nested.Add('insert');
         Asks.Bind();
     end;
 }
@@ -122,11 +91,9 @@ codeunit 60908 "PQ Login"
     local procedure Login()
     var
         Day: Codeunit "PQ Work Date";
-        Nested: Codeunit "PQ Nested";
         Asks: Codeunit "PQ Bound Asks";
     begin
         Day.Add('login');
-        Nested.Add('login');
         Asks.Add('login');
     end;
 }

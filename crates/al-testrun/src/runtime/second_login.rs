@@ -34,7 +34,9 @@ const ASKED_WITH_BASE_APPLICATION: [i32; 16] = [
 /// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
 const ASKED_WITHOUT_BASE_APPLICATION: usize = 2;
 
-/// The Microsoft apps in every database an ask was measured in: the platform's symbols and the app that runs the tests.
+/// The Microsoft apps in every database an ask was measured in: the platform's symbols and Test Runner. The container of
+/// both measurements lists Test Runner among the apps it keeps (the CI job of "LFS T First Session", the local run of "LFH T
+/// First Session"), so the measured asks hold what its subscribers do.
 const IN_EVERY_DATABASE: [&str; 2] = [
     al_sema::workspace::PLATFORM_APP_ID,
     al_builtins::moduleinfo::TEST_RUNNER_APP_ID,
@@ -98,8 +100,9 @@ struct AppsWithOwnCode(BTreeSet<u32>);
 
 /// The dependency apps, but the partner apps and [`IN_EVERY_DATABASE`], with code that runs although no code of a partner
 /// app calls it: a subscriber, an implementation of an interface, a trigger of a table extension, or install code (its rows
-/// can change what the login does). A manual subscriber does not count: nothing is bound when a session starts. Whether the
-/// login reaches the code is not asked: a write through a `RecordRef` or a run by id hides it.
+/// can change what the login does), compiled or not. A manual subscriber does not count: nothing is bound when a session
+/// starts. Whether the login reaches the code is not asked: a write through a `RecordRef` or a run by id hides it. The
+/// extensions of a table that nothing compiled are not seen; a use of that table refuses.
 fn apps_with_own_code(lowered: &Lowered, engine: &Engine) -> BTreeSet<u32> {
     let objects = &lowered.program.objects;
     let heads = objects.heads();
@@ -117,7 +120,8 @@ fn apps_with_own_code(lowered: &Lowered, engine: &Engine) -> BTreeSet<u32> {
             lowered.dependency[o]
                 && (subscribers.contains(&o)
                     || crate::install::is_install(&heads[o])
-                    || heads[o].properties.iter().any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE)
+                    || (heads[o].properties.iter())
+                        .any(|(k, _)| k == al_ir::IMPLEMENTS_INTERFACE || k == al_ir::SHELL_RUNS_UNCALLED)
                     || heads[o].kind == ObjKind::TableExtension && objects[o].routines.iter().any(|r| r.is_trigger))
         })
         .map(|o| heads[o].app)
