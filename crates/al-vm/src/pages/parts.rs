@@ -598,7 +598,9 @@ impl Session {
                     .part_link
                     .as_ref()
                     .and_then(|l| l.provider)
-                    .is_some_and(|p| landed.contains(&p));
+                    .is_some_and(|p| landed.contains(&p))
+                    // One that stands on no row has none to find from: main's answer.
+                    && child.borrow().cursor == Cursor::Row;
                 // A part the host's read of this move refilled is read already (`part_refill_from_host.rs`).
                 let refilled = child.borrow().host_refill.refilled_in_running_move();
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close && !refilled {
@@ -662,14 +664,14 @@ impl Session {
                     .or_else(|| {
                         (has_provider(*i) && !provider_landed && self.link_by_fields_only(st, *i)).then_some(true)
                     });
-                    if provider_landed {
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
-                        child.borrow_mut().read_backwards = None;
-                    }
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
                         self.note_held_row(child);
                     }
-                    let r = self.sync_part_landing(st, *i, child, provider_landed);
+                    let r = if provider_landed {
+                        self.sync_provider_landed_part(st, *i, child)
+                    } else {
+                        self.sync_part_landing(st, *i, child, false)
+                    };
                     self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
                     // A Provider that kept its line after a host action, in its ascending primary key without a view: a part
@@ -1243,7 +1245,13 @@ impl Session {
 
     /// [`Self::sync_part`]; `true` when the part keeps its line after a host action (`part_reload_landing.rs`).
     /// `from_own_row`: the part finds `=><` from the row it stands on in its own view.
-    fn sync_part_landing(&mut self, host: &St, control: usize, child: &St, from_own_row: bool) -> Result<bool, Signal> {
+    pub(super) fn sync_part_landing(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        from_own_row: bool,
+    ) -> Result<bool, Signal> {
         // Any read ends what the part's OnOpenPage left on Rec (`host_moved_part_rec.rs`), also one that returns before it reads.
         let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.

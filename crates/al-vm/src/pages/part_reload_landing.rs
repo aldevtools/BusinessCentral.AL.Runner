@@ -434,6 +434,34 @@ impl Session {
         Ok(exceeds_a_load(above) || exceeds_a_load(from_line))
     }
 
+    /// The sync of a part whose Provider kept its line after a host action: it finds its row from its own (assumed, corpus PR
+    /// 3123 cells). Main keeps what such a part shows while its field() link holds the same values, so the test takes the
+    /// id only where this may differ from that: another link or row, or code of the page that sees the read.
+    pub(super) fn sync_provider_landed_part(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let before = self.part_shown(child);
+        child.borrow_mut().read_backwards = None;
+        let landed = self.sync_part_landing(host, control, child, true);
+        let seen = ["onaftergetrecord", "onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
+            .iter()
+            .any(|t| self.runs_row_trigger(child, t));
+        let (cursor, link, row) = self.part_shown(child);
+        let as_before = cursor == before.0
+            && same_link_filters(&before.1.iter().collect::<Vec<_>>(), &link)
+            && Session::same_values(&before.2, &row);
+        if landed.is_err() || seen || !self.link_by_fields_only(host, control) || !as_before {
+            assume(Assumption::SubformKeepsShownLine);
+        }
+        landed
+    }
+
+    /// What part `child` shows: its cursor, the filters of its link and its row.
+    fn part_shown(&self, child: &St) -> (Cursor, Vec<FieldFilter>, Vec<Value>) {
+        let rec = self.page_rec(child);
+        let r = rec.borrow();
+        let link = r.filters.iter().filter(|f| f.group == LINK_GROUP).cloned().collect();
+        (child.borrow().cursor, link, r.fields.to_vec())
+    }
+
     /// [`Self::shown_by_link_alone`] of a part without a SubPageView.
     pub(super) fn part_without_view(&self, child: &St) -> bool {
         self.sub_page_view(child).is_none() && self.shown_by_link_alone(child)

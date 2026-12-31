@@ -820,7 +820,7 @@ impl Session {
     /// Whether row trigger `name` (lower case) runs code on the page: its own trigger, a page extension's, or a subscriber
     /// of its event (`list-header-filter-new-line`: the RecNewExtCurr, CurrExtGet, BareExtGet, RecNewExtTwo and RecNewSubCurr
     /// cells show the steps of the page that declares that trigger itself).
-    fn runs_row_trigger(&self, st: &St, name: &str) -> bool {
+    pub(super) fn runs_row_trigger(&self, st: &St, name: &str) -> bool {
         let object = st.borrow().object as usize;
         self.declares_or_ext_declares(st, name) || self.engine().events.is_subscribed(object, &format!("{name}event"))
     }
