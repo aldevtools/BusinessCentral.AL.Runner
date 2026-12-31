@@ -40,3 +40,9 @@ NB Tree Tests::V7IssueReproThroughRecordRef	ASSUMED report-parent-columns-read-l
 NB Tree Tests::V4ParametersAndRecordRef	ASSUMED report-parent-columns-read-late,report-recordref-view-over-parameters
 NB Error Tests::M11MediaGetsContent	REFUSED report column cMedia holds a Media or MediaSet with content
 NB Error Tests::M23ColumnCommitsChildRaisesUsed	REFUSED GetLastErrorText of an error whose text is not pinned
+NB Order Tests::O1FunctionColumnRepairs	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Order Tests::O2ChildTriggerRepairs	ASSUMED report-parent-columns-read-late (corpus PR 3142)
+NB Order Tests::O3ParentDivisorStaysZero	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Order Tests::O4ParentListIndex	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Order Tests::O5NestedColumnError	REFUSED an error in its source expression (AL:DivideByZero)
+NB Order Tests::O6FlatItemError	ASSUMED ran-after-refused-step,report-column-source-error
