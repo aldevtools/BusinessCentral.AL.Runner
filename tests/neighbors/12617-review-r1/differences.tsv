@@ -48,8 +48,12 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenEmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveChangesLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Refused by main and head; the head flags the CurrPage.Update whose action then fails (issue 12745).
+NB SR Round 14 Tests::SaveChangesLink_UpdateThenError_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 14 Tests::SaveChangesLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 
-# Rows named _AsMain where main and head answer the same and BC (28.5, December 31) differs. No entry: the check compares main with head.
+# Rows named _AsMain where main and head answer the same and BC (28.5, December 31) differs. No entry unless the flag differs.
 # LongPart_HostMove_AsMain: BC keeps line 255 (issue 12745, "More than one load of lines").
 # DescendingProviderPart_Action_ReadsTheDependentPart_AsMain: BC reads the dependent part again (issue 12648).
 # ConstLink_FirstLine_HostMove_AsMain: BC reads no line, the runner loads the part; the line shown is the same (issue 12745).

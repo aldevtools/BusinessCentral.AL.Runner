@@ -85,16 +85,7 @@ codeunit 80690 "NB SR Round 14 Tests"
     var
         Log: Codeunit "NB SR Log";
 
-    [Test]
-    procedure SaveChangesLink_UpdateThenError_AsMain()
-    var
-        Host: TestPage "NB SR Update Host";
-    begin
-        OpenAndEdit(Host, 'x');
-        asserterror Host.UpdateFail.Invoke();
-        Check('r3 A E => 3 D2', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
-    end;
-
+    // First in the codeunit: after a refused test the head flags it ran-after-refused-step.
     [Test]
     procedure SaveKeepsLink_UpdateThenError()
     var
@@ -103,6 +94,16 @@ codeunit 80690 "NB SR Round 14 Tests"
         OpenAndEdit(Host, 'y');
         asserterror Host.UpdateFail.Invoke();
         Check('r3 A E => 3 D1', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
+    end;
+
+    [Test]
+    procedure SaveChangesLink_UpdateThenError_AsMain()
+    var
+        Host: TestPage "NB SR Update Host";
+    begin
+        OpenAndEdit(Host, 'x');
+        asserterror Host.UpdateFail.Invoke();
+        Check('r3 A E => 3 D2', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
     end;
 
     [Test]
