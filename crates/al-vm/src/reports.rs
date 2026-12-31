@@ -1436,6 +1436,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            facts: Default::default(),
         }
     }
 
@@ -1488,6 +1489,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            facts: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1548,6 +1550,8 @@ impl Session {
         self.taken_starts(inst, shows_page);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
+        run.facts.execute = execute_parameters.is_some();
+        run.facts.page_shown = shows_page;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
@@ -1607,7 +1611,7 @@ impl Session {
                         // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
                         (None, _) if schema.report().excel_rendering_default() => {
                             let why = schema.report().output.first().cloned().unwrap_or_default();
-                            self.run_without_output(schema, &why)?;
+                            self.run_without_output(&run, schema, &why)?;
                         }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
@@ -1690,7 +1694,7 @@ impl Session {
         }
         // A run that renders writes no output (ADR-040 amendment 2026-11-11, `report_placeholder::run`).
         if let Some(why) = report.output.first().filter(|_| !run.dataset) {
-            self.run_without_output(schema, why)?;
+            self.run_without_output(run, schema, why)?;
         }
         // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
         // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
@@ -1966,6 +1970,7 @@ pub(crate) struct Run {
     pub(crate) wrote_row: std::cell::Cell<bool>,
     /// The document is handed over: what still runs is OnPostReport (`end_of_run`).
     pub(crate) items_done: std::cell::Cell<bool>,
+    pub(crate) facts: crate::report_placeholder::RunFacts,
 }
 
 impl Run {
@@ -2602,38 +2607,6 @@ impl Session {
             n if n == -1 || n == report_id => Ok(None),
             n => Ok(Some(n)),
         }
-    }
-
-    /// Raises `SetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])` with an empty dictionary when something
-    /// subscribes to it. What the subscribers add is not read: a printer they add is refused.
-    fn raise_setup_printers(&mut self) -> Result<(), Signal> {
-        if !self
-            .engine
-            .events
-            .is_subscribed(crate::events::REPORTING_TRIGGERS, "setupprinters")
-        {
-            return Ok(());
-        }
-        let names = vec!["Printers".to_string()];
-        let printers = Value::Dictionary(Rc::default());
-        let mut args = vec![printers.clone()];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "setupprinters",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        if let Value::Dictionary(d) = &args[0] {
-            if !d.borrow().is_empty() {
-                return unsupported(
-                    "a SetupPrinters subscriber added a printer (what a request page does with it is not pinned)",
-                );
-            }
-        }
-        Ok(())
     }
 
     /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the

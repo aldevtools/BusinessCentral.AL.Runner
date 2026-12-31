@@ -64,6 +64,16 @@ pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
     al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
 }
 
+/// The document of a run that renders: a PDF placeholder whose content is refused.
+pub(crate) fn run_document(schema: &Schema) -> Result<BlobRef, Signal> {
+    let document = al_builtins::stream::new_blob();
+    write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
+    let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
+    document.borrow_mut().put_mark(mark.clone());
+    document.borrow_mut().saved_output = Some(mark);
+    Ok(document)
+}
+
 /// The save to a stream of the dataset that holds it, for the event before OnPostReport.
 #[derive(Clone)]
 pub(crate) struct SaveDocument {
@@ -234,11 +244,15 @@ impl Session {
             }
             return handed;
         }
-        if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
+        if !run.wrote_row.get() {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, at)?;
-        self.raise_run_document(schema)
+        let mut replaced = false;
+        if self.run_document_is_seen(schema, at) {
+            self.refuse_rebound_run_events(schema, at)?;
+            replaced = self.raise_run_document(schema)?;
+        }
+        self.raise_run_events_after(run, schema, replaced, at)
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
@@ -324,19 +338,15 @@ impl Session {
     }
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
-    /// output, so a subscriber's Success changes nothing.
-    fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
-        let document = al_builtins::stream::new_blob();
-        write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
-        let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
-        document.borrow_mut().put_mark(mark.clone());
-        document.borrow_mut().saved_output = Some(mark);
+    /// output, so a subscriber's Success (the answer) changes nothing here.
+    fn raise_run_document(&mut self, schema: &Schema) -> Result<bool, Signal> {
+        let document = run_document(schema)?;
         assume(Assumption::ReportDocumentReadyEvent);
         let made = Document {
             blob: &document,
             documenttype: (schema.report().default_layout_kind == "rdlc").then(|| Format::Pdf.content_type()),
         };
-        self.raise_document_ready(schema, Some(made)).map(|_| ())
+        Ok(self.raise_document_ready(schema, Some(made))?.is_some())
     }
 
     /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml

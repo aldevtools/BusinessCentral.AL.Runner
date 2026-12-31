@@ -24,7 +24,7 @@ const LAYOUT_EVENTS: &[(&str, &str)] = &[
 
 /// The integration events Base Application's ReportManagement raises from its subscribers to [`LAYOUT_EVENTS`]: a
 /// subscriber to one of them would see the call. The forwards of the printer and download events of a run are with those
-/// events (`report_placeholder::run`).
+/// events (`report_placeholder::run_events`).
 const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
     "onaftersubstitutereport",
     "onselectreportlayoutcode",
@@ -35,9 +35,9 @@ const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
 ];
 
 /// The forwards of ReportManagement whose raise no cell measures: OnGetFilename (no cell subscribes to GetFilename), and
-/// the merger and print-ready events (the RDLC cells of corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal log
-/// neither; no other layout is measured). While one is heard, ReportManagement's own subscribers count like any other.
-const UNMEASURED_FORWARDS: &[&str] = &["ongetfilename", "oncustomdocumentmergerex", "onafterdocumentprintready"];
+/// the merger event (the RDLC cells of corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal do not log it; no
+/// other layout is measured). While one is heard, ReportManagement's own subscribers count like any other.
+const UNMEASURED_FORWARDS: &[&str] = &["ongetfilename", "oncustomdocumentmergerex"];
 
 const REPORT_MANAGEMENT: &str = "ReportManagement";
 
