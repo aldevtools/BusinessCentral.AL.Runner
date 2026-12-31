@@ -303,7 +303,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0185",
-        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: corpus pull request 1786 (IxMultiExtends*.al)); any other missing object is not decided.",
+        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: corpus pull request 1786 (IxMultiExtends*.al)); for a codeunit publisher named by a `Report::` constant when no codeunit has the report's id (`subscriber_constant`: case 6331, corpus pull request 3116); any other missing object is not decided.",
     ),
     (
         "AL0240",
@@ -663,6 +663,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         }
         subscriber_publishers(ws, oi, &obj, &mut out);
         subscriber_publisher_id::check(ws, oi, &obj, &mut out);
+        subscriber_constant::check(ws, oi, &obj, &mut out);
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
@@ -2798,6 +2799,7 @@ mod page_layout_properties;
 mod page_views;
 mod permissions_property;
 mod scope_verbatim;
+mod subscriber_constant;
 mod subscriber_publisher_id;
 mod subscriber_var_param;
 mod table_extension_properties;
