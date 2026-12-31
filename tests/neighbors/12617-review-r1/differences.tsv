@@ -16,7 +16,13 @@ NB SR Round 3 Tests::TestFilterNotEqual_HostMove_LandsFromHeldLine	ASSUMED subfo
 NB SR Round 3 Tests::TestFilterRange_Action_DeletedLine_ShowsPrevious	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Differs from BC: the Provider part (Sub) shows the line main shows, BC shows another one (issue 12648). The Lines part is as BC.
 NB SR Round 3 Tests::DescendingProviderPart_Action_SubAsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-# A part with both row triggers finds from the held line on each host record, a range test filter too (probe cells of
-# corpus PR 3123): line 25, main 15. The host records BC walks on the way are not read here (issue 12665).
+# A part with both row triggers finds from the held line on each host record, a range test filter too: follows from the
+# rule find-from-held-line, no exact cell. Line 25, main 15. The host records BC walks on the way are not read here (issue 12665).
 NB SR Round 3 Tests::TestFilterRange_HostMove_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Same as main and differs from BC: LongPart_HostMove_AsMain (more than one load of lines, issue 12668).
+NB SR Round 4 Tests::TestFilter_HostMove_FindsFromLastRowOfTheView	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::PageRange_HostMove_FindsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::PageRangeInGroup4_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::DescendingProviderPart_Action_ReadsTheDependentPart	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Main's answer: the host walk loads the part without serving it. BC walks the host records and shows line 40 (issue 12665).
+NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)

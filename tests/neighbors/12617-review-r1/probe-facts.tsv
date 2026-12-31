@@ -68,3 +68,9 @@ action trigger	no OnAction, page extension calls CurrPage.Update	corpus-pr3123:"
 host dirty	before an action, host without row triggers	corpus-pr3123:"LT SL Walk Tests"/NoRows_NBF_dirty
 line count	more than one load	NOT MEASURED measured, not served: main answer (issue 12668)
 host move	filter the test set, other than <>X	NOT MEASURED measured, not served: BC walks the host records (issue 12665)
+part filter	page filter of more than one value, host action	corpus-pr3123:"LT SL Saved Tests"/B_2XK_n_A
+host move	test or page filter, part with OnAfterGetRecord only	corpus-pr3123:"LT SL Saved Tests"/F_0XK_n_M
+host move	page filter, part with both row triggers	corpus-pr3123:"LT SL Saved Tests"/B_0RK_n_M
+host dirty	save changes the link	corpus-pr3123:"LT SL Saved Tests"/E_2_mrec
+sibling	Provider part, same link, descending	corpus-pr3123:"LT SL Saved Tests"/C_s2_d1_same
+host move	test walks past a row with a range test filter	NOT MEASURED in the corpus: local probe cell kRng_pre_goto, not served: main answer (issue 12665)
