@@ -76,7 +76,12 @@ impl Session {
             return Ok(None);
         }
         let by_set = self.set_version(row.theirs);
-        let Some((bulk, written)) = self.bulk_and_written(t, row.company) else {
+        // Beside a RecordRef lock of the open transaction the cells have one shape: the Get under it, then a ModifyAll over the
+        // buffer's row (corpus:"Test Bulk Write Held Buffer"/RecordRefLock_Modify_Plain_Writes).
+        if !self.tx.open.locks.recordref_locks.is_empty() && !(by_set && o.locked == Some(true)) {
+            return Ok(None);
+        }
+        let Some((bulk, written))= self.bulk_and_written(t, row.company) else {
             return Ok(None);
         };
         if !by_set && !bulk {
