@@ -91,5 +91,19 @@ page key difference	other spelling	corpus-pr3114:"Write Collation Routes"/CardSa
 page key difference	trailing blank	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
 write error text of a failed Modify/Delete after a read and a key change to another key	yes	NOT MEASURED no probe row
 write Windows, BC 27.5 and 29.0 (corpus CI)	yes	NOT MEASURED no probe row
-write: the variable inserted the row, then assigns the other spelling	yes	NOT MEASURED no probe row
 write: the variable read another row, then assigns the other spelling	yes	NOT MEASURED no probe row
+write version source of the variable	read	corpus-pr3114:"Write Buffered Spelling"/EveryWriteByArrival
+write version source of the variable	own Modify	corpus-pr3114:"Write Buffered Spelling"/EveryWriteByArrival
+write version source of the variable	own Rename	corpus-pr3114:"Write Buffered Spelling"/EveryWriteByArrival
+write version source of the variable	own plain Insert, sent	corpus-pr3114:"Write Buffered Spelling"/EveryWriteByArrival
+write version source of the variable	copy of the inserting variable	corpus-pr3114:"Write Buffered Spelling"/ACopyOfAPlainInsertKeepsOnceItIsSent
+write send of a plain Insert	used Insert of the table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write send of a plain Insert	read of the table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write send of a plain Insert	ModifyAll of no row	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write send of a plain Insert	DeleteAll of no row	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsAfterDeleteAllOfNoRow
+write send of a plain Insert	another plain Insert	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write send of a plain Insert	another table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write send of a plain Insert	Codeunit.Run	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
+write table of a plain Insert	Blob field	corpus-pr3114:"Write Buffered Spelling"/PlainInsertWithABlobFieldKeeps
+write table of a plain Insert	AutoIncrement field	corpus:"LT DB Duplicate Buffer"
+page shown spelling after SaveRecord	Card	corpus-pr3114:"Write Buffered Spelling"/PageActionSaveRecordThenAnotherRecord

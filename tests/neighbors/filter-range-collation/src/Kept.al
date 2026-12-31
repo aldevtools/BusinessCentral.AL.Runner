@@ -415,22 +415,7 @@ codeunit 79707 "FRC Kept Tests"
         Other(V, 'Strasse', 'Straße');
     end;
 
-    [Test]
-    procedure New_TempUnsentInsert()
-    var
-        T: Record "FRC TW" temporary;
-        U: Record "FRC TW";
-        V: Record "FRC TW";
-    begin
-        NewRow(V);
-        V.Insert();
-        T := V;
-        T.Insert();
-        T.Get('Straße');
-        U := T;
-        Other(U, 'Strasse', 'Strasse');
-    end;
-
+    // Measured: corpus PR 3114 "Write Collation Routes"/ModifyAfterATemporaryVariable, the transferfields routes.
     [Test]
     procedure New_TempTransferFields()
     var
@@ -447,6 +432,7 @@ codeunit 79707 "FRC Kept Tests"
         Other(V, 'Strasse', 'Strasse');
     end;
 
+    // Measured: cell T_tempfresh of the probe for corpus PR 3114 (BC stores the new spelling).
     [Test]
     procedure New_TempNeverRead()
     var
