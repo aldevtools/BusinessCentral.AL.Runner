@@ -181,9 +181,10 @@ impl Session {
         for event in ALWAYS.iter().chain([&PRINT]) {
             seen |= self.run_event_seen(schema, event, since)?.is_some();
         }
-        Ok(seen
-            && self.report_management_object().is_some()
-            && self.report_management_exempt(schema, since)?.is_some())
+        Ok(
+            seen && self.report_management_object().is_some()
+                && self.report_management_exempt(schema, since)?.is_some(),
+        )
     }
 
     /// Whether a subscriber other than ReportManagement's own runs when the event is raised now, seen by the test or not.
