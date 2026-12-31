@@ -114,6 +114,13 @@ FRC Queue Tests::Kept_BatchesOfATimestampTable	ASSUMED latin-accent-order (corpu
 FRC Queue Tests::Kept_AMediaTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::New_AnImportedRowQueuedBehind	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Main_PlainInsertAutoIncrementTable	ASSUMED latin-accent-order (corpus PR 3114)
-FRC Queue Tests::Kept_SentByAGet	ASSUMED latin-accent-order (corpus PR 3114)
+# BC sends the waiting rows at a Get of a row never read, of a missing key, of a queued row and after SelectLatestVersion, and
+# keeps the stored spelling there. The runner keeps main's answer for every Get, LoadFields, CalcFields and TableRelation
+# check (al-runner issue 12707).
+FRC Queue Tests::Main_GetsBcSendsAt	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_UnmeasuredSendSteps	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_CachedGetThenCountOrCommit	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_CachedGetThenAReadOutsideTheRecordMethods	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Sent Tests::Main_SentByAGet	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Main_StepsBcDoesNotSendAt	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Kept_FifthRowThenAStepBcDoesNotSendAt	ASSUMED latin-accent-order (corpus PR 3114)

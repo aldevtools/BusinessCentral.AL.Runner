@@ -721,7 +721,7 @@ impl Session {
     /// Sends the insert queue at `i` at a read that BC may serve without sending it: a `Get`, `LoadFields`, `CalcFields` or
     /// TableRelation check. While rows wait in an unfinished batch (a full one BC has sent), whether the last row's variable got
     /// its row version is then unknown, so a Modify through another spelling keeps main's answer. Which of these reads do send
-    /// is al-runner issue 12689.
+    /// is al-runner issue 12707.
     fn send_queue_unsure(&mut self, i: usize) {
         let q = &mut self.tx.open.insert_buffer[i];
         if let Some((_, last)) = q.versions.filter(|_| (1..SEND_AT).contains(&q.batched)) {
