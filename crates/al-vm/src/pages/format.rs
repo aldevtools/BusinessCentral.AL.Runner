@@ -276,11 +276,15 @@ impl Session {
             }
         }
         // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads. None
-        // where the table field's properties do not act (`table_field_properties_act`).
-        let format_field = field
-            .clone()
-            .or_else(|| var_field.clone())
-            .filter(|_| self.table_field_properties_act(st, idx));
+        // where the table field's properties do not act (`table_field_properties_act`), asked only of a field that declares one.
+        let format_field = field.clone().or_else(|| var_field.clone()).filter(|f| {
+            let declares = |(k, _): &(String, String)| {
+                ["decimalplaces", "autoformattype", "autoformatexpression"]
+                    .iter()
+                    .any(|n| k.eq_ignore_ascii_case(n))
+            };
+            !f.properties.iter().any(declares) || self.table_field_properties_act(st, idx)
+        });
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
