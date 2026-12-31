@@ -182,6 +182,7 @@ mod modal_gotokey_desc_key;
 mod modal_handler_close;
 mod modal_handler_error_close;
 mod modal_parts_veto;
+mod modal_sheet_header_filter_reads;
 mod ms_top_refusals_3;
 mod native_not_reached;
 mod neighbor_diff;

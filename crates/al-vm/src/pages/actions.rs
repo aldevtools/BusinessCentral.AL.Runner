@@ -2036,7 +2036,7 @@ impl Session {
     }
 
     /// Whether a GoToKey moved the list before this action (the mark `action_invoke_body` reads), refused after a field call
-    /// between them; the marks of the step before are cleared.
+    /// between them; the marks of the step before are cleared. After a served header filter `opened_row_read_at_action` owns it.
     fn read_after_goto_at_action(st: &St) -> Result<bool, Signal> {
         let (read_after_goto, doubt) = st.borrow_mut().after_goto.action_starts();
         if read_after_goto && doubt {
@@ -2044,7 +2044,7 @@ impl Session {
                 "an action after a GoToKey moved a list without OnAfterGetCurrRecord, with a field call between them (not pinned)",
             );
         }
-        Ok(read_after_goto)
+        Ok(read_after_goto && !Self::opened_row_read_at_action(st))
     }
 
     /// `CurrPage.Update` in a control's OnValidate that changed the filters of the page's record, on a list (a Worksheet or a

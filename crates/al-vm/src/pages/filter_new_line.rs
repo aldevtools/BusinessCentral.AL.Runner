@@ -1247,7 +1247,7 @@ impl Session {
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
         // In another key an insert above has no cell: the page fills as before this rule.
         if (after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st)) || line.opened {
-            view.ends = Self::loads_end_above(st, line, &view);
+            view.ends = self.loads_end_above(st, line, &view);
         }
         line.refilled |= after_action;
         let at = view.at;

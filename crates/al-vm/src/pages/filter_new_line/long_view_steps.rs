@@ -138,7 +138,9 @@ impl Session {
         let mut view = self.client_view(&row)?;
         let at = view.at;
         let loads = self.loads_above_after_filter(st, &line, before, kept)?;
-        view.ends = Self::loads_end_above(st, &line, &view).or((loads == 1).then_some(EndsAbove::OneLoad));
+        view.ends = self
+            .loads_end_above(st, &line, &view)
+            .or((loads == 1).then_some(EndsAbove::FirstWithLastRow));
         let loads_all = loads == 3;
         // No cell: a page that held rows above its row, not after Next.
         if view.ends == Some(EndsAbove::SecondLoad) {

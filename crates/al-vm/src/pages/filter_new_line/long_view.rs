@@ -15,7 +15,7 @@ pub(super) enum EndsAbove {
     /// With the first load above.
     FirstLoad,
     /// With the first load above, and the fill holds the last row of the view (`loads_above_after_filter`).
-    OneLoad,
+    FirstWithLastRow,
     /// With a second load above, of up to two loads of rows.
     SecondLoad,
 }
@@ -218,10 +218,17 @@ impl Session {
     /// Whether a fill from the row the page returns to ends above it. Read it before the page leaves its rows
     /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
     /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
-    pub(super) fn loads_end_above(st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
+    pub(super) fn loads_end_above(&self, st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
         if line.opened && line.on_row() && !line.back_from_line {
             let more_after = view.at + load_size() < view.rows.len();
-            return more_after.then_some(EndsAbove::FirstLoad);
+            // A page with all three triggers that held more than one load, to the end of its view, loads every row again (corpus
+            // PR 3115, the cells `F3.W.30x1.K` and `F3.W.30x1.N`: GoToKey row 30 of 30, then row 1).
+            let held_to_end = {
+                let s = st.borrow();
+                s.modal && s.window.eof && s.window.holds_over_a_load()
+            };
+            let all = held_to_end && ROW_TRIGGERS.iter().all(|t| self.runs_row_trigger(st, t));
+            return (more_after && !all).then_some(EndsAbove::FirstLoad);
         }
         let first = st.borrow().window.first().map(|w| w.key.clone());
         let on_first_held = matches!((&line.cursor, &first), (Some(c), Some(f)) if Self::same_key(c, f));
@@ -295,7 +302,9 @@ impl Session {
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
         let one_load = self.reads_one_load_above(st, line);
-        view.ends = Self::loads_end_above(st, line, &view).or(one_load.then_some(EndsAbove::OneLoad));
+        view.ends = self
+            .loads_end_above(st, line, &view)
+            .or(one_load.then_some(EndsAbove::FirstWithLastRow));
         let at = view.at;
         if deleted.is_some() && at > 0 {
             return Ok(false);

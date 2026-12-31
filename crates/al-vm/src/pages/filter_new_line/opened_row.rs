@@ -159,7 +159,7 @@ impl Session {
         let Some(shape) = self.opened_row_filter(st, start) else {
             return Ok(false);
         };
-        if earlier.is_none() && shape.sheet_with_line && !self.sheet_needs_rules(st)? {
+        if earlier.is_none() && shape.sheet_with_line && !self.sheet_needs_rules(st, start)? {
             return Ok(false);
         }
         if earlier.is_none() && shape.row_rule && self.opened_without_rows(st)? {
@@ -250,11 +250,20 @@ impl Session {
     }
 
     /// The modal Worksheet with all three triggers shows the right rows without these rules (corpus PR 3115, "LT ORQ Tests":
-    /// the cells `8.*`, `E8.*`, `L8.25.A`, `L8.25.C` and `L8.41.A`), but for a view of more rows than one load, and for a view
-    /// without rows after `CurrPage.Editable := false` (`E8.2.E`).
-    fn sheet_needs_rules(&mut self, st: &St) -> Result<bool, Signal> {
-        let rows = self.view_row_count(st)?;
-        Ok(rows as usize > load_size() || rows == 0 && self.empty_view_shows(st) == EmptyView::Nothing)
+    /// the cells `8.*`, `E8.*`, `L8.25.A`, `L8.25.C` and `L8.41.A`), but for a view of more rows than one load, for a view of
+    /// exactly one load whose first row the page goes to (the cell `F6.20.next1`; `F6.20.kept*`, `F6.20.nextm`, `F6.20.nextl`
+    /// and `F6.20.prev` need no rule), and for a view without rows after `CurrPage.Editable := false` (`E8.2.E`).
+    fn sheet_needs_rules(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
+        let rows = self.view_row_count(st)? as usize;
+        if rows == load_size() {
+            let rec = self.page_rec(st);
+            let key = self.table(&rec)?.primary_key(&start.fields);
+            return Ok(match self.row_to_stand_on(&rec, &key)? {
+                Some((row, false)) => self.client_view(&row)?.at == 0,
+                _ => false,
+            });
+        }
+        Ok(rows > load_size() || rows == 0 && self.empty_view_shows(st) == EmptyView::Nothing)
     }
 
     /// A page of `without_reads` whose view has rows shows the right one without these rules (corpus PR 3115, "LT ORZ Tests":
@@ -455,6 +464,36 @@ impl Session {
     /// stands on another one, so no other owner of that read does (corpus PR 3115, "LT ORW Tests": W_t_kept_21 `R11;R11;A11x11`).
     pub(in crate::pages) fn opened_row_read_at_action(st: &St) -> bool {
         Self::on_long_view_call(st) && Self::opened_row_filtered(st)
+    }
+
+    /// The platform closes the modal Worksheet its handler left open: the page reads the row it stands on when the reads after
+    /// an action, the last call but for value reads, ended on another row (corpus PR 3115, the `F2.*` and `F3.WI.*` cells). A
+    /// close trigger and a close right after a filter have no cell: no read, as without these rules.
+    pub(in crate::pages) fn opened_row_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        let close_code = |name: &str| {
+            self.declares_or_ext_declares(st, name)
+                || self.engine().events.is_subscribed(object, &format!("{name}event"))
+        };
+        let after_action = {
+            let s = st.borrow();
+            let last = s.tree_calls.iter().rev().find(|c| c.call != TestCall::Read);
+            let acted = last.is_some_and(|c| {
+                c.call == TestCall::Other(PageMethod::Invoke) && c.control.is_some() && c.part.is_none() && !c.failed
+            });
+            let row = |l: &FilterLine| l.opened && l.long_view && !l.ran_object && l.on_row() && !l.server_on_cursor();
+            s.open && !s.dirty && acted && s.filter_line.as_ref().is_some_and(row)
+        };
+        if after_action
+            && self.is_modal_sheet(st)
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+            && !close_code("onqueryclosepage")
+            && !close_code("onclosepage")
+        {
+            assume(Assumption::ListFilterRefreshOpenedRow);
+            self.long_view_server_to_row(st)?;
+        }
+        Ok(())
     }
 
     /// The page stands where a filter these rules served left it.
