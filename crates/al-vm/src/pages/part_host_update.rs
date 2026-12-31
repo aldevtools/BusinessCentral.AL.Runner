@@ -289,13 +289,11 @@ impl Session {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
-            if self.declares_only_after_get_record(child) {
+            // Only a part whose line the rule serves: another part keeps main's reads.
+            if self.declares_only_after_get_record(child) && self.part_held_line(st, *control, child)?.is_some() {
                 // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
                 // what the action does later cannot change it.
-                let pinned = only_part
-                    && self.link_by_fields_only(st, *control)
-                    && self.part_without_view(child)
-                    && self.part_held_line(st, *control, child)?.is_some();
+                let pinned = only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
                 self.read_later_part_row(child, pinned)?;
             }
         }
@@ -314,21 +312,22 @@ impl Session {
         Ok(())
     }
 
-    /// `CurrPage.Update` inside a host action while a part stands on a later row, on a host whose action does not read that row
-    /// first (`action_reads_later_part_rows`): refused.
+    /// `CurrPage.Update` inside a host action while a part stands on a later row that the action did not read first
+    /// (`read_later_part_rows_before_action`): refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().running_action.is_none()
-            || self.moved_rec_update_in_action_served(st)
-            || self.action_reads_later_part_rows(st)
-        {
+        if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for child in &parts {
+        let read_first = self.action_reads_later_part_rows(st);
+        let parts = st.borrow().parts.clone();
+        for (control, child) in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
-            if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
+            if self.declares_only_after_get_record(child)
+                && self.part_on_later_row(child)?.is_some()
+                && !(read_first && self.part_held_line(st, *control, child)?.is_some())
+            {
                 return unsupported(
                     "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
                 );

@@ -187,6 +187,20 @@ codeunit 80840 "NB SL Line Tests"
         Check('on=10 RD1 A E RD1 RD1 CD1 r30 r50 r40 r20 r60 r30 =30 |');
     end;
 
+    // Main refuses the Update here, and so does the head.
+    [Test]
+    procedure Main_UpdateWithAgrAloneInOtherKey()
+    var
+        Host: TestPage "LT SL View Agr Doc";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.Next();
+        Host.Upd.Invoke();
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Expected <> Log.Get() then

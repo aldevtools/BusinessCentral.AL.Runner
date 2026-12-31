@@ -619,6 +619,15 @@ page 80833 "LT SL View Agr Doc"
     {
         area(Processing)
         {
+            action(Upd)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
             action(Del)
             {
                 ApplicationArea = All;

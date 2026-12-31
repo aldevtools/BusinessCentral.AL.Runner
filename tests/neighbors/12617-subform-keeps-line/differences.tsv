@@ -1,0 +1,8 @@
+# key	entry
+NB SL Line Tests::DescView_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::DescView_DeletedLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::DescView_HostMove	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::DescView_RenamedOutOfView	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::OpenPageFilter_LineFilteredOut	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::SubPageView_HostMove	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SL Line Tests::WhereView_RenamedOutOfView	ASSUMED subform-keeps-shown-line (corpus PR 3123)
