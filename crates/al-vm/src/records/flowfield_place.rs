@@ -135,13 +135,7 @@ impl Session {
     /// Called once, with the result `r` of the writing record method `method`: what its end does to the set of rows of a
     /// loop beyond the rows it stored, so an error, or a bulk write that may have found no row. Only measured causes close the
     /// set or keep it open. Every other error leaves the loop unmeasured, which keeps main's answer.
-    pub(super) fn note_write_end(
-        &mut self,
-        method: RecordOp,
-        rec: &Rec,
-        args: &[Value],
-        r: &Result<Value, Signal>,
-    ) {
+    pub(super) fn note_write_end(&mut self, method: RecordOp, rec: &Rec, args: &[Value], r: &Result<Value, Signal>) {
         let Ok(t) = self.table(rec) else { return };
         let asked = match r {
             // AL code of a trigger or subscriber raised it. Measured: an `Error` of the table's own OnModify trigger leaves
