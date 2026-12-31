@@ -125,7 +125,7 @@ impl Fill {
 
 /// A count of rows as a place; a load never holds more rows than `isize` counts.
 fn offset(rows: usize) -> isize {
-    rows.cast_signed()
+    isize::try_from(rows).unwrap_or(isize::MAX)
 }
 
 #[cfg(test)]
