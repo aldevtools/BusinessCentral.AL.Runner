@@ -26,3 +26,7 @@ NB FO Tests::BareMarkedOutsideRowFindEquals	ASSUMED filter-list-class-order (cor
 NB FO Tests::BareKeyAlternativesCurrentKeyFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Form Tests"/OneValue_IntegerKey)
 NB FO Tests::BareKeylessSortFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Shape Tests"/CurrentKey_TwoFieldKey)
 NB FO Tests::BareDifferentAlternativesFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097 "GFS Key Find Form Tests"/OneValue_IntegerKey)
+NB FO Index Tests::BareSetCurrentKeyThenIndexFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Route Tests"/KeyRoute_SetCurrentKeyAndCurrentKeyIndex)
+NB FO Index Tests::BareShorterKeyByIndexFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Route Tests"/KeyRoute_CurrentKeyIndex_SetTable)
+NB FO Index Tests::BareShorterKeyByIndexFindNotAfter	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Route Tests"/KeyRoute_CurrentKeyIndex_SetTable)
+NB FO Index Tests::BareShorterKeyByIndexFindNotBefore	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Route Tests"/KeyRoute_CurrentKeyIndex_SetTable)
