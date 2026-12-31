@@ -120,7 +120,7 @@ impl Session {
         });
     }
 
-    fn on_untouched_blank_line(c: &PageState) -> bool {
+    pub(super) fn on_untouched_blank_line(c: &PageState) -> bool {
         c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty()
     }
 

@@ -1245,33 +1245,35 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
+        let held_line = self.part_held_line(host, control, child)?;
+        let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
+            same_link = {
+                let r = rec.borrow();
+                let old: Vec<&FieldFilter> = r
+                    .filters
+                    .iter()
+                    .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+                    .collect();
+                old.len() == fresh.len()
+                    && old.iter().zip(&fresh).all(|(a, b)| {
+                        a.field == b.field
+                            && match (&a.expr, &b.expr) {
+                                (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                                    Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                        && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                 }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
+                                // Both name no row: the Provider still passes none.
+                                (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                                _ => false,
+                            }
+                    })
+            };
+            if keeps_link.is_some() && !child.borrow().dirty {
+                if same_link && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
                     return Ok(());
                 }
             }
@@ -1320,7 +1322,17 @@ impl Session {
         self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.load_first_row(child, mode, from_row),
+            None => {
+                let landed = match held_line {
+                    Some(held) => self.land_part_from_held_line(child, held, !same_link),
+                    None => Ok(false),
+                };
+                match landed {
+                    Ok(true) => Ok(()),
+                    Ok(false) => self.load_first_row(child, mode, from_row),
+                    Err(e) => Err(e),
+                }
+            }
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;

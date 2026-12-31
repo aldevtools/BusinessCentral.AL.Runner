@@ -447,6 +447,7 @@ mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
+mod part_reload_landing;
 mod part_reload_reads;
 mod part_reload_two_parts;
 mod part_save_swallowed;

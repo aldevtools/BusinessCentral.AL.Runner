@@ -518,6 +518,17 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::OtherPart)
     }
 
+    /// A linked part its host reads again (`part_reload_landing.rs`): the walk of `read_other_part_rows_around` without the read
+    /// of the row before it. More rows above than a load holds come in loads: the row again, then on from the last row read.
+    pub(super) fn read_reloaded_part_rows_around(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        at: usize,
+    ) -> Result<(), Signal> {
+        self.read_refilled_rows_as(st, rows, at, Walk::Reload)
+    }
+
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
         // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
@@ -525,7 +536,7 @@ impl Session {
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
-            Walk::OtherPart => ("=>", true),
+            Walk::OtherPart | Walk::Reload => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
         let ends_unread = walk != Walk::Part && !self.declares(st, "onaftergetcurrrecord");
@@ -564,7 +575,11 @@ impl Session {
         }
         if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
-            for r in rows[..at].iter().rev() {
+            for (n, r) in rows[..at].iter().rev().enumerate() {
+                if walk == Walk::Reload && n > 0 && n % load_size() == 0 {
+                    self.read_refilled_row(st, &rec, &rows[at])?;
+                    self.read_refilled_row(st, &rec, &rows[at - n])?;
+                }
                 if steps {
                     self.nav_next(st, -1)?;
                 }
@@ -672,6 +687,8 @@ enum Walk {
     NewRow(&'static str),
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
+    /// A linked part that lands from the key it held (`read_reloaded_part_rows_around`).
+    Reload,
 }
 
 /// The client holds `held`, read from the start of the view; `whole`: these are all its rows.
