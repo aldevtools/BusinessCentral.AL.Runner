@@ -8,7 +8,7 @@
 mod other_datetime;
 mod typed_datetime;
 
-pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
+pub use typed_datetime::german_refusal as german_datetime_refusal;
 
 use crate::describe::Describe;
 use crate::value::Value;
