@@ -61,8 +61,8 @@ enum Phase {
     Left,
     /// A move off the row was refused.
     MoveRefused,
-    /// The test typed over the stored row of a [`Rule::RecordsAtClose`] page: Close drops the typed value and records SaveAbort
-    /// (cells LX_Held_SV, CX_Held_SV).
+    /// The test typed over the row of a [`Rule::RecordsAtClose`] page: Close drops the typed value and records SaveAbort
+    /// (cells LX_Held_SV, CX_Held_SV, TX_Assign_SV, CX_Assign_SV).
     TypedOver,
 }
 
@@ -350,6 +350,31 @@ impl Session {
         }
     }
 
+    /// Whether the control trigger of `m` runs on the row a GoToKey just read: a page of the cells whose OnAfterGetRecord is
+    /// empty, so that a second read of the row BC may do shows nothing (cells EL_K2_*, H5_L07_View_Close, H5_L09_DeniedFilter_Next).
+    /// With code in the trigger BC runs it again first (GS_K2_DD_Next): not built.
+    pub(super) fn runs_after_go_to_key(&mut self, st: &St, m: PageMethod) -> Result<bool, Signal> {
+        if !matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup)
+            || self.changed_row_rule(st)?.is_none()
+            || self.ext_declares(st, &["onaftergetrecord"])
+        {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let empty = (page_of(&engine, st).triggers.iter())
+            .filter(|(n, _)| n == "onaftergetrecord")
+            .all(|(_, r)| pinned_shape::code_stmts(&engine.program, object, *r).is_empty());
+        let rec = self.page_rec(st);
+        let as_read = self
+            .stored_row(&rec)?
+            .is_some_and(|row| Self::same_but_unwritten_blobs(&rec.borrow().fields, &row));
+        if empty && as_read {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+        }
+        Ok(empty && as_read)
+    }
+
     /// The changed row while the page still stands on it and nothing but the trigger changed it, on the page or in the table.
     fn shown_changed_row(&mut self, st: &St) -> Result<Option<ChangedRow>, Signal> {
         let held = st.borrow().changed_row.clone();
@@ -404,7 +429,7 @@ impl Session {
             return Ok(Some(Value::Null));
         }
         if op.method() == PageMethod::SetValue && declared {
-            let records = |h: &ChangedRow| h.rule == Rule::RecordsAtClose && h.is_stored;
+            let records = |h: &ChangedRow| h.rule == Rule::RecordsAtClose;
             if self.shown_changed_row(&st)?.as_ref().is_some_and(records) {
                 Self::set_changed_row_phase(&st, Phase::TypedOver);
             }
@@ -433,7 +458,8 @@ impl Session {
     /// The save an action (`action`) or SetFilter asks for on a page that holds a changed row; true: the page skips the step.
     /// A page that saves stores the row first (cells LS_Held_X, LS_Held_FIL, CS_Held_X, CS_Held_FILX). A page that records at
     /// Close records at the action and skips it, its Close then records nothing (LX_Held_X, CX_Held_NOP); SetFilter runs there
-    /// (LX_Held_FILX). Both cells sets have a row the trigger stored.
+    /// (LX_Held_FILX). A row the trigger only assigned does the same (TS_Assign_X, CS_Assign_FILX, TX_Assign_X, CX_Assign_X);
+    /// SetFilter drops it on a page that records (TX_Assign_FILX, CX_Assign_FIL).
     fn skips_on_changed_row(&mut self, st: &St, action: bool) -> Result<bool, Signal> {
         if matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused) {
             return Ok(true);
@@ -446,12 +472,16 @@ impl Session {
                 self.refuse_move(st)?;
                 return Ok(true);
             }
-            Rule::RecordsAtClose if action && held.is_stored => {
+            Rule::RecordsAtClose if action => {
                 self.hold_error(save_abort())?;
                 st.borrow_mut().changed_row = None;
                 return Ok(true);
             }
-            Rule::Saves if held.is_stored && !self.second_save_runs_no_code(st)? => {
+            Rule::RecordsAtClose if held.refuses_other_steps => {
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+                st.borrow_mut().changed_row = None;
+            }
+            Rule::Saves if !held.is_stored || !self.second_save_runs_no_code(st)? => {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
                 Self::save_changed_row_now(st);
                 self.save_row(st)?;
@@ -529,19 +559,16 @@ impl Session {
             st.borrow_mut().changed_row = None;
             return Ok(None);
         }
-        // A move that finds no row that way asks for no save: the page stays and keeps the row, Close decides. Lists, a stored row:
-        // cells LS_Edge_*, LX_Edge_*, LR_Edge_Prev, LNmID_M_LastRow_*; a card only at CX_Edge_Next.
+        // A move that finds no row that way asks for no save: the page stays and keeps the row, stored or only assigned, and
+        // Close decides. Lists: cells LS_Edge_*, LX_Edge_*, LR_Edge_Prev, TS_Assign_*, TX_Assign_*, over a database table DS_*,
+        // DR_*, DX_*. Of the cards only one that records at Close: CX_Edge_*, CX_Assign_*, BX_*.
         let list = self.is_list_page(st);
-        let asks_no_save = list || held.rule == Rule::RecordsAtClose && how == PageMethod::Next && held.is_stored;
+        let asks_no_save = list || held.rule == Rule::RecordsAtClose && how != PageMethod::First;
         if asks_no_save && !self.row_that_way(st, how)? {
-            if !held.is_stored {
-                self.let_go_of_changed_row(st)?;
-            } else if how == PageMethod::Last {
-                // The rows the page has read can hold the row as it was before the trigger: Last must not show that one.
-                assume(Assumption::PageKeepsRowOfControlTrigger);
-                return Ok(Some(Value::Boolean(true)));
-            }
-            return Ok(None);
+            // No row is read, not even with code in OnAfterGetRecord (GS_Last, FS_Last). Last answers Yes on a list and No on a
+            // card (CX_Edge_Last).
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            return Ok(Some(Value::Boolean(list && how == PageMethod::Last)));
         }
         if !list && held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? {
             // A card reads the stored row at every move: nothing differs without the held row.

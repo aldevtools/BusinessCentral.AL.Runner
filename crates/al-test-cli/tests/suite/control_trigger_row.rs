@@ -667,7 +667,137 @@ fn a_move_that_finds_no_row_keeps_the_changed_row() {
     }
 }
 
-/// A card that refuses the save refuses it also over a table whose Modify runs no code (rule of CNmID, table of H3_L12).
+/// Cells TS_Assign_Next, TS_Assign_Last, TS_Assign_Prev, TX_Assign_Next, TX_Assign_Last, TX_Assign_Prev, CX_Assign_EdgeNext,
+/// CX_Assign_Prev, CX_Assign_Last, CX_Edge_Prev, CX_Edge_Last: a row only assigned is held like a stored one, and Last of a card
+/// that records answers No.
+#[test]
+fn a_move_that_finds_no_row_keeps_an_assigned_row_too() {
+    let records = "ModifyAllowed = false; InsertAllowed = false;";
+    let changed = "TM3=x|1=n1 2=n2 3=x |";
+    let as_was = "1=n1 2=n2 3=n3 |";
+    for (page_type, properties, mode, steps, expected) in [
+        (
+            "List",
+            "",
+            "ASSIGN",
+            "LAST DD NEXT SHOW CLOSE",
+            format!("Yes No 3:x / {changed}"),
+        ),
+        (
+            "List",
+            "",
+            "ASSIGN",
+            "LAST DD LAST SHOW CLOSE",
+            format!("Yes Yes 3:x / {changed}"),
+        ),
+        (
+            "List",
+            "",
+            "ASSIGN",
+            "DD PREV SHOW CLOSE",
+            "No 1:x / TM1=x|1=x 2=n2 3=n3 |".into(),
+        ),
+        (
+            "List",
+            records,
+            "ASSIGN",
+            "LAST DD NEXT SHOW CLOSE ERR",
+            format!("Yes No 3:x SaveAbort / {as_was}"),
+        ),
+        (
+            "List",
+            records,
+            "ASSIGN",
+            "LAST DD LAST SHOW CLOSE ERR",
+            format!("Yes Yes 3:x SaveAbort / {as_was}"),
+        ),
+        (
+            "List",
+            records,
+            "ASSIGN",
+            "DD PREV SHOW CLOSE ERR",
+            format!("No 1:x SaveAbort / {as_was}"),
+        ),
+        (
+            "Card",
+            records,
+            "ASSIGN",
+            "LAST DD NEXT SHOW CLOSE ERR",
+            format!("Yes No 3:x SaveAbort / {as_was}"),
+        ),
+        (
+            "Card",
+            records,
+            "ASSIGN",
+            "LAST DD LAST SHOW CLOSE ERR",
+            format!("Yes No 3:x SaveAbort / {as_was}"),
+        ),
+        (
+            "Card",
+            records,
+            "ASSIGN",
+            "DD PREV SHOW CLOSE ERR",
+            format!("No 1:x SaveAbort / {as_was}"),
+        ),
+        (
+            "Card",
+            records,
+            "MODIFY",
+            "LAST DD LAST SHOW CLOSE ERR",
+            format!("Yes No 3:x SaveAbort / {changed}"),
+        ),
+        (
+            "Card",
+            records,
+            "MODIFY",
+            "DD PREV SHOW CLOSE ERR",
+            "No 1:x SaveAbort / TM1=x|1=x 2=n2 3=n3 |".into(),
+        ),
+    ] {
+        steps_end_with(
+            &temporary_page(page_type, "SV Row", properties, ""),
+            mode,
+            steps,
+            &expected,
+        );
+    }
+}
+
+/// Cells EL_K2_DD_Next, EL_K2_DA_Next, EL_K2_D0_Next, H5_L07_View_Close, H5_L09_DeniedFilter_Next: a drill-down right after
+/// GoToKey moved a list whose OnAfterGetRecord is empty runs on the row GoToKey read.
+#[test]
+fn a_drill_down_right_after_go_to_key_moved_a_list_runs() {
+    for (properties, mode, steps, expected) in [
+        (
+            "",
+            "MODIFY",
+            "K2 DD NEXT SHOW CLOSE",
+            "Yes Yes 3:n3 / TM2=x|TM2=x|1=n1 2=x 3=n3 |",
+        ),
+        (
+            "",
+            "ASSIGN",
+            "K2 DD NEXT SHOW CLOSE",
+            "Yes Yes 3:n3 / TM2=x|1=n1 2=x 3=n3 |",
+        ),
+        (
+            "",
+            "NOTHING",
+            "K2 DD NEXT SHOW CLOSE",
+            "Yes Yes 3:n3 / 1=n1 2=n2 3=n3 |",
+        ),
+        (
+            "ModifyAllowed = false;",
+            "MODIFY",
+            "K2 DD NEXT ERR SHOW CLOSE",
+            "Yes No SaveAbort 2:x / TM2=x|",
+        ),
+    ] {
+        steps_end_with(&temporary_page("List", "SV Row", properties, ""), mode, steps, expected);
+    }
+}
+
+/// Cells QR_Next, QR_Close, QR_Mid_First: a card that refuses the save refuses it also over a table whose Modify runs no code.
 #[test]
 fn a_card_that_refuses_the_save_does_so_without_modify_code() {
     let page = temporary_page("Card", "SV Quiet", "ModifyAllowed = false;", "");
@@ -703,6 +833,44 @@ fn a_held_row_is_saved_or_recorded_at_an_action_a_filter_and_a_typed_value() {
             );
             let seen = observed_with(&page, "", &body);
             assert_eq!(seen, (expected.to_string(), true), "{page_type} {properties} {step}");
+        }
+    }
+}
+
+/// Cells TS_Assign_X, TS_Assign_FILX, CS_Assign_X, CS_Assign_FILX (stored before the step), TX_Assign_X_Next, CX_Assign_X
+/// (recorded, skipped), TX_Assign_FILX, CX_Assign_FILX (dropped without an error), TX_Assign_SV, CX_Assign_SV.
+#[test]
+fn an_assigned_row_is_saved_recorded_or_dropped_at_an_action_a_filter_and_a_typed_value() {
+    let action = "pageextension 50111 \"SV PX\" extends \"SV P\" { actions { addlast(Processing) { action(Act) { \
+        trigger OnAction() var L: Codeunit \"SV Log\"; begin L.Add('ACT'); end; } } } }";
+    let records = "ModifyAllowed = false; InsertAllowed = false;";
+    for page_type in ["List", "Card"] {
+        for (properties, step, expected) in [
+            ("", "P.Act.Invoke();", "OBS< 1:x TM1=x|ACT|1=x 2=n2 3=n3 |>"),
+            (
+                "",
+                "P.Filter.SetFilter(\"No.\", '2..3');",
+                "OBS< 2:n2 TM1=x|1=x 2=n2 3=n3 |>",
+            ),
+            (records, "P.Act.Invoke();", "OBS<SaveAbort 1:x 1=n1 2=n2 3=n3 |>"),
+            (
+                records,
+                "P.Filter.SetFilter(\"No.\", '2..3');",
+                "OBS< 2:n2 1=n1 2=n2 3=n3 |>",
+            ),
+            (
+                records,
+                "P.Status.SetValue('typed');",
+                "OBS<SaveAbort 1:typed 1=n1 2=n2 3=n3 |>",
+            ),
+        ] {
+            let page = temporary_page(page_type, "SV Row", properties, action);
+            let body = format!(
+                "var P: TestPage \"SV P\"; S: Text; begin ClearLastError(); L.Start('ASSIGN'); P.OpenView(); P.Status.DrillDown(); {step} \
+                 S := P.No.Value() + ':' + P.Status.Value(); P.Close(); Error('OBS<%1 %2 %3>', GetLastErrorCode(), S, L.Take()); end;"
+            );
+            let (seen, _) = observed_with(&page, "", &body);
+            assert_eq!(seen, expected, "{page_type} {properties} {step}");
         }
     }
 }

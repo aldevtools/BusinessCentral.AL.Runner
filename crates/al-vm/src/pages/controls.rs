@@ -1462,6 +1462,7 @@ impl Session {
                 | PageMethod::Editable
                 | PageMethod::Enabled
                 | PageMethod::Caption => st.borrow_mut().after_goto.unpinned_call_between(),
+                _ if self.runs_after_go_to_key(st, m)? => st.borrow_mut().after_goto.unpinned_call_between(),
                 _ => {
                     return unsupported(format!(
                         "TestField.{m} right after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
