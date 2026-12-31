@@ -97,10 +97,22 @@ impl Session {
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
         match run {
             Err(Signal::Error(mut e)) => {
+                st.borrow_mut().refresh.cancel();
                 e.code = action_error_code(&e.code, &e.message);
                 Err(Signal::Error(e))
             }
-            other => other.map(|()| Value::Null),
+            Err(other) => Err(other),
+            Ok(()) => {
+                // A CurrPage.Update of the extension's trigger runs when the action ends, as after an OnAction, so the part
+                // loads again (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). Only where a part read its line
+                // above: a host whose parts stand on their first line keeps main's answer.
+                let part_read = st.borrow().parts.iter().any(|(_, c)| c.borrow().read_before_host_action);
+                if part_read && st.borrow().refresh.asked() {
+                    self.ask_refresh_after_action(st, true, false)?;
+                    self.run_refresh(st)?;
+                }
+                Ok(Value::Null)
+            }
         }
     }
 }
