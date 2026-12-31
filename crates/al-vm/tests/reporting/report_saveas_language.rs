@@ -511,14 +511,22 @@ fn a_region_set_on_the_variable_carries_into_the_saveas() {
     );
 }
 
-/// Not pinned, refused: another language or region on the variable, both together, a Run of a variable with a language, and the
-/// Labels block in another language.
+/// Not pinned, refused: another language or region on the variable, both together, and a Run of a variable with a language.
 #[test]
 fn unpinned_variable_cultures_are_refused() {
     assert_refused("VariableLanguageOther", "1036");
     assert_refused("VariableRegionOther", "fr-FR");
     assert_refused("VariableLanguageAndRegion", "de-DE");
-    assert_refused("GlobalLanguageLabels", "Labels");
+}
+
+/// A SaveAs Xml of a report variable in session 1031 writes a Labels block too (local BC 28 cell M_0_0_0_1, assumption
+/// `report-language-every-start`; corpus PR 3103 "Test Report Language Texts").
+#[test]
+fn a_saveas_in_session_1031_with_a_labels_block_is_served() {
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "GlobalLanguageLabels")),
+        "saved"
+    );
 }
 
 /// The variable's own Language is served in its first Run (corpus PR 3103 "Test Report Language Start"
