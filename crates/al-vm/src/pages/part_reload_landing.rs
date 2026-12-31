@@ -245,11 +245,10 @@ impl Session {
         if at == 0 && !first_line_measured {
             return Ok(false);
         }
-        let pinned = self.part_without_view(child)
-            && match host_moved {
-                true => Self::moved_back_to_last_line(child, rows.len(), at),
-                false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
-            };
+        let pinned = match host_moved {
+            true => self.shown_by_link_alone(child) && Self::moved_back_to_last_line(child, rows.len(), at),
+            false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
+        };
         if !pinned {
             assume(Assumption::SubformKeepsShownLine);
         }
@@ -257,16 +256,17 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether part `child` shows its rows by its link alone, in the primary key ascending: no SubPageView, no SourceTableView, and
-    /// no filter its code or the test set.
+    /// [`Self::shown_by_link_alone`] of a part without a SubPageView.
     pub(super) fn part_without_view(&self, child: &St) -> bool {
+        self.sub_page_view(child).is_none() && self.shown_by_link_alone(child)
+    }
+
+    /// Whether the rows of part `child` are in the primary key ascending with no filter outside the link group. A SubPageView
+    /// condition is in that group too; the link replaces one on its own field (corpus:"LT Y80 SV Tests"/Y80_SV_All_HostPrevious).
+    fn shown_by_link_alone(&self, child: &St) -> bool {
         let rec = self.page_rec(child);
         let r = rec.borrow();
-        self.sub_page_view(child).is_none()
-            && r.key == 0
-            && r.ascending
-            && r.adhoc.is_none()
-            && r.filters.iter().all(|f| f.group == LINK_GROUP)
+        r.key == 0 && r.ascending && r.adhoc.is_none() && r.filters.iter().all(|f| f.group == LINK_GROUP)
     }
 
     /// The reads of a line kept over an action that asked for `CurrPage.Update` of the host, with one part that has OnAfterGetRecord
@@ -276,7 +276,8 @@ impl Session {
         let [(control, _)] = h.parts.as_slice() else {
             return false;
         };
-        h.hidden_parts.is_empty()
+        self.part_without_view(child)
+            && h.hidden_parts.is_empty()
             && h.hidden_ask.host_asked_update(h.updates_asked)
             && self.link_by_fields_only(host, *control)
             && self.declares_only_after_get_record(child)
