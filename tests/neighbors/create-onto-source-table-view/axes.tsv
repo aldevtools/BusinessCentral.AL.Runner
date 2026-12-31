@@ -11,5 +11,10 @@ linked and viewed field role	cells	Normal outside the primary key
 RunPageView condition	cells	one const()
 viewed field type	cells	Text
 RunPageOnRec beside link or view	cells	no
-new row page property	cells	none
+stated page property	cells	PageType|ApplicationArea|UsageCategory|SourceTable|SourceTableView
+caption or teaching text	no-shape	Caption, CaptionML, AboutTitle and AboutText are not read: they take no part in a new row
 filters at SetValue	cells	those of the open
+host link field class	cells	Normal
+host link field type	cells	Code
+host record state	cells	on a stored row
+host link field in its primary key	no-shape	not read: the link takes the field's value, and main links key fields onto other targets

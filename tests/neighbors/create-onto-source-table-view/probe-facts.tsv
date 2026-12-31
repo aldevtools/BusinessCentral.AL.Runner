@@ -34,7 +34,17 @@ viewed field type	Text	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_
 viewed field type	other than Text	NOT MEASURED the probe views a Text field only
 RunPageOnRec beside link or view	no	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_OnRec
 RunPageOnRec beside link or view	yes	NOT MEASURED no action of the probe has both
-new row page property	none	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
-new row page property	InsertAllowed false, PopulateAllFields, SourceTableTemporary, DelayedInsert or AutoSplitKey	NOT MEASURED no target of the probe states one
+stated page property	PageType	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+stated page property	ApplicationArea	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+stated page property	UsageCategory	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+stated page property	SourceTable	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+stated page property	SourceTableView	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+stated page property	Editable, ModifyAllowed, InsertAllowed, PopulateAllFields, SourceTableTemporary, DelayedInsert, AutoSplitKey or any other	NOT MEASURED no target of the probe states one
 filters at SetValue	those of the open	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
 filters at SetValue	set by OnOpenPage or the test	NOT MEASURED no cell sets a filter after the open
+host link field class	Normal	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host link field class	FlowFilter or FlowField	NOT MEASURED the launcher links a Normal field
+host link field type	Code	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host link field type	other than Code	NOT MEASURED the launcher links a Code field
+host record state	on a stored row	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host record state	no row or a new record	NOT MEASURED the launcher stands on a stored row
