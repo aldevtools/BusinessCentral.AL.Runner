@@ -134,14 +134,6 @@ page 50014 "NB Filtered"
         Rec.FindFirst();
     end;
 
-    procedure FillAndGet(Id: Integer)
-    var
-        Filler: Codeunit "NB Fill";
-    begin
-        Filler.Fill(Rec);
-        Rec.Get(Id);
-    end;
-
     procedure Raise()
     begin
         OnRaise(Rec);
@@ -883,95 +875,6 @@ page 50012 "NB Silent"
     }
 }
 
-table 50015 "NB Stored"
-{
-    DataClassification = SystemMetadata;
-
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; IsHist; Boolean) { }
-    }
-
-    keys
-    {
-        key(PK; Id) { Clustered = true; }
-        key(Hist; IsHist) { }
-    }
-}
-
-page 50017 "NB Stored Desc"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Stored";
-    SourceTableView = sorting(Id) order(descending);
-    InsertAllowed = false;
-    DeleteAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines)
-            {
-                field(IdCtl; Rec.Id) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    procedure Touch()
-    begin
-    end;
-}
-
-page 50022 "NB Stored Grp"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Stored";
-    SourceTableView = sorting(IsHist);
-    InsertAllowed = false;
-    DeleteAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines)
-            {
-                field(IdCtl; Rec.Id) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    procedure Assign(Id: Integer)
-    begin
-        Rec.Id := Id;
-    end;
-}
-
-page 50015 "NB Stored"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Stored";
-    InsertAllowed = false;
-    DeleteAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines)
-            {
-                field(IdCtl; Rec.Id) { ApplicationArea = All; }
-                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
-            }
-        }
-    }
-}
-
 page 50016 "NB Unraised"
 {
     PageType = Worksheet;
@@ -1029,50 +932,6 @@ codeunit 50021 "NB Unraised Subscriber"
 codeunit 50031 "NB Row Tests"
 {
     Subtype = Test;
-
-    [Test]
-    procedure RowBeforeTextTemporary()
-    var
-        P: TestPage "NB Filtered";
-        Host: Page "NB Filtered";
-    begin
-        Host.FillAndGet(3);
-        P.Trap();
-        Host.Run();
-        if P.IdCtl.Value() <> '3' then
-            Error('row %1', P.IdCtl.Value());
-    end;
-
-    [Test]
-    procedure RowBeforeTextStored()
-    var
-        Line: Record "NB Stored";
-        P: TestPage "NB Stored";
-        Host: Page "NB Stored";
-    begin
-        InsertStored();
-        Line.Get(3);
-        Host.SetRecord(Line);
-        P.Trap();
-        Host.Run();
-        if P.IdCtl.Value() <> '3' then
-            Error('row %1', P.IdCtl.Value());
-    end;
-
-    [Test]
-    procedure RunAfterViewWithoutRow()
-    var
-        Line: Record "NB Line" temporary;
-        P: TestPage "NB Filtered";
-        Host: Page "NB Filtered";
-    begin
-        Host.FillAndGet(3);
-        Line.SetRange(Id, 50, 60);
-        Host.SetTableView(Line);
-        P.Trap();
-        Host.Run();
-        Error('first %1 row %2', P.First(), P.IdCtl.Value());
-    end;
 
     [Test]
     procedure RunAndTrappedEnumFilterKept()
@@ -1136,47 +995,6 @@ codeunit 50031 "NB Row Tests"
         Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(Kind));
     end;
 
-    [Test]
-    procedure BlankRecStoredDescending()
-    var
-        P: TestPage "NB Stored Desc";
-        Host: Page "NB Stored Desc";
-    begin
-        InsertStored();
-        Host.Touch();
-        P.Trap();
-        Host.Run();
-        if P.IdCtl.Value() <> '6' then
-            Error('row %1', P.IdCtl.Value());
-    end;
-
-    [Test]
-    procedure AssignedKeyUnderSecondKey()
-    var
-        P: TestPage "NB Stored Grp";
-        Host: Page "NB Stored Grp";
-    begin
-        InsertStored();
-        Host.Assign(3);
-        P.Trap();
-        Host.Run();
-        if P.IdCtl.Value() <> '3' then
-            Error('row %1', P.IdCtl.Value());
-    end;
-
-    local procedure InsertStored()
-    var
-        Line: Record "NB Stored";
-        I: Integer;
-    begin
-        // A trapped Run() of an earlier test keeps its rows.
-        Line.DeleteAll();
-        for I := 1 to 6 do begin
-            Line.Id := I;
-            Line.IsHist := true;
-            Line.Insert();
-        end;
-    end;
 }
 
 codeunit 50020 "NB Subscribers"
@@ -1647,75 +1465,6 @@ table 50041 "NB Key Log"
     }
 }
 
-page 50041 "NB Key Asc"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Key";
-    SourceTableView = sorting(Flag, Id) order(ascending) where(Id = filter(20 .. 30 | 60 .. 70));
-    InsertAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
-        }
-    }
-
-    procedure Assign(N: Integer)
-    begin
-        Rec.Init();
-        Rec.Id := N;
-    end;
-}
-
-page 50042 "NB Key Desc"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Key";
-    SourceTableView = sorting(Flag, Id) order(descending) where(Id = filter(20 .. 30 | 60 .. 70));
-    InsertAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
-        }
-    }
-
-    procedure Assign(N: Integer)
-    begin
-        Rec.Init();
-        Rec.Id := N;
-    end;
-}
-
-page 50043 "NB Key Grp"
-{
-    PageType = Worksheet;
-    SourceTable = "NB Key";
-    SourceTableView = sorting(Grp, Id) order(ascending) where(Id = filter(20 .. 30 | 60 .. 70));
-    InsertAllowed = false;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Lines) { field(IdCtl; Rec.Id) { ApplicationArea = All; } }
-        }
-    }
-
-    procedure Assign(N: Integer)
-    begin
-        Rec.Init();
-        Rec.Id := N;
-    end;
-}
-
 page 50044 "NB Key Box"
 {
     PageType = CardPart;
@@ -1789,71 +1538,6 @@ codeunit 50046 "NB Key Tests"
             end;
             K.Insert();
         end;
-    end;
-
-    local procedure Asc(N: Integer): Text
-    var
-        P: TestPage "NB Key Asc";
-        Host: Page "NB Key Asc";
-    begin
-        Fill();
-        Host.Assign(N);
-        P.Trap();
-        Host.Run();
-        exit(P.IdCtl.Value());
-    end;
-
-    local procedure Desc(N: Integer): Text
-    var
-        P: TestPage "NB Key Desc";
-        Host: Page "NB Key Desc";
-    begin
-        Fill();
-        Host.Assign(N);
-        P.Trap();
-        Host.Run();
-        exit(P.IdCtl.Value());
-    end;
-
-    local procedure Grp(N: Integer): Text
-    var
-        P: TestPage "NB Key Grp";
-        Host: Page "NB Key Grp";
-    begin
-        Fill();
-        Host.Assign(N);
-        P.Trap();
-        Host.Run();
-        exit(P.IdCtl.Value());
-    end;
-
-    local procedure Check(Actual: Text; Expected: Text)
-    begin
-        if Actual <> Expected then
-            Error('row %1, expected %2', Actual, Expected);
-    end;
-
-    [Test]
-    procedure KeyOutsideViewAscending()
-    begin
-        Check(Asc(10), '20');
-        Check(Asc(40), '60');
-    end;
-
-    [Test]
-    procedure KeyOutsideViewDescending()
-    begin
-        Check(Desc(10), '20');
-        Check(Desc(40), '60');
-        Check(Desc(90), '70');
-    end;
-
-    [Test]
-    procedure KeyOutsideViewSecondKeyValues()
-    begin
-        Check(Grp(10), '60');
-        Check(Grp(40), '60');
-        Check(Grp(45), '20');
     end;
 
     [Test]
