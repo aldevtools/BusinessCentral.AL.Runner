@@ -1,4 +1,5 @@
 use super::*;
+use crate::collections::list_search_not_supported;
 use crate::text::Txt;
 
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
@@ -620,6 +621,38 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         }
         Some(v) => Ok(v.clone()),
     }),
+    // The search value of `Contains` and `IndexOf` on a List of interfaces: an assigned one goes on to the List, which
+    // answers that it is not supported; an unset one raises the same here (corpus:"LT UNI Uses Tests").
+    ("Interface.Searched#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            list_search_not_supported()
+        }
+        Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Remove` on a List of interfaces, assigned or not (corpus:"LT UNI Uses Tests").
+    ("Interface.Removed#1", |_, _, a| {
+        crate::assumptions::assume(match a.first() {
+            Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
+            _ => crate::assumptions::Assumption::AssignedInterfaceValue,
+        });
+        list_search_not_supported()
+    }),
+    // `I in [J]` of two assigned interfaces; an unset one raised at its read (corpus:"LT UNI Uses Tests").
+    ("Interface.Compare#2", |c, _, a| {
+        let id = |v: &Value| match v {
+            Value::Codeunit(i) => c.codeunit_id(i.borrow().object),
+            _ => None,
+        };
+        let (Some(left), Some(right)) = (a.first().and_then(id), a.get(1).and_then(id)) else {
+            return unsupported("`in` of interface values that hold no codeunit");
+        };
+        crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+        raise(
+            format!("Unable to compare operands of type Codeunit{left} with Codeunit{right}."),
+            "InvalidComparison",
+        )
+    }),
     // A Variant assigned to an Integer: a BigInteger or a Duration beyond the Integer range raises TypeConversion:Overflow
     // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant). Everything
     // else converts as any value does.
@@ -799,6 +832,9 @@ pub const INVENTED_IDS: &[&str] = &[
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
     "Interface.Read#1",
+    "Interface.Searched#1",
+    "Interface.Removed#1",
+    "Interface.Compare#2",
     "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",

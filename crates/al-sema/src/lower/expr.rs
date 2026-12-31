@@ -988,14 +988,17 @@ impl Lowerer<'_> {
         let reads = self.reads_interface(n);
         if !self.tys_on {
             let e = self.expr_raw(n)?;
-            return if reads { self.interface_read(e) } else { Ok(e) };
+            return match reads {
+                Some(check) => self.interface_read(check, e),
+                None => Ok(e),
+            };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
             Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
-                if reads {
-                    e = self.interface_read(e)?;
+                if let Some(check) = reads {
+                    e = self.interface_read(check, e)?;
                     self.seal_expr(mark, n, &e);
                 }
                 Ok(e)
@@ -1153,6 +1156,9 @@ impl Lowerer<'_> {
                                 }
                             }
                         }
+                    }
+                    if let Some(compared) = self.interface_in(&l, &elems)? {
+                        return Ok(compared);
                     }
                     return Ok(ir::Expr::In(Box::new(l), elems));
                 }

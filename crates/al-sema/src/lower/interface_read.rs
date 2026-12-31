@@ -8,25 +8,76 @@
 //! Not a read: `var` passing (a place, never an expression), the receiver of a call (the call raises itself), `is` and
 //! `as` (their own answers), a call statement that drops its result, the right side of `:=` into an interface (its
 //! own check in `stmt.rs`, pinned before this) and the by-value arguments of an event publisher, which are read per
-//! subscriber (al-vm `Session::event_reads_interfaces`).
+//! subscriber (al-vm `Session::subscriber_reads_interfaces`).
+//!
+//! The search value of a List of interfaces has its own answer: `Contains`, `IndexOf` and `Remove` are not supported
+//! on such a list, and `in` cannot compare two assigned interfaces (corpus:"LT UNI Uses Tests").
 use super::*;
 
 const READ: &str = "Interface.Read#1";
+const SEARCHED: &str = "Interface.Searched#1";
+const REMOVED: &str = "Interface.Removed#1";
+const COMPARE: &str = "Interface.Compare#2";
 
 impl Lowerer<'_> {
-    /// Whether the expression `n` reads an interface value.
-    pub(crate) fn reads_interface(&self, n: &SyntaxNode) -> bool {
-        matches!(self.ty_ref(n), Ty::Object(ObjKind::Interface, _)) && self.reads_value(n)
+    /// The check the expression `n` makes when it reads an interface value; `None` when it reads none.
+    pub(crate) fn reads_interface(&self, n: &SyntaxNode) -> Option<&'static str> {
+        if !matches!(self.ty_ref(n), Ty::Object(ObjKind::Interface, _)) || !self.reads_value(n) {
+            return None;
+        }
+        match self.list_search_of(n) {
+            Some((method, _)) if method == "contains" || method == "indexof" => Some(SEARCHED),
+            Some((method, true)) if method == "remove" => Some(REMOVED),
+            // A `Remove` statement and `LastIndexOf` are not measured: the value goes in unchecked.
+            Some(_) => None,
+            None => Some(READ),
+        }
     }
 
-    /// `e`, the value of an expression that reads an interface value, with the check of that read.
-    pub(crate) fn interface_read(&self, e: ir::Expr) -> L<ir::Expr> {
+    /// `e`, the value of an expression that reads an interface value, with the `check` of that read.
+    pub(crate) fn interface_read(&self, check: &str, e: ir::Expr) -> L<ir::Expr> {
         Ok(ir::Expr::Builtin {
-            id: super::call::builtin_id(READ)?,
+            id: super::call::builtin_id(check)?,
             receiver: None,
             args: vec![ir::Arg::Value(e)],
             ret_used: true,
         })
+    }
+
+    /// The name of the search method of a List of interfaces whose argument `n` is, and whether its result is used.
+    fn list_search_of(&self, n: &SyntaxNode) -> Option<(String, bool)> {
+        let args = n.parent().filter(|p| p.kind() == SyntaxKind::ArgList)?;
+        let call = args.parent().filter(|p| p.kind() == SyntaxKind::CallExpr)?;
+        let member = call.children().next().filter(|m| m.kind() == SyntaxKind::MemberExpr)?;
+        let list = member.children().next()?;
+        if !matches!(self.ty_ref(&list), Ty::List(e) if matches!(*e, Ty::Object(ObjKind::Interface, _))) {
+            return None;
+        }
+        let method = sig_tokens(&member).last()?.text().to_ascii_lowercase();
+        if !matches!(method.as_str(), "contains" | "indexof" | "lastindexof" | "remove") {
+            return None;
+        }
+        let used = call.parent().is_none_or(|p| p.kind() != SyntaxKind::ExprStmt);
+        Some((method, used))
+    }
+
+    /// `I in [J]` of two interface values, each already read: two assigned ones cannot be compared. `None` for every
+    /// other `in`; a set of more than one element is not measured.
+    pub(crate) fn interface_in(&self, left: &ir::Expr, set: &[ir::SetElem]) -> L<Option<ir::Expr>> {
+        let read = super::call::builtin_id(READ)?;
+        let is_read = |e: &ir::Expr| matches!(e, ir::Expr::Builtin { id, .. } if *id == read);
+        let [ir::SetElem::One(right)] = set else {
+            return Ok(None);
+        };
+        if !is_read(left) || !is_read(right) {
+            return Ok(None);
+        }
+        Ok(Some(ir::Expr::Builtin {
+            id: super::call::builtin_id(COMPARE)?,
+            receiver: None,
+            args: vec![ir::Arg::Value(left.clone()), ir::Arg::Value(right.clone())],
+            ret_used: true,
+        }))
     }
 
     /// `V := I` into a Variant variable: an unset `I` leaves `V` empty before the error, so the value is assigned first
@@ -34,7 +85,7 @@ impl Lowerer<'_> {
     /// assumption `unassigned-interface-read`).
     pub(crate) fn assign_interface_to_variant(&self, place: ir::Place, mut value: ir::Expr) -> L<ir::Stmt> {
         unread(&mut value, super::call::builtin_id(READ)?);
-        let read = self.interface_read(ir::Expr::Load(place.clone()))?;
+        let read = self.interface_read(READ, ir::Expr::Load(place.clone()))?;
         Ok(ir::Stmt::If(
             ir::Expr::Const(ir::Const::Boolean(true)),
             vec![ir::Stmt::Assign(place, value), ir::Stmt::Expr(read)],

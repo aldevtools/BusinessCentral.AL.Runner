@@ -24,6 +24,12 @@ mod separator_cells_tests;
 pub trait FormatCtx {
     /// Member name of enum `id` at `ordinal`.
     fn enum_name(&self, id: u32, ordinal: i32) -> String;
+    /// The AL id of the codeunit at object index `object` of the running program; `None` for another kind of object, and
+    /// where the context has no program.
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let _ = object;
+        None
+    }
     /// The language `GlobalLanguage` names (1033 until set).
     fn language(&self) -> i32 {
         1033
@@ -131,6 +137,9 @@ pub(crate) struct WithoutRegion<'a>(pub(crate) &'a dyn FormatCtx);
 impl FormatCtx for WithoutRegion<'_> {
     fn enum_name(&self, id: u32, ordinal: i32) -> String {
         self.0.enum_name(id, ordinal)
+    }
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        self.0.codeunit_id(object)
     }
     fn language(&self) -> i32 {
         self.0.language()
@@ -859,6 +868,15 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             crate::value::LibraryValue::Empty => String::new(),
             _ => return Err("Format of a BigText with a capacity".to_string().into()),
         },
+        // A codeunit, also behind an interface or in a Variant, is its object id in these formats (corpus:"LT UNI Format Tests";
+        // assumption `assigned-interface-value`; corpus PR 3159 measures the same).
+        Value::Codeunit(i) if matches!(standard, 0 | 1 | 2 | 9) && length >= 0 => {
+            let Some(id) = ctx.codeunit_id(i.borrow().object) else {
+                return Err(format!("Format of {} that is not a codeunit (not pinned)", type_phrase(v)).into());
+            };
+            crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+            id.to_string()
+        }
         // Duration and the other reference types get their formats with
         // the corpus tests that pin them.
         other => {
@@ -875,10 +893,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
 /// `s`, the text of `v` in the standard format, cut or padded to the length of the `Format` call.
 fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
-    // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
+    // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`). A codeunit's id does the same
+    // (corpus:"LT UNI Format Tests").
     if matches!(
         v,
-        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) | Value::Guid(_)
+        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) | Value::Guid(_) | Value::Codeunit(_)
     ) && length > 0
     {
         let cut: String = s.chars().take(length as usize).collect();
