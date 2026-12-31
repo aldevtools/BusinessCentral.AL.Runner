@@ -1199,6 +1199,10 @@ pub struct XmlPort {
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]
     pub request_page: bool,
+    /// A port of the measured namespace rule (`xmlport-empty-namespace-prefix`): the port as it is without that rule. It answers
+    /// every import of a document the rule does not decide (al-vm `xmlports/namespace_import.rs`).
+    #[serde(default)]
+    pub without_rule: Option<Box<XmlPort>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1631,7 +1635,7 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
-    /// BC's message for a `visible`, `enabled` or `editable` written with `xor` in a form the corpus pins, by the
+    /// BC's message for a `visible`, `enabled`, `editable` or `hidevalue` written with `xor` in a form the corpus pins, by the
     /// lower-case property name (al-sema `xor_client_error`).
     #[serde(default)]
     pub client_xor: Vec<(String, String)>,

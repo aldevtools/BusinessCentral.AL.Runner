@@ -49,6 +49,7 @@ mod links;
 pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
+pub(crate) mod object_names;
 pub(crate) mod objects;
 mod page_action_promoted;
 mod page_temporary;
