@@ -40,7 +40,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `array_builtins.rs`: CompressArray and CopyArray. Entry: `compress_array`.
 - `catalog.rs`: Generating the signature catalog from the docs scrape.
-- `collation.rs`: Text order of AL operators and database (keys, ranges, queries). Entry: `compare`, `text_key_order`.
+- `collation.rs`: Text order. Entry: `compare`, `text_key_order`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
@@ -293,7 +293,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
-- `pages.rs`: Page test client: shared helpers.
+- `pages.rs`: Page test client: shared helpers. `pages/key_spelling.rs`: kept key spelling.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.
 - `permissions/` (4 files): Permission decisions. Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
