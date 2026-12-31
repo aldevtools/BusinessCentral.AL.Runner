@@ -209,6 +209,88 @@ codeunit 50113 "SWN Cells"
     end;
 }
 
+page 50116 "SWN List"
+{
+    PageType = List;
+    SourceTable = "SWN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { }
+                field(N; Rec.N) { }
+            }
+        }
+    }
+}
+
+page 50117 "SWN Part"
+{
+    PageType = ListPart;
+    SourceTable = "SWN Sub";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { }
+            }
+        }
+    }
+}
+
+page 50118 "SWN Card Part"
+{
+    PageType = Card;
+    SourceTable = "SWN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(N; Rec.N) { }
+            part(Lines; "SWN Part") { }
+        }
+    }
+}
+
+page 50119 "SWN Card Code"
+{
+    PageType = Card;
+    SourceTable = "SWN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(N; Rec.N) { }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 50120 "SWN Card Trig"
+{
+    PageType = Card;
+    SourceTable = "SWN Trig";
+
+    layout
+    {
+        area(Content)
+        {
+            field(N; Rec.N) { }
+        }
+    }
+}
+
 page 50114 "SWN Card"
 {
     PageType = Card;

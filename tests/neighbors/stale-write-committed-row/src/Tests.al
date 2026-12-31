@@ -7,17 +7,20 @@ codeunit 50120 "SWN Seeded Tests"
     Subtype = Test;
 
     [Test]
-    procedure A_InstallSeededRow_NoCommitInTest()
+    procedure A_InstallSeededRow_Changed()
     var
         B: Record "SWN Seeded";
         A: Record "SWN Seeded";
     begin
+        // A row that install code wrote is committed before the test: BC raises (standalone run, no corpus case).
         B.Get('A');
         A.Get('A');
         A.N += 1;
         A.Modify();
         B.N += 10;
-        B.Modify();
+        asserterror B.Modify();
+        if GetLastErrorCode() <> 'DB:RecordChanged' then
+            Error('code %1: %2', GetLastErrorCode(), GetLastErrorText());
     end;
 
     [Test]
@@ -83,8 +86,9 @@ codeunit 50121 "SWN Tests"
         Cells.ExpectChanged(B);
     end;
 
+    // corpus PR 3180, "LT SW Loop Tests": any number and size of Next steps.
     [Test]
-    procedure Next_TwoSteps_Kept()
+    procedure Next_TwoSteps_Changed()
     var
         B: Record "SWN Row";
     begin
@@ -93,11 +97,11 @@ codeunit 50121 "SWN Tests"
         B.Next();
         B.Next();
         Cells.AWrite(B.PK);
-        Cells.BWrite(B);
+        Cells.ExpectChanged(B);
     end;
 
     [Test]
-    procedure Next_2_Kept()
+    procedure Next_2_Changed()
     var
         B: Record "SWN Row";
     begin
@@ -105,11 +109,11 @@ codeunit 50121 "SWN Tests"
         B.FindSet();
         B.Next(2);
         Cells.AWrite(B.PK);
-        Cells.BWrite(B);
+        Cells.ExpectChanged(B);
     end;
 
     [Test]
-    procedure Next_FromGet_Kept()
+    procedure Next_FromGet_Changed()
     var
         B: Record "SWN Row";
     begin
@@ -117,11 +121,12 @@ codeunit 50121 "SWN Tests"
         B.Get('A');
         B.Next();
         Cells.AWrite(B.PK);
-        Cells.BWrite(B);
+        Cells.ExpectChanged(B);
     end;
 
+    // corpus PR 3180, "LT SW Model Tests" CommittedRow_RecordRefGetBySystemId_Raises.
     [Test]
-    procedure RecordRefGetBySystemId_Kept()
+    procedure RecordRefGetBySystemId_Changed()
     var
         B: Record "SWN Row";
         Seen: Record "SWN Row";
@@ -137,7 +142,9 @@ codeunit 50121 "SWN Tests"
         F := Ref.Field(2);
         V := F.Value();
         F.Value := V + 10;
-        Ref.Modify();
+        asserterror Ref.Modify();
+        if GetLastErrorCode() <> 'DB:RecordChanged' then
+            Error('code %1: %2', GetLastErrorCode(), GetLastErrorText());
     end;
 
     [Test]
@@ -399,5 +406,90 @@ codeunit 50121 "SWN Tests"
         B.Get('A');
         Cells.AWrite('A');
         Cells.ExpectChanged(B);
+    end;
+
+    // A page save. The Card that a test opened for editing is the one measured page; every other page keeps main's answer.
+    [Test]
+    procedure CardSave_Changed()
+    var
+        P: TestPage "SWN Card";
+    begin
+        Cells.Seed(2);
+        P.OpenEdit();
+        Cells.AWrite('A');
+        asserterror
+        begin
+            P.N.SetValue(99);
+            P.Close();
+        end;
+        if GetLastErrorCode() <> 'TestWrapped' then
+            Error('code %1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ListPageSave_Kept()
+    var
+        P: TestPage "SWN List";
+    begin
+        Cells.Seed(2);
+        P.OpenEdit();
+        Cells.AWrite('A');
+        P.N.SetValue(99);
+        P.Close();
+    end;
+
+    [Test]
+    procedure CardWithPartSave_Kept()
+    var
+        P: TestPage "SWN Card Part";
+    begin
+        Cells.Seed(2);
+        P.OpenEdit();
+        Cells.AWrite('A');
+        P.N.SetValue(99);
+        P.Close();
+    end;
+
+    [Test]
+    procedure CardWithPageCodeSave_Kept()
+    var
+        P: TestPage "SWN Card Code";
+    begin
+        Cells.Seed(2);
+        P.OpenEdit();
+        Cells.AWrite('A');
+        P.N.SetValue(99);
+        P.Close();
+    end;
+
+    [Test]
+    procedure CardOverTableWithTriggersSave_Kept()
+    var
+        P: TestPage "SWN Card Trig";
+        T: Record "SWN Trig";
+    begin
+        Cells.Seed(2);
+        P.OpenEdit();
+        T.Get('A');
+        T.N += 1;
+        T.Modify();
+        P.N.SetValue(99);
+        P.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure CardRunByCodeSave_Kept()
+    begin
+        Cells.Seed(2);
+        Page.Run(Page::"SWN Card");
+    end;
+
+    [PageHandler]
+    procedure CardHandler(var P: TestPage "SWN Card")
+    begin
+        Cells.AWrite('A');
+        P.N.SetValue(99);
+        P.Close();
     end;
 }
