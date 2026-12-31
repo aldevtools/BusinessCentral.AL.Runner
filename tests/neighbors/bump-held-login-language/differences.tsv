@@ -1,0 +1,13 @@
+# The differences are those of the TestRunnerHub (BC 28 and later). The Function row differs in its flags only.
+NB Lang Runner First::Language_OnRunAndFirstTest	ASSUMED login-state-before-onrun	28
+NB Lang Runner First::Language_OnRunAndFirstTest	ASSUMED login-state-before-onrun	29
+NB Lang Runner First::Language_KeptFromTheTestBefore	ASSUMED login-state-before-onrun	28
+NB Lang Runner First::Language_KeptFromTheTestBefore	ASSUMED login-state-before-onrun	29
+NB Lang Runner Second::Language_AfterACodeunitSetAnother	ASSUMED login-state-before-onrun	28
+NB Lang Runner Second::Language_AfterACodeunitSetAnother	ASSUMED login-state-before-onrun	29
+NB Lang Hub Holder::Hub_HoldsTheLogin	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1 one row of the login on the hub; the test has no OnRun, so no mark	28
+NB Lang Hub Holder::Hub_HoldsTheLogin	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1 one row of the login on the hub; the test has no OnRun, so no mark	29
+NB Lang Hub Codeunit::Hub_CodeunitOnRunReadsNoLastError	ASSUMED login-state-before-onrun	28
+NB Lang Hub Codeunit::Hub_CodeunitOnRunReadsNoLastError	ASSUMED login-state-before-onrun	29
+NB Lang Hub Function::Hub_FunctionOnRunKeepsMainsAnswer	ASSUMED test-codeunit-onrun-rows	28
+NB Lang Hub Function::Hub_FunctionOnRunKeepsMainsAnswer	ASSUMED test-codeunit-onrun-rows	29

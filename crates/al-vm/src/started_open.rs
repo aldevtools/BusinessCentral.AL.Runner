@@ -308,7 +308,7 @@ impl Session {
     fn left_in_session(&mut self, before: &crate::LeftStamp, marks: HitBits) -> bool {
         let mut change = before.changed(&self.left_stamp());
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
-        let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
+        let unmarked = self.mark_singles_held(marks, &singles);
         self.global_group1.filters.mark(marks);
         !change.is_empty() || unmarked != HitBits::EMPTY || *self.last_error != Default::default()
     }

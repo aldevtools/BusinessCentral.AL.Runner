@@ -205,8 +205,7 @@ fn a_trigger_setup_asked_before_the_open_carries_no_mark_of_it() {
     );
     let mut s = session(&[("A", &[], &format!("{base} {code} {single}"), true)]);
     assert_eq!(call(&mut s, "Touch"), "0");
-    let login = al_builtins::assumptions::HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
-    s.mark_singles_held(&[(login, None)]);
+    mark_as_login_left(&mut s);
     assert_eq!(call(&mut s, "Write"), "");
     assert_eq!(call(&mut s, "Start"), "true:run;");
     assert!(!marked());
@@ -231,9 +230,15 @@ fn asking(open: &str, enable: &str) -> Session {
     );
     let mut s = session(&[("A", &[], &format!("{base} {code} {open}"), true)]);
     assert_eq!(call(&mut s, "Touch"), "0");
-    let login = al_builtins::assumptions::HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
-    s.mark_singles_held(&[(login, None)]);
+    mark_as_login_left(&mut s);
     s
+}
+
+/// Every single instance the session holds carries a mark, as one the held login left does.
+fn mark_as_login_left(s: &mut Session) {
+    let login = al_builtins::assumptions::HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept);
+    let every_object = (0..s.engine.program.objects.len()).collect();
+    s.mark_singles_held(login, &every_object);
 }
 
 /// The session keeps the answer of a Global Triggers ask, and a later test takes it. An answer that rests on what the open left
@@ -252,7 +257,7 @@ fn a_kept_trigger_setup_carries_the_marks_of_the_open_it_rests_on() {
         call(&mut s, "Start");
         take_hit_bits();
         call(&mut s, "Write");
-        found.push((marked(), hit_bits().has(Assumption::HubDisabledLoginOnce)));
+        found.push((marked(), hit_bits().has(Assumption::RunnerLoginDataNotKept)));
     }
     let marked = (true, false);
     assert_eq!(found, [(false, false), marked, marked, marked]);
@@ -272,7 +277,7 @@ fn a_trigger_setup_asked_in_the_open_ends_with_the_started_session() {
     );
     take_hit_bits();
     assert_eq!(call(&mut s, "Write"), "");
-    assert!(!marked() && hit_bits().has(Assumption::HubDisabledLoginOnce));
+    assert!(!marked() && hit_bits().has(Assumption::RunnerLoginDataNotKept));
     assert_eq!(call(&mut s, "ReadArm"), "0");
 }
 

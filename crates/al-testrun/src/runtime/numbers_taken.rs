@@ -58,6 +58,11 @@ pub(super) fn carry_left(
     }
 }
 
+/// Whether the test codeunit `obj` has an OnRun trigger.
+pub(super) fn has_onrun(obj: &al_ir::Object) -> bool {
+    (obj.routines.iter()).any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+}
+
 /// What the codeunit leaves: `onrun_left`, or for a codeunit without an OnRun trigger the state it started from (`start`),
 /// with the numbers its tests took. `None`: it leaves nothing known (its OnRun did not run to its end).
 fn left_after_tests(
@@ -67,14 +72,10 @@ fn left_after_tests(
     start: Option<al_vm::Baseline>,
     skipped_installs: &[al_vm::SkippedInstall],
 ) -> Option<Carried> {
-    let has_onrun = obj
-        .routines
-        .iter()
-        .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
     let onrun_left_was_none = onrun_left.is_none();
     let mut left = match onrun_left {
         Some(left) => left,
-        None if !has_onrun => {
+        None if !has_onrun(obj) => {
             // The install code already ran for this state, as for what an OnRun left (`run.rs`).
             let mut baseline = start.clone()?;
             baseline.workspace_installs = Some(skipped_installs.to_vec());
@@ -103,8 +104,10 @@ fn left_after_tests(
     let taken = session.carry_numbers_taken(b, start.as_ref());
     // A step the tests' rollback undid leaves no number to carry, only its mark, and the mark is in `b` alone.
     let new_mark = start.as_ref().is_some_and(|s| b.marks_more_than(s));
+    // So do the setups it asked in the hub's session, which a later codeunit there asks again.
+    let new_mark = session.hand_asked_on(b, start.as_ref()) || new_mark;
     match taken {
-        // No number taken and no new mark: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
+        // No number taken, no new mark and no setup newly asked: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
         // state the codeunit started from (`Carried::as_started`), leaves the state it was given (`baseline: None`,
         // which the chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check
         // runs on an empty store would otherwise hand that store to the later codeunits. A session started from the

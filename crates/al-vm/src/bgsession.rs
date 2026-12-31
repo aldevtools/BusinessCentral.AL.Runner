@@ -722,7 +722,7 @@ impl Session {
             }
             _ => self.sessions_started,
         };
-        self.identity_read();
+        self.events.event_stats.note_identity_read();
         self.first_session_id().saturating_add(count)
     }
 

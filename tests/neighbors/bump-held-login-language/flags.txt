@@ -1,0 +1,4 @@
+# RequiredTestIsolation on the test codeunits: BC's TestRunnerHub (BC 28 and later); the first Disabled codeunit holds the login.
+--isolation
+required
+--strict-order

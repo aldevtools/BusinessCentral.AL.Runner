@@ -82,8 +82,8 @@ fn open(apps: &[App<'_>]) -> Result<(al_sema::lower::Lowered, Session, crate::in
 
 /// The tables whose readers carry a mark of the open, and whether `company-open-app-order` is the mark (`Followed::finish`).
 fn marked_tables(apps: &[App<'_>]) -> (Vec<String>, bool) {
-    let (l, _, wrote) = open(apps).expect("the step runs");
-    wrote.company_open_marks.map_or((Vec::new(), false), |held| {
+    let (l, _, mut wrote) = open(apps).expect("the step runs");
+    wrote.company_open_marks.pop().map_or((Vec::new(), false), |held| {
         let only = held.marks == HitBits::EMPTY.with(Assumption::CompanyOpenAppOrder);
         let name = |table: u32| l.program.objects[table as usize].name.clone();
         (held.tables.into_iter().map(name).collect(), only)

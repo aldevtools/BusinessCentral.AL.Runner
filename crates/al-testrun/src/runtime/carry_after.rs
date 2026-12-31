@@ -304,17 +304,18 @@ fn unknown_tables(carry: &Carried) -> &BTreeSet<u32> {
     if carry.unbounded { &carry.tables } else { &carry.unknown }
 }
 
-/// What `carry` left, for `Unit::leak`.
+/// What `carry` left, for `Unit::leak`. Its tables: those it left rows in, and those whose rows an
+/// OnRun changed so that what a later codeunit reads rests on an assumption (al-vm `HeldLogins::onrun_changed`) count too,
+/// also where their rows were rolled back: a reader runs from the carry, where it gets the mark.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| {
         let unknown = al_vm::started_open::UnknownState {
             tables: unknown_tables(c).clone(),
             storage: c.unpinned.clone(),
         };
-        Arc::new(Left {
-            tables: c.tables.clone(),
-            unknown,
-        })
+        let mut tables = c.tables.clone();
+        tables.extend((c.baseline.iter()).flat_map(|b| b.held_logins.onrun_changed.iter().copied()));
+        Arc::new(Left { tables, unknown })
     })
 }
 

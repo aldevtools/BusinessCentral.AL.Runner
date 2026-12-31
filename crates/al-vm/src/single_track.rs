@@ -28,6 +28,7 @@
 //! next in the serial lane.
 
 use crate::Session;
+use crate::globaltriggers::GlobalSetup;
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -573,6 +574,10 @@ pub struct MovedSingles {
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The Global Triggers setups the session holds an answer of. BC asks for a table once per session (TableTriggerSetupCalls.al:106,
+    /// :133) and runs the codeunits in one (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit
+    /// takes the answer and its insert asks nothing: corpus PR 2755, LgnHeldLoginAfterChange.al:586, :641, :696.
+    setups: HashMap<usize, GlobalSetup>,
     /// The filter group 1 sets, which BC's one session keeps for the next test codeunit (`group1_sessions.rs`).
     group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
@@ -625,6 +630,7 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
+            setups: self.events.global_setups.clone(),
             group1: self.global_group1.move_on(),
         }
     }
@@ -660,6 +666,7 @@ impl Session {
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.global_group1.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
+        self.adopt_setups(moved.setups);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
         // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
@@ -668,6 +675,12 @@ impl Session {
         self.events.login_bindings.splice(0..0, moved.login_bindings);
         crate::partner_bindings::adopt(&mut self.events.partner_bindings, moved.partner_bindings);
         self.sync_active_instances();
+    }
+
+    /// Takes over the asked setups of the session before (`MovedSingles::setups`), also for a table this session's own login
+    /// asked again: the first answer of a BC session stands.
+    fn adopt_setups(&mut self, moved: HashMap<usize, GlobalSetup>) {
+        (self.events.global_setups).extend(moved.into_iter().filter(|(_, s)| s.answered));
     }
 
     /// The first use in this session of a single instance an earlier test codeunit left.

@@ -1,0 +1,5 @@
+# RequiredTestIsolation on the test codeunits: BC's TestRunnerHub (BC 28 and later); the first Disabled codeunit holds the login.
+--isolation
+required
+# Strict order carries a SingleInstance counter from one codeunit to the next (ADR-070).
+--strict-order
