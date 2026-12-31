@@ -19,6 +19,8 @@ NGL Tests::Served_GoToRecord_ZeroOption	ASSUMED goto-record-unchanged-link-part-
 NGL Tests::Served_GoToRecord_Caption	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_TwoPartRows	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_PartOffFirstRow	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_PartAfterLast	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
+NGL Tests::Served_GoToRecord_PartAfterGoToKey	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_FactBoxCaption	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_FactBoxGroup	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)
 NGL Tests::Served_GoToRecord_HostSetsPartEditable	ASSUMED goto-record-unchanged-link-part-keeps (corpus PR 2765)

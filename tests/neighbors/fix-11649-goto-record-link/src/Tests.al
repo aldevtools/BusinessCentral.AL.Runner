@@ -781,6 +781,54 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure Served_GoToRecord_PartAfterLast()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 30 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Host.Lines.Last();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        if Host.Lines."No.".AsInteger() <> 30 then
+            Error('part stands on %1', Host.Lines."No.".Value());
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_PartAfterGoToKey()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 30 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Host.Lines.GoToKey(25);
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        if Host.Lines."No.".AsInteger() <> 25 then
+            Error('part stands on %1', Host.Lines."No.".Value());
+        Host.Close();
+    end;
+
+    [Test]
     procedure GoToRecord_ZeroDecimal()
     var
         Row: Record "NGL Host";
