@@ -109,14 +109,18 @@ impl Session {
         route && measured_type && self.probed_page(st)
     }
 
-    /// Such a List opened by a page variable's RunModal. The handler the test declares never runs.
+    /// Such a List with no close trigger, opened by a page variable's RunModal. The handler the test declares never runs.
     fn measured_denied_modal(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
         let route = {
             let s = st.borrow();
             matches!(mode, PageMode::View | PageMode::Edit) && !test_open && s.host.is_none()
         };
         let object = st.borrow().object as usize;
-        route && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List) && self.probed_page(st)
+        route
+            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && !self.declares(st, "onqueryclosepage")
+            && !self.declares(st, "onclosepage")
+            && self.probed_page(st)
     }
 
     /// The page over a stored table, its trigger and its declarations are those of the probe pages.

@@ -5,3 +5,4 @@ page type	cells	List
 page handler	cells	ModalPageHandler declared
 catcher TryFunction	cells	no
 call before RunModal	cells	no
+close triggers	cells	none

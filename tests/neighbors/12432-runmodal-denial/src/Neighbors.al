@@ -54,6 +54,19 @@ page 50104 "NR ReadOnly"
         if Extra.Get(Rec.Code) then;
     end;
 }
+page 50105 "NR Closing"
+{
+    PageType = List; SourceTable = "NR Row"; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(CodeCtl; Rec.Code) { ApplicationArea = All; } } } }
+    trigger OnAfterGetRecord()
+    var Extra: Record "NR Extra";
+    begin
+        if Extra.Get(Rec.Code) then;
+    end;
+    trigger OnClosePage()
+    begin
+    end;
+}
 pageextension 50100 "NR Ext Ext" extends "NR Ext" { }
 codeunit 50101 "NR Opener"
 {
@@ -66,7 +79,7 @@ codeunit 50101 "NR Opener"
 permissionset 50100 "NR DENY"
 {
     Assignable = true;
-    Permissions = tabledata "NR Row" = RIMD, page "NR List" = X, page "NR Card" = X, page "NR Sheet" = X, page "NR Ext" = X, page "NR ReadOnly" = X;
+    Permissions = tabledata "NR Row" = RIMD, page "NR List" = X, page "NR Card" = X, page "NR Sheet" = X, page "NR Ext" = X, page "NR ReadOnly" = X, page "NR Closing" = X;
 }
 codeunit 50100 "NR Tests"
 {
@@ -280,6 +293,22 @@ codeunit 50100 "NR Tests"
             Error('opened');
         Denied();
         Page.RunModal(Page::"NR List");
+    end;
+
+    [ModalPageHandler]
+    procedure ClosingHandler(var P: TestPage "NR Closing")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('ClosingHandler')]
+    procedure CloseTriggerRunModal()
+    var Opening: Page "NR Closing";
+    begin
+        Arrange();
+        asserterror Opening.RunModal();
+        Denied();
+        Page.RunModal(Page::"NR Closing");
     end;
 
     [Test]
