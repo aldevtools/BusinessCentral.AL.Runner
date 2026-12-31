@@ -180,7 +180,7 @@ impl crate::Session {
         let crate::state::OpenTx {
             rows_touched,
             tables_inserted,
-            // Says something only about rows of `tables_inserted`; a Count alone sets it.
+            // Says something only about rows of `tables_inserted`; a ModifyAll alone sets it.
             inserts_sent: _,
             locked_tables,
             writes,

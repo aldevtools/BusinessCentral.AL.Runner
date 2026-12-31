@@ -608,6 +608,7 @@ impl Session {
         // Any other temporary record counts a version and marks its row (`marked`) as on main (unmeasured, so main's result stays),
         // but the buffer keeps its own version (pinned, `temp_never_stamps`).
         if self.temp_never_stamps(rec) {
+            self.note_temporary_write(t, rec);
             return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(

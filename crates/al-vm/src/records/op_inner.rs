@@ -2099,6 +2099,9 @@ impl Session {
                 self.note_tx_call(method, t, rec, args);
                 self.tx.phase = crate::transactions::TxPhase::Write;
             }
+            if method == RecordOp::ModifyAll {
+                self.note_inserts_sent(rec, t);
+            }
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
             self.note_tx_call(method, t, rec, args);
@@ -2199,9 +2202,6 @@ impl Session {
         cx: &al_data::AccessContext,
     ) -> Result<Value, Signal> {
         let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
-        if count_by_al {
-            self.note_inserts_sent(rec, t);
-        }
         let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
         let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
             // IsEmpty needs one row: the store stops at it.

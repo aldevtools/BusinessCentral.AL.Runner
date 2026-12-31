@@ -21,9 +21,24 @@ pub(crate) struct KeySpelling {
     /// Per living record whose Modify kept the stored spelling: the key values it held then. Per record, so that code that
     /// modifies another record cannot replace what the page's Rec noted.
     kept: Vec<(Weak<RefCell<RecordState>>, Vec<Value>)>,
+    /// The row versions a record that held them wrote into a temporary table (`Session::note_temporary_write`).
+    through_temporary: std::collections::BTreeSet<i64>,
 }
 
 impl KeySpelling {
+    pub(crate) fn note_through_temporary(&mut self, version: i64) {
+        self.through_temporary.insert(version);
+    }
+
+    pub(crate) fn went_through_temporary(&self, version: i64) -> bool {
+        self.through_temporary.contains(&version)
+    }
+
+    /// The session hands out its row versions again from a baseline: the noted ones may become other rows'.
+    pub(crate) fn forget_versions(&mut self) {
+        self.through_temporary.clear();
+    }
+
     /// Whether no save runs and no record it noted still lives.
     pub(crate) fn holds_no_record(&self) -> bool {
         let lives = |w: &Weak<RefCell<RecordState>>| w.strong_count() > 0;

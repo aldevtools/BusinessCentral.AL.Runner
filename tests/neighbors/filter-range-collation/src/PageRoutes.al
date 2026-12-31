@@ -376,7 +376,7 @@ codeunit 79716 "FRC Resp Temp Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // A temporary variable carries the row version in BC: the Modify keeps 'Straße'. Not built.
+    // A temporary variable carries the row version in BC: the Modify keeps 'Straße'.
     [Test]
     procedure TemporaryInsertThenAssign()
     var
