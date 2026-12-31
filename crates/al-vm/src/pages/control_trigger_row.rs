@@ -322,6 +322,27 @@ impl Session {
             && !s.editable_set_after_open
     }
 
+    /// Whether an action stored the row of a temporary table with a Blob as the page shows it, on a List with Editable = false
+    /// and no OnModifyRecord code: the page then has nothing to save (cells H7_B3_XM_Close, H7_B3_XM_Next). The caller asks
+    /// only for a page that allows modify.
+    pub(super) fn action_stored_blob_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        const MODIFY: &str = "onmodifyrecord";
+        let object = st.borrow().object as usize;
+        let measured = st.borrow().running_action.is_some()
+            && rec.borrow().temporary
+            && rec.borrow().fields.iter().any(|v| matches!(v, Value::Blob(_)))
+            && self.is_list_page(st)
+            && flag_denied(&self.engine(), object, "Editable")?
+            && !self.declares(st, MODIFY)
+            && !self.ext_declares(st, &[MODIFY])
+            && !self.engine.events.is_subscribed(object, "onmodifyrecordevent");
+        if !measured || !self.row_stored_as_shown(st, rec, true)? {
+            return Ok(false);
+        }
+        assume(Assumption::PageKeepsRowOfControlTrigger);
+        Ok(true)
+    }
+
     /// Whether the cells have the triggers of the page and of its extensions. `read_only_list`: a List with Editable = false.
     fn triggers_measured(&self, st: &St, rule: Rule, read_only_list: bool) -> bool {
         const MODIFY: &str = "onmodifyrecord";

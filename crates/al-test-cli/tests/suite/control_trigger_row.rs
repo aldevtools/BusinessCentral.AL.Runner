@@ -893,3 +893,34 @@ fn nothing_of_the_changed_row_is_left_after_a_reopen() {
         "Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |1=n1 2=n2 3=n3 |",
     );
 }
+
+/// Cells H7_B3_XM_Close, H7_B3_XM_Next: an action stored the row of a temporary table with a Blob, the page has nothing left to save.
+#[test]
+fn a_not_editable_list_saves_no_blob_row_that_an_action_stored() {
+    let objects = r#"
+table 50120 "SV Data"
+{
+    fields { field(1; "No."; Integer) { } field(2; Status; Text[30]) { } field(3; Note; Blob) { } }
+    keys { key(PK; "No.") { } }
+    trigger OnModify() var L: Codeunit "SV Log"; begin L.Add('TM' + Format("No.") + '=' + Status); end;
+}
+page 50120 "SV A"
+{
+    PageType = List; SourceTable = "SV Data"; SourceTableTemporary = true; Editable = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { } } } }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin Rec.Status := 'x'; Rec.Modify(true); end; } } }
+    trigger OnOpenPage() var I: Integer;
+    begin
+        for I := 1 to 2 do begin Rec."No." := I; Rec.Status := 'n'; Rec.Insert(); end;
+        Rec.FindFirst();
+    end;
+}
+"#;
+    for step in ["P.Close();", "P.Next(); P.Close();"] {
+        let body = format!(
+            "var P: TestPage \"SV A\"; L: Codeunit \"SV Log\"; begin L.Start(''); P.OpenView(); P.Act.Invoke(); {step} \
+             Error('OBS<%1>', L.Take()); end;"
+        );
+        assert_eq!(observed_with(objects, "", &body), ("OBS<TM1=x|>".into(), true), "{step}");
+    }
+}

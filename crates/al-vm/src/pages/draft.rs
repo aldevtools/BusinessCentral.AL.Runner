@@ -829,6 +829,9 @@ impl Session {
             st.borrow_mut().dirty = false;
             return Ok(None);
         }
+        if !modify_denied && !changed_row && self.action_stored_blob_row(st, &rec)? {
+            return Ok(None);
+        }
         // Only a close with a changed row on a page that does not allow modify is pinned (see `close_denied_modify`).
         if modify_denied {
             // A Blob no stream wrote is not a change, also after a CalcFields loaded what it holds: an action that changes nothing
