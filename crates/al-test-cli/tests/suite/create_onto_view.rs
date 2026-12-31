@@ -186,7 +186,11 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
     // The rules belong to the row the open started: a stored row the page moved to, and a row New() started, link as before.
     let moved = "D.\"No.\" := 'A'; D.Insert(); C.GoToRecord(D); C.Memo.SetValue('M1');";
     assert!(!plain_create_flagged("COP Blank", "Unlinked", moved));
-    assert!(!plain_create_flagged("COP Blank", "Unlinked", "C.New(); C.Memo.SetValue('M1');"));
+    assert!(!plain_create_flagged(
+        "COP Blank",
+        "Unlinked",
+        "C.New(); C.Memo.SetValue('M1');"
+    ));
 }
 
 #[test]
