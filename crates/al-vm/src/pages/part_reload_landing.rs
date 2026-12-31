@@ -8,8 +8,8 @@
 //! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
-//! An action that began on a host with an unsaved edit is not served (`PageState::action_began_dirty`): its save loads the part
-//! before OnAction, on the first line.
+//! From an action that began on a host with an unsaved edit, no part of that host page is served while the page is open
+//! (`PageState::acted_on_unsaved_edit`): the action keeps main's reads, so the line a part shows is not known to be BC's.
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
@@ -33,8 +33,7 @@ pub(crate) enum LastRowRead {
     /// A test call moved in the part since its rows were read: the shown row is not it.
     TestMoved,
     /// A read of the host's walk to another record loaded the part without serving it ([`Session::note_read_passed_by`]): the
-    /// shown row is not the one BC finds from at the record the host arrives on. The same after an action that began on a host
-    /// with an unsaved edit ([`Session::host_action_ended`]).
+    /// shown row is not the one BC finds from at the record the host arrives on.
     PassedBy,
 }
 
@@ -92,9 +91,9 @@ enum LineNow {
 impl Session {
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
     /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on), and from
-    /// an action that began on an unsaved edit of the host until the host leaves that row.
+    /// an action that began on an unsaved edit of the host for as long as the host page is open.
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
-        if self.on_edited_action_row(host) {
+        if host.borrow().acted_on_unsaved_edit {
             return Ok(None);
         }
         let engine = self.engine();
@@ -204,49 +203,17 @@ impl Session {
         Ok(())
     }
 
-    /// A host action starts. One on an unsaved edit marks the host's row (`PageState::edited_action_row`).
+    /// A host action starts. One on an unsaved edit ends the served rule for this page (`PageState::acted_on_unsaved_edit`).
     pub(super) fn host_action_starts(&self, host: &St) {
-        if host.borrow().dirty {
-            let row = self.host_row_key(host);
-            host.borrow_mut().edited_action_row = Some(row);
-        }
+        let mut h = host.borrow_mut();
+        h.acted_on_unsaved_edit |= h.dirty;
     }
 
-    /// The host action ended, with or without an error. On a marked row the next move of the host does not find from the line
-    /// the parts show: the part is not on the line BC has it on.
+    /// The host action ended, with or without an error.
     pub(super) fn host_action_ended(&self, host: &St) {
-        let marked = host.borrow().edited_action_row.is_some();
-        if marked {
-            // The action's save can give the row its key, and the action can move Rec.
-            let row = self.host_row_key(host);
-            host.borrow_mut().edited_action_row = Some(row);
-        }
         for (_, child) in &host.borrow().parts {
-            let mut c = child.borrow_mut();
-            c.read_before_host_action = false;
-            if marked {
-                c.last_row_read = LastRowRead::PassedBy;
-            }
+            child.borrow_mut().read_before_host_action = false;
         }
-    }
-
-    fn host_row_key(&self, host: &St) -> Vec<Value> {
-        match self.has_source(host) {
-            true => self.row_key(&self.page_rec(host)).unwrap_or_default(),
-            false => Vec::new(),
-        }
-    }
-
-    /// Whether `host` runs an action on a marked row or still stands on that row. A host that left the row loses the mark.
-    fn on_edited_action_row(&self, host: &St) -> bool {
-        let Some(row) = host.borrow().edited_action_row.clone() else {
-            return false;
-        };
-        if host.borrow().running_action.is_some() || Self::same_values(&row, &self.host_row_key(host)) {
-            return true;
-        }
-        host.borrow_mut().edited_action_row = None;
-        false
     }
 
     /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read

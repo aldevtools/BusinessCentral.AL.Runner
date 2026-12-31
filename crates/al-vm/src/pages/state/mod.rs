@@ -555,9 +555,9 @@ pub struct PageState {
     /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
     /// (`part_host_update.rs`); cleared as the action ends.
     pub read_before_host_action: bool,
-    /// The primary key of the row on which an action began with an unsaved edit: its parts do not keep their line while the
-    /// page stays on that row (`part_reload_landing.rs` `part_held_line`).
-    pub edited_action_row: Option<Vec<Value>>,
+    /// An action of this page began with an unsaved edit: its parts do not keep their line from then on
+    /// (`part_reload_landing.rs` `part_held_line`).
+    pub acted_on_unsaved_edit: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

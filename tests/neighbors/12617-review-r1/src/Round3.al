@@ -289,24 +289,6 @@ codeunit 80602 "NB SR Round 3 Tests"
         Check('r20 A E r10 r10 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
-    // Once the host has left that row, an action is served again.
-    [Test]
-    procedure DirtyBareHost_ActionAfterHostLeftRow()
-    var
-        Host: TestPage "NB SR Bare Doc";
-    begin
-        Initialize(0, 3);
-        Host.OpenEdit();
-        Host.GoToKey('D1');
-        Host.Descr.SetValue('x');
-        Host.Bare.Invoke();
-        Host.GoToKey('D2');
-        Host.Lines.GoToKey(25);
-        Log.Take();
-        Host.Bare.Invoke();
-        Check('r25 A E r25 r35 r25 r15', Log.Take(), '25', Host.Lines."Line No.".Value());
-    end;
-
     // Rows_NBF: stays refused.
     [Test]
     procedure ActionWithoutOnAction_HostWithRowTriggers_AsMain()
