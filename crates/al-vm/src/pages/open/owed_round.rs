@@ -320,7 +320,7 @@ impl Session {
         if unmeasured == Unmeasured::Refused {
             assume(Assumption::HostNewEmptyPart);
         }
-        child.borrow_mut().owed_round =if passes_measured {
+        child.borrow_mut().owed_round = if passes_measured {
             OwedRound::Owed(unmeasured)
         } else {
             OwedRound::OnlyQuiet(unmeasured)
