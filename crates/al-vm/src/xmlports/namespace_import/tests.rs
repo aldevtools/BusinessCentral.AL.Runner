@@ -202,29 +202,90 @@ const CELLS: &[[&str; 5]] = &[
         r#"<Root xmlns:ns1="urn:xn"><ns1:Row><Id>1</Id></ns1:Row></Root>"#,
         "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Root' has invalid child element 'Row' in namespace 'urn:xn'. List of possible elements expected: 'Row'.",
     ],
+    // Rows_TextAfterTheLastField: one row.
+    [
+        "=urn:e",
+        "",
+        ROWS,
+        r#"<Root xmlns="urn:e"><R><RId>11</RId><RA>ra11</RA>xtra</R><Tail>tail</Tail></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'R' in namespace 'urn:e' cannot contain text.",
+    ],
+    // Rows_TextBetweenFields: the second row.
+    [
+        "=urn:e",
+        "",
+        ROWS,
+        r#"<Root xmlns="urn:e"><R><RId>11</RId><RA>ra11</RA></R><R><RId>12</RId>xtra<RA>ra12</RA></R><Tail>tail</Tail></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'R' in namespace 'urn:e' cannot contain text. List of possible elements expected: 'RA' in namespace 'urn:e'.",
+    ],
+    // Rows_Three.
+    [
+        "=urn:e",
+        "",
+        ROWS,
+        r#"<Root xmlns="urn:e"><R><RId>11</RId><RA>a</RA></R><R><RId>12</RId><RA>b</RA></R><R><RId>13</RId><RA>c</RA></R><Tail>tail</Tail></Root>"#,
+        "OK",
+    ],
+    // Rows_TextAfterTheLastRow.
+    [
+        "=urn:e",
+        "",
+        ROWS,
+        r#"<Root xmlns="urn:e"><R><RId>11</RId><RA>ra11</RA></R>xtra<R><RId>12</RId><RA>ra12</RA></R><Tail>tail</Tail></Root>"#,
+        "XmlPortMetadata: The Element <Tail> is expected by Min Occurs value: Once. Element received: <>.",
+    ],
+    // Rows_TextEndsTheRowsWithoutFollower.
+    [
+        "=urn:e",
+        "",
+        "0 x - Root;1 t - R;2 f - RId;2 f - RA",
+        r#"<Root xmlns="urn:e"><R><RId>11</RId><RA>ra11</RA></R>xtra<R><RId>12</RId><RA>ra12</RA></R></Root>"#,
+        "OK",
+    ],
+    // Rows_None, without the follower.
+    [
+        "=urn:e",
+        "",
+        ROWS,
+        r#"<Root xmlns="urn:e"></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Root' in namespace 'urn:e' has incomplete content. List of possible elements expected: 'R' in namespace 'urn:e'.",
+    ],
+    // LateEntry_SecondRowInOtherNamespace: the `""` entry stands after the named one.
+    [
+        "ns1=urn:1 =urn:e",
+        "",
+        "0 x - Root;1 t ns1 R;2 f ns1 RId;2 f ns1 RA;1 x - Tail",
+        r#"<Root xmlns="urn:e" xmlns:ns1="urn:1"><ns1:R><ns1:RId>11</ns1:RId><ns1:RA>a</ns1:RA></ns1:R><R><ns1:RId>12</ns1:RId><ns1:RA>b</ns1:RA></R><Tail>tail</Tail></Root>"#,
+        "XmlPortInvalidXml: Imported XML cannot validate with the schema: The element 'Root' in namespace 'urn:e' has invalid child element 'R' in namespace 'urn:e'. List of possible elements expected: 'R' in namespace 'urn:1' as well as 'Tail' in namespace 'urn:e'.",
+    ],
 ];
+
+/// A table element with two fields and a follower (xmlport 69661 of corpus PR 3111).
+const ROWS: &str = "0 x - Root;1 t - R;2 f - RId;2 f - RA;1 x - Tail";
 
 #[test]
 fn the_rule_answers_what_bc_answered() {
     for [entries, default, nodes, text, want] in CELLS {
-        assert_eq!(answer(&port(entries, default, nodes), text), *want, "{nodes}");
+        assert_eq!(answer(&port(entries, default, nodes), text), *want, "{nodes} {text}");
     }
 }
 
 #[test]
-fn a_document_of_another_shape_is_left_to_main() {
-    let plain = port("ns1=urn:1", "", "0 x ns1 Root;1 x ns1 A;1 x ns1 B");
+fn a_document_the_rule_does_not_decide_is_unmeasured() {
+    let plain = port("ns1=urn:1", "", "0 x ns1 Root;1 x ns1 A;1 x ns1 B;2 x ns1 C");
     let root = |inner: &str| format!(r#"<ns1:Root xmlns:ns1="urn:1">{inner}</ns1:Root>"#);
-    assert_eq!(answer(&plain, &root("<ns1:A>t</ns1:A><ns1:B>t</ns1:B>")), "OK");
+    let served = root("<ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>");
+    assert_eq!(answer(&plain, &served), "OK");
     for inner in [
-        "<ns1:A>t</ns1:A>",
-        "<ns1:B>t</ns1:B><ns1:A>t</ns1:A>",
-        "<ns1:A>t</ns1:A><ns1:A>t</ns1:A><ns1:B>t</ns1:B>",
-        "<ns1:A>t</ns1:A>text<ns1:B>t</ns1:B>",
+        // Text before the first child element.
+        "text<ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>",
+        // An attribute with a prefix.
+        r#"<ns1:A ns1:x="1">t</ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>"#,
+        // A child element in an element the port gives none.
+        "<ns1:A><ns1:C>t</ns1:C></ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>",
+        // Elements after the text that ends an element below the root.
+        "<ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C>text<ns1:C>t</ns1:C></ns1:B>",
     ] {
         assert_eq!(answer(&plain, &root(inner)), "main", "{inner}");
     }
-    // A `""` entry after a named one.
-    let late = port("ns1=urn:1 =urn:e", "", "0 x ns1 Root;1 x ns1 A");
-    assert_eq!(answer(&late, &root("<ns1:A>t</ns1:A>")), "main");
 }
