@@ -640,11 +640,12 @@ impl Session {
             .map_or(&[], |q| q.hidden.as_slice())
     }
 
-    /// Whether the test session's insert queue of `table` (object index) holds rows: Inserts it counts since it was last sent.
-    pub(crate) fn queue_holds_version(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+    /// Whether a row of `table` and `company` with the row version `version` still waits in the insert queue.
+    pub(super) fn queue_holds_version(&self, table: u32, company: &Option<String>, version: i64) -> bool {
         (self.tx.open.insert_buffer.iter()).any(|q| q.holds(table, company, version))
     }
 
+    /// Whether the test session's insert queue of `table` (object index) holds rows: Inserts it counts since it was last sent.
     pub(crate) fn queue_holds_rows(&self, table: u32) -> bool {
         self.tx
             .open
@@ -699,6 +700,15 @@ impl Session {
         q.hidden.push(key);
         q.al_row(version);
         self.tx.queue_counted.push(own);
+    }
+
+    /// A statement is about to send the queue of `table` where BC may not (al-runner issue 12689): whether the last waiting
+    /// row's variable gets its row version there is unknown, so a Modify through another spelling keeps main's answer.
+    pub(crate) fn note_unsure_send(&mut self, table: u32, company: &Option<String>) {
+        let of_table = |q: &&InsertQueue| q.table == table && q.company == *company;
+        if let Some((_, last)) = self.tx.open.insert_buffer.iter().find(of_table).and_then(|q| q.versions) {
+            self.pages.spelling.note_unsure(last);
+        }
     }
 
     /// Sends the insert queue at `i`.
@@ -826,7 +836,6 @@ impl Session {
             }
             None => false,
         };
-        let got_row_again = std::mem::take(&mut self.tx.got_row_again);
         // A worker of a page background task runs in a session of its own: its reads send nothing of the test session's queue
         // (pages/background-tasks/BgTaskInsertQueue.al:412).
         if self.pages.bg_worker.is_some() {
@@ -842,13 +851,6 @@ impl Session {
             return r;
         }
         if rec.borrow().temporary || (method != RecordOp::Insert && !sends_queue(method)) {
-            return r;
-        }
-        // CalcFields reads the tables its FlowFields name, and one over the record's own table sends by that read
-        // (`note_indirect_read_of_queue`); over another table the rows stay queued. So they do at a `Get` of a row a `Get`
-        // read before, also after LockTable, and not after SelectLatestVersion (both measured for corpus PR 3114). With an
-        // Insert's error pending both stay a send, which no cell measures.
-        if (method == RecordOp::CalcFields || got_row_again) && self.tx.open.deferred_insert.is_none() {
             return r;
         }
         let (table, company) = {
@@ -877,6 +879,11 @@ impl Session {
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314
             // N1 to N6 and H1 to H7, corpus PR 2316), and so does a guarded Insert or a failed one.
+            // BC sends nothing at a cached Get or at a CalcFields over another table (al-runner issue 12689). One over the
+            // record's own table has sent the rows by its own read already.
+            if matches!(method, RecordOp::Get | RecordOp::CalcFields) {
+                self.note_unsure_send(table, &company);
+            }
             if let Some(i) = self.tx.open.insert_buffer.iter().position(of_table) {
                 self.send_queue(i);
             }

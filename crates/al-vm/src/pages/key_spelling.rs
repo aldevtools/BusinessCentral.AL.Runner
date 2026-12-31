@@ -26,9 +26,20 @@ pub(crate) struct KeySpelling {
     kept: Vec<Kept>,
     /// The row versions a record that held them wrote into a temporary table (`Session::note_temporary_write`).
     through_temporary: std::collections::BTreeSet<i64>,
+    /// The row versions of queued Inserts sent by a statement BC may not send at (`Session::note_unsure_send`).
+    unsure: std::collections::BTreeSet<i64>,
 }
 
 impl KeySpelling {
+    pub(crate) fn note_unsure(&mut self, version: i64) {
+        self.unsure.insert(version);
+    }
+
+    /// Whether it is unknown that BC gave the Insert of the row version `version` that version.
+    pub(crate) fn is_unsure(&self, version: i64) -> bool {
+        self.unsure.contains(&version)
+    }
+
     pub(crate) fn note_through_temporary(&mut self, version: i64) {
         self.through_temporary.insert(version);
     }
@@ -40,6 +51,7 @@ impl KeySpelling {
     /// The session hands out its row versions again from a baseline: the noted ones may become other rows'.
     pub(crate) fn forget_versions(&mut self) {
         self.through_temporary.clear();
+        self.unsure.clear();
     }
 
     /// Whether no save runs and no record it noted still lives.

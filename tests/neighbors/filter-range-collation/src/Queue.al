@@ -260,25 +260,33 @@ codeunit 79721 "FRC Queue Tests"
     procedure New_StepsThatDoNotSend()
     begin
         One('', false);
-        One('flowother', false);
-        One('relation', false);
     end;
 
-    // A Get of a row read before the Inserts sends nothing, also after LockTable.
+    // BC sends nothing at these steps (issue 12689). The runner sends, and keeps main's answer for the spelling.
     [Test]
-    procedure New_GetOfARowReadBefore()
+    procedure Main_StepsBcDoesNotSendAt()
     begin
-        One('cachedget', false);
-        One('cachedgetlocked', false);
+        MainsAnswer('flowother');
+        MainsAnswer('relation');
+        MainsAnswer('cachedget');
+        MainsAnswer('cachedgetlocked');
     end;
 
+    // BC sends at these Gets. The runner cannot tell them from a Get BC has cached, so it keeps main's answer.
     [Test]
-    procedure Kept_GetThatSends()
+    procedure Main_SentByAGet()
     begin
-        One('cachedgetcount', true);
-        One('getafterselectlatest', true);
-        One('getqueued', true);
-        One('getmissing', true);
+        MainsAnswer('cachedgetcount');
+        MainsAnswer('getafterselectlatest');
+        MainsAnswer('getqueued');
+        MainsAnswer('getmissing');
+    end;
+
+    // Main's answer for a key spelled another way: the new trailing blank is written, another letter finds no row.
+    local procedure MainsAnswer(Step: Text)
+    begin
+        asserterror OnePair('Straße', 'Strasse', Step, false);
+        OnePair('AB', 'AB ', Step, false);
     end;
 
     [Test]
