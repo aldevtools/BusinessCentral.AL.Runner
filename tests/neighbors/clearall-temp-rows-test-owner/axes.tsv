@@ -13,6 +13,7 @@ reportextensions with triggers on the item	no-shape	the gate does not count them
 the base item's own trigger	no-shape	the gate does not read whether the base item declares it (standalone probe cells NoBase_*, not yet corpus cases)
 request page close action	cells	OK|Cancel
 return of OnQueryClosePage	cells	true
+page whose OnQueryClosePage answered false	no-shape	the gate reads only the answer of the report's own request page; the answer of a page closed inside that trigger is not read (neighbor cells OtherVeto_*, not measured on BC by themselves)
 report method that shows the request page	cells	Run|RunModal|RunRequestPage
 columns of other data items	no-shape	the gate reads only the item's own columns and child items; a parent or sibling column answers alike (CARMRunning Close Tests, Item_*)
 route of the running report	no-shape	the gate does not read how the run started; Run, RunModal, Execute, SaveAs, Print and static Report.Run answer alike (CARMRunning Route Tests, L1_* and P1_*)

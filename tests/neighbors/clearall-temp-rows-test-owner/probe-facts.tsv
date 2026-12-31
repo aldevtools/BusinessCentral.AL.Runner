@@ -54,6 +54,8 @@ request page close action	OK	corpus-pr2845:"CARMRunning Close Tests"/Close_runmo
 request page close action	Cancel	corpus-pr2845:"CARMRunning Close Tests"/Close_runmodal_Cancel
 return of OnQueryClosePage	true	corpus-pr2845:"CARMRunning Close Tests"/Close_run_OK
 return of OnQueryClosePage	false	NOT MEASURED not assertable in AL, BC crashes for a report variable
+page whose OnQueryClosePage answered false	another page	NOT MEASURED neighbor cells OtherVeto_testpage, OtherVeto_runmodal; the report's own trigger answers true (Close_run_OK)
+page whose OnQueryClosePage answered false	the report's request page	NOT MEASURED not assertable in AL, BC crashes for a report variable
 report method that shows the request page	Run	corpus-pr2845:"CARMRunning Close Tests"/Close_run_Cancel
 report method that shows the request page	RunModal	corpus-pr2845:"CARMRunning Close Tests"/Close_runmodal_OK
 report method that shows the request page	RunRequestPage	corpus-pr2845:"CARMRunning Close Tests"/Close_reqpage_OK

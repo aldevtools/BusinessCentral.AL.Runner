@@ -14,7 +14,8 @@
 //!   whole group of the item has run (Item_XT_BeforePre, Item_XT_After), also after `exit` or Skip (End_PreItem_Exit,
 //!   End_PreItem_Skip, End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit,
 //!   End_PreItem_Quit). The same holds with two reportextensions on the item and with a base item without its own
-//!   trigger (Two_X1BeforePre, Two_X2AfterAfter, NoBase_BeforePre).
+//!   trigger (neighbor cells Two_X1BeforePre, Two_X2AfterAfter, NoBase_BeforePre, measured on a local BC; not tests of
+//!   corpus PR 2845).
 //! - The request page's OnQueryClosePage: the variable is new; a Run or RunModal that goes on from OK fails with that
 //!   error (Close_run_OK, Close_runmodal_OK), after Cancel and after RunRequestPage nothing fails
 //!   (Close_runmodal_Cancel_T, Close_reqpage_OK_T). A trigger that returns false keeps main's answer.
@@ -401,11 +402,12 @@ impl Session {
         Ok(())
     }
 
-    /// An OnQueryClosePage returned false. Business Central crashes when it cleared a report's holder first, so the
-    /// report keeps its instance however the page closes later: main's answer.
-    pub(crate) fn cleared_report_close_vetoed(&mut self) {
+    /// An OnQueryClosePage of the page over `inst` returned false. Business Central crashes when it cleared that
+    /// report's holder first, so the report keeps its instance however its request page closes later: main's answer.
+    /// The false answer of any other page marks nothing (neighbor rows OtherVeto_testpage, OtherVeto_runmodal).
+    pub(crate) fn cleared_report_close_vetoed(&mut self, inst: &Rc<RefCell<Instance>>) {
         for p in self.report.cleared_running.pending.borrow_mut().iter_mut() {
-            if p.ends == Ends::QueryClose {
+            if p.ends == Ends::QueryClose && std::ptr::eq(p.report.as_ptr(), Rc::as_ptr(inst)) {
                 p.ends = Ends::Vetoed;
             }
         }

@@ -1123,7 +1123,9 @@ impl Session {
             return Err(e);
         }
         Ok(if answers.contains(&false) {
-            self.cleared_report_close_vetoed();
+            if let Some(inst) = st.borrow().instance.as_ref() {
+                self.cleared_report_close_vetoed(inst);
+            }
             Some(false)
         } else if answers.is_empty() {
             None

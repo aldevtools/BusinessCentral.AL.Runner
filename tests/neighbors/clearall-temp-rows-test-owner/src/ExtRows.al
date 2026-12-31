@@ -146,12 +146,72 @@ report 78717 "NCA Veto Report"
     end;
 }
 
+// A second page whose OnQueryClosePage refuses the first close, closed by the request page's own OnQueryClosePage.
+page 78720 "NCA Refuser Page"
+{
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Closes += 1;
+        exit(Closes > 1);
+    end;
+
+    var
+        Closes: Integer;
+}
+
+report 78721 "NCA Other Veto Report"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(A; "NCA Row") { }
+    }
+
+    requestpage
+    {
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        var
+            GroupLog: Codeunit "NCA Group Log";
+        begin
+            Clearer.DoClear();
+            if Modal then
+                Page.RunModal(Page::"NCA Refuser Page")
+            else begin
+                Other.OpenEdit();
+                Other.Close();
+            end;
+            GroupLog.Hit('Close');
+            exit(true);
+        end;
+    }
+
+    var
+        Other: TestPage "NCA Refuser Page";
+        Clearer: Interface "NCA Clearer";
+        Modal: Boolean;
+
+    procedure Arm(NewClearer: Interface "NCA Clearer"; NewModal: Boolean)
+    begin
+        Clearer := NewClearer;
+        Modal := NewModal;
+    end;
+}
+
 codeunit 78718 "NCA Ext Store"
 {
     var
         Two: Report "NCA Two Report";
         NoBase: Report "NCA NoBase Report";
         Veto: Report "NCA Veto Report";
+        OtherVeto: Report "NCA Other Veto Report";
+
+    procedure GoOtherVeto(NewClearer: Interface "NCA Clearer"; Modal: Boolean)
+    begin
+        Commit();
+        OtherVeto.Arm(NewClearer, Modal);
+        OtherVeto.RunModal();
+    end;
 
     procedure Go(Which: Text)
     var
@@ -260,6 +320,39 @@ codeunit 78719 "NCA Ext Tests" implements "NCA Clearer"
     procedure VetoOk(var R: TestRequestPage "NCA Veto Report")
     begin
         R.OK().Invoke();
+    end;
+
+    // Only the request page's own false answer keeps the report's instance: another page's does not.
+    [Test]
+    [HandlerFunctions('OtherVetoOk')]
+    procedure OtherVeto_testpage()
+    begin
+        Clear(Store);
+        asserterror Store.GoOtherVeto(this, false);
+        if GetLastErrorText() <> 'The record is not open.' then
+            Error('got %1', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('OtherVetoOk,RefuserOk')]
+    procedure OtherVeto_runmodal()
+    begin
+        Clear(Store);
+        asserterror Store.GoOtherVeto(this, true);
+        if GetLastErrorText() <> 'The record is not open.' then
+            Error('got %1', GetLastErrorText());
+    end;
+
+    [RequestPageHandler]
+    procedure OtherVetoOk(var R: TestRequestPage "NCA Other Veto Report")
+    begin
+        R.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure RefuserOk(var P: TestPage "NCA Refuser Page")
+    begin
+        P.OK().Invoke();
     end;
 
     local procedure Fails(Which: Text; ActAt: Text; Expected: Text)
