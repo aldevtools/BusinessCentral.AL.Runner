@@ -31,10 +31,15 @@ report 50400 "RE Rdlc"
     trigger OnPreReport()
     begin
         Log.Add('pre');
+        if Log.Is('bind') then
+            BindSubscription(Subs);
+        if Log.Is('quit') then
+            CurrReport.Quit();
     end;
 
     var
         Log: Codeunit "RE Log";
+        Subs: Codeunit "RE Platform Subs";
 }
 
 report 50401 "RE Word"
@@ -348,19 +353,51 @@ codeunit 50410 "RE Tests"
         Check('pre;row;');
     end;
 
-    // BC: 'the report was empty'
+    // Not measured: each of these ends in a refusal.
     [Test]
-    procedure NoRowRdlc()
+    procedure RefusedNoRow()
     var
         Row: Record "RE Row";
     begin
         Seed('');
         Row.DeleteAll();
-        asserterror Report.Run(Report::"RE Rdlc");
-        Check('PN;TR0/0/0;SP0;pre;');
+        Report.Run(Report::"RE Rdlc");
     end;
 
-    // Not measured: each of these ends in a refusal.
+    [Test]
+    procedure RefusedQuitInOnPreReport()
+    begin
+        Seed('quit');
+        Report.Run(Report::"RE Rdlc");
+    end;
+
+    [Test]
+    procedure RefusedBindingInOnPreReport()
+    begin
+        Seed('bind');
+        Report.Run(Report::"RE Rdlc");
+    end;
+
+    [Test]
+    procedure RefusedPrintReadySuccess()
+    var
+        Subs: Codeunit "RE Print Success Subs";
+    begin
+        Seed('name');
+        BindSubscription(Subs);
+        Report.Run(Report::"RE Rdlc");
+    end;
+
+    [Test]
+    procedure RefusedDownloadAfterReadySuccess()
+    var
+        Subs: Codeunit "RE Ready Success Subs";
+    begin
+        Seed('');
+        BindSubscription(Subs);
+        Report.Run(Report::"RE Rdlc");
+    end;
+
     [Test]
     procedure RefusedAddedPrinterWithPayload()
     begin

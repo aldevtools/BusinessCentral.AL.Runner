@@ -86,6 +86,29 @@ codeunit 50401 "RE Forward Subs"
     end;
 }
 
+codeunit 50403 "RE Print Success Subs"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentPrintReady', '', false, false)]
+    local procedure PrintReady(ObjectType: Option "Report","Page"; ObjectID: Integer; ObjectPayload: JsonObject; DocumentStream: InStream; var Success: Boolean)
+    begin
+        Success := true;
+    end;
+}
+
+codeunit 50404 "RE Ready Success Subs"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentReady', '', false, false)]
+    local procedure Ready(ObjectId: Integer; ObjectPayload: JsonObject; DocumentStream: InStream; var TargetStream: OutStream; var Success: Boolean)
+    begin
+        TargetStream.WriteText('replaced');
+        Success := true;
+    end;
+}
+
 codeunit 50402 "RE Platform Subs"
 {
     EventSubscriberInstance = Manual;
