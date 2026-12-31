@@ -13,6 +13,7 @@
 use super::super::part_held_row::HeldXRec;
 use super::*;
 use crate::pages::parts::LINK_GROUP;
+use crate::pages::pinned_shape::{TestCall, TreeCall};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -43,7 +44,7 @@ pub enum Unmeasured {
 }
 
 impl OwedRound {
-    fn unmeasured(self) -> Option<Unmeasured> {
+    pub(super) fn unmeasured(self) -> Option<Unmeasured> {
         match self {
             OwedRound::Nothing => None,
             OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanInAction(u) | OwedRound::OnlyQuiet(u) => Some(u),
@@ -124,25 +125,60 @@ impl Session {
             && (host.borrow().mode == PageMode::View || self.takes_lines_on_edit_host(st, &host, control))
     }
 
-    /// Whether the passes after that `New()` are measured too: a part without a link or linked by at least one field, on a host
-    /// opened for edit outside the FactBoxes.
+    /// Whether the passes after that `New()` are measured too: a part without a link or linked by at least one field.
     fn passes_measured(&self, st: &St, host: &St, control: usize) -> bool {
         let page = page_of(&self.engine, host);
         let control = &page.controls[control];
-        (host.borrow().mode == PageMode::View || !control.factbox)
-            && control
-                .part_link
-                .as_ref()
-                .is_none_or(|l| l.entries.is_empty() || self.part_is_linked(host, st))
+        control
+            .part_link
+            .as_ref()
+            .is_none_or(|l| l.entries.is_empty() || self.part_is_linked(host, st))
     }
 
-    /// A part whose page or control says by a literal that it takes no line has another number of rounds on a host opened for
-    /// edit, at the open already: it keeps the answer it had without this module.
+    /// Whether the runner answers something else than BC for the empty part before the `New()` already, so that a pass here
+    /// would hide it. Called with the fresh link filters on the part.
+    /// - A Worksheet host opened for view: BC runs three rounds at the open (corpus PR 2952, HostNew_Worksheet_ViewRow).
+    /// - A part without a link on the line of OpenNew: six rounds (HostNew_DocNoLink_TypedNew).
+    /// - A const link on a host opened for view on no row: BC leaves the part's Rec blank (HostNew_DocConst_ViewEmpty).
+    /// - An action of a host opened for view between its open and the `New()`: BC holds the link value on the part's Rec
+    ///   (cell NoLine_H0_View).
+    fn differs_before_new(&mut self, host: &St, control: usize, child: &St, from_row: bool) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let h = host.borrow();
+        if h.mode != PageMode::View {
+            return Ok(!from_row && link.is_none_or(|l| l.entries.is_empty()));
+        }
+        let host_action =
+            |c: &TreeCall| c.part.is_none() && c.control.is_some() && c.call == TestCall::Other(PageMethod::Invoke);
+        if self.host_page_type(host) == "worksheet" || h.tree_calls.iter().any(host_action) {
+            return Ok(true);
+        }
+        drop(h);
+        let consts: Vec<usize> = link
+            .into_iter()
+            .flat_map(|l| &l.entries)
+            .filter_map(|e| match e {
+                ir::LinkEntry::Filter(field, _) => Some(*field),
+                _ => None,
+            })
+            .collect();
+        Ok(!from_row
+            && self
+                .filter_stamps(child)?
+                .1
+                .iter()
+                .any(|(field, _)| consts.contains(field)))
+    }
+
+    /// A part in the FactBoxes, or whose page or control says by a literal that it takes no line, has another number of rounds
+    /// on a host opened for edit, at the open already: it keeps the answer it had without this module.
     fn takes_lines_on_edit_host(&self, st: &St, host: &St, control: usize) -> bool {
         let page = page_of(&self.engine, host);
         let control = &page.controls[control];
         let object = st.borrow().object as usize;
-        !crate::pages::part_field_gate::literal_false(control.prop("editable"))
+        !control.factbox
+            && !crate::pages::part_field_gate::literal_false(control.prop("editable"))
             && ["Editable", "InsertAllowed"].iter().all(|name| {
                 effective_prop(&self.engine, object, name)
                     .is_ok_and(|v| v.is_none_or(|v| !v.trim().eq_ignore_ascii_case("false")))
@@ -224,8 +260,10 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             self.replace_link_filters(child, &fields, fresh);
         }
+        let from_row = self.host_new_running.unwrap_or(host.borrow().cursor == Cursor::Row);
         let alone =
             !self.page_view_has_rows(child) && (self.observes_pass(child) || self.link_field_validates(child)?);
+        let differs = alone && self.differs_before_new(host, control, child, from_row)?;
         rec.borrow_mut().filters = filters;
         if !alone {
             return Ok(false);
@@ -235,7 +273,6 @@ impl Session {
         let unmeasured = match owed.unmeasured() {
             Some(u) => u,
             None => {
-                let from_row = self.host_new_running.unwrap_or(host.borrow().cursor == Cursor::Row);
                 let Some(u) = self.new_without_this_module(host, child, from_row) else {
                     return Ok(false);
                 };
@@ -243,7 +280,7 @@ impl Session {
                 // The open that landed such a part on a row left out its OnFindRecord(`=`) (cells A_FC_E_CL, A_FNC_V_CL).
                 let open_differs = (shown || child.borrow().held_row.is_some()) && self.finds_current_row(child);
                 let as_before = match u {
-                    Unmeasured::Refused => open_differs,
+                    Unmeasured::Refused => open_differs || differs,
                     Unmeasured::GoesOn { .. } => !passes_measured,
                 };
                 if as_before {
@@ -506,7 +543,7 @@ impl Session {
 
     /// An unmeasured call on the line of `New()`, or a host that moved unmeasured: refused where `New()` is refused without
     /// this module, else the parts are refilled now as `New()` does it there.
-    fn leave_line_unmeasured(&mut self, host: &St, parts: &[(usize, St)]) -> Result<(), Signal> {
+    pub(super) fn leave_line_unmeasured(&mut self, host: &St, parts: &[(usize, St)]) -> Result<(), Signal> {
         for (control, part) in parts {
             let owed = std::mem::take(&mut part.borrow_mut().owed_round);
             part.borrow_mut().line_before_new = None;
@@ -560,57 +597,5 @@ impl Session {
             && parts
                 .iter()
                 .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::OnlyQuiet(_)) && self.on_line_of_host_new(c))
-    }
-
-    /// The insert of host `host`, on the line `New()` started, before a call on its part: with the key that was typed, or
-    /// blank. The parts are linked afresh, which is the pass they owe. A failed insert is not measured: parts whose `New()` is
-    /// not refused without this module go on beside the line that is not stored, as they do there. The first call on `child`
-    /// after a typed key has its own rule for that (`part_call_stores_pending.rs`); without a typed key no insert is tried
-    /// there, so what the insert's triggers wrote is put back.
-    fn store_host_for_part(
-        &mut self,
-        host: &St,
-        (child, target): (&St, Option<&ControlTarget>),
-        m: PageMethod,
-        parts: &[(usize, St)],
-    ) -> Result<(), Signal> {
-        assume(Assumption::HostNewEmptyPart);
-        let dirty = host.borrow().dirty;
-        let goes_on = |c: &St| matches!(c.borrow().owed_round.unmeasured(), Some(Unmeasured::GoesOn { .. }));
-        let go_on = parts.iter().all(|(_, c)| goes_on(c));
-        if go_on && child.borrow().part_accessed {
-            // No cell calls a part that was reached before; without this module such a call stores nothing.
-            return self.leave_line_unmeasured(host, parts);
-        }
-        if go_on && dirty && self.store_pending_at_first_part_call(host, child, m, target, false)? {
-            // `first_part_access` comes after this and would store the row a second time.
-            child.borrow_mut().part_accessed = true;
-            return if host.borrow().draft {
-                self.leave_line_unmeasured(host, parts)
-            } else {
-                Ok(())
-            };
-        }
-        let before = go_on.then(|| {
-            let fields = self.page_rec(host).borrow().fields.clone();
-            (self.isolated_subscriber_save(), self.tx.phase, fields)
-        });
-        let stored = if dirty {
-            self.save_row(host)
-        } else {
-            self.insert_new_host_for_part(host, m, true, false).map(|_| ())
-        };
-        match (stored, before) {
-            (Err(Signal::Error(_)), Some((saved, phase, fields))) => {
-                self.undo_isolated_subscriber(saved, phase);
-                self.page_rec(host).borrow_mut().fields = fields;
-                host.borrow_mut().dirty = dirty;
-                self.leave_line_unmeasured(host, parts)
-            }
-            (Err(Signal::Error(_)), None) => unsupported(
-                "a failed insert of the host's new row before an action of its part (what the action then does is not pinned)",
-            ),
-            (r, _) => r,
-        }
     }
 }

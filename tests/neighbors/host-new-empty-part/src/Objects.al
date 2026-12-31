@@ -38,12 +38,24 @@ table 54700 "NHE Host"
     var
         Line: Record "NHE Line";
         Log: Codeunit "NHE Log";
+        F: File;
     begin
         // A test that inserts the line ARM makes the insert of a blank key fail after a write.
         if ("No." = '') and Line.Get('ARM', 0) then begin
             Line."Host No." := 'OTHER';
             Line.Insert();
             Error('the insert fails');
+        end;
+        if ("No." = '') and Line.Get('SETS', 0) then begin
+            Log.Add('t.Insert');
+            Error('the insert fails');
+        end;
+        if ("No." = '') and Line.Get('REFUSED', 0) then begin
+            F.Create('neighbor-host-new.txt');
+            F.TextMode(true);
+            F.Write('a');
+            F.Seek(0);
+            F.Write('b');
         end;
         if "No." in ['WRITE', 'COMMIT'] then begin
             Log.Add('t.Insert');
