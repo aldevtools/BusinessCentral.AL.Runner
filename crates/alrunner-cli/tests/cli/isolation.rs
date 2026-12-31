@@ -1866,6 +1866,78 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
     }
 }
 
+/// A request page with SaveValues whose controls are bound to record fields, an array element and variables, saved by a
+/// static Report.Run (the runtime writes an Object Options row for such a save).
+const SAVE_VALUES_REQUEST_APP: &str = r#"table 50980 "SVR Set"
+{ fields { field(1; Id; Integer) { } field(2; T; Text[30]) { } field(3; I; Integer) { } } keys { key(PK; Id) { } } }
+report 50981 "SVR Places"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        SaveValues = true;
+        layout { area(Content) { field(RT; Rec1.T) { } field(RI; Rec1.I) { } field(A1; Arr[1]) { } field(TV; TV) { } field(NV; NV) { } } }
+    }
+    var Rec1: Record "SVR Set"; Arr: array[2] of Text[30]; TV: Text[30]; NV: Integer;
+}
+codeunit 50982 "SVR Tests"
+{
+    Subtype = Test;
+    [Test] [HandlerFunctions('Store')] procedure A_Stores() begin Report.Run(Report::"SVR Places"); end;
+    [Test] [HandlerFunctions('Read')] procedure B_Opens() begin Report.Run(Report::"SVR Places"); end;
+    [RequestPageHandler]
+    procedure Store(var P: TestRequestPage "SVR Places")
+    begin
+        P.RT.SetValue('rt'); P.RI.SetValue(7); P.A1.SetValue('a1'); P.TV.SetValue('tv'); P.NV.SetValue(8); P.OK().Invoke();
+    end;
+    [RequestPageHandler]
+    procedure Read(var P: TestRequestPage "SVR Places")
+    var Seen: Text;
+    begin
+        Seen := P.RT.Value() + '|' + P.RI.Value() + '|' + P.A1.Value() + '|' + P.TV.Value() + '|' + P.NV.Value();
+        P.OK().Invoke();
+        if Seen <> '|0|||0' then Error('opened with %1', Seen);
+    end;
+}
+"#;
+
+/// Assumption `page-save-values-function-isolation` (al-runner PR 12658): saved request page values are database rows to
+/// BC, so under TestIsolation = Function the next test opens the page blank, whatever is bound to the control; under
+/// TestIsolation = Codeunit it sees them.
+#[test]
+fn a_test_end_under_function_isolation_puts_every_saved_request_page_value_back() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("svr");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000012658", "SVR", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_REQUEST_APP);
+    let run = |isolation: &str| {
+        let dir = dir.to_str().unwrap();
+        json_of(&alrunner(&[
+            "test",
+            dir,
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            isolation,
+            "--bc-version",
+            "28.5.0.0",
+        ]))
+    };
+    let doc = run("test");
+    assert_eq!(row(&doc, "Codeunit50982.B_Opens")["status"], "pass", "{doc}");
+    let doc = run("codeunit");
+    let b = row(&doc, "Codeunit50982.B_Opens");
+    assert_eq!(b["status"], "fail", "{doc}");
+    assert!(
+        b["message"].as_str().unwrap().contains("opened with rt|7|a1|tv|8"),
+        "{doc}"
+    );
+}
+
 /// Three tests before a reader that no cell of corpus PRs 2260 and 2286 has (pull request 10827, review round 2), each with a
 /// reader that keeps main's refusal: a Range on a sequence with a negative increment (HIGH 1); a test before the drawing one
 /// under TransactionModel AutoRollback that writes a row and makes no NumberSequence or IsolatedStorage call (HIGH 2); a Commit
