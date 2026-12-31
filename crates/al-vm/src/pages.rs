@@ -499,7 +499,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }

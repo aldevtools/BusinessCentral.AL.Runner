@@ -29,6 +29,8 @@ pub(super) struct PartBefore {
     database: u64,
     /// The close read an earlier rebuild left, put back when this OnValidate changed nothing.
     armed: Option<ArmedClose>,
+    /// How often AL code had taken the part's page (`PageState::code_reaches`).
+    reaches: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -127,6 +129,7 @@ impl Session {
             };
             before.push(PartBefore {
                 armed,
+                reaches: part.borrow().code_reaches,
                 index: *index,
                 changes: self.store_changes(&rec),
                 keys,
@@ -300,8 +303,8 @@ impl Session {
         Ok(())
     }
 
-    /// A close read an earlier rebuild left stays only past an OnValidate that asked no refresh or update, wrote no store
-    /// and left each part's `Rec` on its row, as the one other control the cells set
+    /// A close read an earlier rebuild left stays only past an OnValidate that asked no refresh or update, wrote no store,
+    /// called into no temporary part and left each part's `Rec` on its row, as the one other control the cells set
     /// (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`, `OpenCard_NextAfterRebuildThenOtherSet_ReadsRowTwoAtClose`); no cell
     /// has another, so the close then keeps main's path.
     fn keep_rebuild_close_reads(
@@ -324,6 +327,8 @@ impl Session {
             if self.store_changes(&rec) != b.changes
                 || self.store.change_counter() != b.database
                 || !Self::same_key(&self.row_key(&rec)?, &b.standing)
+                // A call into the part, whatever it did.
+                || part.borrow().code_reaches != b.reaches
             {
                 return Ok(());
             }

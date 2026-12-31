@@ -339,6 +339,7 @@ closed_check! {
     ran_without_provider_row: !ran_without_provider_row.get(),
     part_accessed: !*part_accessed,
     part_reached_by_code: !*part_reached_by_code,
+    code_reaches: *code_reaches == 0,
     served_unsaved: !*served_unsaved,
     host_write_served: !*host_write_served,
     part_pass: untouched(part_pass),
