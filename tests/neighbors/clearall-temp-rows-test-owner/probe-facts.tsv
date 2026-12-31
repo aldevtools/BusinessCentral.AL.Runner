@@ -1,6 +1,8 @@
 # axis	value	cell
 report shape	alone	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
 report shape	array of two	corpus-pr2845:"CTRVArray Report Tests"/Rows_Procedure
+report shape	array below a nested codeunit two variables hold	corpus-pr2845:"CARHNested Held Tests"/A2_Global_Rows
+report shape	array in an element of an array of codeunits	corpus-pr2845:"CARHStore Array Tests"/Arr1_Rps2_Held_Rows
 store rows	rows	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
 store rows	none	corpus-pr2845:"CTRVSingle Report Tests"/NoRows_Procedure
 report use	unused	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Unused
@@ -17,23 +19,45 @@ outside record	shares, then Run	corpus-pr2845:"CTRVShared Table Tests"/Rows_Shar
 outside record	test codeunit global	corpus-pr2845:"CTRVShared Global Tests"/Rows_SharedWithTestGlobal
 bound subscriber	in report	corpus-pr2845:"CTRVBound Tests"/Rows_Bound
 bound subscriber	then Run	corpus-pr2845:"CTRVBound Tests"/Rows_BoundThenRun
-running report	procedure, temp record not used	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
-running report	procedure, temp record used	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
-running report	OnPreReport during Run	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	procedure, temp record not used	corpus-pr2845:"CARMRunning Route Tests"/Site_Proc
+running report	procedure a report handler calls	corpus-pr2845:"CARMRunning Route Tests"/RpOn_P1_runmodal_Handler
 running report	report handler, temp record not used	corpus-pr2845:"CARRRunning Report Tests"/RepHandlerModal_None_Rows
-running report	OnPreDataItem	corpus-pr2845:"CARRRunning Report Tests"/PreItem_None_Rows
-running report	OnAfterGetRecord	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
-running report	OnInitReport	corpus-pr2845:"CARRRunning Report Tests"/Init_None_Rows
-running report	OnPostReport	corpus-pr2845:"CARRRunning Report Tests"/Post_None_Rows
+running report	OnPostReport	corpus-pr2845:"CARMRunning Route Tests"/Site_PostReport
+running report	OnPreDataItem	corpus-pr2845:"CARMRunning Route Tests"/Site_PreItem
+running report	OnAfterGetRecord	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+running report	request page OnQueryClosePage	corpus-pr2845:"CARMRunning Route Tests"/Site_ReqClose_Run
+running report	OnInitReport	corpus-pr2845:"CARMRunning Route Tests"/Site_Init
+running report	procedure, temp record used	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	OnPreReport	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	OnPostDataItem	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	request page OnOpenPage	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
 running report	request page handler	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
-data items of the running report	one	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
-data items of the running report	more than one	NOT MEASURED no cell
-reportextension of the running report	none	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
-reportextension of the running report	one	NOT MEASURED no cell
-end of the item trigger	goes on	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
-end of the item trigger	Skip, Break, Quit or error	NOT MEASURED no cell
-temporary record of running report	declared	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
-temporary record of running report	none	NOT MEASURED no cell
+running report	procedure of the report called while it runs	NOT MEASURED no cell
+end of the item trigger	goes on	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+end of the item trigger	exit	corpus-pr2845:"CARMRunning Route Tests"/End_AfterGet_Exit
+end of the item trigger	Skip	corpus-pr2845:"CARMRunning Route Tests"/End_AfterGet_Skip
+end of the item trigger	Quit	corpus-pr2845:"CARMRunning Route Tests"/End_AfterGet_Quit
+end of the item trigger	Break	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+end of the item trigger	error	NOT MEASURED no cell
+data item of OnAfterGetRecord	no column, no child item	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+data item of OnAfterGetRecord	with a column	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+data item of OnAfterGetRecord	with a child item	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+reportextension of the running report	none	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+reportextension of the running report	one, adds no column or data item	corpus-pr2845:"CARMRunning Route Tests"/P1X_AfterGet
+reportextension of the running report	one that adds a column or data item	NOT MEASURED no cell
+route of the running report	Run	corpus-pr2845:"CARMRunning Route Tests"/L1_run_PreItem
+route of the running report	RunModal	corpus-pr2845:"CARMRunning Route Tests"/L1_runmodal_PreItem
+route of the running report	Execute	corpus-pr2845:"CARMRunning Route Tests"/L1_execute_PreItem
+route of the running report	SaveAs Xml	corpus-pr2845:"CARMRunning Route Tests"/L1_xml_PreItem
+route of the running report	Print	corpus-pr2845:"CARMRunning Route Tests"/L1_print_PreItem
+route of the running report	static Report.Run	corpus-pr2845:"CARMRunning Route Tests"/L1_srun_PreItem
+route of the running report	SaveAs Html with an HTML-capable layout	NOT MEASURED no cell
+data items of the running report	zero	corpus-pr2845:"CARMRunning Route Tests"/P0_Proc
+data items of the running report	one	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+data items of the running report	two nested	corpus-pr2845:"CARMRunning Route Tests"/P2N_PreItem
+data items of the running report	two beside each other	corpus-pr2845:"CARMRunning Route Tests"/P2S_AfterGet
+temporary record of running report	declared	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
+temporary record of running report	none	corpus-pr2845:"CARMRunning Route Tests"/N1_AfterGet
 holders of the store	one global	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
 holders of the store	two globals	corpus-pr2845:"CTRVTwo Globals Tests"/Rows_TwoGlobals_Procedure
 holders of the store	array of two, two globals	NOT MEASURED no cell

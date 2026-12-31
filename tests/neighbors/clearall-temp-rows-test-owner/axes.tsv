@@ -4,11 +4,13 @@ store rows	cells	rows|none
 report use	cells	unused|own procedure|SetTableView|UseRequestPage(false)|Run
 outside record	rule
 bound subscriber	rule
-running report	cells	procedure, temp record not used|report handler, temp record not used|OnPreDataItem|OnAfterGetRecord
-data items of the running report	cells	one
-reportextension of the running report	cells	none
-end of the item trigger	cells	goes on
-temporary record of running report	cells	declared
+running report	cells	procedure, temp record not used|procedure a report handler calls|report handler, temp record not used|OnPostReport|OnPreDataItem|OnAfterGetRecord|request page OnQueryClosePage
+end of the item trigger	cells	goes on|exit|Skip|Quit
+data item of OnAfterGetRecord	cells	no column, no child item
+reportextension of the running report	cells	none|one, adds no column or data item
+route of the running report	no-shape	the gate does not read how the run started; Run, RunModal, Execute, SaveAs, Print and static Report.Run answer alike (CARMRunning Route Tests, L1_* and P1_*)
+data items of the running report	no-shape	the gate does not read the count; zero, one, two nested and two beside each other answer alike (P0_*, P2N_*, P2S_*)
+temporary record of running report	no-shape	the gate reads no declaration, only a later touch of such a record, which keeps main's answer (N1_*, Unused_*)
 holders of the store	cells	one global|two globals
 report kind	no-shape	the gate does not read it, the reset is the same for every report (a report with a data item is in the entry, ClearAllVariableKindTests.al)
 call site	no-shape	the gate does not read where ClearAll runs, it is asked about a report global of a store the reset reaches
