@@ -28,7 +28,11 @@ impl Lowerer<'_> {
             _ => p.ty.clone(),
         };
         let scalar = match pty.as_str() {
-            "Text" | "Code" => Some(RtType::Text(None)),
+            "Text" => Some(RtType::Text(None)),
+            // A `Code` element, key or value holds Code: a .NET string is upper-cased there. The list element is pinned
+            // (corpus:"LT WD DotNet String Into List"/WD_DotNetString_ListOtherMethods); a `Dictionary` key or value is
+            // assumed (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations") and marked when it runs.
+            "Code" => Some(RtType::Code(None)),
             "Integer" => Some(RtType::Integer),
             "BigInteger" => Some(RtType::BigInteger),
             "Decimal" => Some(RtType::Decimal),
@@ -72,7 +76,13 @@ impl Lowerer<'_> {
             _ => match scalar {
                 Some(rt) if !p.by_var && alias.is_empty() => ir::Expr::DotNetCoerce(
                     rt,
-                    Box::new(ir::Expr::DotNetOperand(Box::new(self.expr(a)?), ir::OperandUse::Strict)),
+                    Box::new(ir::Expr::DotNetOperand(
+                        Box::new(self.expr(a)?),
+                        match (p.ty.as_str(), pty.as_str()) {
+                            ("TKey" | "TValue", "Code") => ir::OperandUse::CodeKeyOrValue,
+                            _ => ir::OperandUse::Strict,
+                        },
+                    )),
                 ),
                 // A variable declared `DotNet String` into a Text or Code slot: it reads as a Text and
                 // nothing as '' (corpus:"LT DotNetOp StringEq"),

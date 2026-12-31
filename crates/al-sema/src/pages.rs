@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
-pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression, xor_client_error};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
@@ -566,6 +566,39 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
         .collect()
 }
 
+/// The variables of a report's own `requestpage` section a control binds by name (lower case): the types al-vm
+/// `pages/request_binding.rs` serves. A control over any other one stays an expression source, which is not lowered.
+pub fn served_section_names(obj: &ast::Object) -> BTreeSet<String> {
+    use crate::types::Ty;
+    if obj.kind() != "report" {
+        return BTreeSet::new();
+    }
+    let served = |ty: &Ty| {
+        matches!(
+            ty,
+            Ty::Text(_)
+                | Ty::Code(_)
+                | Ty::Integer
+                | Ty::BigInteger
+                | Ty::Decimal
+                | Ty::Boolean
+                | Ty::Date
+                | Ty::Time
+                | Ty::DateTime
+                | Ty::Duration
+                | Ty::Guid
+                | Ty::DateFormula
+                | Ty::Option(_)
+                | Ty::Enum(_)
+        )
+    };
+    obj.request_page_var_decls()
+        .filter(|v| v.type_ref().is_some_and(|t| served(&Ty::from_type_ref(&t))))
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
 /// A control's section and the properties and source of it that need routines:
 /// (property name, type, offset used in the name, expression text).
 ///
@@ -814,7 +847,8 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
         if !["page", "pageextension", "report", "reportextension"].contains(&kind.as_str()) {
             continue;
         }
-        let globals = global_names(&obj);
+        let mut globals = global_names(&obj);
+        globals.extend(served_section_names(&obj));
         let extension_routines: Option<BTreeSet<String>> = kind
             .ends_with("extension")
             .then(|| obj.routines().map(|r| r.name().to_lowercase()).collect());
@@ -970,6 +1004,8 @@ pub struct RawControl {
     /// `modify` blocks of page extensions that apply to this control, in the order the extensions
     /// apply: (extension object, the `modify` section).
     pub modifies: Vec<(usize, ast::Section)>,
+    /// A page extension's `move...` moved this control.
+    pub moved: bool,
     /// Declared in the layout's `area(FactBoxes)` (or within a control there).
     pub factbox: bool,
 }
@@ -996,6 +1032,7 @@ struct Node {
     section: ast::Section,
     owner: Option<usize>,
     modifies: Vec<(usize, ast::Section)>,
+    moved: bool,
     children: Vec<usize>,
     /// The control is only an anchor for extensions: it is not part of the page the test client sees
     /// (a `systempart`).
@@ -1253,6 +1290,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1271,6 +1309,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1294,6 +1333,7 @@ impl Tree {
             section: s.clone(),
             owner,
             modifies: Vec::new(),
+            moved: false,
             children: Vec::new(),
             anchor_only: false,
         });
@@ -1537,6 +1577,7 @@ impl Tree {
                 for &m in &ms {
                     let (from, at) = self.parent_list(m).expect("checked above");
                     self.list_mut(from).remove(at);
+                    self.nodes[m].moved = true;
                 }
                 if let Some(holder) = holder {
                     let list = self.list_mut(holder);
@@ -1667,6 +1708,7 @@ impl Tree {
                     section: op.section.clone(),
                     owner: None,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1755,6 +1797,7 @@ impl Tree {
                 section: n.section,
                 owner: n.owner,
                 modifies: n.modifies,
+                moved: n.moved,
                 factbox: false,
             });
             for c in n.children {

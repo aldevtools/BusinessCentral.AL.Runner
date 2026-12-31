@@ -15,6 +15,9 @@ pub fn skipped_declares(kind: &str, id: i64, name: &str, by: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UnsourcedObjects {
     pub packages: Vec<UnsourcedPackage>,
+    /// The dependencies whose objects nobody can list (no package at all, or none that can be read), as
+    /// `` `Name` by Publisher ``. They are not packages that declare nothing.
+    pub unlisted: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,7 +46,7 @@ impl UnsourcedObject {
 
 impl UnsourcedObjects {
     pub fn is_empty(&self) -> bool {
-        self.packages.is_empty()
+        self.packages.is_empty() && self.unlisted.is_empty()
     }
 
     /// The one object of `kind` that `parts` (`Name`, or namespace segments and the name) means, with its package.
@@ -117,6 +120,7 @@ mod tests {
             id: 50340,
         }];
         let unsourced = UnsourcedObjects {
+            unlisted: Vec::new(),
             packages: vec![UnsourcedPackage {
                 app_id: "AAAA".into(),
                 name: "Vendor".into(),

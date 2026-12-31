@@ -24,6 +24,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `debug/mod.rs`: `debug/wire.rs`, `debug/breakpoints.rs`. Entry: `debug::run`.
 - `impact.rs`: `al-runner test --impact-of APP`.
 - `impact_index.rs`: Impact index: format, cache key and path. Entry: `Index`.
+- `run_build.rs`: The one decision of which BC build a run is. Entry: `of_run`.
 - `run_inputs.rs`: Inputs of a run, classified once.
 - `workspace_layer.rs`: Workspace layer's options and report. Entry: `options`.
 - `main.rs`: `al-runner` binary: runs on a thread…

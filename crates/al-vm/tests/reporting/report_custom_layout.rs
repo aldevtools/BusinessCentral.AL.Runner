@@ -35,7 +35,7 @@ table 68403 "CL Blob" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Data; Bl
 codeunit 50100 C
 {{
     procedure F(): Text
-    var B: Record "CL Blob"; O: OutStream; I: InStream; Text: Text; Ok: Boolean; Rep: Report "CL Report"; Row: Record "CL Row"; RecRef: RecordRef;
+    var B: Record "CL Blob"; O: OutStream; I: InStream; Text: Text; Ok: Boolean; Rep: Report "CL Report"; Row: Record "CL Row"; Other: Record "CL Row"; RecRef: RecordRef;
     begin
         B.Insert();
         B.Data.CreateOutStream(O);
@@ -166,6 +166,20 @@ fn filterviews_after_set_table_view() {
     );
 }
 
+/// The payload is written before the report reads a row, so a group 1 filter another record set, which the data item takes on
+/// when it reads, leaves the filterviews of the SetTableView as they are. An instance runs once: no later payload sees it.
+#[test]
+fn filterviews_beside_a_group_1_filter_of_another_record() {
+    let save = "Row.Id := 1; Row.Insert(); Row.SetRange(Id, 1); Rep.SetTableView(Row); \
+                Other.FilterGroup(1); Other.SetRange(Id, 1, 2); Ok := Rep.SaveAs('', ReportFormat::Pdf, O);";
+    assert_eq!(
+        raw_key("filterviews", save),
+        "Yes|rendered:[{\"name\":\"R\",\"tableid\":68400,\"view\":\"VERSION(1) SORTING(Field1) WHERE(Field1=1(1))\"}]"
+    );
+    let again = format!("{save} Ok := Rep.SaveAs('', ReportFormat::Pdf, O);");
+    assert_eq!(raw_key("filterviews", &again).split('|').next(), Some("No"));
+}
+
 /// filterviews of a SaveAs with a RecordRef (ReportMergerUnmasked.al:288-310, Payload_FilterViews_WithRecordRef).
 #[test]
 fn filterviews_with_a_record_ref() {
@@ -230,4 +244,14 @@ fn a_merger_gets_no_filter_text_of_a_later_year() {
     }
     assert!(matches!(own("2031"), Ok(Value::Text(_))), "an earlier year");
     assert!(matches!(views("2031"), Ok(Value::Text(_))), "an earlier year");
+}
+
+/// The dataset header of a SaveAs in another language is measured for the Xml dataset and for a Pdf without a merger; a
+/// merger gets that header, so a Pdf with a Custom layout in session 1031 is refused.
+#[test]
+fn a_custom_layout_pdf_in_session_1031_is_refused() {
+    match run_save("", &format!("GlobalLanguage(1031); {STATIC_SAVE}")) {
+        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("in language 1031"), "{why}"),
+        other => panic!("{other:?}"),
+    }
 }

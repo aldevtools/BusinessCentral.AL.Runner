@@ -195,6 +195,8 @@ pub(crate) struct Header {
     pub about_text: String,
     pub help_link: String,
     pub company_name: String,
+    /// `CompanyName` of the company block; `None`: `company_name`, as `ReportRequest` writes it.
+    pub company_row_name: Option<String>,
     pub company_id: String,
     pub user_name: String,
     /// (year, month, day, hour, minute) of the clock.
@@ -319,7 +321,8 @@ impl Header {
             // own (text/PnBReportSaveAs.al:558-596, reports/W3ReportDataset.al:532-590). The captions
             // are the texts those probes read (en-US); the values are the fields of the Company Information record.
             out.push_str("    <CompanyMetadata>\r\n");
-            element(out, 6, "CompanyName", &self.company_name)?;
+            let row_name = self.company_row_name.as_ref().unwrap_or(&self.company_name);
+            element(out, 6, "CompanyName", row_name)?;
             element(out, 6, "CompanyDisplayName", &self.company_name)?;
             out.push_str("      <CompanyAddressLines>\r\n");
             for n in 1..=8 {
@@ -460,12 +463,65 @@ pub(crate) enum DataFileText {
     Omit,
 }
 
-/// A dataset being written: the `DataItems` block, and who is open.
-#[derive(Default)]
+pub(crate) mod word_global;
+
+/// The two SaveAs call shapes that admit line breaks in dataset columns.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) enum SaveKind {
+    #[default]
+    Other,
+    /// Numeric Xml stream save with empty parameters and no RecordRef
+    /// (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf,
+    /// corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
+    /// The column side of the rule is in `escape_column_text`.
+    PlainXml,
+    WordPdfRecordRef,
+}
+
+impl SaveKind {
+    pub(crate) fn of(
+        report: &al_ir::Report,
+        id: al_ir::BuiltinId,
+        format: &str,
+        target: &crate::reports::SaveTarget,
+        parameters: &str,
+        record_ref: bool,
+    ) -> Self {
+        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2
+            || !parameters.is_empty()
+            || !matches!(target, crate::reports::SaveTarget::Stream(_))
+        {
+            return Self::Other;
+        }
+        match (format, record_ref) {
+            ("Xml", false) => Self::PlainXml,
+            ("Pdf", true)
+                if report.default_layout_kind == "word"
+                    && report.default_rendering_layout.is_none()
+                    && matches!(report.layout_properties.as_slice(), [kind] if kind == "word")
+                    && report.extension_layouts.is_empty() =>
+            {
+                Self::WordPdfRecordRef
+            }
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Whether a row of a data item counts: with `PrintOnlyIfDetail` only when its nested items wrote one.
+pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
+    !only_if_detail || detail_rows
+}
+
+/// A dataset being written: the DataItems block, and who is open.
+#[derive(Clone, Default)]
 pub(crate) struct Dataset {
+    /// The save this dataset is written for, when `report_save::document_ready` may hand its document to a subscriber.
+    pub(crate) document: Option<crate::report_save::document_ready::SaveDocument>,
+    /// The plan of the save, when it renders: what the end of the render asks again (`Session::keep_render_plan`).
+    pub(crate) plan: Option<Box<crate::report_save::Plan>>,
     body: String,
-    /// A save that writes CR, LF and CRLF in a Text field column as CRLF (`Dataset::for_report_save`).
-    column_line_breaks: bool,
+    save_kind: SaveKind,
     /// For every open `DataItem`: whether its own `DataItems` element is open.
     open: Vec<bool>,
     /// For every open `DataItem`: whether its data item declares nested items (an empty `DataItems` is written).
@@ -473,12 +529,32 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is `ReportFormat::Xml`.
+    pub xml: bool,
+    /// The language a trigger set is served without a region (`reports/format_region.rs` `language_alone_served`), so
+    /// `language_wants_region` does not refuse the dataset.
+    pub language_alone: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
     /// The culture name of the run's language when it is not the session's en-US (`de-DE` for 1031: report/
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031), written in the header and on the top data items.
     pub language: Option<String>,
+    /// The language of the captions and labels; `None`: as the session reads them (`reports/dataset_language.rs`, also the
+    /// three below).
+    pub text_language: Option<i32>,
+    /// The variable or the report instance gave `language`: no assignment in a trigger changes it.
+    pub language_fixed: bool,
+    /// A caption or label that is not measured in `text_language` refuses the dataset; else it stays the session's.
+    pub refuses_unmeasured_text: bool,
+    /// The language of a SaveAs that main refused before it began (the variable's or the session's). What its cells do not
+    /// measure refuses the run itself, also when a trigger failed; an assignment in a trigger does not clear it.
+    pub measured_start: Option<i32>,
+    /// A label collected in `text_language` differs from the session's text, or main refused it. It marks the run only when the
+    /// dataset is written: a trigger may still set a language and have the labels collected again.
+    pub texts_differ: bool,
+    /// The OnPreReport triggers of a report variable's SaveAs are not done: an assignment there gives the texts its language.
+    pub before_items: bool,
     /// An element written, whatever its kind.
     pub rows: usize,
     /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).
@@ -511,49 +587,56 @@ impl Dataset {
         }
     }
 
-    /// The dataset of one save. Line breaks in a Text column are written as CRLF only for the call the corpus measures:
-    /// `Report.SaveAs(Number, '', ReportFormat::Xml, OutStream)` by number; `plain_call` is an empty parameters text and no
-    /// RecordRef (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf, corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
-    /// The column side of the rule is in `escape_column_text`.
     pub(crate) fn for_report_save(
-        id: al_ir::BuiltinId,
+        save_kind: SaveKind,
         format: &str,
-        target: &crate::reports::SaveTarget,
-        plain_call: bool,
         region: Option<(String, al_builtins::format::Region)>,
         language: i32,
     ) -> Self {
         Self {
-            column_line_breaks: id == al_builtins::builtin_id::ids::REPORT_SAVEAS_2
-                && format == "Xml"
-                && matches!(target, crate::reports::SaveTarget::Stream(_))
-                && plain_call,
+            save_kind,
             pdf: format == "Pdf",
+            xml: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()
         }
     }
 
-    /// The text of a column. In a save `for_report_save` admits, a Text value of a column that the report itself declares over
-    /// one normal Text field (`own_field`: that field, None for any other column) writes CR, LF and CRLF as CRLF: corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf seeds the three, corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf find
-    /// CRLF for each (and corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows seeds the same column). Every other control character refuses.
+    /// The plain numeric Xml stream save uses CRLF for a column over the report's own stored Text field
+    /// (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf).
     pub(crate) fn escape_column_text(
         dataset: Option<&Self>,
         text: &str,
         value: &Value,
         own_field: Option<&al_data::FieldDef>,
+        own_source: Option<&[al_ir::Stmt]>,
     ) -> Result<String, Signal> {
         let own_text_field = own_field.is_some_and(|f| f.stored && matches!(f.ty, al_builtins::value::RtType::Text(_)));
-        escape_xml(
-            text,
-            false,
-            dataset.is_some_and(|d| d.column_line_breaks) && own_text_field && matches!(value, Value::Text(_)),
-        )
+        let xml_field_breaks = dataset.is_some_and(|d| d.save_kind == SaveKind::PlainXml)
+            && own_text_field
+            && matches!(value, Value::Text(_));
+        // Corpus PR 2087, SavePdf_RecordRef_ComputedTextWithCrLf and
+        // SavePdf_RecordRef_ComputedTextWithRepeatedCrLf measure the report's own Text global
+        // with complete CRLF pairs between nonempty lines.
+        let pdf_global_breaks = dataset.is_some_and(|d| d.save_kind == SaveKind::WordPdfRecordRef)
+            && matches!(value, Value::Text(_))
+            && text.contains("\r\n")
+            && text
+                .split("\r\n")
+                .all(|line| !line.is_empty() && !line.contains(['\r', '\n']))
+            && own_source
+                .is_some_and(|r| matches!(r, [al_ir::Stmt::Exit(Some(al_ir::Expr::Load(al_ir::Place::Global(_))))]));
+        let escaped = escape_xml(text, false, xml_field_breaks || pdf_global_breaks)?;
+        if pdf_global_breaks {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportWordPdfRecordRefCrlf);
+        }
+        Ok(escaped)
     }
 }
 
 /// A row of a data item for a .NET DataSet (`Dataset::finish_data_set`).
+#[derive(Clone)]
 struct FlatRow {
     /// 0 for a top-level data item, one more for each level of nesting.
     depth: usize,
@@ -582,6 +665,7 @@ pub(crate) struct DeclaredItem {
     pub columns: Vec<(String, Option<&'static str>)>,
 }
 
+#[derive(Clone)]
 struct FlatCol {
     name: String,
     /// The XML Schema type, for the column types that are pinned.
@@ -594,6 +678,7 @@ struct FlatCol {
 }
 
 /// The dataset as it was before a row began.
+#[derive(Clone)]
 struct Mark {
     body: usize,
     flat: usize,
@@ -740,7 +825,7 @@ impl Dataset {
     /// taken back (corpus:"LT RpT Filters"/PrintOnlyIfDetail_Dataset, `1,3,`).
     pub(crate) fn end_row(&mut self, only_if_detail: bool) {
         let mark = self.marks.pop().expect("a row is open");
-        if only_if_detail && mark.kids == 0 {
+        if !row_counts(only_if_detail, mark.kids > 0) {
             self.body.truncate(mark.body);
             self.flat.truncate(mark.flat);
             self.rows = mark.rows;
@@ -965,11 +1050,11 @@ impl Dataset {
     /// The bytes of the whole dataset: the byte order mark, the header, the data items.
     pub(crate) fn finish(self, header: &Header) -> Result<Vec<u8>, Signal> {
         debug_assert!(self.open.is_empty());
-        if let Some(why) = self
-            .labels_unpinned
-            .or(self.culture_unpinned)
-            .or(self.language_wants_region)
-        {
+        let mut wants_region = self.language_wants_region;
+        if (self.language_alone && wants_region.take().is_some()) || self.texts_differ {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
+        if let Some(why) = self.labels_unpinned.or(self.culture_unpinned).or(wants_region) {
             return Err(Signal::unsupported(why));
         }
         let mut out = String::new();
@@ -1451,9 +1536,28 @@ mod tests {
     }
 
     #[test]
+    fn word_pdf_breaks_require_a_global_and_nonempty_lines() {
+        use al_ir::{Expr, Place, Stmt};
+        let ds = Dataset {
+            save_kind: SaveKind::WordPdfRecordRef,
+            ..Default::default()
+        };
+        let global = [Stmt::Exit(Some(Expr::Load(Place::Global(0))))];
+        let local = [Stmt::Exit(Some(Expr::Load(Place::Local(0))))];
+        let escape = |s: &str, body: &[Stmt]| {
+            Dataset::escape_column_text(Some(&ds), s, &Value::Text(s.into()), None, Some(body))
+        };
+        assert_eq!(escape("a\r\nb<&", &global).unwrap(), "a\r\nb&lt;&amp;");
+        for s in ["a\rb", "a\nb", "a\r\n", "\r\nb", "a\r\n\r\nb", "a\r\nb\nc"] {
+            assert!(escape(s, &global).is_err(), "{s:?}");
+        }
+        assert!(escape("a\r\nb", &local).is_err());
+    }
+
+    #[test]
     fn save_as_column_line_breaks_are_written_as_crlf() {
         let ds = Dataset {
-            column_line_breaks: true,
+            save_kind: SaveKind::PlainXml,
             ..Default::default()
         };
         let field = |ty, stored| al_data::FieldDef {
@@ -1470,13 +1574,13 @@ mod tests {
         );
         let value = Value::Text("".into());
         assert_eq!(
-            Dataset::escape_column_text(Some(&ds), "a\rb\r\nc\nd<&", &value, Some(&text)).unwrap(),
+            Dataset::escape_column_text(Some(&ds), "a\rb\r\nc\nd<&", &value, Some(&text), None).unwrap(),
             "a\r\nb\r\nc\r\nd&lt;&amp;"
         );
-        assert!(Dataset::escape_column_text(Some(&ds), "a\u{1}b", &value, Some(&text)).is_err());
+        assert!(Dataset::escape_column_text(Some(&ds), "a\u{1}b", &value, Some(&text), None).is_err());
         for other in [None, Some(&flow), Some(&code)] {
-            assert!(Dataset::escape_column_text(Some(&ds), "a\rb", &value, other).is_err());
+            assert!(Dataset::escape_column_text(Some(&ds), "a\rb", &value, other, None).is_err());
         }
-        assert!(Dataset::escape_column_text(None, "a\rb", &value, Some(&text)).is_err());
+        assert!(Dataset::escape_column_text(None, "a\rb", &value, Some(&text), None).is_err());
     }
 }

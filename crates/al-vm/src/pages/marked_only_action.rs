@@ -420,8 +420,9 @@ impl Session {
     /// Whether the action saved Rec itself, so it is not saved again: it holds the stored values, or a SaveRecord stored the
     /// row shown (`save_record_was_last`).
     pub(super) fn saved_by_action(&mut self, st: &St, rec: &Rec, stored: Option<&[Value]>) -> Result<bool, Signal> {
+        let kept = self.holds_kept_row(rec, stored)?;
         let holds_stored = stored.is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));
-        Ok(holds_stored || self.save_record_was_last(st)?)
+        Ok(kept || holds_stored || self.save_record_was_last(st)?)
     }
 
     /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so

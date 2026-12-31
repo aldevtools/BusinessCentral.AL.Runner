@@ -178,11 +178,11 @@ impl Session {
             && now.order == then.order
             && now.keys.len() == then.keys.len()
             && now.keys.iter().zip(&then.keys).all(|(a, b)| Self::same_key(a, b));
-        Ok(held && self.still_stored(&rec, &then.keys)?)
+        Ok(held && self.all_keys_stored(&rec, &then.keys)?)
     }
 
     /// Every row of `keys` is still in the table: the test's rename or delete does not show in the rows the page holds.
-    fn still_stored(&mut self, rec: &Rec, keys: &[Vec<Value>]) -> Result<bool, Signal> {
+    fn all_keys_stored(&mut self, rec: &Rec, keys: &[Vec<Value>]) -> Result<bool, Signal> {
         for key in keys {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             let mut key = key.clone();
@@ -238,15 +238,16 @@ impl Session {
             && st.borrow().action_read_current
             && !self.view_changed_by_action(st)
             && self.action_wrote_nothing(st)
-            && self.rec_as_stored(rec)?;
+            && self.rec_has_stored_values(rec)?;
         if plain {
             assume(Assumption::PlainListReads);
         }
         Ok(plain)
     }
 
-    /// Rec holds its stored row: an action that assigned it without a write is not measured.
-    fn rec_as_stored(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    /// Rec holds every value of its stored row: an action that assigned it without a write is not measured. A FlowField that
+    /// differs counts here, unlike `rec_as_stored`: no cell of these reads has one.
+    fn rec_has_stored_values(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let stored = self.stored_row(rec)?;
         Ok(stored.is_some_and(|row| Self::same_values(&rec.borrow().fields, &row)))
     }
@@ -361,7 +362,7 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if self.is_plain_list(st) && self.rec_as_stored(&rec)? {
+        if self.is_plain_list(st) && self.rec_has_stored_values(&rec)? {
             assume(Assumption::PlainListReads);
             self.populate_current(st)?;
         }

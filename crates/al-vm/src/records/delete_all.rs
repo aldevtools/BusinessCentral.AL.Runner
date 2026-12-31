@@ -72,9 +72,50 @@ impl Session {
         reset: bool,
         argument: bool,
     ) -> Result<Value, Signal> {
+        // Before anything is noted as written: a refused Truncate answers without a write.
+        if let Some(refusal) = self.truncate_refusal(t, rec)? {
+            return self.refuse_truncate(refusal);
+        }
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
-        self.truncate(t, rec, reset)
+        let out = self.truncate(t, rec, reset, argument);
+        let counter = self.store.change_counter();
+        self.effect_log
+            .bulk_ended(t.object, crate::state::TxWriteKind::Truncate, counter);
+        out
+    }
+
+    /// The rows a `Truncate` of `rec` removes, without triggers: those of `filters`, and with MarkedOnly on only the marked
+    /// ones of them, whatever the argument, a used result or the OnDatabaseDelete event
+    /// (corpus-pr3011:"LT Marks Trunc Result"/ResetTrue_Some, ResetFalse_Some, IfResult_Some, Assigned_None;
+    /// corpus-pr3011:"LT Marks Trunc Global"/Global_Some, GlobalAssigned_Filter).
+    /// Returns whether the AutoIncrement counter may restart: not for MarkedOnly on a variable without any mark
+    /// (corpus-pr3011:"LT Trunc Ref Cells"/Rec_None_True), but with a mark outside the filters, which removes no row
+    /// (Rec_Outside_True).
+    pub(crate) fn truncate_rows(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        filters: &[al_builtins::filter::FieldFilter],
+    ) -> Result<bool, Signal> {
+        let restarts = !(rec.borrow().marked_only && rec.borrow().marks.is_empty());
+        if rec.borrow().marked_only {
+            // The scan passes the marked rows only (`Session::mark_passes`); `read` counts no read of AL code.
+            let rows = self.rows_in_order(rec, t, true, false)?;
+            let in_filters = (self.store_for(rec)?)
+                .read_silently(|s| s.count(cx, t, filters))
+                .map_err(|e| Signal::unsupported(format!("{e}")))?;
+            if rows.len() < in_filters {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyTruncate);
+                for row in rows {
+                    self.store_delete(rec, cx, t, &t.primary_key(&row))?;
+                }
+                return Ok(restarts);
+            }
+        }
+        self.store_delete_all(rec, cx, t, filters)?;
+        Ok(restarts)
     }
 
     /// The rows of `delete_all_selected` one by one, each a `Delete` of `run` with its triggers and events, on one fresh set of
@@ -327,10 +368,11 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
 }
 
 /// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the column
-/// reads it back, on the one set of table globals `shared` of all rows.
-pub(super) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
+/// reads it back (its Blobs the record's own), on the one set of table globals `shared` of all rows.
+pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
     let mut row = row;
     crate::sqltime::read_back(&mut row);
+    crate::blob_copy::own_row_blobs(rec, &mut row);
     let row_id = crate::version_entry::held_row(t, &row);
     let mut st = state_with_fields(rec, row.into());
     st.row_id = row_id;

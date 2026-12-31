@@ -31,11 +31,20 @@ struct PageVars {
 impl PageVars {
     /// The uses in the routines `follow` (object, routine) of page `page` or of its extensions, and in every procedure of the
     /// page and its extensions they call.
-    fn of(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>) -> PageVars {
+    fn of(program: &ir::Program, page: usize, follow: Vec<(usize, usize)>) -> PageVars {
+        Self::scan(program, page, follow, false)
+    }
+
+    /// `of`; with `rec_copies_read`, Rec handed by value to a codeunit's procedure that only reads its fields is not
+    /// set by it (`only_reads_fields`).
+    /// Every other load of Rec as a whole (a table procedure's receiver, a builtin's argument, an assignment) still sets it.
+    fn scan(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>, rec_copies_read: bool) -> PageVars {
+        let copy_of_rec = program.objects[page].rec_slot.filter(|_| rec_copies_read);
         let mut out = PageVars::default();
         let mut seen = HashSet::new();
         let extensions = program.objects[page].page.as_ref().map_or(&[][..], |p| &p.extensions);
         let globals = &program.objects[page].globals;
+        let (mut rec_loads, mut rec_handed) = (0, 0);
         while let Some((object, routine)) = follow.pop() {
             if !seen.insert((object, routine)) {
                 continue;
@@ -69,17 +78,40 @@ impl PageVars {
                         out.reads_shared_of_extension |= shared_of_extension(p);
                         // A field of a record is loaded as a value of its own.
                         let whole = !matches!(p, Place::Field(..));
-                        out.set
-                            .extend(var(p).filter(|n| whole && shares_object(&globals[*n].ty)));
+                        if whole && copy_of_rec.is_some() && var(p) == copy_of_rec {
+                            rec_loads += 1;
+                        } else {
+                            out.set
+                                .extend(var(p).filter(|n| whole && shares_object(&globals[*n].ty)));
+                        }
                     }
                     Expr::Call {
                         object: called,
                         routine,
                         ..
                     } if *called == page || extensions.contains(called) => follow.push((*called, *routine)),
+                    Expr::Call {
+                        object: called,
+                        routine,
+                        args,
+                        ..
+                    } if program.objects[*called].kind == al_ir::ObjKind::Codeunit => {
+                        let callee = &program.objects[*called].routines[*routine];
+                        for (i, a) in args.iter().enumerate() {
+                            let ir::Arg::Value(e) = a else { continue };
+                            let hands_rec = matches!(e.unconverted(), Expr::Load(p)
+                                if copy_of_rec.is_some() && var(p) == copy_of_rec && !matches!(p, Place::Field(..)));
+                            if hands_rec && only_reads_fields(callee, i) {
+                                rec_handed += 1;
+                            }
+                        }
+                    }
                     _ => {}
                 }
             });
+        }
+        if rec_loads > rec_handed {
+            out.set.extend(copy_of_rec);
         }
         // Two page variables may hold one object (`Spare := Names` in OnOpenPage), so a change through one shows in every
         // other. Rec is left out: the trigger sets it only as itself.
@@ -91,6 +123,29 @@ impl PageVars {
         }
         out
     }
+}
+
+/// Whether parameter `param` of `routine` is a by-value Record whose body only reads its fields: the measured callee
+/// (corpus PR 3082 `IsBike`). Writing to it, a method or table procedure on it, or handing it on is not measured.
+fn only_reads_fields(routine: &ir::Routine, param: usize) -> bool {
+    // An attribute may be an event publisher, whose subscribers' bodies are not read here.
+    if !routine.attributes.is_empty() {
+        return false;
+    }
+    if routine.by_var.get(param) != Some(&false) || !matches!(routine.locals[param].ty, RtType::Record(..)) {
+        return false;
+    }
+    let is_param = |p: &Place| matches!(crate::capture::root_place(p), Place::Local(n) if *n == param);
+    let body = routine.body.stmts();
+    let mut reads_only = true;
+    al_ir::types::stmt_assigns(body, &mut |p, _| reads_only &= !is_param(p));
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        al_ir::types::expr_refs(e, &mut |p| reads_only &= !is_param(p));
+        if let Expr::Load(p) = e {
+            reads_only &= !is_param(p) || matches!(p, Place::Field(..));
+        }
+    });
+    reads_only
 }
 
 /// Whether a variable of type `ty` loaded as a whole may be the same object as the variable it came from. A value type is a
@@ -177,14 +232,19 @@ impl Session {
     ///   repeater shows its own row's value and does not count (WrPages.al:59 and :121).
     /// - A field of Rec that the trigger sets is in no measured cell. The reads of this cell leave it blank after a refresh, for
     ///   a control in the repeater too.
-    fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
+    pub(super) fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
+        self.row_trigger_sets(st, false)
+    }
+
+    /// `row_trigger_sets_rec_or_header_value`; with `rec_copies_read`, handing Rec on by value does not set it.
+    pub(super) fn row_trigger_sets(&self, st: &St, rec_copies_read: bool) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
         let Some((_, trigger)) = page.triggers.iter().find(|(n, _)| n == "onaftergetrecord") else {
             return false;
         };
-        let row = PageVars::of(&engine.program, object, vec![(object, *trigger)]);
+        let row = PageVars::scan(&engine.program, object, vec![(object, *trigger)], rec_copies_read);
         let sets_rec = engine.program.objects[object]
             .rec_slot
             .is_none_or(|rec| row.set.contains(&rec));
@@ -280,7 +340,13 @@ impl Session {
     ///   (QgGoToKeyNextCall.al:278);
     /// - which row a loading GoToKey reads last: codeunit 68335;
     /// - the real chain: the 28 H5 cells of corpus pull request 2703.
+    ///
+    /// After a header filter that `opened_row.rs` served, `filter_new_line.rs` owns the read of Close, as without a GoToKey
+    /// (corpus PR 3115, "LT ORQ Tests": the cells `3.*.1.*`, `3.*.5.*`, `5.*.1.*` and `5.*.5.*`).
     pub(super) fn read_at_close_after_goto(&mut self, st: &St, quiet: bool) -> Result<(), Signal> {
+        if Self::opened_row_filtered(st) {
+            return Ok(());
+        }
         if quiet {
             return self.read_after_goto_move(st, true);
         }
@@ -370,7 +436,7 @@ impl Session {
     }
 
     /// Rec's view is the primary key ascending, without marks, in filter group 0.
-    fn primary_key_view(r: &RecordState) -> bool {
+    pub(super) fn primary_key_view(r: &RecordState) -> bool {
         r.marks.is_empty()
             && !r.marked_only
             && r.key == 0
@@ -390,7 +456,9 @@ impl Session {
             call,
             Some(TestCall::Write(_) | TestCall::Other(PageMethod::Invoke) | TestCall::Page(PageMethod::Close))
         );
-        if !reads || !st.borrow().open || !self.get_record_only_cell(st)? {
+        let filter_line_reads =
+            call == Some(TestCall::Other(PageMethod::Invoke)) && Self::opened_row_read_at_action(st);
+        if !reads || filter_line_reads || !st.borrow().open || !self.get_record_only_cell(st)? {
             return Ok(());
         }
         if self.read_unread_row(st)? {

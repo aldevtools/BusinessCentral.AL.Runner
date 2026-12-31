@@ -386,6 +386,8 @@ pub struct RowOf<'a> {
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
     /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
     pub ran_after_refused: Option<&'a str>,
+    /// `TestResult::errors_before_failure`.
+    pub errors_before_failure: &'a [String],
     pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
 
@@ -403,6 +405,7 @@ impl<'a> From<&'a TestResult> for RowOf<'a> {
             slept_ms: r.slept_ms,
             assumptions: &r.assumptions,
             ran_after_refused: r.ran_after_refused.as_deref(),
+            errors_before_failure: &r.errors_before_failure,
             refusal: r.refusal.as_deref(),
         }
     }
@@ -422,6 +425,7 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
             slept_ms: e.slept_ms,
             assumptions: &e.assumptions,
             ran_after_refused: e.ran_after_refused.as_deref(),
+            errors_before_failure: &e.errors_before_failure,
             refusal: e.refusal.as_deref(),
         }
     }
@@ -434,14 +438,18 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     add_stubs(&mut row, r.stubs);
     crate::dev_endpoint_ui::add_json(&mut row, r.ui_answered);
     add_slept(&mut row, r.slept_ms);
-    // A pass that ran through an unprobed assumption (additive: v2 readers ignore it); the matrix report shows it as PASS*
-    // (ADR-052 3.6).
-    if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
+    // A row of any outcome that ran through an unprobed assumption (additive: v2 readers ignore it); the matrix report
+    // shows a flagged pass as PASS* (ADR-052 3.6).
+    if !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
     // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
     if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
+    }
+    // al-runner issue 12632: the errors before a failure on an unhandled UI call, beside `message`.
+    if !r.errors_before_failure.is_empty() {
+        row.insert("errorsBeforeFailure".into(), serde_json::json!(r.errors_before_failure));
     }
     if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
         add_refusal_site(&mut row, site);
@@ -638,12 +646,14 @@ pub fn junit(
     })
 }
 
-/// The lines under a failed test's line in the run output: its call stack, then the order hint (ADR-066 amendment 12,
+/// The lines under a failed test's line in the run output: the errors before a failure on an unhandled UI call
+/// (al-runner issue 12632), its call stack, then the order hint (ADR-066 amendment 12,
 /// decision 2: why the test may pass in BC's order), then the refused step it ran after (ADR-083 decision 5).
 pub fn failure_tail(r: &TestResult) -> String {
-    let mut tail: String = stack_lines(&r.call_stack)
-        .iter()
-        .map(|frame| format!("\n          {frame}"))
+    let mut tail: String = (r.errors_before_failure.iter())
+        .cloned()
+        .chain(stack_lines(&r.call_stack))
+        .map(|line| format!("\n          {line}"))
         .collect();
     if let Some(h) = &r.order_hint {
         tail.push_str(&format!("\n          order hint: {}", h.text()));
@@ -716,6 +726,9 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
+                            p.extend(
+                                (r.errors_before_failure.iter()).map(|l| ("errorBeforeFailure".into(), l.clone())),
+                            );
                             // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
                             if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
                                 p.push(("ran_after_refused".into(), line.clone()));
@@ -915,6 +928,7 @@ pub(crate) mod tests {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            errors_before_failure: Vec::new(),
             refusal: None,
         }
     }
@@ -1225,6 +1239,24 @@ pub(crate) mod tests {
             "{}",
             failure_tail(&fail)
         );
+    }
+
+    /// Al-runner issue 9914: a row that ran through an unprobed assumption is flagged whatever its outcome; the summary
+    /// counts the flagged passes only.
+    #[test]
+    fn a_row_that_ran_through_an_assumption_is_flagged_whatever_its_outcome() {
+        for outcome in [
+            Outcome::Fail("x".into()),
+            Outcome::NotRun("x".into()),
+            Outcome::Skipped("x".into()),
+        ] {
+            let mut row = r(1, "A", "T1", outcome);
+            assert_eq!(test_row(RowOf::from(&row)).get("flagged"), None);
+            row.assumptions = vec![al_testrun::assumptions::Assumption::TextDigitsToInteger];
+            let doc: serde_json::Value = serde_json::from_str(&json(&[&row], 1, 1.0)).unwrap();
+            assert_eq!(doc["tests"][0]["flagged"], serde_json::json!(true), "{doc}");
+            assert_eq!(doc["flagged"], serde_json::json!(0), "{doc}");
+        }
     }
 
     #[test]

@@ -40,7 +40,7 @@ mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 /// Whether a field is an Enum (not an Option) and its members as (ordinal, name, caption).
-type FieldMembers = (bool, Vec<(i32, String, String)>);
+pub(crate) type FieldMembers = (bool, Vec<(i32, String, String)>);
 
 /// First number of the platform's system fields (`SystemId`, ...); they are
 /// not counted by `FieldCount` (docs/probes-needed.md).
@@ -213,8 +213,6 @@ impl Session {
                 crate::state::RecordRefLock {
                     table: st.table,
                     company: st.company.clone(),
-                    plain: args.is_empty() && st.filters.is_empty(),
-                    positioned: st.position.is_some(),
                     at,
                 }
             };
@@ -559,7 +557,7 @@ impl Session {
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
-            self.record_id_tables_by_prefix(name)?
+            self.record_id_tables_by_prefix(name)
         } else {
             tables
         };
@@ -1235,7 +1233,7 @@ impl Session {
 
     /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
     fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
-        if crate::records::media_key_marked(src) {
+        if self.lookup_key_copy_mark(src)?.is_none() && crate::records::media_key_marked(src) {
             return Err(Signal::unsupported(format!(
                 "RecordRef.GetTable of a record {}",
                 crate::records::MEDIA_KEY
@@ -1292,6 +1290,8 @@ impl Session {
                 // as any RecordRef: GetView, SetView, SetFilter, FindFirst (corpus
                 // corpus:"LT RSV RunPageLink SetView", RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
                 forget_run_page_link_open(&mut copy);
+                copy.get_table_lookup_key =
+                    matches!(args.first(), Some(Value::Record(_))) && self.lookup_key_copy_mark(&src)?.is_some();
                 self.variant_refs
                     .install_get_table_buffer(lib, copy, record_source(from_variant, args))?;
                 return Ok(Value::Null);
@@ -1376,6 +1376,7 @@ impl Session {
         }
         let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
+        Self::ref_method_on_walk(method, &rec, args);
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
                 self.engine.program.objects[t.object as usize].id,
@@ -1467,9 +1468,8 @@ impl Session {
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
-            // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
-            // Truncate_WithoutTriggerArgument).
+            // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)
@@ -1731,7 +1731,25 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
+            self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s);
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
+            // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
+            if d.marked_only != s.marked_only
+                || d.marks.len() != s.marks.len()
+                || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
+            }
+            d.take_mark_set(&s);
+            // The RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField, also with a temporary record on
+            // either side or on both; with ShareTable true the target gets none.
+            let auto_calc = if share { Vec::new() } else { s.auto_calc.clone() };
+            if d.auto_calc != auto_calc {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+            }
+            d.auto_calc = auto_calc;
+            d.auto_calc_dropped = !share && s.auto_calc_dropped;
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;
@@ -1991,7 +2009,7 @@ impl Session {
                     }
                     let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v, written)?;
                     if let Value::Decimal(d) = &v {
-                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
+                        self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::Other, || false)?;
                     }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);

@@ -405,6 +405,7 @@ impl Report {
                     cells: None,
                     skipped_by_option: false,
                     ran_after_refused: None,
+                    errors_before_failure: Vec::new(),
                     refusal: None,
                 }
             })
@@ -449,6 +450,7 @@ mod tests {
                 application_aggregate: Vec::new(),
                 lazy: vec![None],
                 paths: Vec::new(),
+                named_reads: Vec::new(),
                 skipped: Vec::new(),
                 skipped_details: Vec::new(),
             };

@@ -6,8 +6,6 @@
 
 use al_builtins::assumptions::{Assumption, take_hits};
 
-use super::clear_shared_codeunit::assert_refused;
-
 /// The shape of 1650 ("CNC Owner" :287-347, "CNC Holder" :349-419), cut down: `Owner`'s OnRun reaches its ClearAll through
 /// two local procedures; the plain `H` holds the register and the owner in globals and runs the owner by the statement
 /// form. Each other codeunit flips one fact.
@@ -326,23 +324,19 @@ fn a_never_called_register_in_a_measured_call_path_stays_shared_flagged() {
     }
 }
 
-// A second other holder: no cell measures it, refused as main.
+// A never-called register stays shared whatever holds it and from wherever ClearAll runs, so the holder's write is
+// read through the owner (assumption clear-all-shared-instance). Issue 12493 third set: U04 two holders.
 #[test]
-fn a_never_called_register_with_two_other_holders_refuses() {
-    let (got, hit) = tree("TwoHolders");
-    assert_refused(
-        "TwoHolders",
-        &got,
-        "a holder other than the one variable the corpus measures shares the register",
-    );
-    assert!(!hit);
+fn a_never_called_register_with_two_other_holders_stays_shared() {
+    assert_eq!(tree("TwoHolders").0, "5");
 }
 
-// Every other holder and call path: refused as main. Two facts of the probe without the others, the "Whse.-Activity-Post"
-// shape with another chain of local procedures (two), a guarded Run or `Codeunit.Run(Codeunit::...)` of the
-// holder, a holder run from a codeunit that is no test codeunit, the owner passed by var, and other ClearAll paths.
+// Issue 12493 third set: U08 OnRun, U09 guarded Run, U10 local procedure, U02 shared by var (the holder a local), and
+// their chains. The owner with a TableNo and a never-called register is corpus PR 1650 (the measured paths above).
+// ActivityByCodeunitId returns a literal: it only has to run.
 #[test]
-fn a_never_called_register_in_an_unmeasured_holder_or_path_refuses() {
+fn a_never_called_register_in_another_holder_or_path_stays_shared() {
+    assert_eq!(tree("ActivityByCodeunitId").0, "ran");
     for cell in [
         "ClearAllInOnRun",
         "OneLocalProcedure",
@@ -353,7 +347,6 @@ fn a_never_called_register_in_an_unmeasured_holder_or_path_refuses() {
         "ActivityTwoLocals",
         "ActivityOwnerByVar",
         "ActivityGuarded",
-        "ActivityByCodeunitId",
         "ActivityFromAPlainCodeunit",
         "BaseFromAPlainCodeunit",
         "ActivityFromAPublicProcedure",
@@ -362,31 +355,23 @@ fn a_never_called_register_in_an_unmeasured_holder_or_path_refuses() {
         "PublicProcedureBeforeClearAll",
         "ChainOnAnotherOwnerInstance",
     ] {
-        let (got, hit) = tree(cell);
-        assert_refused(
-            cell,
-            &got,
-            "the ClearAll runs in a call path or a holder of the register other than the one the corpus measures",
-        );
-        assert!(!hit, "{cell}");
+        assert_eq!(tree(cell).0, "5", "{cell}");
     }
 }
 
 // The owner held by another variable besides the one that runs it: a parameter copy (var or by value) of the holder's
 // global, the test's own variable set into the holder, or a SingleInstance codeunit's global beside the running local.
-// No cell of 1650 measures them; refused as main.
+// ClearAll resets the globals of the one owner instance, and the never-called register stays shared (issue 12493 third
+// set U01 by value, U02 by var, U03 procedure result, U04 two holders, U05 SingleInstance holder).
 #[test]
-fn a_never_called_register_whose_owner_two_variables_hold_refuses() {
-    let wrong: Vec<_> = [
+fn a_never_called_register_whose_owner_two_variables_hold_stays_shared() {
+    for cell in [
         "HolderGlobalRunThroughVarParameter",
         "HolderGlobalRunThroughValueParameter",
         "OwnerAlsoHeldByTheTest",
         "OwnerRunThroughProcedureResult",
         "LocalOwnerAlsoHeldBySingleInstanceGlobal",
-    ]
-    .into_iter()
-    .map(|cell| (cell, tree(cell)))
-    .filter(|(_, (got, hit))| *hit || !got.starts_with("refused: "))
-    .collect();
-    assert!(wrong.is_empty(), "{wrong:?}");
+    ] {
+        assert_eq!(tree(cell).0, "5", "{cell}");
+    }
 }
