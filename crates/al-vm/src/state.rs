@@ -1008,6 +1008,9 @@ pub(crate) struct VariableCulture {
 pub(crate) struct ReportState {
     /// How many calls of a report builtin run now (`reports/excel_sheets.rs` `report_call`), from the entry to every way out.
     pub(crate) report_calls: u32,
+    /// Counts the reads that found selection state for a rendering report (`Session::note_report_management_state`). Only a
+    /// difference over one run or save is read.
+    pub(crate) management_state_seen: u64,
     /// `Report.Run` on a variable: the variable gets a new instance when the run ends and the old one keeps its state for whoever holds it.
     pub(crate) rebind_after_run: bool,
     /// `CurrReport.Language` of the running report (`reports.rs`); `None` until a trigger sets it.

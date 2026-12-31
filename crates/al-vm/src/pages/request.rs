@@ -653,7 +653,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let inst = st.borrow().instance.clone().expect("open page");
         let schema = self.report_schema_of(&inst)?;
-        if let Some(why) = schema.report().dataset_unsupported.first() {
+        if let Some(why) = schema.report().save_as_refusal() {
             return unsupported(format!("SaveAsXml of \"{}\": {why}", schema.name()));
         }
         if schema.report().transaction_type.is_some() {
@@ -728,7 +728,7 @@ impl Session {
                 schema.name()
             ));
         }
-        if let Some(why) = report.dataset_unsupported.first() {
+        if let Some(why) = report.save_as_refusal() {
             return unsupported(format!("SaveAs{format} of \"{}\": {why}", schema.name()));
         }
         if report.transaction_type.is_some() {
@@ -767,6 +767,7 @@ impl Session {
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
         let fresh = crate::dataset::Dataset::for_request_page(evaluations);
         let outer = self.report.dataset.replace(fresh);
+        self.keep_render_plan(output);
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {
