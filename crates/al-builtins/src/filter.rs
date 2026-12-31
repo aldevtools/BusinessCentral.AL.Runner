@@ -112,11 +112,26 @@ impl FilterExpr {
         };
         // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
         // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
-        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>). Equality stays exact.
+        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
         let ord = |x: &Value| match (v, x) {
-            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
-                crate::collation::text_value_key_order(a, b, matches!(x, Value::Text(_))),
-            ),
+            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+                Some(crate::collation::text_key_order(a, b))
+            }
+            // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
+            // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
+            (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+                crate::collation::code_filter_order(a, b, || cmp(x)).or_else(|| cmp(x))
+            }
+            _ => cmp(x),
+        };
+        // Equality is exact, but a letter ties with its two-letter spelling: `Straße` finds `Strasse`
+        // (corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
+        let eq = |x: &Value| match (v, x) {
+            (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b))
+                if !a.has_marker() && !b.has_marker() && crate::collation::same_spelling(a, b) =>
+            {
+                Some(Ordering::Equal)
+            }
             _ => cmp(x),
         };
         match self {
@@ -127,8 +142,8 @@ impl FilterExpr {
                         .as_ref()
                         .is_none_or(|h| matches!(ord(h), Some(Ordering::Equal | Ordering::Less)))
             }
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => cmp(x) == Some(Ordering::Equal),
-            FilterExpr::Ne(x) => matches!(cmp(x), Some(Ordering::Less | Ordering::Greater)),
+            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => eq(x) == Some(Ordering::Equal),
+            FilterExpr::Ne(x) => matches!(eq(x), Some(Ordering::Less | Ordering::Greater)),
             FilterExpr::Lt(x) => ord(x) == Some(Ordering::Less),
             FilterExpr::Le(x) => matches!(ord(x), Some(Ordering::Less | Ordering::Equal)),
             FilterExpr::Gt(x) => ord(x) == Some(Ordering::Greater),
@@ -405,6 +420,12 @@ fn did_not_expect(what: &str) -> String {
 fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
+    }
+    // A bound or a value keeps `ß`, as a Code holds it (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges,
+    // assumption `latin-accent-order`). A wildcard pattern with `ß` is not measured: it upper-cases to `SS`.
+    if s.contains('ß') && !s.contains(['*', '?']) {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+        return Ok(s.split('ß').map(str::to_uppercase).collect::<Vec<_>>().join("ß"));
     }
     Ok(s.to_uppercase())
 }
@@ -2687,27 +2708,27 @@ mod compare_error_tests {
         assert!(f.compare_error(&Value::Code("".into())).is_none());
     }
 
-    /// al-runner issue 8195: `SetRange(Name, 'A', 'B')` on a Text field finds `Ærø` (assumption `text-key-ae-sorts-as-ae`); on a
-    /// Code field the range keeps main's answer.
+    /// `A..B` finds `Ærø` and `ærø` on a Text and on a Code field (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges `rangeAtoB`
+    /// and `codeRangeAtoB`: N05; `aerø`, N24, has the spelling of `ærø`; al-runner issue 8195).
     #[test]
-    fn a_text_range_holds_the_capital_ae_as_ae() {
+    fn a_range_holds_ae_as_two_letters() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let c = |s: &str| Value::Code(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
         assert!(range.matches_checked(&t("Ærø")));
         assert!(range.matches_checked(&t("Alpha")));
         assert!(!range.matches_checked(&t("Bravo")));
-        assert!(!range.matches_checked(&t("ærø")));
-        assert!(!FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
+        assert!(range.matches_checked(&t("ærø")));
+        assert!(FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
     }
 
-    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so a range on `Æ` and an
-    /// `@` filter on `É` refuse there; equality and plain letters keep their answer.
+    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so an `@` filter on `É`
+    /// refuses there; a range on `Æ` is the same on both (corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `rangeAtoB`).
     #[test]
     fn matches_refuses_the_letters_measured_on_normal_records_only() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
-        assert!(range.matches(&t("Ærø")).is_err());
+        assert!(range.matches(&t("Ærø")).unwrap());
         assert!(range.matches(&t("Alpha")).unwrap());
         assert!(FilterExpr::Eq(t("Ærø")).matches(&t("Ærø")).unwrap());
         assert!(FilterExpr::Like("emile".into(), true).matches(&t("Émile")).is_err());
