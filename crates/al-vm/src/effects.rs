@@ -546,8 +546,8 @@ impl Walk<'_> {
             | Expr::BaseInstance
             | Expr::ThisInstance
             | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => Ok(()),
+            | Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a, at, inst)),
             Expr::Unary(_, a)
             | Expr::Convert(_, a)
             | Expr::FieldOf(a, _)

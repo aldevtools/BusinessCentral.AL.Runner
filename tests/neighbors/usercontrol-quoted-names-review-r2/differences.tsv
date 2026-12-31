@@ -1,0 +1,12 @@
+# key	entry
+NB R2 Tests::UppercaseNonAscii	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::LettersOutsideBasicPlane	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstPunctuation	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstSpace	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstUnderscore	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstSymbol	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstOtherNumber	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstOutsideBasicPlane	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstConnector	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::FirstMark	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB R2 Tests::OtherCategories	ASSUMED usercontrol-quoted-name (corpus PR 3167)
