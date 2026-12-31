@@ -149,11 +149,12 @@ impl RowBlock {
         self.end_shown = true;
     }
 
-    /// A load past the rows held, after the fill (a GoToKey, a move onto the last row held): a short one shows the end of
-    /// the view, a full one does not.
-    pub fn note_later_load(&mut self, full: bool) {
-        self.end_shown |= !full;
-        self.end_left_open = full;
+    /// A load ends. `open`: the view's end is not shown by it. A load past the rows held, after the fill (a GoToKey, a
+    /// move onto the last row held) leaves the end open when it is full. The fill of the open leaves it open when a row
+    /// follows its last one.
+    pub fn note_later_load(&mut self, open: bool) {
+        self.end_shown |= !open;
+        self.end_left_open = open;
     }
 
     /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that

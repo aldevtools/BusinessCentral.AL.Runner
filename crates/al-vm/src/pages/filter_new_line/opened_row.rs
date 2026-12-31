@@ -41,6 +41,8 @@ struct FilterShape {
     value_changes: bool,
     /// The row triggers the page runs, in the order of `ROW_TRIGGERS`.
     runs: [bool; 3],
+    /// The OnValidate inserted rows into the page's own table.
+    own_inserts: bool,
     /// The OnValidate removed the filter of a field.
     removes: bool,
     /// The modal Worksheet with all three triggers (`sheet_needs_rules`).
@@ -381,6 +383,13 @@ impl Session {
         let row_rule = page_measured
             && r.filters.iter().all(|f| measured(f, &start.filters) && group_kept(f))
             && start.filters.iter().all(|f| measured(f, &r.filters));
+        // Rows the OnValidate may insert into the page's own table: on a List with OnAfterGetRecord alone and Update(false),
+        // on its first row (`opened_row_has_cell`). Corpus PR 3115, "LT ORX Tests": `Opened20_FilterRemoved_InsertAfterView`,
+        // `Opened20_FilterRemoved_InsertAtTableEnd`. A row inserted before that one leaves the page to the answer without the
+        // rule (`Opened20_FilterRemoved_InsertBeforeFirst` is measured and not served).
+        let inserts_measured = row_rule && list && runs == READS_ROWS && update_only && !r.temporary;
+        let written = self.tx.writes_since(ran.record_writes);
+        let own_inserts = written.is_some_and(|w| w.iter().any(|w| w.table == table));
         let served = page_ok
             && self.editable_has_cell(st, row_rule)
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
@@ -396,9 +405,8 @@ impl Session {
             && self.in_plain_primary_key(st)
             && matches!(ran.saves.as_slice(), [Update(_)] | [SaveRecord, Update(false)])
             && ran.positioned.is_none()
-            && self
-                .other_table_writes_since(ran.record_writes, table)
-                .is_some_and(|w| self.only_single_inserts(w, ran.changes))
+            && written.is_some_and(|w| self.only_single_inserts(w, ran.changes))
+            && (!own_inserts || inserts_measured)
             && source_ok
             && (values_changed || row_rule)
             && Self::rec_untouched(&start.fields, &r.fields, row_rule, runs == READS_ROWS && update_only);
@@ -416,6 +424,7 @@ impl Session {
             runs,
             removes,
             sheet_with_line,
+            own_inserts,
         })
     }
 
@@ -477,7 +486,7 @@ impl Session {
             true => MoreCalls::VarWrites,
             false => MoreCalls::GoToKey,
         };
-        Ok(self.stands_where_opened(st, calls))
+        Ok(self.stands_where_opened(st, calls) && (!shape.own_inserts || self.opened_on_first_row(st, start)?))
     }
 
     /// An action starts on a row a served filter kept or went to: `long_view_before_action` reads that row when the server
@@ -488,8 +497,9 @@ impl Session {
 
     /// The platform closes the modal Worksheet its handler left open: the page reads the row it stands on when the reads after
     /// an action or a filter, the last call but for value reads, ended on another row (corpus PR 3115, "LT ORB Tests": `F2_25`,
-    /// `F3_WI_G15`; after a filter with no action, the probe cells `WIm.U.K.1.0.F` and `WIm.U.K.0.1.F` (no read)). A close
-    /// trigger has no cell: no read, as without these rules.
+    /// `F3_WI_G15`; after a filter with no action, "LT ORX Tests": `Close_NoInsertWorksheet2`, where the server stands on
+    /// another row, and `Close_NoInsertWorksheet2ShownFirst_NoRead`, where it ends on the shown row and nothing is read).
+    /// A close trigger has no cell: no read, as without these rules.
     pub(in crate::pages) fn opened_row_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let close_code = |name: &str| {

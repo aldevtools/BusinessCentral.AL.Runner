@@ -73,20 +73,29 @@ impl Session {
             && (self.page_code_is(st, &CODE)? || self.page_code_is(st, &WITH_NEW_RECORD)?))
     }
 
-    /// The open has read a full load: on a page of the shape the client also knows whether a row follows (corpus PR 2470:
-    /// a view of 20 rows never loads again, one of 21 does even after a row was deleted). Reads that row without a trigger
-    /// and leaves Rec as it was.
-    pub(super) fn note_end_at_full_open(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.page_grows_one_block(st)? {
-            return Ok(());
-        }
+    /// The open has read a full load, which ends on the row `last`: whether a row follows it is settled now, not from the
+    /// rows that exist later (corpus PR 3115, "LT ORX Tests": `Opened20_FilterRemoved_InsertAfterView`,
+    /// `Opened20_FilterRemoved_InsertAtTableEnd`, `Opened21_FilterRemoved_NoInsert_NoDownLoad`). On a page of the shape the
+    /// block knows its end by it (corpus PR 2470: a view of 20 rows never loads again, one of 21 does even after a row
+    /// was deleted). Reads that row without a trigger and leaves Rec as it was.
+    pub(super) fn note_end_at_full_open(&mut self, st: &St, last: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let held = rec.borrow().fields.clone();
-        let more = self.nav_next(st, 1);
-        rec.borrow_mut().fields = held;
-        if !more? {
-            st.borrow_mut().window.mark_end_known();
+        let grows = self.page_grows_one_block(st)?;
+        let followed = if grows {
+            let held = rec.borrow().fields.clone();
+            let more = self.nav_next(st, 1);
+            rec.borrow_mut().fields = held;
+            more?
+        } else {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            probe.borrow_mut().fields = last.to_vec().into();
+            self.rows_from(&probe, 1, 2)?.len() == 2
+        };
+        let window = &mut st.borrow_mut().window;
+        if grows && !followed {
+            window.mark_end_known();
         }
+        window.note_later_load(followed);
         Ok(())
     }
 

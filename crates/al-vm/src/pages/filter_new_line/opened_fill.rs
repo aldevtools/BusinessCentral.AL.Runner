@@ -39,7 +39,8 @@ impl Session {
 
     /// Whether a read of the page has shown it the end of the view `left`, which it leaves (`Refresh::held`). A load that
     /// ends short shows it. A full load shows it only in a fill (cell `Rn.U.P.21.19.FA`), not in a GoToKey, also when its
-    /// last row is the last of the view.
+    /// last row is the last of the view. The fill of the open settles that when it ends (`note_end_at_full_open`); only
+    /// after another fill the table is asked here.
     fn end_was_shown(&mut self, st: &St, left: &Rec) -> Result<bool, Signal> {
         let last = st.borrow().window.last_of_a_full_fill().map(|w| w.stored.clone());
         let Some(last) = last else {

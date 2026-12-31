@@ -25,7 +25,10 @@ modal	cells	no|yes
 OnFindRecord and OnNextRecord	cells	none
 row triggers of others	cells	none
 row trigger reads xRec	cells	no
-OnValidate writes the page table	cells	no
+OnValidate writes the page table	cells	no|single-row insert
+row the OnValidate inserts	cells	none|after the view|at the table end
+rows of the view when the fill of the open ends	cells	20|21
+the filter drops the row the page stands on	cells	end shown|end not shown
 Editable	cells	true|false|CurrPage.Editable := true|CurrPage.Editable := false|Editable(true) on the page variable
 move after the filter	no-shape	on a kept row main answers it; after the page left its row only a value read, a control property, an action, Close and a SetValue on the view without rows are answered
 page handle	rule

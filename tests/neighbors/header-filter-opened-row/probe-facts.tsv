@@ -133,3 +133,17 @@ last call before the platform close	SetValue	corpus-pr3115:"LT ORX Tests"/Close_
 rows of a modal sheet at the platform close	2	corpus-pr3115:"LT ORX Tests"/Close_Worksheet2
 rows of a modal sheet at the platform close	14	corpus-pr3115:"LT ORX Tests"/Close_NoInsertWorksheet14
 rows of a modal sheet at the platform close	60	corpus-pr3115:"LT ORX Tests"/Close_Worksheet60
+OnValidate writes the page table	single-row insert	corpus-pr3115:"LT ORX Tests"/Opened20_FilterRemoved_InsertAfterView
+row the OnValidate inserts	none	corpus-pr3115:"LT ORX Tests"/Opened20_FilterRemoved_NoInsert
+row the OnValidate inserts	after the view	corpus-pr3115:"LT ORX Tests"/Opened20_FilterRemoved_InsertAfterView
+row the OnValidate inserts	at the table end	corpus-pr3115:"LT ORX Tests"/Opened20_FilterRemoved_InsertAtTableEnd
+rows of the view when the fill of the open ends	20	corpus-pr3115:"LT ORX Tests"/Opened20_FilterRemoved_NoInsert
+rows of the view when the fill of the open ends	21	corpus-pr3115:"LT ORX Tests"/Opened21_FilterRemoved_NoInsert_NoDownLoad
+the filter drops the row the page stands on	end shown	corpus-pr3115:"LT ORX Tests"/GoTo100Then60_RowDropped_LastRead
+the filter drops the row the page stands on	end shown	corpus-pr3115:"LT ORX Tests"/GoTo100Then5_RowDropped_LastReadLoadsDown
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/GoTo60_RowDropped_LastNotRead
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/GoTo95Then40_RowDropped_LastNotRead
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/RowDropped_GoTo45
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/OpenedFiltered_RowDropped_ShortRest
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/OpenedFiltered_AtTheBound
+the filter drops the row the page stands on	end not shown	corpus-pr3115:"LT ORX Tests"/OpenedFilteredNewRecord_AtTheBound
