@@ -264,11 +264,11 @@ impl Session {
         self.mark_closed(st);
         // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
         // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-        self.last_error = al_builtins::native::AlError {
+        self.replace_last_error(al_builtins::native::AlError {
             message: String::new(),
             code: "PageCloseRequest".into(),
             ..Default::default()
-        };
+        });
         Ok(())
     }
 }

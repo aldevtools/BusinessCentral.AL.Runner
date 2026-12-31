@@ -102,7 +102,7 @@ class CrateProgramRule(unittest.TestCase):
     """The test programs of al-vm and al-testrun are built and ranked when the diff touches their crate."""
 
     def test_the_programs_of_a_touched_crate_are_built(self):
-        self.assertEqual(cs.programs({"al-builtins"}), cs.OWN)
+        self.assertEqual(cs.programs({"al-sema"}), cs.OWN)
         vm, run = cs.programs({"al-vm"}), cs.programs({"al-testrun"})
         self.assertIn(("al-vm", "language"), vm)
         self.assertIn(("al-testrun", "suite"), vm)  # a change of the VM turns the runner's suite red too
@@ -119,6 +119,13 @@ class CrateProgramRule(unittest.TestCase):
         found = {os.path.splitext(n)[0] for n in os.listdir(tests)
                  if n.endswith(".rs") or os.path.exists(os.path.join(tests, n, "main.rs"))}
         self.assertEqual({t for p, t in cs.programs({"al-vm"}) if p == "al-vm"}, found | {"lib"})
+
+    def test_every_unit_test_of_al_builtins_runs_when_the_crate_changed(self):
+        # The map does not measure them yet, so no ranking can select them.
+        entry = ("al-builtins", "lib")
+        self.assertIn(entry, cs.programs({"al-builtins"}))
+        self.assertEqual(cs.wanted(None, [], {"tests": set(), "crates": {"al-builtins"}})[entry], (set(), {""}))
+        self.assertNotIn(entry, cs.wanted(None, [], {"tests": set(), "crates": {"al-vm"}}))
 
 
 class Programs(unittest.TestCase):

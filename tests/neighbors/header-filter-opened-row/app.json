@@ -1,0 +1,16 @@
+{
+  "id": "1d8c4b7e-6a2f-4c9d-8b15-3e7a0f4d9c62",
+  "name": "Neighbors header filter opened row",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 77430,
+      "to": 77459
+    }
+  ],
+  "features": ["NoImplicitWith"]
+}

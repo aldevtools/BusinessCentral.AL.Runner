@@ -164,6 +164,8 @@ block names an assembly and a type. At run time `NavAutomationHelper` calls
   extracted artifact is on disk, the assembly a type names and the service-tier
   assemblies it references are fetched by range from the platform artifact
   into `<cache>/artifacts/<build>/service` on first use (`al_deps::service_tier`).
+  The build of the run is decided in one place (`alrunner-cli/src/run_build.rs`), also
+  when every package is on disk (al-runner issue 10235).
 - **Compile time.** Compilation never starts the sidecar. AL0296 (Cloud target
   uses `DotNet`) is checked from `app.json`, for apps we compile that are not
   Microsoft's. AL0185 (type missing) is **not** reproduced statically. BC would

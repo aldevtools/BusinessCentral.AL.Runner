@@ -84,6 +84,7 @@ impl Session {
         r: &al_ir::Routine,
     ) -> Value {
         let value = Self::returned_record(&r.ret, value);
+        let value = self.returned(value, locals, r);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
         self.returned_array(value, locals, object, r)
@@ -129,11 +130,21 @@ impl Session {
         v
     }
 
+    /// The record a Variant gets by value where the source is no assignment: a Variant parameter of an event, an element of an
+    /// array of Variant passed by value or copied by CopyArray. A temporary record goes by the rule of `variant_copy.rs`.
+    pub(crate) fn record_handed_on(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+        if rc.borrow().temporary {
+            self.out_of_variant(rc, true)
+        } else {
+            self.record_into_variant(rc)
+        }
+    }
+
     /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     pub(crate) fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            let copy = self.record_into_variant(rc);
+            let copy = self.record_handed_on(rc);
             crate::consistent_marks::page_view_into_variant(rc, &copy);
             copy
         } else {
@@ -155,7 +166,7 @@ impl Session {
             .map(|v| match v {
                 Value::Record(rc) => {
                     let copy = if variants {
-                        self.record_into_variant(rc)
+                        self.record_handed_on(rc)
                     } else {
                         self.record_by_value_unmeasured(rc)
                     };
@@ -254,6 +265,7 @@ impl Session {
         d.take_buffer_marks(&src.borrow());
         d.own_read = Default::default();
         d.rolled_read = Default::default();
+        d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
         d.innermost_xrec_assumed = false;

@@ -305,7 +305,7 @@ codeunit 69853 T
         Report.SaveAs(Report::"ER Data Close", Params('ER Data Close', 69861), ReportFormat::Xml, OutStr, RecRef);
     end;
 
-    procedure VariableDescending()
+    procedure VariableDescending(): Text
     var
         Rpt: Report "ER Rpt";
         Row: Record "ER Row";
@@ -316,6 +316,7 @@ codeunit 69853 T
         Row.Ascending(false);
         RecRef.GetTable(Row);
         Rpt.Execute(Params('ER Rpt', 69852), RecRef);
+        exit(L.Take());
     end;
 
     procedure VariableSecondItem()
@@ -412,9 +413,14 @@ fn on_close_page_in_a_saveas_with_parameters_and_a_recordref_is_refused() {
     refused("SaveAsClosePageWithRecordRef", "OnClosePage");
 }
 
+/// Measured on a local server of the 28 series in this shape (assumption `report-recordref-view-over-parameters`; the corpus
+/// asserts it unfiltered only): a filtered and descending RecordRef through a report variable reads its rows in that order.
 #[test]
-fn a_descending_view_through_a_report_variable_is_refused_with_parameters() {
-    refused("VariableDescending", "a view other than a filter");
+fn a_descending_view_through_a_report_variable_reads_its_order_with_parameters() {
+    assert_eq!(
+        text(run_in(SRC, "T", "VariableDescending")),
+        "pre filter=[2..5];row 5;row 4;row 3;row 2;PostReport;"
+    );
 }
 
 #[test]
