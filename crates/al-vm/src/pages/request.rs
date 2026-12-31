@@ -767,6 +767,7 @@ impl Session {
         let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
         let fresh = crate::dataset::Dataset::for_request_page(evaluations);
         let outer = self.report.dataset.replace(fresh);
+        self.keep_render_plan(output);
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {

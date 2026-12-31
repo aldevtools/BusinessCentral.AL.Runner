@@ -8,6 +8,7 @@ use super::Format;
 use super::facts::{Facts, Kind, Target};
 use crate::dispatch::BoundAt;
 use crate::report_placeholder::SaveOutput;
+use crate::report_save::Since;
 use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, SaveTarget, Schema};
 use crate::{Session, Signal};
@@ -122,8 +123,8 @@ impl Session {
         matches!(report.default_layout_kind.as_str(), "rdlc" | "word") && report.use_request_page == Some(false)
     }
 
-    /// Puts the document of a save to a stream without a Custom layout (`standard`) on the dataset of its run, for
-    /// [`Session::hand_over_document`].
+    /// Puts the plan of a save on the dataset of its run, and the document of one to a stream without a Custom layout
+    /// (`standard`), for [`Session::hand_over_document`].
     pub(crate) fn attach_document(
         &mut self,
         standard: bool,
@@ -133,6 +134,7 @@ impl Session {
         plain: bool,
         platform_event: bool,
     ) {
+        self.keep_render_plan(Some(output));
         if let (true, Some(dataset), SaveTarget::Stream(blob)) = (standard, &mut self.report.dataset, target) {
             dataset.document = Some(SaveDocument {
                 output: output.clone(),
@@ -219,8 +221,9 @@ impl Session {
     /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). The exception is an Xml save whose
     /// platform raise waits for the end of the run (`SaveDocument::after_run`): it calls who is bound then, as main does;
     /// issue 12627 tracks the difference from BC. A run that renders without a dataset row makes no document
-    /// ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
-    pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+    /// ([`Session::run_without_a_row`]). `since`: the start of the run, for its bindings and for the state seen since then.
+    pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let at = since.at;
         if run.dataset {
             let Some(mut save) = self.report.dataset.as_mut().and_then(|d| d.document.take()) else {
                 return Ok(());
@@ -247,9 +250,9 @@ impl Session {
         if !run.wrote_row.get() {
             return Ok(());
         }
-        let since = self.since(at, false);
         let mut replaced = false;
         if self.run_document_is_seen(schema, at) {
+            // `since` is the start of the run: a selection row a trigger has removed again still counts.
             self.refuse_rebound_run_events(schema, since)?;
             replaced = self.raise_run_document(schema)?;
         }

@@ -5,5 +5,6 @@ Company Information row	rule
 rows ReportManagement reads	cells	only rows of other reports, or none
 design-time layout selection	cells	none
 forward to GetFilename or the merger	cells	not heard
+own subscriber to the platform event GetFilename	cells	not heard
 call	rule
 layout kind	rule

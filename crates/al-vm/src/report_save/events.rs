@@ -71,16 +71,26 @@ impl Session {
 
     /// The state ReportManagement's own subscribers would read and no cell measures, as it is now: a design-time layout
     /// selection held, or a layout or printer selection row for the report.
+    ///
+    /// Read only where it decides something: it ends the exemption of ReportManagement's own subscribers, which count only
+    /// for a test that sees one of them.
     fn has_report_management_state(&self, schema: &Schema) -> Result<bool, Signal> {
-        Ok(self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?)
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let own = self.report_management_object();
+        let seen = (self.engine.events)
+            .unraised_subscriber(&reporting, None, None, &|u| {
+                Some(u.object) == own && self.unraised_seen(u)
+            })
+            .is_some();
+        Ok(seen && (self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?))
     }
 
     /// Records the state at a moment of a render a later trigger may take it away from: after OnPreReport, and where the
     /// document is made, before and after its event and ahead of OnPostReport.
-    pub(crate) fn note_report_management_state(&mut self, schema: &Schema) -> Result<bool, Signal> {
+    pub(crate) fn note_report_management_state(&mut self, schema: &Schema) -> Result<(), Signal> {
         let there = !schema.report().output.is_empty() && self.has_report_management_state(schema)?;
         self.report.management_state_seen += u64::from(there);
-        Ok(there)
+        Ok(())
     }
 
     /// Whether that state was there at any moment BC may read it: before the selection events (`held`), at a moment recorded
@@ -95,17 +105,21 @@ impl Session {
     /// for a report, and each one only reads and calls integration events of ReportManagement, which have their own check
     /// (assumption `report-run-without-output`; SelectReportLayoutCode also clears "Design-time Report Selection").
     ///
-    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard, or
-    /// [`Session::report_management_state_unmeasured`].
+    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard,
+    /// another subscriber to the platform event GetFilename, or [`Session::report_management_state_unmeasured`].
+    /// GetFilename is not raised and no list of refused events has it, so a run that goes on would skip it silently.
     pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
+        let own = self.report_management_object();
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
             self.unraised_subscriber_since("reportmanagement", Some(e), None, since.at)
                 .is_some()
         });
-        if heard || self.report_management_state_unmeasured(schema, since)? {
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let named = (self.unraised_subscriber_since(&reporting, Some("getfilename"), own, since.at)).is_some();
+        if heard || named || self.report_management_state_unmeasured(schema, since)? {
             return Ok(None);
         }
-        Ok(self.report_management_object())
+        Ok(own)
     }
 
     /// Whether a subscriber the test can see listens to platform event `key` and refuses it, ReportManagement's own aside
