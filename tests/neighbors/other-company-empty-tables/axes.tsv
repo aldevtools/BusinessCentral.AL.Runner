@@ -1,0 +1,9 @@
+# gate: al-vm/src/companies/corpus_other_company.rs, Session::empty_in_corpus_other_company
+company name	cells	My Company
+app of the table	cells	an app installed in the corpus CI database
+table type	cells	Normal
+obsolete state	cells	not Removed
+data per company	cells	true
+holds rows in the sweep	cells	no
+version	rule	27.5|28.5|29.0
+reader	no-shape	the rule answers the state of the database and does not read who reads it

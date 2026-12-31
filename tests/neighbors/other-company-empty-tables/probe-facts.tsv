@@ -1,0 +1,18 @@
+# axis	value	cell
+company name	My Company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+company name	another company	NOT MEASURED the sweep reads My Company only
+app of the table	an app installed in the corpus CI database	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+app of the table	another app	NOT MEASURED not in that database
+table type	Normal	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+table type	not Normal	NOT MEASURED the sweep reads TableType = Normal only
+obsolete state	not Removed	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+obsolete state	Removed	NOT MEASURED the sweep leaves it out
+data per company	true	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+data per company	false	NOT MEASURED the sweep reads per-company tables only
+holds rows in the sweep	no	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty
+holds rows in the sweep	yes	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+version	27.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+version	28.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+version	29.0	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+reader	RecordRef opened in the company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+reader	record switched with ChangeCompany	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty

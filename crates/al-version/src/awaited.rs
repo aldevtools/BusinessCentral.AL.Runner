@@ -381,7 +381,7 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
 /// The per-company tables that hold rows in "My Company" of the corpus CI database, as a sweep of "Table Metadata" there
 /// found them on the target's major (al-runner issue 12177, assumption `other-company-empty-tables`, al-vm
 /// `companies/corpus_other_company.rs`): 27.5, 28.5 and 29.0 each have their own list, out of 1,375, 1,392 and 1,404
-/// tables. Another major inherits the nearest measured one ([`resolve`]); no target is `None`.
+/// tables (open corpus PR 3181). Another major inherits the nearest measured one ([`resolve`]); no target is `None`.
 pub fn other_company_tables_with_rows(target: Option<&Target>) -> Option<Resolved<&'static [u32]>> {
     const TABLE: &[(Span, &[u32])] = &[
         (
