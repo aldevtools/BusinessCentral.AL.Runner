@@ -731,6 +731,15 @@ pub(crate) struct PageClients {
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
     /// Which spelling of an equal key the saves of a page leave (`pages/key_spelling.rs`).
     pub(crate) spelling: crate::pages::key_spelling::KeySpelling,
+    /// The page save that runs now, where a write of its Rec has a rule of its own.
+    pub(crate) page_save: Option<crate::pages::modify_record_xrec::PageSave>,
+    /// The page save that runs now, or ran last, was stopped at a request page with no row written before it
+    /// (`Session::stopped_before_any_write`).
+    pub(crate) stopped_before_any_write: bool,
+    /// A page's save before an action of another page runs now (`Session::save_beside_action`).
+    pub(crate) beside_action: bool,
+    /// The parts of a list whose row is gone follow it to another row now (`Session::move_list_from_gone_row`).
+    pub(crate) leaving_gone_row: bool,
     /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
     /// (`pages/card_insert_xrec.rs`).
     pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
@@ -829,6 +838,11 @@ pub(crate) struct PageClients {
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The stored rows the other open pages showed when the running action's trigger started, innermost action last
+    /// (`pages/read_page_again.rs`).
+    pub(crate) rows_beside_action: Vec<Vec<crate::pages::ShownStoredRow>>,
+    /// The pages whose PageHandler or ModalPageHandler runs now, innermost last (`Session::answer_page`).
+    pub(crate) pages_in_handler: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// How many unhandled OnQueryClosePage messages got an id (`CloseOutcome::query_message_failed`): only compared.
     pub(crate) query_message_deliveries: u64,
 }

@@ -70,6 +70,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         bg_drain_after_call,
         page_xrec,
         spelling,
+        page_save,
+        // Read only while the save that sets it is handled; the next save clears it.
+        stopped_before_any_write: _,
+        beside_action,
+        leaving_gone_row,
         card_insert,
         modify_record_xrec,
         curr_field_no,
@@ -110,6 +115,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        rows_beside_action,
+        pages_in_handler,
         // An id count of TestPage.Close() calls, which install code never makes; only compared.
         query_message_deliveries: _,
     } = p;
@@ -131,6 +138,9 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
         && spelling.holds_no_record()
+        && page_save.is_none()
+        && !beside_action
+        && !leaving_gone_row
         && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
@@ -164,6 +174,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
+        && rows_beside_action.is_empty()
+        && pages_in_handler.is_empty()
 }
 
 /// The first field (`events.<field>`) of the event subscriptions, what the Event Subscription table reports and the

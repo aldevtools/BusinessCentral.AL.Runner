@@ -378,6 +378,18 @@ fn only_section(node: &al_syntax::SyntaxNode, name: &str) -> Option<ast::Section
 /// with an empty body. Any other member anywhere (a property, a trigger, a procedure, a `var` section, a column, a nested data
 /// item, `labels`, `actions`, `rendering`) makes it another report.
 pub(crate) fn bare_processing_report(obj: &ast::Object) -> bool {
+    bare_report(obj, true)
+}
+
+/// Whether report `obj` is, member for member, `ProcessingOnly = true` and the empty `requestpage` of
+/// [`bare_processing_report`], with no `dataset`: the report of the cells RunModalStateCleared and RR_N_O_nowrite (al-vm
+/// `pages/modify_code_reports.rs`).
+pub(crate) fn empty_request_page_report(obj: &ast::Object) -> bool {
+    bare_report(obj, false)
+}
+
+/// The members of [`bare_processing_report`], the `dataset` there when `dataset` says so.
+fn bare_report(obj: &ast::Object, dataset: bool) -> bool {
     let members = body_members(obj.syntax());
     let mut seen = (false, false, false);
     for m in &members {
@@ -409,7 +421,7 @@ pub(crate) fn bare_processing_report(obj: &ast::Object) -> bool {
             return false;
         }
     }
-    seen == (true, true, true)
+    seen == (true, dataset, true)
 }
 
 fn bool_prop(value: &str) -> Option<bool> {
@@ -1669,6 +1681,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         request_page_trace_tables: cx.request_page_trace_tables.clone(),
         request_page_assumes: cx.request_page_ext.clone().unwrap_or_default(),
         bare_processing_only: bare_processing_report(obj),
+        empty_request_page_only: empty_request_page_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
         extension_order: cx.extension_reasons.first().cloned(),
