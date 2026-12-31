@@ -1,4 +1,4 @@
-# gate: al-vm/src/reports/late_columns.rs, waits and late_read_error_measured; al-vm/src/dataset.rs, Dataset::for_report_save
+# gate: al-vm/src/reports/late_columns.rs, waits and errors_measured; al-vm/src/dataset.rs, Dataset::for_report_save
 save call	cells	report variable SaveAs|Report.SaveAs
 save format	cells	Xml
 save target	no-shape	SaveAs with a ReportFormat takes an OutStream only
@@ -15,4 +15,5 @@ nesting depth	no-shape	depth is never a shape (CLAUDE.md rule 3)
 parent records	no-shape	the rule applies to each parent record by itself; the gate does not read the number
 column source	rule
 nested trigger before the late read	rule
-error of a late read	cells	DivideByZero|IndexOutOfBounds|raised by a procedure column
+error of a late read	rule
+erroring column's item	cells	top-level

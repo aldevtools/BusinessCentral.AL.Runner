@@ -36,3 +36,26 @@ nested trigger before the late read	raises an error	corpus-pr3142:"PCol Tests"/E
 error of a late read	DivideByZero	corpus-pr3142:"PCol Tests"/E14ParentColumnDivisionByZeroWhenReadLate
 error of a late read	IndexOutOfBounds	corpus-pr3142:"PCol Tests"/E13ParentColumnIndexOutOfBoundsWhenReadLate
 error of a late read	raised by a procedure column	corpus-pr3142:"PCol Tests"/E22ParentColumnErrorIsRaisedAtTheChildRow
+error of a late read	Integer div	corpus-pr3142:"PColE Tests"/K01IntegerDivByZeroSetByChild
+error of a late read	mod	corpus-pr3142:"PColE Tests"/K02ModByZero
+error of a late read	Decimal division	corpus-pr3142:"PColE Tests"/K03DecimalDivideByZero
+error of a late read	Duration quotient	corpus-pr3142:"PColE Tests"/K04DurationByDurationZero
+error of a late read	Duration by Integer	corpus-pr3142:"PColE Tests"/K05DurationByIntegerZero
+error of a late read	array index	corpus-pr3142:"PColE Tests"/K06ArrayIndex
+error of a late read	JsonArray past end	corpus-pr3142:"PColE Tests"/K07JsonArrayPastItsEnd
+error of a late read	MediaSet.Item(0)	corpus-pr3142:"PColE Tests"/K08MediaSetItemZero
+error of a late read	XmlNodeList.Get as value	corpus-pr3142:"PColE Tests"/K09XmlNodeListGetPastItsEndIsFalse
+error of a late read	List.Get	corpus-pr3142:"PColE Tests"/K10ListGetPastItsEnd
+error of a late read	Evaluate as value	corpus-pr3142:"PColE Tests"/K11EvaluateThatFailsIsFalse
+error of a late read	CalcDate	corpus-pr3142:"PColE Tests"/K12CalcDateWithInvalidFormula
+error of a late read	JsonValue conversion	corpus-pr3142:"PColE Tests"/K13JsonValueConversion
+error of a late read	overflow	corpus-pr3142:"PColE Tests"/K14IntegerOverflow
+error of a late read	field of a missing record	corpus-pr3142:"PColE Tests"/K15FieldOfARecordNotFoundIsBlank
+error of a late read	unknown FieldRef	corpus-pr3142:"PColE Tests"/K16FieldRefUnknownField
+error of a late read	CopyStr position 0	corpus-pr3142:"PColE Tests"/K17CopyStrPositionZero
+error of a late read	SelectStr index	corpus-pr3142:"PColE Tests"/K18SelectStrIndexPastItsEnd
+erroring column's item	top-level	corpus-pr3142:"PColE Tests"/K01IntegerDivByZeroSetByChild
+nested data items	none	corpus-pr3142:"PColE Tests"/A03ErrorInADataItemWithoutChildren
+error of a late read	source fails earlier only	corpus-pr3142:"PColE Tests"/R01ChildRecordRepairsTheOperands
+error of a late read	two failing columns	corpus-pr3142:"PColE Tests"/R07FirstDeclaredColumnReportsItsError
+nested trigger before the late read	an earlier function column repairs	corpus-pr3142:"PColE Tests"/S04EarlierFunctionColumnRepairsTheOperands

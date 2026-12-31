@@ -5,8 +5,9 @@
 //! ColumnSourceErrorsMore.al, ColumnSourceErrorsArgs.al, ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, and pull
 //! request 2404, ColumnSourceErrors.al, on BC 27.5, 28.5 and 29.0); this file is the one place that decides it, in two steps.
 //!
-//! 1. The wrap ([`Session::column_source_error`]): the source is a call of a procedure of the report or of a global Record or
-//!    Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
+//! 1. The wrap ([`Session::column_source_error`], [`SourceError`]): the source of a column of a top-level data item whose
+//!    late read is measured calls no procedure (assumption `report-parent-columns-read-late`, every error kind), or it is a
+//!    call of a procedure of the report or of a global Record or Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
 //!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
 //!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The exceptions are [`column_error_wrapped`]'s
 //!    (a code the cells do not measure, a TableRelation check, a record in another company, an error that left an
