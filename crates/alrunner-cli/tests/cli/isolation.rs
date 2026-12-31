@@ -1083,8 +1083,9 @@ codeunit 50678 "SR Next Run"
 
 /// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
 /// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
-/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails without a read, or
-/// after it also inserted a row: no cell has either (review of PR 10949, round 4).
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails
+/// after it also inserted a row: no cell has it (review of PR 10949, round 4). One that fails without a read keeps the draws
+/// (corpus PR 3105, SqFailedTestFunction.al, "LT SQFT H1 C").
 #[test]
 fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
     const APP: &str = r#"codeunit 50703 "MB Install"
@@ -1193,16 +1194,16 @@ codeunit 50710 "MB Row Between"
             "{bc}: {doc}"
         );
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
-        for ended in ["Codeunit50709", "Codeunit50710"] {
+        for (test, read) in [("Codeunit50709", "pass"), ("Codeunit50710", "error")] {
             assert_eq!(
-                row(&doc, &format!("{ended}.C_Fails"))["status"],
+                row(&doc, &format!("{test}.C_Fails"))["status"],
                 "fail",
-                "{bc} {ended}: {doc}"
+                "{bc} {test}: {doc}"
             );
             assert_eq!(
-                row(&doc, &format!("{ended}.D_Reads"))["status"],
-                "error",
-                "{bc} {ended}: {doc}"
+                row(&doc, &format!("{test}.D_Reads"))["status"],
+                read,
+                "{bc} {test}: {doc}"
             );
         }
         for reader in ["C_Reads", "D_Reads"] {

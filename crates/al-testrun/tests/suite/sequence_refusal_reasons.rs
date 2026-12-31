@@ -48,12 +48,12 @@ page 50755 "RR Card"
 }
 codeunit 50756 "RR Empty" { trigger OnRun() begin end; }
 codeunit 50757 "RR No OnRun" { procedure Nothing() begin end; }
-report 50758 "RR Commits"
+report 50758 "RR Runs"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
     dataset { dataitem(R; "Row") { } }
-    trigger OnPostReport() begin Commit(); end;
+    trigger OnPostReport() begin Codeunit.Run(Codeunit::"RR Empty"); end;
 }
 report 50762 "RR Report Fails"
 {
@@ -101,7 +101,7 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
     (
         2,
         "",
-        "Report.Run(Report::\"RR Commits\", false);",
+        "Report.RunModal(Report::\"RR Runs\", false);",
         "a Commit(), a Codeunit.Run, a trapped error or another report inside a report",
     ),
     (
@@ -249,7 +249,7 @@ codeunit 50809 "RR Cell 9"
 codeunit 50817 "RR Cell 17"
 {
     Subtype = Test;
-    [Test] procedure A_Draws() begin if NumberSequence.Range('RR 17', 2) = 0 then; Error('the test fails'); end;
+    [Test] procedure A_Draws() begin if NumberSequence.Range('RR 17', 2) = 0 then; Codeunit.Run(Codeunit::"RR Empty"); Error('the test fails'); end;
     [Test] procedure B_Reads() begin NumberSequence.Next('RR 17'); end;
 }
 codeunit 50818 "RR Cell 18"
@@ -347,7 +347,7 @@ fn an_isolated_event() {
 }
 
 #[test]
-fn a_commit_inside_a_report() {
+fn a_run_inside_a_report_by_run_modal() {
     cell_names(2);
 }
 
@@ -412,8 +412,12 @@ fn a_restart() {
 }
 
 #[test]
-fn a_test_that_failed() {
-    names(17, "A_Draws", "a test that did not pass");
+fn a_test_that_failed_beside_a_run_without_a_row() {
+    names(
+        17,
+        "A_Draws",
+        "a failed test with a Codeunit.Run, but one run that ended well and only wrote rows, without a Commit() in the test",
+    );
 }
 
 #[test]
@@ -471,6 +475,6 @@ fn an_earlier_test_under_auto_rollback_that_only_writes_a_row() {
     names(
         23,
         "A_Draws",
-        "a step under a TransactionModel other than AutoCommit, in an earlier test, A0_Writes",
+        "a draw without a Commit() before it, after a test under TransactionModel::AutoRollback that wrote a row",
     );
 }
