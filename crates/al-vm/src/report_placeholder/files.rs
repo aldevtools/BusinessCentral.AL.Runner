@@ -34,6 +34,17 @@ impl Format {
         }
     }
 
+    /// The `documenttype` of the ObjectPayload the platform hands a document event for this format
+    /// (corpus:"LT RptMrg Payload"/SaveAs_Pdf_CustomLayout_PayloadText Pdf, corpus-pr3091:"Test Report Document Ready").
+    pub fn content_type(self) -> &'static str {
+        match self {
+            Format::Pdf => "application/pdf",
+            Format::Word => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            Format::Excel => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            Format::Html => "text/html",
+        }
+    }
+
     /// The bytes of the placeholder file.
     pub fn bytes(self) -> Vec<u8> {
         match self {
