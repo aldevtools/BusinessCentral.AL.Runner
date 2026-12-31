@@ -37,6 +37,8 @@ pub(super) struct HeldLine {
     blank: bool,
     /// The row it read last (`PageState::last_row_read`).
     last_read: LastRowRead,
+    /// Its test filter is served at a host action, not over a move of the host.
+    action_only: bool,
 }
 
 /// What became of the line a part held.
@@ -67,9 +69,12 @@ impl Session {
                     && (l.entries.iter().enumerate())
                         .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
-        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, a filter
-        // of the part's own that names more than one value, and a test filter other than `<>X` or without OnAfterGetCurrRecord.
+        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
+        // of the part's own that names more than one value. A filter the test set changes nothing at a host action, whatever
+        // it names (assumed, corpus PR 3123 cells); over a move of the host only `<>X` on a part with OnAfterGetCurrRecord is
+        // measured (BC walks the host records, which is not modelled for the other filters).
         let current_record = self.declares(child, "onaftergetcurrrecord");
+        let mut action_only = false;
         let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
@@ -79,9 +84,10 @@ impl Session {
                 && (r.key == 0 || !self.declares_only_after_get_record(child))
                 && r.filters.iter().all(|f| {
                     // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
-                    // range or a list. The test's own filter is measured as `<>X` (corpus PR 3123 cells).
+                    // range or a list.
                     if f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field) {
-                        return current_record && matches!(f.expr, al_builtins::filter::FilterExpr::Ne(_));
+                        action_only |= !(current_record && matches!(f.expr, al_builtins::filter::FilterExpr::Ne(_)));
+                        return true;
                     }
                     match &f.expr {
                         al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
@@ -113,6 +119,7 @@ impl Session {
             fields: self.page_rec(child).borrow().fields.to_vec(),
             blank: child.borrow().cursor != Cursor::Row,
             last_read: child.borrow().last_row_read.clone(),
+            action_only,
         }))
     }
 
@@ -266,8 +273,8 @@ impl Session {
         // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
         // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
         if host_moved
-            && matches!(held.last_read, LastRowRead::TestMoved)
-            && !self.declares(child, "onaftergetcurrrecord")
+            && (held.action_only
+                || matches!(held.last_read, LastRowRead::TestMoved) && !self.declares(child, "onaftergetcurrrecord"))
         {
             return Ok(false);
         }

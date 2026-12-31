@@ -1269,6 +1269,9 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
+        if child.borrow().kept_over_action_save {
+            return Ok(false);
+        }
         let held_line = self.part_held_line(host, control, child)?;
         if held_line.is_some() && self.part_stays_over_host_move(host, control, child)? {
             return Ok(false);

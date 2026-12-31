@@ -13,6 +13,7 @@
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::state::{TxWriteKind, WriteLogMark};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// A part's view (up to a window of rows) and the place of its row in it.
@@ -260,6 +261,43 @@ impl Session {
                 self.engine.object_facts[s.object as usize].page_type,
                 Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
             )
+    }
+
+    /// Whether the page of `st` declares a row trigger, or a find trigger that serves its rows.
+    pub(super) fn declares_row_or_find_trigger(&self, st: &St) -> bool {
+        ["onaftergetrecord", "onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
+            .iter()
+            .any(|t| self.declares(st, t))
+    }
+
+    /// [`Self::save_edit_and_refresh`] before an action. A host without row triggers saves its edit and does not read a part
+    /// again that the action reads first (`read_later_part_rows_before_action`): `A dirty host adds only its save trigger`
+    /// (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10` for an action with and without OnAction).
+    pub(super) fn save_edit_before_action_keeping_parts(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let engine = self.engine();
+        let reads = page_of(&engine, st).controls[idx].trigger("onaction").is_some()
+            || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
+            || !self.ext_after_action(st, idx).is_empty();
+        let parts = st.borrow().parts.clone();
+        let mut kept = Vec::new();
+        if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
+            for (control, child) in &parts {
+                if self.declares_only_after_get_record(child)
+                    && self.part_held_line(st, *control, child)?.is_some()
+                    && !self.part_needs_a_further_load(child)?
+                    && self.part_on_later_row(child)?.is_some()
+                {
+                    assume(Assumption::SubformKeepsShownLine);
+                    child.borrow_mut().kept_over_action_save = true;
+                    kept.push(child.clone());
+                }
+            }
+        }
+        let saved = self.save_edit_and_refresh(st);
+        for child in kept {
+            child.borrow_mut().kept_over_action_save = false;
+        }
+        saved
     }
 
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the

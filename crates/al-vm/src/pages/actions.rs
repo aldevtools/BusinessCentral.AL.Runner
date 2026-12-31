@@ -29,12 +29,12 @@ impl Session {
 
     /// The `OnAfterAction` triggers that `modify(action)` blocks of page extensions add to action `idx`, in the order the
     /// extensions apply: (extension object, routine).
-    fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
+    pub(super) fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
         self.ext_action_triggers(st, idx, "onafteraction")
     }
 
     /// The triggers `name` that `modify(action)` blocks of page extensions add to action `idx`: (extension object, routine).
-    fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
+    pub(super) fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
         let engine = self.engine();
         page_of(&engine, st).controls[idx]
             .ext_triggers
@@ -901,7 +901,7 @@ impl Session {
     }
 
     /// Saves the edit before an action and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -1006,7 +1006,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            self.save_edit_and_refresh(st)?;
+            self.save_edit_before_action_keeping_parts(st, idx)?;
             st.borrow_mut().refresh.cancel();
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {

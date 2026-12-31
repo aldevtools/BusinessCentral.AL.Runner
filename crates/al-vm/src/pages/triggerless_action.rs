@@ -79,19 +79,16 @@ impl Session {
                 "page extension trigger OnBeforeAction of action {element} in more than one page extension (the order is not pinned)"
             ));
         }
-        if self.has_source(st)
-            && [
-                "onaftergetrecord",
-                "onaftergetcurrrecord",
-                "onfindrecord",
-                "onnextrecord",
-            ]
-            .iter()
-            .any(|t| self.declares(st, t))
-        {
+        if self.has_source(st) && self.declares_row_or_find_trigger(st) {
             return unsupported(format!(
                 "action {element} without OnAction or RunObject on a page with row triggers (the reads after it are not pinned)"
             ));
+        }
+        // An extension's action trigger makes this an action of the part reads too: a part with OnAfterGetRecord alone reads
+        // its later line before it (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). With no trigger at all nothing
+        // is measured and main's reads stay.
+        if !before_ext.is_empty() || !after_ext.is_empty() {
+            self.read_later_part_rows_before_action(st, false)?;
         }
         let run = self
             .page_action_event(st, "onbeforeactionevent", element)
