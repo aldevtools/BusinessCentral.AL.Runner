@@ -29,12 +29,12 @@ impl Session {
 
     /// The `OnAfterAction` triggers that `modify(action)` blocks of page extensions add to action `idx`, in the order the
     /// extensions apply: (extension object, routine).
-    fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
+    pub(super) fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
         self.ext_action_triggers(st, idx, "onafteraction")
     }
 
     /// The triggers `name` that `modify(action)` blocks of page extensions add to action `idx`: (extension object, routine).
-    fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
+    pub(super) fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
         let engine = self.engine();
         page_of(&engine, st).controls[idx]
             .ext_triggers
@@ -851,6 +851,9 @@ impl Session {
         let held = {
             let mut s = st.borrow_mut();
             s.running_action = was_running;
+            for (_, part) in &s.parts {
+                part.borrow_mut().read_before_host_action = false;
+            }
             s.editable_set_later = None;
             s.marking_action = false;
             s.unmarking_action = false;
@@ -898,7 +901,7 @@ impl Session {
     }
 
     /// Saves the edit before an action and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -1003,7 +1006,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            self.save_edit_and_refresh(st)?;
+            self.save_edit_before_action_keeping_parts(st, idx)?;
             st.borrow_mut().refresh.cancel();
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
@@ -1037,6 +1040,9 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.read_later_part_rows_before_action(st, !was_dirty)?;
+        }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1392,6 +1398,7 @@ impl Session {
                 // the refresh's `Find:=`. Without CurrPage.Update and without OnAfterGetCurrRecord the refresh is pinned
                 // by corpus:"LT BE Card OnFindRecord Tests" (above), not assumed.
                 self.read_page_again(st)?;
+                self.read_parts_between_host_reads(st)?;
                 self.modal_card_blank_read_after_update(st)?;
                 let pinned = !refresh_asked && !self.declares(st, "onaftergetcurrrecord");
                 st.borrow_mut().refresh.ask_after_action_pinned(pinned);
@@ -1473,7 +1480,12 @@ impl Session {
     }
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
-    fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+    pub(super) fn ask_refresh_after_action(
+        &mut self,
+        st: &St,
+        refresh_asked: bool,
+        reads_rows: bool,
+    ) -> Result<(), Signal> {
         // `refresh_marked_only_action` read the row and left the rest to this refresh.
         let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
         if !read {
@@ -1488,6 +1500,9 @@ impl Session {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
         if reads_rows && !saved && !read {
             self.read_page_again_after_gone(st)?;
+        }
+        if !saved && !read {
+            self.read_parts_between_host_reads(st)?;
         }
         // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
         // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave

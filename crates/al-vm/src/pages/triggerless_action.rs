@@ -79,19 +79,16 @@ impl Session {
                 "page extension trigger OnBeforeAction of action {element} in more than one page extension (the order is not pinned)"
             ));
         }
-        if self.has_source(st)
-            && [
-                "onaftergetrecord",
-                "onaftergetcurrrecord",
-                "onfindrecord",
-                "onnextrecord",
-            ]
-            .iter()
-            .any(|t| self.declares(st, t))
-        {
+        if self.has_source(st) && self.declares_row_or_find_trigger(st) {
             return unsupported(format!(
                 "action {element} without OnAction or RunObject on a page with row triggers (the reads after it are not pinned)"
             ));
+        }
+        // An extension's action trigger makes this an action of the part reads too: a part with OnAfterGetRecord alone reads
+        // its later line before it (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). With no trigger at all nothing
+        // is measured and main's reads stay.
+        if !before_ext.is_empty() || !after_ext.is_empty() {
+            self.read_later_part_rows_before_action(st, false)?;
         }
         let run = self
             .page_action_event(st, "onbeforeactionevent", element)
@@ -100,10 +97,26 @@ impl Session {
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
         match run {
             Err(Signal::Error(mut e)) => {
+                st.borrow_mut().refresh.cancel();
                 e.code = action_error_code(&e.code, &e.message);
                 Err(Signal::Error(e))
             }
-            other => other.map(|()| Value::Null),
+            Err(other) => Err(other),
+            Ok(()) => {
+                // A CurrPage.Update of the extension's trigger runs when the action ends, as after an OnAction, so the part
+                // loads again (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). Only where a part read its line
+                // above: a host whose parts stand on their first line keeps main's answer.
+                let part_read = st
+                    .borrow()
+                    .parts
+                    .iter()
+                    .any(|(_, c)| c.borrow().read_before_host_action);
+                if part_read && st.borrow().refresh.asked() {
+                    self.ask_refresh_after_action(st, true, false)?;
+                    self.run_refresh(st)?;
+                }
+                Ok(Value::Null)
+            }
         }
     }
 }

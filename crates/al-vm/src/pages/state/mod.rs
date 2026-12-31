@@ -56,6 +56,7 @@ pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousO
 pub use tree_call_set::TreeCallSet;
 use window::Window;
 
+use crate::pages::LastRowRead;
 use crate::pages::blank_record::NoRow;
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -551,6 +552,11 @@ pub struct PageState {
     pub chain_refill: ChainRefill,
     /// The part does not read again when Close inserts its new host row (`draft.rs` `quiet_parts_at_new_host_close`).
     pub quiet_at_close: bool,
+    /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
+    /// (`part_host_update.rs`); cleared as the action ends.
+    pub read_before_host_action: bool,
+    /// The save before the host action that runs now does not read the part again (`part_host_update.rs`).
+    pub kept_over_action_save: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,
@@ -779,6 +785,9 @@ pub struct PageState {
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,
+    /// The row a part read last, as the next move of its host finds from it (`part_reload_landing.rs`): the shown one, the
+    /// top one of the walk that read it again, or unknown after a test call that can move the part.
+    pub last_row_read: LastRowRead,
     /// `CurrPage.SetSelectionFilter(Rec)` ran on this page while it stood on no row: the part's next refresh with its host
     /// drops the filter (corpus:"LT HPSF Tests").
     pub selection_on_rec: bool,

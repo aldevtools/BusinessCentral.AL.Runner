@@ -1,0 +1,28 @@
+# gate: al-vm/src/pages/hidden_part_update.rs, hidden_part_ask
+visible at the ask	cells	no
+Visible calls a procedure	cells	no
+call	rule
+route	cells	OpenEdit|OpenView|Trapped
+host ask beside	cells	none
+shown before the ask	rule
+how it is hidden	rule
+part page type	rule
+host page type	rule
+asked from	cells	action|row trigger after the action|page event subscriber, page extension action|control OnValidate
+# control OnValidate only: a control on a page variable, beside a part linked through `Provider`.
+# control OnDrillDown: this gate does not serve it, main already runs it as BC does (neighbor DrillDownKeepsLaterLine).
+validating control	cells	page variable on the base page
+control OnValidate beside	cells	a Provider link
+# beside a part linked through `Provider` the trapped route keeps main's refusal.
+route beside a Provider link	cells	OpenEdit|OpenView
+linked part declared by	rule
+argument to the part	rule
+subform off its first line at the ask	rule
+parts that ask	rule
+part triggers	rule
+later host move	rule
+sort direction	rule
+host source table	rule
+host row triggers	rule
+asking part linked through Provider	cells	no
+another part linked through Provider	cells	no|yes
