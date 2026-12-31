@@ -13,7 +13,7 @@ pub(crate) enum Started {
     RequestPage,
     /// A Run or RunModal that was refused because the variable ran before: the variable is fresh and runs again.
     Refused,
-    /// A RunModal that raised: the variable holds a new instance, which nothing has used yet.
+    /// Not a start: the instance is the one a raised RunModal left. Kept beside its starts until a Clear.
     Raised,
 }
 
@@ -48,16 +48,14 @@ impl Session {
         r
     }
 
-    /// The next use of a report variable whose instance was replaced: OnInitReport is to run again.
+    /// A use of a report variable. One whose instance was replaced runs OnInitReport again. The instance a raised RunModal
+    /// left stays marked until a Clear, so every test that uses it passes through assumption `report-run-modal-raised`.
     pub(super) fn start_again(&mut self, inst: &Inst) {
-        if !std::mem::take(&mut inst.borrow_mut().rerun) {
-            return;
+        if std::mem::take(&mut inst.borrow_mut().rerun) {
+            inst.borrow_mut().initialized = false;
         }
-        inst.borrow_mut().initialized = false;
         let of = Rc::as_ptr(inst);
-        let started = &mut self.report.report_started;
-        if let Some(at) = (started.iter()).position(|(w, how)| *how == Started::Raised && w.as_ptr() == of) {
-            started.swap_remove(at);
+        if (self.report.report_started.iter()).any(|(w, how)| *how == Started::Raised && w.as_ptr() == of) {
             assume(Assumption::ReportRunModalRaised);
         }
     }
@@ -93,7 +91,7 @@ impl Session {
         let of = Rc::as_ptr(inst);
         self.report
             .report_started
-            .retain(|(w, _)| w.strong_count() > 0 && w.as_ptr() != of);
+            .retain(|(w, h)| w.strong_count() > 0 && (w.as_ptr() != of || *h == Started::Raised));
         self.report.report_started.push((Rc::downgrade(inst), how));
     }
 
@@ -104,7 +102,11 @@ impl Session {
     /// refused one, is assumption `report-variable-started-once`.
     pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started) -> bool {
         let of = Rc::as_ptr(inst);
-        let Some(at) = self.report.report_started.iter().position(|(w, _)| w.as_ptr() == of) else {
+        let starts = &self.report.report_started;
+        let Some(at) = starts
+            .iter()
+            .position(|(w, h)| w.as_ptr() == of && *h != Started::Raised)
+        else {
             return false;
         };
         let first = self.report.report_started[at].1;
