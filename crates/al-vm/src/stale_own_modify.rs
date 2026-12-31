@@ -225,12 +225,7 @@ impl Session {
     }
 
     /// DB:RecordChanged for a Modify, after the table's OnModify trigger when `trigger_first`.
-    fn modify_refused_after_trigger(
-        &mut self,
-        t: &TableDef,
-        rec: &Rec,
-        trigger_first: bool,
-    ) -> Result<Signal, Signal> {
+    fn modify_refused_after_trigger(&mut self, t: &TableDef, rec: &Rec, trigger_first: bool) -> Result<Signal, Signal> {
         if trigger_first && let Some(tr) = self.table_trigger(t, "OnModify") {
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_trigger(t.object as usize, tr, rec, Some(&x))?;

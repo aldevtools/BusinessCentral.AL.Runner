@@ -223,7 +223,10 @@ impl Session {
             by_record_read
                 && !r.temporary
                 && r.company.is_none()
-                && matches!(r.read_isolation.assigned(), 0 | crate::recmeta::ISOLATION_READ_UNCOMMITTED)
+                && matches!(
+                    r.read_isolation.assigned(),
+                    0 | crate::recmeta::ISOLATION_READ_UNCOMMITTED
+                )
                 && !r.read_isolation.found_for_update()
         };
         let unlocked = !open.table_locked(t.object)
@@ -239,16 +242,44 @@ impl Session {
         {
             return Ok(None);
         }
-        let written = self.store_for(rec)?.written_since_commit(&self.cx_for(rec, t)?, t);
-        Ok((!written).then_some(*v))
+        let measured = !self.store.written_since_commit(&self.cx_for(rec, t)?, t) && self.free_read_measured(t, rec);
+        Ok(measured.then_some(*v))
+    }
+
+    /// Whether the read that runs now on `rec` is one the cells of [`Self::free_read_of_load`] have; every other read leaves the
+    /// record without the fact, so its write keeps main's answer:
+    /// - code of a test method runs it: not install, upgrade, login, company-open or test runner event code;
+    /// - AL code called it on the variable or through a RecordRef: not a read of the platform for a page or a report;
+    /// - `rec` is no page's Rec or xRec, also when the page's own code reads through it;
+    /// - no write of the table runs, in whose trigger or subscriber the read would stand (a ModifyAll or DeleteAll is in the
+    ///   write log already).
+    fn free_read_measured(&self, t: &TableDef, rec: &Rec) -> bool {
+        let base = self.test_frame_base();
+        let of_test = matches!((self.frames.get(base), self.call_stack.get(base)),
+            (Some(&o), Some(f)) if !f.event && self.is_test_method(o, f.routine));
+        let by_al = self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize);
+        of_test
+            && by_al
+            && !self.running_ops.borrow().iter().any(|o| o.table == t.object)
+            && self.every_page_holding_image(rec, true, |_| false)
+    }
+
+    /// A FindSet or a Next loaded `rec`: with more rows in the table than one fetch may hold, the read has no cell.
+    pub(crate) fn free_read_of_walk(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        /// The fewest rows a fetch may hold: which row a later fetch reads, and when, is not measured.
+        const ONE_FETCH: usize = 50;
+        if rec.borrow().free_read.is_some() && self.store.committed_row_count_of(&self.cx_for(rec, t)?, t) > ONE_FETCH {
+            rec.borrow_mut().free_read = None;
+        }
+        Ok(())
     }
 
     /// Whether a write through `rec` of the row `pk` raises DB:RecordChanged because the row changed since a free read gave the
     /// buffer its version ([`Session::free_read_of_load`]; corpus PR 3180, "LT SW Tests"). `versions`: the buffer's, the stored
     /// row's and the last committed one; `written`: how many entries of the write log come before the write's own.
     /// The row's writes are the measured ones (OtherWrite_*): a Modify, a Delete, or an Insert or a Rename through a Record. Any
-    /// other write of the table, a rollback, another LockTimeout and a test right after a TransactionModel::None test keep
-    /// main's answer.
+    /// other write of the table, a write through a variable with a ReadIsolation, a rollback, another LockTimeout and a test
+    /// right after a TransactionModel::None test keep main's answer.
     pub(crate) fn changed_since_free_read(
         &self,
         t: &TableDef,
@@ -275,6 +306,7 @@ impl Session {
         for w in tx.open.writes.iter().take(written).filter(|w| w.table == t.object) {
             let of_row = w.company.is_none() && same_key(&w.pk, pk);
             match w.kind {
+                _ if w.by_level => return false,
                 TxWriteKind::Modify | TxWriteKind::Delete => changes |= of_row,
                 TxWriteKind::Insert if !of_row => {}
                 // The log holds the old key: a Rename of another row may have made this one.

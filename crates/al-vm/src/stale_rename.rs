@@ -114,7 +114,8 @@ impl Session {
         let events = &self.engine.events;
         self.table_trigger(t, "OnRename").is_some()
             || (["OnBeforeRename", "OnRename", "OnAfterRename"].iter()).any(|n| !self.ext_triggers(t, n).is_empty())
-            || (["onbeforerenameevent", "onafterrenameevent"].iter()).any(|e| events.is_subscribed(t.object as usize, e))
+            || (["onbeforerenameevent", "onafterrenameevent"].iter())
+                .any(|e| events.is_subscribed(t.object as usize, e))
             || events.has_global_triggers
     }
 

@@ -251,6 +251,8 @@ impl Walker<'_> {
             inserted,
             holds_own_insert,
             row_id,
+            // Only a read of a test sets it (`Session::free_read_of_load`), and an image holds what the login left.
+            free_read: _,
             fields_from_other,
             copied_in,
             array_element,
@@ -661,6 +663,7 @@ impl Maker<'_> {
             inserted: *inserted,
             holds_own_insert: *holds_own_insert,
             row_id: *row_id,
+            free_read: None,
             fields_from_other: *fields_from_other,
             copied_in: *copied_in,
             array_element: *array_element,

@@ -927,6 +927,11 @@ impl MemStore {
         self.committed_versions.get(&slot(cx, t)).copied()
     }
 
+    /// How many rows table `t` held at the last commit. Marks nothing as read.
+    pub fn committed_row_count_of(&self, cx: &AccessContext, t: &TableDef) -> usize {
+        self.committed.get(&slot(cx, t)).map_or(0, |rows| rows.len())
+    }
+
     /// Whether a write since the last commit changed table `t` (and no rollback undid it).
     pub fn written_since_commit(&self, cx: &AccessContext, t: &TableDef) -> bool {
         let slot = slot(cx, t);

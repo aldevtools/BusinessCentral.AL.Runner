@@ -573,6 +573,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// AL code had set a ReadIsolation on the variable that wrote. Read only by `Session::changed_since_free_read`.
+    pub(crate) by_level: bool,
     /// Source row version of a measured failed-Insert Modify with database hooks.
     pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
@@ -617,6 +619,7 @@ impl TxState {
             transaction_type: 0,
             type_origin: Default::default(),
             test_ended: false,
+            after_none_test: false,
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,
