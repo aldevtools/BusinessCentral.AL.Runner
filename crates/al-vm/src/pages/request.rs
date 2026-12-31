@@ -481,7 +481,8 @@ impl Session {
     /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
     /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
-    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused. Close triggers of an extension run only
+    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused, but for the pages with a source table
+    /// `source_page_left_open_measured` names. Close triggers of an extension run only
     /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
     /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
     /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
@@ -500,7 +501,8 @@ impl Session {
         if ext_closes && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_left_open_measured(st)? {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty() {
@@ -509,7 +511,7 @@ impl Session {
         if !st.borrow().errors.is_empty() {
             return refuse("a refused entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -520,7 +522,14 @@ impl Session {
         }
         // Closed as the Cancel action closes it: no SaveValues store.
         st.borrow_mut().close.handler_left_it_open();
+        if source {
+            // What the handler set stays in Rec and is not written (`source_page_left_open_measured`).
+            st.borrow_mut().dirty = false;
+        }
         let closed = self.close_with(st, "Cancel", false, true);
+        if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
+            return refuse("a close trigger that raises, on a request page with a source table");
+        }
         if closed.is_ok() && self.left_open_query_error(st) {
             return Ok(());
         }

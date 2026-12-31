@@ -118,10 +118,20 @@ impl Session {
             let s = st.borrow();
             s.open && s.close.vetoed() && !s.close.error()
         };
-        if !(vetoed_again && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+        if !vetoed_again {
             return false;
         }
-        assume(Assumption::RequestPageQueryCloseFalseHandler);
+        if self.has_source(st) {
+            if !self.source_page_veto_measured(st) {
+                return false;
+            }
+            assume(Assumption::RequestPageSourceTable);
+        } else {
+            if !(self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+                return false;
+            }
+            assume(Assumption::RequestPageQueryCloseFalseHandler);
+        }
         self.replace_last_error(state::veto_error());
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());

@@ -239,15 +239,15 @@ impl Session {
         section_name(global).map(|_| global.ty.clone())
     }
 
-    /// A request page with a control over a section variable opens only without a source record and when the variable has a
-    /// measured type.
+    /// A request page with a control over a section variable opens only when the variable has a measured type, and with a source
+    /// record only where `source_row_shows_variable` holds.
     pub(super) fn check_section_variables(&self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         for idx in 0..page_of(&engine, st).controls.len() {
             let Some(ty) = self.section_variable_type(st, idx) else {
                 continue;
             };
-            if self.has_source(st) || !measured_type(&ty) {
+            if !measured_type(&ty) || (self.has_source(st) && !self.source_row_shows_variable(st, &ty)) {
                 return unsupported(
                     "a request page control of this shape over a variable of the requestpage section (not pinned)",
                 );
