@@ -140,17 +140,23 @@ impl Session {
     /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
     fn refuse_run_event_subscriber(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
-        let but = self.report_management_exempt(at);
-        let who = RUN_EVENTS.iter().find_map(|(e, forward)| {
-            // Nothing heard, ReportManagement's own included: the event cannot refuse the run.
-            self.unraised_subscriber_since(&reporting, Some(e), None, at)?;
-            self.unraised_subscriber_since(&reporting, Some(e), but, at)
-                .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
+        let mut who = None;
+        for (e, forward) in RUN_EVENTS {
+            // Nothing heard, ReportManagement's own included: the event cannot refuse the run, its forward neither.
+            if self.unraised_subscriber_since(&reporting, Some(e), None, at).is_none() {
+                continue;
+            }
+            who = self
+                .render_event_subscriber(schema, e, None, at)?
+                .map(|sub| format!("a subscriber to {e} ({sub})"))
                 .or_else(|| {
                     self.unraised_subscriber_since("reportmanagement", Some(forward), None, at)
                         .map(|(_, sub)| format!("a subscriber to ReportManagement's {forward} ({sub})"))
-                })
-        });
+                });
+            if who.is_some() {
+                break;
+            }
+        }
         match who {
             Some(who) => unsupported(format!(
                 "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this runtime \

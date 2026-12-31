@@ -390,6 +390,7 @@ impl Session {
                 schema,
                 &format!("Report.SaveAs as {}", facts.format.name()),
                 except,
+                self.report_management_object(),
                 at,
             ),
             Events::NotChecked => Ok(()),
@@ -424,7 +425,7 @@ impl Session {
         } else {
             &["substitutereport"]
         };
-        self.refuse_layout_event_subscribers(schema, "a run", except, at)
+        self.refuse_layout_event_subscribers(schema, "a run", except, None, at)
     }
 
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word

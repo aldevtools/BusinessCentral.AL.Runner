@@ -46,6 +46,9 @@ use al_builtins::value::Value;
 /// holds it).
 const DESIGN_TIME_REPORT_SELECTION: u32 = 9654;
 const REPORT_LAYOUT_SELECTION: u32 = 9651;
+/// Base Application's tables "Custom Report Layout" and "Printer Selection".
+const CUSTOM_REPORT_LAYOUT: u32 = 9650;
+const PRINTER_SELECTION: u32 = 78;
 /// The platform table Tenant Report Layout Selection.
 const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
 /// The members of the events' `LayoutType` option (codeunit Reporting Triggers).
@@ -206,6 +209,27 @@ impl Session {
                 })
             }
         }
+    }
+
+    /// Whether "Report Layout Selection", "Custom Report Layout" or "Printer Selection" holds a row for the report (a
+    /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
+    pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        let tables = [
+            (REPORT_LAYOUT_SELECTION, id),
+            (CUSTOM_REPORT_LAYOUT, id),
+            (PRINTER_SELECTION, id),
+            (PRINTER_SELECTION, 0),
+        ];
+        for (table, report) in tables {
+            let Some(t) = self.table_def(table) else {
+                continue;
+            };
+            if self.all_rows(&self.cx, &t)?.iter().any(|row| of_report(&t, row, report)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The object of Base Application's ReportManagement ([`Session::report_management_exempt`]).

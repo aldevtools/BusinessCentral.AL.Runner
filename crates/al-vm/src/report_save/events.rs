@@ -52,27 +52,64 @@ pub(crate) enum ReadySeen {
 }
 
 impl Session {
-    /// Base Application's ReportManagement, whose own subscribers to a platform event of a render refuse neither a save nor
-    /// a run: beside reading tables they only call integration events of ReportManagement, which have their own check (and
-    /// `fact_selection` raises the two selection events to it). `None` while one of [`UNMEASURED_FORWARDS`] is heard.
-    pub(crate) fn report_management_exempt(&self, at: BoundAt) -> Option<usize> {
+    /// Base Application's ReportManagement, while its own subscribers to a platform event of a render refuse neither a save
+    /// nor a run of `schema`: in the 27, 28 and 29 series none of them writes to the database or errors on an empty table
+    /// for a report, and each one only reads and calls integration events of ReportManagement, which have their own check
+    /// (assumption `report-run-without-output`; SelectReportLayoutCode also clears "Design-time Report Selection").
+    ///
+    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard, a
+    /// design-time layout selection held, or a layout or printer selection row for the report.
+    pub(crate) fn report_management_exempt(&self, schema: &Schema, at: BoundAt) -> Result<Option<usize>, Signal> {
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
             self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
                 .is_some()
         });
-        self.report_management_object().filter(|_| !heard)
+        if heard || self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)? {
+            return Ok(None);
+        }
+        Ok(self.report_management_object())
+    }
+
+    /// Whether a subscriber the test can see listens to platform event `key` and refuses it, ReportManagement's own aside
+    /// where [`Session::report_management_exempt`] holds. `raised_to` is the object the caller raises the event to itself.
+    /// A call that goes on only because of the exemption is flagged.
+    pub(crate) fn render_event_subscriber(
+        &self,
+        schema: &Schema,
+        key: &str,
+        raised_to: Option<usize>,
+        at: BoundAt,
+    ) -> Result<Option<&str>, Signal> {
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let heard = |but| {
+            self.unraised_subscriber_since(&reporting, Some(key), but, at)
+                .map(|(_, sub)| sub)
+        };
+        let Some(sub) = heard(raised_to) else {
+            return Ok(None);
+        };
+        let Some(exempt) = self.report_management_exempt(schema, at)? else {
+            return Ok(Some(sub));
+        };
+        let other = heard(Some(exempt));
+        if other.is_none() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
+        }
+        Ok(other)
     }
 
     /// Refuses `what` while a subscriber the test can see listens to a layout event this runtime does not raise (`except`, and
-    /// [`Session::report_management_exempt`]).
+    /// [`Session::report_management_exempt`]; `report_management` is the object `fact_selection` raises
+    /// `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS` to).
     pub(crate) fn refuse_layout_event_subscribers(
         &self,
         schema: &Schema,
         what: &str,
         except: &[&str],
+        report_management: Option<usize>,
         at: BoundAt,
     ) -> Result<(), Signal> {
-        if let Some(who) = self.layout_event_subscriber(except, at) {
+        if let Some(who) = self.layout_event_subscriber(schema, except, report_management, at)? {
             return Err(Signal::unsupported(format!(
                 "{what} of report \"{}\" with {who} (BC raises the layout events around a render; this runtime \
                  writes a placeholder or answers without a render and raises none of them)",
@@ -115,34 +152,38 @@ impl Session {
 
     /// The first subscriber to a layout event (other than those in `except`, and ReportManagement's own) that refuses a
     /// placeholder, as text for a refusal.
-    fn layout_event_subscriber(&self, except: &[&str], at: BoundAt) -> Option<String> {
+    fn layout_event_subscriber(
+        &self,
+        schema: &Schema,
+        except: &[&str],
+        report_management: Option<usize>,
+        at: BoundAt,
+    ) -> Result<Option<String>, Signal> {
         let events = &self.engine.events;
-        let but = self.report_management_exempt(at);
         // A subscriber the test cannot see (it names neither the subscriber's codeunit nor a SingleInstance codeunit the
         // subscriber holds) cannot tell whether the event ran, as for CaptionClassTranslate (`Registry::unraised_subscriber`).
         for (key, name) in LAYOUT_EVENTS.iter().filter(|(k, _)| !except.contains(k)) {
-            if let Some((_, sub)) = self.unraised_subscriber_since(
-                &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-                Some(key),
-                but,
-                at,
-            ) {
-                return Some(format!("a subscriber to {name} ({sub})"));
+            let raised = al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(key));
+            let raised_to = report_management.filter(|_| raised);
+            if let Some(sub) = self.render_event_subscriber(schema, key, raised_to, at)? {
+                return Ok(Some(format!("a subscriber to {name} ({sub})")));
             }
             let key = (crate::events::REPORTING_TRIGGERS, key.to_string());
             if let Some(m) = events.missing.get(&key).and_then(|list| {
                 list.iter()
                     .find(|m| !m.subscriber.contains(&format!("\"{REPORT_MANAGEMENT}\"")))
             }) {
-                return Some(format!("a subscriber to {name} ({})", m.subscriber));
+                return Ok(Some(format!("a subscriber to {name} ({})", m.subscriber)));
             }
         }
-        REPORT_MANAGEMENT_EVENTS
+        Ok(REPORT_MANAGEMENT_EVENTS
             .iter()
             .filter(|e| !except.contains(e))
             .find_map(|e| {
                 self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
                     .map(|(_, sub)| format!("a subscriber to ReportManagement's {e} ({sub})"))
-            })
+            }))
     }
 }
