@@ -1,0 +1,23 @@
+# axis	value	cell
+ObjectType and word	Codeunit with Report	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_CodeunitTypeReportWord_NamesTheObjectOfTheObjectType
+ObjectType and word	Codeunit with Page	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_CodeunitTypePageWord_NamesTheObjectOfTheObjectType
+ObjectType and word	Codeunit with Database	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_CodeunitTypeDatabaseWord_NamesTheObjectOfTheObjectType
+ObjectType and word	Report with Codeunit	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_ReportTypeCodeunitWord_NamesTheObjectOfTheObjectType
+ObjectType and word	Report with Page	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_ReportTypePageWord_NamesTheObjectOfTheObjectType
+ObjectType and word	Table with Codeunit	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_TableTypeCodeunitWordInsert_NamesTheObjectOfTheObjectType
+ObjectType and word	Table with Report	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_TableTypeReportWordValidate_NamesTheObjectOfTheObjectType
+ObjectType and word	Page with Codeunit	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_Row_PageTypeCodeunitWordOpen_NamesTheObjectOfTheObjectType
+ObjectType and word	Codeunit with Query	NOT MEASURED no cell
+event	integration	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_CodeunitEvent_AllSubscribersCalled
+event	business	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_BusinessEvent_SubscriberCalled
+event	table insert	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TableInsertEvent_SubscriberCalled
+event	field validate	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TableValidateEvent_SubscriberCalled
+event	page open	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_PageOpenEvent_SubscriberCalled
+subscriber instance	static	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_CodeunitEvent_AllSubscribersCalled
+subscriber instance	manual	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_ManualSubscriber_CalledOnlyWhileBound
+object of the ObjectType with the constant's name	none	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_CodeunitEvent_AllSubscribersCalled
+object of the ObjectType with the constant's name	another id	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TwinName_CodeunitWithTheReportIdIsThePublisher
+app of the publisher	own	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_CodeunitEvent_AllSubscribersCalled
+app of the publisher	Base Application	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_BaseAppCodeunitEvent_SubscriberCalled
+constant after the word	name	corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_CodeunitEvent_AllSubscribersCalled
+constant after the word	number	NOT MEASURED no cell

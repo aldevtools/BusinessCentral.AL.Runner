@@ -831,6 +831,7 @@ impl Lowerer<'_> {
                     })
                 });
                 let sub = Subscription {
+                    word: publisher.split_once("::").map_or("", |(word, _)| word.trim()),
                     event: args.get(2).map_or("", String::as_str),
                     element: args.get(3).map_or("", String::as_str),
                     manual,
