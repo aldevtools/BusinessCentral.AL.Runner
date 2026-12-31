@@ -4,17 +4,22 @@
 
 use super::{Flow, Run, Schema, Session, Signal, TrigKind};
 use crate::dataset::Dataset;
-use crate::dispatch::BoundAt;
+use crate::report_save::Since;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// `at`: the bindings when the run started. An error the subscriber of the event raises ends the run at the first step:
+    /// `since`: the start of the run. An error the subscriber of the event raises ends the run at the first step:
     /// `items_done` is not set, so nobody takes it for an error of OnPostReport.
-    pub(super) fn end_of_run(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+    pub(super) fn end_of_run(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let at = since.at;
         let unheard = self.document_without_subscriber(run, schema, at);
         // Neither ReportManagement's event nor the platform's has a subscriber yet.
         let quiet = unheard && !self.document_ready_is_seen(at);
-        self.hand_over_document(run, schema, at)?;
+        // BC makes the document here: what OnPostReport removes was there for its subscribers.
+        // The end of the render asks what was seen (`Session::report_after_page`).
+        self.note_report_management_state(schema)?;
+        self.hand_over_document(run, schema, since)?;
+        self.note_report_management_state(schema)?;
         // A raise still to come calls whoever is bound then, so it leaves nobody out.
         let late = run.dataset && self.report.dataset.as_ref().is_some_and(Dataset::raises_after_run);
         self.save_items_done(run);
