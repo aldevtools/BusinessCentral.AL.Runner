@@ -522,6 +522,59 @@ fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -
     (o.remove(0).1, marks.map(|a| a.info().id).collect())
 }
 
+/// A test with the statements `body` (`C`: the Company table) under Disabled isolation. Worker writes a row that names its
+/// company, Failing ends with an error, Nested starts a session of its own, Deleting deletes the row of the test's company.
+fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
+    let main = format!(
+        "{COMPANY_TABLE}
+        table 60110 Seen {{ DataPerCompany = false; fields {{ field(1; Name; Text[30]) {{ }} }} }}
+        codeunit 60111 Worker {{ trigger OnRun() var S: Record Seen; begin S.Name := CompanyName(); S.Insert(); end; }}
+        codeunit 60112 Failing {{ trigger OnRun() begin Error('failed'); end; }}
+        codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
+        codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
+        codeunit 60114 T {{ Subtype = Test;
+            [Test] procedure Start() var C: Record Company; S: Record Seen; Id: Integer; begin {body} end; }}"
+    );
+    let (engine, l, _, oi) = compiled(&[("main", &[], &main)], None, false);
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+// A declared company that was deleted and inserted again takes a session like any other
+// (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession); a deleted one stays refused.
+#[test]
+fn a_session_starts_in_a_remade_company_and_not_in_a_deleted_one() {
+    let start = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); S.Get('My Company');";
+    for first in ["", REMAKE] {
+        let (o, marks) = start_sessions(&format!("{first} {start}"));
+        assert_eq!(o, Outcome::Pass, "first {first:?}");
+        assert!(marks.contains(&"started-session-other-company"), "{marks:?}");
+    }
+    let (o, _) = start_sessions(&format!("C.Get('My Company'); C.Delete(); {start}"));
+    assert!(
+        matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company (not pinned)")),
+        "{o:?}"
+    );
+}
+
+// What no corpus test measures: a start from a session in another company, and such a session that ends with an error or
+// deletes the row of the test's company.
+#[test]
+fn an_unmeasured_start_around_a_session_in_another_company_is_refused() {
+    for (codeunit, why) in [
+        ("Nested", "a session started from a session in another company"),
+        ("Failing", "an error in the new session"),
+        ("Deleting", "Delete of the session company's row in the Company table"),
+    ] {
+        let body = format!("Commit(); StartSession(Id, Codeunit::{codeunit}, 'My Company');");
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
+    }
+}
+
 fn refused_as_not_known(o: &Outcome) -> bool {
     matches!(o, Outcome::NotRun(r) if r.contains("decision 5"))
 }

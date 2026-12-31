@@ -110,4 +110,40 @@ codeunit 50160 "NB ET Tests"
         if not StartSession(Id, Codeunit::"NB ET Reads Setup", Other()) then
             Error('%1', GetLastErrorText());
     end;
+
+    // The session adds no row that the test sees after it ended.
+    [Test]
+    procedure Swept_Empty_Table_After_The_Session()
+    var
+        Setup: Record "Change Log Setup";
+        Id: Integer;
+    begin
+        Commit();
+        if not StartSession(Id, Codeunit::"NB ET Reads Setup", Other()) then
+            Error('%1', GetLastErrorText());
+        Setup.ChangeCompany(Other());
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+
+    // The last test: it makes "My Company" again. Table 1222 has rows there before.
+    [Test]
+    procedure Table_With_Rows_In_A_Remade_Company()
+    var
+        Company: Record Company;
+        Def: Record "Data Exch. Def";
+        Id: Integer;
+    begin
+        Company.Get(Other());
+        Company.Delete(true);
+        Company.Init();
+        Company.Name := Other();
+        Company.Insert(true);
+        Commit();
+        Def.ChangeCompany(Other());
+        if Def.Count() <> 0 then
+            Error('rows %1', Def.Count());
+        if not StartSession(Id, Codeunit::"NB ET Reads Setup", Other()) then
+            Error('%1', GetLastErrorText());
+    end;
 }

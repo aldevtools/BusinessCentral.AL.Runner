@@ -15,7 +15,8 @@ company	My Company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_Platfo
 kind of app	Cloud	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 permission set	CI user, TestPermissions Disabled	NOT MEASURED
 company	another than My Company	NOT MEASURED
-localization	other than W1	NOT MEASURED
+localization	W1	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+localization	other than W1	NOT MEASURED by a corpus test; a standalone sweep of a DE database found rows in 197 tables
 DataPerCompany	false	NOT MEASURED
 ObsoleteState	Removed	NOT MEASURED
 # Added by the implementer from the corpus file header and its sweep filter: facts the gate reads.
@@ -29,5 +30,10 @@ reader	RecordRef opened in the company	corpus-pr3181:"LT OC Company Table Tests"
 reader	record switched with ChangeCompany	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty
 DataPerCompany	true	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 ObsoleteState	not Removed	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-id range	in a range the sweep reads	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-id range	left out of the sweep	NOT MEASURED the sweep does not read these ids
+looked at by the sweep of the version	yes	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+looked at by the sweep of the version	no	NOT MEASURED a table the measured version does not have, or an id the sweep leaves out
+version	another one	NOT MEASURED
+state of the company	as the database has it	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+state of the company	deleted and inserted again	corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession
+state of the company	deleted	corpus-pr3187:"LT OC Remade Company Tests"/DeletedCompany_StartSessionAndChangeCompanyFail
+reader	a session started in the company, and the test after it	corpus-pr3187:"LT OC Session Sweep Tests"/StartSession_MyCompany_AddsNoRowInASweptTable
