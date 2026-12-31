@@ -5,8 +5,8 @@ H8 U Tests::qE_G	ASSUMED ran-after-refused-step,report-variable-started-once (co
 H8 U Tests::qE_V	ASSUMED ran-after-refused-step,report-variable-started-once (corpus PR 3119)
 H8 U Tests::qE_get	ASSUMED ran-after-refused-step,report-variable-started-once (corpus PR 3119)
 H8 U Tests::qE_z	ASSUMED ran-after-refused-step,report-run-without-output,report-variable-started-once (corpus PR 3119)
-H8 U Tests::qH_F	SKIPPED ASSUMED report-html-save-init a second SaveAs on one report variable after the first ended early (not pinned)
-H8 U Tests::qH_G	SKIPPED ASSUMED report-html-save-init a second SaveAs on one report variable after the first ended early (not pinned)
+H8 U Tests::qH_F	REFUSED a second SaveAs on one report variable after the first ended early
+H8 U Tests::qH_G	REFUSED a second SaveAs on one report variable after the first ended early
 H8 U Tests::qM_a	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 H8 U Tests::qM_get	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 H8 U Tests::qM_s	ASSUMED ran-after-refused-step,report-html-save-init,report-run-without-output (corpus PR 3119)
@@ -16,7 +16,7 @@ H8 U Tests::rE_G	ASSUMED ran-after-refused-step,report-html-save-init,report-var
 H8 U Tests::rM_F	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 H8 U Tests::rS_F	ASSUMED ran-after-refused-step,report-html-save-init,report-pdf-placeholder,report-variable-started-once (corpus PR 3119)
 H8 U Tests::rS_G	ASSUMED ran-after-refused-step,report-html-save-init,report-pdf-placeholder,report-variable-started-once (corpus PR 3119)
-H8 U Tests::rS_R	SKIPPED ASSUMED report-html-save-init Report.Execute#1 on a report variable with empty parameters and a RecordRef (not pinned)
+H8 U Tests::rS_R	REFUSED Report.Execute#1 on a report variable with empty parameters and a RecordRef
 H8 U Tests::rS_V	ASSUMED ran-after-refused-step,report-html-save-init,report-pdf-placeholder,report-variable-started-once (corpus PR 3119)
 H8 U Tests::rS_a	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 H8 U Tests::rS_get	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
