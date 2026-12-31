@@ -23,6 +23,9 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
+/// The calls after which this module serves a SetValue although a read is refused.
+const MEASURED_CALLS: u16 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
+
 /// What the test typed on the page since its last move, `New()` or action.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum TypedSince {
@@ -122,7 +125,7 @@ impl Session {
         }
         // The same read without the measured calls: what it still refuses has another reason.
         let doubts = st.borrow().shown_doubts;
-        st.borrow_mut().shown_doubts = doubts & !(DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION);
+        st.borrow_mut().shown_doubts = doubts & !MEASURED_CALLS;
         let read = self.control_value(st, idx);
         st.borrow_mut().shown_doubts = doubts;
         match read {
@@ -144,9 +147,8 @@ impl Session {
         let engine = self.engine();
         let s = st.borrow();
         let doubts = s.shown_doubts;
-        let measured_calls = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
-        if doubts & measured_calls == 0
-            || doubts & !(measured_calls | DOUBT_KEPT | DOUBT_ASSUMED) != 0
+        if doubts & MEASURED_CALLS == 0
+            || doubts & !(MEASURED_CALLS | DOUBT_KEPT | DOUBT_ASSUMED) != 0
             || !matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
             || s.lookup_setting_value
             || s.new_row_inserted_by_trigger
@@ -166,7 +168,14 @@ impl Session {
         let delayed = self.page_property_true(st, "DelayedInsert");
         let in_repeater = self.in_repeater(st, idx);
         if doubts & DOUBT_NEW != 0 {
-            return Ok(Self::after_new(page_type, delayed, in_repeater, s.typed_since, s.draft, idx));
+            return Ok(Self::after_new(
+                page_type,
+                delayed,
+                in_repeater,
+                s.typed_since,
+                s.draft,
+                idx,
+            ));
         }
         let measured = page_type == "list"
             && !delayed
