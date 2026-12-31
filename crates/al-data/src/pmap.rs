@@ -25,7 +25,9 @@ type Chunk<K, V> = Vec<Arc<(K, V)>>;
 pub struct PMap<K, V> {
     spine: Arc<Vec<Arc<Chunk<K, V>>>>,
     len: usize,
-    marks: HitBits,
+    /// Boxed, and `None` without a mark: a `MemStore` holds many maps and is passed by value, and the bit set in each of
+    /// them made the stack frames of every record method that much larger.
+    marks: Option<Box<HitBits>>,
 }
 
 impl<K, V> Clone for PMap<K, V> {
@@ -33,7 +35,7 @@ impl<K, V> Clone for PMap<K, V> {
         PMap {
             spine: self.spine.clone(),
             len: self.len,
-            marks: self.marks,
+            marks: self.marks.clone(),
         }
     }
 }
@@ -43,9 +45,13 @@ impl<K, V> Default for PMap<K, V> {
         PMap {
             spine: Arc::new(Vec::new()),
             len: 0,
-            marks: HitBits::EMPTY,
+            marks: None,
         }
     }
+}
+
+fn boxed(marks: HitBits) -> Option<Box<HitBits>> {
+    (marks != HitBits::EMPTY).then(|| Box::new(marks))
 }
 
 impl<K, V> PMap<K, V> {
@@ -63,7 +69,7 @@ impl<K, V> PMap<K, V> {
 
     /// The assumption marks the order of the entries rests on. They stay when an entry is removed, until the map is empty.
     pub fn order_marks(&self) -> HitBits {
-        self.marks
+        self.marks.as_deref().copied().unwrap_or(HitBits::EMPTY)
     }
 
     /// Whether the two maps share their storage (a clone nobody has written to since).
@@ -181,7 +187,9 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
             let ci = self.chunk_of(&k);
             (ci, self.spine[ci].binary_search_by(|e| e.0.cmp(&k)))
         });
-        self.marks = self.marks | marks;
+        if marks != HitBits::EMPTY {
+            self.marks = boxed(self.order_marks() | marks);
+        }
         add_hit_bits(marks);
         let spine = Arc::make_mut(&mut self.spine);
         let chunk = Arc::make_mut(&mut spine[ci]);
@@ -211,7 +219,7 @@ impl<K: Ord + Clone, V: Clone> PMap<K, V> {
         let (_, v) = Arc::try_unwrap(chunk.remove(i)).unwrap_or_else(|a| (*a).clone());
         self.len -= 1;
         if self.len == 0 {
-            self.marks = HitBits::EMPTY;
+            self.marks = None;
         }
         let n = chunk.len();
         if n == 0 {
@@ -276,7 +284,7 @@ impl<K: Ord + Clone, V: Clone> FromIterator<(K, V)> for PMap<K, V> {
         PMap {
             spine: Arc::new(spine),
             len,
-            marks,
+            marks: boxed(marks),
         }
     }
 }

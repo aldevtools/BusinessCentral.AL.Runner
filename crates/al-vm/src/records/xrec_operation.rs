@@ -112,6 +112,8 @@ pub(crate) struct XrecOperation {
     delete_all_row_xrec: bool,
     /// Each Rename that succeeded (`pages/header_refill.rs`).
     pub(crate) renames: u64,
+    /// The `Modify` calls that reached their write, `ModifyAll`'s rows included.
+    pub(crate) modifies: u64,
 }
 
 impl XrecOperation {
@@ -119,6 +121,13 @@ impl XrecOperation {
     /// nor 1876 measures a Variant that keeps it, so clause (1) keeps main's refusal for the rest of the session.
     pub(crate) fn note_delete_all_row_xrec(&mut self) {
         self.delete_all_row_xrec = true;
+    }
+}
+
+impl XrecOperation {
+    /// The `Modify` and `Rename` calls so far.
+    pub(crate) fn changes(&self) -> u64 {
+        self.modifies + self.renames
     }
 }
 
