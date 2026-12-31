@@ -19,7 +19,14 @@ related field of a temporary record	no-shape	the gate does not read the record k
 write operation	cells	Modify and Delete after Get by the other spelling|ModifyAll and DeleteAll filtered on the other spelling|Modify and Delete after FindFirst filtered on the other spelling|read, assign the other spelling to the key, Modify and Delete
 write record	cells	database
 write key type	rule
-write key position	rule
+write key position	cells	single field|second of two fields
 write pair	rule
 write RunTrigger	rule
 write sibling row	no-shape	the gate reads only the row the key finds
+write related table fields after a write changes the key spelling	no-shape	the gate copies the primary key of the written table only
+write SystemId	no-shape	the gate does not read the SystemId
+write page and RecordRef routes, xRec as a page gives it	no-shape	the gate reads the record variable and not the route that called Modify
+write error text of a failed Modify/Delete after a read and a key change to another key	no-shape	the gate runs only when the key finds a row
+write Windows, BC 27.5 and 29.0 (corpus CI)	no-shape	the runner does not read a server platform, and the gate has no version condition
+write: the variable inserted the row, then assigns the other spelling	no-shape	the gate reads the last key of the variable and not how it got it; the answer is flagged
+write: the variable read another row, then assigns the other spelling	no-shape	the gate takes it as no read of this row, the rule of a Modify without a read
