@@ -1,0 +1,10 @@
+# axis	kind	values or reason
+# gate: al-vm/src/records/bulk_written_stale.rs, bulk_written_refusal and no_row_bulk_by_row
+# gate: al-vm/src/permissions/permission_probed/bulk_by_row.rs, bulk_route_known (the route), and Session::bulk_modify (same value)
+held route	cells	one statement|row by row
+held row	cells	inserted, not committed|committed
+held write	cells	Modify|Delete
+held buffer	cells	Get|Get then own Modify
+same value route	cells	one statement|row by row
+no row route	cells	one statement|row by row
+no row method	cells	ModifyAll|DeleteAll

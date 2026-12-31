@@ -1,0 +1,15 @@
+# axis	value	cell
+held route	one statement	corpus-pr3137:"Test Bulk Write By Row"/OpenRowOtherVariable_Plain_Raises
+held route	row by row	corpus-pr3137:"Test Bulk Write By Row"/OpenRowOtherVariable_Watched_Writes
+held row	inserted, not committed	corpus-pr3137:"Test Bulk Write By Row"/OpenRowOtherVariable_Plain_Raises
+held row	committed	corpus-pr3137:"Test Bulk Write By Row"/CommittedRow_Plain_RaisesShortText
+held write	Modify	corpus-pr3137:"Test Bulk Write By Row"/OpenRowOtherVariable_Plain_Raises
+held write	Delete	corpus-pr3137:"Test Bulk Write By Row"/OpenRowDelete_BothDelete
+held buffer	Get	corpus-pr3137:"Test Bulk Write By Row"/OpenRowOtherVariable_Plain_Raises
+held buffer	Get then own Modify	corpus-pr3137:"Test Bulk Write By Row"/OpenRowModifyFirst_Plain_Raises
+same value route	one statement	corpus-pr3137:"Test Bulk Write By Row"/SameValue_Plain_NewVersion
+same value route	row by row	corpus-pr3137:"Test Bulk Write By Row"/SameValue_Watched_NoWrite
+no row route	one statement	corpus-pr3137:"Test Bulk Write By Row"/NoRowModifyAll_Plain_StaleWriteAccepted
+no row route	row by row	corpus-pr3137:"Test Bulk Write By Row"/NoRowModifyAll_Watched_StaleWriteRaises
+no row method	ModifyAll	corpus-pr3137:"Test Bulk Write By Row"/NoRowModifyAll_Plain_StaleWriteAccepted
+no row method	DeleteAll	corpus-pr3137:"Test Bulk Write By Row"/NoRowDeleteAll_Plain_StaleWriteAccepted
