@@ -533,6 +533,12 @@ impl Session {
         self.refused_move_answer(st, how).map(Some)
     }
 
+    /// Whether a read of a row runs no AL code of the page or of an extension.
+    fn reads_run_no_code(&self, st: &St) -> bool {
+        const READS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
+        !READS.iter().any(|t| self.declares(st, t)) && !self.ext_declares(st, &READS)
+    }
+
     /// Whether the page is a List that stands on its first row.
     fn on_first_list_row(&self, st: &St) -> Result<bool, Signal> {
         let key = self.row_key(&self.page_rec(st))?;
@@ -575,7 +581,11 @@ impl Session {
             if self.rows_show_held(st, &held)? {
                 return Ok(None);
             }
-            assume(Assumption::PageKeepsRowOfControlTrigger);
+            // A read of the row the trigger stored shows what the page holds.
+            let stored_as_held = (held.stored.as_ref()).is_some_and(|row| Self::same_values(row, &held.fields));
+            if !(stored_as_held && self.reads_run_no_code(st)) {
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+            }
             return Ok(Some(Value::Boolean(true)));
         }
         if held.rule == Rule::Shows {
@@ -589,8 +599,11 @@ impl Session {
         let asks_no_save = list || held.rule == Rule::RecordsAtClose && how != PageMethod::First;
         if asks_no_save && !self.row_that_way(st, how)? {
             // No row is read, not even with code in OnAfterGetRecord (GS_Last, FS_Last). Last answers Yes on a list and No on a
-            // card (CX_Edge_Last).
-            assume(Assumption::PageKeepsRowOfControlTrigger);
+            // card (CX_Edge_Last). A Next or Previous of a page opened with OpenView reads nothing without the held row either.
+            let steps = matches!(how, PageMethod::Next | PageMethod::Previous);
+            if !(steps && st.borrow().mode == PageMode::View && self.reads_run_no_code(st)) {
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+            }
             return Ok(Some(Value::Boolean(list && how == PageMethod::Last)));
         }
         if !list && held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? {

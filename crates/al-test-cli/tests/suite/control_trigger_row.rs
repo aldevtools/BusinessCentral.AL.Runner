@@ -313,6 +313,22 @@ fn a_step_that_main_answers_the_same_way_carries_no_id() {
     assert_eq!(observed("", quiet), ("OBS<x>".into(), false));
 }
 
+/// Nothing is read by First on the first row when the trigger stored the row, or by a Next or Previous that finds no
+/// row, on the runner without the rule either: the same answer, no id until a later step differs.
+#[test]
+fn a_step_that_reads_nothing_new_carries_no_id() {
+    let denied = "var P: TestPage \"SV Denied\"; begin Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); \
+        Error('OBS<%1 %2>', P.First(), P.Status.Value()); end;";
+    assert_eq!(observed("", denied), ("OBS<Yes x>".into(), false));
+    for (mode, first, step) in [("ASSIGN", "Last", "Next"), ("ASSIGN", "First", "Previous"), ("MODIFY", "Last", "Next")] {
+        let edge = format!(
+            "var P: TestPage \"SV List\"; begin Rows('{mode}'); P.OpenView(); P.{first}(); P.Status.DrillDown(); \
+             Error('OBS<%1 %2>', P.{step}(), P.Status.Value()); end;"
+        );
+        assert_eq!(observed("", &edge), ("OBS<No x>".into(), false), "{mode} {step}");
+    }
+}
+
 /// A Blob field no stream wrote is no change: neither a drill-down that does nothing nor an action that stores the row
 /// leaves a save behind.
 #[test]
