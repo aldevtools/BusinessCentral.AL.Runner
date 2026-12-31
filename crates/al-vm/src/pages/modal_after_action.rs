@@ -233,7 +233,11 @@ impl Session {
         let raised = match self.run_forced_close_code(st, !still_stored)? {
             ForcedClose::Stays => return Ok(()),
             ForcedClose::Closes => None,
-            ForcedClose::Raised(error) => Some(error),
+            ForcedClose::Raised(error) => {
+                // The error ends the action: no read follows that would use the mark.
+                st.borrow_mut().gone_closed_on_row = false;
+                Some(error)
+            }
         };
         if measured {
             let shown = rec.borrow().fields.clone();
