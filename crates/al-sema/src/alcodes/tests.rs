@@ -452,6 +452,28 @@ codeunit 50001 H { Subtype = Test;
     assert!(codes_with_platform(&[src, report], other).is_empty());
 }
 
+/// must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al: a `Report::` constant under
+/// `ObjectType::Codeunit` is only the report's id, and no codeunit has it: AL0185, although a codeunit has the name.
+#[test]
+fn al0185_subscriber_constant_whose_id_no_codeunit_has() {
+    let publisher = "report 50000 \"MNC Alone\" { ProcessingOnly = true; }\n\
+                     codeunit 50001 \"MNC Alone\" { [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+    let sub = "codeunit 50002 S { [EventSubscriber(ObjectType::Codeunit, Report::\"MNC Alone\", 'OnX', '', false, false)] \
+               local procedure OnX() begin end; }";
+    let other = "codeunit 2000000001 Other { }";
+    assert_eq!(
+        messages_with_platform(&[publisher, sub], other),
+        vec!["AL0185 Codeunit '50000' is missing".to_string()]
+    );
+    // A codeunit of that id, in the app or in a dependency: no error.
+    let of_id = "codeunit 50000 Target { }";
+    assert!(codes_with_platform(&[publisher, sub, of_id], other).is_empty());
+    assert!(codes_with_platform(&[publisher, sub], of_id).is_empty());
+    // Without the platform app, or with a dependency that is not loaded, the codeunit may exist.
+    assert!(codes(&[publisher, sub]).is_empty());
+    assert!(codes_with_dependency(&[publisher, sub], None).is_empty());
+}
+
 /// must-not-compile 0213-unknown-codeunit-var.al:7: a variable of a codeunit type nobody declares is AL0185
 /// `Codeunit 'X' is missing`. Judged only when every app the file sees is loaded, the platform app included.
 #[test]
@@ -1167,6 +1189,35 @@ fn al0305_permission_set_limit_only_when_assignable_true() {
     ] {
         assert_eq!(codes(&[bad]), vec!["AL0305"], "{bad}");
     }
+}
+
+// al-runner issue 12597: alc compiles a CDS table whose name is longer than 30 characters, up to 118 quoted
+// characters (AL0304 from 119, which this runner does not judge). No other TableType is exempt, nor is an extension.
+#[test]
+fn al0305_a_cds_table_name_may_be_long() {
+    let table = |table_type: &str, len: usize| {
+        format!(
+            "table 50001 \"{}\" {{ TableType = {table_type}; fields {{ field(1; Id; Guid) {{ }} }} }}",
+            "N".repeat(len)
+        )
+    };
+    for ok in [table("CDS", 31), table("cds", 36), table("CDS", 118)] {
+        assert!(codes(&[&ok]).iter().all(|c| c != "AL0305"), "{ok}");
+    }
+    for bad in [
+        table("CDS", 119),
+        table("CRM", 31),
+        table("ExternalSQL", 31),
+        table("Exchange", 31),
+        table("MicrosoftGraph", 31),
+        table("Temporary", 31),
+        table("Normal", 31),
+    ] {
+        assert!(codes(&[&bad]).iter().any(|c| c == "AL0305"), "{bad}");
+    }
+    let extension = format!("tableextension 50002 \"{}\" extends Base {{ }}", "X".repeat(31));
+    let base = "table 50001 Base { TableType = CDS; fields { field(1; Id; Guid) { } } }";
+    assert!(codes(&[base, &extension]).iter().any(|c| c == "AL0305"));
 }
 
 // must-not-compile 0055: AL0305 for an object name of 37 characters (al-runner issue 5845).

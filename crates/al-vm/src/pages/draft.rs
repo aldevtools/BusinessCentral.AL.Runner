@@ -126,7 +126,7 @@ impl Session {
                     (Err(Signal::Error(e)), Some("onnewrecord")) => {
                         self.swallowed_trigger_error(st, "OnNewRecord", "New()", &e, writes)?;
                         // What GetLastErrorText reads after the swallowed error is not pinned.
-                        self.last_error = al_builtins::native::unpinned_error();
+                        self.replace_last_error(al_builtins::native::unpinned_error());
                         Ok(Value::Null)
                     }
                     (r, _) => {
@@ -763,6 +763,8 @@ impl Session {
         let changed = !Self::same_but_unwritten_blobs(&self.page_rec(st).borrow().fields, before);
         let mut s = st.borrow_mut();
         s.set_value_changed_rec = changed || (dirty_before && s.set_value_changed_rec);
+        s.save_failed_beside_action = false;
+        s.test_field_holds_actions = false;
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -868,8 +870,10 @@ impl Session {
             }
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
+        let respells = self.page_respells_key(&rec)?;
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
-        let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
+        let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]));
+        let keep = keep.inspect_err(|_| self.note_page_trigger_failure(st))?;
         let answered_true = keep == Some(true);
         if keep == Some(false) {
             return Ok(None);
@@ -900,7 +904,9 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
-        let modified = self.modify_saved_row(st, &rec);
+        let modified = self
+            .modify_page_row(st, &rec, respells)
+            .and_then(|_| self.send_insert_of_save(st, &rec));
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
@@ -919,13 +925,15 @@ impl Session {
             }
             // In the save at the first call on a part, a row still stored means a trigger raised it (a Get of
             // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
-            // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
-            // The line `save_part_line_at_close` modifies was never stored.
+            // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*) and in the save before an action
+            // (`saves_before_action`). The line `save_part_line_at_close` modifies was never stored.
             let (saving, never_stored) = {
-                let st = st.borrow();
+                let s = st.borrow();
                 (
-                    st.part_call_saving == Some(state::SavesAtPartCall::Host) || st.close.saving,
-                    st.close.saving && st.blank_line_update_true,
+                    s.part_call_saving == Some(state::SavesAtPartCall::Host)
+                        || s.close.saving
+                        || self.saves_before_action(st),
+                    s.close.saving && s.blank_line_update_true,
                 )
             };
             let from_trigger = never_stored || saving && self.stored_row(&rec)?.is_some();

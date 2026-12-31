@@ -1,6 +1,8 @@
 //! A Modify through a buffer whose own last Modify a rollback undid (al-runner issue 7464).
 
 use super::*;
+use crate::pages::modify_record_xrec::PageSave;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The checks of a Modify on the buffer's SystemRowVersion against the stored row `stored` (`None`: no row with the key). A
@@ -113,7 +115,9 @@ impl Session {
     /// _BufferUnchanged, _ModifyFalse, _NoAssignment, _OtherFieldReset, _TwoModifiesBeforeTheError, _CommitBetweenModifies; BC
     /// 27.5, 28.5, 29.0). Modify(true) on a table with its own OnModify trigger and both subscribers: the trigger runs between
     /// the events with xRec the buffer, and nothing is written (corpus:"LT MRB Modify After Rollback"/ModifyTrue_AfterRolledBackModify_BufferUnchanged).
-    /// A trigger without both subscribers, a table extension or database trigger, and a trigger that changes Rec are not
+    /// The trigger with an OnAfterModifyEvent subscriber only answers the same at the Close of a page, for the edit a failed save
+    /// before an action left (assumption `testpage-row-reread`, cells CS_S21 and CO_S21).
+    /// Any other trigger without both subscribers, a table extension or database trigger, and a trigger that changes Rec are not
     /// measured: refused.
     fn own_rolled_back_events(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
         let own_trigger = if run { self.table_trigger(t, "OnModify") } else { None };
@@ -129,7 +133,10 @@ impl Session {
         }
         let before = self.listened(t, "onbeforemodifyevent", None)?;
         let after = self.listened(t, "onaftermodifyevent", None)?;
-        if own_trigger.is_some() && !(before && after) {
+        let left_edit = Some(PageSave::LeftEdit(Rc::as_ptr(rec) as usize));
+        if own_trigger.is_some() && after && !before && self.pages.page_save == left_edit {
+            assume(Assumption::TestPageRowReread);
+        } else if own_trigger.is_some() && !(before && after) {
             return unsupported(format!(
                 "Modify(true) of a {} buffer that its own rolled-back write left, whose table has an OnModify trigger but not both Modify event subscribers: not pinned",
                 t.name
@@ -158,6 +165,7 @@ impl Session {
             }
             self.table_event(t, "onaftermodifyevent", rec, Some(&xrec), run, None)?;
         }
+        self.note_write_asked(rec, t);
         Ok(Value::Boolean(true))
     }
 }

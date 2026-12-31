@@ -27,6 +27,7 @@ mod recipe;
 mod recipe_run;
 mod request_timings;
 mod run;
+mod run_build;
 mod run_inputs;
 #[cfg(test)]
 mod run_writes_tests;

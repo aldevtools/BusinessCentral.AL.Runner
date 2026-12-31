@@ -130,8 +130,9 @@ const REFUSED: [(&str, &str, &str); 13] = [
     (
         "RelToSystemScope",
         "",
+        // With a Related App ID: BC raises on the insert of a System relation that has none (corpus PR 2655).
         r#"[Test] procedure RelToSystemScope() var S: Record "Tenant Permission Set"; L: Record "Tenant Permission Set Rel."; begin
-          Setup(); L."Role ID" := 'GONE'; L."Related Role ID" := 'D365 BASIC'; L."Related Scope" := L."Related Scope"::System; L.Insert();
+          Setup(); L."Role ID" := 'GONE'; L."Related App ID" := CreateGuid(); L."Related Role ID" := 'D365 BASIC'; L."Related Scope" := L."Related Scope"::System; L.Insert();
           S.Get(S."App ID", 'GONE'); S.Delete(); end;"#,
     ),
     (

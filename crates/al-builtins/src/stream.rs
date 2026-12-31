@@ -150,6 +150,10 @@ pub struct BlobBuf {
     /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
     /// over them. `CreateOutStream` and a write that reaches the end clear it.
     pub dotnet_ahead: bool,
+    /// The write position is where an XML `WriteTo` (al-builtins `xml/write_to_position.rs` `write_ruled`) or a writer that leaves the
+    /// stream where it was (the routes of `stream_borrowed::Route`) left it by the rule of assumption `xml-write-declared-encoding`, not
+    /// where main's write would have: every write from there passes through the entry.
+    pub xml_position: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
@@ -458,6 +462,7 @@ impl BlobCell {
     }
 
     /// Shared access; panics while the buffer is borrowed mutably, as `RefCell::borrow` does.
+    #[inline]
     pub fn borrow(&self) -> std::sync::RwLockReadGuard<'_, BlobBuf> {
         match self.0.try_read() {
             Ok(g) => g,
@@ -467,6 +472,7 @@ impl BlobCell {
     }
 
     /// Exclusive access; panics while the buffer is borrowed, as `RefCell::borrow_mut` does.
+    #[inline]
     pub fn borrow_mut(&self) -> std::sync::RwLockWriteGuard<'_, BlobBuf> {
         match self.0.try_write() {
             Ok(g) => g,
@@ -587,6 +593,9 @@ pub fn write_bytes(b: &BlobRef, bytes: &[u8]) {
 pub fn note_write(buf: &mut BlobBuf) {
     if buf.dotnet_ahead {
         crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
+    }
+    if buf.xml_position {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteDeclaredEncoding);
     }
     if buf.dotnet_rewritten {
         buf.put_mark(DOTNET_BRIDGE_OVERWRITTEN.into());
@@ -737,6 +746,17 @@ const CP1252_HIGH: [u16; 32] = [
     0x0153, 0x009D, 0x017E, 0x0178,
 ];
 
+/// The code page 1252 byte of `c`.
+pub(crate) fn cp1252_byte(c: char) -> Option<u8> {
+    match u32::from(c) {
+        cp @ (0..0x80 | 0xA0..=0xFF) => u8::try_from(cp).ok(),
+        cp => (0x80..)
+            .zip(CP1252_HIGH)
+            .find(|(_, u)| u32::from(*u) == cp)
+            .map(|(b, _)| b),
+    }
+}
+
 impl Encoding {
     pub fn encode(self, s: &str) -> Vec<u8> {
         match self {
@@ -772,9 +792,8 @@ impl Encoding {
             Encoding::Windows => {
                 let mut out = Vec::with_capacity(s.len());
                 for c in s.chars() {
-                    let cp = c as u32;
-                    if cp < 0x80 || (0xA0..=0xFF).contains(&cp) {
-                        out.push(cp as u8);
+                    if let Some(b) = cp1252_byte(c) {
+                        out.push(b);
                     } else if c == crate::native::CALL_STACK_MARK {
                         // The runtime's mark of an untracked call stack frame has no code page 1252 byte; a call stack text
                         // written to a Windows stream reads back equal (corpus:"LT WD Call Stack To Blob"
@@ -784,16 +803,11 @@ impl Encoding {
                     } else if c == 'π' {
                         // Written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `windows`: it reads back as `p`).
                         out.push(b'p');
-                    } else if cp > 0xFFFF {
+                    } else if c > '\u{FFFF}' {
                         // Two UTF-16 units, two `?` (corpus:"LT P175 Stream Written"/P175_Written_Windows: 'aéü€😀b' is 7 bytes).
                         out.extend_from_slice(b"??");
                     } else {
-                        out.push(
-                            CP1252_HIGH
-                                .iter()
-                                .position(|u| u32::from(*u) == cp)
-                                .map_or(b'?', |i| 0x80 + i as u8),
-                        );
+                        out.push(b'?');
                     }
                 }
                 out
@@ -1298,6 +1312,8 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         crate::stream_after_stop::reopened(&mut buf);
         let edits = buf.content_edits;
         buf.dotnet_ahead = false;
+        crate::stream_copy_cut::park(&mut buf);
+        buf.xml_position = false;
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
             // A record read from the database without CalcFields: the stream replaces the stored content at its first
@@ -2015,6 +2031,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             return unsupported("InStream.ReadText with a length that is not an Integer (not pinned)");
         }
     };
+    crate::file_streams::read_text_check(r.as_deref())?;
     if a.len() > 2 {
         return unsupported("InStream.ReadText with more arguments (not pinned)");
     }
@@ -2411,13 +2428,24 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     Ok(Value::Integer(width as i32))
 }
 
+/// Whether the three steps [`out_buf`] takes before a use of an OutStream change nothing for this one. It asks them all
+/// under one lock: most writes go through a stream on a Blob that nothing else touched.
+fn out_stays(buf: &BlobBuf, stamp: Option<u32>, view: &crate::stream_live_view::View) -> bool {
+    !buf.file
+        && view.rests_on(buf)
+        && crate::stream_copy_cut::use_is_known(buf, stamp)
+        && !crate::stream_state::left_the_rules(buf)
+}
+
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
-                crate::stream_live_view::follow_out(b, view)?;
-                crate::file_streams::out_write_check(b, *stream_gen)?;
-                crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
+                if !out_stays(&b.borrow(), *stream_gen, view) {
+                    crate::stream_live_view::follow_out(b, view)?;
+                    crate::file_streams::out_write_check(b, *stream_gen)?;
+                    crate::stream_state::use_stream(b, crate::stream_copy_cut::stamp_here(*stream_gen, view))?;
+                }
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
@@ -2433,14 +2461,24 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
 /// :WriteTo_OutStream_MsDos_AsciiAndNonAscii).
 pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<(), Signal> {
     let (b, enc) = out_buf(Some(stream))?;
-    crate::stream_after_stop::measured(&b, enc, None, || write_serialised_at_start(&b, text))
+    let measured = crate::stream_borrowed::measured_next(&b.borrow());
+    crate::stream_after_stop::measured(&b, enc, None, || write_serialised_at_start(&b, text))?;
+    crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
+    Ok(())
 }
 
 fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
     // The stream does not move: a second `WriteTo` on the same stream writes over the first one's bytes, and the
     // blob is not emptied (corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending,
     // `[1,2]1}`). Pinned only for a stream nothing was written to; after other writes it is refused.
-    if b.borrow().write_pos != 0 {
+    let (at, xml_position) = (b.borrow().write_pos, b.borrow().xml_position);
+    if at != 0 && xml_position {
+        // Behind the declaration of an XML document (assumed `xml-write-declared-encoding`, `JSON_P_w1252`; `write_bytes` flags it).
+        write_bytes(b, text.as_bytes());
+        b.borrow_mut().write_pos = at;
+        return Ok(());
+    }
+    if at != 0 {
         return unsupported(
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
@@ -2567,6 +2605,7 @@ fn accent_fit(enc: Encoding, text: String) -> String {
 /// `WriteText(Text)` writes the text in the stream's encoding and no terminator; `WriteText()` writes
 /// CR LF (:OutStream_WriteText_WithoutArgument_WritesCarriageReturnLineFeed).
 fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    crate::file_streams::write_text_check(r.as_deref())?;
     if let Some(answer) = crate::stream_cleared::write_text_uncreated(r.as_deref(), a, c.ret_used()) {
         return answer;
     }
@@ -2618,9 +2657,11 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     };
     if a.len() < 2 {
         // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
+        let measured = crate::stream_borrowed::measured_next(&b.borrow());
         crate::stream_after_stop::write_text(&b, enc, &bytes, a.len() == 1, || write_text_bytes(&b, &bytes, &text))?;
         if a.len() == 1 {
             b.borrow_mut().line_breaks.note_text_write(enc);
+            crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
         }
     } else {
         write_text_bytes(&b, &bytes, &text);
@@ -2673,6 +2714,24 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
     Ok(out)
 }
 
+/// The bytes `Write(Value)` writes for a value that is a whole number inside, and how many of the eight they are
+/// (corpus:"PA Stream Contracts", :OutStream_Write_BinaryFormsOfEachType, all little endian).
+fn whole_number_bytes(v: &Value) -> Option<([u8; 8], usize)> {
+    let (n, len) = match v {
+        Value::Integer(n) => (i64::from(*n), 4),
+        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_bytes`
+        // 4:01000000 for the second member).
+        Value::Option(n, _) => (i64::from(*n), 4),
+        Value::Boolean(v) => (i64::from(*v), 4),
+        Value::BigInteger(n) => (*n, 8),
+        // One byte: the probe's blob writer builds the streams BigText.Read decodes from `Write(Byte)` alone
+        // (corpus:"PE BigText Probe"/Blob, whose results fix the bytes on the 27 series).
+        Value::Byte(b) => (i64::from(*b), 1),
+        _ => return None,
+    };
+    Some((n.to_le_bytes(), len))
+}
+
 /// `Write(Value)`: Integer and Boolean take 4 bytes, BigInteger 8, a Time 4 (its value, which is the
 /// millisecond of the day plus one), a Text its characters and a zero byte
 /// (:OutStream_Write_BinaryFormsOfEachType, all little endian), a Date 4 and a Decimal 12 (see
@@ -2682,6 +2741,18 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         return answer;
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
+    if let [value] = &*a
+        && let Some((bytes, len)) = whole_number_bytes(value)
+    {
+        if enc == Encoding::Utf16 {
+            b.borrow_mut().utf16_binary = true;
+        }
+        // `Write(Integer)` is the binary form the writer matrix has.
+        let measured = matches!(value, Value::Integer(_)) && crate::stream_borrowed::measured_next(&b.borrow());
+        write_bytes(&b, &bytes[..len]);
+        crate::stream_borrowed::note_measured(&mut b.borrow_mut(), measured);
+        return Ok(Value::Integer(len as i32));
+    }
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
     // is raised and nothing is written (corpus:"LT P102 Write Record"/P102_RecordId, corpus:"LT P102 Write Record"/P102_Record, streams/instream-outstream/
     // corpus:"LT Q Stream Len Oth"/Record_RecordId_WriteLength, corpus:"LT AJ Misc"/OutStream_Write_RecordId_And_Label, corpus:"LT AJ Misc"/OutStream_Write_BigText_Record_JsonObject).
@@ -2760,15 +2831,6 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             v[6..8].reverse();
             v
         }
-        // One byte: the probe's blob writer builds the streams BigText.Read decodes from `Write(Byte)` alone
-        // (corpus:"PE BigText Probe"/Blob, whose results fix the bytes on BC 27.5).
-        Value::Byte(b) => vec![*b],
-        Value::Integer(n) => n.to_le_bytes().to_vec(),
-        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_bytes`
-        // 4:01000000 for the second member).
-        Value::Option(n, _) => n.to_le_bytes().to_vec(),
-        Value::Boolean(v) => i32::from(*v).to_le_bytes().to_vec(),
-        Value::BigInteger(n) => n.to_le_bytes().to_vec(),
         Value::Time(t) => i32::try_from(*t)
             .map_err(|_| Signal::Unsupported("OutStream.Write of a Time outside 32 bits".into()))?
             .to_le_bytes()
@@ -2878,11 +2940,15 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
     Some(f)
 }
 
-/// Builtin `id` runs `in_read` or `out_write` (the `InStream.Read` and `OutStream.Write` arms of [`native_for`]): a native
-/// that changes the stream behind its receiver and never puts another value in the receiver itself.
+/// Builtin `id` runs `in_read` or `out_write` (the `InStream.Read` and `OutStream.Write` arms of [`native_for`]), or
+/// `tb_append` or `tb_append_line` (`textfns`): a native that changes what is behind the handle of its receiver and never
+/// puts another value in the receiver itself.
 pub fn keeps_receiver(id: crate::builtin_id::BuiltinId) -> bool {
     let receiver = id.name().split_once('.').map_or("", |(r, _)| r);
-    matches!((receiver, id.method()), ("InStream", "Read") | ("OutStream", "Write"))
+    matches!(
+        (receiver, id.method()),
+        ("InStream", "Read") | ("OutStream", "Write") | ("TextBuilder", "Append" | "AppendLine")
+    )
 }
 
 #[cfg(test)]
@@ -2892,6 +2958,10 @@ mod read_fixed_tests;
 #[cfg(test)]
 #[path = "stream_blob_cell_tests.rs"]
 mod blob_cell_tests;
+
+#[cfg(test)]
+#[path = "stream_out_fast_tests.rs"]
+mod out_fast_tests;
 
 #[cfg(test)]
 #[path = "stream_end_tests.rs"]

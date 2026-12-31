@@ -160,8 +160,7 @@ impl Session {
             }
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        Ok(al_builtins::fieldref_variant_cells::variant_into_field(
-            v, ty, from28, self,
-        ))
+        use al_builtins::fieldref_variant_cells::{text_into_temporal_field, variant_into_field};
+        Ok(variant_into_field(v, ty, from28, self).or_else(|| text_into_temporal_field(v, ty, from28, self)))
     }
 }
