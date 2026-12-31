@@ -256,13 +256,14 @@ fn an_action_on_the_kept_row_answers() {
     );
 }
 
-/// `CurrPage.Editable(false)` has no cell: the dropped row keeps the answer without the rule.
+/// `CurrPage.Editable(false)` in OnOpenPage: the dropped row follows the row rule, to the next row (BC 28 series, the
+/// cell `E3.2.N` of corpus PR 3115; the corpus pins the same call on a view without rows).
 #[test]
-fn a_page_made_read_only_at_run_time_keeps_the_answer_without_the_rule() {
+fn a_page_made_read_only_on_open_follows_the_row_rule() {
     let changed = SOURCE.replace(
         "        Rec.SetRange(Batch, 1);\n    end;\n\n    trigger OnNewRecord",
         "        Rec.SetRange(Batch, 1);\n        CurrPage.Editable(false);\n    end;\n\n    trigger OnNewRecord",
     );
     assert_ne!(SOURCE, changed);
-    check(&run(&changed, "OF Tests"), &[("RowDropped", REFUSED, false)]);
+    check(&run(&changed, "OF Tests"), &[("RowDropped", PASS, true)]);
 }
