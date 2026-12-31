@@ -1065,10 +1065,8 @@ fn run_codeunit_inner(
         let mut stopped: Option<String> = None;
         let mut queue = data_driven::queue(lowered, object, &tests, &data_driven);
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
-        let mut data_driven_rows: Vec<usize> = Vec::new();
-        // The data-driven procedures whose source read an isolated storage key a Disabled codeunit set: each of their cases
-        // rests on that read (`disabled-test-isolated-key-next-codeunit`).
-        let mut listed_from_carried_key: Vec<usize> = Vec::new();
+        // And the data-driven procedures whose source read a carried key: each of their cases rests on it.
+        let (mut data_driven_rows, mut listed_from_carried_key) = (Vec::new(), Vec::new());
         let mut cases_ok = true;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
         scratch.per_test.note_before_tests(session, &scratch.leak_hits);
@@ -1079,10 +1077,7 @@ fn run_codeunit_inner(
                 if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
-                // The data rows carry what their source read.
-                if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
-                    listed_from_carried_key.push(r);
-                }
+                note_carried_key_read(session, r, &mut listed_from_carried_key);
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -2628,6 +2623,13 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
         TestIsolation::Codeunit => session.freeze_min_active_row_version(),
         TestIsolation::Function if hub => session.freeze_min_active_row_version(),
         _ => {}
+    }
+}
+
+/// The data rows of `r` carry what their source read: notes in `listed` a source that read a carried key.
+fn note_carried_key_read(session: &mut Session, r: usize, listed: &mut Vec<usize>) {
+    if (session.take_marks_for_later()).has(Assumption::DisabledTestIsolatedKeyNextCodeunit) {
+        listed.push(r);
     }
 }
 
