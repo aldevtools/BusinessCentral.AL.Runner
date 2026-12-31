@@ -399,6 +399,11 @@ impl Session {
             .any(|f| crate::pages::code_inserted_coded::field_validates(&engine.program, &table, f)))
     }
 
+    /// Whether the `New()` that part `st` is still the one of is refused without this module.
+    pub(super) fn new_refused(st: &St) -> bool {
+        st.borrow().owed_round.unmeasured() == Some(Unmeasured::Refused)
+    }
+
     /// The parts of `host`, hidden ones too, that owe or ran their pass since its `New()`.
     pub(super) fn parts_since_new(host: &St) -> Vec<(usize, St)> {
         let mut parts = Self::open_parts_with_hidden(host);
@@ -427,8 +432,8 @@ impl Session {
             h.draft && h.new_by_call
         };
         // A call that can move the host lands such a part on a row outside this module, which leaves out its OnFindRecord(`=`).
-        let refused = |c: &St| c.borrow().owed_round.unmeasured() == Some(Unmeasured::Refused);
-        if step == Step::Other && !on_part && parts.iter().any(|(_, c)| refused(c) && self.finds_current_row(c)) {
+        let finds = |c: &St| Self::new_refused(c) && self.finds_current_row(c);
+        if step == Step::Other && !on_part && parts.iter().any(|(_, c)| finds(c)) {
             return refuse_unmeasured_call().map(|()| None);
         }
         if !line {
@@ -552,6 +557,14 @@ impl Session {
         let field_linked = self.part_is_linked(host, st);
         match step {
             Step::HostAction if owing || !dirty => pass,
+            // BC runs other rounds for a part without a link (cells Doc_ER_N_K, Doc_VW_N_K).
+            Step::Key
+                if parts
+                    .iter()
+                    .any(|(_, c)| Self::new_refused(c) && !self.part_is_linked(host, c)) =>
+            {
+                Due::Unmeasured
+            }
             Step::Key => pass,
             Step::OtherField if host_type == "list" => pass,
             Step::OtherField if view && host_type == "document" && owing => Due::Passes(2),

@@ -187,6 +187,7 @@ impl Session {
             h.part_insert_swallowed = true;
             return Ok(true);
         }
+        Self::refuse_vetoed_insert_since_new(host)?;
         host.borrow_mut().new_host_part_rows = false;
         // The stored host keeps the key it was stored with: a key typed afterwards is not kept (`host_stored_by_part_access`;
         // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_* for a field-linked part, blank key; for a part without a link, corpus PR

@@ -95,7 +95,19 @@ impl Session {
             (Err(Signal::Error(_)), None) => unsupported(
                 "a failed insert of the host's new row before an action of its part (what the action then does is not pinned)",
             ),
+            (Ok(()), _) => Self::refuse_vetoed_insert_since_new(host),
             (r, _) => r,
         }
+    }
+
+    /// OnInsertRecord answered false to the insert of `host`, beside a part whose `New()` is refused without this rule: BC
+    /// tries no second insert (cells D_RF_*, LP_RF_*), which this module does not know.
+    pub(in crate::pages) fn refuse_vetoed_insert_since_new(host: &St) -> Result<(), Signal> {
+        if host.borrow().draft && Self::parts_since_new(host).iter().any(|(_, c)| Self::new_refused(c)) {
+            return unsupported(
+                "OnInsertRecord answered false to the insert of the host's new row before a call on its part (not pinned)",
+            );
+        }
+        Ok(())
     }
 }

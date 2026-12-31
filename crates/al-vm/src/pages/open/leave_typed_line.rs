@@ -78,6 +78,10 @@ impl Session {
             (empty_part, method, moved, Self::host_control_of(st))
         {
             assume(Assumption::HostNewEmptyPart);
+            // The blank row the part stood on is xRec, not that row with the link value on it.
+            let table = self.page_rec(st).borrow().table as usize;
+            let blank = self.initial_fields(table).into_vec();
+            self.set_xrec_fields(st, blank);
             return self.sync_part(&host, control, st);
         }
         for (control, part) in Self::parts_since_new(st) {
