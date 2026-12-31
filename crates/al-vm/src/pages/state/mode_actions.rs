@@ -37,9 +37,20 @@ pub enum ModeAction {
 pub struct ModeActions {
     view: ModeAction,
     edit: ModeAction,
+    /// The View or Edit that runs now read the page's row again; taken when the call returns.
+    row_read: bool,
 }
 
 impl ModeActions {
+    /// The switch read the page's row again (`Session::switch_mode_and_read`).
+    pub fn note_row_read(&mut self) {
+        self.row_read = true;
+    }
+
+    pub fn take_row_read(&mut self) -> bool {
+        std::mem::take(&mut self.row_read)
+    }
+
     fn slot(&mut self, edit: bool) -> &mut ModeAction {
         if edit { &mut self.edit } else { &mut self.view }
     }
