@@ -117,7 +117,8 @@ fn keeps_the_file(b: &[u8]) -> bool {
         jfif_segment(2, 1, 96),
     ];
     let first = b.get(2..).unwrap_or_default();
-    if KEPT.iter().any(|h| first.starts_with(h)) || first.starts_with(b"\xFF\xE0\0\x13JFIF\0\x01\x01\x01\0\x48\0\x48\x01\x01")
+    if KEPT.iter().any(|h| first.starts_with(h))
+        || first.starts_with(b"\xFF\xE0\0\x13JFIF\0\x01\x01\x01\0\x48\0\x48\x01\x01")
     {
         return true;
     }
