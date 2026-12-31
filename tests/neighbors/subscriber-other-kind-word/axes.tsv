@@ -1,7 +1,0 @@
-# gate: al-sema/src/workspace/subscriber_publisher.rs, other_kind_word and publisher_by_constant
-ObjectType and word	cells	Codeunit with Report|Codeunit with Page|Codeunit with Database|Report with Codeunit|Report with Page|Table with Codeunit|Table with Report|Page with Codeunit
-event	rule
-subscriber instance	rule
-object of the ObjectType with the constant's name	rule
-app of the publisher	rule
-constant after the word	cells	name

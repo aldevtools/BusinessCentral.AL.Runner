@@ -6,6 +6,7 @@
 //! BC gives each OutStream of a Blob its own position; the runner keeps one per Blob ([`BlobBuf::write_pos`]). So the cut is made only
 //! where the two are the same: the copy goes through the Blob's newest OutStream, and no older one was used since that one was
 //! opened ([`Outs`]). A `CalcFields` or `Blob.Import` in between ends it ([`loaded`]). Any other copy keeps the bytes it kept before.
+//! Once an XML document stands behind its declaration ([`own_positions`]), each OutStream writes at its own position.
 //!
 //! Entry point: [`cut`].
 
@@ -21,14 +22,57 @@ pub(crate) struct Outs {
     newest: Option<u32>,
     /// Another one was used since the newest was opened.
     older_used: bool,
+    /// The stamp of the stream [`BlobBuf::write_pos`] belongs to.
+    current: Option<u32>,
+    /// Where each of the others stood when the next one came into use.
+    parked: std::collections::BTreeMap<Option<u32>, usize>,
+    /// Each stream writes at its own position ([`own_positions`]).
+    own: bool,
 }
 
 /// `Blob.CreateOutStream` opened a stream on `buf`, stamped with the content edits the buffer has now.
 pub(crate) fn opened(buf: &mut BlobBuf) {
-    buf.live_view.outs = Outs {
-        newest: Some(buf.content_edits),
-        older_used: false,
-    };
+    let outs = &mut buf.live_view.outs;
+    outs.newest = Some(buf.content_edits);
+    outs.current = outs.newest;
+    outs.older_used = false;
+}
+
+/// Keeps the position of the stream used last, before another one is opened or used.
+pub(crate) fn park(buf: &mut BlobBuf) {
+    let outs = &mut buf.live_view.outs;
+    if outs.current.is_some() || outs.own {
+        outs.parked.insert(outs.current, buf.write_pos);
+    }
+}
+
+/// An XML document was written that leaves its stream behind the declaration: from here on each OutStream of the Blob writes at
+/// its own position (assumed `xml-write-declared-encoding`, `TwoStreams_Before`, `TwoStreams_Late`).
+pub(crate) fn own_positions(buf: &mut BlobBuf) {
+    buf.live_view.outs.own = true;
+}
+
+/// A stream of `old` moves to `new`, the buffer that replaced it, where it has no stamp ([`stamp_here`]).
+pub(crate) fn moved_in(new: &mut BlobBuf, old: &BlobBuf) {
+    park(new);
+    let outs = &mut new.live_view.outs;
+    outs.current = None;
+    outs.own |= old.live_view.outs.own;
+}
+
+/// The stream stamped `stamp` writes next. Where the streams have their own positions it goes on where it stood; a stream whose
+/// position is not known keeps the one the Blob has.
+fn turn_to(buf: &mut BlobBuf, stamp: Option<u32>) {
+    park(buf);
+    buf.live_view.outs.current = stamp;
+    if crate::stream_state::state(buf) != crate::stream_state::StreamState::Own {
+        return;
+    }
+    let outs = &mut buf.live_view.outs;
+    if let Some(at) = outs.parked.remove(&stamp).filter(|at| *at != buf.write_pos) {
+        buf.write_pos = at;
+        buf.xml_position = true;
+    }
 }
 
 /// `CalcFields` (whether it loads the content or keeps it) or `Blob.Import` gave `buf` its content: no probe measures a whole copy
@@ -40,22 +84,41 @@ pub fn loaded(buf: &mut BlobBuf) {
 /// AL or .NET uses an OutStream on `b`. `stamp` is its stamp, `None` for a stream that is not known to be the newest: a copy, or
 /// one that moved here from a replaced buffer, whose stamp counts the edits of that one ([`stamp_here`]).
 pub fn used(b: &BlobRef, stamp: Option<u32>) {
-    if !use_is_known(&b.borrow(), stamp) {
+    let (older, other) = changed_by_use(&b.borrow(), stamp);
+    if older {
         b.borrow_mut().live_view.outs.older_used = true;
     }
-}
-
-/// Whether [`used`] changes nothing: the stream is the newest of `buf`, or the use of an older one is noted already.
-pub(crate) fn use_is_known(buf: &BlobBuf, stamp: Option<u32>) -> bool {
-    let outs = &buf.live_view.outs;
-    outs.newest == stamp || outs.older_used
-}
-
-/// [`used`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media, .NET).
-pub fn used_by_platform(stream: &LibraryValue) {
-    if let LibraryValue::OutStream(b, _, _, stamp, view) = stream {
-        used(b, stamp_here(*stamp, view));
+    if b.borrow().file {
+        // A File's streams carry the generation of the File, not a stamp of `Outs`.
+        crate::stream_state::file_used(&mut b.borrow_mut(), stamp);
+    } else if other {
+        turn_to(&mut b.borrow_mut(), stamp);
     }
+}
+
+/// What a use of the stream stamped `stamp` changes: an older one is noted for the first time, and another one than last wrote.
+fn changed_by_use(buf: &BlobBuf, stamp: Option<u32>) -> (bool, bool) {
+    let outs = &buf.live_view.outs;
+    (outs.newest != stamp && !outs.older_used, outs.current != stamp)
+}
+
+/// Whether [`used`] changes nothing.
+pub(crate) fn use_is_known(buf: &BlobBuf, stamp: Option<u32>) -> bool {
+    changed_by_use(buf, stamp) == (false, false)
+}
+
+/// [`crate::stream_state::use_stream`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media,
+/// .NET).
+pub fn used_by_platform(stream: &LibraryValue) -> Result<(), crate::native::Signal> {
+    match stream {
+        LibraryValue::OutStream(b, _, _, stamp, view) => crate::stream_state::use_stream(b, stamp_here(*stamp, view)),
+        _ => Ok(()),
+    }
+}
+
+/// Whether each OutStream writes at its own position ([`own_positions`]).
+pub(crate) fn has_own_positions(buf: &BlobBuf) -> bool {
+    buf.live_view.outs.own
 }
 
 /// The stamp of a stream on the buffer it was opened on, `None` once it moved to another.
