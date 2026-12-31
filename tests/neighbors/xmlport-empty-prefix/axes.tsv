@@ -1,7 +1,8 @@
 # gate: al-sema/src/xmlports/empty_prefix.rs, serve
-# Import: al-vm/src/xmlports/namespace_import.rs `document` leaves main's answer for another root name, an unreadable
-# document, missing, repeated or reordered elements, text before or between child elements, a prefixed attribute, a ""
-# entry after a named one, and the one unexplained matrix shape (a table element with a child of its own name).
+# Import: al-vm/src/xmlports/namespace_import.rs `document` walks the content model. A document it does not decide has
+# the answer of the port without the rule: another root name, a prefixed attribute, text before the first child, a
+# required child missing below the root, an element where the port has none, a repeated text element with child
+# elements, and the places that answer Stop::Unmeasured.
 Format	cells	Xml
 Encoding	cells	UTF8
 UseLax, InlineSchema, V11, PreserveWhiteSpace	cells	off
@@ -14,3 +15,7 @@ a "" entry	rule
 uris	rule
 NamespacePrefix of a node	rule
 why the port takes the rules	cells	a '' node|a "" entry and a prefix on the root|used default, equal uris, a prefix named
+rows of a table element	rule	
+text in a table element	rule	
+repeated element	rule	
+a "" entry order	rule	

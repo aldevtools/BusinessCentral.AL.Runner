@@ -33,3 +33,13 @@ NamespacePrefix of a node	named	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPre
 why the port takes the rules	a '' node	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
 why the port takes the rules	a "" entry and a prefix on the root	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_PrefixedRootWrittenWithoutPrefix
 why the port takes the rules	used default, equal uris, a prefix named	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_UsedDefaultNamespace_TwoPrefixesWithOneUri_BlankRoot_ChildWrittenWithOtherPrefix
+rows of a table element	1, 2, 3	corpus-pr3111:"LT XNRR Tests"/Rows_Three
+rows of a table element	0	corpus-pr3111:"LT XNRR Tests"/Rows_None
+rows of a table element	wrong element after a row	corpus-pr3111:"LT XNRR Tests"/Rows_TwoThenWrongFollower
+rows of a table element	follower in another namespace	corpus-pr3111:"LT XNRR Tests"/Rows_FollowerInOtherNamespace
+text in a table element	between fields	corpus-pr3111:"LT XNRR Tests"/Rows_TextBetweenFields
+text in a table element	after the last row	corpus-pr3111:"LT XNRR Tests"/Rows_TextAfterTheLastRow
+repeated element	text element	corpus-pr3111:"LT XNRR Tests"/TextElement_SecondHasOtherName
+repeated element	table in table	corpus-pr3111:"LT XNRR Tests"/Nested_TwoByTwo
+a "" entry order	after a named entry	corpus-pr3111:"LT XNRR Tests"/LateEntry_SecondRowInOtherNamespace
+repeated element	text element with child elements	NOT MEASURED not served, port without the rule
