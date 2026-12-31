@@ -354,7 +354,12 @@ impl Session {
 
     /// What GetFilter reads for a Boolean filter `true` that Rec had when code ran the trapped page, after a served '=' text:
     /// the number (corpus PR 3128 "XA R2 WCM Tests"/Run_FilterSameField_Bool). Every other read keeps the earlier answer.
-    pub(super) fn trapped_kept_boolean_read(&self, st: &St, ty: &RtType, filter: &al_builtins::filter::FieldFilter) -> Option<String> {
+    pub(super) fn trapped_kept_boolean_read(
+        &self,
+        st: &St,
+        ty: &RtType,
+        filter: &al_builtins::filter::FieldFilter,
+    ) -> Option<String> {
         let s = st.borrow();
         let kept = matches!(ty, RtType::Boolean)
             && filter.group == 0
