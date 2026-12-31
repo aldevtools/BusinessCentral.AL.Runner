@@ -1,6 +1,6 @@
 //! The live subscriber list of the printer events of a run: who a raise still reaches after a subscriber bound or unbound
-//! another one (assumption `report-run-without-output`). `Session::raise` asks here; every other event keeps the list it
-//! starts with.
+//! another one (assumption `report-run-without-output`). `Session::raise` owns the list and asks here; every other event
+//! keeps the list it starts with.
 
 use crate::Session;
 use crate::Signal;
