@@ -14,6 +14,7 @@ al-host.workspace = true
 rust_decimal = "1"
 flate2.workspace = true
 sha2 = "0.10"
+unicode-general-category = "1"
 
 [dev-dependencies]
 al-sema.workspace = true

@@ -1,0 +1,7 @@
+# gate: al-vm/src/control_add_in.rs, converted_name
+character	cells	ascii-letter|ascii-digit|ascii-punctuation|double-quote|space|underscore|Lu|Ll|Lt|Lm|Lo|Mn|Mc|Me|Nd|Nl|No|Pc|Pd|Ps|Pe|Pi|Pf|Po|Sm|Sc|Sk|So|Zs|Cf|outside-basic-plane
+first character	cells	ascii-letter|ascii-digit|ascii-punctuation|double-quote|space|underscore|Lu|Ll|Lt|Lm|Lo|Mn|Mc|Me|Nd|Nl|No|Pc|Pd|Ps|Pe|Pi|Pf|Po|Sm|Sc|Sk|So|Zs|Cf|outside-basic-plane
+reference case	rule
+argument	rule
+spelling	cells	converted
+declaring object	rule
