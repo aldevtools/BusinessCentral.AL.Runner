@@ -13,9 +13,9 @@ impl Session {
     /// Installs the held language of `inst` in the dataset `fresh`: 1031, 2057 and 3079 in session en-US, when the caller
     /// assigned none to the variable. Another held language keeps the session's dataset.
     pub(super) fn hold_dataset_language(&self, fresh: &mut Dataset, inst: &Inst, caller_set: bool) {
-        let held = self.language_of_instance(inst).filter(|n| {
-            !caller_set && self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079)
-        });
+        let held = self
+            .language_of_instance(inst)
+            .filter(|n| !caller_set && self.global_language() == 1033 && matches!(n, 1031 | 2057 | 3079));
         if let Some(n) = held {
             fresh.language = language_culture(n).map(str::to_string);
             fresh.held_language = Some(n);
