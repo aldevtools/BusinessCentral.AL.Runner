@@ -232,7 +232,7 @@ impl Session {
             return Ok(ForcedClose::Closes);
         }
         assume(Assumption::ForcedCloseEvents);
-        let ended = match self.ask_forced_close(st, part.as_ref())? {
+        let ended = match self.ask_forced_close(st, part.as_ref(), rule)? {
             ForcedClose::Closes => self.run_forced_closing(st, part.as_ref())?,
             ended => ended,
         };
@@ -245,7 +245,7 @@ impl Session {
     }
 
     /// The phase before the close. A step that refuses, or whose error was shown, keeps the page open.
-    fn ask_forced_close(&mut self, st: &St, part: Option<&St>) -> Result<ForcedClose, Signal> {
+    fn ask_forced_close(&mut self, st: &St, part: Option<&St>, rule: GoneRowRule) -> Result<ForcedClose, Signal> {
         let row = self.page_rec(st).borrow().fields.clone();
         for step in ASKED {
             let answer = match (step, part) {
@@ -268,7 +268,7 @@ impl Session {
                 Ok(true) => continue,
                 Ok(false) => {}
                 Err(Signal::Error(e)) => {
-                    if let Some(raised) = self.asked_error(st, *e)? {
+                    if let Some(raised) = self.asked_error(st, *e, rule)? {
                         return Ok(ForcedClose::Raised(raised));
                     }
                 }
@@ -285,8 +285,9 @@ impl Session {
     /// - A dialog the code called and nobody handled, and an error of a handler that answered one, come out `TestWrapped`.
     /// - `Error('')` shows nothing and keeps the page open.
     /// - Any other error is shown as a message. A handler that takes it keeps the page open. With none the unhandled message
-    ///   comes out, `TestWrapped` where no row is left; so does an error of the handler.
-    fn asked_error(&mut self, st: &St, mut e: AlError) -> Result<Option<Signal>, Signal> {
+    ///   comes out, `TestWrapped` where the page shows a blank record (not where Rec keeps the deleted row, cells K_DelR_E_*,
+    ///   KT_*_E_*); so does an error of the handler.
+    fn asked_error(&mut self, st: &St, mut e: AlError, rule: GoneRowRule) -> Result<Option<Signal>, Signal> {
         if is_ui_error(&e) {
             if e.code == "MissingUIHandler" {
                 e.code = "TestWrapped".into();
@@ -296,11 +297,11 @@ impl Session {
         if e.message.is_empty() {
             return Ok(None);
         }
-        let row_left = st.borrow().gone_closed_on_row;
+        let on_values = rule == GoneRowRule::KeepsRow || st.borrow().gone_closed_on_row;
         match self.ui_message(e.message) {
             Ok(()) => Ok(None),
             Err(Signal::Error(mut out)) => {
-                if !row_left && out.code == "MissingUIHandler" {
+                if !on_values && out.code == "MissingUIHandler" {
                     out.code = format!("TestWrapped:{}", out.code);
                 }
                 Ok(Some(Signal::Error(out)))
