@@ -396,6 +396,8 @@ mod with_recordref_subject;
 mod with_statement;
 mod worksheet_validate_temp_part;
 mod xmlport_8877_refusals;
+mod xmlport_document_outside_rule;
+mod xmlport_import_route;
 mod xmlport_linked_pass_view;
 mod xmlport_request_page;
 mod xmlport_unused_prefix;
