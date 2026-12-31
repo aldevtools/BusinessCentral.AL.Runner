@@ -23,3 +23,22 @@ PN Tests::UnboundDownloadSubscriberBesideABinder	ASSUMED report-run-without-outp
 PN Tests::UnboundDuringTheNameEvent_GetsNoTrayEvent	ASSUMED report-run-without-output
 PN Tests::Word_Run_PrinterRow	ASSUMED report-run-without-output
 PN Tests::MaxStrLenOfTheForwardedName	ASSUMED report-run-without-output
+PD Tests::NameTarget_BoundDuringTheNameEvent	ASSUMED report-run-without-output
+PD Tests::NameTarget_ReceivesTheWrittenName	ASSUMED report-run-without-output
+PD Tests::NameTarget_Word	ASSUMED report-run-without-output
+PD Tests::TrayTarget_BoundDuringTheNameEvent	ASSUMED report-run-without-output
+PD Tests::NameTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PD Tests::ForwardTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PD Tests::SetupTarget_BoundDuringTheForward_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Run_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_RunModal_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_FileNameSubscriber_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Execute_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Variable_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_TwoItems_KeepsMain	ASSUMED report-run-without-output
+PD Refused Tests::SetupTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to setupprinters
+PD Refused Tests::DownloadTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
+PD Refused Tests::MergeTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ApplicationReportMergeStrategy
+PD Refused Tests::NameTarget_BeforeItsBinder_Refused	REFUSED a run of report "PD Post" with a subscriber to getprintername
+PD Refused Tests::TrayTarget_BoundDuringTheTrayEvent_Refused	REFUSED a run of report "PD Post" with a subscriber to getpapertrayforreport
+PD Tests::NoSubscriberWithoutARow_KeepsMain	ASSUMED report-run-without-output

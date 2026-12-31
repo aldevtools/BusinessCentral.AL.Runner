@@ -17,3 +17,9 @@ Report.Print-and-others	no-shape	Print does not reach this gate
 document-stream-reads	no-shape	this gate makes no document
 GetFilename-values	no-shape	this gate raises no GetFilename
 Preview-with-name	no-shape	a shown request page is not served
+# gate: al-vm/src/report_placeholder/bound_during.rs, live_targets
+during	cells	P.GPN|P.GPN.name|P.GPN.word|P.GPT|F.GPN|F.fPN
+len	cells	P250|PText|P100|P300|F250|FText|F100|F300
+# gate: al-vm/src/report_placeholder/run_events.rs, empty_run_error
+fwd.norow	cells	run.both|run.fPN|run.fTR|runmodal.both|word.both|extension|static
+extension	cells	column|rdlc.layout|word.layout
