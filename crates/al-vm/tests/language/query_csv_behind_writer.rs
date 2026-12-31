@@ -1,5 +1,5 @@
-//! `Query.SaveAsCsv` behind bytes: served only where writers of the writer matrix set the stream's position (corpus PR 2976;
-//! assumption `xml-write-declared-encoding`), main's refusal otherwise. `Write(Boolean)` and a second OutStream are not in it.
+//! `Query.SaveAsCsv` into a stream that holds a writer's content is refused: only a second save with nothing written
+//! between the two is served.
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, text};
@@ -61,15 +61,40 @@ codeunit 50100 "CW Probe"
         Second.WriteText('D');
         Q.SaveAsCsv(Second);
     end;
+
+    // The write goes over the first file and leaves the length: the second save is still behind a writer's content.
+    procedure OverTheFirstFile()
+    var
+        Q: Query "CW Query";
+        TempBlob: Record "CW Blob" temporary;
+        Out: OutStream;
+    begin
+        TempBlob.Content.CreateOutStream(Out);
+        Q.SaveAsCsv(Out);
+        Out.WriteText('X');
+        Q.SaveAsCsv(Out);
+    end;
+
+    procedure Twice(): Text
+    var
+        Q: Query "CW Query";
+        TempBlob: Record "CW Blob" temporary;
+        Out: OutStream;
+    begin
+        TempBlob.Content.CreateOutStream(Out);
+        Q.SaveAsCsv(Out);
+        Q.SaveAsCsv(Out);
+        exit(Format(TempBlob.Content.Length));
+    end;
 }
 "#;
 
 #[test]
-fn a_csv_behind_a_measured_writer_is_served_and_behind_another_is_refused_as_before() {
+fn a_csv_behind_a_writer_is_refused() {
     let run = |routine: &str| Built::from_source(SRC).run_in("CW Probe", routine);
-    // `ABC` and the header line `Id` with its line break.
-    assert_eq!(text(run("Measured")), "7");
-    for routine in ["Unmeasured", "SecondStream"] {
+    // The header line `Id` with its line break: the second save replaces the first.
+    assert_eq!(text(run("Twice")), "4");
+    for routine in ["Measured", "Unmeasured", "SecondStream", "OverTheFirstFile"] {
         let refused = run(routine);
         assert!(
             matches!(&refused, Err(Signal::Unsupported(why)) if why.contains("holds bytes already")),

@@ -837,33 +837,28 @@ impl Session {
         }
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
-        // leaves the end of the first, and any other content, are the position rules' (assumed `xml-write-declared-encoding`).
+        // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
         al_builtins::stream_after_stop::before_other_writer(&blob);
         {
             let mut buf = blob.borrow_mut();
             let len = buf.bytes.len();
+            // In a Blob a write since the first file moved the position or changed bytes; a File keeps the length test, as
+            // its writers and `File.Seek` write where they always did.
             let after_csv = out.len() >= len
-                && matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
-            if after_csv && buf.write_pos == 0 {
-                // Pinned, not assumed.
+                && matches!(&self.report.csv_written, Some((b, saved)) if std::sync::Arc::ptr_eq(b, &blob)
+                    && saved.len() == len && (buf.file || (buf.write_pos == 0 && *saved == buf.bytes)));
+            if after_csv {
+                buf.write_pos = 0;
                 buf.xml_position = false;
             } else if buf.write_pos > 0 || (buf.xml_position && len > 0) {
-                // The stream stands behind content: served where the measured writers put it.
-                if al_builtins::stream_borrowed::position_measured(&buf) {
-                    assume(Assumption::XmlWriteDeclaredEncoding);
-                } else if after_csv {
-                    buf.write_pos = 0;
-                    buf.xml_position = false;
-                } else {
-                    return unsupported(
-                        "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
-                    );
-                }
+                return unsupported(
+                    "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
+                );
             }
         }
         write_routed(&blob, out.as_bytes(), Route::SaveAsCsv)?;
-        let len = blob.borrow().bytes.len();
-        self.report.csv_written = Some((blob.clone(), len));
+        let written = blob.borrow().bytes.clone();
+        self.report.csv_written = Some((blob.clone(), written));
         self.query_save_answer(failed)
     }
 

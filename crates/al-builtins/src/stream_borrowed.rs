@@ -425,7 +425,7 @@ fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Resu
 
 /// Whether writers of the writer matrix (corpus PR 2976) alone set the stream's position
 /// ([`crate::stream_line_breaks::LineBreakHistory::measured_place`]).
-pub fn position_measured(buf: &BlobBuf) -> bool {
+fn position_measured(buf: &BlobBuf) -> bool {
     state(buf) == StreamState::Only && buf.line_breaks.measured_place == Some(buf.content_edits)
 }
 

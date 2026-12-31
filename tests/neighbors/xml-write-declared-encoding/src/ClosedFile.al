@@ -261,6 +261,19 @@ codeunit 79616 "WDE Closed File"
     [Test]
     procedure Closed_NewStream_Len() begin Run('C1,O,L'); end;
 
+    // A save behind written content is refused, so each use behind it does not run.
+    [Test]
+    procedure Written_Save_Integer() begin Run('W1,C1,B1'); end;
+
+    [Test]
+    procedure Written_Save_Len() begin Run('W1,C1,L'); end;
+
+    [Test]
+    procedure Written_Save_Seek() begin Run('W1,C1,S,W1'); end;
+
+    [Test]
+    procedure Written_Save_Close() begin Run('W1,C1,X,W1'); end;
+
     local procedure Run(Steps: Text)
     var
         F: File;
