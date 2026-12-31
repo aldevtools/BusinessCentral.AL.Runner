@@ -31,6 +31,11 @@ const TRAY: RunEvent = RunEvent {
     forward: "onaftergetpapertrayforreport",
 };
 
+const FILE_NAME: RunEvent = RunEvent {
+    platform: "getfilename",
+    forward: "ongetfilename",
+};
+
 /// The events a measured run raises.
 const RAISED: &[RunEvent] = &[NAME, TRAY];
 
@@ -51,10 +56,7 @@ const REFUSED: &[RunEvent] = &[
 /// The events that no run raises and that refuse nothing by themselves. Beside a subscriber to one of [`RAISED`] that the
 /// test can see they do ([`Session::refuse_beside_unraised_events`]).
 const SILENT: &[RunEvent] = &[
-    RunEvent {
-        platform: "getfilename",
-        forward: "ongetfilename",
-    },
+    FILE_NAME,
     RunEvent {
         platform: "ondocumentprintready",
         forward: "onafterdocumentprintready",
@@ -176,12 +178,11 @@ impl Session {
         }
         let (at, own) = (self.bound_at(), self.report_management_object());
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
-        let file_name = &SILENT[0];
-        let named = self.unraised_subscriber_since(&reporting, Some(file_name.platform), own, at);
+        let named = self.unraised_subscriber_since(&reporting, Some(FILE_NAME.platform), own, at);
         // A subscriber to the document event has its own answer (`Session::run_without_a_row`).
         if named.is_some()
             || self.document_ready_is_seen(at)
-            || (self.unraised_subscriber_since("reportmanagement", Some(file_name.forward), None, at)).is_some()
+            || (self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at)).is_some()
         {
             return None;
         }
