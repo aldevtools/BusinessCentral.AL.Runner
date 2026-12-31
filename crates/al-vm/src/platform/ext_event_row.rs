@@ -28,23 +28,10 @@ enum Base {
     ListPage,
     /// A report with `ProcessingOnly = true` (:41-44).
     ProcessingOnlyReport,
-    /// Another measured `PageType` (corpus PR 3117).
+    /// Any other stated `PageType` but the unmeasured `PromptDialog` and `UserControlHost`: no column depends on it
+    /// (corpus PRs 3116 and 3117).
     OtherPage,
 }
-
-/// The `PageType` values corpus PR 3117 (and its local run) measures besides Card, List and ListPart. A page that states
-/// none, `PromptDialog`, `UserControlHost` and `API` (which cannot be extended) are not among them.
-const OTHER_PAGE_TYPES: &[&str] = &[
-    "document",
-    "worksheet",
-    "listplus",
-    "cardpart",
-    "standarddialog",
-    "navigatepage",
-    "rolecenter",
-    "confirmationdialog",
-    "headlinepart",
-];
 
 impl Base {
     fn of(publisher: &ObjectHead) -> Option<Base> {
@@ -56,7 +43,8 @@ impl Base {
             ObjKind::Page if facts.page_type == Some(PageType::List) => Some(Base::ListPage),
             ObjKind::Page => {
                 let stated = facts.page_type?;
-                OTHER_PAGE_TYPES.contains(&stated.lower()).then_some(Base::OtherPage)
+                let unmeasured = matches!(stated.lower(), "promptdialog" | "usercontrolhost");
+                (!unmeasured).then_some(Base::OtherPage)
             }
             ObjKind::Report if prop(publisher, "ProcessingOnly").is_some_and(|v| v.eq_ignore_ascii_case("true")) => {
                 Some(Base::ProcessingOnlyReport)
@@ -157,12 +145,12 @@ pub(super) fn measured(
     (args.len() == 6 && crate::events::unquote(&args[3]).is_empty()).then_some(())?;
     let (license, permission) = (flag(&args[4])?, flag(&args[5])?);
     let base = Base::of(publisher)?;
-    // Measured: a codeunit that states neither property, manual or not, and one with SingleInstance = true that is not
-    // manual (corpus PR 3117).
+    // Measured: a codeunit that states no Subtype, and no SingleInstance or `true`, manual or not (corpus PR 3116,
+    // codeunit "EVT EVR Row Matrix Tests").
     prop(subscriber, "Subtype").is_none().then_some(())?;
     let single = prop(subscriber, "SingleInstance");
     let plain = single.is_none();
-    (plain || (!manual && single.is_some_and(|v| v.eq_ignore_ascii_case("true")))).then_some(())?;
+    (plain || single.is_some_and(|v| v.eq_ignore_ascii_case("true"))).then_some(())?;
     // Found without regard to case, so that a declaration in a second extension counts; each measured subscriber writes
     // the name as declared (the equality below).
     let mut declaring = extensions_of(objects, publisher)?.filter_map(|ext| {
@@ -200,10 +188,11 @@ pub(super) fn measured(
     } else if listed {
         Some((Assumption::ExtensionEventSubscriberActive, DECIDED, None))
     } else {
-        // The rule. A business event is measured on a table only, with both Skip flags false (corpus PR 2787). A report
+        // The rule. An internal or protected business event is measured on a table only, with a plain subscriber and
+        // both Skip flags false (corpus PR 2787); a local or public one follows the rule (corpus PR 3116). A report
         // without ProcessingOnly is left out by [`Base::of`]: a head does not say whether it declares a layout.
-        let business_cell = plain && base == Base::Table && ROW_CELLS.contains(&cell);
-        (attr == EventAttr::Integration || business_cell).then_some(())?;
+        let on_table = plain && base == Base::Table && ROW_CELLS.contains(&cell);
+        (attr == EventAttr::Integration || !routine.restricted || on_table).then_some(())?;
         Some(
             if plain && of_extension && !one_app && !sender && ACTIVE_CELLS.contains(&cell) {
                 let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);

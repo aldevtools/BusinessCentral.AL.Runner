@@ -5957,8 +5957,8 @@ codeunit 50111 "EE Plain Sub" {
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al
 /// :14-24), a Card page (:26-29), a ProcessingOnly report (:41-44), local event procedures (:52-94), subscriber codeunits without
 /// Subtype or SingleInstance (:96-150), and the event's name as declared. A Temporary table, a page that states no PageType, a
-/// report that is not ProcessingOnly, a subscriber codeunit that is manual and SingleInstance or a Test one, and a subscriber
-/// that writes the name in other case keep main's refusal: no cell of corpus PR 3117 has them either.
+/// report that is not ProcessingOnly, a Test subscriber codeunit and a subscriber that writes the name in other case keep
+/// main's refusal: no cell of corpus PRs 3116 and 3117 has them.
 #[test]
 fn extension_event_subscription_row_of_unmeasured_objects_stays_refused() {
     let objects = r#"
@@ -5977,14 +5977,12 @@ codeunit 50202 "EE List Sub" {
   [EventSubscriber(ObjectType::Page, Page::"EE List", 'OnListExtEvent', '', false, false)] local procedure OnList(Code: Code[10]) begin end; }
 codeunit 50203 "EE Printed Sub" {
   [EventSubscriber(ObjectType::Report, Report::"EE Printed", 'OnPrintedExtEvent', '', false, false)] local procedure OnPrinted(Code: Code[10]) begin end; }
-codeunit 50205 "EE Single Sub" { SingleInstance = true; EventSubscriberInstance = Manual;
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
 codeunit 50206 "EE Test Sub" { Subtype = Test;
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnTest(Code: Code[10]) begin end; }
 codeunit 50207 "EE Case Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'ontableextevent', '', false, false)] local procedure OnCase(Code: Code[10]) begin end; }
 "#;
-    let tests = [50201, 50202, 50203, 50205, 50206, 50207]
+    let tests = [50201, 50202, 50203, 50206, 50207]
         .into_iter()
         .map(|id| {
             format!(
@@ -5994,7 +5992,51 @@ codeunit 50207 "EE Case Sub" {
         .collect::<String>();
     let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
     let out = ext_event_outcomes(&src, None);
-    assert_eq!(out.len(), 6);
+    assert_eq!(out.len(), 5);
+    assert_refused(&out);
+}
+
+/// al-runner #8557 (corpus PR 3116, codeunit "EVT EVR Row Matrix Tests"): a manual subscriber with a Skip flag, one that is
+/// also SingleInstance, and a public business event of a page extension follow the rule of the row. An internal and a
+/// protected business event of a page extension have no cell and stay refused.
+#[test]
+fn extension_event_subscription_row_of_manual_and_business_subscribers() {
+    let objects = r#"
+page 50201 "EE Center" { PageType = RoleCenter; }
+pageextension 50201 "EE Center Ext" extends "EE Center" {
+  [BusinessEvent(false)] procedure OnOpen() begin end;
+  [BusinessEvent(false)] internal procedure OnInside() begin end;
+  [BusinessEvent(false)] protected procedure OnDerived() begin end; }
+codeunit 50202 "EE Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnOpen', '', false, false)] local procedure OnOpen() begin end; }
+codeunit 50203 "EE Manual Skip Sub" { EventSubscriberInstance = Manual;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', true, true)] local procedure OnSkip(Code: Code[10]) begin end; }
+codeunit 50204 "EE Manual Single Sub" { EventSubscriberInstance = Manual; SingleInstance = true;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
+codeunit 50205 "EE Internal Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnInside', '', false, false)] local procedure OnInside() begin end; }
+codeunit 50206 "EE Protected Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnDerived', '', false, false)] local procedure OnDerived() begin end; }
+"#;
+    let served = [
+        (50202, "OnOpen", "Business;Page;50201;OnOpen;Yes;;Static-Automatic"),
+        (50203, "OnSkip", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
+        (50204, "OnSingle", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
+    ]
+    .map(|(id, routine, want)| ext_event_row_test(routine, id, routine, &format!("{want};0"), Some(1)))
+    .concat();
+    let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{served}}}");
+    assert_rows_of_any_app(&ext_event_hits(&src, None));
+    let refused = [50205, 50206]
+        .map(|id| {
+            format!(
+                "  [Test] procedure Sub{id}() var E: Record \"Event Subscription\"; begin E.SetRange(\"Subscriber Codeunit ID\", {id}); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;\n"
+            )
+        })
+        .concat();
+    let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{refused}}}");
+    let out = ext_event_outcomes(&src, None);
+    assert_eq!(out.len(), 2);
     assert_refused(&out);
 }
 
@@ -6024,8 +6066,8 @@ codeunit 50000 "T" {{ Subtype = Test;
 /// al-runner #8557, the whole row and the number of rows in one app: a Worksheet page
 /// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_WorksheetPage_Local_Plain_Active), a SingleInstance subscriber
 /// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_Table_Local_SingleInstance_Active), a manual subscriber to a Card page's event
-/// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_CardPage_Local_Manual_Active), and one Skip flag true (a standalone app on a
-/// local BC, the assumption's text).
+/// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_CardPage_Local_Manual_Active), and one Skip flag true
+/// (corpus-pr3116:"EVT EVR Row Tests"/EventRow_Document_SkipFlags_PlainSubscriber).
 #[test]
 fn extension_event_subscription_row_of_the_measured_kinds() {
     let objects = r#"
