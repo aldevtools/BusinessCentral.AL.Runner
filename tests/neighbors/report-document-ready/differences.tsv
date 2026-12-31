@@ -102,3 +102,8 @@ P St Tests::SubError_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-plac
 P St Tests::SubError_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
 P St Tests::SubError_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
 P St Tests::SubError_Ext_Xml	ASSUMED report-document-ready-event
+# merge with main: a raising OnPostReport and a bound subscriber the test does not name; the delivery came first (corpus PR 3091)
+P Meet Tests::M_BoundOnly_PostError_Quiet	ASSUMED report-document-ready-event
+P Meet Tests::M_BoundOnly_PostError_Success	ASSUMED report-document-ready-event
+# the same refusal as main, only flagged: the platform raise in the run passes the entry
+P Meet Tests::M_BoundOnly_PostError_Platform	REFUSED a failed Report.SaveAs of report "P Post Error" with a bound subscriber
