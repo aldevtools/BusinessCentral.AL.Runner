@@ -231,9 +231,8 @@ impl WriteWalk<'_> {
             | Expr::BaseInstance
             | Expr::ThisInstance
             | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => {}
-            Expr::TddStub { args, .. } => args.iter().for_each(|a| self.expr(a)),
+            | Expr::Fail { .. } => {}
+            Expr::TddStub { args, .. } | Expr::ControlAddInCall { args, .. } => args.iter().for_each(|a| self.expr(a)),
             Expr::TddFit { inner, .. }
             | Expr::FitOrRefuse { inner, .. }
             | Expr::VarSectionValue(inner)

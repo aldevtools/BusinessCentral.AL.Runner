@@ -652,6 +652,8 @@ pub(crate) enum FaultKind {
     ControlAddIn {
         control: String,
         page: String,
+        as_declared: bool,
+        evaluated: bool,
     },
 }
 

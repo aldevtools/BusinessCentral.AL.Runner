@@ -1,9 +1,10 @@
 //! Calls on a `usercontrol` of a page (`CurrPage.<name>.<procedure>()`): which names are one, and what such a call
 //! lowers to. The error it raises is al-vm `control_add_in.rs`.
 
-use super::Lowerer;
+use super::{L, Lowerer};
 use crate::workspace::ObjKind;
 use al_ir as ir;
+use al_syntax::ast::NodeText;
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
 impl Lowerer<'_> {
@@ -40,13 +41,39 @@ impl Lowerer<'_> {
             .find(|declared| declared.to_lowercase() == name.to_lowercase())
     }
 
+    /// The spelling `CurrPage.<name>` that a plain text search finds: `CurrPage.` written so, a name of letters, digits,
+    /// `_` and spaces, a declaration written `usercontrol(<name>;` without other spacing, and no `(...)` call among the
+    /// arguments. Such a call keeps the answer it had before names were converted: the declared name, and arguments that
+    /// are not evaluated. BC converts a space and a leading digit there too and evaluates a procedure written without
+    /// parentheses; to show that on these calls would turn clean passes into flagged ones until a bump pins corpus PR
+    /// 3167. This predicate goes away with al-runner issue 12773.
+    fn keeps_declared_answer(&self, base: &SyntaxNode, args: &[SyntaxNode]) -> bool {
+        let text = base.text_string();
+        let Some(name) = text.trim().strip_prefix("CurrPage.") else {
+            return false;
+        };
+        let name = name.trim().trim_matches('"').to_ascii_lowercase();
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
+            return false;
+        }
+        let object = self.ws.object_ast(self.oi).syntax().text_string().to_ascii_lowercase();
+        (object.contains(&format!("usercontrol({name};")) || object.contains(&format!("usercontrol(\"{name}\";")))
+            && !args.iter().any(|a| ast::contains_kind(a, SyntaxKind::CallExpr))
+    }
+
     /// The call `node` of a procedure of the add-in of usercontrol `control` (ADR-027 section 3 row 18): it raises
     /// the add-in's not-instantiated error when it runs (al-vm `control_add_in.rs`, pinned by corpus:"LT AC ControlAddIn").
     /// The error names the page; only pages without a caption are pinned (the TZ fixtures, LT AO Addin Card, LT F3 Addin
-    /// Page), so the call on a page with a caption refuses when it runs. The arguments are not evaluated; whether BC
-    /// evaluates one that calls a procedure before the error is not pinned, so such a call refuses when it runs too.
-    pub(crate) fn control_add_in_call(&self, node: &SyntaxNode, control: String, args: &[SyntaxNode]) -> ir::Expr {
-        let refused = |why: &str| ir::Expr::Refused(format!("call `{}`: {why}", node.text()));
+    /// Page), so the call on a page with a caption refuses when it runs. BC evaluates the arguments before the error,
+    /// a procedure with or without parentheses (corpus-pr3167:"LT CQN Tests", assumption `usercontrol-quoted-name`).
+    pub(crate) fn control_add_in_call(
+        &mut self,
+        node: &SyntaxNode,
+        base: &SyntaxNode,
+        control: String,
+        args: &[SyntaxNode],
+    ) -> L<ir::Expr> {
+        let refused = |why: &str| Ok(ir::Expr::Refused(format!("call `{}`: {why}", node.text())));
         let page = match self.ws.objects[self.oi].kind {
             ObjKind::Page => Some(self.oi),
             ObjKind::PageExtension => self.ws.extension_target(self.oi),
@@ -60,15 +87,18 @@ impl Lowerer<'_> {
                 "a control add-in call on a page with a caption (which name its error shows is not pinned)",
             );
         }
-        if args.iter().any(|a| ast::contains_kind(a, SyntaxKind::CallExpr)) {
-            return refused(
-                "a control add-in call with an argument that calls a procedure (whether BC evaluates it before the error is not pinned)",
-            );
-        }
-        ir::Expr::ControlAddInCall {
+        let as_declared = self.keeps_declared_answer(base, args);
+        let args = if as_declared {
+            Vec::new()
+        } else {
+            args.iter().map(|a| self.expr(a)).collect::<L<Vec<_>>>()?
+        };
+        Ok(ir::Expr::ControlAddInCall {
             control,
             page: self.ws.objects[page].name.clone(),
-        }
+            as_declared,
+            args,
+        })
     }
 }
 

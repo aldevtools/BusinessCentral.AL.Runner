@@ -5,33 +5,58 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
+use unicode_general_category::{GeneralCategory as G, get_general_category};
 
 /// The error code of a call of a control add-in procedure.
 pub(crate) const NOT_CREATED: &str = "DotNetControlAddInNotCreated";
 
-/// The name the error shows for usercontrol `control`, as declared: BC shows the name of the compiled metadata, not the
-/// declared one (assumption `usercontrol-quoted-name`). `None`: the name holds a character whose conversion nobody measured.
-///
-/// A name of only letters, digits, `_` and spaces is shown as declared, unflagged. BC converts a space and a leading digit
-/// there too (al-runner issue 12773).
-fn shown_name(control: &str) -> Option<String> {
-    if control.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
-        return Some(control.to_string());
-    }
+/// The name the error shows for usercontrol `control`: BC shows the name of the compiled metadata, not the declared one
+/// (corpus-pr3167:"LT CQN Tests", assumption `usercontrol-quoted-name`). `None`: the name holds a character, or starts
+/// with a kind of character, whose conversion nobody measured. Each arm below is a measured kind, by its Unicode general
+/// category.
+fn converted_name(control: &str) -> Option<String> {
     let mut shown = String::new();
-    if control.starts_with(|c: char| c.is_ascii_digit()) {
-        shown.push('_');
-    }
-    for c in control.chars() {
+    let code = |shown: &mut String, unit: u32| shown.push_str(&format!("a{unit}"));
+    for (at, c) in control.chars().enumerate() {
+        let category = get_general_category(c);
+        if at == 0 {
+            match category {
+                // A leading digit, ASCII or not.
+                G::DecimalNumber => shown.push('_'),
+                G::LetterNumber | G::NonspacingMark | G::SpacingMark => return None,
+                _ => {}
+            }
+        }
         match c {
             ' ' | '"' => shown.push('_'),
             '_' => shown.push(c),
-            c if c.is_ascii_punctuation() => shown.push_str(&format!("a{}", u32::from(c))),
-            c if c.is_ascii_alphanumeric() || (!c.is_ascii() && c.is_alphabetic()) => shown.push(c),
-            _ => return None,
+            c if c.is_ascii_punctuation() => code(&mut shown, u32::from(c)),
+            c if c.is_ascii_alphanumeric() => shown.push(c),
+            c if c.is_ascii() => return None,
+            // Outside the basic plane BC converts each of the two UTF-16 units of a letter.
+            c if u32::from(c) > 0xFFFF => match category {
+                G::LowercaseLetter | G::UppercaseLetter | G::OtherLetter => {
+                    for unit in c.encode_utf16(&mut [0; 2]) {
+                        code(&mut shown, u32::from(*unit));
+                    }
+                }
+                _ => return None,
+            },
+            c => match category {
+                G::LowercaseLetter
+                | G::UppercaseLetter
+                | G::OtherLetter
+                | G::LetterNumber
+                | G::NonspacingMark
+                | G::SpacingMark
+                | G::DecimalNumber => shown.push(c),
+                G::CurrencySymbol | G::DashPunctuation | G::OtherPunctuation | G::OtherNumber => {
+                    code(&mut shown, u32::from(c))
+                }
+                _ => return None,
+            },
         }
     }
-    assume(Assumption::UsercontrolQuotedName);
     Some(shown)
 }
 
@@ -48,16 +73,26 @@ impl Session {
     ///
     /// BC 27 is not pinned: Windows BC 27.5 gave a client callback error through the test runner hub
     /// (corpus:"LT AO TestPage Probes"/AddinProcedureFromAction), so the call refuses there.
-    pub(crate) fn control_add_in_call(&mut self, control: &str, page: &str) -> Signal {
+    ///
+    /// The arguments ran before this call. `as_declared` and `evaluated` (there were arguments) say what al-sema decided.
+    pub(crate) fn control_add_in_call(&mut self, control: &str, page: &str, as_declared: bool, evaluated: bool) -> Signal {
         if !self.has(al_version::Gate::ControlAddInNotInstantiatedErrorFrom28) {
             return Signal::unsupported(format!(
                 "a call of a procedure of control add-in `{control}` on page `{page}`: what BC does with it before the major the gate names is not pinned"
             ));
         }
-        let Some(shown) = shown_name(control) else {
-            return Signal::unsupported(format!(
-                "a call of a procedure of control add-in `{control}` on page `{page}`: which name BC shows for it is not measured"
-            ));
+        let shown = if as_declared {
+            control.to_string()
+        } else {
+            let Some(shown) = converted_name(control) else {
+                return Signal::unsupported(format!(
+                    "a call of a procedure of control add-in `{control}` on page `{page}`: which name BC shows for it is not measured"
+                ));
+            };
+            if shown != control || evaluated {
+                assume(Assumption::UsercontrolQuotedName);
+            }
+            shown
         };
         Signal::Error(Box::new(AlError {
             message: format!("The control add-in on control {shown} on page {page} has not been instantiated."),

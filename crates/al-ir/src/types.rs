@@ -305,8 +305,8 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         | Expr::BaseInstance
         | Expr::ThisInstance
         | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        | Expr::Fail { .. } => {}
+        Expr::ControlAddInCall { args, .. } => args.iter().for_each(f),
         Expr::Load(p) => place_children(p, f),
         Expr::Unary(_, x) | Expr::Convert(_, x) | Expr::DotNetCoerce(_, x) | Expr::DotNetOperand(x, _) => f(x),
         Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {

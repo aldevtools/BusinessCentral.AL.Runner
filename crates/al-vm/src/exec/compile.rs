@@ -832,10 +832,22 @@ impl<'a> Compiler<'a> {
                 message: message.clone(),
                 code: code.clone(),
             }),
-            E::ControlAddInCall { control, page } => self.fault(FaultKind::ControlAddIn {
-                control: control.clone(),
-                page: page.clone(),
-            }),
+            E::ControlAddInCall {
+                control,
+                page,
+                as_declared,
+                args,
+            } => {
+                for a in args {
+                    self.expr_any(a)?;
+                }
+                self.fault(FaultKind::ControlAddIn {
+                    control: control.clone(),
+                    page: page.clone(),
+                    as_declared: *as_declared,
+                    evaluated: !args.is_empty(),
+                });
+            }
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
         }
