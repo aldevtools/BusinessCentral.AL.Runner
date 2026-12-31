@@ -198,6 +198,12 @@ codeunit 79711 "FRC Resp Kept Tests"
         Lib: Codeunit "FRC Resp Lib";
 
     [Test]
+    procedure BlanksFieldValidateAssign()
+    begin
+        Lib.Edit('AB', 'AB ', 'validate-assign', 'AB |2M');
+    end;
+
+    [Test]
     procedure OnModifyRecordExplicitFalse()
     begin
         Lib.Edit('Straße', 'Strasse', 'onmodify-false', 'Straße|2');
@@ -247,17 +253,16 @@ codeunit 79711 "FRC Resp Kept Tests"
         Lib.Check(S, 'Straße|2M');
     end;
 
-    [Test]
-    procedure BlanksFieldValidateAssign()
-    begin
-        Lib.Edit('AB', 'AB ', 'validate-assign', 'AB |2M');
-    end;
+}
 
-    [Test]
-    procedure CaseFieldValidateAssign()
-    begin
-        Lib.Edit('abc', 'ABC', 'validate-assign', 'ABC|2M');
-    end;
+// The case pair alone: a refused test marks the tests after it in its codeunit.
+codeunit 79717 "FRC Resp Case Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "FRC Resp Lib";
 
     [Test]
     procedure CaseFieldValidateModify()
@@ -275,6 +280,12 @@ codeunit 79711 "FRC Resp Kept Tests"
     procedure CaseSaveRecordInAction()
     begin
         Lib.Edit('abc', 'ABC', 'saverecord', 'ABC|2M');
+    end;
+
+    [Test]
+    procedure CaseFieldValidateAssign()
+    begin
+        Lib.Edit('abc', 'ABC', 'validate-assign', 'ABC|2M');
     end;
 }
 
