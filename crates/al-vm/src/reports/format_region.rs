@@ -113,6 +113,13 @@ impl Session {
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
+        // `en-US` changes nothing in a SaveAs served over a refusal; another region keeps that refusal.
+        if let Some(Value::Text(t) | Value::Code(t)) = args.first()
+            && t.as_str() != "en-US"
+            && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::SaveAs)
+        {
+            self.refuse_language_change_in_measured_start("CurrReport.FormatRegion")?;
+        }
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
         // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":

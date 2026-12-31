@@ -61,14 +61,14 @@ impl Session {
     }
 
     /// Sets the language the dataset `fresh` of `inst` starts in. A held language that is not measured keeps the session's.
-    /// `session`: the session's language when the save began. `refused_texts`: the report has texts that were refused in the
-    /// language of a variable or of the session.
+    /// `session`: the session's language when the save began. `served_over_refusal`: what
+    /// [`Session::save_culture_refusals`] answered for the start.
     pub(super) fn start_dataset_language(
         &self,
         fresh: &mut Dataset,
         inst: &Inst,
         (variable, surrounding, session): (Option<i32>, Option<i32>, i32),
-        refused_texts: bool,
+        served_over_refusal: bool,
     ) {
         // Not measured: an OnInitReport that changed the session's language, or set the report's in another session language.
         let held_elsewhere = session != 1033 && variable.is_none() && self.language_of_instance(inst).is_some();
@@ -88,18 +88,13 @@ impl Session {
             .and_then(language_culture)
             .map(str::to_string);
         fresh.language_fixed = variable.or(held).is_some();
-        // Outside en-US, main refused a report with texts, or any report with the company block in its header.
-        let main_refused = language != 1033 && (refused_texts || self.company_captions_in_header());
         // A dataset in a held or surrounding language was written in the session's before: its unmeasured texts still are.
-        // In 1031 they are refused only where main refused.
-        fresh.refuses_unmeasured_text = from_report.is_none()
-            && fresh.text_language.is_some()
-            && language != 1033
-            && (language != 1031 || main_refused);
+        // Those of a start served over a refusal keep that refusal.
+        fresh.refuses_unmeasured_text = served_over_refusal && fresh.text_language.is_some();
         fresh.measured_start = fresh.text_language.filter(|_| fresh.refuses_unmeasured_text);
-        // The culture of a dataset in session or variable language 1031 is pinned; its texts mark themselves. A dataset main
-        // refused is marked also without a text.
-        if from_report.is_some() || matches!(language, 2057 | 3079) || main_refused {
+        // The culture of a dataset in session or variable language 1031 is pinned; its texts mark themselves. A start served
+        // over a refusal is marked also without a text.
+        if from_report.is_some() || served_over_refusal {
             assume(Assumption::ReportLanguageEveryStart);
         }
     }
@@ -251,9 +246,9 @@ impl Session {
         )
     }
 
-    /// Refuses `what`, a change of the language in a trigger, in a SaveAs with a [`Dataset::measured_start`]: main refused that
-    /// SaveAs, and its measured cells change no language. The one place that decides it, for `CurrReport.Language` and
-    /// `GlobalLanguage`.
+    /// Refuses `what`, a change of the language or region in a trigger, in a SaveAs with a [`Dataset::measured_start`]: that
+    /// start is served over a refusal, and its measured cells change neither. The one place that decides it, for
+    /// `CurrReport.Language`, `GlobalLanguage` and `CurrReport.FormatRegion`.
     pub(crate) fn refuse_language_change_in_measured_start(&self, what: &str) -> Result<(), Signal> {
         match self.report.dataset.as_ref().and_then(|d| d.measured_start) {
             Some(language) => unsupported(format!(

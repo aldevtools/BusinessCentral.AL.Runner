@@ -2405,7 +2405,7 @@ impl Session {
         };
         let saved = (format.as_str(), custom.is_some());
         let start = (session, matches!(init, Ok(Ok(false))));
-        self.save_culture_refusals(
+        let served_over_refusal = self.save_culture_refusals(
             (&inst, &schema),
             saved,
             variable_language,
@@ -2443,12 +2443,11 @@ impl Session {
         let surrounding = self
             .surrounding_report_language(&inst, variable_language)
             .filter(|_| at == 0);
-        let refused_texts = self.report_or_extension_writes_texts(&schema);
         self.start_dataset_language(
             &mut fresh,
             &inst,
             (variable_language, surrounding, session),
-            refused_texts,
+            served_over_refusal,
         );
         fresh.before_items = at == 0;
         let outer = self.report.dataset.replace(fresh);
