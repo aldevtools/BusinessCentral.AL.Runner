@@ -62,13 +62,16 @@ impl Session {
             .flatten()
             .and_then(|end| self.card_action_start(st).map(|start| (start, end)));
         let hidden_before = self.before_action_body(st, no_edit)?;
-        // The action's own code runs from here to `leave_own_code`.
+        // The action's code runs from here to `after_code`. Only an error of OnAction itself has cells.
         let stage = std::mem::take(&mut st.borrow_mut().host_action_stage);
+        let mut on_action_failed = false;
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)
             .and_then(|()| self.run_ext_after_action(st, before_ext))
         {
-            Ok(()) => self.in_page_trigger(st, "onaction", |s| s.control_routine(st, idx, r)),
+            Ok(()) => self
+                .in_page_trigger(st, "onaction", |s| s.control_routine(st, idx, r))
+                .inspect_err(|_| on_action_failed = true),
             err => err.map(|()| Value::Null),
         };
         let v = match v {
@@ -80,7 +83,7 @@ impl Session {
         }
         st.borrow_mut().action_shown_row = shown_outer;
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v));
-        st.borrow_mut().host_action_stage = stage.leave_own_code(v.is_err());
+        st.borrow_mut().host_action_stage = stage.after_code(on_action_failed);
         let v = v?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
         self.card_lands_after_action(st, card_start)?;

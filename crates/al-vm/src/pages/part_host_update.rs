@@ -288,7 +288,9 @@ impl Session {
         let mut kept = Vec::new();
         if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
             for (control, child) in &parts {
-                if self.declares(child, "onaftergetrecord")
+                // A part that still owes the load of an outer action makes it in this save.
+                if matches!(child.borrow().action_save, ActionSave::None)
+                    && self.declares(child, "onaftergetrecord")
                     && self.part_held_line(st, *control, child)?.is_some()
                     && !self.part_needs_a_further_load(child)?
                 {

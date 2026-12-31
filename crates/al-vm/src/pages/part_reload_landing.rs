@@ -22,6 +22,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_data::memory::MemStore;
 
 /// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
 #[derive(Clone, Default)]
@@ -39,17 +40,17 @@ pub(crate) enum LastRowRead {
 }
 
 /// A linked part around the save of a host edit that an action makes first (`part_host_update.rs`).
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub(crate) enum ActionSave {
     #[default]
     None,
-    /// The save runs and does not read the part again; the link filters it left, once it came to the part.
-    Saving(Option<Vec<FieldFilter>>),
-    /// The save kept the load by these link filters back: the reload of the action makes it, else the end of the action
-    /// (`load_parts_the_save_left`). A load by them is still the load of the action, not a move of the host.
-    Saved(Vec<FieldFilter>),
+    /// The save runs and does not read the part again; the load it kept back, once it came to the part.
+    Saving(Option<KeptLoad>),
+    /// The save kept the load back: the reload of the action makes it, else the end of the action
+    /// (`load_parts_the_save_left`). A load by its link is still the load of the action, not a move of the host.
+    Saved(KeptLoad),
     /// The load by these link filters is made now, whatever the host's row says (`load_part_of_action`).
-    Loading(Vec<FieldFilter>),
+    Loading(Vec<FieldFilter>, LoadRule),
     /// The action failed, so nothing loaded the part: the next step does (`load_part_left_by_failed_action`). Any other
     /// sync of the part that reads it takes this mark, so the load is made once.
     LeftByFailedAction,
@@ -58,11 +59,31 @@ pub(crate) enum ActionSave {
     HostActionFailed,
 }
 
+/// The load of a part that the save before an action kept back. It is always made: by the measured rule, or as main makes it
+/// (`load_part_as_main`).
+#[derive(Clone)]
+pub(crate) struct KeptLoad {
+    /// The link filters the save left.
+    link: Vec<FieldFilter>,
+    /// The rows the save left, and [`MemStore::mutations`] at that moment.
+    rows: Rc<MemStore>,
+    changes: u64,
+}
+
+/// Where a load that an action owes a part lands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum LoadRule {
+    /// A Find from the line the part held (measured).
+    HeldLine,
+    /// The first row, main's answer for an end of the action that no cell holds.
+    Main,
+}
+
 impl ActionSave {
     /// The link the save left, for the load it kept back.
     pub(super) fn saved_link(self) -> Option<Vec<FieldFilter>> {
         match self {
-            ActionSave::Saved(link) | ActionSave::Loading(link) => Some(link),
+            ActionSave::Saved(KeptLoad { link, .. }) | ActionSave::Loading(link, _) => Some(link),
             _ => None,
         }
     }
@@ -72,24 +93,23 @@ impl ActionSave {
 /// the end of the action takes it (`load_parts_the_save_left`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) enum HostActionStage {
-    /// Its own code did not fail, and no edit of the page is stored for it.
+    /// Its OnAction did not fail, and no edit of the page is stored for it.
     #[default]
     Before,
-    /// The edit of the page is stored, and its own code did not fail.
+    /// The edit of the page is stored, and its OnAction did not fail.
     EditSaved,
-    /// An error came out of its own code: OnAction, the page extension triggers around it or a subscriber to its events.
-    /// `edit_saved`: the edit of the page was stored before that code ran.
-    OwnCodeFailed { edit_saved: bool },
+    /// An error came out of its OnAction. `edit_saved`: the edit of the page was stored before that code ran.
+    OnActionFailed { edit_saved: bool },
 }
 
 impl HostActionStage {
-    /// The stage after the action's own code, from the stage before it. The caller holds that one while the code runs, so an
+    /// The stage after the action's code, from the stage before it. The caller holds that one while the code runs, so an
     /// action the code invokes on the same page does not change it.
-    pub(super) fn leave_own_code(self, failed: bool) -> Self {
-        if !failed {
+    pub(super) fn after_code(self, on_action_failed: bool) -> Self {
+        if !on_action_failed {
             return self;
         }
-        Self::OwnCodeFailed {
+        Self::OnActionFailed {
             edit_saved: self == Self::EditSaved,
         }
     }
@@ -150,6 +170,9 @@ impl Session {
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
     /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on).
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
+        if matches!(child.borrow().action_save, ActionSave::Loading(_, LoadRule::Main)) {
+            return Ok(None);
+        }
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[control]
             .part_link
@@ -273,7 +296,11 @@ impl Session {
             return Ok(false);
         };
         let (fresh, _) = self.link_filters(host, control, child, link)?;
-        child.borrow_mut().action_save = ActionSave::Saving(Some(fresh));
+        child.borrow_mut().action_save = ActionSave::Saving(Some(KeptLoad {
+            link: fresh,
+            rows: Rc::new(self.store.clone()),
+            changes: self.store.mutations(),
+        }));
         Ok(true)
     }
 
@@ -281,8 +308,9 @@ impl Session {
     /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
     /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
     /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the test had changed the host's row. The cells for a failure are errors of
-    /// the action's own code ([`HostActionStage::OwnCodeFailed`]). After any other error (a save before the action, a
-    /// RunObject target, a read around the action) none of this applies: the page stays as the error left it.
+    /// OnAction ([`HostActionStage::OnActionFailed`]). After any other error (a page extension trigger, an event subscriber, a
+    /// save, a RunObject target, a read around the action) the page stays as the error left it, and a load the save kept back
+    /// is made as main makes it ([`Session::load_part_as_main`]).
     pub(super) fn load_parts_the_save_left(
         &mut self,
         host: &St,
@@ -293,8 +321,8 @@ impl Session {
         let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
         let goes_on = quiet || ended.is_ok();
         let stage = std::mem::take(&mut host.borrow_mut().host_action_stage);
-        let own_code_failed = matches!(stage, HostActionStage::OwnCodeFailed { .. });
-        let edited = edited && matches!(stage, HostActionStage::OwnCodeFailed { edit_saved: true });
+        let measured = ended.is_ok() || matches!(stage, HostActionStage::OnActionFailed { .. });
+        let edited = edited && matches!(stage, HostActionStage::OnActionFailed { edit_saved: true });
         for (_, child) in &parts {
             let mut c = child.borrow_mut();
             // The read before the action stays the last one of the part: the next host move finds from that line
@@ -303,15 +331,14 @@ impl Session {
                 c.last_row_read = LastRowRead::Shown;
             }
         }
-        // A refusal or the end of the run ends the test.
-        let served = match &ended {
-            Ok(_) => true,
-            Err(Signal::Error(_)) => own_code_failed,
-            Err(_) => false,
-        };
-        if !served || !host.borrow().open {
-            for (_, child) in &parts {
-                child.borrow_mut().action_save = ActionSave::None;
+        // A refusal or the end of the run ends the test, and a page that closed loads nothing.
+        let over = !matches!(&ended, Ok(_) | Err(Signal::Error(_))) || !host.borrow().open;
+        if over || !measured {
+            for (control, child) in &parts {
+                let save = std::mem::take(&mut child.borrow_mut().action_save);
+                if let (ActionSave::Saved(kept), false) = (save, over) {
+                    self.load_part_as_main(host, *control, child, kept)?;
+                }
             }
             return ended;
         }
@@ -324,7 +351,9 @@ impl Session {
                 continue;
             }
             match save {
-                ActionSave::Saved(link) if goes_on => self.load_part_of_action(host, *control, child, link)?,
+                ActionSave::Saved(kept) if goes_on => {
+                    self.load_part_of_action(host, *control, child, kept.link, LoadRule::HeldLine)?;
+                }
                 ActionSave::Saved(_) => {
                     child.borrow_mut().action_save = ActionSave::LeftByFailedAction;
                     failed_save = true;
@@ -334,7 +363,7 @@ impl Session {
                         && self.part_held_line(host, *control, child)?.is_some()
                         && !self.part_needs_a_further_load(child)?
                     {
-                        self.load_part_of_action(host, *control, child, link)?;
+                        self.load_part_of_action(host, *control, child, link, LoadRule::HeldLine)?;
                     }
                 }
                 _ if !goes_on && edited => {
@@ -365,7 +394,20 @@ impl Session {
         Ok((fresh, same))
     }
 
-    /// The load an action owes `child`, by `link`: a Find from the held line, then the parts linked to `child` by Provider
+    /// The load the save kept back, as main makes it during the save: by the link and on the rows the save left, onto the first
+    /// row. Its triggers run at the end of the action, not before it. What they write to a table is lost when the action
+    /// itself wrote: the load then runs on the rows of the save, and the rows of the action come back after it.
+    fn load_part_as_main(&mut self, host: &St, control: usize, child: &St, kept: KeptLoad) -> Result<(), Signal> {
+        let now = (self.store.mutations() != kept.changes)
+            .then(|| std::mem::replace(&mut self.store, Rc::unwrap_or_clone(kept.rows)));
+        let loaded = self.load_part_of_action(host, control, child, kept.link, LoadRule::Main);
+        if let Some(store) = now {
+            self.store = store;
+        }
+        loaded
+    }
+
+    /// The load an action owes `child`, by `link` and onto the row of `rule`, then the parts linked to `child` by Provider
     /// follow its new row (corpus PR 3123 cell `PA_m_ok`).
     fn load_part_of_action(
         &mut self,
@@ -373,9 +415,10 @@ impl Session {
         control: usize,
         child: &St,
         link: Vec<FieldFilter>,
+        rule: LoadRule,
     ) -> Result<(), Signal> {
         assume(Assumption::SubformKeepsShownLine);
-        child.borrow_mut().action_save = ActionSave::Loading(link);
+        child.borrow_mut().action_save = ActionSave::Loading(link, rule);
         let loaded = self.sync_part(host, control, child);
         child.borrow_mut().action_save = ActionSave::None;
         loaded?;
@@ -390,7 +433,7 @@ impl Session {
             return Ok(());
         }
         let (link, _) = self.part_link_now(host, control, child)?;
-        self.load_part_of_action(host, control, child, link)
+        self.load_part_of_action(host, control, child, link, LoadRule::HeldLine)
     }
 
     /// The parts a failed action left, before the next action runs.

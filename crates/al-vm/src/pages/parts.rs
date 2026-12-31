@@ -1264,7 +1264,7 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             let save = std::mem::take(&mut child.borrow_mut().action_save);
-            action_load = matches!(save, ActionSave::Loading(_));
+            action_load = matches!(save, ActionSave::Loading(..));
             let saved = save.saved_link();
             // The action has ended (`load_part_of_action`): the part follows the link the save left.
             if let (Some(link), true) = (&saved, action_load) {
