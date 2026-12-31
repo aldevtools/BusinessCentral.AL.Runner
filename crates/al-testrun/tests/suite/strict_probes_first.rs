@@ -299,3 +299,116 @@ fn a_probe_that_is_not_recorded_still_counts_as_not_known() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+/// An unlisted codeunit under Disabled isolation that runs before the probe, in place of `{more}` in the setter's.
+const UNLISTED: &str = r#"
+table 50706 "Left Before" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 60699 "Unlisted Writer"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LeavesARow() var L: Record "Left Before"; begin L.K := 'A'; L.Insert(); {more} end;
+}
+"#;
+
+/// `PROBE` and an unlisted writer before it; the probe changes "Reached" only when that writer left its row.
+fn with_unlisted_writer(more: &str) -> String {
+    let probe = PROBE
+        .replace("O: Record \"In Order\";\n", "O: Record \"In Order\"; L: Record \"Left Before\"; R: Record \"Reached\";\n")
+        .replace("{more}", "if not L.IsEmpty() then begin R.K := 'A'; R.Insert(); end;");
+    [probe, UNLISTED.replace("{more}", more)].concat()
+}
+
+/// The run in BC's order also holds an unlisted codeunit that leaves rows before a listed one: without it the probe passes
+/// there and changes less, and a later reader of "Reached" would run on rows BC does not have.
+#[test]
+fn a_probe_is_recorded_after_the_unlisted_codeunits_that_leave_rows_before_it() {
+    let rt = run_source(with_unlisted_writer(""), listing(&[SETTER, READER]));
+    assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass);
+    assert!(refused(&rt, 60702, "ReadsReached"), "{:?}", rt.results());
+}
+
+/// An unlisted codeunit before the probe that fails in BC's order, or is refused there: the probe after it is not recorded.
+#[test]
+fn a_probe_after_an_unlisted_codeunit_that_did_not_end_is_not_recorded() {
+    for more in ["Error('fails');", "Sleep(-1);"] {
+        let source = [PROBE.replace("{more}", ""), UNLISTED.replace("{more}", more)].concat();
+        let rt = run_source(source, listing(&[SETTER, READER]));
+        assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{more}");
+        assert!(refused(&rt, 60702, "ReadsReached"), "{more}: {:?}", rt.results());
+    }
+}
+
+/// The report has the outcome of an unlisted codeunit in the default order, once, also when it ran in BC's order before a
+/// listed one and ended otherwise there: this one needs the state of a listed setter.
+#[test]
+fn an_unlisted_codeunit_keeps_its_outcome_of_the_default_run() {
+    const EARLY_SETTER: &str = r#"
+codeunit 60698 "Early Setter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure SetsTheFlagEarly() var S: Codeunit "Probe State"; begin S.SetFlag('left'); end;
+}
+"#;
+    let needs = "NeedsTheFlag();";
+    let unlisted = UNLISTED.replace("{more}", needs).replace(
+        "    [Test] procedure LeavesARow()",
+        "    local procedure NeedsTheFlag() var S: Codeunit \"Probe State\"; begin if S.GetFlag() <> 'left' then Error('no flag'); end;\n    [Test] procedure LeavesARow()",
+    );
+    let source = [&PROBE.replace("{more}", ""), EARLY_SETTER, &unlisted].concat();
+    let told = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let sink = told.clone();
+    let mut opts = listing(&[60698, SETTER, READER]);
+    opts.hooks.on_test = Some(std::sync::Arc::new(move |e: al_testrun::events::TestEvent| {
+        sink.lock().unwrap().push((e.codeunit, e.outcome));
+    }));
+    let rt = run_source(source, opts);
+    let is_default = |o: &Outcome| matches!(o, Outcome::Fail(why) if format!("{why:?}").contains("no flag"));
+    let reported = outcome(&rt, 60699, "LeavesARow");
+    assert!(is_default(&reported), "{reported:?}");
+    let case = al_testrun::CaseId {
+        codeunit: 60699,
+        name: "LeavesARow".into(),
+    };
+    assert_eq!(rt.default_order_recorded(None, &case), None);
+    let told = told.lock().unwrap();
+    let mine: Vec<_> = told.iter().filter(|(id, _)| *id == 60699).collect();
+    assert!(mine.len() == 1 && is_default(&mine[0].1), "{mine:?}");
+}
+
+/// Under runner 130450: a listed codeunit meets the row an unlisted OnRun before it committed. An unlisted codeunit that
+/// only takes numbers is not in the run in BC's order (the Limit of amendment 1), so the listed one gets the first number.
+#[test]
+fn a_listed_codeunit_runs_after_the_rows_of_an_unlisted_onrun_and_without_the_numbers_of_unlisted_tests() {
+    const SOURCE: &str = r#"
+table 50700 "Left" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 50701 "Seeds"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() begin NumberSequence.Insert('PROBESEQ', 1, 1); end;
+}
+codeunit 60700 "OnRun Writer"
+{
+    Subtype = Test;
+    trigger OnRun() var L: Record "Left"; begin L.K := 'A'; L.Insert(); Commit(); end;
+    [Test] procedure Nothing() begin end;
+}
+codeunit 60701 "Number Taker"
+{
+    Subtype = Test;
+    [Test] procedure Takes() begin if NumberSequence.Next('PROBESEQ') = 0 then; end;
+}
+codeunit 60702 "Listed Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsTheRow() var L: Record "Left"; begin if L.Count() <> 1 then Error('rows %1', L.Count()); end;
+    [Test] procedure TakesTheFirst()
+    var N: BigInteger;
+    begin N := NumberSequence.Next('PROBESEQ'); if N <> 1 then Error('number %1', N); end;
+}
+"#;
+    let rt = run_source(SOURCE.into(), listing(&[60702]));
+    assert_eq!(outcome(&rt, 60702, "ReadsTheRow"), Outcome::Pass);
+    assert_eq!(outcome(&rt, 60702, "TakesTheFirst"), Outcome::Pass);
+}
