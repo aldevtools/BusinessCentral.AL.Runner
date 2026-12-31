@@ -196,7 +196,7 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
         clear_hits();
         let b = new_blob();
         write_in_place(&mut out_on(&b), b"abcd").expect("served");
-        write_routed(&b, b"XY", route);
+        write_routed(&b, b"XY", route).expect("served");
         assert_eq!(
             (&b.borrow().bytes[..], b.borrow().write_pos),
             (bytes, position),
@@ -208,14 +208,40 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
             b.borrow_mut().write_pos = 0;
             b.borrow_mut().dotnet_ahead = true;
             b.borrow_mut().live_view.copied_end = 0;
-            write_routed(&b, b"!", route);
+            write_routed(&b, b"!", route).expect("served");
             assert_eq!(&b.borrow().bytes[..], b"abcdXY!");
         }
-        // Without a copy in front every route is the plain write.
+        // Without a copy in front every route is the plain write, and `Stays` leaves the stream where it was.
         let plain = blob(b"");
-        write_routed(&plain, b"XY", route);
-        assert_eq!((&plain.borrow().bytes[..], plain.borrow().write_pos), (&b"XY"[..], 2));
+        write_routed(&plain, b"XY", route).expect("served");
+        let after = if route == Route::Stays { 0 } else { 2 };
+        assert_eq!(
+            (&plain.borrow().bytes[..], plain.borrow().write_pos),
+            (&b"XY"[..], after)
+        );
     }
+    clear_hits();
+}
+
+#[test]
+fn a_writer_without_a_cell_keeps_mains_answer_or_refuses_behind_a_kept_position() {
+    // Main's bytes: the writer goes where main left the stream, unflagged, and so does the next one.
+    clear_hits();
+    let b = blob(b"");
+    write_routed(&b, b"QUERY", Route::Stays).expect("served");
+    write_routed(&b, b"pdf", Route::Unmeasured).expect("main's bytes");
+    write_routed(&b, b"!", Route::StaysAfterCopy).expect("main's bytes");
+    assert_eq!(&b.borrow().bytes[..], b"QUERYpdf!");
+    assert!(crate::assumptions::take_hits().is_empty());
+    // A second query over the first is flagged and leaves other bytes than main's: refused, nothing written.
+    let b = blob(b"");
+    for _ in 0..2 {
+        write_routed(&b, b"QUERY", Route::Stays).expect("served");
+    }
+    assert!(!crate::assumptions::take_hits().is_empty());
+    let refused = write_routed(&b, b"pdf", Route::Unmeasured);
+    assert!(matches!(refused, Err(Signal::Unsupported(_))));
+    assert_eq!(&b.borrow().bytes[..], b"QUERY");
     clear_hits();
 }
 
@@ -225,17 +251,69 @@ fn out_on(b: &BlobRef) -> Value {
 }
 
 #[test]
+fn a_file_and_a_blob_follow_the_same_position_rules() {
+    clear_hits();
+    for file in [false, true] {
+        let at = |at| {
+            let b = blob(b"DOC");
+            b.borrow_mut().file = file;
+            keep_position(&mut b.borrow_mut(), at, None);
+            b
+        };
+        for (start, route, bytes, position) in [
+            (0, Route::Stays, &b"\xEF\xBB\xBFQ"[..], 0),
+            (1, Route::Stays, &b"DQC"[..], 1),
+            (0, Route::ToTheEnd, &b"\xEF\xBB\xBFQ"[..], 4),
+            (1, Route::ToTheEnd, &b"DQC"[..], 3),
+            (1, Route::TextPort, &b"DQC"[..], 3),
+        ] {
+            let b = at(start);
+            write_export(&b, b"\xEF\xBB\xBFQ", route).expect("served");
+            assert_eq!(
+                (&b.borrow().bytes[..], b.borrow().write_pos),
+                (bytes, position),
+                "{file} {start} {route:?}"
+            );
+        }
+    }
+    assert!(!crate::assumptions::take_hits().is_empty());
+}
+
+#[test]
+fn save_as_csv_closes_the_stream_of_a_file_only() {
+    clear_hits();
+    let b = blob(b"");
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    write_routed(&b, b"X", Route::SaveAsCsv).expect("served");
+    assert_eq!(&b.borrow().bytes[..], b"XSV");
+    let b = blob(b"");
+    b.borrow_mut().file = true;
+    write_routed(&b, b"CSV", Route::SaveAsCsv).expect("served");
+    // A writer whose error behind the save is not measured keeps main's answer: it writes on (al-runner issue 12506).
+    for route in [Route::Stays, Route::Unmeasured] {
+        write_routed(&b, b"Q", route).expect("main's answer");
+    }
+    // Neither write opens the File's stream again.
+    let stream = LibraryValue::OutStream(b.clone(), Encoding::default(), None, Some(0), Default::default());
+    let stream = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(stream)));
+    let raised = crate::file_streams::write_text_check(Some(&stream));
+    assert!(matches!(raised, Err(Signal::Error(_))), "{raised:?}");
+    assert_eq!(&b.borrow().bytes[..], b"CSVQQ");
+    clear_hits();
+}
+
+#[test]
 fn an_unmeasured_writer_goes_behind_everything_written_since_the_first_copy() {
     // A longer export over the copy, and a short copy over a long one.
     let b = new_blob();
     write_in_place(&mut out_on(&b), b"abcd").expect("served");
-    write_routed(&b, b"QUERY!", Route::Stays);
-    write_routed(&b, b"json", Route::Unmeasured);
+    write_routed(&b, b"QUERY!", Route::Stays).expect("served");
+    write_routed(&b, b"json", Route::Unmeasured).expect("served");
     assert_eq!(&b.borrow().bytes[..], b"QUERY!json");
     let b = new_blob();
     write_in_place(&mut out_on(&b), b"abcdef").expect("served");
     write_in_place(&mut out_on(&b), b"xy").expect("served");
-    write_routed(&b, b"json", Route::Unmeasured);
+    write_routed(&b, b"json", Route::Unmeasured).expect("served");
     assert_eq!(&b.borrow().bytes[..], b"xycdefjson");
     clear_hits();
 }
@@ -280,5 +358,43 @@ fn a_blob_copied_into_itself_is_not_cut() {
     let _lent = open(&on(&b)).expect("a Blob");
     assert!(!cuts(&b, &b), "no cell has this copy");
     assert!(cuts(&b, &blob(b"xy")));
+    clear_hits();
+}
+
+#[test]
+fn a_port_writes_its_mark_only_at_position_0() {
+    let marked: &[u8] = &[0xFF, 0xFE, b'<', 0];
+    let b = blob(b"ab");
+    assert_eq!(unmarked_behind_bytes(&b, marked), marked);
+    // Behind any bytes: matrix rows `P,P` and `B,P`.
+    b.borrow_mut().write_pos = 2;
+    assert_eq!(unmarked_behind_bytes(&b, marked), &marked[2..]);
+    clear_hits();
+}
+
+/// The one exception to rule 2: main's bytes, a second mark, and no entry.
+#[test]
+fn an_export_behind_exports_alone_keeps_its_mark_as_main_writes_it() {
+    let export: &[u8] = &[0xFF, 0xFE, b'<', 0];
+    clear_hits();
+    let b = blob(b"");
+    for _ in 0..3 {
+        write_export(&b, export, Route::ToTheEnd).expect("served");
+    }
+    assert_eq!(b.borrow().bytes, export.repeat(3));
+    assert!(crate::assumptions::take_hits().is_empty());
+
+    // Another writer in between: the rule.
+    crate::stream::write_bytes(&b, b"w");
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    assert_eq!(b.borrow().bytes.len(), 3 * export.len() + 3);
+    assert!(!crate::assumptions::take_hits().is_empty());
+
+    // An export behind bytes nothing wrote as an export, over its own start: the rule too.
+    let b = blob(b"ab");
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    b.borrow_mut().write_pos = 4;
+    write_export(&b, export, Route::ToTheEnd).expect("served");
+    assert_eq!(b.borrow().bytes.len(), 6);
     clear_hits();
 }

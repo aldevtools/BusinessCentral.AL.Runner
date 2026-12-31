@@ -154,7 +154,7 @@ impl Session {
         let Some(written) = self.raise_document_ready(schema, None)? else {
             return Ok(false);
         };
-        write_routed(blob, &written, Route::Unmeasured);
+        write_routed(blob, &written, Route::Unmeasured)?;
         Ok(true)
     }
 
@@ -171,7 +171,7 @@ impl Session {
             save.handed = true;
         }
         if let Some(written) = replaced? {
-            write_routed(&save.target, &written, Route::Unmeasured);
+            write_routed(&save.target, &written, Route::Unmeasured)?;
             save.handed = true;
         }
         Ok(())
@@ -287,11 +287,11 @@ impl Session {
         route: Route,
     ) -> Result<(), Signal> {
         if let Some(replaced) = self.raise_document_ready(schema, Some(document))? {
-            write_routed(target, &replaced, Route::Unmeasured);
+            write_routed(target, &replaced, Route::Unmeasured)?;
             return Ok(());
         }
         let made = document.blob.borrow();
-        write_routed(target, &made.bytes, route);
+        write_routed(target, &made.bytes, route)?;
         if let Some(mark) = made.saved_output.clone() {
             let mut buf = target.borrow_mut();
             buf.put_mark(mark.clone());
@@ -327,7 +327,7 @@ impl Session {
     /// output, so a subscriber's Success changes nothing.
     fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
         let document = al_builtins::stream::new_blob();
-        write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured);
+        write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
         let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
         document.borrow_mut().put_mark(mark.clone());
         document.borrow_mut().saved_output = Some(mark);
