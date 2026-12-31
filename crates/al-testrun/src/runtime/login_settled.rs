@@ -7,7 +7,8 @@
 //! The logins differ in what tells two sessions apart, so that a value made from it differs too ([`OTHERS`]): the session
 //! id, the time, the client. The first other login of both runs draws the same Guids: a Guid stored once is some Guid.
 //! Not seen: a value that changes only after more logins, or only when the others are more than two days old, or that
-//! depends on the company or the user (the others have the test session's).
+//! depends on the company or the user (the others have the test session's); a copy made before the first test by a test
+//! runner event subscriber, in a codeunit whose own reach does not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!
