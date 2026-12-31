@@ -443,6 +443,9 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
+        let first_read = !std::mem::replace(&mut st.borrow_mut().window_was_read, true);
+        st.borrow_mut().filled_part_read = false;
+        let filled_before = first_read && self.part_stands_on_filled_row(st)?;
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
         st.borrow_mut().window.eof = false;
@@ -588,7 +591,8 @@ impl Session {
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = fills_a_load(keys.len());
-                return self.read_rows_before_the_first(st, keys, full);
+                let first_of_part = filled_before && !moved_open && rec.borrow().ascending;
+                return self.read_rows_before_the_first(st, keys, full, first_of_part);
             }
             if reread && self.declares(st, "onfindrecord") {
                 self.nav_find(st, "=")?;
@@ -1016,7 +1020,9 @@ impl Session {
     /// rows the client holds now start at the first row of the view (corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage
     /// OpenOnRow_SetPositionInOnOpenPage `...;R:R1006;N:1=0;R:R1004;N:-1=-1;R:R1003;N:-1=-1;R:R1002;N:-1=-1;R:R1001;N:-1=0`,
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
-    /// rows; a part, and more rows than a window in all, are refused.
+    /// rows; more rows than a window in all are refused for it. A ListPart's first read (`first_of_part`) with OnFindRecord and
+    /// OnNextRecord that holds fewer rows than a window in all steps back the same way, to the first row (assumption
+    /// `part-open-rows-before-first`, corpus PR 3127); every other part read with a short first window is refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
     /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
@@ -1029,6 +1035,7 @@ impl Session {
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
         full: bool,
+        first_of_part: bool,
     ) -> Result<(), Signal> {
         // A ListPart with a full first window reads as a page of its own (corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart
         // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887); so does the read of a part's refill from its host's control,
@@ -1041,7 +1048,14 @@ impl Session {
         // (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow), or the second ask's
         // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
         // (`onopenpage-first-row-other-answers`).
-        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first {
+        let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
+        // corpus PR 3127 PartHostFilledOpenTests.al Card_ThreeRowsOnThird_FirstAndNext and the cells beside it.
+        let filled_part = short_part
+            && first_of_part
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+            && self.page_type(st) == Some(&al_ir::PageType::Other("listpart".into()));
+        if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
@@ -1072,6 +1086,10 @@ impl Session {
             if !self.nav_next(st, -1)? {
                 break;
             }
+        }
+        if filled_part {
+            assume(Assumption::PartOpenRowsBeforeFirst);
+            st.borrow_mut().filled_part_read = true;
         }
         before.reverse();
         let first = forward[0].clone();
@@ -1543,6 +1561,9 @@ impl Session {
         }
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
+        }
+        if how == PageMethod::Previous && self.previous_above_filled_part(st)? {
+            return Ok(Some(false));
         }
         if let Some(moved) = self.get_record_only_move(st, how)? {
             return Ok(Some(moved));

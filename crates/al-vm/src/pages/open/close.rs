@@ -230,6 +230,7 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filled_parts_read_at_close(st, test_close, via_action)?;
         self.filter_line_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         let after_refused_ok = st.borrow_mut().close.close_started();

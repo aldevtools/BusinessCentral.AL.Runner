@@ -608,6 +608,12 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// The client has read this page's rows since it opened (`populate_window_in_view`).
+    pub window_was_read: bool,
+    /// The open read served this part as filled before its first read (`part_filled_before_read.rs`).
+    pub filled_part_read: bool,
+    /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
+    pub positioned_at_part_open: bool,
     /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
     pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
