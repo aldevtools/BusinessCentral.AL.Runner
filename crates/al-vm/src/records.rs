@@ -27,6 +27,7 @@ use std::sync::Arc;
 mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
+pub(crate) mod bulk_written_stale;
 mod caption;
 mod changed_system_id;
 mod delete_all;
@@ -103,7 +104,7 @@ mod store_write;
 mod tenant_media_rows;
 mod tenant_relation_insert;
 mod time_rollover;
-pub(crate) use stale_rule::{TrappedRollback, same_key};
+pub(crate) use stale_rule::{NoCell, TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 pub(crate) mod initial;
@@ -1184,7 +1185,7 @@ impl Session {
                 if matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == theirs) {
                     entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
                 }
-                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
+                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete { run_trigger: run })?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
                     for n in ["OnBeforeDelete", "OnDelete", "OnAfterDelete"] {
@@ -2398,9 +2399,18 @@ impl Session {
         args: &mut [Value],
         why: &'static str,
     ) -> Result<Value, Signal> {
+        // A copy taken in OnOpenPage counts and gets every row too, and reads its RecordId (corpus PR 3140, "LT RCV Tests"
+        // `copy id=LT RCV Row: First,"" filters= count=5 get A1=Yes`).
+        let in_open = why == RUN_PAGE_LINK_OPEN_COPY && self.pages.action_open.is_some();
+        if in_open && matches!(method, RecordOp::Count | RecordOp::Get | RecordOp::RecordId) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
+        }
         let runs = match method {
             RecordOp::GetFilters => rec.borrow().filters.is_empty(),
-            RecordOp::Count | RecordOp::Get => why == RUN_PAGE_LINK_COPY && rec.borrow().filters.is_empty(),
+            RecordOp::Count | RecordOp::Get => {
+                (why == RUN_PAGE_LINK_COPY || in_open) && rec.borrow().filters.is_empty()
+            }
+            RecordOp::RecordId => in_open,
             RecordOp::FieldNo
             | RecordOp::IsTemporary
             | RecordOp::TableName

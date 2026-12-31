@@ -1,1 +1,0 @@
-Every changed shape either did not compile on main (no semicolon) or does not compile in the AL compiler (alc 30.0.43), so no app runs on both sides; Rust tests cover the grammar and the refusals of SaveAs and Report.WordXmlPart.
