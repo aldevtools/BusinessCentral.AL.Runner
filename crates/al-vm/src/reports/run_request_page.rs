@@ -97,7 +97,8 @@ impl Session {
         let outer = self.request_page_phase(RequestPagePhase::Page);
         let closed = self.run_request_page(inst, schema.object, None, ext, false);
         self.request_page_phase(outer);
-        self.cleared_report_request_closed(inst, closed.is_ok())?;
+        let runs = closed.as_ref().ok().map(|c| c.0 == RequestClosed::Ok);
+        self.cleared_report_request_closed(inst, runs)?;
         let closed = closed?.0;
         if closed == RequestClosed::Ok {
             self.commit_snapshot_page()?;
@@ -124,7 +125,7 @@ impl Session {
             .push(crate::state::ReportStart::RequestOnly);
         let closed = self.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true);
         self.report.report_preview_pinned.pop();
-        self.cleared_report_request_closed(inst, false)?;
+        self.cleared_report_request_closed(inst, closed.is_ok().then_some(false))?;
         match before {
             Some(v) => {
                 self.pages.saved_values.insert(schema.object as u32, v);

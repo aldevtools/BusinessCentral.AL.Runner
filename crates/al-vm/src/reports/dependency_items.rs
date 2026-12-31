@@ -333,12 +333,67 @@ impl Session {
             let Some(t) = routine else { continue };
             let (ext_inst, e) = &run.exts[k];
             match self.modify_trigger_kind(run, r, m.item, trigger) {
-                Some(kind) => broke |= self.report_trigger_call(*e, t, ext_inst.clone(), kind)? == Some(Flow::Break),
+                Some(kind) => {
+                    let flow = self.report_trigger_call(*e, t, ext_inst.clone(), kind)?;
+                    if flow.is_some() {
+                        self.cleared_report_extension_asked_flow();
+                    }
+                    broke |= flow == Some(Flow::Break);
+                }
                 None => {
                     self.call(*e, t, ext_inst.clone(), Vec::new())?;
                 }
             }
         }
         Ok(broke)
+    }
+
+    /// `OnPreDataItem` of item `r`: the extensions' OnBeforePreDataItem, the `base` trigger (object, routine, instance)
+    /// and their OnAfterPreDataItem, which a base Quit skips. Returns what the base trigger asked for and whether an
+    /// extension called CurrReport.Break.
+    pub(super) fn pre_item_triggers(
+        &mut self,
+        run: &Run,
+        r: ItemRef,
+        modifies: &[(usize, &ir::ReportExtModify)],
+        report: &Inst,
+        base: Option<(usize, usize, Inst)>,
+    ) -> Result<(Option<Flow>, bool), Signal> {
+        let mut broke = false;
+        let flow = self.report_item_group(report, |s| {
+            broke = s.modify_triggers(run, r, modifies, ModifyTrigger::BeforePre)?;
+            let flow = match base {
+                Some((object, t, inst)) => s.report_trigger_call(object, t, inst, TrigKind::PreItem)?,
+                None => None,
+            };
+            if flow != Some(Flow::Quit) {
+                broke |= s.modify_triggers(run, r, modifies, ModifyTrigger::AfterPre)?;
+            }
+            Ok(flow)
+        })?;
+        Ok((flow, broke))
+    }
+
+    /// `OnAfterGetRecord` of item `r`, as [`Session::pre_item_triggers`]: the extensions' OnAfterAfterGetRecord runs when
+    /// the base trigger asked for nothing.
+    pub(super) fn item_row_triggers(
+        &mut self,
+        run: &Run,
+        r: ItemRef,
+        modifies: &[(usize, &ir::ReportExtModify)],
+        report: &Inst,
+        base: Option<(usize, usize, Inst)>,
+    ) -> Result<Option<Flow>, Signal> {
+        self.report_item_group(report, |s| {
+            s.modify_triggers(run, r, modifies, ModifyTrigger::BeforeRow)?;
+            let flow = match base {
+                Some((object, t, inst)) => s.report_trigger_call(object, t, inst, TrigKind::Row)?,
+                None => None,
+            };
+            if flow.is_none() {
+                s.modify_triggers(run, r, modifies, ModifyTrigger::AfterRow)?;
+            }
+            Ok(flow)
+        })
     }
 }

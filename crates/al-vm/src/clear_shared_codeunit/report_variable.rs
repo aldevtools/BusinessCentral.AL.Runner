@@ -9,9 +9,14 @@
 //! [`ClearedRunning`] until the call ends, and is dropped when the report touches a temporary record of its own before
 //! that: such a report keeps main's answer.
 //!
-//! - OnPreDataItem, OnAfterGetRecord (Site_PreItem, Site_AfterGet) and the request page's OnQueryClosePage
-//!   (Site_ReqClose_Run): "The record is not open." when the trigger ends, also by `exit` or Skip (End_PreItem_Exit,
-//!   End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit, End_PreItem_Quit).
+//! - OnPreDataItem, OnAfterGetRecord (Site_PreItem, Site_AfterGet; a child or sibling item too: Item_NPC_After,
+//!   Item_SB_After, Item_SA_After) and a reportextension's triggers around them: "The record is not open." when the
+//!   whole group of the item has run (Item_XT_BeforePre, Item_XT_After), also after `exit` or Skip (End_PreItem_Exit,
+//!   End_PreItem_Skip, End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit,
+//!   End_PreItem_Quit).
+//! - The request page's OnQueryClosePage: the variable is new; a Run or RunModal that goes on from OK fails with that
+//!   error (Close_run_OK_T, Close_runmodal_OK_T), after Cancel and after RunRequestPage nothing fails
+//!   (Close_runmodal_Cancel_T, Close_reqpage_OK_T). A trigger that returns false keeps main's answer.
 //! - OnPostReport (Site_PostReport), a procedure (Site_Proc, P1_runmodal_Proc, End_Proc_ExitValue) and a report
 //!   handler that calls one (RpOn_P1_runmodal_Handler): the variable is new.
 //!
@@ -20,7 +25,7 @@
 //! measured.
 
 use super::*;
-use crate::reports::{Flow, TrigKind};
+use crate::reports::Flow;
 use al_builtins::builtin_id::ids;
 use al_builtins::value::RecordState;
 
@@ -212,7 +217,10 @@ impl Session {
             return Stage::Idle;
         }
         if ext_runs {
-            return Stage::Kept;
+            return match outermost {
+                None => self.ext_item_trigger_stage(&inst),
+                Some(_) => Stage::Kept,
+            };
         }
         let of_request_page = matches!(handler, Some((_, HandlerOf::RequestPage, _)));
         let Some(first) = outermost else {
@@ -264,6 +272,36 @@ impl Session {
         }
     }
 
+    /// The [`Stage`] when only reportextension code of report `inst` runs: in a `modify` block's OnBefore/OnAfter
+    /// PreDataItem or AfterGetRecord trigger of a base data item it is that item's trigger (Item_XT_BeforePre,
+    /// Item_XT_AfterPre, Item_XT_BeforeAfter, Item_XT_AfterAfter); every other extension code is not measured.
+    fn ext_item_trigger_stage(&self, inst: &Instance) -> Stage {
+        let program = &self.engine.program;
+        let innermost = self.call_stack.iter().rev().find_map(|f| {
+            let (_, ext) = inst.exts.iter().find(|(_, e)| f.instance == Rc::as_ptr(e))?;
+            let object = &program.objects[ext.borrow().object as usize];
+            object.routines.get(f.routine).filter(|r| r.is_trigger)?;
+            Some((f.serial, Some(f.routine), object))
+        });
+        let report = program.objects[inst.object as usize].report.as_ref();
+        let (Some((serial, at, object)), Some(report)) = (innermost, report) else {
+            return Stage::Kept;
+        };
+        let measured = object.report_ext.iter().flat_map(|x| &x.modifies).any(|m| {
+            let al_ir::ItemAnchor::Base(i) = m.item else {
+                return false;
+            };
+            m.before_pre == at
+                || m.after_pre == at
+                || (m.before == at || m.after == at) && after_get_runs_on(program, report, i)
+        });
+        if measured {
+            Stage::Runs(serial, Ends::ItemTrigger)
+        } else {
+            Stage::Kept
+        }
+    }
+
     /// Runs `call`, the handler `kind` that has the report `inst`.
     pub(crate) fn in_handler_of<T>(
         &mut self,
@@ -306,21 +344,20 @@ impl Session {
         }
     }
 
-    /// Calls the OnPreDataItem or OnAfterGetRecord `routine` of report `inst`. When the store that holds the report was
-    /// cleared in it, the run fails with "The record is not open." after the trigger, also after a Skip; after a Quit
-    /// the variable is new and the run goes on. A Break or an error keeps main's answer.
-    pub(crate) fn item_trigger_call(
+    /// Runs `group`, the OnPreDataItem or OnAfterGetRecord of a data item of report `inst` with the reportextensions'
+    /// triggers around it, and returns what the base trigger asked for. When the store that holds the report was cleared
+    /// in one of them, the others still run (Item_XT_After), then the run fails with "The record is not open.", also
+    /// after a Skip; after a Quit the variable is new and the run goes on. A Break or an error keeps main's answer.
+    pub(crate) fn report_item_group(
         &mut self,
-        object: usize,
-        routine: usize,
-        inst: Rc<RefCell<Instance>>,
-        kind: TrigKind,
+        inst: &Rc<RefCell<Instance>>,
+        group: impl FnOnce(&mut Session) -> Result<Option<Flow>, Signal>,
     ) -> Result<Option<Flow>, Signal> {
-        let flow = self.report_trigger_call(object, routine, inst.clone(), kind);
+        let flow = group(self);
         if !self.report.cleared_running.any() {
             return flow;
         }
-        let cleared = self.take_cleared(&inst, Ends::ItemTrigger);
+        let cleared = self.take_cleared(inst, Ends::ItemTrigger);
         if cleared.is_empty() || !matches!(flow, Ok(None | Some(Flow::Skip | Flow::Quit))) {
             return flow;
         }
@@ -331,23 +368,36 @@ impl Session {
         }
     }
 
-    /// The request page of the run of report `inst` closed: `raises` when the run can fail there. An OnQueryClosePage
-    /// that cleared the report's holder fails the run; without `raises` (RunRequestPage, a handler error) the entry is
-    /// dropped, main's answer.
+    /// The request page of report `inst` closed. When its OnQueryClosePage cleared the report's holder, the variable is
+    /// new, and a Run or RunModal that goes on from an OK (`runs`) fails with "The record is not open."
+    /// (Close_run_OK_T, Close_runmodal_OK_T); after a Cancel and after RunRequestPage nothing fails
+    /// (Close_run_Cancel_T, Close_reqpage_OK_T). `runs` is None when the page ended with an error: main's answer.
     pub(crate) fn cleared_report_request_closed(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
-        raises: bool,
+        runs: Option<bool>,
     ) -> Result<(), Signal> {
         if !self.report.cleared_running.any() {
             return Ok(());
         }
         let cleared = self.take_cleared(inst, Ends::QueryClose);
-        if cleared.is_empty() || !raises {
+        let Some(runs) = runs else { return Ok(()) };
+        if cleared.is_empty() {
             return Ok(());
         }
         cleared.iter().for_each(|p| self.give_new_instance(p));
-        Err(crate::unopened_refs::record_not_open())
+        if runs {
+            return Err(crate::unopened_refs::record_not_open());
+        }
+        Ok(())
+    }
+
+    /// A reportextension's item trigger called CurrReport.Skip, Break or Quit: a ClearAll() of the same trigger group is
+    /// not measured there, so its pending effect is dropped.
+    pub(crate) fn cleared_report_extension_asked_flow(&mut self) {
+        if self.report.cleared_running.any() {
+            self.report.cleared_running.take(|p| p.ends == Ends::ItemTrigger);
+        }
     }
 
     fn take_cleared(&self, inst: &Rc<RefCell<Instance>>, ends: Ends) -> Vec<Pending> {
