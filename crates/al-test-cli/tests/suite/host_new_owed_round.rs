@@ -1,0 +1,25 @@
+//! The rounds a part that shows no row owes after TestPage.New() of its host (al-runner issue 12042, `owed_round.rs` in
+//! al-vm). The pinned corpus has no case with these values yet, so the fixture holds the measured ones.
+
+use crate::user_reports::{all_pass, run_with_deps};
+use al_test_cli::report::Outcome;
+
+const FIXTURE: &str = include_str!("../fixtures/host-new-owed-round.al");
+
+#[test]
+fn part_without_a_row_has_a_blank_line_of_before_and_a_typed_name_runs_it_twice() {
+    all_pass(run_with_deps(&[], FIXTURE));
+}
+
+/// Only host reads and Close are measured after the two rounds of a typed name: an action of the host refuses.
+#[test]
+fn a_call_after_the_rounds_of_a_typed_name_refuses() {
+    let what = "        Expect(2);\n        Log.Reset();\n";
+    assert_eq!(FIXTURE.matches(what).count(), 1);
+    let src = FIXTURE.replace(what, "        Expect(2);\n        P.Look.Invoke();\n");
+    let outcomes = run_with_deps(&[], &src);
+    assert!(
+        outcomes.iter().any(|(_, o)| matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+        "{outcomes:?}"
+    );
+}
