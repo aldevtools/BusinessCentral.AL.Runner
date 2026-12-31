@@ -433,7 +433,10 @@ impl Session {
     /// quoted literal (corpus-pr3151:"QCF Quoted Filter Tests"). A Text source and these shapes refused before that probe.
     fn permitted_by_quoted(&self, ty: &RtType, text: &str, e: &FilterExpr) -> Permitted {
         let on_text = matches!(ty, RtType::Text(_));
-        if !on_text && !matches!(ty, RtType::Code(_) | RtType::Integer) {
+        let code_or_integer = matches!(ty, RtType::Code(_) | RtType::Integer);
+        // corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateWrites: `filter('')` on an Option with a blank member.
+        let blank_option = text.is_empty() && matches!(ty, RtType::Option(_));
+        if !on_text && !code_or_integer && !blank_option {
             return Permitted::Unmeasured;
         }
         let known = permitted(e);
@@ -443,7 +446,7 @@ impl Session {
         } else {
             known
         };
-        if !on_text && !new_shape && !quoted_content_marked(text) {
+        if code_or_integer && !new_shape && !quoted_content_marked(text) {
             return found;
         }
         // BC translates the error: only the English text is served.
