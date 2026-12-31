@@ -40,7 +40,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `array_builtins.rs`: CompressArray and CopyArray. Entry: `compress_array`.
 - `catalog.rs`: Generating the signature catalog from the docs scrape.
-- `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
+- `collation.rs`: Text order. Entry: `compare`, `text_key_order`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
@@ -89,9 +89,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields. Entry: `Id`.
 - `media_image_mime.rs`: MIME check. Entry: `check`.
-- `media_export.rs`: Media `Media.ExportStream` keeps byte for byte. Entry: `exports_unchanged`.
-- `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
-- `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
+- `media_export.rs`: Media exported unchanged. Entry: `exports_unchanged`.
+- `media_picture.rs`: App logos that are no PNG. Entry: `picture`.
+- `media_nothing_left.rs`: ImportStream at the end. Entry: `check`.
+- `media_word_package.rs`: Import of Word files into Media. Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
@@ -298,7 +299,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
-- `pages.rs`: Page test client: shared helpers.
+- `pages.rs`: Page helpers; `pages/key_spelling.rs`.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.
 - `permissions/` (4 files): Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
@@ -322,7 +323,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (68 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`. `stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`. `read_only_writes.rs`.
+- `records/` (68 files): `blob_in_hand.rs`. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`. `stale.rs`. `bulk_written_stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
