@@ -766,6 +766,10 @@ pub struct Report {
     /// whose effect on the dataset no test pins); empty = it can.
     #[serde(default)]
     pub dataset_unsupported: Vec<String>,
+    /// A `label(Name; ..)` entry of the report's `labels` section, or of an extension's. What it adds to the label list is
+    /// not served, so every reader of the list for a result refuses with this reason.
+    #[serde(default)]
+    pub unserved_label: Option<String>,
     /// `DefaultLayout` names a kind but the report declares no layout file (no `RDLCLayout`, `WordLayout` or
     /// `ExcelLayout` property, no `rendering` section): a rendered `Report.SaveAs` finds no valid layout.
     #[serde(default)]
@@ -798,6 +802,13 @@ pub struct Report {
 }
 
 impl Report {
+    /// Why a SaveAs cannot write what the report declares.
+    pub fn save_as_refusal(&self) -> Option<&str> {
+        self.unserved_label
+            .as_deref()
+            .or(self.dataset_unsupported.first().map(String::as_str))
+    }
+
     /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
     pub fn excel_rendering_default(&self) -> bool {
         self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()

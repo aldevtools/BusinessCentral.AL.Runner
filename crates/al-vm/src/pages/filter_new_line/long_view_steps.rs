@@ -122,8 +122,9 @@ impl Session {
     }
 
     /// A second header filter from that row, to a view with rows: the page fills from the row of `row_to_stand_on` and does not
-    /// go to the line, also when its loads reach the end of the view. `false`, before anything ran: no rule.
-    pub(super) fn long_view_filtered_again(&mut self, st: &St) -> Result<bool, Signal> {
+    /// go to the line, also when its loads reach the end of the view. `before`: the filters of the view the page left.
+    /// `false`, before anything ran: no rule.
+    pub(super) fn long_view_filtered_again(&mut self, st: &St, before: &[FieldFilter]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(false);
@@ -136,7 +137,16 @@ impl Session {
         };
         let mut view = self.client_view(&row)?;
         let at = view.at;
-        view.ends = Self::loads_end_above(st, &line, &view);
+        let ruled = line.fills_by_read_rule();
+        let reads = match ruled {
+            true => self.opened_filter_reads(st, &mut line, before, &view)?,
+            false => None,
+        };
+        // Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099).
+        if ruled && reads.is_none() && !line.value_changes {
+            return Ok(false);
+        }
+        view.ends = self.loads_end_above(st, &line, &view);
         // No cell: a page that held rows above its row, not after Next.
         if view.ends == Some(EndsAbove::SecondLoad) {
             return Ok(false);
@@ -146,7 +156,12 @@ impl Session {
         if kept {
             self.client_stand(st, &mut line, &mut view, at)?;
         }
-        self.client_fill(st, &mut line, &mut view, false)?;
+        match &reads {
+            Some(reads) => self.opened_fill(st, &mut line, &mut view, reads)?,
+            None => {
+                self.client_fill(st, &mut line, &mut view, false)?;
+            }
+        }
         self.client_current(st, &mut line, &view.rows[at])?;
         line.load_above = false;
         line.long_view = true;
