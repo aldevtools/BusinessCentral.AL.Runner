@@ -227,18 +227,23 @@ impl Session {
         };
         if !declares_only(host_object, &PAGE_PROPERTIES)
             || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
-            // The part control as the cells have it: in no group or one plain group (cell Lnk_Group_Quiet), with
-            // `ApplicationArea`, `SubPageLink` and at most a `Caption` (cell Lnk_Capt_Quiet).
+            // The part control as the cells have it, with `ApplicationArea` and `SubPageLink`; a subform may also stand in
+            // one plain group (cell Lnk_Group_Quiet) or have a `Caption` (cell Lnk_Capt_Quiet).
             || !control.parent.is_none_or(|g| {
                 let group = &page.controls[g];
-                group.kind == ir::ControlKind::Group
+                !control.factbox
+                    && group.kind == ir::ControlKind::Group
+                    && !group.fixed_or_grid
+                    && group.owner.is_none()
                     && group.parent.is_none()
                     && group.props.is_empty()
                     && group.ext_modifies.is_empty()
             })
             || !control.ext_modifies.is_empty()
+            || control.owner.is_some()
             || control.props.iter().any(|(n, _)| {
-                !["applicationarea", "subpagelink", "caption"].iter().any(|a| n.eq_ignore_ascii_case(a))
+                let caption = !control.factbox && n.eq_ignore_ascii_case("caption");
+                !caption && !["applicationarea", "subpagelink"].iter().any(|a| n.eq_ignore_ascii_case(a))
             })
             || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
         {

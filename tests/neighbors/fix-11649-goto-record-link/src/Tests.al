@@ -839,6 +839,42 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure Served_GoToRecord_FactBoxCaption()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Box Capt";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_FactBoxGroup()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Box Group";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
     local procedure NameLines(Value: Text)
     var
         Line: Record "NGL Line";

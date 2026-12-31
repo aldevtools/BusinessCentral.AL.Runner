@@ -942,8 +942,65 @@ page 79919 "NGL Doc Capt"
             part(Box; "NGL Box")
             {
                 ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79920 "NGL Doc Box Capt"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
                 Caption = 'Titled';
                 SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79921 "NGL Doc Box Group"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            group(Side)
+            {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
             }
         }
     }
