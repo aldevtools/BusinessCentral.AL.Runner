@@ -11,9 +11,10 @@ use al_builtins::format::FormatCtx;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RtType, Value};
 
-/// Whether the values of `call` are the ones "LT EFV Tests" (corpus PR 3166) measured: any of a `Record.SetRange`, the
-/// one value of a `Record.SetFilter` whose filter text is `%1` or a text without a placeholder followed by `|%1`, or the
-/// two values of `%1..%2` and, for a Text field (`code` false), of `%1|%2`.
+/// Whether the values of `call` are measured ones. One value ("LT EFV Tests", corpus PR 3166): a `Record.SetRange`, or a
+/// `Record.SetFilter` whose filter text is `%1` or a text without a placeholder followed by `|%1`. Two values ("LT EFV
+/// Form Tests", corpus PR 3184): a `Record.SetRange`, the filter text `%1..%2` and, for a Text field (`code` false),
+/// `%1|%2`.
 fn record_filter_measured(call: Option<Call>, args: &[Value], code: bool) -> bool {
     match (call, args) {
         (Some(Call::RecordSetRange), _) => true,

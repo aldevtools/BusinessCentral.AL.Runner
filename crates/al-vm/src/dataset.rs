@@ -155,9 +155,11 @@ enum ElementText {
     Text,
 }
 
-/// Whether `c`, a control character main refuses, is written in `text` of an element of a plain Xml stream save (corpus PR
-/// 3166, objects/report/general/W3ReportDataset.al `Column_ControlCharacters`, `Captions_WithATab_StayRaw`): a TAB in every
-/// element, U+0001 in a column over a Code or Text value, the other measured characters over a Text value only.
+/// Whether `c`, a control character main refuses, is written in `text` of an element of a plain Xml stream save: a TAB in
+/// every element, U+0001 in a column over a Code or Text value, the other measured characters over a Text value only.
+/// Text values and captions: corpus PR 3166, objects/report/general/W3ReportDataset.al `Column_ControlCharacters`,
+/// `Captions_WithATab_StayRaw`. Code and Option field columns: corpus PR 3184, the same file `Column_Code_WithATab`,
+/// `Column_Code_LineBreaksAndControlCharacter`, `Captions_OptionFieldColumn_WithATab`.
 fn measured_control(c: char, source: ElementText) -> bool {
     match c {
         '\t' => true,
