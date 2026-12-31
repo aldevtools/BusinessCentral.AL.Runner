@@ -27,11 +27,8 @@ impl Session {
         if host_refreshed || !self.host_of_measured_reread(host, control) {
             return Ok(());
         }
-        let Some((_, part)) = self
-            .shown_and_hidden_parts(host)
-            .into_iter()
-            .find(|(i, _)| *i == part_control)
-        else {
+        // A part its Visible expression hides is not measured.
+        let Some(part) = Self::shown_part(host, part_control) else {
             return Ok(());
         };
         // The refresh still waits: no other rule read the part (`refill_parts_after_host_validate`,
@@ -56,6 +53,14 @@ impl Session {
             linked.borrow_mut().find_first_after_no_row = false;
         }
         synced
+    }
+
+    fn shown_part(host: &St, control: usize) -> Option<St> {
+        host.borrow()
+            .parts
+            .iter()
+            .find(|(i, _)| *i == control)
+            .map(|(_, part)| part.clone())
     }
 
     /// OnFindRecord `=>` from the row the part stands on, then `=><` when nothing is found (`=><` alone on no row), and the
@@ -97,11 +102,14 @@ impl Session {
         }
     }
 
-    /// A top-level Card or Document without extension or subscriber that the test opened with OpenEdit and did not switch,
+    /// A top-level Card or Document over a stored table, without extension or subscriber, that the test opened with OpenEdit and did not switch,
     /// on a stored row it holds no edit of; the control is bound to a page variable.
     fn host_of_measured_reread(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let variable = matches!(page_of(&engine, host).controls[control].binding, ir::Binding::Var(_));
+        if !self.has_source(host) || self.page_rec(host).borrow().temporary {
+            return false;
+        }
         let h = host.borrow();
         variable
             && matches!(
@@ -135,10 +143,16 @@ impl Session {
             && linked.iter().all(|&(i, c)| {
                 c.factbox
                     && c.part_link.as_ref().is_some_and(|l| {
-                        l.view.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                        l.view.is_none()
+                            && !l.entries.is_empty()
+                            && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
                     })
-                    && self.shown_and_hidden_parts(host).iter().any(|(j, p)| {
-                        *j == i && self.engine.object_facts[p.borrow().object as usize].page_type_lower() == "cardpart"
+                    && Self::shown_part(host, i).is_some_and(|p| {
+                        let object = p.borrow().object as usize;
+                        self.has_source(&p)
+                            && self.engine.object_facts[object].page_type_lower() == "cardpart"
+                            && page_of(&engine, &p).extensions.is_empty()
+                            && !engine.events.any_subscriber_of(object)
                     })
             });
         // Neither `SubPageLink`, `SubPageView` nor `Provider` of its own.
