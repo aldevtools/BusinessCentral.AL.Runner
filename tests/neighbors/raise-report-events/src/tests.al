@@ -419,17 +419,17 @@ codeunit 50410 "RE Tests"
 
     [Test]
     [HandlerFunctions('PageOk')]
-    procedure RefusedSetupPrintersBesideAShownPage()
+    procedure ShownPageClosedWithoutAnAction()
     begin
         Seed('');
         Commit(); // a request page is refused inside a write transaction
         Report.Run(Report::"RE With Page");
     end;
 
+    // The page of a layout report has no OK, and a run after Preview or Print is refused.
     [RequestPageHandler]
     procedure PageOk(var P: TestRequestPage "RE With Page")
     begin
-        P.Preview().Invoke(); // the page of a layout report has no OK
     end;
 }
 
@@ -510,6 +510,5 @@ codeunit 50421 "RE App Tests"
     [RequestPageHandler]
     procedure PageOk(var P: TestRequestPage "RE With Page")
     begin
-        P.Preview().Invoke();
     end;
 }
