@@ -31,6 +31,22 @@ codeunit 58702 "NB FC Tests"
         Error(Trace.Get());
     end;
 
+    // Control for the row below: what an action on an open card with row 20 logs after the open.
+    [Test]
+    procedure Card_ActionOnAnOpenRow()
+    var
+        Row: Record "NB FC Row";
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(2);
+        Row.Get(10);
+        Row.Delete();
+        Card.OpenEdit();
+        Trace.Add('|');
+        Card.Nothing.Invoke();
+        Error(Trace.Get());
+    end;
+
     [Test]
     procedure Card_VetoThenAnotherActionReads()
     var
