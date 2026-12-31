@@ -346,6 +346,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        st.borrow_mut().close.row_read();
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -1023,7 +1024,7 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
@@ -1947,6 +1948,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if let Some(answer) = self.filter_line_move(st, how)? {
+            return Ok(answer);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2031,6 +2035,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {
@@ -2789,8 +2796,10 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
+        self.pages.pages_in_handler.push(Rc::downgrade(&st));
         let handled =
             self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
+        self.pages.pages_in_handler.pop();
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;

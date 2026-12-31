@@ -6,6 +6,7 @@
 
 mod date_forms;
 mod datetime_forms;
+mod document_date;
 mod duration;
 mod enum_text;
 mod filter_text;
@@ -1118,6 +1119,15 @@ fn dezember_date_text(text: &str) -> bool {
 /// and rejects everything else. Spaces around the text are dropped and the empty text leaves the time empty in both.
 fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     time_reading(text, number, number == 0)
+}
+
+/// The `Value::Time` that Evaluate with format number 0 reads `text` as, for a TestPage entry. `None`: a text Evaluate
+/// rejects, refuses or leaves empty, and the entry keeps its own answer.
+pub(crate) fn time_of_clock_text(text: &str) -> Option<i64> {
+    match time(text, 0) {
+        Ok(Parsed::Value(Value::Time(ms))) if ms > 0 => Some(ms),
+        _ => None,
+    }
 }
 
 /// [`time`], with `separated` whether the forms of `separated_time` may be read.
@@ -2301,6 +2311,9 @@ fn evaluate_with_max(
         }
         return crate::json::evaluate_array(c, &mut a[0], &text);
     }
+    if let Some(done) = document_date::read(c, &mut a[0], &text, number, place) {
+        return done;
+    }
     if matches!(&a[0], Value::Date(..))
         && let Some(read) = closing_in_language(c, &text, (a.len() > 2).then_some(number))
     {
@@ -2324,7 +2337,7 @@ fn evaluate_with_max(
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => {
-            let read = decimal(&text, number).map(|read| inside_range(read, &text));
+            let read = document_date::decimal(c, &text, number);
             filter_text::or_rejected(c, place, &text, read)?
         }
         Value::Duration(_) => duration(&text, number, c.language())?,

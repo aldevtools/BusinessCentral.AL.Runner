@@ -219,6 +219,10 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
+            // Set only while a Validate or Modify runs.
+            lookup_write: _,
+            // Set and read within one record method.
+            lookup_served: _,
             receiver: _,
             exited_with_value: _,
             field_error_form: _,
@@ -469,6 +473,8 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         write_counts: _,
         followed: _,
         ended: _,
+        // Each belongs to the running call of a page and is dead without its holder.
+        watches: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

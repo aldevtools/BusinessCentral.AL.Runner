@@ -190,8 +190,12 @@ impl Session {
             })
         };
         let before = generation();
+        st.borrow_mut().editable_left.in_oninit = true;
         let r = self.page_oninit(st);
-        st.borrow_mut().init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
+        s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        drop(s);
         r.map(drop)
     }
 
@@ -258,6 +262,7 @@ impl Session {
         }
         if instance.is_some() {
             self.note_trap_adopted(to);
+            self.move_page_held(from, to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -470,6 +475,7 @@ impl Session {
         as_part: bool,
     ) -> Result<Option<Handler>, Signal> {
         let test_open = std::mem::take(&mut self.pages.test_open);
+        self.pages.opens_started += 1;
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
@@ -769,10 +775,13 @@ impl Session {
             }
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
+            let opens = self.pages.opens_started;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
+            let fed = record.is_some() || handler.is_some() || opens != self.pages.opens_started;
+            let loaded = self.page_open_read_denial(st, (mode, test_open), fed, origin.as_deref(), loaded)?;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
             self.client_xor_open(st, mode, test_open, true)?;

@@ -11,7 +11,7 @@ use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
-use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
+use crate::report_save::{self as save, DataItems, Extensions, Kind, ReadySeen, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{AlError, ExceptionKind};
@@ -704,8 +704,9 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
-    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout; `ready`: with a
+    /// subscriber to OnDocumentReady the test codeunit names nothing is written, with one it only sees because it is bound
+    /// the save is refused where the output would be written (no cell says what BC leaves). Answers whether the output was written: then the error is answered as those cells
     /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
     /// is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
@@ -713,13 +714,14 @@ impl Session {
         e: &AlError,
         schema: &Schema,
         call: &FailedSave<'_>,
-        (target, standard): (SaveTarget, bool),
+        (target, (standard, ready)): (SaveTarget, (bool, ReadySeen)),
         written: Option<Dataset>,
     ) -> Result<bool, Signal> {
         let Some(dataset) = written.filter(|d| d.items_done) else {
             return Ok(false);
         };
         let measured = standard
+            && ready != ReadySeen::Named
             && call.plain_stream
             && measured_output(e, schema, call.format)
             && (is_cancel(&e.code) || literal_error(e));
@@ -732,6 +734,13 @@ impl Session {
         let Ok((bytes, rows, _)) = output else {
             return Ok(false);
         };
+        if ready == ReadySeen::BoundOnly {
+            return Err(Signal::unsupported(format!(
+                "a failed Report.SaveAs of report \"{}\" with a bound subscriber to OnDocumentReady that the test \
+                 codeunit does not name (what BC leaves in the stream is not pinned)",
+                schema.name()
+            )));
+        }
         assumptions::assume(Assumption::SaveasInitAndPostReportError);
         self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
         Ok(true)

@@ -499,6 +499,7 @@ impl Lowerer<'_> {
                 action_ref,
                 prop_texts,
                 client_xor: client_xor_errors(raw, obj),
+                moved: raw.moved,
                 var_field,
                 var_slot,
                 array_element_field,
@@ -1027,7 +1028,7 @@ fn client_xor_errors(raw: &crate::pages::RawControl, obj: &ast::Object) -> Vec<(
         .section
         .properties()
         .map(|p| (p.name().to_ascii_lowercase(), p.value_text()))
-        .filter(|(n, v)| ["visible", "enabled", "editable"].contains(&n.as_str()) && v.contains(" xor "))
+        .filter(|(n, v)| ["visible", "enabled", "editable", "hidevalue"].contains(&n.as_str()) && v.contains(" xor "))
         .collect();
     if expressions.is_empty() {
         return Vec::new();
@@ -1058,6 +1059,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         action_ref: None,
         prop_texts: Vec::new(),
         client_xor: Vec::new(),
+        moved: false,
         var_field: None,
         var_slot: None,
         array_element_field: None,

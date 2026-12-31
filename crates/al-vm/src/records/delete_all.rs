@@ -72,6 +72,10 @@ impl Session {
         reset: bool,
         argument: bool,
     ) -> Result<Value, Signal> {
+        // Before anything is noted as written: a refused Truncate answers without a write.
+        if let Some(refusal) = self.truncate_refusal(t, rec)? {
+            return self.refuse_truncate(refusal);
+        }
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
         let out = self.truncate(t, rec, reset, argument);
@@ -364,10 +368,11 @@ pub(super) fn sorted_descending(r: &RecordState) -> bool {
 }
 
 /// The record a row-by-row DeleteAll deletes `row` through: `rec`'s state without its filters, holding `row` as the column
-/// reads it back, on the one set of table globals `shared` of all rows.
+/// reads it back (its Blobs the record's own), on the one set of table globals `shared` of all rows.
 pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_builtins::value::TableGlobals) -> Rec {
     let mut row = row;
     crate::sqltime::read_back(&mut row);
+    crate::blob_copy::own_row_blobs(rec, &mut row);
     let row_id = crate::version_entry::held_row(t, &row);
     let mut st = state_with_fields(rec, row.into());
     st.row_id = row_id;
