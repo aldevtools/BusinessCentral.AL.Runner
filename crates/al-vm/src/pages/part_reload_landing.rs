@@ -68,6 +68,33 @@ impl ActionSave {
     }
 }
 
+/// How far the action the test invoked on a page came, on that page. `save_row_before_action` and `run_action_body` set it,
+/// the end of the action takes it (`load_parts_the_save_left`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) enum HostActionStage {
+    /// Its own code did not fail, and no edit of the page is stored for it.
+    #[default]
+    Before,
+    /// The edit of the page is stored, and its own code did not fail.
+    EditSaved,
+    /// An error came out of its own code: OnAction, the page extension triggers around it or a subscriber to its events.
+    /// `edit_saved`: the edit of the page was stored before that code ran.
+    OwnCodeFailed { edit_saved: bool },
+}
+
+impl HostActionStage {
+    /// The stage after the action's own code, from the stage before it. The caller holds that one while the code runs, so an
+    /// action the code invokes on the same page does not change it.
+    pub(super) fn leave_own_code(self, failed: bool) -> Self {
+        if !failed {
+            return self;
+        }
+        Self::OwnCodeFailed {
+            edit_saved: self == Self::EditSaved,
+        }
+    }
+}
+
 /// Whether two sets of link filters name the same rows.
 pub(super) fn same_link_filters(old: &[&FieldFilter], fresh: &[FieldFilter]) -> bool {
     let same = Session::same_values;
@@ -253,8 +280,9 @@ impl Session {
     /// The end of a host action. One that succeeds or ends with `Error('')` loads its parts once, by the link the save left,
     /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
     /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
-    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the test had changed the host's row. A save before the action that failed
-    /// is not measured: none of this applies, and the page stays as the error left it.
+    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the test had changed the host's row. The cells for a failure are errors of
+    /// the action's own code ([`HostActionStage::OwnCodeFailed`]). After any other error (a save before the action, a
+    /// RunObject target, a read around the action) none of this applies: the page stays as the error left it.
     pub(super) fn load_parts_the_save_left(
         &mut self,
         host: &St,
@@ -264,8 +292,9 @@ impl Session {
         let parts = host.borrow().parts.clone();
         let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
         let goes_on = quiet || ended.is_ok();
-        let save = host.borrow_mut().save_before_action.take();
-        let edited = edited && save == Some(true);
+        let stage = std::mem::take(&mut host.borrow_mut().host_action_stage);
+        let own_code_failed = matches!(stage, HostActionStage::OwnCodeFailed { .. });
+        let edited = edited && matches!(stage, HostActionStage::OwnCodeFailed { edit_saved: true });
         for (_, child) in &parts {
             let mut c = child.borrow_mut();
             // The read before the action stays the last one of the part: the next host move finds from that line
@@ -275,7 +304,12 @@ impl Session {
             }
         }
         // A refusal or the end of the run ends the test.
-        if save == Some(false) || !host.borrow().open || !goes_on && !matches!(ended, Err(Signal::Error(_))) {
+        let served = match &ended {
+            Ok(_) => true,
+            Err(Signal::Error(_)) => own_code_failed,
+            Err(_) => false,
+        };
+        if !served || !host.borrow().open {
             for (_, child) in &parts {
                 child.borrow_mut().action_save = ActionSave::None;
             }

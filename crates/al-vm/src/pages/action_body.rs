@@ -62,6 +62,8 @@ impl Session {
             .flatten()
             .and_then(|end| self.card_action_start(st).map(|start| (start, end)));
         let hidden_before = self.before_action_body(st, no_edit)?;
+        // The action's own code runs from here to `leave_own_code`.
+        let stage = std::mem::take(&mut st.borrow_mut().host_action_stage);
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)
             .and_then(|()| self.run_ext_after_action(st, before_ext))
@@ -77,7 +79,9 @@ impl Session {
             self.filter_reading_action_ended(st, &filters_before);
         }
         st.borrow_mut().action_shown_row = shown_outer;
-        let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
+        let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v));
+        st.borrow_mut().host_action_stage = stage.leave_own_code(v.is_err());
+        let v = v?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
         self.card_lands_after_action(st, card_start)?;
         self.filter_reading_card_without_a_row(st, &filters_before);

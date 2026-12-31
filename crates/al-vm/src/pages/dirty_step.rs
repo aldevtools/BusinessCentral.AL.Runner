@@ -170,12 +170,12 @@ impl Session {
         Ok(())
     }
 
-    /// `save_row` of the edit an action saves before it runs. The page notes whether it went through: an error of this save
-    /// is not an error of the action (`load_parts_the_save_left`).
+    /// `save_row` of the edit an action saves before it runs. The page notes that it is stored, for an action whose code fails
+    /// after it (`load_parts_the_save_left`).
     pub(super) fn save_row_before_action(&mut self, st: &St) -> Result<(), Signal> {
-        let saved = self.save_row(st);
-        st.borrow_mut().save_before_action = Some(saved.is_ok());
-        saved
+        self.save_row(st)?;
+        st.borrow_mut().host_action_stage = HostActionStage::EditSaved;
+        Ok(())
     }
 
     fn save_before_page_var_validate_row(&mut self, st: &St, idx: usize) -> Result<(), Signal> {

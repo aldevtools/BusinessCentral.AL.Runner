@@ -557,8 +557,8 @@ pub struct PageState {
     pub read_before_host_action: bool,
     /// The save before a host action: the part kept out of it, then the link it loads by (`part_host_update.rs`).
     pub action_save: crate::pages::ActionSave,
-    /// Whether the save of the page's edit before its action went through: `None` when none ran (`save_row_before_action`).
-    pub save_before_action: Option<bool>,
+    /// How far the action the test invoked on the page came (`part_reload_landing.rs`); cleared as the action ends.
+    pub host_action_stage: crate::pages::HostActionStage,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

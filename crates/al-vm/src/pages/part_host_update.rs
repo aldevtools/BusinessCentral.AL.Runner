@@ -298,8 +298,9 @@ impl Session {
             }
         }
         let saved = self.save_edit_and_refresh(st);
-        // A failed save is not covered (`load_parts_the_save_left`).
-        if !kept.is_empty() && st.borrow().save_before_action != Some(false) {
+        // A save that failed kept no load back.
+        let load_kept = |c: &St| matches!(c.borrow().action_save, ActionSave::Saving(Some(_)));
+        if !kept.is_empty() && saved.is_ok() || kept.iter().any(load_kept) {
             assume(Assumption::SubformKeepsShownLine);
         }
         // The load after the action is by the link values the save left, from the held line (`part_reload_landing.rs`).
