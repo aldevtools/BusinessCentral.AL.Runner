@@ -3,3 +3,6 @@
 NB R5 Tests::T2_ViewWithoutRequestPage	ASSUMED page-save-values-function-isolation (corpus PR 3134)
 NB R5 Tests::T4_TwoDataItemsRunModal	ASSUMED page-save-values-function-isolation (corpus PR 3134)
 NB R5 Tests::T6_ExtensionTrigger	ASSUMED page-save-values-function-isolation (corpus PR 3134)
+# Same answer as main, now flagged: the open after a test end put the page back.
+NB R5 Tests::T3_ViewOnRequestPage	ASSUMED page-save-values-function-isolation (corpus PR 3134)
+NB R5 Tests::T5_ExtensionAddsDataItem	ASSUMED page-save-values-function-isolation (corpus PR 3134)
