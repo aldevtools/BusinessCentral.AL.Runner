@@ -1476,7 +1476,12 @@ impl Session {
     }
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
-    pub(super) fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+    pub(super) fn ask_refresh_after_action(
+        &mut self,
+        st: &St,
+        refresh_asked: bool,
+        reads_rows: bool,
+    ) -> Result<(), Signal> {
         // `refresh_marked_only_action` read the row and left the rest to this refresh.
         let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
         if !read {

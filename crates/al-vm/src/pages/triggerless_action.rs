@@ -106,7 +106,11 @@ impl Session {
                 // A CurrPage.Update of the extension's trigger runs when the action ends, as after an OnAction, so the part
                 // loads again (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). Only where a part read its line
                 // above: a host whose parts stand on their first line keeps main's answer.
-                let part_read = st.borrow().parts.iter().any(|(_, c)| c.borrow().read_before_host_action);
+                let part_read = st
+                    .borrow()
+                    .parts
+                    .iter()
+                    .any(|(_, c)| c.borrow().read_before_host_action);
                 if part_read && st.borrow().refresh.asked() {
                     self.ask_refresh_after_action(st, true, false)?;
                     self.run_refresh(st)?;

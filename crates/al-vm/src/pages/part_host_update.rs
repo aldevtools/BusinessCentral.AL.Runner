@@ -265,9 +265,14 @@ impl Session {
 
     /// Whether the page of `st` declares a row trigger, or a find trigger that serves its rows.
     pub(super) fn declares_row_or_find_trigger(&self, st: &St) -> bool {
-        ["onaftergetrecord", "onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
-            .iter()
-            .any(|t| self.declares(st, t))
+        [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .iter()
+        .any(|t| self.declares(st, t))
     }
 
     /// [`Self::save_edit_and_refresh`] before an action. A host without row triggers saves its edit and does not read a part
