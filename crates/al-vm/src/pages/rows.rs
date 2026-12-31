@@ -1253,8 +1253,8 @@ impl Session {
         if let Some(answer) = self.move_after_refused_save(st, how)? {
             return Ok(answer);
         }
-        if self.first_on_changed_row(st, how)? {
-            return Ok(Value::Boolean(true));
+        if let Some(answer) = self.move_on_changed_row(st, how)? {
+            return Ok(answer);
         }
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);

@@ -8,23 +8,25 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// The refusal of a step that would meet the unsaved change of a drill-down.
+pub(super) const DRILL_DOWN_UNSAVED: &str = "a drill-down that changed the row without storing it on a list whose ModifyAllowed is false (the save BC tries later is not built)";
+
 impl Session {
     /// `TestField.DrillDown`, `AssistEdit` and `Lookup` ([`Self::control_navigate`]); after a DrillDown, on a list whose ModifyAllowed is false, what the drill-down's code did to the current row:
     /// - it stored the row itself (`Rec.Modify` in code): a later First shows the stored row and Next moves on
     ///   (Y61ModifyDeniedSave.al:164 G617a_Temp_NotEditable_DrillDownModify_ThenFirst `first shown` = `A/9`, `next shown` =
-    ///   `B/1`, a non-editable list over a temporary table). Close raises nothing after that move only: on the changed row
-    ///   itself BC records `Page cannot be saved.` on a page with Editable = false and raises it on an editable one
-    ///   (corpus-pr3164:"LT CR Control Row Tests"/Q09_Modify_Close, Q06_Modify_Close), which is not built;
-    /// - it changed the row without storing it: BC leaves the change on the page and records `Page cannot be saved.` as the last
-    ///   error at a later step without raising it (:203 G617a_Temp_NotEditable_DrillDownAssign_ThenFirst); that is not built and
-    ///   refused.
+    ///   `B/1`, a non-editable list over a temporary table);
+    /// - it changed the row without storing it: refused.
+    ///
+    /// What the pages of the cells do with the changed row at the next step is in `control_trigger_row.rs`.
     pub(super) fn navigate_settled(&mut self, st: &St, idx: usize, m: PageMethod) -> Result<Value, Signal> {
         let before = self.row_before_trigger(st);
         let r = self.control_navigate(st, idx, m)?;
-        if let Some(before) = &before {
-            self.hold_changed_row(st, before)?;
-        }
-        if m != PageMethod::DrillDown {
+        let held = match &before {
+            Some(before) => self.hold_changed_row(st, before, m)?,
+            None => false,
+        };
+        if held || m != PageMethod::DrillDown {
             return Ok(r);
         }
         let shape = {
@@ -44,7 +46,7 @@ impl Session {
             return Ok(r);
         };
         if Self::same_values(&st.borrow().window[at].stored, &rec.borrow().fields)
-            || self.row_stored_as_shown(st, &rec)?
+            || self.row_stored_as_shown(st, &rec, false)?
         {
             return Ok(r);
         }
@@ -59,20 +61,20 @@ impl Session {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(r);
         }
-        unsupported(
-            "a drill-down that changed the row without storing it on a list whose ModifyAllowed is false (the save BC tries later is not built)",
-        )
+        unsupported(DRILL_DOWN_UNSAVED)
     }
 
     /// Whether the page's row is stored with exactly the values Rec holds (page code wrote it with Rec.Modify): then the client has
-    /// nothing to save, and the row it holds becomes that one.
-    pub(super) fn row_stored_as_shown(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+    /// nothing to save, and the row it holds becomes that one. `by_action`: an action stored it, and a Blob no stream wrote since is
+    /// no difference (corpus-pr3164:"LT CR Control Row Tests"/P07_Blob_Action_Modify_First).
+    pub(super) fn row_stored_as_shown(&mut self, st: &St, rec: &Rec, by_action: bool) -> Result<bool, Signal> {
         let fields = rec.borrow().fields.clone();
-        if !self
-            .stored_row(rec)?
-            .is_some_and(|stored| Self::same_values(&stored, &fields))
-        {
-            return Ok(false);
+        let stored = self.stored_row(rec)?;
+        if !stored.as_ref().is_some_and(|s| Self::same_values(s, &fields)) {
+            if !(by_action && stored.is_some_and(|s| Self::same_but_unwritten_blobs(&fields, &s))) {
+                return Ok(false);
+            }
+            assume(Assumption::PageKeepsRowOfControlTrigger);
         }
         st.borrow_mut().dirty = false;
         let key = self.row_key(rec)?;
