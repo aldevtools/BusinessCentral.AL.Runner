@@ -11,6 +11,7 @@ impl Session {
     /// `since`: the start of the run. An error the subscriber of the event raises ends the run at the first step:
     /// `items_done` is not set, so nobody takes it for an error of OnPostReport.
     pub(super) fn end_of_run(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        self.empty_custom_layout(run, schema)?;
         let at = since.at;
         let unheard = self.document_without_subscriber(run, schema, at);
         // Neither ReportManagement's event nor the platform's has a subscriber yet.

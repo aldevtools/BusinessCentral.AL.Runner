@@ -1125,8 +1125,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Also Base Application's ReportManagement subscribers to the layout selection events, which an Html save raises while a
-    /// temporary layout selection is held (`al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`).
+    /// The subscribers, in every loaded app, to the events a save or a run raises (`al_ir::RAISED_REPORTING_EVENTS`;
+    /// `CustomDocumentMergerEx` has its own gate, `reach_reporting_triggers_if_used`). Also Base Application's ReportManagement
+    /// subscribers to the layout selection events, which an Html save raises while a temporary layout selection is held
+    /// (`al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`).
     fn reach_save_as_subscribers(&self) {
         for (o, k) in self.ws.reporting_triggers_subscribers() {
             let object = &self.ws.objects[o];
@@ -1139,11 +1141,10 @@ impl Checker<'_> {
                     .apps
                     .get(object.app)
                     .is_some_and(|a| al_ir::is_report_management(object.id, &object.name, &a.id));
-            if event.eq_ignore_ascii_case("SubstituteReport")
-                || event.eq_ignore_ascii_case("OnDocumentReady")
-                || event.eq_ignore_ascii_case("SetupPrinters")
-                || report_management
-            {
+            let raised = al_ir::RAISED_REPORTING_EVENTS
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(event) && *e != "CustomDocumentMergerEx");
+            if raised || report_management {
                 self.reach_subscriber(o, k);
             }
         }

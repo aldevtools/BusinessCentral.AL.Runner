@@ -873,6 +873,9 @@ pub(crate) struct EventState {
     /// The subscribers (object, routine) the next raise reaches, when only some of them (`Session::raise_to`); the events
     /// raised inside them reach every subscriber.
     pub(crate) only_targets: Option<Vec<(usize, usize)>>,
+    /// The subscribers (object, routine) no raise reaches while `GetFilename` of a run is raised: no test sees them and they
+    /// would read a value no cell measures (`Session::raise_file_name`). Empty outside of it.
+    pub(crate) left_out: Vec<(usize, usize)>,
     /// Set by `publish` for an IncludeSender event whose sender is not pinned: a subscriber that asks for it is refused with this text.
     pub(crate) sender_refused: Option<String>,
     /// Set by `finish_call` for a publisher: per argument, the global of the caller's instance a `var` argument names
@@ -1123,6 +1126,8 @@ pub(crate) struct ReportState {
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
+    /// The record the report that starts now was handed, until its run takes it (`Session::report_body`).
+    pub(crate) start_record: crate::report_placeholder::StartRecord,
     /// The filters each data item record got from a `SetTableView`: the request page shows those and not the filters a procedure
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/

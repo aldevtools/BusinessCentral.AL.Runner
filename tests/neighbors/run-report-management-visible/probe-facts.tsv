@@ -21,8 +21,8 @@ rows ReportManagement reads	only rows of other reports, or none	corpus:"Test Rep
 rows ReportManagement reads	a row for the report	NOT MEASURED no cell has a layout or printer selection row for the report
 design-time layout selection	none	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
 design-time layout selection	held	NOT MEASURED no cell holds one
-forward to GetFilename, the merger or print-ready	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
-forward to GetFilename, the merger or print-ready	heard	NOT MEASURED no cell of the exemption with one
+forward to GetFilename or the merger	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+forward to GetFilename or the merger	heard	NOT MEASURED no cell of the exemption with one
 own subscriber to the platform event GetFilename	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
 own subscriber to the platform event GetFilename	heard	NOT MEASURED no corpus cell subscribes to GetFilename
 call	Run	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute

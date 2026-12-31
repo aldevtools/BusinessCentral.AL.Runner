@@ -47,9 +47,9 @@ use al_data::Store;
 /// Base Application's codeunit "Design-time Report Selection" and table "Report Layout Selection" (only whether the program
 /// holds it).
 const DESIGN_TIME_REPORT_SELECTION: u32 = 9654;
-const REPORT_LAYOUT_SELECTION: u32 = 9651;
+pub(super) const REPORT_LAYOUT_SELECTION: u32 = 9651;
 /// Base Application's tables "Custom Report Layout" and "Printer Selection".
-const CUSTOM_REPORT_LAYOUT: u32 = 9650;
+pub(super) const CUSTOM_REPORT_LAYOUT: u32 = 9650;
 const PRINTER_SELECTION: u32 = 78;
 /// The platform table Tenant Report Layout Selection.
 const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
@@ -60,25 +60,25 @@ const NONE: i32 = 0;
 const RDLC: i32 = 1;
 const WORD_TYPE: i32 = 2;
 
-fn text(v: &Value) -> Option<&str> {
+pub(super) fn text(v: &Value) -> Option<&str> {
     match v {
         Value::Text(s) | Value::Code(s) if !s.has_marker() => Some(s.as_str()),
         _ => None,
     }
 }
 
-fn ordinal(v: &Value) -> Option<i32> {
+pub(super) fn ordinal(v: &Value) -> Option<i32> {
     match v {
         Value::Option(n, _) | Value::Integer(n) => Some(*n),
         _ => None,
     }
 }
 
-fn field(t: &al_data::TableDef, name: &str) -> Option<usize> {
+pub(super) fn field(t: &al_data::TableDef, name: &str) -> Option<usize> {
     t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name))
 }
 
-fn of_report(t: &al_data::TableDef, row: &al_data::Row, id: i32) -> bool {
+pub(super) fn of_report(t: &al_data::TableDef, row: &al_data::Row, id: i32) -> bool {
     field(t, "Report ID").is_some_and(|r| matches!(row[r], Value::Integer(n) if n == id))
 }
 
@@ -116,7 +116,7 @@ pub(crate) struct SelectionFacts {
 }
 
 impl Session {
-    fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
+    pub(crate) fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
         Ok(self.object_id_of(schema.object as u32)? as i32)
     }
 
@@ -220,14 +220,34 @@ impl Session {
     /// Whether "Report Layout Selection", "Custom Report Layout" or "Printer Selection" holds a row for the report (a
     /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
     pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.has_layout_row(schema)? || self.has_printer_row(schema)?)
+    }
+
+    fn has_layout_row(&self, schema: &Schema) -> Result<bool, Signal> {
         let id = self.report_id(schema)?;
-        let tables = [
-            (REPORT_LAYOUT_SELECTION, id),
-            (CUSTOM_REPORT_LAYOUT, id),
-            (PRINTER_SELECTION, id),
-            (PRINTER_SELECTION, 0),
-        ];
-        for (table, report) in tables {
+        self.has_row_of_report(&[(REPORT_LAYOUT_SELECTION, id), (CUSTOM_REPORT_LAYOUT, id)])
+    }
+
+    /// Whether ReportManagement's GetPrinterName may read a Printer Selection row for the report.
+    pub(crate) fn has_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        self.has_row_of_report(&[(PRINTER_SELECTION, id), (PRINTER_SELECTION, 0)])
+    }
+
+    /// Whether anything can select another layout for a run than the report's own: a design-time selection, a layout row of
+    /// the company, a custom layout or a tenant selection.
+    pub(crate) fn has_layout_selection(&mut self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.design_time_selection().is_some()
+            || self.has_layout_row(schema)?
+            || self.has_tenant_selection(schema)?)
+    }
+
+    pub(super) fn has_tenant_selection(&self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.tenant_selection_class(schema)?.0.is_some())
+    }
+
+    fn has_row_of_report(&self, tables: &[(u32, i32)]) -> Result<bool, Signal> {
+        for &(table, report) in tables {
             let Some(t) = self.table_def(table) else {
                 continue;
             };
@@ -251,7 +271,7 @@ impl Session {
     }
 
     /// The object of Base Application's ReportManagement ([`Session::report_management_exempt`]).
-    pub(super) fn report_management_object(&self) -> Option<usize> {
+    pub(crate) fn report_management_object(&self) -> Option<usize> {
         self.report_management_subscriber("selectreportlayoutcode")
             .map(|(o, _)| o)
     }
@@ -363,18 +383,19 @@ impl Session {
         holds.then_some(design_time)
     }
 
-    /// The one subscriber the registry holds for `event` of Reporting Triggers in `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`
-    /// (it registers Base Application's ReportManagement only, `events::Registry::build`).
+    /// The subscriber of Base Application's ReportManagement to `event` of Reporting Triggers, one of
+    /// `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`.
     fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
-        let subs = self
-            .engine
-            .events
-            .subscribers
-            .get(&(crate::events::REPORTING_TRIGGERS, event.to_string()))?;
-        match subs.as_slice() {
-            [s] if !s.manual => Some((s.object, s.routine)),
-            _ => None,
-        }
+        let program = &self.engine.program;
+        let own = |object: usize| {
+            let o = &program.objects[object];
+            (program.apps.get(o.app as usize)).is_some_and(|a| al_ir::is_report_management(o.id, &o.name, &a.id))
+        };
+        (self.engine.events.subscribers)
+            .get(&(crate::events::REPORTING_TRIGGERS, event.to_string()))?
+            .iter()
+            .find(|s| !s.manual && own(s.object))
+            .map(|s| (s.object, s.routine))
     }
 
     /// Raises `event` of Reporting Triggers to subscriber `to` alone.
@@ -437,7 +458,7 @@ impl Session {
 
     /// Whether no Tenant Report Layout row (of any report) has the name `name`, compared ignoring case
     /// (RxLayoutSelectionTests.al:746, :771; :697: one that it names renders).
-    fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
+    pub(super) fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
         let cx = self.cx.clone();
         let Some(t) = self
             .table_def(TENANT_REPORT_LAYOUT)
@@ -467,6 +488,6 @@ fn class_of(schema: &Schema, kind: &str, property_rdlc: bool) -> RowClass {
     }
 }
 
-fn layout_type(n: i32) -> Value {
+pub(crate) fn layout_type(n: i32) -> Value {
     Value::Option(n, LAYOUT_TYPES.iter().map(|m| m.to_string()).collect())
 }

@@ -84,6 +84,15 @@ fn first_use(kind: &LibraryKind) -> Result<LibraryValue, Signal> {
     }))
 }
 
+/// Whether `v` is a JsonObject without a member, a variable that was never used included.
+pub fn is_empty_object(v: &Value) -> bool {
+    let empty = |cell: &super::Handle| match &*node_handle(cell).borrow() {
+        LibraryValue::Json(json) => matches!(&json.node, JsonNode::Object(kids) if kids.is_empty()),
+        _ => false,
+    };
+    never_used(v) || matches!(v, Value::Library(_, cell) if empty(cell))
+}
+
 /// Whether the variable `v` was never used: its first use still has to give it content.
 pub(super) fn never_used(v: &Value) -> bool {
     matches!(v, Value::Library(_, cell) if matches!(&*node_handle(cell).borrow(), LibraryValue::Empty))

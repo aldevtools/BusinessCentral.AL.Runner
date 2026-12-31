@@ -222,6 +222,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         event_stats,
         publish_frame,
         only_targets,
+        left_out,
         sender_refused,
         var_origins,
         next_aliases,
@@ -296,6 +297,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         ),
         reads::as_new(!publish_frame, "events.publish_frame"),
         reads::as_new(only_targets.is_none(), "events.only_targets"),
+        reads::as_new(left_out.is_empty(), "events.left_out"),
         reads::as_new(sender_refused.is_none(), "events.sender_refused"),
         reads::as_new(var_origins.is_empty(), "events.var_origins"),
         reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
@@ -466,6 +468,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_bare,
         run_by_variable,
         system_printer,
+        // Set by the call that starts a report and cleared when that call ends.
+        start_record: _,
         set_view_filters,
         // Back to its old value when the call ends, and read only for a date filter text.
         report_calls: _,

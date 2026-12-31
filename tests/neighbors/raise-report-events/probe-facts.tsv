@@ -1,0 +1,121 @@
+# axis	value	cell
+# The cells are tests of corpus PR 3144: codeunits 58865 (Events), 59466 (Event Order), 58897 (Printer Rows), 59471 (File Name), 59560 (Run Cells).
+run: layout kind	rdlc	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: layout kind	word	corpus-pr3144:"Test Report Events"/Forwards_Word_CalledPerRoute
+run: layout kind	excel	corpus-pr3144:"Test Report Event Order"/ExcelLayout_ErrorAfterTheMergeStrategy
+run: layout kind	excel with a printer name	NOT MEASURED not in the probe
+run: request page shown	no	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: request page shown	Preview	corpus-pr3144:"Test Report Event Order"/RequestPage_Preview_RunsTheRest
+run: request page shown	Cancel or no action	corpus-pr3144:"Test Report Event Order"/RequestPage_CancelOrNoAction_Stops
+run: request page shown	Excel layout page	corpus-pr3144:"Test Report Event Order"/ExcelLayout_RequestPageOpensBeforeTheError
+run: request page shown	Preview with a printer name	NOT MEASURED not in this probe
+run: ReportManagement in the program	present	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: ReportManagement in the program	absent	NOT MEASURED every cell ran with Base Application
+run: layout selection	none	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: layout selection	a layout row of the report	corpus-pr3144:"Test Report Printer Rows"/LayoutRow_SameAsNoRow
+run: layout selection	a design-time or tenant selection	NOT MEASURED not in the probe
+run: layout selection	a reportextension layout selected	NOT MEASURED not in the probe
+run: subscriber to OnCustomDocumentMergerEx	none	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: subscriber to OnCustomDocumentMergerEx	present	NOT MEASURED no run log has the merger event
+run: start route	Report.Run	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: start route	report variable Run	corpus-pr3144:"Test Report Event Order"/ReportVariable_Run_NoSubstituteReport
+run: start route	Report.RunModal	corpus-pr3144:"Test Report Event Order"/RunModalExecuteAndNoPageReport_SameEvents
+run: start route	Report.Execute	corpus-pr3144:"Test Report Event Order"/RunModalExecuteAndNoPageReport_SameEvents
+run: start route	Report.Execute with parameters	corpus-pr3144:"Test Report Event Order"/WordExecute_WithoutPrinterName_NoSetupPrinters
+run: start route	Report.Print	NOT MEASURED not in the probe
+run: start route	SaveAs	NOT MEASURED runner issue 12670
+run: start route	report variable RunModal	corpus-pr3144:"Test Report Run Cells"/RunModalVariable_Rdlc_RaisesWhatRunRaises
+run: printer name	empty	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: printer name	set	corpus-pr3144:"Test Report Event Order"/PrinterName_SetupPrintersBeforePaperTray
+run: printer row	none	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: printer row	rows of the user, the blank user or report 0	corpus-pr3144:"Test Report Printer Rows"/PrinterRow_FirstOfFourRowsWins
+run: printer row	blank printer name	corpus-pr3144:"Test Report Printer Rows"/PrinterRow_BlankNameIsNoPrinter
+run: printer entry	none	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: printer entry	empty payload	corpus-pr3144:"Test Report Event Order"/PrinterEntry_EmptyPayload_ErrorAfterSetupPrinters
+run: printer entry	version 1 with one papertray	corpus-pr3144:"Test Report Event Order"/PrinterEntry_FilledPayload_RunUnchanged
+run: printer entry	version 1 with several trays	corpus-pr3144:"Test Report Run Cells"/SetupPrinters_GoodPayloadsLeaveTheRun
+run: printer entry	two good entries	corpus-pr3144:"Test Report Run Cells"/SetupPrinters_GoodPayloadsLeaveTheRun
+run: printer entry	no version, no trays or an empty second entry	corpus-pr3144:"Test Report Run Cells"/SetupPrinters_Rdlc_PayloadErrors
+run: printer entry	version 0 or 2	corpus-pr3144:"Test Report Run Cells"/SetupPrinters_Rdlc_PayloadErrors
+run: printer entry	empty tray list	corpus-pr3144:"Test Report Run Cells"/SetupPrinters_Rdlc_PayloadErrors
+run: printer entry	another member, tray value or type	NOT MEASURED not in the probe
+run: dataset rows	two	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: dataset rows	none by filter, Skip or Break	corpus-pr3144:"Test Report Event Order"/NoRow_EmptyReportError
+run: CurrReport.Quit	absent	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: CurrReport.Quit	in OnPreReport or OnAfterGetRecord	corpus-pr3144:"Test Report Event Order"/Quit_EndsWithoutADocument
+run: trigger error	none	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: trigger error	in OnPreDataItem or OnPostReport	corpus-pr3144:"Test Report Event Order"/TriggerError_AfterTheEventsUpToGetFilename
+run: report extension	none	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+run: report extension	column, data item and report triggers	corpus-pr3144:"Test Report Event Order"/ReportExtension_SameEvents
+run: manual subscriber binding	bound in a report trigger	corpus-pr3144:"Test Report Event Order"/Binding_InAReportTrigger
+run: manual subscriber binding	bound or unbound inside an event	corpus-pr3144:"Test Report Event Order"/Binding_InAnEvent_AppliesToTheSameEvent
+run: OnDocumentReady sets Success	no	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: OnDocumentReady sets Success	yes	NOT MEASURED no cell sets it on a run
+run: print-ready sets Success	no	corpus-pr3144:"Test Report Events"/ForwardChange_PrinterName_Rdlc
+run: print-ready sets Success	yes	corpus-pr3144:"Test Report Event Order"/Success_InPrintReady_NoDownload
+run: download sets Success	no	corpus-pr3144:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+run: download sets Success	yes	corpus-pr3144:"Test Report Event Order"/Success_InDownloadOrGetFilename_RunUnchanged
+run: read of the document stream	four bytes	corpus-pr3144:"Test Report Event Order"/DocumentStream_Rdlc_WholePdf
+run: read of the document stream	EOS	corpus-pr3144:"Test Report Event Order"/DocumentStream_Rdlc_WholePdf
+run: read of the document stream	a CopyStream copy	corpus-pr3144:"Test Report Event Order"/DocumentStream_Word_PrintReadyAndDownload
+run: read of the document stream	Length	corpus-pr3144:"Test Report Event Order"/DocumentStream_Rdlc_WholePdf
+run: read of the document stream	a fifth byte or ReadText in the print-ready or download event	NOT MEASURED not in the probe
+ready: read of the document stream	five bytes	corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run
+ready: read of the document stream	EOS before and after them	corpus-pr3144:"Test Report Run Cells"/DocumentReady_Word_Run
+ready: read of the document stream	ReadText of five characters	corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run
+ready: read of the document stream	a CopyStream copy	corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run
+ready: read of the document stream	Length	corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run
+ready: read of the document stream	a sixth byte	NOT MEASURED not in the probe
+file name: caption	no Caption property	corpus-pr3144:"Test Report File Name"/NoCaption_NameAndPdf_NoRecord
+file name: caption	own caption	corpus-pr3144:"Test Report File Name"/Caption_CaptionAndPdf_NoRecord
+file name: caption	230 characters or so	corpus-pr3144:"Test Report File Name"/LongCaption_Whole
+file name: caption	empty	corpus-pr3144:"Test Report File Name"/EmptyCaption_EmptyFileName
+file name: caption	invalid file name characters (Linux)	corpus-pr3144:"Test Report File Name"/CaptionWithInvalidChars_DownloadBlocked
+file name: caption	object name with slash, colon, trailing dot (Linux)	corpus-pr3144:"Test Report File Name"/NameWithSlashAndTrailingDot_FileNameChanged
+file name: caption	slash between two characters	corpus-pr3144:"Test Report Run Cells"/GetFilename_CaptionWithSlash_PerStart
+file name: caption	246 to 250 characters	corpus-pr3144:"Test Report Run Cells"/Caption_246To250_NamesTheFile
+file name: caption	over 250 characters, a subscriber takes Caption	corpus-pr3144:"Test Report Run Cells"/Caption_251And256_ErrorAfterSetupPrinters
+file name: caption	over 250 characters, no subscriber takes Caption	NOT MEASURED not in the probe
+file name: caption	translated	NOT MEASURED not in the probe
+file name: layout kind	RDLC	corpus-pr3144:"Test Report File Name"/Caption_CaptionAndPdf_NoRecord
+file name: layout kind	Word	corpus-pr3144:"Test Report File Name"/WordLayout_StillPdf
+file name: start	static Run without a record	corpus-pr3144:"Test Report File Name"/Caption_CaptionAndPdf_NoRecord
+file name: start	static Run with a filtered record	corpus-pr3144:"Test Report File Name"/RunWithRecord_Filtered_RecordRefIsThatRecord
+file name: start	static Run with a placed record, no filter	corpus-pr3144:"Test Report File Name"/RunWithRecord_NoFilter_RecordRefKeepsThePosition
+file name: start	report variable with SetTableView	corpus-pr3144:"Test Report File Name"/ReportVariable_SetTableView_NoRecord
+file name: start	report variable without a view	corpus-pr3144:"Test Report File Name"/ReportVariable_NoView_NoRecord
+file name: start	Execute without a RecordRef	corpus-pr3144:"Test Report File Name"/Execute_NoRecordRef_NoRecord
+file name: start	Execute with a filtered RecordRef	corpus-pr3144:"Test Report File Name"/Execute_RecordRef_RecordRefIsThatRecord
+file name: start	RunModal with a record	corpus-pr3144:"Test Report Run Cells"/GetFilename_PlainCaption_PerStart
+file name: start	temporary record passed to Run	corpus-pr3144:"Test Report Run Cells"/GetFilename_PlainCaption_PerStart
+file name: start	Execute with parameters and a RecordRef	corpus-pr3144:"Test Report Run Cells"/GetFilename_PlainCaption_PerStart
+file name: start	temporary record passed to RunModal or Execute	NOT MEASURED not in the probe
+file name: data items	second item under Integer	corpus-pr3144:"Test Report File Name"/SecondDataItem_Run_NoRecord
+file name: data items	record of the second item	corpus-pr3144:"Test Report File Name"/RunWithRecordOfSecondDataItem_RecordRefIsThatRecord
+file name: data items	DataItemTableView	corpus-pr3144:"Test Report File Name"/DataItemTableView_Run_NoRecord
+file name: data items	UseTemporary	corpus-pr3144:"Test Report File Name"/TemporaryDataItem_NoRecord
+custom layout: record	none with the code	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithoutARecord
+custom layout: record	empty layout	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: record	filled layout	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: layout kind	rdlc	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: layout kind	word	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: start route	static Report.Run	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: start route	RunModal, Execute or a report variable	NOT MEASURED not in the probe
+custom layout: request page shown	no	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: request page shown	yes	NOT MEASURED not in the probe
+custom layout: reportextension	none	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: reportextension	present	NOT MEASURED not in the probe
+custom layout: data item triggers	none	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: data item triggers	present	NOT MEASURED the place against the rows is not measured
+custom layout: OnPreRendering	none	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: OnPreRendering	present	NOT MEASURED not in the probe
+custom layout: dataset row	present	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: dataset row	none	NOT MEASURED not in the probe
+custom layout: selection	one row of the company	corpus-pr3144:"Test Report Printer Rows"/CustomLayoutSelection_WithARecord
+custom layout: selection	another company	corpus-pr3144:"Test Report Printer Rows"/LayoutRow_SameAsNoRow
+custom layout: selection	a tenant or design-time selection	NOT MEASURED not in the probe
+BC version	28 series	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers
+BC version	27 and 29 series	NOT MEASURED only the 28 series was measured
+server OS	Linux	corpus-pr3144:"Test Report File Name"/Caption_CaptionAndPdf_NoRecord
+server OS	Windows	NOT MEASURED not in the probe
+app kind	one per-tenant test app	corpus-pr3144:"Test Report Event Order"/Rdlc_Run_EventsAroundTheTriggers

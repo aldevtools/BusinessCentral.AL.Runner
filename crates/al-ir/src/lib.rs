@@ -148,14 +148,26 @@ pub fn is_raised_caption_class_event(event: &str) -> bool {
 /// The events of `Reporting Triggers` the runtime raises: `CustomDocumentMergerEx` for a custom layout, and
 /// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), and
 /// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents).
-pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
+/// A run that writes no output raises all but the first (assumption `report-run-without-output`; al-vm
+/// `report_placeholder::run_events`).
+pub const RAISED_REPORTING_EVENTS: [&str; 14] = [
     "CustomDocumentMergerEx",
     "SubstituteReport",
     "OnDocumentReady",
     "SetupPrinters",
+    "GetPrinterName",
+    "GetPaperTrayForReport",
+    "OnDocumentDownload",
+    "OnDocumentPrintReady",
+    "SelectReportLayoutCode",
+    "HasCustomLayout",
+    "SelectedBuiltinLayoutType",
+    "ApplicationReportMergeStrategy",
+    "GetFilename",
+    "OnIntermediateDocumentReady",
 ];
 
-/// The events of `Reporting Triggers` the runtime raises to Base Application's [`REPORT_MANAGEMENT`] subscribers only, so that
+/// The events of `Reporting Triggers` a save raises to Base Application's [`REPORT_MANAGEMENT`] subscribers only, so that
 /// Microsoft's layout selection runs as AL (ADR-040 amendment 2026-11-13, part 1, point 3; al-vm `report_save::fact_selection`).
 pub const REPORT_MANAGEMENT_LAYOUT_EVENTS: [&str; 2] = ["SelectReportLayoutCode", "SelectedBuiltinLayoutType"];
 

@@ -31,6 +31,7 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
+mod custom_layout;
 pub(crate) mod document_ready;
 mod errors;
 mod events;
@@ -38,6 +39,7 @@ pub(crate) use events::{ReadySeen, Since};
 mod fact_report;
 mod fact_run;
 mod fact_selection;
+pub(crate) use fact_selection::layout_type;
 mod facts;
 mod html_cell;
 mod lookup;
@@ -49,7 +51,6 @@ mod tests_rgba;
 
 use std::sync::Arc;
 
-use crate::dispatch::BoundAt;
 pub(crate) use crate::report_placeholder::Format;
 use crate::report_placeholder::SaveOutput;
 use crate::report_render::SaveCall;
@@ -460,10 +461,29 @@ impl Session {
         self.refuse_layout_event_subscribers(schema, "a run", except, None, since)
     }
 
+    /// The same for a run whose events are served (`report_placeholder::run_events`): only the layout events it does not
+    /// raise refuse it.
+    pub(crate) fn refuse_unserved_layout_events(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        const RAISED: &[&str] = &[
+            "substitutereport",
+            "selectreportlayoutcode",
+            "onselectreportlayoutcode",
+            "hascustomlayout",
+            "onafterhascustomlayout",
+            "selectedbuiltinlayouttype",
+            "applicationreportmergestrategy",
+            "onintermediatedocumentready",
+            "onafterintermediatedocumentready",
+            "ondocumentready",
+            "onafterdocumentready",
+        ];
+        self.refuse_layout_event_subscribers(schema, "a run", RAISED, None, since)
+    }
+
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word
     /// layout of the report (`report_placeholder::run`; it joins the table in round 3).
-    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_run_layout_subscribers(schema, self.since(at, false))?;
+    pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        self.refuse_run_layout_subscribers(schema, since)?;
         let selection = self.selection_fact(schema, None)?.selection;
         if matches!(selection, Selection::None | Selection::SameKind | Selection::OtherKind) {
             return Ok(());

@@ -1,53 +1,25 @@
 # test	status
-RV Visible Tests::ExecuteStatic	ASSUMED report-run-without-output
-RV Visible Tests::RunModalNoPage	ASSUMED report-run-without-output
-RV Visible Tests::RunModalTwiceWithRecordNoPage	ASSUMED report-run-without-output
-RV Visible Tests::RunStatic	ASSUMED report-run-without-output
-RV Visible Tests::RunVariable	ASSUMED report-run-without-output
-RV Visible Tests::WordRunModal	ASSUMED report-run-without-output
-RV Visible Tests::PrinterSelectionOfAnotherReport	ASSUMED report-run-without-output
-RV Visible Tests::ExcelRunModal	ASSUMED report-run-without-output
-RV Visible Tests::SaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
-RV Visible Tests::WordSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
-RV Visible Tests::SaveAsWordOfRdlc	ASSUMED report-word-placeholder,report-run-without-output
-RV Visible Tests::SaveAsExcelOfRdlc	ASSUMED report-excel-placeholder,report-run-without-output
-RV Visible Tests::ExcelSaveAsExcel	ASSUMED report-excel-placeholder,report-run-without-output
-RV Trigger State Tests::NothingSetRun	ASSUMED report-run-without-output
-RV Trigger State Tests::NothingSetSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
-RV Trigger State Tests::PrinterRowFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::LayoutRowFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::LayoutRowFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::SelectionFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::SelectionFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::LayoutRowRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::LayoutRowRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::SelectionRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::SelectionRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedByDataItemRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedByDataItemSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Download Tests::SubscriberToForwardOfDownload	REFUSED a run of report "RV Report" with a subscriber to
-RV HasCustom Tests::SubscriberToForwardOfHasCustomLayout	REFUSED a run of report "RV Report" with a subscriber to
-RV Own Layout Tests::OwnSubscriberToLayoutEvent	REFUSED a run of report "RV Report" with a subscriber to
-RV Own Platform Tests::OwnSubscriberToPrinterEvent	REFUSED a run of report "RV Report" with a subscriber to
-RV PaperTray Tests::SubscriberToForwardOfPaperTray	REFUSED a run of report "RV Report" with a subscriber to
-RV PrinterName Tests::SubscriberToForwardOfPrinterName	REFUSED a run of report "RV Report" with a subscriber to
-RV Printers Tests::SubscriberToForwardOfSetupPrinters	REFUSED a run of report "RV Report" with a subscriber to
-RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	REFUSED a run of report "RV Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowPreErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
-RV Trigger State Tests::PrinterRowPreErrorSaveAs	ASSUMED ran-after-refused-step,report-run-without-output
-RV Trigger State Tests::PrinterRowStaysThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowStaysThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowDocumentReadyErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedThenDocumentReadyRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Trigger State Tests::PrinterRowRemovedThenDocumentReadyErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
-RV Other Rows Var Tests::OtherReportsLayoutRowsRunVisible	ASSUMED report-run-without-output
-RV Trigger State Tests::NothingSetThenErrorRun	ASSUMED report-run-without-output
-RV Trigger State Tests::NothingSetThenErrorSaveAs	ASSUMED report-run-without-output
-RV Trigger State Tests::NothingSetDocumentReadyErrorSaveAs	ASSUMED report-document-ready-event,report-pdf-placeholder,report-run-without-output
+RV PrintReady Tests::SubscriberToUnmeasuredForwardPrintReady	ASSUMED report-run-without-output
+RV Download Tests::SubscriberToForwardOfDownload	ASSUMED report-run-without-output
+RV HasCustom Tests::SubscriberToForwardOfHasCustomLayout	ASSUMED report-run-without-output
+RV Own Layout Tests::OwnSubscriberToLayoutEvent	ASSUMED report-run-without-output
+RV Own Platform Tests::OwnSubscriberToPrinterEvent	ASSUMED report-run-without-output
+RV PaperTray Tests::SubscriberToForwardOfPaperTray	ASSUMED report-run-without-output
+RV Platform Name Tests::PlatformGetFilenameSubscriber	ASSUMED report-run-without-output
+RV PrinterName Tests::SubscriberToForwardOfPrinterName	ASSUMED report-run-without-output
+RV Printers Tests::SubscriberToForwardOfSetupPrinters	ASSUMED report-run-without-output
+RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	ASSUMED report-run-without-output
+RV Trigger State Tests::LayoutRowFromTriggerRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::LayoutRowRemovedAfterRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::NestedReportsPrinterRowRun	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+RV Trigger State Tests::NestedReportsPrinterRowSaveAs	ASSUMED ran-after-refused-step,report-document-ready-event,report-pdf-placeholder,report-run-without-output
+RV Trigger State Tests::PrinterRowFromTriggerRun	ASSUMED report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedAfterRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedByDataItemRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedThenDocumentReadyErrorRun	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedThenDocumentReadyRun	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+RV Trigger State Tests::PrinterRowRemovedThenErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::PrinterRowStaysThenErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::SelectionFromTriggerRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::SelectionRemovedAfterRun	ASSUMED ran-after-refused-step,report-run-without-output

@@ -40,7 +40,7 @@ use scalars::*;
 mod text_number;
 mod used_return;
 mod var;
-pub use var::{array_element_copy, node_handle, partial_object, unpinned_object};
+pub use var::{array_element_copy, is_empty_object, node_handle, partial_object, unpinned_object};
 use var::{handle_of, handle_reading, object_on};
 mod walk;
 mod yaml;

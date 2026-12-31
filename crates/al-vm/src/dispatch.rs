@@ -665,7 +665,9 @@ impl Session {
         };
         let mut targets = Vec::new();
         for s in subs {
-            if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {
+            if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine)))
+                || self.events.left_out.contains(&(s.object, s.routine))
+            {
                 continue;
             }
             if self

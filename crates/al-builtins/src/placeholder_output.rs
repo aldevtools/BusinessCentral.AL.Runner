@@ -116,10 +116,12 @@ pub fn of_in(v: &crate::value::Value) -> Option<Arc<str>> {
 
 /// The refusal of a read of a placeholder output's content.
 pub fn refusal(mark: &str) -> Signal {
-    let pinned = if is_pdf(mark) {
-        ", and that a PDF starts with the bytes '%PDF-'"
-    } else {
-        ""
+    let pinned = match pinned_start(mark) {
+        Some(start) => format!(
+            ", and that a PDF starts with the bytes '{}'",
+            String::from_utf8_lossy(start)
+        ),
+        None => String::new(),
     };
     let mark = crate::rendered_text::shown(mark);
     Signal::unsupported(format!(
@@ -142,9 +144,35 @@ pub const PDF_PREFIX: &[u8] = b"%PDF-";
 pub const HTML: &[u8] =
     b"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title></head><body></body></html>\n";
 
+/// The placeholder kind of the PDF a run hands to the subscribers of OnDocumentPrintReady and OnDocumentDownload: its own
+/// evidence, not that of a SaveAs, and a copy of the bytes keeps it.
+pub const EVENT_PDF_KIND: &str = "Pdf for print or download";
+
+/// The placeholder kind of the PDF a served run hands to the subscribers of OnDocumentReady. On top of what the PDF of a
+/// SaveAs answers, two reads of the UTF-8 stream of the event were measured: `ReadText` of the first five characters, and
+/// EOS after the fifth (corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run, assumption `report-run-without-output`).
+pub const READY_PDF_KIND: &str = "Pdf for document ready";
+
 /// Whether a mark is the PDF placeholder's.
 pub fn is_pdf(mark: &str) -> bool {
     mark.strip_prefix(PREFIX).is_some_and(|m| m.starts_with("Pdf "))
+}
+
+fn is_kind(mark: &str, kind: &str) -> bool {
+    mark.strip_prefix(PREFIX).is_some_and(|m| m.starts_with(kind))
+}
+
+/// The bytes measured at the start of the PDF `mark` stands for; `None` for any other output. Of an [`EVENT_PDF_KIND`] only
+/// Byte reads of the first four and EOS around them were measured, on the stream and on a copy (corpus-pr3144:"Test Report Event Order"/DocumentStream_Rdlc_WholePdf,
+/// corpus-pr3144:"Test Report Event Order"/DocumentStream_Word_PrintReadyAndDownload; assumption `report-run-without-output`).
+fn pinned_start(mark: &str) -> Option<&'static [u8]> {
+    is_pdf(mark).then(|| {
+        if is_kind(mark, EVENT_PDF_KIND) {
+            &PDF_PREFIX[..4]
+        } else {
+            PDF_PREFIX
+        }
+    })
 }
 
 /// Whether `mark` is the mark of a placeholder Html.
@@ -176,8 +204,8 @@ pub enum PdfAnswer {
 
 /// The answer of `read` on an InStream value that reads the PDF placeholder, or its refusal; `None` for any other stream. It
 /// answers only when the buffer starts with [`PDF_PREFIX`] (a copy taken part way, or bytes AL wrote over it, do not) and the
-/// read ends inside it; a UTF-8 or UTF-16 stream may decode ahead of what it returns and is refused. The position moves as the
-/// read would move it.
+/// read ends inside it; a UTF-8 or UTF-16 stream may decode ahead of what it returns and is refused, but for the one read
+/// [`READY_PDF_KIND`] has. The position moves as the read would move it.
 pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     let Value::Library(_, h) = v else {
         return None;
@@ -198,8 +226,19 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
         PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos.get(), s.pos.get() + 1),
         PdfRead::Text(n) => (s.pos.get(), s.pos.get().saturating_add(n)),
     };
-    let decodes_ahead = matches!(read, PdfRead::Text(_) | PdfRead::Char) && !single_byte;
-    if !buf.bytes.starts_with(PDF_PREFIX) || end > PDF_PREFIX.len() || decodes_ahead {
+    let text = matches!(read, PdfRead::Text(_) | PdfRead::Char);
+    // EOS answers at the byte after the last one that was read, too.
+    let ready = is_kind(&mark, READY_PDF_KIND);
+    let last = match read {
+        // A copy cut off after the prefix is at its end there.
+        PdfRead::Eos if ready && buf.bytes.len() > PDF_PREFIX.len() => PDF_PREFIX.len() + 1,
+        PdfRead::Eos => PDF_PREFIX.len(),
+        _ => pinned_start(&mark)?.len(),
+    };
+    let utf8 = matches!(s.enc, crate::stream::Encoding::Utf8);
+    let whole_prefix = ready && utf8 && matches!(read, PdfRead::Text(_)) && (start, end) == (0, PDF_PREFIX.len());
+    let unmeasured_text = text && !whole_prefix && (!single_byte || is_kind(&mark, EVENT_PDF_KIND));
+    if !buf.bytes.starts_with(PDF_PREFIX) || end > last || unmeasured_text {
         return Some(Err(refusal(&mark)));
     }
     Some(Ok(match read {

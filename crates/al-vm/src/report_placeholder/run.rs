@@ -3,39 +3,34 @@
 //!
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
-//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
-//!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`. One exception:
-//!   `ReportManagement.OnAfterDocumentReady` (`report_save::document_ready`).
+//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); a served run raises
+//!   them (`run_events.rs`, `file_name.rs`); any other raises only `ReportManagement.OnAfterDocumentReady`
+//!   (`report_save::document_ready`) and a subscriber the test can see to another refuses it. Assumption
+//!   `report-run-without-output`.
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). That pins a report
 //!   without OnInitReport, request page or reportextension. With an Excel rendering default, the three are served too
 //!   (assumption `report-extension-layout-properties`); another Excel default with one of them is refused.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
-//! - Before any of these: a subscriber the test can see to a layout or printer event, a layout selection, and a run that would
-//!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
-//!   the amendment ("What stays refused"), and BC may run an Excel layout report a selection points at a Word layout.
+//! - Before any of these: in a run that is not served, a subscriber the test can see to one of its events and a layout
+//!   selection of another kind refuse the run, and so does a run that would print (SystemPrinter `true`, or a report that
+//!   declares `UseSystemPrinter = true`). Printing is not part of the amendment ("What stays refused"), and BC may run an
+//!   Excel layout report a selection points at a Word layout.
 
-use crate::report_save::Since;
 use crate::reports::Schema;
 use crate::{Session, Signal, Value};
 use al_builtins::native::{AlError, unsupported};
-
-/// The printer and download events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
-/// runtime does not raise there, each with the integration event Base Application's ReportManagement calls from its own
-/// subscriber to it. A subscriber to the platform event refuses the run; one to the integration event refuses it while the
-/// test sees ReportManagement's subscriber too (without that, no cell measures the call, and the run goes on).
-const RUN_EVENTS: &[(&str, &str)] = &[
-    ("getprintername", "onaftergetprintername"),
-    ("getpapertrayforreport", "onaftergetpapertrayforreport"),
-    ("setupprinters", "onaftersetupprinters"),
-    ("ondocumentdownload", "onafterdocumentdownload"),
-];
 
 impl Session {
     /// Called by a Run, RunModal or Execute of a report that renders (`ir::Report::output` not empty) once its request page
     /// closed with OK or was not shown: `Ok` goes on with the triggers and writes nothing; otherwise the pinned error or a
     /// refusal naming `why` (the first reason the report renders).
-    pub(crate) fn run_without_output(&mut self, schema: &Schema, why: &str) -> Result<(), Signal> {
+    pub(crate) fn run_without_output(
+        &mut self,
+        run: &crate::reports::Run,
+        schema: &Schema,
+        why: &str,
+    ) -> Result<(), Signal> {
         let report = schema.report();
         let refused = || {
             unsupported(format!(
@@ -50,8 +45,8 @@ impl Session {
             return refused();
         }
         let at = self.bound_at();
-        self.refuse_run_layout_events(schema, at)?;
-        self.refuse_run_event_subscriber(schema, self.since(at, false))?;
+        let since = self.since(at, false);
+        self.plan_run_events(run, schema, since)?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             return unsupported(format!(
@@ -62,7 +57,8 @@ impl Session {
         match report.default_layout_kind.as_str() {
             "rdlc" | "word" => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
-                Ok(())
+                self.raise_run_events_before(run, schema, since)?;
+                self.missing_custom_layout(run, schema)
             }
             // With an Excel rendering default, reportextensions, OnInitReport and the request page change nothing (assumption
             // `report-extension-layout-properties`). Another Excel default: only a report without all three.
@@ -87,13 +83,13 @@ impl Session {
         }
     }
 
-    /// Runs `run` as a report started by `RunModal` (`modal`), with the SystemPrinter argument `printer`, and by the static
-    /// call with only the report id and no substitution (`bare`), and restores the state of the run around it afterwards (a
-    /// report run from a trigger of another).
+    /// Runs `run` as a report started by `RunModal` (`modal`), with the SystemPrinter and record arguments among `args`, and
+    /// by the static call with only the report id and no substitution (`bare`), and restores the state of the run around it
+    /// afterwards (a report run from a trigger of another).
     pub(crate) fn run_started_as(
         &mut self,
         modal: bool,
-        printer: Option<&Value>,
+        args: &[Value],
         bare: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
@@ -102,9 +98,11 @@ impl Session {
             bare,
             by_variable: false,
         });
-        let printer = matches!(printer, Some(Value::Boolean(true)));
+        let printer = matches!(args.get(2), Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
+        self.report.start_record = super::StartRecord::of(args.get(3), true, !modal);
         let ran = run(self);
+        self.report.start_record = super::StartRecord::None;
         self.report.end_run(outer);
         self.report.system_printer = outer_printer;
         ran
@@ -117,10 +115,22 @@ impl Session {
     ///
     /// Every render of a run and of a save ends here, so here is the one question about the state ReportManagement's
     /// subscribers would read: asked before any end of a render is answered, an error's included. A run or save that ended
-    /// before its render (`Run::past_pre_report`) is not asked.
+    /// before its render (`Run::past_pre_report`) is not asked. What a run started from a trigger noted for its own report
+    /// ends with that run, so the outer one does not count it.
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
-        let at = self.bound_at();
-        let since = self.since(at, false);
+        let since = self.since(self.bound_at(), false);
+        let ran = self.render_after_page(run, schema, since);
+        self.report.management_state_seen = since.seen;
+        ran
+    }
+
+    fn render_after_page(
+        &mut self,
+        run: &crate::reports::Run,
+        schema: &Schema,
+        since: crate::report_save::Since,
+    ) -> Result<bool, Signal> {
+        let at = since.at;
         let ran = self.report_triggers_and_items(run, schema, since);
         if schema.report().output.is_empty() {
             return ran;
@@ -131,69 +141,34 @@ impl Session {
                 if rendered {
                     self.refuse_state_at_end_of_save(schema)?;
                 }
+            } else if run.facts.served() {
+                // BC read the layout and the printer before the triggers, and who is bound is asked at each event.
             } else if ran.is_ok() || rendered && self.report_management_state_unmeasured(schema, since)? {
                 // A run that ends normally asks for a subscriber bound on the way too.
                 self.refuse_rebound_run_events(schema, since)?;
             }
         }
-        if run.dataset {
+        if run.dataset || run.facts.heard() {
             return ran;
         }
         match ran {
             Ok(done) => {
-                if done && !run.wrote_row.get() {
+                let row = run.wrote_row.get();
+                if !done || !row {
+                    self.refuse_run_events_without_document(schema, since)?;
+                }
+                if done && !row {
                     self.run_without_a_row(schema, false, at)?;
                 }
                 Ok(done)
             }
             // Past the items only OnPostReport is left.
             Err(Signal::Error(e)) if run.items_done.get() && !run.wrote_row.get() => {
+                self.refuse_run_events_without_document(schema, since)?;
                 self.run_without_a_row(schema, true, at)?;
                 Err(Signal::Error(e))
             }
             failed => failed,
         }
-    }
-
-    /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
-    fn refuse_run_event_subscriber(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        let at = since.at;
-        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
-        let mut who = None;
-        for (e, forward) in RUN_EVENTS {
-            // Nothing heard, ReportManagement's own included: the event cannot refuse the run, its forward neither.
-            if self.unraised_subscriber_since(&reporting, Some(e), None, at).is_none() {
-                continue;
-            }
-            who = self
-                .render_event_subscriber(schema, e, None, since)?
-                .map(|sub| format!("a subscriber to {e} ({sub})"))
-                .or_else(|| {
-                    self.unraised_subscriber_since("reportmanagement", Some(forward), None, at)
-                        .map(|(_, sub)| format!("a subscriber to ReportManagement's {forward} ({sub})"))
-                });
-            if who.is_some() {
-                break;
-            }
-        }
-        match who {
-            Some(who) => unsupported(format!(
-                "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this runtime \
-                 renders nothing and raises none of them)",
-                schema.name()
-            )),
-            None => Ok(()),
-        }
-    }
-
-    /// Where BC raises the events of a run that renders: the first check ran at `since`, so a subscriber bound inside a trigger
-    /// of the report (maybe unbound again since) is seen here, and so is state a trigger created that ReportManagement's
-    /// subscribers read, also when a later trigger took it away.
-    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        if self.bound_at() == since.at && !self.report_management_state_unmeasured(schema, since)? {
-            return Ok(());
-        }
-        self.refuse_run_layout_subscribers(schema, since)?;
-        self.refuse_run_event_subscriber(schema, since)
     }
 }

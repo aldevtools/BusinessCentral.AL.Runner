@@ -65,6 +65,23 @@ pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
     al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
 }
 
+/// The "report was empty" error of a run that renders and gave no dataset row.
+pub(crate) fn empty_run() -> Signal {
+    let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
+    Signal::Error(Box::new(empty))
+}
+
+/// The document of a run that renders: a PDF placeholder whose content is refused. `kind`: the placeholder kind of the
+/// event it is handed to, which says what a read answers (`placeholder_output::pdf_read`).
+pub(crate) fn run_document(schema: &Schema, kind: &str) -> Result<BlobRef, Signal> {
+    let document = al_builtins::stream::new_blob();
+    write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
+    let mark = al_builtins::placeholder_output::mark(kind, schema.name());
+    document.borrow_mut().put_mark(mark.clone());
+    document.borrow_mut().saved_output = Some(mark);
+    Ok(document)
+}
+
 /// The save to a stream of the dataset that holds it, for the event before OnPostReport.
 #[derive(Clone)]
 pub(crate) struct SaveDocument {
@@ -237,11 +254,16 @@ impl Session {
             }
             return handed;
         }
-        if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
-            return Ok(());
+        if run.facts.served() {
+            return self.raise_run_events_after(run, schema, since);
         }
-        self.refuse_rebound_run_events(schema, since)?;
-        self.raise_run_document(schema)
+        if run.wrote_row.get() && self.run_document_is_seen(schema, at) {
+            // `since` is the start of the run: a selection row a trigger has removed again still counts.
+            self.refuse_rebound_run_events(schema, since)?;
+            assume(Assumption::ReportDocumentReadyEvent);
+            self.raise_run_document(schema, Format::Pdf.name())?;
+        }
+        Ok(())
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
@@ -322,24 +344,18 @@ impl Session {
             ));
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
-        Err(Signal::Error(Box::new(empty)))
+        Err(empty_run())
     }
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
-    /// output, so a subscriber's Success changes nothing.
-    fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
-        let document = al_builtins::stream::new_blob();
-        write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
-        let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
-        document.borrow_mut().put_mark(mark.clone());
-        document.borrow_mut().saved_output = Some(mark);
-        assume(Assumption::ReportDocumentReadyEvent);
+    /// output, so a subscriber's Success (the answer) changes nothing here. The caller names the assumption.
+    pub(crate) fn raise_run_document(&mut self, schema: &Schema, kind: &str) -> Result<bool, Signal> {
+        let document = run_document(schema, kind)?;
         let made = Document {
             blob: &document,
             documenttype: (schema.report().default_layout_kind == "rdlc").then(|| Format::Pdf.content_type()),
         };
-        self.raise_document_ready(schema, Some(made)).map(|_| ())
+        Ok(self.raise_document_ready(schema, Some(made))?.is_some())
     }
 
     /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml
