@@ -1024,7 +1024,7 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
