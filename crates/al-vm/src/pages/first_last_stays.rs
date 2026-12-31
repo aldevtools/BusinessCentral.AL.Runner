@@ -408,14 +408,19 @@ fn part_moves(c: &PageState) -> PartMoves {
 
 impl Session {
     /// The row top-level `st` stands on before `name`, when `name` is First, Last, GoToKey or GoToRecord on an open page with
-    /// a source table and parts.
+    /// a source table and parts. For a GoToKey or GoToRecord the parts a Visible expression hid count too: onto the row shown
+    /// they read nothing either (corpus:"LT PV Provider Matrix"/Provider_BothHidden_OpenViewAndGoToKey `h1`: the first read of
+    /// lines after the GoToKey is the test's own First, `lines-row(10)`).
     pub(super) fn host_row_before(&mut self, st: &St, name: PageMethod) -> Result<Option<RowBefore>, Signal> {
-        let candidate = matches!(
-            name,
-            PageMethod::First | PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord
-        ) && st.borrow().host.is_none()
-            && !st.borrow().parts.is_empty()
-            && st.borrow().open;
+        let has_parts = {
+            let s = st.borrow();
+            match name {
+                PageMethod::First | PageMethod::Last => !s.parts.is_empty(),
+                PageMethod::GoToKey | PageMethod::GoToRecord => !s.parts.is_empty() || !s.hidden_parts.is_empty(),
+                _ => false,
+            }
+        };
+        let candidate = has_parts && st.borrow().host.is_none() && st.borrow().open;
         if !candidate || !self.has_source(st) {
             return Ok(None);
         }
