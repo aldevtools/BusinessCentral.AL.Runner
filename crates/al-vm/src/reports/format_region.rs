@@ -2,7 +2,8 @@
 
 use super::*;
 
-const AFTER_RUN: &str = "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)";
+const AFTER_RUN: &str =
+    "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)";
 
 impl Session {
     /// The report variable `receiver` whose `Language` is read or set, `args`: outside a run every variable, inside another
