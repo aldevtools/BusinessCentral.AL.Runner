@@ -1,4 +1,4 @@
-# gate: al-vm/src/report_save/events.rs, report_management_exempt; al-vm/src/report_placeholder/run_events.rs, run_is_served and since_unserved
+# gate: al-vm/src/report_save/events.rs, report_management_exempt; al-vm/src/report_placeholder/run_events.rs, run_is_served
 subscriber owner	cells	ReportManagement
 platform event of the run	cells	GetPrinterName|GetPaperTrayForReport|SetupPrinters|OnDocumentDownload|SelectReportLayoutCode|HasCustomLayout|SelectedBuiltinLayoutType|OnDocumentReady|ApplicationReportMergeStrategy|OnIntermediateDocumentReady|GetCompanyMetadata|FetchReportLayoutByCode (never raised)
 Company Information row	rule
@@ -8,4 +8,3 @@ forward to GetFilename or the merger	cells	not heard
 own subscriber to the platform event GetFilename	cells	not heard
 call	rule
 layout kind	rule
-listener to a served event in a run that is not served	cells	none

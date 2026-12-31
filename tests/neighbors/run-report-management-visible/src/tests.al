@@ -246,8 +246,8 @@ codeunit 50325 "RV State Tests"
     end;
 }
 
-// A subscriber to the platform event GetFilename the test sees ends the exemption, so the run is refused as on main. A codeunit of its own,
-// so that no row an earlier test inserts ends it first.
+// A subscriber to the platform event GetFilename the test sees: the served run raises it. A codeunit of its own, so that
+// no row an earlier test inserts ends the exemption first.
 codeunit 50328 "RV Platform Name Var Tests"
 {
     Subtype = Test;
