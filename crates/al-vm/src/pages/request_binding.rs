@@ -120,11 +120,18 @@ impl Session {
     }
 
     /// Whether a parameters text names the control `ctl` of `report` by its source with the quotes kept (`R."Cd"`): a field of a
-    /// global record on a request page without a source record.
+    /// global record on a request page without a source record, of a type whose text is measured.
     pub(super) fn request_place_named_by_source(&self, report: usize, ctl: &ir::Control) -> bool {
         let engine = self.engine();
+        let measured = |ty: &RtType| {
+            matches!(
+                ty,
+                RtType::Code(_) | RtType::Integer | RtType::Enum(_) | RtType::Date | RtType::Boolean
+            )
+        };
         let named = engine.program.objects[report].rec_slot.is_none()
-            && place_of(&engine.program, report, ctl).is_some_and(|(place, _)| matches!(place.part, Part::Field(_)));
+            && place_of(&engine.program, report, ctl)
+                .is_some_and(|(place, ty)| matches!(place.part, Part::Field(_)) && measured(&ty));
         if named {
             assume(Assumption::RequestPageControlBinding);
         }
