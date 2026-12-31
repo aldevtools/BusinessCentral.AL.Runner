@@ -48,24 +48,36 @@ impl Session {
     /// XorHide_* cells of ControlExpressionXorHide.al, corpus pull request 3120, for no or one action, 0, 1 and 2 rows and
     /// the second row). On a card with a source table also on a page opened with OpenView, and after the View and Edit
     /// actions that lead back to edit mode (XorHide_CardView_Read_Raises, XorHide_CardViewThenEdit_Read_Raises,
-    /// XorHide_CardEditViewEdit_Read_Raises); on every other page only after a plain OpenEdit. A new row the test
-    /// made has no cell.
+    /// XorHide_CardEditViewEdit_Read_Raises); on every other page only after a plain OpenEdit. No other call of the test has a cell.
     pub(super) fn client_xor_hide_value(&self, st: &St, idx: usize) -> Result<Value, Signal> {
-        let (mode, opened, switched, by_test, new_row) = {
+        let (mode, opened, switched, by_test, other_call) = {
             let s = st.borrow();
-            let called = |method| s.tree_call_set.page_any(|c| *c == TestCall::Page(method));
-            // No cell reads on a row the test made: after `New()`, or on the blank line a `Next()` walked onto.
-            let new_row = called(PageMethod::New) || (s.cursor == Cursor::NewLine && called(PageMethod::Next));
+            // Only the calls the cells make: the read, `Editable`, the View and Edit actions and a `Next()` to a stored
+            // row. Any other call can reach a row no cell reads on (`New()`, a filter that empties the view, an action).
+            let measured = s.tree_call_set.all(|part, c| {
+                part.is_none()
+                    && matches!(
+                        c,
+                        TestCall::Read
+                            | TestCall::Page(
+                                PageMethod::Next | PageMethod::Editable | PageMethod::Edit | PageMethod::View
+                            )
+                            | TestCall::Other(PageMethod::HideValue | PageMethod::Invoke)
+                    )
+            });
+            let on_blank_line =
+                s.cursor == Cursor::NewLine && s.tree_call_set.page_any(|c| *c == TestCall::Page(PageMethod::Next));
+            let other_call = !measured || s.tree_call_set.control_invoked() || on_blank_line;
             (
                 s.mode,
                 s.opened_in(),
                 s.mode_switched_since_open,
                 s.opened_by_test,
-                new_row,
+                other_call,
             )
         };
         let card = self.engine().object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        let measured_route = !new_row
+        let measured_route = !other_call
             && if card && self.page_source_table(st).is_some() {
                 opened != PageMode::New && (mode == PageMode::Edit || !switched)
             } else {

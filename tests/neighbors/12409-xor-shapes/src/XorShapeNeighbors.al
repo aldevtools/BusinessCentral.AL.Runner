@@ -1235,6 +1235,16 @@ codeunit 60599 "XS Tests"
     end;
 
     [Test]
+    procedure RepeaterHideFiltered()
+    var
+        P: TestPage "XS RepeaterHide";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter("No.", 'ZZZ');
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
     procedure RepeaterHideBlankLine()
     var
         P: TestPage "XS RepeaterHide";
