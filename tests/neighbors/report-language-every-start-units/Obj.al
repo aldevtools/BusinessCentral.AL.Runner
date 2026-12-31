@@ -88,6 +88,15 @@ report 50114 "N ExtPl"
             MimeType = 'application/x-r8';
         }
     }
+
+    trigger OnPreReport()
+    begin
+        if Log.Pre() <> 0 then
+            CurrReport.Language := Log.Pre();
+    end;
+
+    var
+        Log: Codeunit "N Log";
 }
 
 reportextension 50114 "N ExtPl Ext" extends "N ExtPl"
@@ -99,15 +108,6 @@ reportextension 50114 "N ExtPl Ext" extends "N ExtPl"
             column(Rx; Rx) { IncludeCaption = true; }
         }
     }
-
-    trigger OnPreReport()
-    begin
-        if ExtLog.Pre() <> 0 then
-            CurrReport.Language := ExtLog.Pre();
-    end;
-
-    var
-        ExtLog: Codeunit "N Log";
 }
 
 codeunit 50100 "N Log"
