@@ -194,16 +194,7 @@ codeunit 50920 "HPL Lines Tests"
         ExpectLine(Host, 2);
     end;
 
-    [Test]
-    procedure ActionKeepsLaterLine()
-    var
-        Host: TestPage "HPL Host";
-    begin
-        OnSecondLine(Host);
-        Host.Ask.Invoke();
-        ExpectLine(Host, 2);
-    end;
-
+    // First in the codeunit: main runs it cleanly, so no refused test of main comes before it.
     [Test]
     procedure DrillDownKeepsLaterLine()
     var
@@ -211,6 +202,16 @@ codeunit 50920 "HPL Lines Tests"
     begin
         OnSecondLine(Host);
         Host.Drill.Drilldown();
+        ExpectLine(Host, 2);
+    end;
+
+    [Test]
+    procedure ActionKeepsLaterLine()
+    var
+        Host: TestPage "HPL Host";
+    begin
+        OnSecondLine(Host);
+        Host.Ask.Invoke();
         ExpectLine(Host, 2);
     end;
 

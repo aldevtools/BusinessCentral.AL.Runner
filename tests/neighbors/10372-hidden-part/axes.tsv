@@ -8,8 +8,9 @@ shown before the ask	rule
 how it is hidden	rule
 part page type	rule
 host page type	rule
-asked from	cells	action|row trigger after the action|page event subscriber, page extension action|control OnDrillDown|control OnValidate
+asked from	cells	action|row trigger after the action|page event subscriber, page extension action|control OnValidate
 # control OnValidate only: a control on a page variable, beside a part linked through `Provider`.
+# control OnDrillDown: this gate does not serve it, main already runs it as BC does (neighbor DrillDownKeepsLaterLine).
 validating control	cells	page variable on the base page
 control OnValidate beside	cells	a Provider link
 # beside a part linked through `Provider` the trapped route keeps main's refusal.

@@ -3,3 +3,7 @@ HPU Provider Tests::ProviderShownFalse	ASSUMED hidden-part-update (corpus PR 308
 HPU Provider Tests::ProviderShownTrueView	ASSUMED hidden-part-update (corpus PR 3086)
 HPU Provider Tests::ProviderDetailHidden	ASSUMED hidden-part-update (corpus PR 3086)
 HPU Provider Tests::ProviderSubformHidden	ASSUMED hidden-part-update (corpus PR 3086)
+HPL Lines Tests::ActionKeepsLaterLine	ASSUMED hidden-part-update,subform-keeps-shown-line (corpus PR 3132)
+HPL Lines Tests::ValidateKeepsLaterLine	ASSUMED hidden-part-update (corpus PR 3132)
+HPL Lines Tests::ValidateOpenView	ASSUMED hidden-part-update (corpus PR 3132)
+HPL Lines Tests::ValidateThenHostUpdateKept	REFUSED CurrPage.Update of a hidden part without a source table beside a CurrPage.Update
