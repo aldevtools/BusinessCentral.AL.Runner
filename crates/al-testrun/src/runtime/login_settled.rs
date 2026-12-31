@@ -33,7 +33,7 @@ struct OtherLogin {
 
 /// The one other login of the first run, then the two of the second. The ids are far from those of install sessions
 /// (al-vm `install_session.rs`) and of the session runner 130450 runs its codeunits in.
-static OTHERS: [OtherLogin; 3] = [
+const OTHERS: &[OtherLogin] = &[
     OtherLogin {
         session_id: 900_000_000,
         earlier_ms: 1_000,
