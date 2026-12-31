@@ -10,6 +10,7 @@
 //! another such part stands on a later row is refused (`refuse_update_in_action`). A part that opened on the row its
 //! OnOpenPage left Rec on and stands there still counts as on its first row here.
 
+use super::action_save::TypedEdit;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::state::{TxWriteKind, WriteLogMark};
@@ -266,12 +267,12 @@ impl Session {
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the
     /// rule serves (`part_held_line`) reads the later row it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`,
     /// whatever the action does). `on_action`: the action has an OnAction trigger, as the pinned ones do.
-    /// `save_loads_parts`: the action began with an unsaved edit whose save loads the parts again (`save_edit_and_refresh`).
+    /// `edit`: the unsaved edit the action began with; the pinned actions have none.
     pub(super) fn read_later_part_rows_before_action(
         &mut self,
         st: &St,
         on_action: bool,
-        save_loads_parts: bool,
+        edit: TypedEdit,
     ) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
@@ -284,12 +285,15 @@ impl Session {
             {
                 // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
                 // what the action does later cannot change it.
-                let pinned =
-                    on_action && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
+                let pinned = on_action
+                    && edit == TypedEdit::None
+                    && only_part
+                    && self.link_by_fields_only(st, *control)
+                    && self.part_without_view(child);
                 if self.read_later_part_row(child, pinned)? {
-                    child.borrow_mut().line_before_action = match save_loads_parts {
-                        true => LineBeforeAction::ReadAfterSave,
-                        false => LineBeforeAction::Read,
+                    child.borrow_mut().line_before_action = match edit {
+                        TypedEdit::LoadedParts => LineBeforeAction::ReadAfterSave,
+                        TypedEdit::None | TypedEdit::RereadOnly | TypedEdit::Other => LineBeforeAction::Read,
                     };
                 }
             }
@@ -323,6 +327,7 @@ impl Session {
         for (_, child) in &st.borrow().parts {
             let mut c = child.borrow_mut();
             if c.line_before_action == LineBeforeAction::UpdateAsked && c.link_saved_before_action.is_none() {
+                assume(Assumption::SubformKeepsShownLine);
                 c.line_before_action = LineBeforeAction::Read;
             }
         }

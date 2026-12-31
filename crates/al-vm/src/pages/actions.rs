@@ -29,12 +29,12 @@ impl Session {
 
     /// The `OnAfterAction` triggers that `modify(action)` blocks of page extensions add to action `idx`, in the order the
     /// extensions apply: (extension object, routine).
-    fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
+    pub(super) fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
         self.ext_action_triggers(st, idx, "onafteraction")
     }
 
     /// The triggers `name` that `modify(action)` blocks of page extensions add to action `idx`: (extension object, routine).
-    fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
+    pub(super) fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
         let engine = self.engine();
         page_of(&engine, st).controls[idx]
             .ext_triggers
@@ -899,7 +899,7 @@ impl Session {
     }
 
     /// Saves the edit before an action (`runs_trigger`: one that runs an action trigger of the page or of a page extension) and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St, runs_trigger: bool) -> Result<(), Signal> {
+    pub(super) fn save_edit_and_refresh(&mut self, st: &St, runs_trigger: bool) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -948,72 +948,8 @@ impl Session {
         }
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
-        // An edit the client sends before the action (a control SetValue left the page dirty) is
-        // saved, and the saved row is read again: OnAfterGetRecord of the base runs before the
-        // action (corpus:"Probe Page Ext Base Access"/ExtensionControls_BoundToBaseVariables_ReadAndWriteThem, where the base
-        // copies a variable an extension control set into a variable the action logs).
-        // A page with OnAfterGetRecord reads that row as a clean page does, and nothing more
-        // (corpus:"PC Reads Probe"/Card_DirtyPage_ReadsAfterEachAction and
-        // List_DirtyPage_ReadsAfterEachAction: one OnAfterGetRecord before the action body, no
-        // OnAfterGetCurrRecord); the reads after it follow below.
-        // After a GoToKey that moved a list without OnAfterGetCurrRecord a SetValue before the action changes nothing in what it
-        // reads, also on a list with OnFindRecord and OnNextRecord (pages/list-order/QgGoToKeyNextCall.al:477
-        // Nav_GoToKey_ThenSetValue_ThenAction `action_log` as in Nav_GoToKey_ThenActionWithoutUpdate_Twice).
-        let goto_nav = st.borrow().after_goto.active()
-            && self.is_list(st)
-            && self.declares(st, "onfindrecord")
-            && self.declares(st, "onnextrecord")
-            && !self.declares(st, "onaftergetcurrrecord");
-        let dirty_reread_only = was_dirty
-            && self.declares(st, "onaftergetrecord")
-            && (!self.declares(st, "onfindrecord") && !self.declares(st, "onnextrecord")
-                || self.declares(st, "onfindrecord") && self.declares(st, "onaftergetcurrrecord")
-                || goto_nav)
-            && self.has_source(st)
-            && st.borrow().open
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && page_of(&engine, st).controls[idx].run_object.is_none()
-            && page_of(&engine, st).controls[idx].trigger("onaction").is_some();
-        if dirty_reread_only && st.borrow().host.is_none() {
-            // The edit reaches the server with the action, so the rows read after it hold it
-            // (Name reads 'dirty' after the action in the same tests).
-            self.save_row(st)?;
-        }
-        // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
-        // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
-        // PgSave_ActionDeletesEditedRow_Card `invoke log` `P.OnModifyRecord:A/edited;T.OnModify:A/edited/No;P.Finish:A/edited;...`).
-        // The Documents that do the same: `saves_edit_before_action`.
-        let saves_first = was_dirty
-            && !dirty_reread_only
-            && st.borrow().host.is_none()
-            && self.has_source(st)
-            && st.borrow().open
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && page_of(&engine, st).controls[idx].run_object.is_none()
-            && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-            && (self.is_card(st)
-                && self.declares(st, "onaftergetcurrrecord")
-                && !self.declares(st, "onaftergetrecord")
-                && !self.declares(st, "onfindrecord")
-                && !self.declares(st, "onnextrecord")
-                || self.saves_edit_before_action(st));
-        let save_loads_parts = was_dirty
-            && !saves_first
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-            && !dirty_reread_only;
-        if saves_first {
-            self.save_row(st)?;
-        } else if save_loads_parts {
-            let runs_trigger = page_of(&engine, st).controls[idx].run_object.is_none()
-                && (page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-                    || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
-                    || !self.ext_after_action(st, idx).is_empty());
-            self.save_edit_and_refresh(st, runs_trigger)?;
-            st.borrow_mut().refresh.cancel();
-        }
+        let edit = self.save_typed_edit(st, idx, was_dirty)?;
+        let dirty_reread_only = edit == super::action_save::TypedEdit::RereadOnly;
         if was_dirty {
             self.note_links_saved_before_action(st)?;
         }
@@ -1049,7 +985,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
-            self.read_later_part_rows_before_action(st, true, save_loads_parts)?;
+            self.read_later_part_rows_before_action(st, true, edit)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
@@ -1073,7 +1009,7 @@ impl Session {
         if page_of(&engine, st).controls[idx].run_object.is_none()
             && page_of(&engine, st).controls[idx].trigger("onaction").is_none()
         {
-            return self.triggerless_action(st, &element, &before_ext, &after, save_loads_parts);
+            return self.triggerless_action(st, &element, &before_ext, &after, edit);
         }
         if !before_ext.is_empty() {
             if before_ext.len() > 1 {

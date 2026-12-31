@@ -34,6 +34,7 @@ NB SR Round 10 Tests::Edited_SetFilter_Read	ASSUMED subform-keeps-shown-line (co
 NB SR Round 10 Tests::Edited_First_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 10 Tests::Edited_Next_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 10 Tests::Edited_GoToKey_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_SetFilter_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 10 Tests::Edited_ActionAfterHostLeftRow_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_Action_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_FirstLine_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
