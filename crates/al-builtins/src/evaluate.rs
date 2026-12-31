@@ -1612,6 +1612,11 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
     evaluate_with_max(c, a, false, None, false, Place::Field)
 }
 
+/// `Evaluate` into an Enum variable that is a global, a parameter, the named return value or an array element.
+pub fn evaluate_enum_target(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::Target)
+}
+
 /// `Evaluate` without a format number into a number target the pinned corpus measures: `filter_text` reads the texts measured there.
 pub fn evaluate_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Number)
@@ -1632,6 +1637,8 @@ pub(super) enum Place {
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
+    /// `System.EvaluateEnumTarget#1`: an Enum variable of another kind (al-sema `evaluate_id`).
+    Target,
     /// `System.EvaluateNumber#1`: a number target the pinned corpus measures the filter texts on, without a format number
     /// (al-sema `pinned_number_target`).
     Number,
@@ -2082,7 +2089,10 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
     } else {
         let read = match place {
             Place::Variable => c.evaluate_record_id_variable(text, number),
-            Place::Field | Place::Number | Place::OtherNumber | Place::Other => c.evaluate_record_id(text, number),
+            // The lowering chooses `Target` for an Enum only.
+            Place::Field | Place::Target | Place::Number | Place::OtherNumber | Place::Other => {
+                c.evaluate_record_id(text, number)
+            }
         };
         match read {
             Some(Ok(Some(v))) => v,
