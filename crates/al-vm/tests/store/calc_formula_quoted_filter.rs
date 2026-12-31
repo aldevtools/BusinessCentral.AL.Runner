@@ -87,25 +87,35 @@ fn blank_contents_are_the_empty_value_and_outer_blanks_go() {
 
 #[test]
 fn a_content_without_a_value_raises_the_measured_error() {
+    let raised = |language: u32, field: &str| {
+        run(&format!(
+            "GlobalLanguage({language}); asserterror H.CalcFields({field}); S := GetLastErrorText();"
+        ))
+    };
+    for (field, expected) in [
+        ("IntBlank", "The value \" \" can't be evaluated into type Integer."),
+        ("OptNone", "' ' is not an option. The existing options are: Alpha,Beta"),
+        ("CodeGe", "A value is expected after the '>='."),
+        ("IntNe", "A value is expected after the '<>'."),
+        ("LeftOr", "The left side of '|' operators cannot be empty."),
+        ("LeftAnd", "The left side of '&' operators cannot be empty."),
+        ("MidOr", "The right side of '|' operators cannot be empty."),
+        ("BoolBad", "The value \"zz\" can't be evaluated into type Boolean."),
+    ] {
+        assert_eq!(al_testkit::text(raised(1033, field)), expected, "{field}");
+        // BC writes these in German under 1031 (corpus-pr3151:"QCF Language Tests"); the German texts are not served.
+        assert!(
+            matches!(raised(1031, field), Err(al_builtins::native::Signal::Unsupported(..))),
+            "{field} 1031"
+        );
+    }
+    // The length error stays English under 1031.
     for language in [1033, 1031] {
-        for (field, expected) in [
-            ("IntBlank", "The value \" \" can't be evaluated into type Integer."),
-            ("OptNone", "' ' is not an option. The existing options are: Alpha,Beta"),
-            ("CodeGe", "A value is expected after the '>='."),
-            ("IntNe", "A value is expected after the '<>'."),
-            ("LeftOr", "The left side of '|' operators cannot be empty."),
-            ("LeftAnd", "The left side of '&' operators cannot be empty."),
-            ("MidOr", "The right side of '|' operators cannot be empty."),
-            ("BoolBad", "The value \"zz\" can't be evaluated into type Boolean."),
-            (
-                "CodeLong",
-                "The length of the string is 11, but it must be less than or equal to 10 characters. Value: 12345678901",
-            ),
-        ] {
-            let body =
-                format!("GlobalLanguage({language}); asserterror H.CalcFields({field}); S := GetLastErrorText();");
-            assert_eq!(al_testkit::text(run(&body)), expected, "{field} {language}");
-        }
+        assert_eq!(
+            al_testkit::text(raised(language, "CodeLong")),
+            "The length of the string is 11, but it must be less than or equal to 10 characters. Value: 12345678901",
+            "{language}"
+        );
     }
 }
 

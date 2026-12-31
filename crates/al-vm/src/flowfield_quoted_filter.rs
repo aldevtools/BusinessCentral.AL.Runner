@@ -1,8 +1,8 @@
 //! A CalcFormula condition written as one AL string, `filter('...')` (`ir::CalcValue::QuotedFilter`): the content
 //! is read by the filter reader `SetFilter` uses for the source field's type, and a text that is no value of the type
-//! raises BC's `InvalidFilterExpression` error (corpus-pr3151:"QCF Quoted Filter Tests"). Every error text and code here is
-//! measured on the 28 series, under 1033 and 1031; a text whose error no cell measures is not run, and another session
-//! language runs only the contents without an operator that needs the reader.
+//! raises BC's `InvalidFilterExpression` error (corpus-pr3151:"QCF Quoted Filter Tests"). Rows are measured under 1033 and
+//! 1031, error texts served under 1033 (the length error under both); a text whose error no cell measures is not run, and
+//! another session language runs only the contents without an operator that needs the reader.
 //!
 //! Entry points: `Session::quoted_calc_filter`.
 
@@ -26,6 +26,11 @@ impl Session {
         let measured_language = self.quoted_filter_language();
         let operator = text.trim();
         if measured_language && matches!(operator, "<" | "<=" | "=" | ">" | ">=" | "<>") {
+            if !self.quoted_filter_texts_served() {
+                return unsupported(format!(
+                    "CalcFormula filter '{text}': the German error text is not served"
+                ));
+            }
             assume(Assumption::CalcFormulaQuotedFilterText);
             return Err(al_error_code(
                 &format!("A value is expected after the '{operator}'."),
@@ -76,9 +81,15 @@ impl Session {
         }
     }
 
-    /// Whether the session language is one the probe read the contents in: 1033 and 1031 give the same rows and texts.
+    /// Whether the session language is one the probe read the contents in: 1033 and 1031 give the same rows.
     pub(crate) fn quoted_filter_language(&self) -> bool {
         matches!(self.global_language(), 1033 | 1031)
+    }
+
+    /// Whether the error texts are served. Under 1031 BC writes them in German (corpus-pr3151:"QCF Language Tests"), except
+    /// the length error, which stays English.
+    fn quoted_filter_texts_served(&self) -> bool {
+        self.global_language() == 1033
     }
 
     /// `text` as one quoted value, blanks kept: blanks alone (BC reads any number of them as the empty value), and a text
@@ -149,8 +160,7 @@ impl Session {
     /// BC's error for the reader's error `e`, else the refusal.
     fn quoted_filter_error(&self, t: &TableDef, pos: usize, text: &str, e: &str) -> Signal {
         let refused = || Signal::unsupported(format!("CalcFormula filter '{text}': {e}"));
-        let history = t.fields[pos].ty == RtType::Boolean && self.global_language() == 1031;
-        if !self.quoted_filter_language() || history && may_be_boolean_word(text) {
+        if !self.quoted_filter_texts_served() {
             return refused();
         }
         let (message, code) = if text.trim() == ".." {
@@ -293,17 +303,6 @@ fn blanks_dropped(ty: &RtType, text: &str) -> bool {
         RtType::Date => trimmed && blank,
         _ => false,
     }
-}
-
-/// Whether the error of a Boolean text under 1031 depends on a word BC may read there: anything but blanks and one word that
-/// starts no English or German Boolean word (`zz`).
-fn may_be_boolean_word(text: &str) -> bool {
-    let word = text.trim().to_ascii_lowercase();
-    let known = [
-        "yes", "no", "true", "false", "on", "off", "ja", "nein", "wahr", "falsch",
-    ];
-    let one_word = word.bytes().all(|b| b.is_ascii_alphabetic());
-    !word.is_empty() && (!one_word || known.iter().any(|k| k.starts_with(&word)))
 }
 
 fn not_evaluated(value: &str, type_name: &str) -> String {
