@@ -45,6 +45,21 @@ data item of OnAfterGetRecord	with a child item	NOT MEASURED not assertable in A
 reportextension of the running report	none	corpus-pr2845:"CARMRunning Route Tests"/Site_AfterGet
 reportextension of the running report	one, adds no column or data item	corpus-pr2845:"CARMRunning Route Tests"/P1X_AfterGet
 reportextension of the running report	one that adds a column or data item	NOT MEASURED no cell
+reportextension trigger of the data item	OnBeforePreDataItem	corpus-pr2845:"CARMRunning Close Tests"/Ext_BeforePreItem
+reportextension trigger of the data item	OnAfterPreDataItem	corpus-pr2845:"CARMRunning Close Tests"/Ext_AfterPreItem
+reportextension trigger of the data item	OnBeforeAfterGetRecord	corpus-pr2845:"CARMRunning Close Tests"/Ext_BeforeAfterGet
+reportextension trigger of the data item	OnAfterAfterGetRecord	corpus-pr2845:"CARMRunning Close Tests"/Ext_AfterAfterGet
+reportextension trigger of the data item	ends by Skip, Break or Quit	NOT MEASURED no cell
+request page close action	OK	corpus-pr2845:"CARMRunning Close Tests"/Close_runmodal_OK
+request page close action	Cancel	corpus-pr2845:"CARMRunning Close Tests"/Close_runmodal_Cancel
+return of OnQueryClosePage	true	corpus-pr2845:"CARMRunning Close Tests"/Close_run_OK
+return of OnQueryClosePage	false	NOT MEASURED not assertable in AL, BC crashes for a report variable
+report method that shows the request page	Run	corpus-pr2845:"CARMRunning Close Tests"/Close_run_Cancel
+report method that shows the request page	RunModal	corpus-pr2845:"CARMRunning Close Tests"/Close_runmodal_OK
+report method that shows the request page	RunRequestPage	corpus-pr2845:"CARMRunning Close Tests"/Close_reqpage_OK
+columns of other data items	on a parent item	corpus-pr2845:"CARMRunning Close Tests"/Item_Inner_ParentColumn_AfterGet
+columns of other data items	on a sibling before	corpus-pr2845:"CARMRunning Close Tests"/Item_Second_SiblingColumn_AfterGet
+columns of other data items	on a sibling after	corpus-pr2845:"CARMRunning Close Tests"/Item_First_SiblingColumn_AfterGet
 route of the running report	Run	corpus-pr2845:"CARMRunning Route Tests"/L1_run_PreItem
 route of the running report	RunModal	corpus-pr2845:"CARMRunning Route Tests"/L1_runmodal_PreItem
 route of the running report	Execute	corpus-pr2845:"CARMRunning Route Tests"/L1_execute_PreItem

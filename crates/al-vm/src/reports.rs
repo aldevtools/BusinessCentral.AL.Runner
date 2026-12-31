@@ -1836,7 +1836,7 @@ impl Session {
         // each in object id order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
         let base = item.on_pre.map(|t| (object, t, owner.clone()));
-        let (flow, broke) = self.pre_item_triggers(run, r, &modifies, &owner, base)?;
+        let (flow, broke) = self.pre_item_triggers(run, r, &modifies, owner, base)?;
         let no_rows = broke || flow == Some(Flow::Break);
         if flow == Some(Flow::Quit) {
             return Ok(true);
@@ -1866,7 +1866,7 @@ impl Session {
                 self.dataset_autocalc(run, r, &rec)?;
             }
             let base = item.on_after_get.map(|t| (object, t, owner.clone()));
-            let flow = self.item_row_triggers(run, r, &modifies, &owner, base)?;
+            let flow = self.item_row_triggers(run, r, &modifies, owner, base)?;
             match flow {
                 Some(Flow::Quit) => return Ok(true),
                 Some(Flow::Break) => break 'rows,

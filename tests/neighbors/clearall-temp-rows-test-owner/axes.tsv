@@ -8,6 +8,11 @@ running report	cells	procedure, temp record not used|procedure a report handler 
 end of the item trigger	cells	goes on|exit|Skip|Quit
 data item of OnAfterGetRecord	cells	no column, no child item
 reportextension of the running report	cells	none|one, adds no column or data item
+reportextension trigger of the data item	cells	OnBeforePreDataItem|OnAfterPreDataItem|OnBeforeAfterGetRecord|OnAfterAfterGetRecord
+request page close action	cells	OK|Cancel
+return of OnQueryClosePage	cells	true
+report method that shows the request page	cells	Run|RunModal|RunRequestPage
+columns of other data items	no-shape	the gate reads only the item's own columns and child items; a parent or sibling column answers alike (CARMRunning Close Tests, Item_*)
 route of the running report	no-shape	the gate does not read how the run started; Run, RunModal, Execute, SaveAs, Print and static Report.Run answer alike (CARMRunning Route Tests, L1_* and P1_*)
 data items of the running report	no-shape	the gate does not read the count; zero, one, two nested and two beside each other answer alike (P0_*, P2N_*, P2S_*)
 temporary record of running report	no-shape	the gate reads no declaration, only a later touch of such a record, which keeps main's answer (N1_*, Unused_*)
