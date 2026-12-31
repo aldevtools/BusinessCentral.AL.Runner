@@ -82,7 +82,6 @@ impl Session {
             && self.host_new_skips_part_triggers(st)
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
-            self.set_xrec(st);
             return Ok(());
         }
         if let Some(from_row) = self.host_new_running {
@@ -120,6 +119,11 @@ impl Session {
                         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
                     );
                 }
+                // The round the part owes sees the line of before in xRec (`owed_round.rs`).
+                if self.host_new_skips_part_triggers(st) {
+                    self.hold_line_before_new(st)?;
+                    return Ok(());
+                }
             }
             self.set_xrec(st);
             return Ok(());
@@ -144,7 +148,10 @@ impl Session {
         // Previous (:2499), First (:2530), Last (:2561); a part that held no row before (OpenNew :2591 QN_EmptyPart_HostOpenNew,
         // OpenEdit onto an empty first host :2441) sees a blank xRec all three times. The part's Last() and New() see it again
         // (`PageState::empty_part_xrec`).
-        let held = self.held_row_on_blank_landing(st)?;
+        let held = match self.line_before_new(st) {
+            Some(held) => held,
+            None => self.held_row_on_blank_landing(st)?,
+        };
         st.borrow_mut().empty_part_xrec = Some(held.clone());
         // A value typed on this blank line without New() is stored with the first AutoSplitKey number, 10000
         // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
