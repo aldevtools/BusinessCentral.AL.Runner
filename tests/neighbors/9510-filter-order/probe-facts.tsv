@@ -37,8 +37,6 @@ sort fields	no key starts with them	corpus-pr3097:"GFS Key Find Shape Tests"/Cur
 sort fields	a key that shares a primary key field	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_SharesPrimaryKeyFieldAtStart
 sort fields	two keys start with them	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_TwoKeysWithTheSameStart
 sort fields	a system field, or one named twice	NOT MEASURED not in the matrix
-SetAscending per field	any	NOT MEASURED not in the matrix
-key properties	Enabled = false and others	NOT MEASURED not in the matrix
 key field type	Integer	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
 key field type	Code	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_CodeKey
 key field type	Guid	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_SystemId
