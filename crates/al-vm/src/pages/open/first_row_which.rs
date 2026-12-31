@@ -19,6 +19,7 @@
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RtType;
 
@@ -120,10 +121,16 @@ impl Session {
         if st.borrow().lookup || !self.is_list(st) {
             return Ok(Forward::No);
         }
+        // The temporary list of `temp_list_opens_from_rec` is asked `=>` also with Rec on the first row (the probe's
+        // `FindOpen_*_RecOnRow1` cells, assumption `temp-list-opens-from-rec`).
+        let temp_list = st.borrow().before_first_open_row && self.note_temp_list_open(st)?;
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
+        } else if temp_list {
+            assume(Assumption::TempListOpensFromRec);
+            Forward::PastTheFirstRow
         } else if self.load_lines_first_read_forward(st)? {
             Forward::PastTheFirstRow
         } else if self.open_cell_first_read_forward(st)? {
@@ -442,7 +449,19 @@ impl Session {
     /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers and reads no field of Rec, calling no other
     /// object (`first_find_body.rs`): what Rec held before the ask cannot be observed.
     pub(in crate::pages) fn find_record_only_finds(&self, st: &St) -> bool {
-        use super::first_find_body::{Answer, Reads, first_find_outcomes};
+        self.find_record_finds_on(st, "-", true)
+    }
+
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers for each Which the client may ask a
+    /// list; unlike `find_record_only_finds` it may read a field of Rec and call another object, as a body that logs does.
+    pub(in crate::pages) fn find_record_answers_as_find(&self, st: &St) -> bool {
+        ["=", "-", "+", "=>", "=><"]
+            .iter()
+            .all(|which| self.find_record_finds_on(st, which, false))
+    }
+
+    fn find_record_finds_on(&self, st: &St, which: &str, no_rec_read: bool) -> bool {
+        use super::first_find_body::{Answer, Reads, read_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let routine = page_of(&engine, st)
@@ -453,8 +472,8 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return false;
         };
-        first_find_outcomes(&engine.program, page, routine, rec_slot, "-").is_ok_and(|read| {
-            read.rec_fields.is_empty()
+        read_outcomes(&engine.program, page, routine, rec_slot, which, !no_rec_read).is_ok_and(|read| {
+            (!no_rec_read || read.rec_fields.is_empty())
                 && read
                     .outcomes
                     .iter()
