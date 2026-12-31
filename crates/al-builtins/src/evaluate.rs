@@ -2396,6 +2396,9 @@ fn evaluate_with_max(
         // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
         Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
+            if let Some(answer) = crate::datefns::sign_only::evaluate(c, &text, number) {
+                return answer;
+            }
             match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
                 crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
                 // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
