@@ -23,5 +23,3 @@ RV Trigger State Tests::PrinterRowRemovedThenErrorRun	ASSUMED ran-after-refused-
 RV Trigger State Tests::PrinterRowStaysThenErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
 RV Trigger State Tests::SelectionFromTriggerRun	ASSUMED ran-after-refused-step,report-run-without-output
 RV Trigger State Tests::SelectionRemovedAfterRun	ASSUMED ran-after-refused-step,report-run-without-output
-RV Visible Tests::ExcelSaveAsExcel	ASSUMED ran-after-refused-step,report-excel-placeholder,report-run-without-output
-RV Visible Tests::PrinterSelectionOfAnotherReport	ASSUMED ran-after-refused-step,report-run-without-output
