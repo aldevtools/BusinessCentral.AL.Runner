@@ -17,4 +17,9 @@ codeunit 88660 "LCR Once"
         exit(Stored);
     end;
 
+    procedure HasOther(): Boolean
+    begin
+        exit(IsolatedStorage.Contains('Other', DataScope::Module));
+    end;
+
 }

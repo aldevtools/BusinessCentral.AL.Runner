@@ -14,13 +14,13 @@ codeunit 81330 "LCR OnRun First"
     end;
 
     [Test]
-    procedure Test_Left1_ReadsTheStoredValue()
+    procedure Test_Left1_ReadsAnotherKey()
     var
         Once: Codeunit "LCR Once";
     begin
-        // It reaches isolated storage, so the other logins run.
-        if Once.First() = '' then
-            Error('empty');
+        // It reaches isolated storage, so the other logins run. It reads no value that counts them.
+        if Once.HasOther() then
+            Error('other');
     end;
 }
 

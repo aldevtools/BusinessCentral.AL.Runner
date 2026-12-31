@@ -1,0 +1,3 @@
+# axis	kind	values
+# gate: al-testrun/src/runtime/login_settled.rs, settle
+value the login stores	cells	a constant
