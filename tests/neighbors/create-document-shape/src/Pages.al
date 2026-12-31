@@ -101,8 +101,65 @@ page 54762 "N12785 HBase"
             action(NewCard) { ApplicationArea = All; RunObject = page "N12785 Card"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(NewList) { ApplicationArea = All; RunObject = page "N12785 List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(NewDelayed) { ApplicationArea = All; RunObject = page "N12785 Delayed"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
+            action(NewSet) { ApplicationArea = All; RunObject = page "N12785 DocSet"; RunPageMode = Create; }
         }
     }
+}
+
+// The D6 target of the plain-host cells: the lines link a value the view gave, the FactBox a field OnNewRecord sets.
+page 54769 "N12785 DocSet"
+{
+    PageType = Document;
+    SourceTable = "N12785 Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Sell; Rec."Sell-to No.") { ApplicationArea = All; }
+            field(Ship; Rec."Ship Code") { ApplicationArea = All; }
+            part(Lines; "N12785 Lines") { ApplicationArea = All; SubPageLink = "Doc Type" = field("Doc Type"); }
+        }
+        area(FactBoxes) { part(Info; "N12785 InfoLog") { ApplicationArea = All; SubPageLink = "No." = field("Sell-to No."); } }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec."Sell-to No." := 'H2';
+        Log.Doc('new', Rec);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Doc('insert', Rec);
+        exit(true);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Doc('cur', Rec);
+    end;
+
+    var
+        Log: Codeunit "N12785 Log";
+}
+
+page 54770 "N12785 InfoLog"
+{
+    PageType = CardPart;
+    SourceTable = "N12785 Host";
+
+    layout { area(Content) { field(Name; Rec.Name) { ApplicationArea = All; } } }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add(StrSubstNo('info[%1]', Rec."No."));
+    end;
+
+    var
+        Log: Codeunit "N12785 Log";
 }
 
 page 54763 "N12785 HFull"
@@ -178,7 +235,7 @@ page 54765 "N12785 Card"
                 ApplicationArea = All;
                 trigger OnValidate()
                 begin
-                    Rec."Sell-to No." := 'H1';
+                    Rec."Sell-to No." := 'H2';
                 end;
             }
             field(ShipError; Rec."Ship Code")

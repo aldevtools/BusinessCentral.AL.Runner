@@ -214,6 +214,49 @@ codeunit 54761 "N12785 Tests"
         Doc.Close();
     end;
 
+    // Plain Create host, D6 cells (C_D6_0, C_D6_U, C_D6_S): a SetValue reads a part again only when its link changed.
+    [Test]
+    procedure DocSet_Open()
+    var
+        Host: TestPage "N12785 HBase";
+        Doc: TestPage "N12785 DocSet";
+    begin
+        OpenSet(Host, Doc);
+        Log.Verify('new[Order,H2,] cur[Order,H2,] line[Order,] line[Order,] line[Order,] info[H2]');
+    end;
+
+    [Test]
+    procedure DocSet_SetUnlinked()
+    var
+        Host: TestPage "N12785 HBase";
+        Doc: TestPage "N12785 DocSet";
+    begin
+        OpenSet(Host, Doc);
+        Log.Reset();
+        Doc.Ship.SetValue('S1');
+        Log.Verify('insert[Order,H2,]');
+    end;
+
+    [Test]
+    procedure DocSet_SetInfoLinked()
+    var
+        Host: TestPage "N12785 HBase";
+        Doc: TestPage "N12785 DocSet";
+    begin
+        OpenSet(Host, Doc);
+        Log.Reset();
+        Doc.Sell.SetValue('H1');
+        Log.Verify('insert[Order,H2,] info[H1]');
+    end;
+
+    local procedure OpenSet(var Host: TestPage "N12785 HBase"; var Doc: TestPage "N12785 DocSet")
+    begin
+        Start();
+        Host.OpenEdit();
+        Doc.Trap();
+        Host.NewSet.Invoke();
+    end;
+
     local procedure Start()
     var
         Host: Record "N12785 Host";

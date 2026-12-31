@@ -1,7 +1,9 @@
 //! What the SubPageLink of a part reads from a host row that is new and not stored yet: the row as it started, after the filters
 //! stamped it and OnNewRecord ran (`PageState::draft_start`), when a measured action with `RunPageMode = Create` opened the page
 //! (corpus-pr3173 "Obs Cell" T02_Lines `lines:OnAfterGetCurrRecord [Order,]`, R00_Real `info:OnAfterGetCurrRecord [H2]`). What
-//! the test typed since is not read. Every other new row links the blank value (`Session::link_filters`).
+//! the test typed since is not read. Every other new row links the blank value (`Session::link_filters`). On such a page a
+//! SetValue also makes a part read again whose link holds a blank value, though the field it set is not in the link
+//! (`Session::set_value_rereads_blank_link`).
 
 use al_builtins::value::Value;
 use al_ir as ir;
