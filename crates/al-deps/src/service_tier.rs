@@ -106,6 +106,11 @@ impl<C: Cdn> ServiceTier<C> {
         &self.build
     }
 
+    /// The artifact cache this fetches into.
+    pub fn cache_root(&self) -> &Path {
+        &self.cache_root
+    }
+
     /// The folder this fetches into.
     pub fn dir(&self) -> PathBuf {
         service_dir(&self.cache_root, &self.build)

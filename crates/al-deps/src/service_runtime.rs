@@ -16,7 +16,9 @@
 //! `Microsoft.Dynamics.Nav.Server.runtimeconfig.json` (a fact of the build: BC 27 and 28 builds of
 //! one minor run on .NET 8 or 10). Entry points: `netcore_major`, `major_in_dir`, `major_of_tier`.
 use crate::artifact::Cdn;
-use crate::service_tier::ServiceTier;
+use crate::build::BuildId;
+use crate::cache::Store;
+use crate::service_tier::{ServiceTier, service_dir};
 use std::path::Path;
 
 /// The service folder's runtime configuration of the BC server.
@@ -45,6 +47,16 @@ pub fn netcore_major(json: &[u8]) -> Result<u32, String> {
 pub fn major_in_dir(dir: &Path) -> Option<Result<u32, String>> {
     let bytes = std::fs::read(dir.join(SERVER_RUNTIME_CONFIG)).ok()?;
     Some(netcore_major(&bytes).map_err(|e| format!("{}: {e}", dir.display())))
+}
+
+/// The builds of the artifact cache `cache_root` whose runtime configuration is cached, with the major each names.
+pub fn cached_majors(cache_root: &Path) -> Vec<([u32; 4], u32)> {
+    let Ok(rd) = std::fs::read_dir(Store::new(cache_root).dir()) else {
+        return Vec::new();
+    };
+    rd.filter_map(|e| BuildId::parse(&e.ok()?.file_name().to_string_lossy()).ok())
+        .filter_map(|b| Some((b.numbers(), major_in_dir(&service_dir(cache_root, &b))?.ok()?)))
+        .collect()
 }
 
 /// The major the service tier of `tier`'s build runs on, its runtime configuration read from the cache or else from the

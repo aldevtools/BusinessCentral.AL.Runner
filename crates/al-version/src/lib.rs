@@ -285,9 +285,73 @@ pub const MEASURED_SERVICE_RUNTIMES: &[(&str, u32)] = &[
     ("29.0.54011.58356", 10),
 ];
 
+/// A build's four numbers, as the artifact feed names it.
+pub type BuildNumbers = [u32; 4];
+
+/// The .NET major for `build`, whose own runtime configuration cannot be read (al-runner issue 12727): the value of a
+/// known build (`on_disk`, the extracted and cached ones, and [`MEASURED_SERVICE_RUNTIMES`]) of the same major.minor,
+/// else of the same major, else of any, picked by [`resolve`]. The second value is the build it was taken from, and the
+/// source says whether that build is `build` itself (measured) or another one (inherited: the pass is flagged).
+pub fn nearest_service_runtime(build: BuildNumbers, on_disk: &[(BuildNumbers, u32)]) -> Resolved<(u32, BuildNumbers)> {
+    let measured = MEASURED_SERVICE_RUNTIMES.iter().filter_map(|(b, net)| {
+        let mut parts = b.split('.').map(|p| p.parse().ok());
+        Some(([parts.next()??, parts.next()??, parts.next()??, parts.next()??], *net))
+    });
+    let mut known: Vec<(BuildNumbers, u32)> = on_disk.iter().copied().chain(measured).collect();
+    // Stable: a build both on disk and measured keeps the disk's answer.
+    known.sort_by_key(|k| k.0);
+    known.dedup_by_key(|k| k.0);
+    let same = |n: usize| {
+        let near: Vec<_> = known.iter().filter(|k| k.0[..n] == build[..n]).copied().collect();
+        (!near.is_empty()).then_some(near)
+    };
+    let near = same(2).or_else(|| same(1)).unwrap_or_else(|| known.clone());
+    // `Key` holds one build number and an artifact build has two, so each is keyed by its place among `near`: the known
+    // ones odd, `build` itself on its own place or between its neighbors.
+    let key = |b: BuildNumbers, place: u32| {
+        let number = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
+        (number(b[0]), number(b[1]), place)
+    };
+    let table: Vec<(Span, (u32, BuildNumbers))> = (0..)
+        .zip(&near)
+        .map(|(i, &(b, net))| {
+            let (major, minor, place) = key(b, 2 * i + 1);
+            (Span::build(major, minor, place), (net, b))
+        })
+        .collect();
+    let below = near.iter().take_while(|k| k.0 < build).count() as u32;
+    let own = near.iter().any(|k| k.0 == build);
+    let (major, minor, place) = key(build, 2 * below + u32::from(own));
+    resolve(&table, Key::new(major, minor, place))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Al-runner issue 12727: the known build whose .NET version a build without a readable one takes.
+    #[test]
+    fn a_build_without_a_runtime_configuration_takes_the_nearest_known_build() {
+        let of = |build, on_disk: &[(BuildNumbers, u32)]| {
+            let r = nearest_service_runtime(build, on_disk);
+            (r.value.0, r.value.1, r.source.is_inherited())
+        };
+        // The same minor first: the nearest at or below, else the oldest.
+        let disk = [([29, 1, 100, 1], 8), ([29, 1, 300, 1], 10), ([29, 2, 9, 9], 10)];
+        assert_eq!(of([29, 1, 200, 5], &disk), (8, [29, 1, 100, 1], true));
+        assert_eq!(of([29, 1, 400, 1], &disk), (10, [29, 1, 300, 1], true));
+        assert_eq!(of([29, 1, 50, 1], &disk), (8, [29, 1, 100, 1], true));
+        // The same third number: the fourth decides.
+        let disk = [([29, 1, 100, 1], 8), ([29, 1, 100, 3], 10)];
+        assert_eq!(of([29, 1, 100, 2], &disk), (8, [29, 1, 100, 1], true));
+        // No build of the minor: the major's, here measured ones, older than all of them for 28.0.
+        assert_eq!(of([28, 0, 46665, 47126], &[]), (8, [28, 5, 54151, 56267], true));
+        assert_eq!(of([29, 1, 57326, 59368], &[]), (10, [29, 0, 54011, 58356], true));
+        // No build of the major: the newest known below it.
+        assert_eq!(of([30, 0, 1, 1], &[]), (10, [29, 0, 54011, 58356], true));
+        // The build itself, measured or on disk, is not inherited.
+        assert_eq!(of([28, 5, 54151, 56267], &[]), (8, [28, 5, 54151, 56267], false));
+    }
 
     fn bc(s: &str) -> BcVersion {
         BcVersion::parse(s).unwrap()

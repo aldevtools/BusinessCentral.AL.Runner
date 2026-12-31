@@ -102,9 +102,10 @@ fn dotnet_dirs_in(a: &TestArgs, build: Option<&BuildId>, major: u32, sandbox: Op
     // the run build's own extracted folder or fetched tier, never another build's.
     let service_runtime = match (&extracted, &tier) {
         (Some(dir), _) => Some(ServiceRuntime::of_dir(dir.clone())),
-        (None, Some(t)) => Some(ServiceRuntime::of_tier(t.clone())),
+        (None, Some(t)) => Some(ServiceRuntime::of_tier(t.clone(), sandbox.clone())),
         (None, None) => None,
     };
+    let runtime = service_runtime.clone();
     let assembly_dirs = al_testrun::dotnet::probe_dirs(
         &a.dotnet_assembly_dirs,
         sandbox.as_deref(),
@@ -125,7 +126,7 @@ fn dotnet_dirs_in(a: &TestArgs, build: Option<&BuildId>, major: u32, sandbox: Op
             AssemblyFetch(Arc::new(move |assembly: &str| {
                 let fetched = fetch(&t, &user, assembly);
                 let note = other.as_deref().and_then(|other| {
-                    let major = al_deps::service_runtime::major_of_tier(&t).ok()?;
+                    let major = (runtime.as_ref()?.0)().ok()?.major;
                     other_build_note(assembly, t.build(), &t.dir(), other, &user, major)
                 });
                 if let Some(note) = note {

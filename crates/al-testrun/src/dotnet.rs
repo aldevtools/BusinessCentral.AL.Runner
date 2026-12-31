@@ -109,6 +109,8 @@ pub(crate) struct Resolved {
     pub(crate) runtime: crate::dotnet_runtime::RuntimeChoice,
     /// The folders the sidecar probes (`dotnet_runtime::probe_folders`).
     pub(crate) assembly_dirs: Vec<PathBuf>,
+    /// What the runtime was chosen for, for its flag at each call (`dotnet_runtime::Need::mark`).
+    need: crate::dotnet_runtime::Need,
 }
 
 /// What the sidecars of one host cost, so start-up is reported apart from the calls
@@ -754,6 +756,7 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         versions,
         runtime,
         assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
+        need,
     })
 }
 
@@ -1398,6 +1401,9 @@ impl SidecarSession {
                 return Err(DotNetFailure::Refused(why));
             }
         }
+        if let Ok(r) = &self.resolved {
+            r.need.mark();
+        }
         let began = std::time::Instant::now();
         let reply = self.raw_request(req);
         let mut st = lock(&self.shared.stats);
@@ -1799,6 +1805,7 @@ mod tests {
         std::fs::write(fx.join("System.Diagnostics.DiagnosticSource.dll"), b"").unwrap();
         std::fs::write(root.join("dotnet"), b"").unwrap();
         let resolved = Resolved {
+            need: crate::dotnet_runtime::need(None, Some(28)).unwrap(),
             dotnet: root.join("dotnet"),
             sidecar: PathBuf::new(),
             versions: vec!["8.0.32".into()],

@@ -1385,7 +1385,7 @@ fn a_fetched_tier_without_its_runtime_config_refuses_every_dotnet_call() {
     ));
     let h = SidecarHost::new(SidecarConfig {
         bc_major: Some(27),
-        service_runtime: Some(ServiceRuntime::of_tier(tier)),
+        service_runtime: Some(ServiceRuntime::of_tier(tier, None)),
         ..Default::default()
     });
     let e = h.availability().unwrap_err();
