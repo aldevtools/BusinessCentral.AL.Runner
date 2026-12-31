@@ -1500,7 +1500,10 @@ impl Session {
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }
-            self.save_row(st)
+            self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
+            let saved = self.save_row(st);
+            self.pages.spelling.by_save_record = false;
+            saved
         }
     }
 

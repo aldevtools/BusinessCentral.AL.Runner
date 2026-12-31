@@ -868,6 +868,7 @@ impl Session {
             }
             return Err(error_code("Page cannot be saved.", "SaveAbort"));
         }
+        let respells = self.page_respells_key(&rec)?;
         // corpus:"Test Page Trigger Events" (ModifyRecordEvent_RunsAfterThePagesOwnOnModifyRecordTrigger)
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, "onmodifyrecord", vec![]))?;
         let answered_true = keep == Some(true);
@@ -900,7 +901,7 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
-        let modified = self.modify_saved_row(st, &rec);
+        let modified = self.modify_page_row(st, &rec, respells);
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
