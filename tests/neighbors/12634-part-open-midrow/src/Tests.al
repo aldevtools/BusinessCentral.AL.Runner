@@ -159,4 +159,21 @@ codeunit 54040 "NB34 Tests"
         Card.P.First();
         Card.Close();
     end;
+
+    [Test]
+    [HandlerFunctions('ShutHandler')]
+    procedure ModalClosedByPageCode()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.RunModal(Page::"NB34 Lines Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure ShutHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.Shut.Invoke();
+    end;
 }

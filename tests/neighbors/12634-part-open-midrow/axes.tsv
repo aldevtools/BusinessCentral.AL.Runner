@@ -15,3 +15,6 @@ open route	rule
 temporary source	rule
 SubPageLink	rule
 inserts allowed	rule
+# gate: al-vm/src/pages/part_filled_before_read.rs, filled_parts_read_at_close
+close by	cells	Close|handler end
+changed row at close	cells	false

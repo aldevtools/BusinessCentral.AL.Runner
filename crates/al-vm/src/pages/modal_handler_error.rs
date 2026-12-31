@@ -153,7 +153,6 @@ impl Session {
         if err.code != "Dialog" {
             return Ok(());
         }
-        self.refuse_filled_part_after_handler_error(st)?;
         let a = self.unattended_action(st);
         match self.close_with(st, a, false, false) {
             Ok(_) if !st.borrow().open => {

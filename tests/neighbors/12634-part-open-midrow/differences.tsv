@@ -2,3 +2,4 @@
 NB34 Tests::FilledOnRowThree	ASSUMED part-open-rows-before-first (corpus PR 3127)
 NB34 Tests::ClosedByOk	REFUSED closing a page whose part was filled before its first read
 NB34 Tests::TypedThenClose	REFUSED closing a page with a changed row in a part
+NB34 Tests::ModalClosedByPageCode	REFUSED closing a page whose part was filled before its first read

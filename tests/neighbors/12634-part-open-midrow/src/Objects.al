@@ -70,6 +70,7 @@ page 54022 "NB34 Lines Host"
     PageType = Card;
     SourceTable = "NB34 Head";
     layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Lines") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
     trigger OnOpenPage()
     var
         Setup: Codeunit "NB34 Setup";

@@ -43,3 +43,10 @@ SubPageLink	none	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_R
 SubPageLink	matches every row	corpus-pr3127:"PHF Part Open Tests"/Card_LinkedPartFilledOnRowThree_ReadsBackToRowOne
 inserts allowed	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
 inserts allowed	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartWithInsertsFilledOnRowThree_NextReachesTheNewLine
+close by	Close	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
+close by	handler end	corpus-pr3127:"PHF Part Open Tests"/Card_ModalPartFilledOnRowThree_ReadsBackToRowOne
+close by	action	NOT MEASURED no cell closes this way
+close by	page code	NOT MEASURED no cell closes this way
+close by	handler error	NOT MEASURED no cell closes this way
+changed row at close	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
+changed row at close	true	NOT MEASURED no cell types in the part
