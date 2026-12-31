@@ -1,3 +1,0 @@
-# Each codeunit runs under its RequiredTestIsolation, as the corpus job does.
---isolation
-required

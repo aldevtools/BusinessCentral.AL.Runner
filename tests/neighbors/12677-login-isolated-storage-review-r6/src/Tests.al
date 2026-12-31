@@ -1,31 +1,40 @@
-/// A codeunit that starts from what a Disabled one left: the data of the first one already holds what its login stored.
-/// The second login changes no entry, so only the mark of the data says that the value counts the logins.
-codeunit 81330 "LCR Disabled First"
+/// A codeunit that starts from what another one's OnRun left (Microsoft's runner 130450 keeps it for the later
+/// codeunits): that data already holds what the login stored, so the second login changes no entry and only the mark of
+/// the data says that the value counts the logins.
+codeunit 81330 "LCR OnRun First"
 {
     Subtype = Test;
-    RequiredTestIsolation = Disabled;
+
+    trigger OnRun()
+    var
+        Row: Record "LCR Row";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert();
+    end;
 
     [Test]
-    procedure Test_Left1_ReadsAnotherKey()
+    procedure Test_Left1_ReadsTheStoredValue()
     var
         Once: Codeunit "LCR Once";
     begin
-        if Once.HasOther() then
-            Error('other');
+        // It reaches isolated storage, so the other logins run.
+        if Once.First() = '' then
+            Error('empty');
     end;
 }
 
-codeunit 81331 "LCR After Disabled"
+codeunit 81331 "LCR After OnRun"
 {
     Subtype = Test;
-    RequiredTestIsolation = Function;
 
     // Must not end with a value.
     [Test]
     procedure Test_Left2_FirstSession()
     var
+        Row: Record "LCR Row";
         Once: Codeunit "LCR Once";
     begin
-        Error('First %1', Once.First());
+        Error('First %1 row %2', Once.First(), Row.Get(1));
     end;
 }

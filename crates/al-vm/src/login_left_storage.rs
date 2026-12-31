@@ -165,7 +165,7 @@ impl Session {
     /// earlier codeunit, and [`Session::settle_login_storage`] did not run since.
     pub fn login_storage_unsettled(&self) -> bool {
         !self.login_storage.settled
-            && (self.held_logins.storage_counts || self.login_storage.left.values().any(|left| left.changed))
+            && (self.held_logins.storage_counts ||self.login_storage.left.values().any(|left| left.changed))
     }
 
     /// `then` and `last`: what test sessions left that logged in after one and after two other sessions, on the data this
@@ -302,5 +302,28 @@ mod tests {
         assert_eq!(entry("Module", "Key  "), entry("Module", "Key"));
         assert_ne!(entry("Module", "key"), entry("Module", "Key"));
         assert_ne!(entry("Company", "Key"), entry("Module", "Key"));
+    }
+
+    /// A session that starts from what a codeunit left keeps that the storage counts logins: its own login may change
+    /// no entry (a subscriber that stores a value only once), so no noted entry says it.
+    #[test]
+    fn data_that_counts_logins_stays_unsettled_in_a_session_that_starts_from_it() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let slot: Slot = ("Module".into(), "First".into());
+        let after = |value: &str| {
+            let mut other = Session::new(engine.clone());
+            other
+                .isolated_storage
+                .insert(slot.clone(), (value.into(), false, false));
+            other.left_stamp()
+        };
+        for (first, second, counts) in [("2", "3", true), ("2", "2", false)] {
+            let mut settled = Session::new(engine.clone());
+            settled.settle_login_storage(&after(first), &after(second));
+            let left = settled.capture_baseline();
+            let mut later = Session::new(engine.clone());
+            later.restore_baseline(&left);
+            assert_eq!(later.login_storage_unsettled(), counts, "{first} {second}");
+        }
     }
 }
