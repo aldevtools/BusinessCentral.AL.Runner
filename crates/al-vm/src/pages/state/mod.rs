@@ -1106,6 +1106,11 @@ pub struct PageState {
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
+    /// A subscriber refused the close a deleted row forced on this page: a later close it refuses is served
+    /// (`pages/forced_close_events.rs`).
+    pub forced_close_vetoed: bool,
+    /// That veto came in the running action: the read of the page that follows an action is not made again.
+    pub forced_close_vetoed_in_action: bool,
     /// The blank line of a top-level list took key filter values (a journal filtered to one template and batch, open on no row or
     /// after its only row went): its first line is numbered 10000 by AutoSplitKey, not 20000 (misc/lt-probes-needed-7/
     /// corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.INSR(T1/B1/10000,typed)`).

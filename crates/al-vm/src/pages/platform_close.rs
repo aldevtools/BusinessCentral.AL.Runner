@@ -468,7 +468,12 @@ impl Session {
         let run = self.ended_run(st);
         // Main serves: modal, refused by the page's own trigger alone, or an error of it.
         let main = modal && (error && !run.refused || own && !run.others);
-        if !main {
+        // A page a subscriber kept open over its deleted row asks again when its handler ends, and answers the same
+        // (corpus-pr3152:"EVT GoneClose Tests").
+        let kept = st.borrow().forced_close_vetoed && run.refused && !error;
+        if !main && kept {
+            assume(Assumption::ForcedCloseEvents);
+        } else if !main {
             if error || !run.refused || !run.measured() {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }

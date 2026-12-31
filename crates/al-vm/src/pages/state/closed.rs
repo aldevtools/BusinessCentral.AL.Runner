@@ -268,6 +268,8 @@ closed_check! {
     close_main_did: *close_main_did == MainClose::Nothing,
     close_measured: close_measured.is_none(),
     gone_closed_on_row: !*gone_closed_on_row,
+    forced_close_vetoed: !*forced_close_vetoed,
+    forced_close_vetoed_in_action: !*forced_close_vetoed_in_action,
     split_starts_low: !*split_starts_low,
     walk_synced_parts: !*walk_synced_parts,
     sheet_walk: !*sheet_walk,

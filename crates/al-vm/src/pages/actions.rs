@@ -1368,6 +1368,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 self.stored_row(&rec)?.is_some()
             };
+            st.borrow_mut().forced_close_vetoed_in_action = false;
             if settle && (moved_other || !self.modal_page_left_its_row(st)?) {
                 self.settle_after_action(st)?;
             }
@@ -1470,6 +1471,10 @@ impl Session {
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
     fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+        // A page a subscriber kept open over its deleted row has read what it shows (`forced_close_events.rs`).
+        if std::mem::take(&mut st.borrow_mut().forced_close_vetoed_in_action) {
+            return Ok(());
+        }
         // `refresh_marked_only_action` read the row and left the rest to this refresh.
         let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
         if !read {
