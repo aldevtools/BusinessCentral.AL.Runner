@@ -33,6 +33,7 @@ impl Session {
         // `page_open_read_denial` takes `before_first_open_row` back: still set, the first row's trigger did not finish.
         let r = self.load_first_row(st, mode, with_record);
         st.borrow_mut().rec_before_onopenpage = None;
+        st.borrow_mut().temp_list_open_row = None;
         r
     }
 

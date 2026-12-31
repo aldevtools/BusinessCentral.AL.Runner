@@ -502,6 +502,10 @@ impl Session {
             }
             walked += 1;
         }
+        if opening && self.temp_list_open_read(st, &start) {
+            st.borrow_mut().open_reads_above = false;
+            return self.fill_temp_list_from_rec(st, keys, end_reached);
+        }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
         // once more (corpus:"PC Reads Probe"/List_ReadsAfterEachAction and
