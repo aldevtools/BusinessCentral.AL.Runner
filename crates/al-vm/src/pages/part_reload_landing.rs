@@ -108,8 +108,19 @@ impl Session {
     ///   then OnAfterGetCurrRecord (`RD1 r10 r10 c10 RD1 CD1`), and it holds that line from then on;
     /// - with OnAfterGetRecord alone, when it asked for its own `CurrPage.Update` on a later line: that line
     ///   (`RD1 r20 RD1 CD1`).
+    ///
+    /// A host without row triggers has the reads of the part too. The host is open on a stored row and its OnAction ran.
     pub(super) fn read_parts_between_host_reads(&mut self, host: &St) -> Result<(), Signal> {
-        if !self.action_reads_later_part_rows(host) {
+        let engine = self.engine();
+        let measured = {
+            let h = host.borrow();
+            let ran = h.running_action.is_some_and(|i| {
+                let action = &page_of(&engine, host).controls[i];
+                action.run_object.is_none() && action.trigger("onaction").is_some()
+            });
+            ran && h.open && h.cursor == Cursor::Row && !h.draft
+        };
+        if !measured {
             return Ok(());
         }
         let parts = host.borrow().parts.clone();

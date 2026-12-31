@@ -1037,8 +1037,8 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
-        if !was_dirty && page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
-            self.read_later_part_rows_before_action(st)?;
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.read_later_part_rows_before_action(st, !was_dirty)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
@@ -1391,6 +1391,7 @@ impl Session {
                 // the refresh's `Find:=`. Without CurrPage.Update and without OnAfterGetCurrRecord the refresh is pinned
                 // by corpus:"LT BE Card OnFindRecord Tests" (above), not assumed.
                 self.read_page_again(st)?;
+                self.read_parts_between_host_reads(st)?;
                 self.modal_card_blank_read_after_update(st)?;
                 let pinned = !refresh_asked && !self.declares(st, "onaftergetcurrrecord");
                 st.borrow_mut().refresh.ask_after_action_pinned(pinned);
@@ -1487,6 +1488,8 @@ impl Session {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
         if reads_rows && !saved && !read {
             self.read_page_again_after_gone(st)?;
+        }
+        if !saved && !read {
             self.read_parts_between_host_reads(st)?;
         }
         // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows

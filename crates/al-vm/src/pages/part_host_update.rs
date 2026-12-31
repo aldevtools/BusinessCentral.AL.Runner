@@ -262,38 +262,20 @@ impl Session {
             )
     }
 
-    /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
-    /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked, one
-    /// of them with OnAfterGetRecord alone. Two such parts are not measured.
-    pub(super) fn action_reads_later_part_rows(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let s = st.borrow();
-        let read_only = (s.parts.iter()).filter(|(_, c)| self.declares_only_after_get_record(c));
-        self.top_level_document_host(st)
-            && read_only.count() <= 1
-            && s.parts.iter().all(|(i, _)| {
-                page.controls[*i]
-                    .part_link
-                    .as_ref()
-                    .is_some_and(|l| !l.entries.is_empty())
-            })
-    }
-
-    /// Before an action of the host runs, and before the host's own read, a part with only OnAfterGetRecord reads the later row
-    /// it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`, whatever the action does).
-    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.action_reads_later_part_rows(st) {
-            return Ok(());
-        }
+    /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the
+    /// rule serves (`part_held_line`) reads the later row it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`,
+    /// whatever the action does). `clean_host`: the test typed nothing into the host's row before the action.
+    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St, clean_host: bool) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
             // Only a part whose line the rule serves: another part keeps main's reads.
             if self.declares_only_after_get_record(child) && self.part_held_line(st, *control, child)?.is_some() {
-                // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
-                // what the action does later cannot change it.
-                let pinned = only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
+                // WF3_*_Action pins it for the one part of its clean host, linked by field() alone. The read comes before OnAction,
+                // so what the action does later cannot change it.
+                let pinned = clean_host
+                    && only_part
+                    && self.link_by_fields_only(st, *control) && self.part_without_view(child);
                 self.read_later_part_row(child, pinned)?;
             }
         }
@@ -318,7 +300,6 @@ impl Session {
         if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
-        let read_first = self.action_reads_later_part_rows(st);
         let parts = st.borrow().parts.clone();
         for (control, child) in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
@@ -326,7 +307,7 @@ impl Session {
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child)
                 && self.part_on_later_row(child)?.is_some()
-                && !(read_first && self.part_held_line(st, *control, child)?.is_some())
+                && self.part_held_line(st, *control, child)?.is_none()
             {
                 return unsupported(
                     "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
