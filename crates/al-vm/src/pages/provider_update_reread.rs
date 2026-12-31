@@ -12,6 +12,9 @@ use super::*;
 
 const ENTRY: al_builtins::assumptions::Assumption = al_builtins::assumptions::Assumption::ProviderUpdateRereadsPart;
 
+/// The part is measured holding none to four rows.
+const MEASURED_ROWS: i32 = 4;
+
 impl Session {
     pub(super) fn reread_provider_after_update(
         &mut self,
@@ -37,6 +40,9 @@ impl Session {
             || self.page_rec(&part).borrow().key != 0
             || !self.measured_reread_provider(host, part_control, &part)
         {
+            return Ok(());
+        }
+        if self.view_row_count(&part)? > MEASURED_ROWS {
             return Ok(());
         }
         al_builtins::assumptions::assume(ENTRY);

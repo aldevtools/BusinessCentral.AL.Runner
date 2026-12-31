@@ -1,0 +1,29 @@
+# axis	value	cell
+Update argument	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Update argument	true	corpus-pr3129:"FPE Provider Empty Tests"/UpdateTrue_ProviderLosesItsRows_FactBoxGroupIsHidden
+rows held at the Update	0	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
+rows held at the Update	1	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderKeepsItsRow_ProviderReadsAgainFactBoxRunsNothing
+rows held at the Update	2	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_TwoRowProvider_ReadsItsRowsAgain
+rows held at the Update	3	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProvider_ReadsItsRowsAgainFromTheFirst
+rows held at the Update	4	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_FourRowProvider_ReadsItsRowsAgain
+why the part has no row	hidden by its own find	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+why the part has no row	filtered	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderFilteredEmpty_FactBoxGroupIsHidden
+why the part has no row	deleted	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderRowsDeleted_FactBoxGroupIsHidden
+host page type	Card	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+host page type	Document	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_DocumentHost_FactBoxGroupIsHidden
+OnFindRecord with OnNextRecord	both	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+OnFindRecord with OnNextRecord	neither	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderFilteredEmpty_FactBoxGroupIsHidden
+Provider source	temporary	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Provider source	stored	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_StoredProviderRowsDeleted_FactBoxGroupIsHidden
+FactBox shape	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+FactBox shape	stored without OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_StoredFactBoxWithABlankKeyRow_GroupIsHidden
+host open	OpenEdit	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Update asker	page-variable field OnValidate	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+InsertAllowed	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+dependent parts	one CardPart in FactBoxes by field()	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Provider row triggers but find	none	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+host page type	other than Card and Document	NOT MEASURED the probe header says so
+host open	OpenView or run by a handler	NOT MEASURED the probe header says so
+Update asker	page action or another trigger	NOT MEASURED the probe header says so
+InsertAllowed	allows insert	NOT MEASURED the probe header says so
+rows held at the Update	five or more	NOT MEASURED the probe header says so

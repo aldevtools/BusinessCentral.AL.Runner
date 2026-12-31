@@ -1,0 +1,13 @@
+# gate: al-vm/src/pages/provider_update_reread.rs, reread_provider_after_update
+Update argument	rule
+rows held at the Update	cells	0|1|2|3|4
+why the part has no row	rule
+host page type	cells	Card|Document
+OnFindRecord with OnNextRecord	cells	both|neither
+Provider source	rule
+FactBox shape	rule
+host open	cells	OpenEdit
+Update asker	cells	page-variable field OnValidate
+InsertAllowed	cells	false
+dependent parts	cells	one CardPart in FactBoxes by field()
+Provider row triggers but find	cells	none
