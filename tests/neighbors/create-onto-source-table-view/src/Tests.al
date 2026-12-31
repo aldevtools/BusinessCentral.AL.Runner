@@ -7,6 +7,21 @@ codeunit 54712 "N11 Tests"
         Trace: Codeunit "N11 Trace";
         OutsideTok: Label 'Validation error for Field: ,  Message = ''The view is filtered, and the entry is outside the filter. Some actions may not work.''', Locked = true;
 
+    // Keep first: asserterror rolls the uncommitted new row back here, which the cells of corpus PR 3140 do not measure.
+    [Test]
+    procedure Card_Link_SetValueOutside_UnderAssertError()
+    var
+        Launcher: TestPage "N11 Launcher";
+        Target: TestPage "N11 Card";
+    begin
+        Start(Launcher);
+        Target.Trap();
+        Launcher.CardLink.Invoke();
+        Target."No.".SetValue('N1');
+        asserterror Target.Name.SetValue('typed');
+        Target.Close();
+    end;
+
     [Test]
     procedure DocumentWithPart_Link_RowInsideTheView()
     var
@@ -58,7 +73,8 @@ codeunit 54712 "N11 Tests"
         Target.Trap();
         Launcher.CardLink.Invoke();
         Target."No.".SetValue('N1');
-        asserterror Target.Name.SetValue('typed');
+        if TryCardName(Target, 'typed') then
+            Error('no error');
         Same(GetLastErrorText(), OutsideTok);
         Same(Target.Name.Value(), 'typed');
         Target.Close();
@@ -75,7 +91,8 @@ codeunit 54712 "N11 Tests"
         Target.Trap();
         Launcher.CardLink.Invoke();
         Target."No.".SetValue('N1');
-        asserterror Target.Name.SetValue('typed');
+        if TryCardName(Target, 'typed') then
+            Error('no error');
         Target.Name.SetValue('again');
     end;
 
@@ -176,7 +193,8 @@ codeunit 54712 "N11 Tests"
         Target.Trap();
         Launcher.ListNoneLink.Invoke();
         Target."No.".SetValue('N1');
-        asserterror Target.Name.SetValue('typed');
+        if TryListName(Target) then
+            Error('no error');
         Same(GetLastErrorText(), OutsideTok);
         Target.Close();
         Same(Stored('N1'), 'First,,typed');
@@ -192,7 +210,8 @@ codeunit 54712 "N11 Tests"
         Target.Filter.SetFilter(Cust, 'C2');
         Target.New();
         Target."No.".SetValue('N1');
-        asserterror Target.Name.SetValue('typed');
+        if TryListName(Target) then
+            Error('no error');
         Same(GetLastErrorText(), OutsideTok);
         Same(Target.Name.Value(), 'typed');
     end;
@@ -219,6 +238,18 @@ codeunit 54712 "N11 Tests"
         Target.Trap();
         Launcher.PositionLink.Invoke();
         Same(Trace.Take(), 'open Field1=0(0),Field2=0();');
+    end;
+
+    [TryFunction]
+    local procedure TryCardName(var Target: TestPage "N11 Card"; Value: Text)
+    begin
+        Target.Name.SetValue(Value);
+    end;
+
+    [TryFunction]
+    local procedure TryListName(var Target: TestPage "N11 List None")
+    begin
+        Target.Name.SetValue('typed');
     end;
 
     local procedure Reset()

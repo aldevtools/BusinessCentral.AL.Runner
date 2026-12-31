@@ -1,0 +1,7 @@
+# gate: al-vm/src/pages/runobject/create_onto_view.rs, measured
+action source	rule
+run mode	cells	Create
+target page type	cells	Card|Document|List
+target SourceTableView	rule
+link entry kind	cells	field
+RunPageView clauses	cells	where

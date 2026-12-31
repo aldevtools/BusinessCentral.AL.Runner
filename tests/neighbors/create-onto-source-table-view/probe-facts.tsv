@@ -1,0 +1,21 @@
+# axis	value	cell
+action source	nothing	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Plain
+action source	RunPageOnRec	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_OnRec
+action source	RunPageLink field()	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+action source	RunPageView where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_View
+action source	RunPageLink field() and RunPageView where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_LinkView
+run mode	Create	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+run mode	Edit	corpus-pr3140:"LT RCV Tests"/RunPageModeEdit_CardConst_Link
+target page type	Card	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+target page type	Document	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_DocumentConst_Link
+target page type	List	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_ListConst_Link
+target SourceTableView	where const	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_View
+target SourceTableView	where filter	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardFilter_View
+target SourceTableView	where two fields	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardTwo_View
+target SourceTableView	sorting and where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardSort_View
+target SourceTableView	none	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardNone_View
+link entry kind	const	NOT MEASURED no action of the probe has a const() link
+link entry kind	filter	NOT MEASURED no action of the probe has a filter() link
+link entry kind	field	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+RunPageView clauses	where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_View
+RunPageView clauses	sorting	NOT MEASURED no action of the probe sorts

@@ -3,11 +3,16 @@
 //! `run-object-create-onto-view`), and what such a page answers after its new row fell outside its filters.
 //! Everything else keeps the refusal of `run_object_record`.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::Value;
 use al_ir as ir;
 
-use crate::Engine;
 use crate::pages::St;
+use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
 /// new row outside its filters: every call but those of [`reads_outside_view`] refuses.
@@ -19,6 +24,29 @@ pub(in crate::pages) const OUTSIDE_VIEW_OF_CREATE: &str =
 pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
     st.borrow().unpinned_state.as_deref() == Some(OUTSIDE_VIEW_OF_CREATE)
         && matches!(call, PageMethod::Value | PageMethod::Editable | PageMethod::Close)
+}
+
+impl Session {
+    /// Ends the reads of [`reads_outside_view`] once the page's new row is no longer stored: `asserterror` rolled its
+    /// insert back, which no cell measures (the cells raise in a TryFunction, the row stays). Called before a client call.
+    pub(in crate::pages) fn end_reads_of_rolled_back_row(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().unpinned_state.as_deref() != Some(OUTSIDE_VIEW_OF_CREATE) {
+            return Ok(());
+        }
+        let mut row = self.page_rec(st).borrow().clone();
+        row.filters.clear();
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &Rc::new(RefCell::new(row)), &mut [Value::Text("=".into())])?;
+        if !matches!(found, Value::Boolean(true)) {
+            let mut s = st.borrow_mut();
+            s.unpinned_state = Some(
+                "a page an action opened with RunPageMode = Create after asserterror rolled its new row back (not pinned)"
+                    .into(),
+            );
+            s.unpinned_close = true;
+        }
+        Ok(())
+    }
 }
 
 /// A Card (also a page without a PageType), Document or List target.
