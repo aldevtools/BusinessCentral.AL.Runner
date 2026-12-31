@@ -12,7 +12,7 @@ use crate::transactions::al_error_code;
 use crate::translations::CaptionReader;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FilterExpr, quoted_content_marked};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -400,12 +400,11 @@ impl Session {
                 {
                     Permitted::Value(v.clone())
                 }
-                _ if code_or_integer => permitted(&expr),
-                // A quoted literal on a Text source gives its lowest value too (corpus-pr3151:"QCF Quoted Filter Tests").
-                _ if matches!(c.value, ir::CalcValue::QuotedFilter(_)) && matches!(sty, RtType::Text(_)) => {
-                    permitted(&expr)
-                }
-                _ => Permitted::Unmeasured,
+                _ => match &c.value {
+                    ir::CalcValue::QuotedFilter(text) => self.permitted_by_quoted(sty, text, &expr),
+                    _ if code_or_integer => permitted(&expr),
+                    _ => Permitted::Unmeasured,
+                },
             };
             match permitted {
                 Permitted::Value(v) => sets.values.push((c.field, ops::convert(v, sty)?)),
@@ -428,6 +427,36 @@ impl Session {
             )),
             _ => refuse(f, "two conditions that each raise"),
         }
+    }
+
+    /// What `filter('text')`, read as `e`, gives a source field of type `ty`: [`permitted`], and the shapes measured only for a
+    /// quoted literal (corpus-pr3151:"QCF Quoted Filter Tests"). A Text source and these shapes refused before that probe.
+    fn permitted_by_quoted(&self, ty: &RtType, text: &str, e: &FilterExpr) -> Permitted {
+        let on_text = matches!(ty, RtType::Text(_));
+        if !on_text && !matches!(ty, RtType::Code(_) | RtType::Integer) {
+            return Permitted::Unmeasured;
+        }
+        let known = permitted(e);
+        let new_shape = matches!(known, Permitted::Unmeasured);
+        let found = if new_shape {
+            permitted_quoted_only(e, on_text)
+        } else {
+            known
+        };
+        if !on_text && !new_shape && !quoted_content_marked(text) {
+            return found;
+        }
+        // BC translates the error: only the English text is served.
+        let served = match found {
+            Permitted::Value(_) => self.quoted_filter_language(),
+            Permitted::Error => self.global_language() == 1033,
+            Permitted::Unmeasured => false,
+        };
+        if !served {
+            return Permitted::Unmeasured;
+        }
+        assume(Assumption::CalcFormulaQuotedFilterText);
+        found
     }
 
     /// The error for a source table whose primary key is not one Integer field (corpus PR 2715 and 2687), or the refusal
@@ -533,6 +562,49 @@ fn permitted(e: &FilterExpr) -> Permitted {
                     _ => Permitted::Unmeasured,
                 }
             }
+            _ => Permitted::Unmeasured,
+        },
+        _ => Permitted::Unmeasured,
+    }
+}
+
+/// The value for the shapes with `&` and with an open side that only a quoted literal was measured on: `A&B`, `>=A&<=C` and
+/// `A|>B` on Code, Text and Integer, the others on Text alone.
+fn permitted_quoted_only(e: &FilterExpr, on_text: bool) -> Permitted {
+    use FilterExpr as F;
+    let less = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Less);
+    let same = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Equal);
+    let (F::And(parts) | F::Or(parts)) = e else {
+        return Permitted::Unmeasured;
+    };
+    let [first, second] = parts.as_slice() else {
+        return Permitted::Unmeasured;
+    };
+    let value = |v: &Value| Permitted::Value(v.clone());
+    if matches!(e, F::And(_)) {
+        return match (first, second) {
+            (F::Eq(a), F::Eq(b)) if less(a, b) => Permitted::Error,
+            (F::Eq(a), F::Eq(b)) if on_text && same(a, b) => value(a),
+            (F::Ge(a), F::Le(c)) if less(a, c) => value(a),
+            (F::Ge(c), F::Le(a)) if on_text && less(a, c) => Permitted::Error,
+            (F::Le(c), F::Ge(a)) if on_text && less(a, c) => value(a),
+            (F::Gt(a), F::Lt(c)) if on_text && less(a, c) => Permitted::Error,
+            // `A..C&B..D`.
+            (F::Range(Some(a), Some(c)), F::Range(Some(b), Some(d)))
+                if on_text && less(a, b) && less(b, c) && less(c, d) =>
+            {
+                value(b)
+            }
+            _ => Permitted::Unmeasured,
+        };
+    }
+    match (first, second) {
+        (F::Eq(a), F::Gt(b)) if less(a, b) => value(a),
+        (F::Gt(b), F::Eq(a)) if on_text && less(a, b) => value(a),
+        (F::Lt(b), F::Eq(c)) if on_text && less(b, c) => value(c),
+        // `A*|B`: a pattern raises, as it does alone.
+        (F::Like(pattern, false), F::Eq(b)) if on_text => match pattern.strip_suffix('*') {
+            Some(start) if !start.contains(['*', '?']) && less(&Value::Text(start.into()), b) => Permitted::Error,
             _ => Permitted::Unmeasured,
         },
         _ => Permitted::Unmeasured,

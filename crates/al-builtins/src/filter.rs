@@ -393,6 +393,9 @@ pub const EMPTY_TERM: &str = "empty filter term";
 /// `setfilter_empty_or_side`).
 pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be empty.";
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
+/// The same for `&` (a Date field: `Parser::and`; `a&` on a Text field: [`set_filter_text_error`]).
+pub const LEFT_OF_AND_EMPTY: &str = "The left side of '&' operators cannot be empty.";
+pub const RIGHT_OF_AND_EMPTY: &str = "The right side of '&' operators cannot be empty.";
 /// The reason BC gives for a range without a value on either side (corpus:"Filter Dots Only Types"/SetFilter_DotsOnly_PerType).
 pub const BOTH_SIDES_EMPTY: &str = "Both sides of the range ('..') cannot be empty.";
 
@@ -819,7 +822,7 @@ pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'
             .strip_suffix('&')
             .is_some_and(|term| !term.is_empty() && term.bytes().all(|b| b.is_ascii_alphanumeric())) =>
         {
-            Some("The right side of '&' operators cannot be empty.")
+            Some(RIGHT_OF_AND_EMPTY)
         }
         _ => None,
     }
@@ -1022,6 +1025,11 @@ pub fn media_guid_order(ty: &crate::value::RtType, e: &FilterExpr) -> bool {
 pub fn quoted_content_marked(inner: &str) -> bool {
     let other = inner.replace("<>", "").replace(">=", "").replace("..", "");
     other.contains(['.', '<', '>', '=', '@', '(', ')'])
+}
+
+/// Whether the content of a quoted `filter('...')` holds a character that makes it more than one plain value.
+pub fn quoted_content_has_operator(inner: &str) -> bool {
+    inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\''])
 }
 
 /// Whether `e` compares Guids by order.
@@ -1336,9 +1344,7 @@ impl Parser<'_> {
 
     fn and(&mut self) -> Result<FilterExpr, String> {
         if self.date() && self.peek_op() == Some("&") {
-            return Err(format!(
-                "{FILTER_SYNTAX}The left side of '&' operators cannot be empty."
-            ));
+            return Err(format!("{FILTER_SYNTAX}{LEFT_OF_AND_EMPTY}"));
         }
         let mut xs = vec![self.term()?];
         while self.peek_op() == Some("&") {

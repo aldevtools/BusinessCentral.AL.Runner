@@ -43,8 +43,8 @@ pub(crate) enum CalcQuoted {
 /// corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
 ///
 /// The reader serves the measured types: Code, Text, Integer, Decimal, Date, Boolean, Guid, Option and Enum
-/// (corpus-pr3151:"QCF Quoted Filter Tests", assumption `CalcFormulaQuotedFilterText`). Contents with `%` or `"`, an empty
-/// content on Code, Text, Date and Enum, a word on Date and every other type have no cell and keep the other readings.
+/// (corpus-pr3151:"QCF Quoted Filter Tests", assumption `CalcFormulaQuotedFilterText`). Contents with `%` or `"`,
+/// a word on Date and every other type have no cell and keep the other readings.
 /// No mark: `<>`, `>=` and `..` with `|`, `&` and `*` (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions,
 /// corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters), and a content without any operator.
 pub(crate) fn calc_formula_read(inner: &str, ty: &Ty) -> CalcQuoted {
@@ -53,16 +53,22 @@ pub(crate) fn calc_formula_read(inner: &str, ty: &Ty) -> CalcQuoted {
     }
     let marked = al_builtins::filter::quoted_content_marked(inner);
     let measured = match ty {
-        Ty::Code(_) | Ty::Text(_) | Ty::Enum(_) => !inner.is_empty(),
-        Ty::Date => !inner.is_empty() && !inner.chars().any(|c| c.is_ascii_alphabetic()),
-        Ty::Integer | Ty::Decimal | Ty::Boolean | Ty::Guid | Ty::Option(_) => true,
+        Ty::Date => !inner.chars().any(|c| c.is_ascii_alphabetic()),
+        Ty::Code(_)
+        | Ty::Text(_)
+        | Ty::Enum(_)
+        | Ty::Integer
+        | Ty::Decimal
+        | Ty::Boolean
+        | Ty::Guid
+        | Ty::Option(_) => true,
         _ => false,
     };
     if measured && !inner.contains(['%', '"']) {
         CalcQuoted::Reader(marked.then_some(Assumption::CalcFormulaQuotedFilterText))
     } else if marked {
         CalcQuoted::Refused
-    } else if inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\'']) {
+    } else if al_builtins::filter::quoted_content_has_operator(inner) {
         CalcQuoted::Operators
     } else {
         CalcQuoted::Plain
@@ -82,7 +88,9 @@ mod tests {
             assert_eq!(calc_formula_read("abc", &ty), CalcQuoted::Reader(None));
             assert_eq!(calc_formula_read("1..2|3", &ty), CalcQuoted::Reader(None));
         }
-        assert_eq!(calc_formula_read("", &Ty::Integer), CalcQuoted::Reader(None));
+        for ty in [Ty::Integer, Ty::Text(None), Ty::Date] {
+            assert_eq!(calc_formula_read("", &ty), CalcQuoted::Reader(None));
+        }
     }
 
     #[test]
@@ -92,7 +100,7 @@ mod tests {
         }
         assert_eq!(calc_formula_read(">1", &Ty::Time), CalcQuoted::Refused);
         assert_eq!(calc_formula_read("A%", &Ty::Code(None)), CalcQuoted::Plain);
-        assert_eq!(calc_formula_read("", &Ty::Text(None)), CalcQuoted::Plain);
+        assert_eq!(calc_formula_read("", &Ty::Time), CalcQuoted::Plain);
         assert_eq!(calc_formula_read("@", &Ty::Integer), CalcQuoted::AtSign);
     }
 }
