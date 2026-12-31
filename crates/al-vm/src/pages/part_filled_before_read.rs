@@ -15,13 +15,18 @@ impl Session {
     }
 
     /// The host kinds the cells open the part on: Card, Document, ListPlus and List
-    /// (Document_/ListPlus_/ListFactBox_PartFilledOnRowThree_ReadsBackToRowOne).
+    /// (Document_/ListPlus_PartFilledOnRowThree_ReadsBackToRowOne,
+    /// List_FactBoxPartFilledOnRowThree_FilledTwiceReadsBackToRowOne). No cell opens the host new or in lookup mode.
     pub(super) fn part_host_is_measured(&self, st: &St) -> bool {
         let Some((host, _)) = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i))) else {
             return false;
         };
         use al_ir::PageType::{Card, Document, List, ListPlus};
-        matches!(self.page_type(&host), Some(Card | Document | List | ListPlus))
+        let plain = {
+            let h = host.borrow();
+            h.mode != PageMode::New && !h.lookup
+        };
+        plain && matches!(self.page_type(&host), Some(Card | Document | List | ListPlus))
     }
 
     /// Notes, as `child` has run its OnOpenPage (the host's OnOpenPage ran before), whether Rec already stands on a row: a part
@@ -41,7 +46,10 @@ impl Session {
     /// (Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree `filled@3` before `F=><`). A row OnFindRecord itself
     /// positions is not the measured shape.
     pub(super) fn note_part_rec_before_find(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().host.is_none() || st.borrow().stood_before_first_find.is_some() {
+        if st.borrow().host.is_none()
+            || st.borrow().stood_before_first_find.is_some()
+            || !self.is_find_and_next_list_part(st)
+        {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -96,6 +104,16 @@ impl Session {
                 assume(Assumption::PartOpenRowsBeforeFirst);
                 self.populate_current(&child)?;
             }
+        }
+        Ok(())
+    }
+
+    /// No cell closes a page whose handler raised while a part of it was served as filled.
+    pub(super) fn refuse_filled_part_after_handler_error(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().parts.iter().any(|(_, c)| c.borrow().filled_part_read) {
+            return unsupported(
+                "the close after a page handler error of a page whose part was filled before its first read (not pinned)",
+            );
         }
         Ok(())
     }
