@@ -560,32 +560,41 @@ impl Session {
         Ok(self.view_rows(&Rc::new(RefCell::new(table)), 1)?.is_empty())
     }
 
-    /// Whether the fill of a page with OnAfterGetRecord ends with its first load above although the view holds more rows
-    /// above: from the last row of the view, where a filter just took it (`moved`), and with that trigger alone after an
-    /// action on the modal Worksheet (corpus PR 3115, "LT ORZ Tests": `G_L60_prev`, `G_W60_prev` `R29-9`; the List, and the
-    /// Worksheet with all three triggers of "LT ORQ Tests", read all after an action).
-    pub(super) fn ends_on_last_row(&self, st: &St, line: &FilterLine, view: &ClientView, moved: bool) -> bool {
-        let runs = ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t));
+    /// The modal Worksheet with OnAfterGetRecord alone reads one load above its row at every refresh (corpus PR 3115, "LT ORZ
+    /// Tests": `G_W60_prev`).
+    pub(super) fn reads_one_load_above(&self, st: &St, line: &FilterLine) -> bool {
         line.opened
             && !line.back_from_line
-            && (moved && runs[1] || line.main_refuses && st.borrow().modal && runs == READS_ROWS)
-            && view.at + 1 == view.rows.len()
+            && self.is_modal_sheet(st)
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
     }
 
-    /// `row` came right after the row Rec holds in the view with the filters `before`. A filter that moves the page there
-    /// makes it read all rows above (corpus PR 3115, "LT ORQ Tests": the long views).
-    pub(super) fn directly_followed(&mut self, rec: &Rec, before: &[FieldFilter], row: &Rec) -> Result<bool, Signal> {
-        let mut view = rec.borrow().clone();
-        view.filters = before.to_vec().into();
-        let Some(next) = self.find_row(&Rc::new(RefCell::new(view)), ">")? else {
-            return Ok(false);
-        };
-        let table = self.table(rec)?;
-        let same = Self::same_key(
-            &table.primary_key(&next.borrow().fields),
-            &table.primary_key(&row.borrow().fields),
-        );
-        Ok(same)
+    /// The loads (1 to 3) a filter reads above the row it leaves the page on, when no full load of rows follows that row.
+    /// Only the place of the row Rec holds in the view with the filters `before` decides, not the trigger set and not how
+    /// far the page moves: one load when a full load of rows followed it, else two from the first row of that view and three
+    /// from any other. A page that kept its row (`kept`) before a full load of rows has no cell and reads two, as before.
+    pub(super) fn loads_above_after_filter(
+        &mut self,
+        st: &St,
+        line: &FilterLine,
+        before: &[FieldFilter],
+        kept: bool,
+    ) -> Result<usize, Signal> {
+        if self.reads_one_load_above(st, line) {
+            return Ok(1);
+        }
+        if !line.opened || line.back_from_line {
+            return Ok(2);
+        }
+        let mut left = self.page_rec(st).borrow().clone();
+        left.filters = before.to_vec().into();
+        let left = Rc::new(RefCell::new(left));
+        // Both counts hold the row itself.
+        if self.rows_from(&left, 1, load_size() + 1)?.len() > load_size() {
+            return Ok(if kept { 2 } else { 1 });
+        }
+        let on_first = self.rows_from(&left, -1, 2)?.len() == 1;
+        Ok(if on_first { 2 } else { 3 })
     }
 
     /// After an action on that line whose code left Rec, its filters and the page's table alone: the line shows again, and a
