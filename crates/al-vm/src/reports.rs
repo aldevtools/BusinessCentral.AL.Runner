@@ -2543,8 +2543,8 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
-                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                let ready = (custom.is_none(), self.document_ready_seen(document_ready, bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, ready), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)

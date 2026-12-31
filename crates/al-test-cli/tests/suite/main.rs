@@ -28,6 +28,7 @@ mod blob_copy_platform_fills;
 mod blob_insert_unloaded_runs;
 mod blocked_set_2;
 mod blocked_set_3;
+mod bound_subscriber_seen;
 mod bucket_lowering;
 mod bucket_misc;
 mod bucket_service_misc;
