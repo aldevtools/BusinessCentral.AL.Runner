@@ -77,11 +77,8 @@ impl Session {
             return self.refuse_run_events(schema, ALWAYS, "in a state no cell measures", at);
         }
         if excel {
-            for event in ALWAYS {
-                if self.run_event_seen(schema, event, at)?.is_some() {
-                    assume(Assumption::ReportRunWithoutOutput);
-                }
-            }
+            // The run fails after the events, so no other path flags it.
+            assume(Assumption::ReportRunWithoutOutput);
         } else if has_on_post(run, schema) {
             self.refuse_run_events(schema, &[DOWNLOAD], "beside an OnPostReport trigger", at)?;
         }
@@ -176,11 +173,16 @@ impl Session {
         self.refuse_run_events(schema, ALWAYS, why, at)
     }
 
-    /// Whether the events can be raised: somebody listens, and ReportManagement is there with its own subscribers in the
-    /// state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program without ReportManagement.
+    /// Whether the events can be raised: the test can see a subscriber to one of them, and ReportManagement is there with
+    /// its own subscribers in the state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program
+    /// without ReportManagement. With none seen nothing is raised: a subscriber of a dependency app that no test sees may
+    /// have a body nothing compiled.
     fn run_events_are_measured(&self, schema: &Schema, at: BoundAt) -> Result<bool, Signal> {
-        let listened = ALWAYS.iter().chain([&PRINT]).any(|e| self.run_event_listened(e));
-        Ok(listened
+        let mut seen = false;
+        for event in ALWAYS.iter().chain([&PRINT]) {
+            seen |= self.run_event_seen(schema, event, at)?.is_some();
+        }
+        Ok(seen
             && self.report_management_object().is_some()
             && self.report_management_exempt(schema, Since::run(at))?.is_some())
     }
