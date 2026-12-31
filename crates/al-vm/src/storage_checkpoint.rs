@@ -162,7 +162,7 @@ fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
 /// Which of [`measured_report_call`] it is, for the steps its report may have (assumption `runner-function-report-steps`).
 fn report_call(id: al_ir::BuiltinId, args: &[Value]) -> ReportCall {
     use al_builtins::builtin_id::ids;
-    let xml = |v: &Value| matches!(v, Value::Option(n, names) if names.get(*n as usize).is_some_and(|name| name.to_string() == "Xml"));
+    let xml = |v: &Value| matches!(v, Value::Option(n, names) if names.get(*n as usize).is_some_and(|name| name == "Xml"));
     match id {
         ids::REPORT_RUN_3 => ReportCall::Run,
         ids::REPORT_RUNMODAL_3 => ReportCall::RunModal,
