@@ -1744,6 +1744,14 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
             }
             d.take_mark_set(&s);
+            // The RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField, also with a temporary record on
+            // either side or on both; with ShareTable true the target gets none.
+            let auto_calc = if share { Vec::new() } else { s.auto_calc.clone() };
+            if d.auto_calc != auto_calc {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+            }
+            d.auto_calc = auto_calc;
+            d.auto_calc_dropped = !share && s.auto_calc_dropped;
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

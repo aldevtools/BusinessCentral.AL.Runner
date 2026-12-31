@@ -1,0 +1,6 @@
+# key	entry
+# Main refuses the View before the row is gone; head serves it and refuses the Edit (followed row without part rows).
+Cut Part Tests::TargetWithoutLinesEdit	REFUSED TestAction.Invoke of the built-in Edit of a list without a card
+# A Message handler and a report in the modify code: nothing is saved before the action, as on main. The failed Close is
+# held as every other save error of a changed row is (cells DM_C), so the head flags it.
+Cut Way Tests::MessageHandlerOnly	ASSUMED close-save-error-page-types,testpage-row-reread (corpus PR 3074)
