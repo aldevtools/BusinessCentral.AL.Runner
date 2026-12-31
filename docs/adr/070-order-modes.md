@@ -185,7 +185,7 @@ depends on needs its `writes-for` line.
 
 ## Conformance
 
-- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them first, alone).
+- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them first, amendment 1).
 - `crates/al-testrun/tests/suite/strict_probes_first.rs` (amendment 1).
 - `crates/al-testrun/tests/suite/order_default.rs` (default order, hint, no re-run) and the serial-walk tests of the
   carry chain.
