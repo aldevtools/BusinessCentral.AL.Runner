@@ -54,7 +54,7 @@ impl Session {
         if self.on_blank_key(&rec)? {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -77,7 +77,7 @@ impl Session {
         let pk = self.row_key(&rec)?;
         let read = rec.borrow().position.as_ref().map(|p| p.to_vec());
         let on_row = rec.borrow().temporary && self.row_exists(&rec)?;
-        let state = rec.borrow().clone();
+        let state = rec.borrow().working_copy();
         let own_order = self.own_order_before(st, &state)?;
         Ok(Some((pk, read, on_row, own_order)))
     }
@@ -124,7 +124,7 @@ impl Session {
 
     /// A copy of `r` in the primary key ascending.
     fn in_primary_order(r: &RecordState) -> Rec {
-        let mut c = r.clone();
+        let mut c = r.working_copy();
         c.key = 0;
         c.ascending = true;
         c.adhoc = None;
@@ -136,7 +136,7 @@ impl Session {
     /// halves its own SourceTableView names (`open_page` applies them in that order), else the primary key ascending.
     pub(in crate::pages) fn part_in_order_of_its_views(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let now = rec.borrow().clone();
+        let now = rec.borrow().working_copy();
         if now.adhoc.is_some() || now.field_descending != 0 {
             return Ok(false);
         }
@@ -299,7 +299,7 @@ impl Session {
                 None
             }
             Some(raw) => {
-                let rec = self.page_rec(st).borrow().clone();
+                let rec = self.page_rec(st).borrow().working_copy();
                 match self.view_order(&rec, &raw)? {
                     (0, true) => Some(View::PkAscending),
                     (1, false) => Some(View::SecondDescending),
@@ -329,7 +329,8 @@ impl Session {
         let Some((now_pk, now_read, now_on_row, _)) = self.part_rec_mark(st, true)? else {
             return Ok(());
         };
-        st.borrow_mut().part_view_set_by_onopenpage = own_order_before.then(|| self.page_rec(st).borrow().clone());
+        st.borrow_mut().part_view_set_by_onopenpage =
+            own_order_before.then(|| self.page_rec(st).borrow().working_copy());
         let same_read = match (&read, &now_read) {
             (None, None) => true,
             (Some(a), Some(b)) => Self::same_key(a, b),
@@ -411,7 +412,7 @@ impl Session {
         let opened = super::super::state::MovedRecOpen {
             key: self.row_key(&rec)?,
             changes: self.store_changes(&rec),
-            view: rec.borrow().clone(),
+            view: Rc::new(rec.borrow().working_copy()),
             row_one,
         };
         let mut s = st.borrow_mut();
@@ -430,7 +431,7 @@ impl Session {
             return Ok(());
         }
         for (which, found) in [("=", false), (">", false), ("<", true)] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             let answer = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
             if matches!(answer, Value::Boolean(true)) != found {
@@ -438,7 +439,8 @@ impl Session {
             }
             if found {
                 assume(Assumption::PlainPartGetLaterRow);
-                let last = probe.borrow().clone();
+                // The row the part's `Rec` stands on when it opens.
+                let last = probe.borrow().transfer(al_builtins::marks::Transfer::PageRun);
                 *rec.borrow_mut() = last;
             }
         }
@@ -535,7 +537,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,

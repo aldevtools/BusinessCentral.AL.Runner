@@ -374,7 +374,7 @@ impl Session {
                 Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
                     .is_some_and(|saved| same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh)),
                 None => {
-                    let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().clone()));
+                    let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().working_copy()));
                     self.line_after_action(host, &probe, held.blank)?.is_some()
                 }
             };
@@ -469,7 +469,7 @@ impl Session {
                     let _read = self.read_later_part_row(child, false)?;
                 }
             } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 if self.line_after_action(host, &probe, false)? != Some(LineNow::Deleted) {
                     continue;
                 }
@@ -573,7 +573,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(child);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         // A move of the host finds from the row the part read last, an action keeps the shown line.
         let (from, from_shown) = match held.last_read {
             LastRowRead::Row(row) if host_moved && !curr_record => {

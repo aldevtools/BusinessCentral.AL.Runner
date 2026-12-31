@@ -905,7 +905,7 @@ impl Session {
         ));
         let xfilters = caller.borrow().filters.clone();
         let xview = {
-            let mut x = rec.borrow().clone();
+            let mut x = rec.borrow().transfer(al_builtins::marks::Transfer::XRecSnapshot);
             x.filters = xfilters.clone();
             XrecView::of(&x)
         };
