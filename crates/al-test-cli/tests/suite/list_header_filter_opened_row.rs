@@ -217,7 +217,6 @@ codeunit 50122 "OF Tests"
 }
 "#;
 
-
 #[test]
 fn the_measured_filters_move_the_opened_row() {
     check(
