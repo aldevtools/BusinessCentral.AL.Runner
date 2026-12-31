@@ -530,11 +530,11 @@ impl<'a> Checker<'a> {
 
     /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, or one that
     /// another extension of the same table in the same app declares and that is not `local` (a `local` procedure is not
-    /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). `protected` and
-    /// `internal` ones are pinned by corpus-pr2910:"ERR TryExt Tests" and the cells of its follow-up. A function of the
-    /// table itself compiled before, so it needs no answer here. Not measured, so AL0122 from None stays: an extension
-    /// of another app (issue 12318), the code of the table itself, and in a `with` statement the record of another table
-    /// or a `local` procedure.
+    /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). Public ones, and the
+    /// caller's own `internal` one: corpus-pr2910:"ERR TryExt Tests". The `protected` ones and a sibling's `internal` one:
+    /// measured on a local BC (assumption `table-extension-try-result-assigned`). A function of the table itself compiled
+    /// before, so it needs no answer here. Not measured, so AL0122 from None stays: an extension of another app (issue
+    /// 12318), the code of the table itself, and in a `with` statement the record of another table or a `local` procedure.
     fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
         let declared_in = self.ws.object_ast(object);
         let Some(routine) = declared_in
