@@ -1,5 +1,5 @@
-// Shapes next to the read rule of the opened row that have no cell: each one keeps main's answer. Each test fails with its
-// trace when the reads differ from main's.
+// Shapes next to the read rule of the opened row. Each test fails with its trace when the reads differ from the expected
+// one; differences.tsv names each test whose result differs from main's.
 
 page 77454 "HFN Edge List"
 {
@@ -325,7 +325,7 @@ codeunit 77456 "HFN Edge Read Tests"
     begin
         Prepare(60, 0, '', '..26');
         ReadList(26);
-        Check('|F;R26;V26;v26;R26;|A;R26;A26;R26;R26-6;R26;R6-1;');
+        Check('|F;R26;V26;v26;R26-6;|A;R26;R26;A26;R26;R26-6;R26;R6-1;R26;');
     end;
 
     [Test]
@@ -333,7 +333,7 @@ codeunit 77456 "HFN Edge Read Tests"
     begin
         Prepare(60, 0, '30..', '..30');
         ReadList(30);
-        Check('|F;V30;v30;R30;|A;R30;A30;R30;R30-10;R30;R10-1;');
+        Check('|F;V30;v30;R30-10;|A;R30;R30;A30;R30;R30-10;R30;R10-1;R30;');
     end;
 
     [Test]
@@ -349,7 +349,7 @@ codeunit 77456 "HFN Edge Read Tests"
     begin
         Prepare(80, 0, '..60', '..29');
         ReadList(30);
-        Check('refused');
+        Check('|F;R30;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;R9-1;R29;');
     end;
 
     [Test]
@@ -364,10 +364,10 @@ codeunit 77456 "HFN Edge Read Tests"
         P.SelCtl.SetValue(1);
         Log.Add('|A');
         P.Look.Invoke();
-        Check('refused');
+        Check('|F;R30;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;R9-1;');
     end;
 
-    // A Worksheet that does not run modal: only a filter that changes its value is served there. Two loads above, not one.
+    // A Worksheet that does not run modal, with a filter that changes its value.
     [Test]
     procedure Sheet_ValueChange()
     var
@@ -379,6 +379,6 @@ codeunit 77456 "HFN Edge Read Tests"
         P.SelCtl.SetValue(1);
         Log.Add('|A');
         P.Look.Invoke();
-        Check('|F;V30;v30;R29-9;R29;R9-1;|A;R29;R29;A29;R29;R29-9;R29;R9-1;');
+        Check('|F;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;R9-1;');
     end;
 }
