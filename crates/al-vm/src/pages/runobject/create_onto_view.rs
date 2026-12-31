@@ -33,19 +33,17 @@ fn where_only(view: &str) -> bool {
 }
 
 /// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create with a `where` view
-/// onto a measured page type (the `_View` cells: `open [First,,,view] filters=`). Another mode, another view and a Document
-/// without `SourceTableView` keep blank fields, as they are not measured.
+/// onto a measured page type with a `SourceTableView` (the `_View` cells: `open [First,,,view] filters=`). Another mode and
+/// another view keep blank fields, as they are not measured. A target without `SourceTableView` keeps them too, although BC
+/// fills Rec there as well (the cells RunPageModeCreate_CardNone_View and _ListNone_View): the fill would put the assumption on
+/// tests that pass without one, so it waits for the pin of corpus PR 3140.
 pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
     let measured_view = |l: &ir::PartLink| l.entries.is_empty() && l.view.as_deref().is_some_and(where_only);
-    let document = engine.object_facts[target]
-        .page_type
-        .as_ref()
-        .is_some_and(|t| t.lower() == "document");
     ro.mode == ir::RunMode::Create
         && !ro.on_rec
         && ro.link.as_ref().is_some_and(measured_view)
         && page_type_measured(engine, target)
-        && (!document || engine.object_facts[target].has_source_table_view)
+        && engine.object_facts[target].has_source_table_view
 }
 
 /// The measured shapes: a measured page type; a `RunPageLink` of `field()` entries only; a `RunPageView` of a
