@@ -24,11 +24,6 @@ impl Session {
     pub(crate) fn quoted_calc_filter(&self, t: &TableDef, pos: usize, text: &str) -> Result<FilterExpr, Signal> {
         let ty = &t.fields[pos].ty;
         let measured_language = self.quoted_filter_language();
-        if !measured_language && filter::quoted_content_marked(text) {
-            return unsupported(format!(
-                "CalcFormula filter '{text}' in a session language that is not 1033 or 1031 (not measured)"
-            ));
-        }
         let operator = text.trim();
         if measured_language && matches!(operator, "<" | "<=" | "=" | ">" | ">=" | "<>") {
             assume(Assumption::CalcFormulaQuotedFilterText);
@@ -37,11 +32,25 @@ impl Session {
                 SYNTAX,
             ));
         }
+        // BC reads a formula once and keeps that reading for the field: a Boolean word first read under 1031 (`Yes`) raises, but
+        // gives its rows when 1033 read it before. That history is not kept here, so these words are read as in a language no
+        // cell measures: without the session's date and language context, and not at all where only the reader served them.
+        let unmeasured = !measured_language || *ty == RtType::Boolean && self.global_language() != 1033;
+        if unmeasured && filter::quoted_content_marked(text) {
+            return unsupported(format!(
+                "CalcFormula filter '{text}' in the session language {} (not measured)",
+                self.global_language()
+            ));
+        }
         // The reader passes over `@` on a value that is no text; BC does not.
         let parsed = if !matches!(ty, RtType::Code(_) | RtType::Text(_)) && text.contains('@') {
             Err(at_sign_error(ty, text)?)
-        } else if self.reads_as_one_value(ty, text) {
+        } else if operator.is_empty()
+            || !filter::quoted_content_has_operator(text) && (unmeasured || *ty == RtType::Date && operator != text)
+        {
             self.parse_one_value(ty, text)
+        } else if unmeasured {
+            self.parse_without_context(ty, text)
         } else {
             self.parse_expression(t, pos, text)
         };
@@ -72,22 +81,8 @@ impl Session {
         matches!(self.global_language(), 1033 | 1031)
     }
 
-    /// Whether `text` is one value, blanks kept, and no expression: blanks alone (BC reads any number of them as the empty
-    /// value), and a text without an operator where the reading of the expression is not measured (another language, outer
-    /// blanks on a Date) or depends on what was read before (a Boolean word under 1031, [`Self::parse_one_value`]).
-    fn reads_as_one_value(&self, ty: &RtType, text: &str) -> bool {
-        text.trim().is_empty()
-            || !filter::quoted_content_has_operator(text)
-                && match ty {
-                    RtType::Boolean => self.global_language() != 1033,
-                    RtType::Date => !self.quoted_filter_language() || text.trim() != text,
-                    _ => !self.quoted_filter_language(),
-                }
-    }
-
-    /// `text` as one quoted value. BC reads a formula once and keeps that reading for the field: `Yes` first read under 1031
-    /// raises, but gives its rows when 1033 read it before. That history is not kept here, so `Yes` and `No` give their rows,
-    /// and a word only 1031 knows (`Ja`) is read as an expression.
+    /// `text` as one quoted value, blanks kept: blanks alone (BC reads any number of them as the empty value), and a text
+    /// without an operator that no cell measures as an expression.
     fn parse_one_value(&self, ty: &RtType, text: &str) -> Result<FilterExpr, String> {
         let blank = text.trim().is_empty();
         if blank && *ty == RtType::Guid {
@@ -99,21 +94,21 @@ impl Session {
         } else {
             text
         };
-        let parsed = self.parse_quoted_content(ty, &format!("'{value}'"));
-        if parsed.is_err() && !blank && *ty == RtType::Boolean && self.global_language() == 1031 {
-            let parsed = self.parse_quoted_content(ty, text);
-            if parsed.is_ok() {
-                assume(Assumption::CalcFormulaQuotedFilterText);
-            }
-            return parsed;
-        }
-        parsed
+        self.parse_without_context(ty, &format!("'{value}'"))
+    }
+
+    fn parse_without_context(&self, ty: &RtType, text: &str) -> Result<FilterExpr, String> {
+        filter::parse_filter_both_at_signs_measured(text, &[], ty, &self.enum_members_fn())
     }
 
     /// `text` as a filter expression; an Option member may be named by its caption, where the captions are of the kind
     /// SetFilter measures.
     fn parse_expression(&self, t: &TableDef, pos: usize, text: &str) -> Result<FilterExpr, String> {
-        let parse = || self.parse_quoted_content(&t.fields[pos].ty, text);
+        let parse = || {
+            filter::with_date_context(self.date_filter_context_for(text), || {
+                self.parse_without_context(&t.fields[pos].ty, text)
+            })
+        };
         let captions = (self.global_language() == 1033)
             .then(|| self.measured_option_captions(t, pos))
             .flatten();
@@ -125,12 +120,6 @@ impl Session {
             assume(Assumption::CalcFormulaQuotedFilterText);
         }
         parsed
-    }
-
-    fn parse_quoted_content(&self, ty: &RtType, text: &str) -> Result<FilterExpr, String> {
-        filter::with_date_context(self.date_filter_context_for(text), || {
-            filter::parse_filter_both_at_signs_measured(text, &[], ty, &self.enum_members_fn())
-        })
     }
 
     /// A value longer than a Code or Text field raises what an assignment raises, under the filter's error code.
