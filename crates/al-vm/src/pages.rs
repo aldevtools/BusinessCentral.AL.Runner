@@ -17,7 +17,7 @@ use al_builtins::pagefmt::{self, Blank, ControlFormat};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
-use part_reload_landing::{ActionSave, HostActionStage, LastRowRead};
+use part_reload_landing::LastRowRead;
 use rust_decimal::prelude::ToPrimitive;
 use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size, step_back_fills_a_load};
 use std::cell::RefCell;
@@ -774,9 +774,8 @@ impl Session {
                     answer = Some(v)
                 }
                 Err(e) => {
-                    if let Signal::Error(error) = &e {
+                    if matches!(e, Signal::Error(_)) {
                         self.pages.failed_trigger = Some((object as u32, name.to_string()));
-                        self.pages.failed_in_action = Some((object as u32, name.to_string(), error.clone()));
                     }
                     result = Err(e)
                 }
@@ -793,7 +792,7 @@ impl Session {
                         }
                         Ok(_) => {}
                         Err(err) => {
-                            (self.pages.failed_trigger, self.pages.failed_in_action) = (None, None);
+                            self.pages.failed_trigger = None;
                             result = Err(err);
                             break;
                         }

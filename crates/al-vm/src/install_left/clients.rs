@@ -79,7 +79,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         curr_field_no,
         lenient_bind,
         failed_trigger,
-        failed_in_action,
         ext_answers,
         ext_vetoed,
         own_exited,
@@ -145,7 +144,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
         && !lenient_bind
         && failed_trigger.is_none()
-        && failed_in_action.is_none()
         && ext_answers.is_empty()
         && !ext_vetoed
         && !own_exited

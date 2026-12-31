@@ -293,18 +293,11 @@ impl Session {
 
     /// Part `child`'s link filters on `fields` become `fresh`.
     pub(super) fn replace_link_filters(&self, child: &St, fields: &[usize], fresh: Vec<FieldFilter>) {
-        Self::set_link_filters(&mut self.page_rec(child).borrow_mut(), fields, fresh);
-    }
-
-    /// The link filters of `rec` on `fields` become `fresh`.
-    pub(super) fn set_link_filters(
-        rec: &mut al_builtins::value::RecordState,
-        fields: &[usize],
-        fresh: Vec<FieldFilter>,
-    ) {
-        rec.filters
+        let rec = self.page_rec(child);
+        let mut r = rec.borrow_mut();
+        r.filters
             .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-        rec.filters.extend(fresh);
+        r.filters.extend(fresh);
     }
 
     /// Part `child`'s filters outside the link become `filters`.

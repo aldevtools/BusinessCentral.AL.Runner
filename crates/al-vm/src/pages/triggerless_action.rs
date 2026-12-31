@@ -79,7 +79,16 @@ impl Session {
                 "page extension trigger OnBeforeAction of action {element} in more than one page extension (the order is not pinned)"
             ));
         }
-        if self.has_source(st) && self.declares_row_or_find_trigger(st) {
+        if self.has_source(st)
+            && [
+                "onaftergetrecord",
+                "onaftergetcurrrecord",
+                "onfindrecord",
+                "onnextrecord",
+            ]
+            .iter()
+            .any(|t| self.declares(st, t))
+        {
             return unsupported(format!(
                 "action {element} without OnAction or RunObject on a page with row triggers (the reads after it are not pinned)"
             ));
@@ -96,29 +105,24 @@ impl Session {
                 part_served |= self.part_held_line(st, *control, child)?.is_some();
             }
         }
-        let stage = std::mem::take(&mut st.borrow_mut().host_action_stage);
         let run = self
             .page_action_event(st, "onbeforeactionevent", element)
             .and_then(|()| self.run_ext_after_action(st, before_ext))
             .and_then(|()| self.run_ext_after_action(st, after_ext))
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
-        self.note_action_code_ended(st, stage, run.is_err());
         match run {
             Err(Signal::Error(mut e)) => {
-                st.borrow_mut().refresh.cancel();
                 e.code = action_error_code(&e.code, &e.message);
                 Err(Signal::Error(e))
             }
-            Err(other) => Err(other),
-            Ok(()) => {
-                if part_served {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
-                    let asked = st.borrow().refresh.asked();
-                    self.ask_refresh_after_action(st, asked, false)?;
-                    self.run_refresh(st)?;
-                }
+            Ok(()) if part_served => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+                let asked = st.borrow().refresh.asked();
+                self.ask_refresh_after_action(st, asked, false)?;
+                self.run_refresh(st)?;
                 Ok(Value::Null)
             }
+            other => other.map(|()| Value::Null),
         }
     }
 }

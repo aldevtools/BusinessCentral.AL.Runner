@@ -1248,28 +1248,16 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
-        if self.part_kept_out_of_action_save(host, control, child)? {
-            return Ok(());
-        }
         let held_line = self.part_held_line(host, control, child)?;
         if held_line.is_some() && self.part_stays_over_host_move(host, control, child)? {
             return Ok(());
         }
         child.borrow_mut().last_row_read = Default::default();
         let mut same_link = true;
-        let mut by_saved_link = false;
-        let mut action_load = false;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
-            let (mut fresh, fields) = self.link_filters(host, control, child, link)?;
+            let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            let save = std::mem::take(&mut child.borrow_mut().action_save);
-            action_load = matches!(save, ActionSave::Loading(..));
-            let saved = save.saved_link();
-            // The action has ended (`load_part_of_action`): the part follows the link the save left.
-            if let (Some(link), true) = (&saved, action_load) {
-                fresh.clone_from(link);
-            }
             let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
             same_link = {
                 let r = rec.borrow();
@@ -1280,9 +1268,6 @@ impl Session {
                     .collect();
                 same_link_filters(&old, &fresh)
             };
-            if let Some(saved) = saved {
-                by_saved_link = !same_link && same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh);
-            }
             if keeps_link.is_some() && !child.borrow().dirty {
                 // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
                 if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
@@ -1335,9 +1320,9 @@ impl Session {
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => {
-                let moved = !same_link && !by_saved_link;
+                let moved = !same_link;
                 let landed = match held_line {
-                    Some(held) if action_load || self.part_landing_measured(host, moved) => {
+                    Some(held) if self.part_landing_measured(host, moved) => {
                         self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),

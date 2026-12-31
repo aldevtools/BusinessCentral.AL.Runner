@@ -753,9 +753,6 @@ pub(crate) struct PageClients {
     /// The page's own trigger (lower case) whose AL error ended the last page trigger call that failed, with the page's
     /// object; `None` after an extension's trigger failed. Read where the client turns a trigger's error into its own.
     pub(crate) failed_trigger: Option<(u32, String)>,
-    /// The same for the reads an action of the test makes after its code ran, with the error: cleared as that code ends,
-    /// read where the action ends (`pages/part_reload_landing.rs`).
-    pub(crate) failed_in_action: Option<(u32, String, Box<AlError>)>,
     /// The answers the page extensions' triggers of the last page trigger call stated (`exit(Value)`), in the order they ran.
     pub(crate) ext_answers: Vec<bool>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.

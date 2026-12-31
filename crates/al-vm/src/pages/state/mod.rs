@@ -555,13 +555,9 @@ pub struct PageState {
     /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
     /// (`part_host_update.rs`); cleared as the action ends.
     pub read_before_host_action: bool,
-    /// The save before a host action: the part kept out of it, then the link it loads by (`part_host_update.rs`).
-    pub action_save: crate::pages::ActionSave,
-    /// How far the action the test invoked on the page came (`part_reload_landing.rs`); cleared as the action ends.
-    pub host_action_stage: crate::pages::HostActionStage,
-    /// The fields the row held other than stored when the save before a host action began, with their values: what the test
-    /// typed. The page still shows them after that action failed (`part_reload_landing.rs`).
-    pub typed_before_action: Vec<(usize, Value)>,
+    /// The page held an unsaved edit when the action that runs now began, or an action around it did: its parts do not keep
+    /// their line (`part_reload_landing.rs` `part_held_line`); the action's end restores it.
+    pub action_began_dirty: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

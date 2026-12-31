@@ -8,10 +8,8 @@
 //! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
-//! The save of a host edit that an action makes first keeps the load of the part back ([`ActionSave`]). The reload of the
-//! action makes it, after `Error('')` the end of the action ([`Session::load_parts_the_save_left`]). A failed action makes no
-//! load: the part keeps its row and the next step loads it ([`Session::settle_failed_action`]). After a save that raised a
-//! text error behind the action the page never loads it, and a read that raises after the action can close the page.
+//! An action that began on a host with an unsaved edit is not served (`PageState::action_began_dirty`): its save loads the part
+//! before OnAction, on the first line.
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
@@ -35,69 +33,9 @@ pub(crate) enum LastRowRead {
     /// A test call moved in the part since its rows were read: the shown row is not it.
     TestMoved,
     /// A read of the host's walk to another record loaded the part without serving it ([`Session::note_read_passed_by`]): the
-    /// shown row is not the one BC finds from at the record the host arrives on.
+    /// shown row is not the one BC finds from at the record the host arrives on. The same after an action that began on a host
+    /// with an unsaved edit ([`Session::host_action_ended`]).
     PassedBy,
-}
-
-/// A linked part around the save of a host edit that an action makes first (`part_host_update.rs`).
-#[derive(Clone, Default)]
-pub(crate) enum ActionSave {
-    #[default]
-    None,
-    /// The save runs and does not read the part again; the load it kept back, once it came to the part.
-    Saving(Option<Vec<FieldFilter>>),
-    /// The save kept the load by these link filters back: the reload of the action makes it, else the end of the action
-    /// (`load_parts_the_save_left`). A load by its link is still the load of the action, not a move of the host.
-    Saved(Vec<FieldFilter>),
-    /// The load by these link filters is made now, whatever the host's row says (`load_part_of_action`).
-    Loading(Vec<FieldFilter>),
-    /// The action failed, so nothing loaded the part: the next step does (`load_part_left_by_failed_action`). Any other
-    /// sync of the part that reads it takes this mark, so the load is made once.
-    LeftByFailedAction,
-    /// On the host: its action failed after the save. The next test call reads the host's row as the rollback left it
-    /// (`settle_failed_action`).
-    HostActionFailed,
-}
-
-impl ActionSave {
-    /// The link the save left, for the load it kept back.
-    pub(super) fn saved_link(self) -> Option<Vec<FieldFilter>> {
-        match self {
-            ActionSave::Saved(link) | ActionSave::Loading(link) => Some(link),
-            _ => None,
-        }
-    }
-}
-
-/// How far the action the test invoked on a page came, on that page: where an error of the action was raised decides what its
-/// end does (`load_parts_the_save_left`, which takes it).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) enum HostActionStage {
-    /// No edit of the page is stored for it, and its code did not fail.
-    #[default]
-    Before,
-    /// The edit of the page is stored; its code has not run.
-    EditSaved,
-    /// The edit of the page is stored and the code of the action ended without an error.
-    CodeRan,
-    /// An error came out of its code: OnAction, a page extension trigger or an event subscriber around it, or a save that code
-    /// asked for. `edit_saved`: the edit of the page was stored before that code ran.
-    CodeFailed { edit_saved: bool },
-    /// The save after the action, which its code did not ask for, failed.
-    SaveAfterFailed,
-}
-
-impl HostActionStage {
-    /// The stage after the action's code, from the stage before it. The caller holds that one while the code runs, so an
-    /// action the code invokes on the same page does not change it.
-    pub(super) fn after_code(self, failed: bool) -> Self {
-        let edit_saved = self == Self::EditSaved;
-        match (failed, edit_saved) {
-            (true, _) => Self::CodeFailed { edit_saved },
-            (false, true) => Self::CodeRan,
-            (false, false) => self,
-        }
-    }
 }
 
 /// Whether two sets of link filters name the same rows.
@@ -153,8 +91,12 @@ enum LineNow {
 
 impl Session {
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
-    /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on).
+    /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on), and in an
+    /// action that began on an unsaved edit of the host.
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
+        if host.borrow().action_began_dirty {
+            return Ok(None);
+        }
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[control]
             .part_link
@@ -262,303 +204,26 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the save before an action comes to `child`, which it does not read (`save_edit_before_action_keeping_parts`):
-    /// the load is kept back.
-    pub(super) fn part_kept_out_of_action_save(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-    ) -> Result<bool, Signal> {
-        if !matches!(child.borrow().action_save, ActionSave::Saving(_)) {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
-            return Ok(false);
-        };
-        let (fresh, _) = self.link_filters(host, control, child, link)?;
-        child.borrow_mut().action_save = ActionSave::Saving(Some(fresh));
-        Ok(true)
+    /// A host action starts; answers what [`Self::host_action_ended`] puts back. One inside an action that began on an unsaved
+    /// edit counts as such an action too.
+    pub(super) fn host_action_starts(host: &St) -> bool {
+        let mut h = host.borrow_mut();
+        let outer = h.action_began_dirty;
+        h.action_began_dirty |= h.dirty;
+        outer
     }
 
-    /// The end of a host action. One that succeeds or ends with `Error('')` loads its parts once, by the link the save left,
-    /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
-    /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
-    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`; round 9 local BC cells `Bare_A_Q_N_d`, `Work_SB_Q_N_d`, `ChangeUpd_M_P_N`). `edited`: the test
-    /// had changed the host's row. Where the error was raised decides ([`HostActionStage`]).
-    pub(super) fn load_parts_the_save_left(
-        &mut self,
-        host: &St,
-        edited: bool,
-        ended: Result<Value, Signal>,
-    ) -> Result<Value, Signal> {
-        let parts = host.borrow().parts.clone();
-        let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
-        let goes_on = quiet || ended.is_ok();
-        let stage = std::mem::take(&mut host.borrow_mut().host_action_stage);
-        let code_failed = matches!(stage, HostActionStage::CodeFailed { .. });
-        let edited = edited && stage == HostActionStage::CodeFailed { edit_saved: true };
-        for (_, child) in &parts {
+    /// The host action ended, with or without an error. After one that began on an unsaved edit the next move of the host does
+    /// not find from the line the parts show: the part is not on the line BC has it on.
+    pub(super) fn host_action_ended(host: &St, outer: bool) {
+        let began_dirty = std::mem::replace(&mut host.borrow_mut().action_began_dirty, outer);
+        for (_, child) in &host.borrow().parts {
             let mut c = child.borrow_mut();
-            // The read before the action stays the last one of the part: the next host move finds from that line
-            // (corpus PR 3123 cells `BA_m_er_x_3_2_n`, `TA_m_er_x_3_2_n`).
-            if std::mem::take(&mut c.read_before_host_action) && edited && !goes_on {
-                c.last_row_read = LastRowRead::Shown;
+            c.read_before_host_action = false;
+            if began_dirty {
+                c.last_row_read = LastRowRead::PassedBy;
             }
         }
-        if stage == HostActionStage::CodeRan
-            && matches!(&ended, Ok(_) | Err(Signal::Error(_)))
-            && let Some(closed) = self.action_page_has_to_close(host)?
-        {
-            for (_, child) in &parts {
-                child.borrow_mut().action_save = ActionSave::None;
-            }
-            self.mark_closed(host);
-            return Err(closed);
-        }
-        // A refusal or the end of the run ends the test, and a page that closed loads nothing.
-        let over = !matches!(&ended, Ok(_) | Err(Signal::Error(_))) || !host.borrow().open;
-        if over {
-            for (_, child) in &parts {
-                child.borrow_mut().action_save = ActionSave::None;
-            }
-            return ended;
-        }
-        // The hosts and parts of the cells for an action that saved nothing or ended without a reload.
-        let bare = self.top_level_document_host(host) && !self.declares_row_or_find_trigger(host);
-        let mut failed_save = false;
-        let mut kept_back = false;
-        for (control, child) in &parts {
-            let save = std::mem::take(&mut child.borrow_mut().action_save);
-            if !child.borrow().open {
-                continue;
-            }
-            kept_back |= matches!(save, ActionSave::Saved(_));
-            match save {
-                ActionSave::Saved(link) if goes_on => self.load_part_of_action(host, *control, child, link)?,
-                // The page holds a validation error and never loads the part (round 9 local BC cell `Change_M_P_N`).
-                ActionSave::Saved(_) if stage == HostActionStage::SaveAfterFailed => {}
-                ActionSave::Saved(_) => {
-                    child.borrow_mut().action_save = ActionSave::LeftByFailedAction;
-                    failed_save = true;
-                }
-                _ if quiet && code_failed && bare && self.declares(child, "onaftergetrecord") => {
-                    if let (link, true) = self.part_link_now(host, *control, child)?
-                        && self.part_held_line(host, *control, child)?.is_some()
-                        && !self.part_needs_a_further_load(child)?
-                    {
-                        self.load_part_of_action(host, *control, child, link)?;
-                    }
-                }
-                _ if !goes_on && edited => {
-                    failed_save = failed_save || self.part_held_line(host, *control, child)?.is_some();
-                }
-                _ => {}
-            }
-        }
-        // A save that raised `Error('')` leaves the row dirty; the action still succeeds, the page shows the stored row and
-        // does not save again (round 9 local BC cells `Change_M_Q_N_d`, `ChangeUpd_M_Q_N`).
-        let save_may_have_raised = matches!(
-            stage,
-            HostActionStage::SaveAfterFailed | HostActionStage::CodeFailed { edit_saved: true }
-        );
-        if failed_save {
-            host.borrow_mut().action_save = ActionSave::HostActionFailed;
-        } else if quiet && save_may_have_raised && kept_back && host.borrow().dirty {
-            self.host_back_to_stored_row(host)?;
-        }
-        ended
-    }
-
-    /// The code of the action on `st` ended: `stage` is the one before it ran.
-    pub(super) fn note_action_code_ended(&mut self, st: &St, stage: HostActionStage, failed: bool) {
-        st.borrow_mut().host_action_stage = stage.after_code(failed);
-        self.pages.failed_in_action = None;
-    }
-
-    /// "Page has to close" for the error the reads after a host action raised, the host's edit saved and its code run
-    /// (round 9 local BC cells): a part's OnAfterGetRecord (`Work_G_P_N`, `Bare_G_Q_N`), and, with a load of a part
-    /// waiting, the host's OnAfterGetCurrRecord (`RWork_HC_P_N`, `RWork_HC_Q_N_d`) or its OnAfterGetRecord raising
-    /// `Error('')` (`RWork_HG_Q_N`). `None`, the runner's other answer: every other trigger, an error that is not `Error`,
-    /// and a page with a caption of its own, whose text is not pinned.
-    fn action_page_has_to_close(&mut self, host: &St) -> Result<Option<Signal>, Signal> {
-        let Some((object, name, error)) = self.pages.failed_in_action.take() else {
-            return Ok(None);
-        };
-        let host_object = host.borrow().object;
-        let named = self.page_caption(host) == self.engine.program.objects[host_object as usize].name;
-        if !self.top_level_document_host(host) || error.code != "Dialog" || !named {
-            return Ok(None);
-        }
-        // An OnAfterGetCurrRecord error has torn the page down already.
-        let parts = {
-            let h = host.borrow();
-            let parts = if h.open { &h.parts } else { &h.closed_parts };
-            parts.clone()
-        };
-        let of_part = object != host_object;
-        let raised = match name.as_str() {
-            "onaftergetrecord" if of_part => parts.iter().any(|(_, c)| c.borrow().object == object),
-            "onaftergetcurrrecord" => !of_part,
-            "onaftergetrecord" => error.message.is_empty(),
-            _ => false,
-        };
-        let mut waiting = of_part;
-        for (control, child) in &parts {
-            if raised && !waiting {
-                waiting = !self.part_link_now(host, *control, child)?.1;
-            }
-        }
-        if !raised || !waiting {
-            return Ok(None);
-        }
-        assume(Assumption::SubformKeepsShownLine);
-        // The part's text names the host's record (`Work_G_P_N`), a host trigger's does not (`RWork_HC_P_N`).
-        let caption = if of_part {
-            self.test_page_caption_from(host, false)?
-        } else {
-            self.page_caption(host)
-        };
-        Ok(Some(self.has_to_close(host, &error, caption)))
-    }
-
-    /// The fields of the row on `st` that hold another value than the stored row, on a page with parts.
-    pub(super) fn typed_on_host(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
-        if st.borrow().parts.is_empty() || !st.borrow().dirty || !self.has_source(st) {
-            return Ok(Vec::new());
-        }
-        let rec = self.page_rec(st);
-        let Some(stored) = self.gate_read(|s| s.stored_row(&rec))? else {
-            return Ok(Vec::new());
-        };
-        let r = rec.borrow();
-        let held = r.fields.iter().zip(&stored).enumerate();
-        Ok(held
-            .filter(|(_, (a, b))| !Self::same_values(std::slice::from_ref(*a), std::slice::from_ref(*b)))
-            .map(|(at, (a, _))| (at, a.clone()))
-            .collect())
-    }
-
-    /// The link filters `child` takes from the host's row now, and whether it stands under them.
-    fn part_link_now(&mut self, host: &St, control: usize, child: &St) -> Result<(Vec<FieldFilter>, bool), Signal> {
-        let engine = self.engine();
-        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
-            return Ok((Vec::new(), false));
-        };
-        let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        let rec = self.page_rec(child);
-        let r = rec.borrow();
-        let old: Vec<&FieldFilter> = (r.filters.iter())
-            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-            .collect();
-        let same = same_link_filters(&old, &fresh);
-        Ok((fresh, same))
-    }
-
-    /// The load an action owes `child`, by `link`, then the parts linked to `child` by Provider follow its new row (corpus PR
-    /// 3123 cell `PA_m_ok`).
-    fn load_part_of_action(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-        link: Vec<FieldFilter>,
-    ) -> Result<(), Signal> {
-        assume(Assumption::SubformKeepsShownLine);
-        child.borrow_mut().action_save = ActionSave::Loading(link);
-        let loaded = self.sync_part(host, control, child);
-        child.borrow_mut().action_save = ActionSave::None;
-        loaded?;
-        self.sync_dependents(child)
-    }
-
-    /// The next step after a failed action loads `child`, once: the next action before it runs, or a call on a part linked
-    /// to `child` by Provider (corpus PR 3123 cells `BB_m_er_x_3_2_a`, `PA_m_er_x_3_2_w`). A host move takes the mark in its
-    /// own load.
-    fn load_part_left_by_failed_action(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        if !matches!(child.borrow().action_save, ActionSave::LeftByFailedAction) || !child.borrow().open {
-            return Ok(());
-        }
-        let (link, _) = self.part_link_now(host, control, child)?;
-        self.load_part_of_action(host, control, child, link)
-    }
-
-    /// The parts a failed action left, before the next action runs.
-    pub(super) fn load_parts_left_by_failed_action(&mut self, host: &St) -> Result<(), Signal> {
-        let parts = host.borrow().parts.clone();
-        for (control, child) in &parts {
-            self.load_part_left_by_failed_action(host, *control, child)?;
-        }
-        Ok(())
-    }
-
-    /// The first test call on the page tree of `st` after an action that failed behind its save. The host shows its stored
-    /// row: the one before the save, unless the action committed it (corpus PR 3123 cells `BB_m_er_x_3_2_w`,
-    /// `BB_m_er_cx_3_2_w`). The part keeps its row, under the link of that host row. A call on a part linked by Provider
-    /// loads its source first.
-    pub(super) fn settle_failed_action(&mut self, st: &St) -> Result<(), Signal> {
-        let of_part = st
-            .borrow()
-            .host
-            .clone()
-            .and_then(|(h, control)| Some((h.upgrade()?, control)));
-        let host = of_part.as_ref().map_or_else(|| st.clone(), |(h, _)| h.clone());
-        if matches!(host.borrow().action_save, ActionSave::HostActionFailed) {
-            host.borrow_mut().action_save = ActionSave::None;
-            self.host_back_to_stored_row(&host)?;
-        }
-        let Some((host, control)) = of_part else {
-            return Ok(());
-        };
-        let engine = self.engine();
-        let provider = (page_of(&engine, &host).controls[control].part_link.as_ref()).and_then(|l| l.provider);
-        let source = provider.and_then(|p| Some((p, self.link_page(&host, control)?)));
-        match source {
-            Some((control, source)) => self.load_part_left_by_failed_action(&host, control, &source),
-            None => Ok(()),
-        }
-    }
-
-    fn host_back_to_stored_row(&mut self, host: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(host);
-        // A row the rollback took away is not measured: the page keeps it, as main does.
-        let Some(mut row) = self.stored_row(&rec)? else {
-            return Ok(());
-        };
-        let engine = self.engine();
-        let parts = host.borrow().parts.clone();
-        // What the test typed stays shown (round 9 local BC cells `Work_O_P_S`, `Work_A_P_N`), but for a field a part links to, which
-        // reads the stored value (cell `BB_l_er_x_3_2_w`). The page does not save it again.
-        let linked: Vec<usize> = (parts.iter())
-            .filter_map(|(control, _)| page_of(&engine, host).controls[*control].part_link.as_ref())
-            .filter(|link| link.provider.is_none())
-            .flat_map(|link| &link.entries)
-            .filter_map(ir::LinkEntry::host_field)
-            .collect();
-        for (at, value) in std::mem::take(&mut host.borrow_mut().typed_before_action) {
-            if !linked.contains(&at) && at < row.len() {
-                row[at] = value;
-            }
-        }
-        host.borrow_mut().dirty = false;
-        if !Self::same_values(&row, &rec.borrow().fields) {
-            assume(Assumption::SubformKeepsShownLine);
-            rec.borrow_mut().fields = row.into();
-        }
-        for (control, child) in &parts {
-            if !matches!(child.borrow().action_save, ActionSave::LeftByFailedAction) {
-                continue;
-            }
-            if let (link, false) = self.part_link_now(host, *control, child)?
-                && let Some(part_link) = page_of(&engine, host).controls[*control].part_link.as_ref()
-            {
-                let (_, fields) = self.link_filters(host, *control, child, part_link)?;
-                self.replace_link_filters(child, &fields, link);
-                child.borrow_mut().window.clear();
-            }
-        }
-        Ok(())
     }
 
     /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read

@@ -10,7 +10,6 @@
 //! another such part stands on a later row is refused (`refuse_update_in_action`). A part that opened on the row its
 //! OnOpenPage left Rec on and stands there still counts as on its first row here.
 
-use super::part_reload_landing::ActionSave;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::state::{TxWriteKind, WriteLogMark};
@@ -264,62 +263,10 @@ impl Session {
             )
     }
 
-    /// Whether the page of `st` declares a row trigger, or a find trigger that serves its rows.
-    pub(super) fn declares_row_or_find_trigger(&self, st: &St) -> bool {
-        [
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-            "onfindrecord",
-            "onnextrecord",
-        ]
-        .iter()
-        .any(|t| self.declares(st, t))
-    }
-
-    /// [`Self::save_edit_and_refresh`] before an action. A host without row triggers saves its edit and does not read a part
-    /// again that the action reads first (`read_later_part_rows_before_action`): `A dirty host adds only its save trigger`
-    /// (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10` for an action with and without OnAction).
-    pub(super) fn save_edit_before_action_keeping_parts(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
-        let engine = self.engine();
-        let reads = page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-            || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
-            || !self.ext_after_action(st, idx).is_empty();
-        let parts = st.borrow().parts.clone();
-        let mut kept = Vec::new();
-        if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
-            for (control, child) in &parts {
-                // A part that still owes the load of an outer action makes it in this save.
-                if matches!(child.borrow().action_save, ActionSave::None)
-                    && self.declares(child, "onaftergetrecord")
-                    && self.part_held_line(st, *control, child)?.is_some()
-                    && !self.part_needs_a_further_load(child)?
-                {
-                    child.borrow_mut().action_save = ActionSave::Saving(None);
-                    kept.push(child.clone());
-                }
-            }
-        }
-        let saved = self.save_edit_and_refresh(st);
-        // A save that failed kept no load back.
-        let load_kept = |c: &St| matches!(c.borrow().action_save, ActionSave::Saving(Some(_)));
-        if !kept.is_empty() && saved.is_ok() || kept.iter().any(load_kept) {
-            assume(Assumption::SubformKeepsShownLine);
-        }
-        // The load after the action is by the link values the save left, from the held line (`part_reload_landing.rs`).
-        for child in kept {
-            let mut c = child.borrow_mut();
-            c.action_save = match std::mem::take(&mut c.action_save) {
-                ActionSave::Saving(Some(load)) => ActionSave::Saved(load),
-                _ => ActionSave::None,
-            };
-        }
-        saved
-    }
-
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the
     /// rule serves (`part_held_line`) reads the later row it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`,
-    /// whatever the action does). `clean_host`: the test typed nothing into the host's row before the action.
-    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St, clean_host: bool) -> Result<(), Signal> {
+    /// whatever the action does). `on_action`: the action has an OnAction trigger, as the pinned ones do.
+    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St, on_action: bool) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
@@ -329,10 +276,10 @@ impl Session {
                 && self.part_held_line(st, *control, child)?.is_some()
                 && !self.part_needs_a_further_load(child)?
             {
-                // WF3_*_Action pins it for the one part of its clean host, linked by field() alone. The read comes before OnAction,
-                // so what the action does later cannot change it.
+                // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
+                // what the action does later cannot change it.
                 let pinned =
-                    clean_host && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
+                    on_action && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
                 let read = self.read_later_part_row(child, pinned)?;
                 child.borrow_mut().read_before_host_action = read;
             }
@@ -347,7 +294,7 @@ impl Session {
             return Ok(false);
         };
         if !pinned || rows.len() > 3 {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+            assume(Assumption::SubformKeepsShownLine);
         }
         let rec = self.page_rec(child);
         self.read_refilled_row(child, &rec, &rows[at])?;

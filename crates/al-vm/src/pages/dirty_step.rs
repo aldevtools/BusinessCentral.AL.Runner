@@ -162,22 +162,11 @@ impl Session {
                 );
             }
             if !row_trigger {
-                self.save_row_before_action(st)?;
+                self.save_row(st)?;
             }
         }
         // The refresh the action asks for reads the row again.
         st.borrow_mut().refresh.ask_after_action();
-        Ok(())
-    }
-
-    /// `save_row` of the edit an action saves before it runs. The page notes that it is stored, for an action whose code fails
-    /// after it (`load_parts_the_save_left`).
-    pub(super) fn save_row_before_action(&mut self, st: &St) -> Result<(), Signal> {
-        let typed = self.typed_on_host(st)?;
-        self.save_row(st)?;
-        let mut s = st.borrow_mut();
-        s.host_action_stage = HostActionStage::EditSaved;
-        s.typed_before_action = typed;
         Ok(())
     }
 
@@ -367,7 +356,6 @@ impl Session {
     /// `TestPage.*` with the rules above in front. The page notes the call (`note_test_call`), so a rule pinned for one
     /// scenario knows what the test did since the page opened.
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
-        self.settle_failed_action(st)?;
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, None, args.len());
         self.end_read_at_test_call(st, call);
@@ -488,7 +476,6 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         let st = &c.page;
-        self.settle_failed_action(st)?;
         self.end_test_filter_steps_elsewhere(st, method);
         let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());

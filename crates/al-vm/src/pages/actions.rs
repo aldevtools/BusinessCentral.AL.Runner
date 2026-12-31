@@ -29,12 +29,12 @@ impl Session {
 
     /// The `OnAfterAction` triggers that `modify(action)` blocks of page extensions add to action `idx`, in the order the
     /// extensions apply: (extension object, routine).
-    pub(super) fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
+    fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
         self.ext_action_triggers(st, idx, "onafteraction")
     }
 
     /// The triggers `name` that `modify(action)` blocks of page extensions add to action `idx`: (extension object, routine).
-    pub(super) fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
+    fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
         let engine = self.engine();
         page_of(&engine, st).controls[idx]
             .ext_triggers
@@ -834,8 +834,7 @@ impl Session {
         );
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
-        self.load_parts_left_by_failed_action(st)?;
-        let edited = st.borrow().dirty;
+        let outer_began_dirty = Self::host_action_starts(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
         self.hidden_ask_action_starts(st);
         let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
@@ -859,7 +858,7 @@ impl Session {
             s.gone_new_line_settled = false;
             std::mem::take(&mut s.marked_rows_held)
         };
-        let r = self.load_parts_the_save_left(st, edited, r);
+        Self::host_action_ended(st, outer_began_dirty);
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         // An action that turned MarkedOnly on for a list with row triggers: the moves after it walk only the marked rows
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
@@ -901,7 +900,7 @@ impl Session {
     }
 
     /// Saves the edit before an action and refreshes the page.
-    pub(super) fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -944,7 +943,7 @@ impl Session {
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
             let rec = self.page_rec(st);
             self.reset_table_globals(&rec)?;
-            self.save_row_before_action(st)?;
+            self.save_row(st)?;
         }
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
@@ -978,7 +977,7 @@ impl Session {
         if dirty_reread_only && st.borrow().host.is_none() {
             // The edit reaches the server with the action, so the rows read after it hold it
             // (Name reads 'dirty' after the action in the same tests).
-            self.save_row_before_action(st)?;
+            self.save_row(st)?;
         }
         // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
         // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
@@ -1000,13 +999,13 @@ impl Session {
                 && !self.declares(st, "onnextrecord")
                 || self.saves_edit_before_action(st));
         if saves_first {
-            self.save_row_before_action(st)?;
+            self.save_row(st)?;
         } else if was_dirty
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            self.save_edit_before_action_keeping_parts(st, idx)?;
+            self.save_edit_and_refresh(st)?;
             st.borrow_mut().refresh.cancel();
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
@@ -1041,7 +1040,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
-            self.read_later_part_rows_before_action(st, !was_dirty)?;
+            self.read_later_part_rows_before_action(st, true)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
@@ -1370,8 +1369,7 @@ impl Session {
                         st.borrow_mut().refresh.note_save_after_first_read();
                     } else {
                         st.borrow_mut().dirty = true;
-                        self.save_row(st)
-                            .inspect_err(|_| st.borrow_mut().host_action_stage = HostActionStage::SaveAfterFailed)?;
+                        self.save_row(st)?;
                     }
                 }
             }
