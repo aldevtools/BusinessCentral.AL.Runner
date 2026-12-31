@@ -47,7 +47,6 @@ impl Session {
     ) -> Result<Option<AlError>, Signal> {
         // The part order after a refused OK is not measured where the handler then raised: every close below keeps its walk.
         st.borrow_mut().close.forget_measured_ok();
-        self.refuse_filled_part_after_handler_error(st)?;
         if self.relation_closed_in_handler(st) {
             return self.close_relation_lookup_after_handler_error(st).map(|()| None);
         }

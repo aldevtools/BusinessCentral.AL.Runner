@@ -612,6 +612,8 @@ pub struct PageState {
     pub window_was_read: bool,
     /// The open read served this part as filled before its first read (`part_filled_before_read.rs`).
     pub filled_part_read: bool,
+    /// The client's cursor row of such a part: its key at the open read and after each test call on the part.
+    pub filled_cursor_key: Vec<Value>,
     /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
     pub positioned_at_part_open: bool,
     /// Whether Rec stood on a row when this part's first OnFindRecord was asked (`part_filled_before_read.rs`).

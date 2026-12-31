@@ -1088,6 +1088,7 @@ impl Session {
         if filled_part {
             assume(Assumption::PartOpenRowsBeforeFirst);
             st.borrow_mut().filled_part_read = true;
+            st.borrow_mut().filled_cursor_key = forward[0].key.clone();
         }
         before.reverse();
         let first = forward[0].clone();

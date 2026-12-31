@@ -359,3 +359,25 @@ page 54028 "NB34 Sheet Host"
         CurrPage.P.Page.Fill();
     end;
 }
+
+page 54029 "NB34 Two Parts Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P0; "NB34 Lines") { } part(P1; "NB34 Lines") { } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P0.Page.Fill(); CurrPage.P1.Page.Fill();
+    end;
+}
+
+page 54030 "NB34 Three Parts Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P0; "NB34 Lines") { } part(P1; "NB34 Lines") { } part(P2; "NB34 Lines") { } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P0.Page.Fill(); CurrPage.P1.Page.Fill(); CurrPage.P2.Page.Fill();
+    end;
+}

@@ -1,7 +1,7 @@
 //! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read, leaving Rec past the first row
 //! (al-runner issue 12634). The open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
 //! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (merged, not at the pin yet),
-//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests", assumption `part-open-rows-before-first`.
+//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PR 3146, open), assumption `part-open-rows-before-first`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -37,9 +37,10 @@ impl Session {
             return false;
         };
         use al_ir::PageType::{Card, Document, List, ListPlus};
+        // A Card shown as a part fails in BC with "Server page is already open.": only a top-level host is measured.
         let plain = {
             let h = host.borrow();
-            h.mode != PageMode::New && !h.lookup
+            h.mode != PageMode::New && !h.lookup && h.host.is_none()
         };
         plain && matches!(self.page_type(&host), Some(Card | Document | List | ListPlus))
     }
@@ -83,51 +84,85 @@ impl Session {
         Ok(st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &key)))
     }
 
-    /// The close of a host reads the cursor row of each part served as filled: the test's `Close()`, and the end of a modal
-    /// handler (Card_PartFilledOnRowThree_CloseReadsRowThree `close` `R3;`, Card_ModalPartFilledOnRowThree_ReadsBackToRowOne).
-    /// A close by an action or another route, and a close with a changed row in the part, are not measured.
+    /// The close of a host reads the cursor row of each part served as filled, before the close triggers, a second part before
+    /// the first (CloseTriggers_PartRowIsReadBeforeTheCloseTriggers, TwoParts_CloseReadsTheSecondPartFirst). Measured: the test's
+    /// `Close()` on a page that is not modal, the end of a handler that left the page open, and OK
+    /// (Card_PartFilledOnRowThree_CloseReadsRowThree, Run_HandlerLeavesOpen_CloseReadsThePartRow, Card_OkReadsThePartRow,
+    /// Modal_HandlerInvokesOk_ReadsThePartRowInTheHandlerOnly). `Close()` on a modal page raises in BC
+    /// (Modal_HandlerCallsClose_ReadsTheRowAndRunModalFails) and is refused here, as is every other shape.
     pub(super) fn filled_parts_read_at_close(
         &mut self,
         st: &St,
+        action: &str,
         test_close: bool,
         via_action: bool,
         handler_end: bool,
     ) -> Result<(), Signal> {
-        let (parts, handler_end) = {
+        let served = |c: &St| c.borrow().filled_part_read;
+        let (parts, hidden, modal) = {
             let s = st.borrow();
-            (s.parts.clone(), handler_end && s.modal)
+            let parts: Vec<St> = s.parts.iter().map(|(_, c)| c.clone()).filter(served).collect();
+            (parts, s.hidden_parts.iter().any(|(_, c)| served(c)), s.modal)
         };
-        for (_, child) in parts {
-            let (served, changed, on_row) = {
+        if hidden {
+            return unsupported("closing a page whose hidden part was filled before its first read (not pinned)");
+        }
+        if parts.is_empty() {
+            return Ok(());
+        }
+        let measured = if via_action {
+            action == "OK"
+        } else {
+            handler_end || (test_close && !modal)
+        };
+        if !measured {
+            return unsupported(
+                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal (not pinned)",
+            );
+        }
+        if parts.len() > 2 {
+            return unsupported("closing a page with more than two parts filled before their first read (not pinned)");
+        }
+        for child in parts.iter().rev() {
+            let (changed, on_row) = {
                 let c = child.borrow();
-                (
-                    c.filled_part_read,
-                    c.dirty || c.draft || c.stale,
-                    c.cursor == Cursor::Row,
-                )
+                (c.dirty || c.draft || c.stale, c.cursor == Cursor::Row)
             };
-            if !served {
-                continue;
-            }
-            if via_action || !(test_close || handler_end) {
-                return unsupported(
-                    "closing a page whose part was filled before its first read, other than by Close() or the end of a modal handler (not pinned)",
-                );
-            }
             if changed {
                 return unsupported(
                     "closing a page with a changed row in a part that was filled before its first read (not pinned)",
                 );
             }
-            if on_row {
-                assume(Assumption::PartOpenRowsBeforeFirst);
-                self.populate_current(&child)?;
+            if !on_row {
+                continue;
             }
+            if !Self::same_key(&self.row_key(&self.page_rec(child))?, &child.borrow().filled_cursor_key) {
+                return unsupported(
+                    "closing a page whose filled part has its Rec moved off the cursor row by AL (not pinned)",
+                );
+            }
+            assume(Assumption::PartOpenRowsBeforeFirst);
+            self.populate_current(child)?;
         }
         Ok(())
     }
 
-    /// No cell closes a page whose handler raised while a part of it was served as filled.
+    /// The part `recv` names, where it was served as filled: a test's call on it may move the cursor.
+    pub(super) fn filled_part_called(recv: Option<&Value>) -> Option<St> {
+        match recv {
+            Some(Value::TestPage(h)) => Some(st_of(h).clone()).filter(|st| st.borrow().filled_part_read),
+            _ => None,
+        }
+    }
+
+    /// Where Rec stands after a test's call on a served part is the client's cursor row.
+    pub(super) fn note_filled_part_cursor(&mut self, st: &St) -> Result<(), Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        st.borrow_mut().filled_cursor_key = key;
+        Ok(())
+    }
+
+    /// No cell closes a page whose handler raised, with a part served as filled, as the runner closes it.
     pub(super) fn refuse_filled_part_after_handler_error(&self, st: &St) -> Result<(), Signal> {
         if st.borrow().parts.iter().any(|(_, c)| c.borrow().filled_part_read) {
             return unsupported(

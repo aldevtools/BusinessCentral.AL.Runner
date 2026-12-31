@@ -193,4 +193,91 @@ codeunit 54040 "NB34 Tests"
     begin
         Error('boom');
     end;
+
+    [Test]
+    procedure TwoServedParts()
+    var
+        Card: TestPage "NB34 Two Parts Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure ThreeServedParts()
+    var
+        Card: TestPage "NB34 Three Parts Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('ClosingHandler')]
+    procedure ModalHandlerCallsClose()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        asserterror Page.RunModal(Page::"NB34 Lines Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure ClosingHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('OkHandler')]
+    procedure ModalHandlerInvokesOk()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.RunModal(Page::"NB34 Lines Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure OkHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('LeaveHandler')]
+    procedure PageRunLeftOpen()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.Run(Page::"NB34 Lines Host", Head);
+    end;
+
+    [PageHandler]
+    procedure LeaveHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('RunRaisingHandler')]
+    procedure PageRunHandlerRaises()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        asserterror Page.Run(Page::"NB34 Lines Host", Head);
+    end;
+
+    [PageHandler]
+    procedure RunRaisingHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Error('boom');
+    end;
 }

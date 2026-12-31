@@ -27,9 +27,6 @@ rows before	1	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfThree
 rows before	2	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
 rows before	18	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowNineteen_ReadsBackEighteenRows
 rows before	19	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwenty_ReadsBackNineteenRows
-rows after	0	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
-rows after	1	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfThree_ReadsForwardThenBack
-rows after	2	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwentyEightOfThirty_StepsBackTwentyRows
 step back fills a window	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
 step back fills a window	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThirtyOfThirty_StepsBackTwentyRows
 step back fills a window	20 to 26 rows before	NOT MEASURED no cell has that many rows before
@@ -43,10 +40,27 @@ SubPageLink	none	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_R
 SubPageLink	matches every row	corpus-pr3127:"PHF Part Open Tests"/Card_LinkedPartFilledOnRowThree_ReadsBackToRowOne
 inserts allowed	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
 inserts allowed	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartWithInsertsFilledOnRowThree_NextReachesTheNewLine
-close by	Close	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
-close by	handler end	corpus-pr3127:"PHF Part Open Tests"/Card_ModalPartFilledOnRowThree_ReadsBackToRowOne
-close by	action	NOT MEASURED no cell closes this way
-close by	page code	NOT MEASURED no cell closes this way
-close by	handler error	NOT MEASURED no cell closes this way
 changed row at close	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
 changed row at close	true	NOT MEASURED no cell types in the part
+rows after	1	corpus-pr3146:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfTwenty_ReadsToTheEndThenBackOne
+rows after	3	corpus-pr3146:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfFive_ReadsToTheEndThenBackOne
+rows after	18	corpus-pr3146:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfTwenty_ReadsToTheEndThenBackOne
+rows after	0	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+close by	Close	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
+close by	handler end	corpus-pr3127:"PHF Part Open Tests"/Card_ModalPartFilledOnRowThree_ReadsBackToRowOne
+close by	OK	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+close by	Close on a modal page	corpus-pr3146:"PHF Part Open Tests"/Modal_HandlerCallsClose_ReadsTheRowAndRunModalFails
+close by	CurrPage.Close	corpus-pr3146:"PHF Part Open Tests"/Action_CurrPageCloseReadsThenRefills
+close by	handler error	corpus-pr3146:"PHF Part Open Tests"/Run_HandlerRaises_CloseReadsThePartRow
+close by	Cancel	NOT MEASURED no cell closes with Cancel
+filled parts	1	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+filled parts	2	corpus-pr3146:"PHF Part Open Tests"/TwoParts_CloseReadsTheSecondPartFirst
+filled parts	3	NOT MEASURED no cell has three filled parts
+close triggers	none	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+close triggers	host and part	corpus-pr3146:"PHF Part Open Tests"/CloseTriggers_PartRowIsReadBeforeTheCloseTriggers
+part Rec moved by AL	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+part Rec moved by AL	true	NOT MEASURED every host action fills the part again before the close
+part hidden	false	corpus-pr3146:"PHF Part Open Tests"/Action_NoActionInvoked_CloseReadsRowThree
+part hidden	true	corpus-pr3146:"PHF Part Open Tests"/Action_PartHidden_CloseStillReadsRowThree
+host top-level	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+host top-level	false	NOT MEASURED a Card shown as a part fails in BC before any read

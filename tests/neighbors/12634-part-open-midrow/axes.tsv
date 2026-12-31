@@ -9,12 +9,17 @@ host mode	cells	View|Edit
 host lookup mode	cells	false
 rec filled by	cells	HostGetRecord|HostGetCurrRecord
 rows before	rule	1|2|19
-rows after	rule	0|1|2
+rows after	rule	0|1|18
 step back fills a window	cells	false
 open route	rule
 temporary source	rule
 SubPageLink	rule
 inserts allowed	rule
+host top-level	cells	true
 # gate: al-vm/src/pages/part_filled_before_read.rs, filled_parts_read_at_close
-close by	cells	Close|handler end
+close by	cells	Close|handler end|OK
 changed row at close	cells	false
+filled parts	cells	1|2
+close triggers	rule
+part Rec moved by AL	cells	false
+part hidden	cells	false

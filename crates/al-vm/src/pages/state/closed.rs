@@ -91,6 +91,7 @@ closed_check! {
     landing_first: !*landing_first,
     window_was_read: !*window_was_read,
     filled_part_read: !*filled_part_read,
+    filled_cursor_key: filled_cursor_key.is_empty(),
     positioned_at_part_open: !*positioned_at_part_open,
     stood_before_first_find: stood_before_first_find.is_none(),
     first_row_landing: untouched(first_row_landing),
