@@ -577,6 +577,9 @@ impl Providers {
                 al_builtins::stream::write_bytes(&blob, &o.bytes);
                 if let Some(mark) = placeholder {
                     blob.borrow_mut().put_mark(mark.clone());
+                } else if o.logo_icon.is_some_and(|i| i.host_bytes) {
+                    blob.borrow_mut()
+                        .put_mark(al_builtins::stream::MEDIA_ICON_HOST_HEADER.into());
                 } else if al_builtins::media::jpg_holding_png(o) {
                     blob.borrow_mut()
                         .put_mark(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
@@ -615,7 +618,7 @@ impl Providers {
                 }
                 // The icon of a logo: its Content, Mime Type, Height and Width (`MediaObject::logo_icon`).
                 match o.logo_icon {
-                    Some(assumed) => mat::Entry::ok(row).assuming(assumed),
+                    Some(icon) => mat::Entry::ok(row).assuming(icon.assumed),
                     None => mat::Entry::ok(row),
                 }
             })

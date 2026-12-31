@@ -192,6 +192,10 @@ pub const TENANT_LAYOUT_STORED: &str = "the stored Layout of a Tenant Report Lay
 /// app's logo is imported into, onprem the file header of corpus:"LT US App Logo"; an exported PNG, corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture), bytes not pinned.
 pub const MEDIA_PNG_STORED_REENCODED: &str = "the Tenant Media Content of an imported PNG";
 
+/// The mark on the Tenant Media Content of a logo's icon whose stored header differs by host
+/// (`media_picture::IconBytes::HostDependent`): it has a value and the file's length, its bytes are refused.
+pub const MEDIA_ICON_HOST_HEADER: &str = "the Guided Experience icon of a JPEG logo";
+
 /// The mark on the Tenant Media Content of a .jpg file holding a PNG (`media::jpg_holding_png`): BC re-encodes it.
 pub const MEDIA_JPG_HOLDING_PNG: &str = "Media.ImportFile of a .jpg holding a PNG";
 
@@ -330,6 +334,13 @@ pub fn render_pending_error(report: &str) -> Signal {
     if report == MEDIA_PNG_STORED_REENCODED {
         return Signal::Unsupported(
             "the stored Tenant Media content of an imported PNG (BC re-encodes it; UsAppLogo.al and W7Media.al do not pin the bytes)"
+                .into(),
+        );
+    }
+    if report == MEDIA_ICON_HOST_HEADER {
+        return Signal::Unsupported(
+            "the bytes of a JPEG logo's Guided Experience icon from the 29 series (BC on Linux keeps the file, BC on Windows \
+             rewrites 3 bytes of its header; runner issue 12679)"
                 .into(),
         );
     }
@@ -1429,7 +1440,10 @@ fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> 
     }
     // The stored content of an imported PNG has a value (corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream,
     // onprem corpus:"LT S Media Files"/Media_ImportFile_ExportFile `hascontent=Yes`); its bytes are not pinned.
-    if buf.render_pending.as_deref() == Some(MEDIA_PNG_STORED_REENCODED) {
+    if matches!(
+        buf.render_pending.as_deref(),
+        Some(MEDIA_PNG_STORED_REENCODED | MEDIA_ICON_HOST_HEADER)
+    ) {
         return Ok(Value::Boolean(true));
     }
     // Content carried unread in the company build is never empty (Temp Blob.FromFieldRef asks, TempBlobImpl.Codeunit.al:76).
@@ -1499,6 +1513,10 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
     // The size of a placeholder report output is known only to be greater than 0 (`placeholder_output::size`).
     if let Some(mark) = crate::placeholder_output::of(&buf) {
         return Ok(crate::placeholder_output::size(mark));
+    }
+    // A rewritten icon header keeps the length (`MEDIA_ICON_HOST_HEADER`).
+    if buf.loaded && buf.render_pending.as_deref() == Some(MEDIA_ICON_HOST_HEADER) {
+        return Ok(Value::Integer(buf.bytes.len() as i32));
     }
     buf.observe()?;
     // Only the sign is pinned for a call stack text: it is not empty (corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob).

@@ -1967,8 +1967,8 @@ const JPEG_LOGO_MIME_8X8: [(Option<&str>, &str); 3] = [
 
 /// al-runner issue 9111: the four JPEG logos of open corpus PR 1594 (UsAppLogoJpegSizes.al: baseline 535 x 534, 16 x 8 and
 /// 400 x 300, progressive 535 x 534) on Windows BC 27.5 and 29.0: the Logo has a value, its Media row holds the file's bytes,
-/// Mime Type image/jpeg and the picture's size. A pass through assumption `app-logo-jpeg-sizes`; BC 28 stays refused, and so
-/// does the measured 535 x 534 file with a JFIF header of units 1 and 96 dpi.
+/// Mime Type image/jpeg and the picture's size. A pass through assumption `app-logo-jpeg-sizes`; BC 28 and the measured
+/// 535 x 534 file with a JFIF header of units 1 and 96 dpi pass through `app-logo-picture-formats` instead.
 #[test]
 fn issue_9111_jpeg_logos_of_the_measured_sizes() {
     let main = |w: i32, h: i32, len: usize| {
@@ -2132,7 +2132,7 @@ codeunit 50000 T {{ Subtype = Test;
             );
         }
     }
-    // Not the measured call: a text description (main's 0 x 0 stays); BC 28 (main's answer for the pinned 8 x 8 logo).
+    // Not the measured call: a text description (main's 0 x 0 stays).
     let o = run_over_system_as(
         Some("29.0"),
         MAIN_ID,
@@ -2143,20 +2143,17 @@ codeunit 50000 T {{ Subtype = Test;
     assert_eq!(o[0].1, Outcome::Pass, "text description: {o:?}");
     let o = run_over_system_as(Some("29.0"), MAIN_ID, g(), None, &main("'a logo'", &header("011")));
     assert_eq!(o[0].1, Outcome::Pass, "text description, header: {o:?}");
-    let o = run_over_system_as(
-        Some("28.5"),
-        MAIN_ID,
-        e(),
-        None,
-        &main("Id", &size(0, 0, "application/octet-stream")),
-    );
-    assert_eq!((&o[0].1, o[0].2.is_empty()), (&Outcome::Pass, true), "28.5 E: {o:?}");
-    let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &header("011")));
-    assert_eq!(
-        (&o[0].1, o[0].2.is_empty()),
-        (&Outcome::Pass, true),
-        "28.5 E header: {o:?}"
-    );
+    // BC 28, the pinned 8 x 8 logo's icon (measured 2026-12-31 on BC 28.5, a JPEG of JFIF density units 0: 8 x 8 size,
+    // image/jpeg, header rewritten; corpus PR 2968 asserts the rewrite below 29): assumption `app-logo-picture-formats`.
+    let formats = [al_builtins::assumptions::Assumption::AppLogoPictureFormats];
+    for (what, check) in [("size", size(8, 8, "image/jpeg")), ("header", header("100"))] {
+        let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &check));
+        assert_eq!(
+            (&o[0].1, &o[0].2[..]),
+            (&Outcome::Pass, &formats[..]),
+            "28.5 E {what}: {o:?}"
+        );
+    }
     // The logo's own Media row: its other columns are the blank row (corpus UsAppLogoJpegSizes.al "Columns (asserted)").
     let o = run_over_system_as(
         Some("29.0"),

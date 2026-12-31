@@ -33,6 +33,37 @@ codeunit 50001 "Logo Neighbors"
         CheckIcon(Holder, 24, 16, 'image/jpeg');
     end;
 
+    // Valid on the 29 series, the default target of this app: a read of the icon's bytes depends on the host.
+    [Test]
+    procedure IconHasAValueAndTheFileLength()
+    var
+        Holder: Record "Logo Holder";
+        TenantMedia: Record "Tenant Media";
+    begin
+        Import(Holder, CreateGuid());
+        TenantMedia.Get(Holder.Pic.MediaId());
+        TenantMedia.CalcFields(Content);
+        if not TenantMedia.Content.HasValue() then
+            Error('no content');
+        if TenantMedia.Content.Length() <> 637 then
+            Error('length %1', TenantMedia.Content.Length());
+    end;
+
+    [Test]
+    procedure IconBytesRead()
+    var
+        Holder: Record "Logo Holder";
+        TenantMedia: Record "Tenant Media";
+        InS: InStream;
+        B: Byte;
+    begin
+        Import(Holder, CreateGuid());
+        TenantMedia.Get(Holder.Pic.MediaId());
+        TenantMedia.CalcFields(Content);
+        TenantMedia.Content.CreateInStream(InS);
+        InS.Read(B);
+    end;
+
     [Test]
     procedure ImportWithATextDescription()
     var

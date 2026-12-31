@@ -89,24 +89,38 @@ fn bmp(b: &[u8]) -> Option<(i32, i32)> {
     complete.then_some((le(18)?, le(22)?))
 }
 
-/// The Guided Experience icon of the picture in `b`: the picture, and the bytes to store where they are not the file's.
-/// `None` where the stored icon is not measured: GIF and BMP before BC 29 (BC re-encodes them), and a JPEG with a JFIF
-/// header of density units other than 1 that is not the measured header. That header (units 0, density 1 x 1) is rewritten
-/// before BC 29 and kept from BC 29 (`from_29`); a JPEG with units 1, or without a leading JFIF segment, is kept.
-pub fn icon(b: &[u8], from_29: bool) -> Option<(Picture, Option<Vec<u8>>)> {
+/// What the icon's stored content holds.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IconBytes {
+    File,
+    Rewritten(Vec<u8>),
+    /// The file's bytes, which a look at refuses: BC on Linux 29 keeps them, while Windows 29.0 rewrote 3 bytes of the same
+    /// header in the logos of corpus PR 1594 (corpus PR 2968, `LTUSAppLogoJpegSizes` header).
+    HostDependent,
+}
+
+/// The Guided Experience icon of the picture in `b`. `None` where the stored icon is not measured: GIF and BMP before BC 29
+/// (BC re-encodes them), and a JPEG with a JFIF header of density units other than 1 that is not the measured header. That
+/// header (units 0, density 1 x 1) is rewritten before BC 29 and depends on the host from BC 29 (`from_29`); a JPEG with
+/// units 1, or without a leading JFIF segment, is kept.
+pub fn icon(b: &[u8], from_29: bool) -> Option<(Picture, IconBytes)> {
     let p = picture(b)?;
     if p.format != Format::Jpeg {
-        return from_29.then_some((p, None));
+        return from_29.then_some((p, IconBytes::File));
     }
     let jfif = b.get(3) == Some(&0xE0) && b.get(6..11) == Some(&b"JFIF\0"[..]);
     if !jfif || b.get(13) == Some(&1) {
-        return Some((p, None));
+        return Some((p, IconBytes::File));
     }
     if !jfif_header_of_measured_logos(b) {
         return None;
     }
-    let rewritten = (!from_29).then(|| windows_stored_icon_bytes(b.to_vec()));
-    Some((p, rewritten))
+    let stored = if from_29 {
+        IconBytes::HostDependent
+    } else {
+        IconBytes::Rewritten(windows_stored_icon_bytes(b.to_vec()))
+    };
+    Some((p, stored))
 }
 
 #[cfg(test)]
@@ -123,7 +137,9 @@ mod tests {
     }
 
     fn jfif(units: u8, x: u8) -> [u8; 18] {
-        [0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, 1, units, 0, x, 0, x, 0, 0]
+        [
+            0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, 1, units, 0, x, 0, x, 0, 0,
+        ]
     }
 
     #[test]
@@ -139,10 +155,15 @@ mod tests {
     #[test]
     fn the_jpeg_icon_is_rewritten_only_for_the_measured_header_before_29() {
         let units_0 = jpeg_of(&jfif(0, 1), 0xC2);
-        let stored = icon(&units_0, false).and_then(|(_, b)| b).expect("rewritten");
+        let Some((_, IconBytes::Rewritten(stored))) = icon(&units_0, false) else {
+            panic!("rewritten");
+        };
         assert_eq!((stored[13], stored[15], stored[17]), (1, 0, 0));
-        assert_eq!(icon(&units_0, true).map(|(_, b)| b), Some(None));
-        assert_eq!(icon(&jpeg_of(&jfif(1, 96), 0xC0), false).map(|(_, b)| b), Some(None));
+        assert_eq!(icon(&units_0, true).map(|(_, b)| b), Some(IconBytes::HostDependent));
+        assert_eq!(
+            icon(&jpeg_of(&jfif(1, 96), 0xC0), true).map(|(_, b)| b),
+            Some(IconBytes::File)
+        );
         assert_eq!(icon(&jpeg_of(&jfif(0, 72), 0xC0), false), None);
     }
 }
