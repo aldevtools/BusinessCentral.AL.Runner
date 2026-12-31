@@ -16,6 +16,7 @@
 //! `Session::clear_all_in_place` (from `clear_all`). An unshared store with a TableNo whose temporary records hold rows is
 //! reset in place in the cells of corpus PRs 2018 (merged, pin pending) and 2345 (open; `tableno_temp_store.rs`).
 
+mod report_variable;
 mod self_tree;
 mod shared_instance;
 mod tableno_temp_store;
@@ -23,6 +24,7 @@ mod temp_rows;
 mod uncalled_tree;
 mod walk;
 
+pub(crate) use report_variable::measured_use;
 pub(crate) use uncalled_tree::RunCaller;
 pub(crate) use walk::TestLocals;
 
