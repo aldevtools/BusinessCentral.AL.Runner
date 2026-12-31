@@ -11,7 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
-use crate::platform::objects::{cut_object_name, long_names_marked};
+use crate::platform::object_names;
 use crate::platform::{cell, column};
 use crate::platform::{columns, set};
 use crate::table_keys::{KeyRow, TableKeys};
@@ -161,7 +161,7 @@ pub(super) fn field_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     for o in c.objects {
         let from = out.len();
         table_entries(&c, o, t, &blank, (user_name_fields, system_ids), None, &mut out);
-        long_names_marked(o, &mut out, from);
+        object_names::marked_from(t, o, &mut out, from);
     }
     out
 }
@@ -197,7 +197,7 @@ pub(super) fn field_key_rows(p: &Providers, t: &TableDef, pk: &[Value]) -> Optio
             Some(*no),
             &mut out,
         );
-        long_names_marked(&c.objects[i], &mut out, 0);
+        object_names::marked_from(t, &c.objects[i], &mut out, 0);
     }
     out.retain(|e| {
         let key = t.primary_key(&e.row);
@@ -405,7 +405,7 @@ fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank
         }
     }
     set!(r, t, 1, Value::Integer(tid as i32));
-    set!(r, t, 3, cut_object_name(&o.name));
+    set!(r, t, 3, object_names::cut(&o.name));
     set!(r, t, 9, Value::Text("BigInteger".into()));
     set!(r, t, 20, Value::Text("timestamp".into()));
     set!(r, t, 21, Value::Integer(0));
@@ -547,7 +547,7 @@ fn user_name_system_field_rows(
                 r[i] = match f.name.as_str() {
                     "TableNo" => Value::Integer(tid as i32),
                     "No." => Value::Integer(id as i32),
-                    "TableName" => cut_object_name(&o.name),
+                    "TableName" => object_names::cut(&o.name),
                     "FieldName" => Value::Text(name.into()),
                     "Type" => blank.option(t, f.id, 9),
                     "Len" => Value::Integer(len),
@@ -647,7 +647,7 @@ fn field_row(
     );
     // TableName, Enabled and Field Caption come from the declaration (docs/probes-needed.md, probe batch 5):
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
-    set!(r, t, 3, cut_object_name(&table.name));
+    set!(r, t, 3, object_names::cut(&table.name));
     set!(r, t, 8, Value::Boolean(fprop("Enabled").is_none_or(truthy)));
     // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
     // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
@@ -925,7 +925,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     for i in 0..c.objects.len() {
         let from = out.len();
         table_key_rows(&engine, &c, t, &blank, i, None, &mut out);
-        long_names_marked(&c.objects[i], &mut out, from);
+        object_names::marked_from(t, &c.objects[i], &mut out, from);
     }
     out
 }
