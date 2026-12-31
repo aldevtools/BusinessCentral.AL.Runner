@@ -348,8 +348,8 @@ impl Session {
             report_caption: {
                 let declared = report.caption.clone().unwrap_or_else(|| object.name.clone());
                 // Written with the company block only.
-                let language = language.filter(|_| self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock));
-                self.dataset_report_caption(object, declared, language)
+                let written = written.filter(|_| self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock));
+                self.dataset_report_caption(object, declared, written)?
             },
             about_title: report.about_title.clone().unwrap_or_default(),
             about_text: report.about_text.clone().unwrap_or_default(),

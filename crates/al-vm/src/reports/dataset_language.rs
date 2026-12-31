@@ -7,12 +7,12 @@
 //! the session reads (assumption `report-language-every-start`). `GlobalLanguage` itself does not change.
 
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::Signal;
+use al_builtins::native::{Signal, unsupported};
 use al_data::TableDef;
 
 use super::format_region::language_culture;
 use crate::Session;
-use crate::dataset::Dataset;
+use crate::dataset::{ColumnKinds, Dataset};
 use crate::hostvalues::SYSTEM_ID;
 use crate::reports::{Inst, Schema};
 use crate::state::ReportStart;
@@ -96,6 +96,7 @@ impl Session {
             && fresh.text_language.is_some()
             && language != 1033
             && (language != 1031 || main_refused);
+        fresh.measured_start = fresh.text_language.filter(|_| fresh.refuses_unmeasured_text);
         // The culture of a dataset in session or variable language 1031 is pinned; its texts mark themselves. A dataset main
         // refused is marked also without a text.
         if from_report.is_some() || matches!(language, 2057 | 3079) || main_refused {
@@ -211,32 +212,72 @@ impl Session {
     }
 
     /// The Caption `caption` of report `o` in a dataset in `language`: what the header and `ObjectId` write. A caption that
-    /// cannot be looked up stays.
-    pub(super) fn dataset_report_caption(&self, o: &al_ir::Object, caption: String, language: Option<i32>) -> String {
-        let translated = language.and_then(|language| {
-            let unit = crate::caption_in_force::object_caption_unit(o)?;
-            self.dataset_unit_text(o.app as usize, unit, &caption, language).ok()
-        });
-        match translated.filter(|t| *t != caption) {
-            Some(text) => {
+    /// cannot be looked up stays, or refuses a dataset with a [`Dataset::measured_start`].
+    pub(super) fn dataset_report_caption(
+        &self,
+        o: &al_ir::Object,
+        caption: String,
+        dataset: Option<&Dataset>,
+    ) -> Result<String, Signal> {
+        let Some((language, refuses)) = dataset.and_then(|d| Some((d.text_language?, d.measured_start.is_some())))
+        else {
+            return Ok(caption);
+        };
+        let Some(unit) = crate::caption_in_force::object_caption_unit(o) else {
+            return Ok(caption);
+        };
+        match self.dataset_unit_text(o.app as usize, unit, &caption, language) {
+            Ok(text) if text != caption => {
                 assume(Assumption::ReportLanguageEveryStart);
-                text
+                Ok(text)
             }
-            None => caption,
+            Err(why) if refuses => unsupported(format!(
+                "the caption of report {} in a SaveAs dataset in language {language}: {why}",
+                o.name
+            )),
+            Ok(_) | Err(_) => Ok(caption),
         }
     }
 
-    /// [`Self::dataset_report_caption`] for `ObjectId` of report `inst`: inside its own SaveAs in the dataset's language, while no
-    /// report runs in the session's, whatever Language the variable has. Any other call keeps `caption`.
-    pub(super) fn object_id_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> String {
-        let session = self.global_language();
-        let language = match self.report.report_preview_pinned.last() {
-            None => Some(session).filter(|&n| n == 1033 || measured(n)),
-            Some(ReportStart::SaveAs) if self.innermost_run_is_of(inst) => {
-                self.report.dataset.as_ref().and_then(|d| d.text_language)
-            }
-            Some(_) => None,
-        };
-        self.dataset_report_caption(o, caption, language)
+    /// [`Self::dataset_report_caption`] for `ObjectId` of report `inst` inside its own SaveAs. Any other call keeps `caption`,
+    /// also one while no report runs (al-runner issue 12723).
+    pub(super) fn object_id_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> Result<String, Signal> {
+        let in_save = self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs);
+        let dataset = self.report.dataset.as_ref();
+        self.dataset_report_caption(
+            o,
+            caption,
+            dataset.filter(|_| in_save && self.innermost_run_is_of(inst)),
+        )
+    }
+
+    /// Refuses `what`, a change of the language in a trigger, in a SaveAs with a [`Dataset::measured_start`]: main refused that
+    /// SaveAs, and its measured cells change no language. The one place that decides it, for `CurrReport.Language` and
+    /// `GlobalLanguage`.
+    pub(crate) fn refuse_language_change_in_measured_start(&self, what: &str) -> Result<(), Signal> {
+        match self.report.dataset.as_ref().and_then(|d| d.measured_start) {
+            Some(language) => unsupported(format!(
+                "{what} in a trigger of a SaveAs that started in language {language} (its dataset is not pinned)"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// The finished output of `dataset`, whose data items are done, while its SaveAs has not ended or has failed. `None`: it
+    /// cannot be written, and the caller goes on without it as main does. A dataset with a [`Dataset::measured_start`] is
+    /// refused instead: main refused that SaveAs.
+    pub(crate) fn output_before_end(
+        &mut self,
+        schema: &Schema,
+        dataset: Dataset,
+    ) -> Result<Option<(Vec<u8>, usize, ColumnKinds)>, Signal> {
+        let refuses = dataset.measured_start.is_some();
+        let made = self
+            .dataset_header(schema, Some(&dataset))
+            .and_then(|header| dataset.finish_counted(&header));
+        match made {
+            Err(refused @ Signal::Unsupported(_)) if refuses => Err(refused),
+            made => Ok(made.ok()),
+        }
     }
 }

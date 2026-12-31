@@ -77,22 +77,12 @@ codeunit 50103 "N Do"
 report 50116 "N Rg1"
 {
     UseRequestPage = false;
-    DefaultRenderingLayout = Cus;
 
     dataset
     {
         dataitem(R; "M Blob")
         {
             column(Id; Id) { }
-        }
-    }
-    rendering
-    {
-        layout(Cus)
-        {
-            Type = Custom;
-            LayoutFile = './C.rlblayout';
-            MimeType = 'application/x-r8';
         }
     }
 

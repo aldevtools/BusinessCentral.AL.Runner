@@ -547,6 +547,9 @@ pub(crate) struct Dataset {
     pub language_fixed: bool,
     /// A caption or label that is not measured in `text_language` refuses the dataset; else it stays the session's.
     pub refuses_unmeasured_text: bool,
+    /// The language of a SaveAs that main refused before it began (the variable's or the session's). What its cells do not
+    /// measure refuses the run itself, also when a trigger failed; an assignment in a trigger does not clear it.
+    pub measured_start: Option<i32>,
     /// A label collected in `text_language` differs from the session's text, or main refused it. It marks the run only when the
     /// dataset is written: a trigger may still set a language and have the labels collected again.
     pub texts_differ: bool,

@@ -271,6 +271,9 @@ impl Session {
         let Some(ds) = self.report.dataset.as_mut().filter(|d| !d.language_fixed) else {
             return Ok(());
         };
+        if ds.measured_start.is_some() {
+            return self.refuse_language_change_in_measured_start("CurrReport.Language");
+        }
         if ds.refuses_unmeasured_text {
             ds.culture_unpinned.get_or_insert(format!(
                 "the SaveAs dataset after CurrReport.Language := {n} when its texts have a language already (not pinned)"
