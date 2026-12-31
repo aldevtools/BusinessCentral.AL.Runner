@@ -316,8 +316,11 @@ impl Session {
                 u
             }
         };
-        assume(Assumption::HostNewEmptyPart);
-        child.borrow_mut().owed_round = if passes_measured {
+        // Where `New()` went on without this module, the pinned case holds (codeunit 51749, HostNewWithEmptyPartTrace).
+        if unmeasured == Unmeasured::Refused {
+            assume(Assumption::HostNewEmptyPart);
+        }
+        child.borrow_mut().owed_round =if passes_measured {
             OwedRound::Owed(unmeasured)
         } else {
             OwedRound::OnlyQuiet(unmeasured)
