@@ -69,6 +69,7 @@ mod corpus_bump_from_pr;
 mod corpus_bump_script;
 mod corpus_file;
 mod corpus_symbols_cli;
+mod create_onto_view;
 mod cue_field_value_8845;
 mod data_caption_expression;
 mod data_caption_get_open;

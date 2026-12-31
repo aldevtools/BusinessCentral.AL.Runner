@@ -13,7 +13,7 @@ use al_builtins::value::Value;
 use al_ir as ir;
 
 use crate::pages::pinned_body::page_table;
-use crate::pages::{Cursor, St, page_of, unsupported};
+use crate::pages::{Cursor, St, unsupported};
 use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
@@ -86,33 +86,28 @@ impl Session {
         });
     }
 
-    /// The end of such a SetValue of control `idx`: the measured OnValidate raised nothing, wrote nothing and changed no other
-    /// field and no filter. Any other outcome is refused, and so is every later call.
+    /// Takes the value the SetValue gave field `pos` into that note, before the page's triggers run.
+    pub(in crate::pages) fn note_create_validate_typed(&mut self, st: &St, pos: usize) {
+        let typed = self.page_rec(st).borrow().fields[pos].clone();
+        if let Some(before) = &mut self.pages.create_validate {
+            before.fields[pos] = typed;
+        }
+    }
+
+    /// The end of such a SetValue: the measured OnValidate raised nothing, wrote nothing and changed no field, its own
+    /// included, and no filter. Any other outcome is refused, and so is every later call.
     pub(in crate::pages) fn create_validate_done(
         &mut self,
         st: &St,
-        idx: usize,
         set: Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let Some(before) = self.pages.create_validate.take() else {
             return set;
         };
-        let own = match page_of(&self.engine(), st).controls[idx].binding {
-            ir::Binding::Field(pos) => Some(pos),
-            _ => None,
-        };
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        let others_kept = before
-            .fields
-            .iter()
-            .zip(rec.fields.iter())
-            .enumerate()
-            .all(|(pos, (old, new))| {
-                Some(pos) == own || Self::same_values(std::slice::from_ref(old), std::slice::from_ref(new))
-            });
         let measured = !matches!(set, Err(Signal::Error(_)))
-            && others_kept
+            && Self::same_values(&rec.fields, &before.fields)
             && crate::records::same_filters(&rec.filters, &before.filters)
             && self.write_mark() == before.writes;
         if measured {
@@ -120,7 +115,7 @@ impl Session {
         }
         st.borrow_mut().unpinned_close = true;
         unsupported(
-            "an OnValidate that raised, wrote or changed more than its field after SetValue inserted a new row outside the filters of a page opened with RunPageMode = Create (not pinned)",
+            "an OnValidate that raised, wrote or changed a field or a filter after SetValue inserted a new row outside the filters of a page opened with RunPageMode = Create (not pinned)",
         )
     }
 }

@@ -284,6 +284,7 @@ impl Session {
         was_dirty: bool,
         ext_after: &[(usize, usize)],
     ) -> Result<(), Signal> {
+        self.note_create_validate_typed(st, pos);
         let held = self.page_xrec_fields(st);
         let changed = {
             let rec = self.page_rec(st);

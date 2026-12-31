@@ -54,7 +54,7 @@ impl Session {
         let no_row = self.get_record_only_no_row(st, idx)?;
         let set = self.control_set_value_now(st, idx, args);
         let r = match (
-            self.create_validate_done(st, idx, set),
+            self.create_validate_done(st, set),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),

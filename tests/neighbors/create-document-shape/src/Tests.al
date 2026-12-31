@@ -149,6 +149,18 @@ codeunit 54761 "N12785 Tests"
     end;
 
     [Test]
+    procedure Card_OnValidateChangesItsOwnField()
+    var
+        Host: TestPage "N12785 HBase";
+        Card: TestPage "N12785 Card";
+    begin
+        OpenCard(Host, Card);
+        if TrySetOwn(Card) then
+            Error('SetValue raised nothing');
+        Card.Close();
+    end;
+
+    [Test]
     procedure Card_OnValidateRaises()
     var
         Host: TestPage "N12785 HBase";
@@ -306,6 +318,12 @@ codeunit 54761 "N12785 Tests"
     local procedure TrySetSell(var Card: TestPage "N12785 Card")
     begin
         Card.Sell.SetValue('H1');
+    end;
+
+    [TryFunction]
+    local procedure TrySetOwn(var Card: TestPage "N12785 Card")
+    begin
+        Card.ShipOwn.SetValue('S1');
     end;
 
     local procedure ExpectViewError()

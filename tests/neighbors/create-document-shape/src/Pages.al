@@ -238,6 +238,14 @@ page 54765 "N12785 Card"
                     Rec."Sell-to No." := 'H2';
                 end;
             }
+            field(ShipOwn; Rec."Ship Code")
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    Rec."Ship Code" := 'S2';
+                end;
+            }
             field(ShipError; Rec."Ship Code")
             {
                 ApplicationArea = All;
