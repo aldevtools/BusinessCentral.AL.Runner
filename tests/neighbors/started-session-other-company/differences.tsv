@@ -1,1 +1,28 @@
 # key	entry
+# Expected values: BC 28.5, standalone app, al-runner issue 12177. On the 27 series StartSession in a test is refused under
+# runner 130450, so no row differs there. Main refused every row but Own_Company_Named with "a session in another company".
+NB OC Tests::Plain_Function	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	28
+NB OC Tests::Plain_Function	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	29
+NB OC Tests::Plain_Statement	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	28
+NB OC Tests::Plain_Statement	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	29
+NB OC Tests::Plain_Twice_New_Single_Instance	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	28
+NB OC Tests::Plain_Twice_New_Single_Instance	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	29
+NB OC Tests::Home_After_Other	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	28
+NB OC Tests::Home_After_Other	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	29
+NB OC Tests::Settings_Of_The_Test_After_Other	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	28
+NB OC Tests::Settings_Of_The_Test_After_Other	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-other-company (corpus PR 2924, 2935)	29
+# Main carried the id ran-after-refused-step here because a test before it was refused.
+NB OC Tests::Own_Company_Named	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+NB OC Tests::Own_Company_Named	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+NB OC Tests::Error_In_Codeunit	REFUSED StartSession under Disabled test isolation: an error in the new session	28
+NB OC Tests::Error_In_Codeunit	REFUSED StartSession under Disabled test isolation: an error in the new session	29
+NB OC Tests::Error_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session in another company that does not open it	28
+NB OC Tests::Error_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session in another company that does not open it	29
+NB OC Tests::Nested_No_Company	REFUSED StartSession under Disabled test isolation: a session started from a session in another company	28
+NB OC Tests::Nested_No_Company	REFUSED StartSession under Disabled test isolation: a session started from a session in another company	29
+NB OC Tests::Nested_Home	REFUSED StartSession under Disabled test isolation: a session started from a session in another company	28
+NB OC Tests::Nested_Home	REFUSED StartSession under Disabled test isolation: a session started from a session in another company	29
+NB OC Tests::Dep_Table_In_Codeunit	REFUSED NB OC Dep Row in company NB Other Co	28
+NB OC Tests::Dep_Table_In_Codeunit	REFUSED NB OC Dep Row in company NB Other Co	29
+NB OC Tests::Dep_Table_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session inside a chain of started sessions whose company open is not served	28
+NB OC Tests::Dep_Table_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session inside a chain of started sessions whose company open is not served	29
