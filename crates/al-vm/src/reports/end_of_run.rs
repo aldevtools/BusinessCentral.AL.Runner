@@ -11,6 +11,8 @@ impl Session {
     /// `items_done` is not set, so nobody takes it for an error of OnPostReport.
     pub(super) fn end_of_run(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
         let unheard = self.document_without_subscriber(run, schema, at);
+        // Neither ReportManagement's event nor the platform's has a subscriber yet.
+        let quiet = unheard && !self.document_ready_is_seen(at);
         self.hand_over_document(run, schema, at)?;
         self.save_items_done(run);
         if let Some(r) = schema.report().on_post {
@@ -30,7 +32,7 @@ impl Session {
         }
         // A subscriber bound since the event's place: not called, which only the assumption measures
         // (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).
-        if unheard && self.after_document_ready_is_seen(at) {
+        if unheard && self.after_document_ready_is_seen(at) || quiet && self.document_ready_is_seen(at) {
             assume(Assumption::ReportDocumentReadyEvent);
         }
         Ok(())

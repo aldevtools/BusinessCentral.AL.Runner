@@ -199,9 +199,12 @@ codeunit 50133 "P St Tests"
         Ref: RecordRef;
         O: OutStream;
         Ok: Boolean;
+        Language: Report "P St Language";
     begin
         TempBlob.CreateOutStream(O);
         case How of
+            5:
+                Ok := Language.SaveAs('', Fmt, O);
             1:
                 Ok := Report.SaveAs(Rep, '', Fmt, O);
             2:
@@ -241,6 +244,10 @@ codeunit 50133 "P St Tests"
     [Test] procedure Bound_Xml_Static() begin Start(3, false, false, false); Save(1, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
     [Test] procedure Bound_Xml_Variable() begin Start(3, false, false, false); Save(2, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
     [Test] procedure Bound_Xml_Parameters() begin Start(3, false, false, false); Save(3, 50130, ReportFormat::Xml, 'Post,Ready 1033 1.5,Platform,|Yes|Yes|'); end;
+    // A language whose formats are not built: the raise after the run sees who was bound at the event's place.
+    [Test] procedure Bound_Language_Static() begin Start(3, false, false, false); Save(1, 50134, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_Variable() begin Start(3, false, false, false); Save(5, 50134, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_AfterPlatform() begin Start(3, false, false, true); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
 
     [Test] procedure SubError_Ext_Run() begin Start(0, true, true, false); Run(1, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;
     [Test] procedure SubError_Ext_RunModal() begin Start(0, true, true, false); Run(2, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;

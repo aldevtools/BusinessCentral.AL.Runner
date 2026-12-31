@@ -845,6 +845,23 @@ impl Session {
         BoundAt(self.events.binding_revision)
     }
 
+    /// Who is bound now, for a raise that happens later than the event it stands for ([`Session::as_bound`]).
+    pub(crate) fn bound_now(&self) -> Vec<Weak<RefCell<Instance>>> {
+        self.events.bindings.iter().map(|b| b.instance.clone()).collect()
+    }
+
+    /// Runs `raise` with only the bindings of the instances in `then` in force: a later one is not called.
+    pub(crate) fn as_bound<T>(&mut self, then: &[Weak<RefCell<Instance>>], raise: impl FnOnce(&mut Self) -> T) -> T {
+        let (kept, later): (Vec<Binding>, Vec<Binding>) = std::mem::take(&mut self.events.bindings)
+            .into_iter()
+            .partition(|b| then.iter().any(|i| Weak::ptr_eq(i, &b.instance)));
+        self.events.bindings = kept;
+        let result = raise(self);
+        self.events.bindings.extend(later);
+        self.sync_active_instances();
+        result
+    }
+
     /// Whether subscriber `u` of an event the runtime does not raise can run in BC: a static one always, a Manual one only
     /// while an instance of its codeunit is bound (an unbound Manual subscriber never runs). When the bindings changed since
     /// `at` (a bind inside a report trigger, then maybe an unbind) a Manual one counts too: whether it was bound when BC

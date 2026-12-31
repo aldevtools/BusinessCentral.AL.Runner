@@ -28,7 +28,7 @@ run method	RunModal	corpus-pr3091:"Test Report Document Ready"/RunModal_RdlcLayo
 run method	Execute	corpus-pr3091:"Test Report Document Ready"/Execute_RdlcLayout_RaisedOnceWithPdf
 run layout	rdlc	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
 run layout	none	corpus-pr3091:"Test Report Document Ready"/Run_NoLayout_ErrorsAndNotRaised
-run layout	word	corpus-pr3091:"Test Report Ready Matrix"/FormatRegionProperty_SubscriberFormatsAsOnPostReport
+run layout	word	corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPreReport_IsCalled
 request page on a run	false	corpus-pr3091:"Test Report Document Ready"/Run_RdlcLayout_RaisedOnceWithPdf
 request page on a run	true	NOT MEASURED the probe reports have UseRequestPage false
 subscriber reply	write only	corpus-pr3091:"Test Report Document Ready"/Write_Xml_Rdlc_WriteOnly_KeepsReportOutput

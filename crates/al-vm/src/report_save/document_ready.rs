@@ -15,9 +15,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::unsupported;
 use al_builtins::stream::BlobRef;
 use al_builtins::stream_borrowed::{Route, write_routed};
-use al_builtins::value::Value;
+use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// The event of ReportManagement this module serves, as `events` spells it.
 pub(super) const SERVED: &str = "onafterdocumentready";
@@ -77,9 +77,18 @@ pub(crate) struct SaveDocument {
     /// The event had the document, so the save writes nothing after the run.
     pub(crate) handed: bool,
     /// `OnDocumentReady` is still to raise, after the run.
-    pub(crate) after_run: bool,
+    pub(crate) after_run: Option<LateRaise>,
     /// What `target` held before the run.
     before: al_builtins::stream::BlobBuf,
+}
+
+/// An `OnDocumentReady` raised after the run.
+#[derive(Clone)]
+pub(crate) struct LateRaise {
+    /// Who was bound at the event's place, which alone is called: a binding made in OnPostReport never is
+    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). `None`: a save whose event this
+    /// module does not serve (parameters, a record or processing-only), so who is bound at the raise is called.
+    bound_then: Option<Vec<Weak<RefCell<Instance>>>>,
 }
 
 impl SaveDocument {
@@ -91,9 +100,9 @@ impl SaveDocument {
 }
 
 impl crate::dataset::Dataset {
-    /// Whether the `OnDocumentReady` of this save is still to raise (`SaveDocument::after_run`).
-    pub(crate) fn raises_after_run(&self) -> bool {
-        self.document.as_ref().is_some_and(|d| d.after_run)
+    /// The `OnDocumentReady` of this save that is still to raise (`SaveDocument::after_run`).
+    pub(crate) fn raises_after_run(&self) -> Option<LateRaise> {
+        self.document.as_ref().and_then(|d| d.after_run.clone())
     }
 }
 
@@ -131,7 +140,7 @@ impl Session {
                 plain,
                 platform_event,
                 handed: false,
-                after_run: platform_event && !plain,
+                after_run: (platform_event && !plain).then_some(LateRaise { bound_then: None }),
                 before: blob.borrow().clone(),
             });
         }
@@ -143,11 +152,16 @@ impl Session {
         &mut self,
         schema: &Schema,
         target: &SaveTarget,
+        late: LateRaise,
     ) -> Result<bool, Signal> {
         let SaveTarget::Stream(blob) = target else {
             unreachable!("only a stream target raises the events")
         };
-        let Some(written) = self.raise_document_ready(schema, None)? else {
+        let replaced = match &late.bound_then {
+            Some(then) => self.as_bound(then, |s| s.raise_document_ready(schema, None)),
+            None => self.raise_document_ready(schema, None),
+        };
+        let Some(written) = replaced? else {
             return Ok(false);
         };
         write_routed(blob, &written, Route::Unmeasured);
@@ -216,7 +230,8 @@ impl Session {
                     if has_on_post(run, schema) && al_builtins::format::FormatCtx::region_unpinned(self).is_none() {
                         self.raise_platform_event(schema, &mut save, at)
                     } else {
-                        save.after_run = true;
+                        let bound_then = save_makes_a_document(schema, &save).then(|| self.bound_now());
+                        save.after_run = Some(LateRaise { bound_then });
                         Ok(())
                     }
                 }
