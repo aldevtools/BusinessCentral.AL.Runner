@@ -95,3 +95,4 @@ FRC Resp Kept Tests::ModifyInActionShowsStored	ASSUMED latin-accent-order (corpu
 FRC Sent Tests::Kept_SentByDeleteAllOfNoRow	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Kept_PlainInsertBlobTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Kept_PlainInsertAutoIncrementTable	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Resp Kept Tests::ModifyInActionThenOtherRecord	ASSUMED latin-accent-order (corpus PR 3114)

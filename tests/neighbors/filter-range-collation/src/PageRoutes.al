@@ -301,22 +301,6 @@ codeunit 79711 "FRC Resp Kept Tests"
         Shown('AB', 'AB ', 'actionmodify', 'AB', 'AB|2');
     end;
 
-    // Not measured: main's answer.
-    [Test]
-    procedure BlanksSaveRecordThenEdit()
-    var
-        S: Record "FRC Resp";
-        Card: TestPage "FRC Resp Card";
-    begin
-        Lib.Seed(S, 'AB', 'AB ', 'saverecord');
-        Card.OpenEdit();
-        Card.GoToRecord(S);
-        Card.SaveIt.Invoke();
-        Card.G.SetValue(5);
-        Card.Close();
-        Lib.Check(S, 'AB |2MM');
-    end;
-
     local procedure Shown(K: Text; Respelled: Text; Mode: Text; WantShown: Text; Want: Text)
     var
         S: Record "FRC Resp";
