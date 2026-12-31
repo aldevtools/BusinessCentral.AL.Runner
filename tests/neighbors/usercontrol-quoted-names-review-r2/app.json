@@ -1,0 +1,15 @@
+{
+  "id": "0f6f7c9a-2d1b-4c57-9b0e-12765a7c0002",
+  "name": "Neighbors usercontrol quoted names review r2",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 77310,
+      "to": 77319
+    }
+  ]
+}

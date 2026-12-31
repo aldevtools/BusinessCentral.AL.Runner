@@ -293,6 +293,9 @@ impl Session {
         own: Vec<Value>,
         element: &RtType,
     ) -> Result<(), Signal> {
+        if matches!(element, RtType::Interface(_)) {
+            return crate::interfaces::stop_at_unset_element(into, own);
+        }
         for (i, own) in own.into_iter().enumerate() {
             let copied = into.borrow()[i].clone();
             let Value::Record(src) = &copied else { continue };
