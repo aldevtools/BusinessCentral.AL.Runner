@@ -168,17 +168,20 @@ Behind corpus codeunit 85634 ("LGH Read Disabled") that refused about 1,190 late
 Decision:
 
 1. A corpus run runs the listed codeunits in BC's order first, then all codeunits in the default order, over one compile.
-   A listed case still takes the outcome of the run in BC's order.
+   The first run also holds the unlisted codeunits of the selection that run before a listed one and leave rows: those
+   under Disabled isolation, and those whose OnRun writes a table under runner 130450. A listed case still takes the
+   outcome of the run in BC's order. An unlisted case never does: its outcome is the one of the default run.
 2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
    isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and no
-   number sequence.
+   number sequence. When a codeunit before it was refused or did not end, it is not recorded.
 3. When a recorded codeunit fails in the default order, and all its tests ran to an end, the default run takes as not known
    the recorded tables and the tables the codeunit changed in the default run itself, not everything its code can reach.
 4. The rows of those tables stay not known: a later codeunit that reads one is refused, as before. A codeunit with no
    record keeps the old answer.
 
-Limit: the run in BC's order holds only the listed codeunits. Every writer a listed codeunit depends on needs its
-`writes-for` line.
+Limit: the run in BC's order does not hold an unlisted codeunit that leaves only something else than rows: SingleInstance
+state, numbers its tests take, or isolated storage and number sequences its OnRun changes. Such a writer a listed codeunit
+depends on needs its `writes-for` line.
 
 ## Conformance
 
