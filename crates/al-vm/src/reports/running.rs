@@ -131,7 +131,8 @@ impl Session {
     /// Pinned for a call after the same call and for RunRequestPage after RunModal
     /// (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage). Every other pair of calls, and the run after a
     /// refused one, is assumption `report-variable-started-once`. A use without a cell (`measured` false) does not see a
-    /// [`Started::Uncounted`] mark, so it keeps the answer it has without the table of `variable_state.rs`.
+    /// [`Started::Uncounted`] mark, so it keeps the answer it has without the table of `variable_state.rs`. It sees the
+    /// mark of a variable whose OnInitReport raised once: without that table the use counted there.
     pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started, measured: bool) -> bool {
         let of = Rc::as_ptr(inst);
         let starts = &self.report.report_started;
@@ -143,7 +144,8 @@ impl Session {
         };
         let first = self.report.report_started[at].1;
         if first == Started::Uncounted {
-            if !measured {
+            // Where OnInitReport had raised, main counted the use: that answer stays for a use without a cell.
+            if !measured && !self.report.raised_once(inst) {
                 return false;
             }
             assume(Assumption::ReportHtmlSaveInit);

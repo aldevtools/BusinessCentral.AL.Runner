@@ -40,6 +40,8 @@ pub(crate) enum VariableState {
     Initialized,
     /// It called `CurrReport.Quit`.
     Quit,
+    /// It raised and runs again now: only [`VariableEntry::raised`] is left of the entry.
+    Rerun,
 }
 
 /// The entry of one report instance ([`ReportState::variable_states`]).
@@ -48,6 +50,8 @@ pub(crate) struct VariableEntry {
     state: VariableState,
     /// Main refused the use that quit, so no answer of main exists for an unmeasured use after it.
     main_refused: bool,
+    /// OnInitReport raised on this variable once: main ran it no second time, so main ran and counted every later use.
+    raised: bool,
 }
 
 impl ReportState {
@@ -66,14 +70,29 @@ impl ReportState {
             .retain(|e| e.inst.strong_count() > 0 && e.inst.as_ptr() != Rc::as_ptr(inst));
     }
 
+    /// OnInitReport starts on a new instance: the state goes, but not that an earlier one raised.
+    pub(crate) fn restart_variable_state(&mut self, inst: &Inst) {
+        let of = Rc::as_ptr(inst);
+        match self.variable_states.iter_mut().find(|e| e.inst.as_ptr() == of) {
+            Some(e) if e.raised => (e.state, e.main_refused) = (VariableState::Rerun, false),
+            _ => self.forget_variable_state(inst),
+        }
+    }
+
     fn set_variable_state(&mut self, inst: &Inst, state: VariableState) {
         let main_refused = self.variable_entry(inst).is_some_and(|e| e.main_refused);
+        let raised = state == VariableState::New || self.raised_once(inst);
         self.forget_variable_state(inst);
         self.variable_states.push(VariableEntry {
             inst: Rc::downgrade(inst),
             state,
             main_refused,
+            raised,
         });
+    }
+
+    pub(crate) fn raised_once(&self, inst: &Inst) -> bool {
+        self.variable_entry(inst).is_some_and(|e| e.raised)
     }
 
     /// A use without a cell: the variable whose OnInitReport raised counts as initialized from here on.

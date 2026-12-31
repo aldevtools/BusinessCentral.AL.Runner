@@ -72,7 +72,7 @@ impl ReportState {
     /// A new instance of the variable starts: what the last one did is forgotten.
     pub(crate) fn forget_run_marks(&mut self, inst: &Inst) {
         let other = |w: &std::rc::Weak<_>| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst));
-        self.forget_variable_state(inst);
+        self.restart_variable_state(inst);
         self.prepared.retain(other);
         self.rp_init_done.retain(other);
         self.rp_init_by_handler.retain(other);
