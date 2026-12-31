@@ -314,6 +314,94 @@ codeunit 50130 "NB Tests"
         Error('OBS<%1>', Q.Status);
     end;
 
+    // Last on the last row of a Card asks how the page came to it (cells CS_Edge_Last_LL, CX_Edge_Last_K3, CX_Edge_Last_NN).
+    local procedure CardLast(Route: Text)
+    var
+        P: TestPage "NB Card";
+        Seen: Text;
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        case Route of
+            'LAST':
+                P.Last();
+            'NEXT':
+                begin
+                    P.Next();
+                    P.Next();
+                end;
+            'KEY':
+                P.GoToKey(3);
+            'FILTER':
+                P.Filter.SetFilter("No.", '3');
+        end;
+        P.Status.DrillDown();
+        Seen := Format(P.Last());
+        Seen += ' ' + Format(P.Next());
+        Done(Seen + ' ' + P.No.Value() + ':' + P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_CardLast_AfterLast() begin CardLast('LAST'); end;
+
+    [Test]
+    procedure Served_CardLast_AfterNext() begin CardLast('NEXT'); end;
+
+    [Test]
+    procedure Served_CardLast_AfterGoToKey() begin CardLast('KEY'); end;
+
+    // A route no cell has: main's answer.
+    [Test]
+    procedure CardLast_AfterSetFilter() begin CardLast('FILTER'); end;
+
+    // A step on a Card after it refused a move (cells CR_Ref_OKOpen, CR_Ref_New, CR_Ref_Key).
+    local procedure CardRefused(Stp: Text)
+    var
+        P: TestPage "NB Card Denied";
+        Seen: Text;
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.Status.DrillDown();
+        Seen := Format(P.Next());
+        case Stp of
+            'OK':
+                P.OK().Invoke();
+            'NEW':
+                P.New();
+            'KEY':
+                P.Filter.SetCurrentKey("No.");
+        end;
+        Seen += ' ' + P.No.Value() + ':' + P.Status.Value();
+        P.Close();
+        Done(Seen);
+    end;
+
+    [Test]
+    procedure Served_CardRefused_OK() begin CardRefused('OK'); end;
+
+    [Test]
+    procedure Served_CardRefused_New() begin CardRefused('NEW'); end;
+
+    [Test]
+    procedure Served_CardRefused_SetCurrentKey() begin CardRefused('KEY'); end;
+
+    // Reads keep the changed row held (cells CS_Rd_GF, CS_Rd_VC, CS_Rd_GE, CS_Rd_FVC).
+    [Test]
+    procedure Served_CardReads_Close()
+    var
+        P: TestPage "NB Card";
+        Seen: Text;
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.Status.DrillDown();
+        Seen := '[' + P.Filter.GetFilter("No.") + ']';
+        Seen += Format(P.ValidationErrorCount()) + '[' + P.GetValidationError() + ']' + Format(P.Status.ValidationErrorCount());
+        P.Close();
+        Done(Seen);
+    end;
+
     // main refuses the three tests below: they stay last, or every later test is flagged on main only.
     [Test]
     procedure Served_ReadOnly_Assign_Close()
@@ -334,5 +422,20 @@ codeunit 50130 "NB Tests"
     var P: TestPage "NB Blob List";
     begin
         P.OpenView(); P.First(); P.Store.Invoke(); Error('OBS<%1 %2>', P.First(), P.Status.Value());
+    end;
+
+    // Edit without a refused move keeps main's answer; after one BC crashes (cells CR_Ref_Edit, CR_Ctl_Edit).
+    [Test]
+    procedure CardNoMove_Edit()
+    var P: TestPage "NB Card Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Edit().Invoke(); Done(P.No.Value());
+    end;
+
+    [Test]
+    procedure Served_CardRefused_Edit()
+    var P: TestPage "NB Card Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.Next(); P.Edit().Invoke(); Done(P.No.Value());
     end;
 }
