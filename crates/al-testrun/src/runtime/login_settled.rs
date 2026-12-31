@@ -165,7 +165,7 @@ pub(super) enum Before {
     /// No partner app subscribes to the login.
     NoPartner,
     /// What the install left: no login of a test session ran on it.
-    Installed(Box<Baseline>, TimeAt, Option<Key>),
+    Installed(Box<(Baseline, TimeAt, Option<Key>)>),
     /// What an earlier codeunit left, its login's writes among it: what was there before that login is not kept.
     AfterACodeunit,
 }
@@ -179,7 +179,7 @@ impl Before {
             Before::AfterACodeunit
         } else {
             let (key, at) = (key(session), session.time_stands_at());
-            Before::Installed(Box::new(session.capture_baseline()), at, key)
+            Before::Installed(Box::new((session.capture_baseline(), at, key)))
         }
     }
 
@@ -203,9 +203,10 @@ impl Before {
                 "OnAfterLogin raised to the login subscribers of the partner dependency apps ran before the first test and changed isolated storage, which this test codeunit can read and which is not a row the run can watch: what BC leaves there is not pinned".to_string(),
             )
         };
-        let Before::Installed(installed, at, key) = self else {
+        let Before::Installed(installed) = self else {
             return Err(not_run());
         };
+        let (installed, at, key) = *installed;
         let run = || {
             let (mut read, mut shared) = (Vec::new(), true);
             let mut after = |others: &'static [OtherLogin]| {
