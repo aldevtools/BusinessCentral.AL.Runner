@@ -201,7 +201,7 @@ impl Session {
         let rec = self.page_rec(st);
         let stored = self.stored_row(&rec)?;
         let still_stored = stored.is_some();
-        let rule = self.gone_row_rule(st, still_stored);
+        let rule = self.gone_row_rule(st, still_stored)?;
         let keeps_row = rule == GoneRowRule::KeepsRow;
         // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same. A modal
         // page that keeps the deleted row hands it back, also one over a temporary table (cells M_BT_*, G_NT_*, L_CT_*).
@@ -266,6 +266,12 @@ impl Session {
                 s.selection = Some(fields.into_vec());
             }
             s.result = Some(action);
+        } else if self.answers_after_moving_on(st, rule) {
+            let action = self.close_action(st, "Close");
+            if self.action_seen(st) {
+                assume(Assumption::ForcedCloseEvents);
+            }
+            st.borrow_mut().result = Some(action);
         }
         self.mark_closed(st);
         self.note_page_close_request();

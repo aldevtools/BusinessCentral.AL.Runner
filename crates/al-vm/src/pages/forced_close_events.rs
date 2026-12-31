@@ -8,7 +8,7 @@
 use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
 use super::page_run_close::PageRunClose;
 use super::relation_lookup_close::closing_error;
-use super::state::{ActionRoute, ModalRun};
+use super::state::{ActionRoute, Cursor, ModalRun};
 use super::*;
 use crate::events::Subscriber;
 use al_builtins::assumptions::{Assumption, assume};
@@ -71,7 +71,7 @@ impl Session {
     /// The rule for the forced close of page `st` after the action it settles. How the page was opened is no fact: 48 openings
     /// by the test, `Page.Run`, `Page.RunModal`, a Page variable, a RunObject action, a card of a list and a lookup all close
     /// the same way (standalone probes R6 and R7 of the entry).
-    pub(super) fn gone_row_rule(&self, st: &St, still_stored: bool) -> GoneRowRule {
+    pub(super) fn gone_row_rule(&mut self, st: &St, still_stored: bool) -> Result<GoneRowRule, Signal> {
         let (object, route) = {
             let s = st.borrow();
             (s.object as usize, s.action_route)
@@ -82,17 +82,65 @@ impl Session {
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord");
         if still_stored || !measured_page || !self.close_code_served(st, object) {
-            return GoneRowRule::Before;
+            return Ok(GoneRowRule::Before);
         }
-        match (route, self.page_rec(st).borrow().temporary) {
+        let temporary = self.page_rec(st).borrow().temporary;
+        Ok(match (route, temporary) {
             (ActionRoute::OnAction, false) => GoneRowRule::MovesOn,
             (ActionRoute::OnAction, true) | (ActionRoute::PassedRec, _)
-                if !self.has_own_repeater(st) && !self.part_runs_close_code(st) =>
+                if !self.has_own_repeater(st) && self.kept_row_parts(st) && !self.gone_last_of_several(st)? =>
             {
                 GoneRowRule::KeepsRow
             }
             _ => GoneRowRule::Before,
+        })
+    }
+
+    /// Whether the deleted row of Rec had a row before it and none after it: a kept row is measured for the only row and for
+    /// the first of two.
+    fn gone_last_of_several(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        Ok(self.row_beside_gone(&rec, ">")?.is_none() && self.row_beside_gone(&rec, "<")?.is_some())
+    }
+
+    /// The parts a kept row, and the OK of a close without events, are measured with: none, or on a Card one shown ListPart or
+    /// CardPart without close code, linked by SubPageLink and on a row (cells B2_lp_*, B2_cp_*).
+    fn kept_row_parts(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let s = st.borrow();
+        match (&s.parts[..], &s.hidden_parts[..]) {
+            ([], []) => true,
+            ([(control, part)], []) => {
+                let part_type = engine.object_facts[part.borrow().object as usize].page_type_lower();
+                engine.object_facts[s.object as usize].page_type_lower() == "card"
+                    && matches!(part_type, "listpart" | "cardpart")
+                    && page_of(&engine, st).controls[*control].part_link.is_some()
+                    && part.borrow().cursor == Cursor::Row
+                    && !self.runs_close_code(part)
+            }
+            _ => false,
         }
+    }
+
+    /// Whether the close without events of a Card over the database, its row deleted by its OnAction, answers OK although it
+    /// hands no record back: a plain `RunModal` of a Card without a repeater, whose action changed the view or which has a
+    /// measured part (cells B2_{lp,cp}_C*, B4_{Reset,Key,Desc,RangeIn,RangeOut}_C*). With a subscriber the events answer.
+    pub(super) fn answers_after_moving_on(&self, st: &St, rule: GoneRowRule) -> bool {
+        let plain_card = {
+            let s = st.borrow();
+            let engine = self.engine();
+            engine.object_facts[s.object as usize].page_type_lower() == "card"
+                && !s.statement_run
+                && !s.lookup
+                && !s.opened_as_lookup()
+        };
+        rule == GoneRowRule::MovesOn
+            && plain_card
+            && self.modal_rule(st)
+            && !self.has_own_repeater(st)
+            && !self.runs_record_triggers(st)
+            && self.kept_row_parts(st)
+            && (self.view_changed_by_action(st) || !st.borrow().parts.is_empty())
     }
 
     /// Whether the close code of page `st` itself is served: a page extension declares a close trigger only beside the page's own
@@ -115,15 +163,6 @@ impl Session {
             .iter()
             .any(|(n, _, _)| CLOSE_TRIGGERS.contains(&n.as_str()) && !self.declares(st, n));
         !lacks_code && !only_in_extension
-    }
-
-    /// Whether a part of page `st`, shown or hidden, runs close code.
-    fn part_runs_close_code(&self, st: &St) -> bool {
-        let s = st.borrow();
-        s.parts
-            .iter()
-            .chain(&s.hidden_parts)
-            .any(|(_, p)| self.runs_close_code(p))
     }
 
     /// Whether a subscriber of the close events of page `st` runs.

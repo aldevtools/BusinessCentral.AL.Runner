@@ -71,7 +71,7 @@ impl Session {
     /// static `Page.RunModal` without a field argument, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
     /// onto a dialog is not measured (BC raises there).
     /// The page counts as modal from its run on, also after it closed (`relation_row_written` and `GetRecord` ask then).
-    fn modal_rule(&self, st: &St) -> bool {
+    pub(super) fn modal_rule(&self, st: &St) -> bool {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
         let dialog = matches!(page_type, "navigatepage" | "confirmationdialog" | "standarddialog");

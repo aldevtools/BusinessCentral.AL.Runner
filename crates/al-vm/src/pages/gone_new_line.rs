@@ -140,20 +140,21 @@ impl Session {
 
     /// The row after `rec` in its view, else the one before it.
     fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
-        for which in [">", "<"] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if matches!(
-                self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?,
-                Value::Boolean(true)
-            ) {
-                return Ok(Some(probe));
-            }
+        match self.row_beside_gone(rec, ">")? {
+            Some(found) => Ok(Some(found)),
+            None => self.row_beside_gone(rec, "<"),
         }
-        Ok(None)
     }
 
-    /// Whether the client reads the row once more after an action closed a card:a stored row, unless the card was closed by
+    /// The row on the `which` side (`>` after, `<` before) of `rec` in its view.
+    pub(super) fn row_beside_gone(&mut self, rec: &Rec, which: &str) -> Result<Option<Rec>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
+        Ok(matches!(found, Value::Boolean(true)).then_some(probe))
+    }
+
+    /// Whether the client reads the row once more after an action closed a card: a stored row, unless the card was closed by
     /// its deleted row and moved to another row, which OnAfterGetRecord already read before OnQueryClosePage (no read follows
     /// the close: corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last, corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_first, the log ends `X:20`).
     pub(super) fn reads_row_after_close(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
