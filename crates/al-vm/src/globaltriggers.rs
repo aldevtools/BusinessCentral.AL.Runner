@@ -160,6 +160,9 @@ impl Session {
             self.reads_again(&s.uses, &s.held);
             return Ok(s);
         }
+        if self.in_login_ask() {
+            return Ok(GlobalSetup::default());
+        }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
         let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
@@ -284,9 +287,31 @@ impl Session {
         Ok([1, 2, 3, 4].map(|i| matches!(args[i], Value::Boolean(true))))
     }
 
-    /// Asks the subscribers for the setup of table id `id`, as a first write to it does: that write does not ask again. A
+    /// Whether a subscriber runs that answers an ask of BC's login ([`Session::ask_setup_of`]). Its writes ask for no setup
+    /// (assumption `partner-login-through-microsoft`). Nothing is noted as asked, so a later write of the table asks.
+    pub(crate) fn in_login_ask(&self) -> bool {
+        self.events.login_ask && self.events.db_setup_ask.is_some()
+    }
+
+    /// The ask of BC's login for table id `id` that comes before the OnCompanyOpen subscribers. BC sets the work date after
+    /// it, so a WorkDate its subscribers set is lost (assumption `partner-login-through-microsoft`).
+    pub fn ask_setup_before_company_open(&mut self, id: i32) -> Result<(), Signal> {
+        let work_date = self.work_date;
+        let asked = self.ask_setup_of(id);
+        self.work_date = work_date;
+        asked
+    }
+
+    /// Asks the subscribers for the setup of table id `id`, as BC's login does: a later write to it does not ask again. A
     /// table the program does not hold is asked about too (al-testrun `second_login.rs`).
     pub fn ask_setup_of(&mut self, id: i32) -> Result<(), Signal> {
+        self.events.login_ask = true;
+        let asked = self.ask_setup_of_table(id);
+        self.events.login_ask = false;
+        asked
+    }
+
+    fn ask_setup_of_table(&mut self, id: i32) -> Result<(), Signal> {
         if let Some(t) = u32::try_from(id).ok().and_then(|id| self.table_def(id)) {
             return self.global_setup_asked(&t);
         }

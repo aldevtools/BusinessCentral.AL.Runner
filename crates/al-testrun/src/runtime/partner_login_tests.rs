@@ -1,6 +1,7 @@
 //! The partner dependency apps' login subscribers in the test session (al-runner issue 8115, scenario s09;
 //! `partner_login.rs`; pinned: corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode and PlLoginSingleTests.al:54-128).
-use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
+use super::app_outcomes_tests::{LIBRARY_ASSERT, OutcomesAndHits, outcomes_and_hits_with, stand_ins};
+use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 
 /// System Application's login code (app `dep`, publisher Microsoft): "System Initialization Impl." raises
@@ -168,7 +169,8 @@ fn a_holder_sees_every_setup_ask_before_the_login_once_and_in_order() {
 
 // A holder that fills on the ask for a table BC asks only with the Base Application (9150) holds "ask" in a program that
 // loads that app and "login" in one that does not (corpus PR 3102, "LFH T First Session"/T03_HolderTheAskForTable9150Fills
-// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both.
+// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both. What BC asks with another set
+// of Microsoft apps is not measured: the first refusal stands.
 #[test]
 fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
     let run = |asked: &str, base: &[(&str, &[&str], &str)]| {
@@ -184,15 +186,23 @@ fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
             ("dep2", &["dep"], &partner),
             ("main", &["dep2"], &tests),
         ]);
-        let publishers = [
-            ("dep", "Microsoft"),
-            ("dep2", "Probe"),
-            (al_ir::BASE_APPLICATION_APP_ID, "Microsoft"),
-        ];
+        let publishers = [("dep", "Microsoft"), ("dep2", "Probe")];
         let mut o = outcomes_and_hits_with(&apps, &publishers, "T", TestIsolation::Codeunit).0;
         o.remove(0).1
     };
-    let base: &[(&str, &[&str], &str)] = &[(al_ir::BASE_APPLICATION_APP_ID, &[], "")];
+    let ids = APPS_WITH_BASE_APPLICATION;
+    let base = &stand_ins(&ids);
+    let mut others: Vec<Vec<&str>> = (0..ids.len()).map(|i| [&ids[..i], &ids[i + 1..]].concat()).collect();
+    others.extend([
+        vec![LIBRARY_ASSERT],
+        [&ids[..], &[LIBRARY_ASSERT]].concat(),
+        ids[..1].to_vec(),
+        ids[1..2].to_vec(),
+    ]);
+    for set in others {
+        let o = run("2000000073", &stand_ins(&set));
+        assert!(matches!(&o, Outcome::NotRun(_)), "{set:?} {o:?}");
+    }
     let alone = run("9150", &[]);
     assert!(
         matches!(&alone, Outcome::Fail(why) if why.contains("from login")),

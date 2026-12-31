@@ -4,8 +4,9 @@
 //! holder (`partner_login::watched_login`). Only the refused tests take their result from it. Nothing
 //! a later codeunit starts from comes from the second run, and its reads are never added to the first run's: a check made
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
-//! Before the login it asks the setup of the tables BC asks there ([`asked_before`]).
-//! Entry points: [`run_codeunit`], [`asked_before`], [`keep_first`].
+//! It asks the setup of the tables BC asks before and in the login, so it runs only for a set of Microsoft apps whose asks
+//! were measured ([`measured_asks`]).
+//! Entry points: [`run_codeunit`], [`asks_of_run`], [`keep_first`].
 
 use super::run::{LANE_SINGLES, Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
@@ -16,6 +17,7 @@ use al_builtins::refusal::{Refusal, keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN
 use al_sema::lower::Lowered;
 use al_vm::Engine;
 use al_vm::events::Registry;
+use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,18 +34,55 @@ const ASKED_WITH_BASE_APPLICATION: [i32; 16] = [
 /// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
 const ASKED_WITHOUT_BASE_APPLICATION: usize = 2;
 
-/// The tables whose trigger setup the test session of `run` asks before it calls the company-open subscriber `at` (object,
-/// routine): in a second run those of BC's login before the subscriber that raises the login, else none. BC asks for the
-/// first one before the OnCompanyOpen subscribers; what that changes is not measured.
-pub(crate) fn asked_before(lowered: &Lowered, events: &Registry, run: LoginRun, at: (usize, usize)) -> &'static [i32] {
-    if run != LoginRun::MicrosoftAfterHolderRefused || login_raisers(lowered, events).next() != Some(at) {
-        return &[];
-    }
-    let base = |app: &al_ir::AppInfo| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID);
-    match lowered.program.apps.iter().any(base) {
-        true => &ASKED_WITH_BASE_APPLICATION,
-        false => &ASKED_WITH_BASE_APPLICATION[..ASKED_WITHOUT_BASE_APPLICATION],
-    }
+/// The Microsoft apps beside the System Application in the database where the 16 asks were measured: those the corpus app
+/// tests/al-language depends on, directly or through another one (the same in the three supported majors).
+pub(super) const APPS_WITH_BASE_APPLICATION: [&str; 5] = [
+    al_ir::BASE_APPLICATION_APP_ID,
+    "f3552374-a1f2-4356-848e-196002525837", // Business Foundation
+    "9856ae4f-d1a7-46ef-89bb-6ef056398228", // System Application Test Library
+    "e7320ebb-08b3-4406-b1ec-b4927d3e280b", // Any
+    "40860557-a18d-42ad-aecb-22b7dd80dc80", // Permissions Mock
+];
+
+/// What BC's login asks the trigger setup of before a dependency app's login subscriber runs.
+#[derive(Clone, Copy)]
+pub(crate) struct LoginAsks {
+    /// The company-open subscriber (object, routine) that raises the login.
+    pub raiser: (usize, usize),
+    /// The table asked before the OnCompanyOpen subscribers.
+    pub before_open: i32,
+    /// The tables asked after them, right before `raiser`.
+    pub before_login: &'static [i32],
+}
+
+/// The asks of a second run; `None` in every other run.
+pub(crate) fn asks_of_run(lowered: &Lowered, events: &Registry, run: LoginRun) -> Option<LoginAsks> {
+    (run == LoginRun::MicrosoftAfterHolderRefused).then(|| measured_asks(lowered, events))?
+}
+
+/// The asks of BC's login with the Microsoft apps of the program, `None` for a set of them that was not measured. The
+/// Application app holds no object and is not counted.
+fn measured_asks(lowered: &Lowered, events: &Registry) -> Option<LoginAsks> {
+    let raiser = login_raisers(lowered, events).next()?;
+    let raiser_app = lowered.program.objects[raiser.0].app as usize;
+    let beside: BTreeSet<String> = (lowered.program.apps.iter().enumerate())
+        .filter(|&(i, app)| i != raiser_app && app.dependency && al_ir::is_microsoft_publisher(&app.publisher))
+        .map(|(_, app)| app.id.to_ascii_lowercase())
+        .filter(|id| id != al_builtins::moduleinfo::APPLICATION_APP_ID)
+        .collect();
+    let asked = if beside.is_empty() {
+        &ASKED_WITH_BASE_APPLICATION[..ASKED_WITHOUT_BASE_APPLICATION]
+    } else if beside == APPS_WITH_BASE_APPLICATION.map(String::from).into() {
+        &ASKED_WITH_BASE_APPLICATION
+    } else {
+        return None;
+    };
+    let (&before_open, before_login) = asked.split_first()?;
+    Some(LoginAsks {
+        raiser,
+        before_open,
+        before_login,
+    })
 }
 
 /// A second run whose tests `taken` were exchanged with the first run's: it holds the first run's rows of those tests.
@@ -56,7 +95,8 @@ pub(crate) struct Second {
     taken: Vec<String>,
 }
 
-/// Runs the codeunit, and a second time when tests of it were refused on a partner login holder ([`asks`]).
+/// Runs the codeunit, and a second time when tests of it were refused on a partner login holder ([`asks`]) and what BC's
+/// login asks was measured ([`measured_asks`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_codeunit(
     engine: &Arc<Engine>,
@@ -76,7 +116,7 @@ pub(super) fn run_codeunit(
     let mut out = run_codeunit_inner(
         engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit, false,
     );
-    if moved_in || !asks(scratch) {
+    if moved_in || !asks(scratch) || measured_asks(lowered, &engine.events).is_none() {
         return out;
     }
     // The second run neither takes the single instances the first run hands on nor hands on its own.

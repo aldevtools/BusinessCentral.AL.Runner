@@ -1,6 +1,15 @@
 //! Test support: the outcomes of a test codeunit of a program of several apps compiled from source.
+use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 use al_sema::AppSource;
+
+/// Microsoft's app Library Assert, which no measured set of the second login run holds.
+pub(super) const LIBRARY_ASSERT: &str = "dd0be2ea-f733-4d65-bb34-a28f4624fb14";
+
+/// Empty stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft).
+pub(super) fn stand_ins(ids: &[&'static str]) -> Vec<(&'static str, &'static [&'static str], &'static str)> {
+    ids.iter().map(|&id| (id, &[][..], "")).collect()
+}
 
 /// The outcomes, and per test the ids of the assumptions it hit.
 pub(super) type OutcomesAndHits = (Vec<(String, Outcome)>, Vec<(String, Vec<&'static str>)>);
@@ -43,7 +52,8 @@ pub(super) fn outcomes_and_hits_with(
 }
 
 /// The engine and the compile of a program of several apps (id, dependencies, source), with the manifest publisher of
-/// the apps named in `publishers`; an app whose id starts with `dep` is a dependency app (ADR-013).
+/// the apps named in `publishers`; an app whose id starts with `dep` or is one of Microsoft's (a [`stand_ins`] id) is a
+/// dependency app (ADR-013).
 pub(super) fn compiled_apps(apps: &[(&str, &[&str], &str)], publishers: &[(&str, &str)]) -> (Arc<Engine>, Lowered) {
     let (ws, mut l) = al_sema::lower::compile_apps(
         apps.iter()
@@ -56,7 +66,7 @@ pub(super) fn compiled_apps(apps: &[(&str, &[&str], &str)], publishers: &[(&str,
             .collect(),
         apps.iter()
             .map(|(id, _, _)| {
-                if id.starts_with("dep") {
+                if id.starts_with("dep") || id == &LIBRARY_ASSERT || APPS_WITH_BASE_APPLICATION.contains(id) {
                     al_sema::AppKind::Dependency
                 } else {
                     al_sema::AppKind::Workspace

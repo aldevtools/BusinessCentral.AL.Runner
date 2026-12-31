@@ -1,6 +1,7 @@
 // The scans of production code stop at the first `#[cfg(test)]` of a file; a test module in a file of its own starts with one.
 #[cfg(test)]
-use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
+use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with, stand_ins};
+use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 
 // A SingleInstance codeunit of a partner dependency app with Boolean globals, List of [Enum] globals of the app's own enums
@@ -234,7 +235,7 @@ const DECIDED: &str = "No,No,Yes,0";
 // Review round 1 of PR 9727, H1: login subscriber S1 writes a row, the cache's own setup-ask subscriber fills the list in
 // that ask, then login subscriber S2 sets Decided outside any raise. The gate's probe measured no change before the
 // subscriber's: main's refusal. The second run serves it: every ask adds to the list, the 16 before the login with the Base
-// Application (`second_login::asked_before`) and the one of S1's row (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`).
+// Application (`second_login::asks_of_run`) and the one of S1's row (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`).
 #[test]
 fn an_enum_list_every_setup_ask_adds_to_holds_bcs_count() {
     let partner_app = format!(
@@ -243,8 +244,8 @@ fn an_enum_list_every_setup_ask_adds_to_holds_bcs_count() {
             local procedure L() var C: Codeunit \"U Cache\"; begin C.Decide(); end; }}",
         partner("U Module", "", "C.Fill();", "G.K := 'L'; if G.Insert() then;")
     );
-    let base = (al_ir::BASE_APPLICATION_APP_ID, &[][..], "");
-    from_the_second_run(&run_beside(&[base], &partner_app, "No,No,Yes,17"));
+    let base = stand_ins(&APPS_WITH_BASE_APPLICATION);
+    from_the_second_run(&run_beside(&base, &partner_app, "No,No,Yes,17"));
 }
 
 // The count when no code of the run writes a row: BC's login asks all the same (the two tables of corpus PR 3102,

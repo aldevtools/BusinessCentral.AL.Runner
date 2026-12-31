@@ -1823,6 +1823,14 @@ fn open_test_session_company(
         .events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
+    let asks = crate::runtime::second_login::asks_of_run(lowered, &engine.events, login_run);
+    if let Some(asks) = asks {
+        let start = crate::company_open_marks::Followed::begin(session, al_builtins::assumptions::HitBits::EMPTY);
+        call_open_step(lowered, session, &mut wrote, asks.raiser, fallback, |s| {
+            s.ask_setup_before_company_open(asks.before_open)
+        })?;
+        followed.end(session, start);
+    }
     for (step, &slot) in order.steps.iter().enumerate() {
         let start = crate::company_open_marks::Followed::begin(session, order.marks(step));
         let of_completed = match slot {
@@ -1848,45 +1856,17 @@ fn open_test_session_company(
                 continue;
             }
         };
-        let name = label(lowered, o, r);
-        let who = format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}");
         if let Some(reason) = crate::runtime::blocked_reason(lowered, o, r) {
+            let who = open_subscriber(lowered, (o, r));
             let not = NotOpened::refused_at_lowering(format!("{who} before the first test: {reason}"), o, r);
             return Err(not.after_microsofts_login(lowered, fallback));
         }
-        // The subscriber runs here, so what it wrote is what it wrote while it ran, not what its static reach could write:
-        // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
-        // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
-        let since = session.store_mut().change_counter();
-        let asked = crate::runtime::second_login::asked_before(lowered, &engine.events, login_run, (o, r));
-        let call = |s: &mut Session| {
+        let asked = asks.filter(|a| a.raiser == (o, r)).map_or(&[][..], |a| a.before_login);
+        call_open_step(lowered, session, &mut wrote, (o, r), fallback, |s| {
             asked.iter().try_for_each(|&table| s.ask_setup_of(table))?;
             s.call_parameterless_subscriber(o, r)
-        };
-        call_before_first_test(lowered, session, &who, call)
-            .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
-        let store = session.store_mut();
-        // A change to a computed (platform) table is not a stored row the watch can follow.
-        if store.virtual_write_pending() {
-            return Err(format!(
-                "{who} changed a platform table in the test session before the first test: what the test runner does with the change is not pinned (ADR-046 amendment 1, A4 item 10)"
-            )
-            .into());
-        }
-        let changed = store.tables_changed_since(since);
+        })?;
         followed.end(session, start);
-        if changed.is_empty() {
-            continue;
-        }
-        // What the login wrote is in the session for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw,
-        // corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
-        if lowered.dependency[o] {
-            wrote.login.get_or_insert(name);
-            wrote.login_tables.extend(changed);
-        } else {
-            wrote.tables.extend(changed);
-            wrote.who.get_or_insert(name);
-        }
     }
     match watched {
         Some(why) => wrote.watched_login = Some((own_wrote, why)),
@@ -1894,6 +1874,54 @@ fn open_test_session_company(
     }
     followed.finish(&mut wrote);
     Ok(wrote)
+}
+
+/// The company-open subscriber `at` (object, routine), as a refusal names it.
+fn open_subscriber(lowered: &Lowered, (o, r): (usize, usize)) -> String {
+    let name = label(lowered, o, r);
+    format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}")
+}
+
+/// Runs `call`, a step of the company open that belongs to subscriber `at` (object, routine), and notes in `wrote` the
+/// tables it changed.
+fn call_open_step(
+    lowered: &Lowered,
+    session: &mut Session,
+    wrote: &mut CompanyOpenWrites,
+    at: (usize, usize),
+    fallback: bool,
+    call: impl FnOnce(&mut Session) -> Result<(), Signal>,
+) -> Result<(), NotOpened> {
+    let who = open_subscriber(lowered, at);
+    // The subscriber runs here, so what it wrote is what it wrote while it ran, not what its static reach could write:
+    // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
+    // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
+    let since = session.store_mut().change_counter();
+    call_before_first_test(lowered, session, &who, call)
+        .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
+    let store = session.store_mut();
+    // A change to a computed (platform) table is not a stored row the watch can follow.
+    if store.virtual_write_pending() {
+        return Err(format!(
+            "{who} changed a platform table in the test session before the first test: what the test runner does with the change is not pinned (ADR-046 amendment 1, A4 item 10)"
+        )
+        .into());
+    }
+    let changed = store.tables_changed_since(since);
+    if changed.is_empty() {
+        return Ok(());
+    }
+    // What the login wrote is in the session for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw,
+    // corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
+    let name = label(lowered, at.0, at.1);
+    if lowered.dependency[at.0] {
+        wrote.login.get_or_insert(name);
+        wrote.login_tables.extend(changed);
+    } else {
+        wrote.tables.extend(changed);
+        wrote.who.get_or_insert(name);
+    }
+    Ok(())
 }
 
 /// Why the codeunit is not run when the test session opens the company, with what `--explain` shows for each of its tests
