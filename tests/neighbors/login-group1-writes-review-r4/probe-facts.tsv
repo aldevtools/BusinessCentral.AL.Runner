@@ -1,0 +1,67 @@
+axis	value	cell
+set form at start	CodeWild	B1_CodeWild_DeleteAll_other
+set form taken during statement	CodeWild	B3_CodeWild_DeleteAll_replace_other
+set form at start	TextWild	B1_TextWild_DeleteAll_other
+set form taken during statement	TextWild	B3_TextWild_DeleteAll_replace_other
+set form at start	OrOpt	B1_OrOpt_DeleteAll_other
+set form taken during statement	OrOpt	B3_OrOpt_DeleteAll_replace_other
+set form at start	OrInt	B1_OrInt_DeleteAll_other
+set form taken during statement	OrInt	B3_OrInt_DeleteAll_replace_other
+set form at start	OrCode	B1_OrCode_DeleteAll_other
+set form taken during statement	OrCode	B3_OrCode_DeleteAll_replace_other
+set form at start	FlowFlt	B1_FlowFlt_DeleteAll_other
+set form taken during statement	FlowFlt	B3_FlowFlt_DeleteAll_replace_other
+set form at start	Bool	B1_Bool_DeleteAll_other
+set form taken during statement	Bool	B3_Bool_DeleteAll_replace_other
+set form at start	Opt	B1_Opt_DeleteAll_other
+set form taken during statement	Opt	B3_Opt_DeleteAll_replace_other
+set form at start	Enum	B1_Enum_DeleteAll_other
+set form taken during statement	Enum	B3_Enum_DeleteAll_replace_other
+set form at start	Date	B1_Date_DeleteAll_other
+set form taken during statement	Date	B3_Date_DeleteAll_replace_other
+set form at start	EqInt	B1_EqInt_DeleteAll_other
+set form taken during statement	EqInt	B3_EqInt_DeleteAll_replace_other
+set form at start	EqCode	B1_EqCode_DeleteAll_other
+set form taken during statement	EqCode	B3_EqCode_DeleteAll_replace_other
+statement	Insert	B1_Bool_Insert_other
+statement	Modify	B1_Bool_Modify_other
+statement	Delete	B1_Bool_Delete_other
+statement	Rename	B1_Bool_Rename_other
+statement	ModifyAll	B1_Bool_ModifyAll_other
+statement	DeleteAll	B1_Bool_DeleteAll_other
+set holder	login	B1_Bool_DeleteAll_login
+set holder	other	B1_Bool_DeleteAll_other
+only database event on	ins	B2_ins_DeleteAll_other
+only database event on	mod	B2_mod_DeleteAll_other
+only database event on	del	B2_del_DeleteAll_other
+only database event on	ren	B2_ren_DeleteAll_other
+change in first event	replace	B3_Bool_DeleteAll_replace_other
+change in first event	gain	B3_Bool_DeleteAll_gain_other
+table code	trg	B4_ModifyAll_t_trg_other_r1
+table code	sub	B4_ModifyAll_t_sub_other_r1
+table code	both	B4_ModifyAll_t_both_other_r1
+table code	none	B4_ModifyAll_t_none_other_r1
+RunTrigger	t	B4_ModifyAll_t_both_other_r1
+RunTrigger	f	B4_ModifyAll_f_both_other_r1
+rows	0	B4_ModifyAll_t_none_other_r0
+rows	1	B4_ModifyAll_t_none_other_r1
+rows	3	B4_ModifyAll_t_none_other_r3
+error raised in	ask	B5_ModifyAll_t_ask_other_r1
+error raised in	trg	B5_ModifyAll_t_trg_other_r1
+error raised in	sub	B5_ModifyAll_t_sub_other_r1
+error raised in	asktrg	B5_ModifyAll_t_asktrg_other_r1
+error raised in	asksub	B5_ModifyAll_t_asksub_other_r1
+error raised in	asktrgsub	B5_ModifyAll_t_asktrgsub_other_r1
+writer kind	Record variable only	B1_Bool_DeleteAll_other
+writer own filters in blocks 1-3	none	B1_Bool_DeleteAll_other
+record	database, not temporary	B1_Bool_DeleteAll_other
+BC version	28.5	all
+app	one app, events and subscribers in the writing app	all
+NOT MEASURED	RecordRef writer	
+NOT MEASURED	temporary record	
+NOT MEASURED	set held by the writer itself (new forms)	
+NOT MEASURED	change at the second or a later event (new forms)	
+NOT MEASURED	change during Insert/Modify/Delete/Rename	
+NOT MEASURED	ask order for Insert, Modify, Delete, Rename	
+NOT MEASURED	BC 27.5 and 29.0	
+NOT MEASURED	tableextension trigger	

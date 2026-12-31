@@ -1,0 +1,4 @@
+# key	entry
+LG4N Form Tests::CodeWildcard_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell B1_CodeWild_DeleteAll_other)
+LG4N Form Tests::ChangesToCodeWildcard_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell B3_CodeWild_DeleteAll_replace_other)
+LG4N Form Tests::EqualEnds_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell B1_EqInt_DeleteAll_other)
