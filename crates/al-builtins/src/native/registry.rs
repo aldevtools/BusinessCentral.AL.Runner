@@ -613,7 +613,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Some(v) => Ok(v.clone()),
     }),
     // Every other read of an interface variable (al-sema `lower/interface_read.rs` says which expressions read):
-    // the same error, under an assumption only when the variable is unset (corpus:"LT UNI Uses Tests").
+    // the same error, under an assumption only when the variable is unset (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Read#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
@@ -622,7 +622,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Some(v) => Ok(v.clone()),
     }),
     // The search value of `Contains` and `IndexOf` on a List of interfaces: an assigned one goes on to the List, which
-    // answers that it is not supported; an unset one raises the same here (corpus:"LT UNI Uses Tests").
+    // answers that it is not supported; an unset one raises the same here (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Searched#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
@@ -630,7 +630,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         }
         Some(v) => Ok(v.clone()),
     }),
-    // The search value of `Remove` on a List of interfaces, assigned or not (corpus:"LT UNI Uses Tests").
+    // The search value of `Remove` on a List of interfaces, assigned or not (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Removed#1", |_, _, a| {
         crate::assumptions::assume(match a.first() {
             Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
@@ -638,7 +638,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         });
         list_search_not_supported()
     }),
-    // `I in [J]` of two assigned interfaces; an unset one raised at its read (corpus:"LT UNI Uses Tests").
+    // `I in [J]` of two assigned interfaces; an unset one raised at its read (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Compare#2", |c, _, a| {
         let id = |v: &Value| match v {
             Value::Codeunit(i) => c.codeunit_id(i.borrow().object),

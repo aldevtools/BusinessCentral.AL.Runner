@@ -2,7 +2,7 @@
 //!
 //! Business Central raises `Interface not initialized` / `InvalidOperation` on any read of an interface value that
 //! holds no implementation: `Format`, `StrSubstNo`, `Message`, into a Variant, a by-value argument, `exit`, a List or
-//! Dictionary value, `in` (corpus:"LT UNI Uses Tests", corpus:"LT UNI Return Tests"; assumption
+//! Dictionary value, `in` (corpus-pr3163:"LT UNI Uses Tests", corpus-pr3163:"LT UNI Return Tests"; assumption
 //! `unassigned-interface-read`). Every such value is lowered through `Lowerer::expr`, which wraps it here.
 //!
 //! Not a read: `var` passing (a place, never an expression), the receiver of a call (the call raises itself), `is` and
@@ -11,7 +11,7 @@
 //! subscriber (al-vm `Session::subscriber_reads_interfaces`).
 //!
 //! The search value of a List of interfaces has its own answer: `Contains`, `IndexOf` and `Remove` are not supported
-//! on such a list, and `in` cannot compare two assigned interfaces (corpus:"LT UNI Uses Tests").
+//! on such a list, and `in` cannot compare two assigned interfaces (corpus-pr3163:"LT UNI Uses Tests").
 use super::*;
 
 const READ: &str = "Interface.Read#1";
@@ -47,7 +47,7 @@ impl Lowerer<'_> {
     }
 
     /// `e`, the lowered call `n`: `AddRange` on a List of interfaces adds element by element and raises at the first
-    /// unset one, so it is its own builtin (corpus:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
+    /// unset one, so it is its own builtin (corpus-pr3163:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
     pub(crate) fn interface_add_range(&self, n: &SyntaxNode, mut e: ir::Expr) -> L<ir::Expr> {
         if matches!(self.list_method_of(n), Some((method, _)) if method == "addrange")
             && let ir::Expr::Builtin { id, .. } = &mut e
@@ -106,7 +106,7 @@ impl Lowerer<'_> {
     }
 
     /// `V := I` into a Variant variable: an unset `I` leaves `V` empty before the error, so the value is assigned first
-    /// and read from `V` afterwards (corpus:"LT UNI Uses Tests", cell `toVariant.isInteger`; corpus:"LT UNI Return Tests";
+    /// and read from `V` afterwards (corpus-pr3163:"LT UNI Uses Tests", cell `toVariant.isInteger`; corpus-pr3163:"LT UNI Return Tests";
     /// assumption `unassigned-interface-read`).
     pub(crate) fn assign_interface_to_variant(&self, place: ir::Place, mut value: ir::Expr) -> L<ir::Stmt> {
         unread(&mut value, super::call::builtin_id(READ)?);
@@ -152,8 +152,11 @@ impl Lowerer<'_> {
     }
 
     /// The by-value arguments of an event publisher are not read at the call: a publisher without a subscriber
-    /// raises nothing (corpus:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
-    pub(crate) fn unread_publisher_args(&self, args: &mut [ir::Arg]) -> L<()> {
+    /// raises nothing (corpus-pr3163:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
+    pub(crate) fn unread_publisher_args(&self, object: usize, routine: usize, args: &mut [ir::Arg]) -> L<()> {
+        if !self.is_event_publisher(object, routine) {
+            return Ok(());
+        }
         let read = super::call::builtin_id(READ)?;
         for a in args {
             if let ir::Arg::Value(e) = a {

@@ -93,7 +93,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     // `AddRange` of elements on a List of interfaces (al-sema `lower/interface_read.rs` picks it): element by element,
-    // raising at the first unset one (corpus:"LT UNI Uses Tests").
+    // raising at the first unset one (corpus-pr3163:"LT UNI Uses Tests").
     ("List.AddRangeInterfaces#1", |_, r, a| {
         refuse_read_only(&r, "List.AddRange")?;
         with_list(r, |l| {

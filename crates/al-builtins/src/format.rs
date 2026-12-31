@@ -868,7 +868,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             crate::value::LibraryValue::Empty => String::new(),
             _ => return Err("Format of a BigText with a capacity".to_string().into()),
         },
-        // A codeunit, also behind an interface or in a Variant, is its object id in these formats (corpus:"LT UNI Format Tests";
+        // A codeunit, also behind an interface or in a Variant, is its object id in these formats (corpus-pr3163:"LT UNI Format Tests";
         // assumption `assigned-interface-value`; corpus PR 3159 measures the same).
         Value::Codeunit(i) if matches!(standard, 0 | 1 | 2 | 9) && length >= 0 => {
             let Some(id) = ctx.codeunit_id(i.borrow().object) else {
@@ -894,7 +894,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
 fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
     // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`). A codeunit's id does the same
-    // (corpus:"LT UNI Format Tests").
+    // (corpus-pr3163:"LT UNI Format Tests").
     if matches!(
         v,
         Value::Boolean(_) | Value::Option(..) | Value::Enum(..) | Value::Guid(_) | Value::Codeunit(_)

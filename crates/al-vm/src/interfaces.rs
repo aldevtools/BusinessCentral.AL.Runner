@@ -32,7 +32,7 @@ fn not_initialized() -> Signal {
 }
 
 /// `CopyArray` of interfaces, after the native filled `into`: BC copies element by element and raises at the first unset
-/// one, so the elements from there on keep what they held, `own` (corpus:"LT UNI CopyArray Tests"; assumption
+/// one, so the elements from there on keep what they held, `own` (corpus-pr3163:"LT UNI CopyArray Tests"; assumption
 /// `unassigned-interface-read`).
 pub(crate) fn stop_at_unset_element(into: &RefCell<Vec<Value>>, own: Vec<Value>) -> Result<(), Signal> {
     let Some(unset) = into.borrow().iter().position(|v| matches!(v, Value::Null)) else {
@@ -155,7 +155,7 @@ impl Session {
     }
 
     /// The by-value arguments of an event publisher are read per subscriber: one that takes an unset interface by value
-    /// from a by-value publisher parameter raises (corpus:"LT UNI Uses Tests", cell `never.eventByValue`; assumption
+    /// from a by-value publisher parameter raises (corpus-pr3163:"LT UNI Uses Tests", cell `never.eventByValue`; assumption
     /// `unassigned-interface-read`). A `var` publisher parameter is not measured.
     pub(crate) fn subscriber_reads_interfaces(
         &self,
