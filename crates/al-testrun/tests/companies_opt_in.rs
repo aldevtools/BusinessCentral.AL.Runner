@@ -504,10 +504,11 @@ fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec
     let (mut engine, l, _, oi) = compiled(&[(BASE_APP, &[], base), ("main", &[BASE_APP], &main)], None, false);
     Arc::get_mut(&mut engine).expect("a new engine").target =
         bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
-    al_builtins::assumptions::clear_hits();
-    let mut o = al_testrun::runtime::run_codeunit_from(&engine, &l, oi, None);
-    let marks = al_builtins::assumptions::take_hits();
-    (o.remove(0).1, marks.into_iter().map(|a| a.info().id).collect())
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Codeunit;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
 }
 
 // Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows is empty there, and
@@ -540,7 +541,10 @@ fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
         ("no version", with(402, ""), None),
     ] {
         let (o, _) = read_in_my_company(&base, "Some Table", bc);
-        assert!(matches!(&o, Outcome::NotRun(r) if r.contains("decision 5")), "{case}: {o:?}");
+        assert!(
+            matches!(&o, Outcome::NotRun(r) if r.contains("decision 5")),
+            "{case}: {o:?}"
+        );
     }
 }
 

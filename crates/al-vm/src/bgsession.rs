@@ -379,7 +379,10 @@ impl Session {
             self.application_areas = parked.application_areas;
         }
         if unserved {
-            return refuse("a session inside a chain of started sessions whose company open is not served");
+            return refuse(match self.works_elsewhere() {
+                true => "a session in another company whose company open is not served",
+                false => "a session inside a chain of started sessions whose company open is not served",
+            });
         }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);

@@ -50,8 +50,8 @@ const MEASURED_APPS: [&str; 5] = [
 
 /// The tables of [`MEASURED_APPS`] that hold rows in [`CORPUS_OTHER_COMPANY`]: all the sweep found among 1,394.
 const HOLDS_ROWS: [u32; 22] = [
-    61, 77, 308, 309, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901, 3903, 3905, 9701, 130452,
-    130454,
+    61, 77, 308, 309, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901, 3903, 3905, 9701,
+    130452, 130454,
 ];
 
 impl Session {
