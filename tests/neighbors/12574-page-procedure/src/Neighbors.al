@@ -22,6 +22,11 @@ page 50100 "NQ List"
         Flag := true;
     end;
 
+    procedure Position()
+    begin
+        Rec.Code := 'A';
+    end;
+
     procedure Caption2()
     begin
         CurrPage.Caption('NQ');
@@ -47,6 +52,11 @@ page 50101 "NQ Card"
     procedure SetFlag()
     begin
         Flag := true;
+    end;
+
+    procedure Position()
+    begin
+        Rec.Code := 'A';
     end;
 
     procedure Caption2()
@@ -227,6 +237,23 @@ codeunit 50100 "NQ Tests"
     local procedure DoCardPlainRun(var P: TestPage "NQ Card")
     var Opening: Page "NQ Card"; Row: Record "NQ Row";
     begin
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure ListAfterPosition()
+    var P: TestPage "NQ List";
+    begin
+        Arrange();
+        asserterror DoListAfterPosition(P);
+        Denied();
+    end;
+
+    local procedure DoListAfterPosition(var P: TestPage "NQ List")
+    var Opening: Page "NQ List";
+    begin
+        Opening.Position();
         P.Trap();
         Opening.Run();
     end;

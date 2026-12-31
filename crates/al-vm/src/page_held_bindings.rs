@@ -247,7 +247,7 @@ impl Session {
         if modal {
             self.note_unpinned_next_use(st);
             let used = st.borrow().ran || st.borrow().instance.is_some();
-            st.borrow_mut().built_before_run = used;
+            st.borrow_mut().unmeasured_before_run = used;
         }
         self.drop_what_the_trap_took(st);
         let record = st.borrow().set_record.clone();

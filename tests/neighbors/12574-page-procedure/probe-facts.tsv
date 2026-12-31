@@ -7,3 +7,5 @@ procedure before Run	changes nothing	corpus-pr3124:"PERM PageOpen Read Denial"/L
 procedure before Run	filters Rec	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNarrow
 built-in call before Run	none	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
 built-in call before Run	yes	NOT MEASURED the probe has no such cell
+Rec fields after the procedure	blank	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNarrow
+Rec fields after the procedure	set	NOT MEASURED the probe has no such cell

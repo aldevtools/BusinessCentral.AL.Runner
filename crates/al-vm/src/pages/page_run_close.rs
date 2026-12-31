@@ -145,11 +145,14 @@ impl PageRun {
 impl Session {
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and keeps how AL code ran it and what `SetRecord` gave.
-    pub(crate) fn catch_by_trap(&self, trap: &St, from: &St) {
+    pub(crate) fn catch_by_trap(&mut self, trap: &St, from: &St) {
+        let built = from.borrow().instance.is_some();
+        let rec_set = built && self.has_source(from) && !self.is_blank_row(&self.page_rec(from));
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
         let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
         let mut t = trap.borrow_mut();
+        t.unmeasured_before_run = rec_set;
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;

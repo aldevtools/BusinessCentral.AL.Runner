@@ -3,3 +3,4 @@ catcher frame	rule
 page type	cells	List|Card
 procedure before Run	no-shape	the body cannot change how BC classifies the denial the open's first row raises
 built-in call before Run	cells	none
+Rec fields after the procedure	cells	blank
