@@ -34,3 +34,5 @@ call	SaveAs Xml	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
 layout kind	RDLC	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
 layout kind	Word	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
 layout kind	Excel	corpus:"Test Report Events"/PlatformEvents_Excel_PerRoute
+listener to a served event in a run that is not served	none	corpus-pr3144:"Test Report Events"/Forwards_Excel_CalledPerRoute
+listener to a served event in a run that is not served	heard	corpus-pr3144:"Test Report Events"/Forwards_Excel_CalledPerRoute
