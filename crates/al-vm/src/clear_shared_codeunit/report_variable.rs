@@ -12,10 +12,10 @@
 //! - OnPreDataItem, OnAfterGetRecord (Site_PreItem, Site_AfterGet) and the request page's OnQueryClosePage
 //!   (Site_ReqClose_Run): "The record is not open." when the trigger ends, also by `exit` or Skip (End_PreItem_Exit,
 //!   End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit, End_PreItem_Quit).
-//! - OnInitReport, OnPostReport (Site_Init, Site_PostReport), a procedure (Site_Proc, P1_runmodal_Proc,
-//!   End_Proc_ExitValue) and a report handler that calls one (RpOn_P1_runmodal_Handler): the variable is new.
+//! - OnPostReport (Site_PostReport), a procedure (Site_Proc, P1_runmodal_Proc, End_Proc_ExitValue) and a report
+//!   handler that calls one (RpOn_P1_runmodal_Handler): the variable is new.
 //!
-//! Every other place keeps main's answer: there Business Central ends with a NullReferenceException (OnPreReport,
+//! Every other place, OnInitReport too, keeps main's answer: there Business Central ends with a NullReferenceException (OnPreReport,
 //! OnPostDataItem, OnOpenPage, Break, and OnAfterGetRecord of a data item with a column or a child item), or nothing is
 //! measured.
 
@@ -236,7 +236,9 @@ impl Session {
         }
         let Some(report) = &object.report else { return Stage::Kept };
         let at = Some(routine);
-        if report.on_init == at || report.on_post == at {
+        // OnInitReport keeps main's answer: it runs at the variable's first use, and the run that follows goes on with
+        // that instance (Site_Init, End_Init_Exit; a finished Run() gives the new one).
+        if report.on_post == at {
             return Stage::Runs(serial, Ends::Call);
         }
         let item_trigger = report.items.iter().enumerate().any(|(i, item)| {
@@ -259,7 +261,7 @@ impl Session {
         r
     }
 
-    /// The call of frame `left` ended: a cleared report it was a procedure, a handler, OnInitReport or OnPostReport of
+    /// The call of frame `left` ended: a cleared report it was a procedure, a handler or OnPostReport of
     /// gets its new instance. A call an error left keeps main's answer, an OnQueryClosePage too.
     #[cold]
     pub(crate) fn cleared_report_call_ends(&mut self, left: Option<crate::CallFrame>, returned: bool) {
