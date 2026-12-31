@@ -581,7 +581,11 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, id_alone);
+                let run = |s: &mut Self| {
+                    s.report_start_gate(&inst, &schema, permission_gates::StartKind::Run, id_alone)?;
+                    let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
+                    s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
+                };
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
                     .map(|()| Value::Null)
             }
@@ -641,7 +645,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, false)
+                self.report_run_unshown(&inst, &schema, Entry::Print, None)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -1291,29 +1295,24 @@ impl Session {
 
     // ------------------------------------------------------------------ the run
 
-    /// `record_ref`: the RecordRef of an Execute with parameters, whose view the run applies after them (`report_body`). `id_alone`: the
-    /// start is `Report.Run(Id)` or `Report.RunModal(Id)` with nothing else (`report_start_gate`).
-    fn report_run(
+    /// The run of an Execute or a Print, which show no request page. `record_ref`: the RecordRef of an Execute with parameters, whose
+    /// view the run applies after them (`report_body`).
+    fn report_run_unshown(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         entry: Entry,
-        window: bool,
         record_ref: Option<Value>,
-        id_alone: bool,
     ) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, id_alone)?;
-        self.report.print_only_if_detail = false;
-        // `window` says whether the request page opens: the instance's UseRequestPage, which falls
-        // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
-        // request page "defaults to true"), or a static call's RequestWindow. A report without a
-        // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
-        let shows_page = entry == Entry::Run && window;
-        let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
-        self.report_run_entered(inst, schema, entry, window, enters, record_ref)
+        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, false)?;
+        let enters = self.report_enter_world(schema, false, ReportCall::Other)?;
+        self.report_run_entered(inst, schema, entry, false, enters, record_ref)
     }
 
-    /// `report_run` once the transaction world is decided (`enters`).
+    /// The run once its transaction world is decided (`enters`). `window` says whether the request page opens: the instance's
+    /// UseRequestPage, which falls back on the report's property (the file header of corpus:"Test TxModel Report Run",
+    /// corpus:"Test TxModel Report Run"/BaseExists: a report with a request page "defaults to true"), or a static call's RequestWindow. A
+    /// report without a requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
     fn report_run_entered(
         &mut self,
         inst: &Inst,
@@ -2544,8 +2543,8 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
-                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                let ready = (custom.is_none(), self.document_ready_seen(document_ready, bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, ready), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)

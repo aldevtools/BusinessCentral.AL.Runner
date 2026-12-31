@@ -101,11 +101,24 @@ pub(crate) struct Moment {
 pub(crate) enum ReportCall {
     VariableRun,
     VariableRunModal,
-    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print, RunRequestPage.
+    /// RunRequestPage, of a variable or static.
+    RequestPage,
+    /// The static `Report.RunModal(Id)`, with the id alone.
+    StaticRunModal,
+    /// Any other call: a static Run, a static RunModal with more arguments, Execute, SaveAs or Print.
     Other,
 }
 
 impl ReportCall {
+    /// The static `Report.Run` or `Report.RunModal`.
+    pub(crate) fn of_static(modal: bool, id_alone: bool) -> Self {
+        if modal && id_alone {
+            ReportCall::StaticRunModal
+        } else {
+            ReportCall::Other
+        }
+    }
+
     pub(crate) fn variable(modal: bool) -> Self {
         if modal {
             ReportCall::VariableRunModal
@@ -345,6 +358,13 @@ impl Session {
         // A run with the request page after an uncommitted insert raises before the page opens (reports/bare-report-member/
         // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
+            let unwritten = !self.store.has_uncommitted();
+            // The save of a page before an action of another page, with no row written yet: the report runs where a cell has it
+            // (`pages/modify_code_reports.rs`). Only the page's own Modify started the write; the transaction goes on.
+            if unwritten && !self.tx.open.locks.any() && self.report_held_beside_action(call) {
+                return Ok(false);
+            }
+            self.pages.stopped_before_any_write = unwritten;
             return Err(self.transaction_stopped());
         }
         // Inside a TryFunction, with nothing to commit, the run goes on as outside one (misc/lt-y14-triage/
