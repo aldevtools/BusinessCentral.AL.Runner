@@ -1,0 +1,9 @@
+# key	entry
+Cds Name Neighbors::ShortCdsTableMetadataIsServed	ASSUMED long-object-name (corpus PR 3121)
+Cds Name Neighbors::ShortCdsTableTypeFilterNormal	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
+Cds Name Neighbors::ShortCdsOtherColumnRefused	REFUSED the value of field 'DataPerCompany' of platform table 'Table Metadata' is not known for the CDS table
+Cds Name Neighbors::LongEnumObjectName	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
+Cds Name Neighbors::LongEnumObjectCaption	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
+Cds Name Neighbors::LongEnumNameFilterOnTheFullName	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
+Cds Name Neighbors::LongEnumNameThroughAFlowField	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
+Cds Name Neighbors::LongEnumNameThroughATemporaryCopy	ASSUMED long-object-name,ran-after-refused-step (corpus PR 3121)
