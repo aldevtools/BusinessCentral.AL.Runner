@@ -324,8 +324,10 @@ const MEASURED_JPEG_SIZE: (i32, i32) = (8, 8);
 /// Type `image/png`. A JPEG built as the measured one ([`al_builtins::media::jfif_logo_size`]) of the measured size, 8 x 8, is
 /// served the same (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE, cross-app fixture E's logo.jpg) on a row that rests on no assumption (the
 /// fixture's row rests on none), Mime Type `image/png` before BC 29 and `image/jpeg` from BC 29 (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).
-/// The other logos of open corpus PR 1594 are served by assumption `app-logo-jpeg-sizes` ([`al_builtins::media::measured_jpeg_logo`]). Every other logo,
-/// a JPEG on a row that rests on an assumption, and an app whose manifest was not read, are not pinned.
+/// The other logos of open corpus PR 1594 are served by assumption `app-logo-jpeg-sizes` ([`al_builtins::media::measured_jpeg_logo`]).
+/// Every other complete JPEG, GIF or BMP is served by assumption `app-logo-picture-formats`
+/// ([`al_builtins::media_picture::picture`]), on a row that rests on no assumption. Every other file (ICO, TIFF, damaged),
+/// such a picture on a row that rests on an assumption, and an app whose manifest was not read, are not pinned.
 fn served_logo<'a>(
     a: &'a al_ir::AppInfo,
     row_assumed: Option<al_builtins::assumptions::Assumption>,
@@ -350,30 +352,26 @@ fn served_logo<'a>(
         let assumed = Some(al_builtins::assumptions::Assumption::AppLogoJpegSizes);
         return picture((w, h), "image/jpeg", assumed);
     }
-    let jpeg_mime = if al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29) {
-        "image/jpeg"
-    } else {
-        "image/png"
-    };
-    match (
-        al_builtins::media::png_size(bytes),
-        al_builtins::media::jfif_logo_size(bytes),
-        row_assumed,
-    ) {
-        (Some(size), _, _) => picture(size, "image/png", None),
-        (None, Some(MEASURED_JPEG_SIZE), None) => picture(MEASURED_JPEG_SIZE, jpeg_mime, None),
-        (None, Some((width, height)), None) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is {width} x {height}: only the measured 8 x 8 is pinned, and assumption \
-             app-logo-jpeg-sizes covers the logo files of open corpus PR 1594 only, on BC 27 and 29",
-            a.name
-        )),
-        (None, Some(_), Some(other)) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is served only on a row that rests on no assumption (this row rests on '{}')",
+    let from_29 = al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29);
+    if let Some(size) = al_builtins::media::png_size(bytes) {
+        return picture(size, "image/png", None);
+    }
+    if row_assumed.is_none() && al_builtins::media::jfif_logo_size(bytes) == Some(MEASURED_JPEG_SIZE) {
+        let mime = if from_29 { "image/jpeg" } else { "image/png" };
+        return picture(MEASURED_JPEG_SIZE, mime, None);
+    }
+    match (al_builtins::media_picture::picture(bytes), row_assumed) {
+        (Some(p), None) => {
+            let assumed = Some(al_builtins::assumptions::Assumption::AppLogoPictureFormats);
+            picture(p.size, p.mime(from_29), assumed)
+        }
+        (Some(_), Some(other)) => Logo::Unknown(format!(
+            "app '{}', whose logo is served only on a row that rests on no assumption (this row rests on '{}')",
             a.name,
             other.info().id
         )),
-        (None, None, _) => Logo::Unknown(format!(
-            "app '{}', whose logo is neither a PNG nor a JPEG built as the measured one (the Media row of another picture is not pinned)",
+        (None, _) => Logo::Unknown(format!(
+            "app '{}', whose logo is no PNG and no complete JPEG, GIF or BMP (the Media row of another file is not pinned)",
             a.name
         )),
     }
@@ -435,8 +433,8 @@ mod tests {
     use al_builtins::assumptions::Assumption;
 
     /// A JPEG logo on a row that rests on an assumption is not served, so neither the row's Logo nor a Media row has it; on a
-    /// row that rests on none the measured 8 x 8 one is served without an assumption, and one of another size is not served.
-    /// A file that is no picture is not served either way.
+    /// row that rests on none the measured 8 x 8 one is served without an assumption, and one of another size through
+    /// `app-logo-picture-formats`. A file that is no picture is not served either way.
     #[test]
     fn a_jpeg_logo_is_served_only_on_a_row_without_an_assumption() {
         let app = |logo: Vec<u8>| al_ir::AppInfo {
@@ -459,7 +457,14 @@ mod tests {
         let sof = wide.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
         wide[sof + 8] = 16;
         assert_eq!(al_builtins::media::jfif_logo_size(&wide), Some((16, 8)));
-        assert!(matches!(served_logo(&app(wide), None, None), Logo::Unknown(why) if why.contains("8 x 8")));
+        assert!(matches!(
+            served_logo(&app(wide), None, None),
+            Logo::Picture {
+                size: (16, 8),
+                assumed: Some(Assumption::AppLogoPictureFormats),
+                ..
+            }
+        ));
         assert!(
             matches!(served_logo(&app(bytes), global, None), Logo::Unknown(why) if why.contains("dependency-published-as-global"))
         );
@@ -467,8 +472,8 @@ mod tests {
     }
 
     /// Assumption `app-logo-jpeg-sizes` serves a JPEG with the probe's JFIF header in a measured size on BC 27 and 29 only, on
-    /// a row that rests on no other assumption, with Mime Type image/jpeg; one fact changed at a time keeps main's answer: BC
-    /// 28, another size, another JFIF header, a row that rests on an assumption.
+    /// a row that rests on no other assumption, with Mime Type image/jpeg; BC 28, another size or another JFIF header run
+    /// through `app-logo-picture-formats` instead, and a row that rests on an assumption is not served.
     #[test]
     fn a_jpeg_logo_of_a_measured_size_is_served_by_its_assumption_only_as_measured() {
         let app = |logo: Vec<u8>| al_ir::AppInfo {
@@ -497,19 +502,21 @@ mod tests {
             }
         }
         let g = app(sized(535, 534, measured_header));
-        assert!(matches!(served_logo(&g, None, target(28).as_ref()), Logo::Unknown(_)));
         let global = Some(Assumption::DependencyPublishedAsGlobal);
         assert!(matches!(served_logo(&g, global, target(29).as_ref()), Logo::Unknown(_)));
-        let other_size = app(sized(300, 300, measured_header));
-        assert!(matches!(
-            served_logo(&other_size, None, target(29).as_ref()),
-            Logo::Unknown(_)
-        ));
+        // Outside that entry the content check of `app-logo-picture-formats` serves the file.
         let dpi96 = app(sized(535, 534, [1, 1, 1, 0, 0x60, 0, 0x60, 0, 0]));
-        assert!(matches!(
-            served_logo(&dpi96, None, target(29).as_ref()),
-            Logo::Unknown(_)
-        ));
+        let other_size = app(sized(300, 300, measured_header));
+        for (logo, major) in [(&g, 28), (&other_size, 29), (&dpi96, 29)] {
+            assert!(matches!(
+                served_logo(logo, None, target(major).as_ref()),
+                Logo::Picture {
+                    mime: "image/jpeg",
+                    assumed: Some(Assumption::AppLogoPictureFormats),
+                    ..
+                }
+            ));
+        }
         // The pinned 8 x 8 logo with the probe's header stays pinned: image/png on 27, no assumption.
         let e = app(sized(8, 8, measured_header));
         assert!(matches!(

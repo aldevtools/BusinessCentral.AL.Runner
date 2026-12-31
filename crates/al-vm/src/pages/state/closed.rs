@@ -386,7 +386,7 @@ closed_check! {
     view_number_fields: view_number_fields.is_empty(),
     set_record: set_record.is_none(),
     trapped_set_record: trapped_set_record.is_none(),
-    trapped_built_variable: !*trapped_built_variable,
+    built_before_run: !*built_before_run,
     set_view: !*set_view,
     row_handed: !*row_handed,
     new_by_call: !*new_by_call,
