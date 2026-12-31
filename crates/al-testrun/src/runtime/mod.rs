@@ -945,6 +945,15 @@ pub(crate) struct Scratch {
     /// The report lines of the errors before a failure (`keep_failure`), moved onto
     /// `TestResult::errors_before_failure`.
     pub(crate) errors_before: Vec<(String, Vec<String>)>,
+    /// Which run of the codeunit this is (`login::decide`).
+    login_run: crate::login::LoginRun,
+    /// The tests refused because they read a SingleInstance codeunit a partner login subscriber changed.
+    holder_refused: Vec<String>,
+    /// What the partner login subscribers left in the codeunit's first run; its second run refuses from it
+    /// (`PartnerLogin::refuse_again`).
+    first_login: crate::partner_login::PartnerLogin,
+    /// The codeunit's second run, when a test took its result from it (`second_login.rs`).
+    second: Option<Box<second_login::Second>>,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -960,6 +969,10 @@ impl Scratch {
     pub(crate) fn new(clock: crate::host::RunClock) -> Scratch {
         Scratch {
             clock,
+            login_run: Default::default(),
+            holder_refused: Default::default(),
+            first_login: Default::default(),
+            second: None,
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
@@ -1465,6 +1478,7 @@ mod run_on_client_reach_tests;
 #[cfg(test)]
 mod runner_frames_tests;
 mod runner_reset;
+pub(crate) mod second_login;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;

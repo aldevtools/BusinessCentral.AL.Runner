@@ -1,0 +1,8 @@
+# axis	value	cell
+# Measured on a local BC of the 28 series in one first session. The corpus tests are in corpus PR 3102 (open), commit
+# 3f50d741834b6e1464a9e0c03739b2f82d7e53ef, tests/al-language-login-asks/LoginAsksSession.al.
+place of the ask for 2000000073	before the OnCompanyOpen subscribers	corpus-pr3102:"LAE T First Session"/T01_AskForUserPersonalizationRunsBeforeCompanyOpen
+what a setup subscriber does in the ask	fills a holder	corpus-pr3102:"LFH T First Session"/T03_HolderTheAskForTable9150Fills
+what a setup subscriber does in the ask	sets WorkDate	corpus-pr3102:"LAE T First Session"/T03_WorkDateSetInTheAskForUserPersonalizationIsLost
+what a setup subscriber does in the ask	binds a manual subscriber	corpus-pr3102:"LAE T First Session"/T06_BindingMadeInAnAskStays
+what a setup subscriber does in the ask	writes a SingleInstance global	corpus-pr3102:"LAE T First Session"/T07_SingleInstanceWriteInsideAnAskStays

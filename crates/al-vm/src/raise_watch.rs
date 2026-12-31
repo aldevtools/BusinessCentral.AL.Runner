@@ -27,8 +27,13 @@
 //! where it was made (`WatchNotes::made`): the partner login gate tells a cache whose code first ran in the setup ask of
 //! the write that filled it from one some code ran earlier in the login.
 //!
+//! Whose app's code changed a codeunit is the child module `holder_watch`.
+//!
 //! Entry points: `Session::watch_global_trigger_changes`, `Session::take_global_trigger_changes`; globaltriggers.rs
 //! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
+
+mod holder_watch;
+pub use holder_watch::Changer;
 
 use crate::Session;
 use crate::state_stamp::{FreshGlobals, Single, singles_changed};
@@ -60,6 +65,9 @@ pub struct WatchNotes {
     /// insert raise that is the innermost raise. No entry for an instance the session held when the watch began, nor for
     /// one never made.
     pub made: BTreeMap<usize, (String, Option<(usize, usize)>)>,
+    /// SingleInstance codeunit (object index) of [`Session::watch_holders`] -> whose code changed it; no entry for one
+    /// that did not change.
+    pub changers: BTreeMap<usize, BTreeSet<crate::Changer>>,
 }
 
 /// The raise whose subscriber calls are boundaries ([`Session::raise_watch_subscriber`]), as `RaiseWatch::open` holds it.
@@ -85,7 +93,17 @@ pub(crate) struct RaiseWatch {
     open: Vec<(String, usize)>,
     /// The subscriber routines whose calls run now, outermost first.
     subs: Vec<(usize, usize)>,
-    noted: WatchNotes,
+    holders: holder_watch::HolderWatch,
+    pub(crate) noted: WatchNotes,
+}
+
+impl RaiseWatch {
+    /// Whether `routine` (object, routine) is the innermost subscriber call running, made in a setup ask that is the
+    /// innermost raise.
+    pub(crate) fn asks(&self, routine: (usize, usize)) -> bool {
+        let ask = self.open.last().filter(|(event, _)| event == ASK);
+        ask.is_some_and(|&(_, mark)| self.subs.get(mark..).and_then(<[_]>::last) == Some(&routine))
+    }
 }
 
 impl Session {
@@ -100,6 +118,7 @@ impl Session {
             fresh,
             open: Vec::new(),
             subs: Vec::new(),
+            holders: Default::default(),
             noted: WatchNotes::default(),
         }));
     }
@@ -108,7 +127,11 @@ impl Session {
     /// ends the watch.
     pub fn take_global_trigger_changes(&mut self) -> WatchNotes {
         self.raise_watch_boundary(None);
-        self.events.raise_watch.take().map(|w| w.noted).unwrap_or_default()
+        let Some(mut w) = self.events.raise_watch.take() else {
+            return WatchNotes::default();
+        };
+        self.note_holders(&mut w);
+        w.noted
     }
 
     /// A boundary of the watch, when one runs: notes what changed since the last one under the raises running, then

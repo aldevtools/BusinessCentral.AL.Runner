@@ -63,7 +63,7 @@ fn run_in(src: &str, strict_order: bool) -> CorpusRuntime {
     .expect("the run starts")
 }
 
-fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
+pub(super) fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     AppSource {
         id: id.into(),
         name: id.into(),
@@ -72,7 +72,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     }
 }
 
-fn manifest(p: &str) -> Manifest {
+pub(super) fn manifest(p: &str) -> Manifest {
     Manifest {
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),

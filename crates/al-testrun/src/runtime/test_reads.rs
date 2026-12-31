@@ -83,4 +83,13 @@ impl PerTest {
     pub(super) fn tests(&self) -> &[(String, Reads)] {
         &self.tests
     }
+
+    /// What reaches test `name`: what the run read before its first test, and what the test read itself.
+    pub(super) fn reaching(&self, name: &str) -> Reads {
+        let mut all = self.before.clone();
+        for (_, reads) in self.tests.iter().filter(|(n, _)| n == name) {
+            all.merge(reads);
+        }
+        all
+    }
 }

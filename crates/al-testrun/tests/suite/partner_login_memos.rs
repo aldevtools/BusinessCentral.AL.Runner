@@ -405,21 +405,24 @@ fn ask_cache_changed_by_an_own_login_subscriber_keeps_the_fill_mark() {
     assert_flagged(got, "partner-login-setup-ask-cache");
 }
 
-// The login subscriber itself changes the cache outside the ask as well: not a fill; the other facts refuse its Code
-// global.
+// The login subscriber itself changes the cache outside the ask as well: not a fill, so the result is the second run's
+// (`second_login.rs`). Cell "changed outside the ask too" of the standalone apps of al-runner issue 10624: count 11, last
+// ask `ASKED`. The same kind of holder (own ask and own login change it) is corpus PR 3102,
+// "LFC T Login Holders"/T04_ChangedByTheOwnAskAndTheLogin.
 #[test]
-fn ask_cache_changed_outside_the_ask_too_refuses() {
+fn ask_cache_changed_outside_the_ask_too_comes_from_the_second_run() {
     let src = partner(&format!("{WRITE_ASK} PC.Bump();"), "")
         .replace("Q: Record PAsk;", "Q: Record PAsk; PC: Codeunit PCache;")
         + &ask_cache("Codeunit::\"Global Triggers\"", "GetDatabaseTableTriggerSetup");
-    let got = run_main(&src, &ask_tests(READ_CACHE, ""));
-    assert_refused(got, "of a type other than");
+    let got = run_main(&src, &ask_tests(&READ_CACHE.replace("<> 1)", "<> 11)"), ""));
+    assert_flagged(got, "partner-login-through-microsoft");
 }
 
-// A setup subscriber of the app under test fills the partner's cache: code of another app, not a fill; the other facts
-// refuse its Code global.
+// A setup subscriber of the app under test fills the partner's cache: code of another app, not a fill, so the result is the
+// second run's. Cell "changed by another app's setup subscriber" of the same apps: count 1, last ask `ASKED`; in the corpus
+// PR 3102, "LFC T Login Holders"/T01_ChangedOnlyByAnotherAppsSetupSubscriber.
 #[test]
-fn ask_cache_changed_by_another_apps_setup_subscriber_refuses() {
+fn ask_cache_changed_by_another_apps_setup_subscriber_comes_from_the_second_run() {
     let src = partner(WRITE_ASK, "")
         + "codeunit 60820 PCache { SingleInstance = true; var N: Integer; Last: Code[20];
             procedure Bump() begin N += 1; Last := 'ASKED'; end;
@@ -430,7 +433,7 @@ fn ask_cache_changed_by_another_apps_setup_subscriber_refuses() {
         local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
         var P: Codeunit PCache; begin if TableId = 60805 then P.Bump(); end; }";
     let got = run_main(&src, &ask_tests(READ_CACHE, foreign));
-    assert_refused(got, "of a type other than");
+    assert_flagged(got, "partner-login-through-microsoft");
 }
 
 const READ_9034: &str = "if not Z.Seen() then Error('not initialized');";

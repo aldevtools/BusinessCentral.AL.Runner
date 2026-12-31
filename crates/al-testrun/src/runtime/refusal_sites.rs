@@ -59,6 +59,13 @@ impl RefusalSites {
         self.by_test.get(name).cloned()
     }
 
+    /// Exchanges the site of test `name` with that of `other` (`second_login.rs`).
+    pub(crate) fn exchange(&mut self, other: &mut RefusalSites, name: &str) {
+        let (a, b) = (self.by_test.remove(name), other.by_test.remove(name));
+        self.by_test.extend(b.map(|d| (name.to_string(), d)));
+        other.by_test.extend(a.map(|d| (name.to_string(), d)));
+    }
+
     /// Moves the site of test `name` onto its result.
     pub(crate) fn move_onto(&mut self, name: &str, result: &mut super::TestResult) {
         if let Some(d) = self.by_test.remove(name) {

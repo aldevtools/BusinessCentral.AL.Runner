@@ -45,6 +45,11 @@ enum Dropped {
 }
 
 impl NsScopes {
+    /// Its XmlNameTable, which other variables can hold too.
+    pub fn name_table(&self) -> &Handle {
+        &self.table
+    }
+
     /// A manager without declarations on `table`.
     fn on(table: Handle) -> NsScopes {
         NsScopes {

@@ -1,0 +1,6 @@
+# gate: al-testrun/src/runtime/second_login.rs, asks_of_run; al-vm/src/globaltriggers.rs, ask_setup_before_company_open, ask_setup_of
+# What the subscriber does is a rule: BC keeps each value. A write to the database, a Commit or another GlobalLanguage in an
+# ask, and a partner subscriber of the mask ask, give no second run: Rust test
+# a_write_inside_an_ask_of_the_login_keeps_the_first_refusal (runner PR 12594, review round 10).
+place of the ask for 2000000073	cells	before the OnCompanyOpen subscribers
+what a setup subscriber does in the ask	rule

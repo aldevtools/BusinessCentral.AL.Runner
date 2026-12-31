@@ -398,7 +398,7 @@ pub(crate) fn lower_object<'a>(
                 routines: Vec::new(),
                 // What the declaration scan read of the object body, so the metadata tables can
                 // answer for an object nothing compiled.
-                properties: with_profile_target(ws, oi, o.scanned_properties.clone()),
+                properties: with_uncalled_code(o, with_profile_target(ws, oi, o.scanned_properties.clone())),
                 enum_values: Vec::new(),
                 enum_captions: Vec::new(),
                 enum_captions_ml: Vec::new(),
@@ -1521,6 +1521,15 @@ pub(crate) fn over_max_length(obj: &ast::Object) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// The properties of the shell of `o`, with [`ir::SHELL_RUNS_UNCALLED`] when its source has code that no call has to name.
+fn with_uncalled_code(o: &crate::workspace::ObjectSym, mut properties: Vec<(String, String)>) -> Vec<(String, String)> {
+    let subscribes = !o.subscribers.is_empty() && !o.manual_subscribers;
+    if o.kind == ObjKind::Codeunit && (o.install || subscribes || !o.implements.is_empty()) {
+        properties.push((ir::SHELL_RUNS_UNCALLED.into(), "Yes".into()));
+    }
+    properties
 }
 
 /// An object's properties, and for a report its request page's ones (see `lower_object`).

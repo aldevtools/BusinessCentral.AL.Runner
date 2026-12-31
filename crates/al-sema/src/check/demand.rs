@@ -566,7 +566,8 @@ impl Checker<'_> {
     /// `OnCompanyOpen` and `OnCompanyOpenCompleted` of `Company Triggers`, raised before per-company install code.
     ///
     /// With `login` (an app under test subscribes to a login event, al-testrun `login.rs`), the dependency apps'
-    /// subscribers to `OnCompanyOpenCompleted`, which raise the login in the test session.
+    /// subscribers to `OnCompanyOpenCompleted`, which raise the login in the test session. Either way the trigger setup
+    /// subscribers too: BC's login asks them, whether or not code of the program writes (al-testrun `second_login.rs`).
     pub(super) fn reach_install_events(&self, baseline: bool, install_code: bool, login: bool) {
         if baseline {
             for (o, k) in self.ws.extension_triggers_subscribers() {
@@ -580,6 +581,7 @@ impl Checker<'_> {
             }
         }
         if install_code || login {
+            self.activate_global(0);
             for (o, k) in self.ws.company_triggers_subscribers() {
                 let event = &self.ws.objects[o].subscribers[k].event;
                 if self.ws.is_dependency(o)
@@ -937,7 +939,7 @@ impl Checker<'_> {
     /// subscribers in dependency apps. The setup events are asked for every table; the others
     /// are those the runtime raises for the operation (the global events of Insert, Modify and
     /// Delete are not published by BC, corpus:"Test Trigger Dispatch Order").
-    fn activate_global(&mut self, ops: u8) {
+    fn activate_global(&self, ops: u8) {
         let mut events: Vec<&str> = vec!["getglobaltabletriggermask", "getdatabasetabletriggersetup"];
         for (op, names) in [
             (INSERT, &["ondatabaseinsert"][..]),

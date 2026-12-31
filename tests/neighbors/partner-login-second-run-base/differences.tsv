@@ -1,0 +1,6 @@
+# key	entry
+PL Table Tests::HolderAnAskForABaseApplicationTableFills	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
+PL Table Tests::HolderTheAskForTheJobQueueEntryTableFills	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
+PL Table Tests::HolderTheAskForTheUserTableFills	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
+PL Table Tests::TablesAskedBeforeTheLogin	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
+PL Table Tests::TablesAskedBesideLibraryAssert	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)

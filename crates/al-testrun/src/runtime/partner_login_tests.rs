@@ -1,22 +1,39 @@
 //! The partner dependency apps' login subscribers in the test session (al-runner issue 8115, scenario s09;
 //! `partner_login.rs`; pinned: corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode and PlLoginSingleTests.al:54-128).
-use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
+use super::app_outcomes_tests::{LIBRARY_ASSERT, OutcomesAndHits, outcomes_and_hits_with, stand_ins};
+use super::second_login::APPS_WITH_BASE_APPLICATION;
 use super::*;
 
 /// System Application's login code (app `dep`, publisher Microsoft): "System Initialization Impl." raises
-/// "System Initialization".OnAfterLogin from Company Triggers OnCompanyOpenCompleted; `isolated` is the event's third
-/// IntegrationEvent argument.
-fn sys(isolated: bool) -> String {
+/// "System Initialization".OnAfterLogin from Company Triggers OnCompanyOpenCompleted, after a write of its own, and then
+/// runs `stop`; `isolated` is the event's third IntegrationEvent argument.
+fn login_code(isolated: bool, stop: &str) -> String {
     format!(
-        "codeunit 150 \"System Initialization\" {{ procedure Raise() begin OnAfterLogin(); end;
+        "table 154 \"Sys Log\" {{ fields {{ field(1; No; Integer) {{ }} }} }}
+        codeunit 150 \"System Initialization\" {{ procedure Raise() begin OnAfterLogin(); end;
             [IntegrationEvent(false, false, {isolated})] procedure OnAfterLogin() begin end; }}
         codeunit 151 \"System Initialization Impl.\" {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
-            local procedure InitCompany() var S: Codeunit \"System Initialization\"; begin S.Raise(); end; }}
-        codeunit 152 \"Sys Cache\" {{ SingleInstance = true; var N: Integer; procedure Set() begin N := 1; end;
-            procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }}"
+            local procedure InitCompany() var S: Codeunit \"System Initialization\"; H: Codeunit \"Sys Halt\"; L: Record \"Sys Log\";
+            begin if L.Insert() then; S.Raise(); {stop} end; }}
+        codeunit 153 \"Sys Halt\" {{ [TryFunction] procedure Halt() begin Debugger.Deactivate(); end; }}
+        "
     )
 }
+
+/// Microsoft's login code that the runner refuses, so that the second run (`second_login.rs`) does not open and every
+/// test keeps the first run's result: what most tests here are for. `Halt` is a TryFunction because the runner refuses
+/// what one reaches when it runs, not before (`blocked_site`); the condition lets the install sessions' login end.
+const REFUSES: &str = "if Session.GetExecutionContext() = ExecutionContext::Normal then H.Halt();";
+
+/// [`login_code`] that [`REFUSES`], and a SingleInstance codeunit of the same app.
+fn sys(isolated: bool) -> String {
+    format!("{}{SYS_CACHE}", login_code(isolated, REFUSES))
+}
+
+const SYS_CACHE: &str =
+    "codeunit 152 \"Sys Cache\" { SingleInstance = true; var N: Integer; procedure Set() begin N := 1; end;
+        procedure Bump() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }";
 
 /// A partner dependency app (`dep2`): table `Other`, a SingleInstance `Cache` of the measured shape (two Integers, a list of
 /// Text and a Text, corpus:"LT PL XA Singles"), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
@@ -94,6 +111,279 @@ fn run_codeunit(
 
 fn run(login: &str) -> OutcomesAndHits {
     run_with("Probe", login, TESTS, false, TestIsolation::Codeunit)
+}
+
+/// The apps of the second run's tests: Microsoft's login code that runs `stop` at its end, and a partner app whose holder
+/// `Lazy` (with a record global, so a login subscriber's fill is refused) is filled on first use by the app's setup-ask
+/// subscriber or by its login subscriber (the shape of corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk).
+fn lazy_apps(stop: &str) -> [String; 2] {
+    let lazy = "codeunit 60920 Lazy { SingleInstance = true; var From: Text; O: Record Other;
+            procedure Fill(Who: Text) begin if From = '' then From := Who; end;
+            procedure Get(): Text begin exit(From); end; }
+        codeunit 60921 \"Lazy Ask\" {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+            local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+            var L: Codeunit Lazy; begin L.Fill('ask'); end; }";
+    let login = partner("var L: Codeunit Lazy; begin L.Fill('login'); end;");
+    [login_code(false, stop), format!("{login}\n{lazy}")]
+}
+
+/// A test codeunit `T` with `tests`, after install code.
+fn lazy_tests(tests: &str) -> String {
+    format!(
+        "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+        codeunit 60912 T {{ Subtype = Test; {tests} }}"
+    )
+}
+
+const READS_LAZY: &str =
+    "[Test] procedure Reads() var L: Codeunit Lazy; begin if L.Get() <> 'ask' then Error('from %1', L.Get()); end;";
+const READS_NOTHING: &str = "[Test] procedure Nothing() begin end;";
+
+fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
+    let [sys, partner] = lazy_apps(stop);
+    run_apps(&sys, &partner, &lazy_tests(&tests.concat()))
+}
+
+// The second run asks the setup of the tables BC asks before the login, each once and in BC's order, whether the program
+// holds the table (154 below, which this login code writes) or not (corpus PR 3102,
+// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
+#[test]
+fn a_holder_sees_every_setup_ask_before_the_login_once_and_in_order() {
+    let [sys, partner] = lazy_apps("");
+    let run = |ask: &str, want: &str| {
+        let partner = partner
+            .replace(
+                "From := Who; end;",
+                "From := Who; end; procedure Add(Id: Integer) begin From += Format(Id, 0, 9) + ' '; end;",
+            )
+            .replace("begin L.Fill('ask'); end; }", &format!("begin {ask} end; }}"));
+        let reads = READS_LAZY.replace("'ask'", want);
+        run_apps(&sys, &partner, &lazy_tests(&reads)).0
+    };
+    let o = run("L.Add(TableId);", "'2000000073 9008 154 '");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    let o = run("if TableId = 154 then L.Fill('ask');", "'ask'");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+// A holder that fills on the ask for a table BC asks only with the Base Application (9150) holds "ask" in a program that
+// loads that app and "login" in one that does not (corpus PR 3102, "LFH T First Session"/T03_HolderTheAskForTable9150Fills
+// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both. An app without code on the
+// way to the login changes neither answer. With any other app that has such code, or without one of the measured ones that
+// have it, what BC asks is not measured: the first refusal stands.
+#[test]
+fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
+    let run_with = |asked: &str, base: &[(&str, &[&str], &str)], after: &str| {
+        let [sys, partner] = lazy_apps("");
+        // Its login code runs the implementation of an enum that another app can extend, and writes a table through a
+        // `RecordRef` whose table only the run knows.
+        let sys = sys
+            .replace(
+                "L: Record \"Sys Log\";",
+                "L: Record \"Sys Log\"; I: Interface ISys; K: Enum \"Sys Kind\"; Ref: RecordRef; Id: Integer;",
+            )
+            .replace(
+                "begin if L.Insert() then;",
+                "begin if L.Insert() then; I := K; I.P(); Id := L.RecordId().TableNo(); Ref.Open(Id); if Ref.Insert() then;",
+            )
+            + "interface ISys { procedure P(); }
+            codeunit 156 \"Sys Kind A\" implements ISys { procedure P() begin end; }
+            enum 157 \"Sys Kind\" implements ISys { Extensible = true; value(0; A) { Implementation = ISys = \"Sys Kind A\"; } }";
+        let partner = partner.replace(
+            "begin L.Fill('ask');",
+            &format!("begin if TableId in [{asked}] then L.Fill('ask');"),
+        );
+        let tests = lazy_tests(READS_LAZY);
+        let mut apps = base.to_vec();
+        apps.extend([("dep", &[][..], &*sys), ("dep2", &["dep"], &partner)]);
+        if !after.is_empty() {
+            apps.push((LIBRARY_ASSERT, &["dep"], after));
+        }
+        apps.push(("main", &["dep2"], &tests));
+        let publishers = [("dep", "Microsoft"), ("dep2", "Probe"), (LIBRARY_ASSERT, "Microsoft")];
+        let mut o = outcomes_and_hits_with(&apps, &publishers, "T", TestIsolation::Codeunit).0;
+        o.remove(0).1
+    };
+    let run = |asked: &str, base: &[(&str, &[&str], &str)]| run_with(asked, base, "");
+    let ids = APPS_WITH_BASE_APPLICATION;
+    let base = &stand_ins(&ids);
+    let mut others: Vec<Vec<&str>> = (0..ids.len()).map(|i| [&ids[..i], &ids[i + 1..]].concat()).collect();
+    others.extend([ids[..1].to_vec(), ids[1..2].to_vec()]);
+    for set in others {
+        let o = run("2000000073", &stand_ins(&set));
+        assert!(matches!(&o, Outcome::NotRun(_)), "{set:?} {o:?}");
+    }
+    // A further Microsoft app without code that runs uncalled: nothing but procedures, a manual subscriber, a table extension
+    // without a trigger.
+    let subscriber = |properties: &str, publisher: &str, event: &str, parameters: &str| {
+        format!(
+            "codeunit 60990 \"Further\" {{ {properties}
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"{publisher}\", '{event}', '', false, false)]
+                local procedure S({parameters}) begin end; }}"
+        )
+    };
+    for further in [
+        "codeunit 60990 \"Further\" { procedure AreEqual() begin end; }",
+        &subscriber(
+            "EventSubscriberInstance = Manual;",
+            "Company Triggers",
+            "OnCompanyOpen",
+            "",
+        ),
+        "tableextension 60990 \"Further\" extends \"Sys Log\" { fields { field(60990; More; Integer) { } } }",
+    ] {
+        let alone = run_with("9150", &[], further);
+        assert!(
+            matches!(&alone, Outcome::Fail(why) if why.contains("from login")),
+            "{further} {alone:?}"
+        );
+        assert_eq!(run_with("9150", base, further), Outcome::Pass, "{further}");
+    }
+    // One with code that runs without a call: a subscriber the session raises, a subscriber the login's code raises, a
+    // subscriber of a table no code names (a write through a RecordRef can still raise it), an implementation of an
+    // interface, a trigger of a table extension, install code.
+    let of_table = "table 60991 \"Further Row\" { fields { field(1; No; Integer) { } } }
+        codeunit 60990 \"Further\" {
+            [EventSubscriber(ObjectType::Table, Database::\"Further Row\", 'OnAfterInsertEvent', '', false, false)]
+            local procedure S() begin end; }";
+    for further in [
+        of_table,
+        "codeunit 60990 \"Further\" { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }",
+        &subscriber("", "Company Triggers", "OnCompanyOpen", ""),
+        &subscriber("", "Global Triggers", "OnDatabaseInsert", "RecRef: RecordRef"),
+        &subscriber("", "System Initialization", "OnAfterLogin", ""),
+        "codeunit 60990 \"Further\" implements ISys { procedure P() begin end; }
+         enumextension 60990 \"Further\" extends \"Sys Kind\" { value(60990; F) { Implementation = ISys = \"Further\"; } }",
+        "tableextension 60990 \"Further\" extends \"Sys Log\" { trigger OnBeforeInsert() begin end; }",
+    ] {
+        for base in [&[][..], base] {
+            let o = run_with("2000000073", base, further);
+            assert!(matches!(&o, Outcome::NotRun(_)), "{further} {o:?}");
+        }
+    }
+    let alone = run("9150", &[]);
+    assert!(
+        matches!(&alone, Outcome::Fail(why) if why.contains("from login")),
+        "{alone:?}"
+    );
+    assert_eq!(run("9150", base), Outcome::Pass);
+    assert_eq!(run("2000000073", &[]), Outcome::Pass);
+    assert_eq!(run("2000000073", base), Outcome::Pass);
+}
+
+// What a subscriber may do inside an ask of the login (corpus PR 3102, "LAE T First Session"/T03 to T07 measured a WorkDate,
+// a manual binding and a SingleInstance write). After a write to the database, a Commit or another GlobalLanguage, and with
+// any partner subscriber of the mask ask, the first refusal stands.
+#[test]
+fn a_write_inside_an_ask_of_the_login_keeps_the_first_refusal() {
+    let [sys, partner] = lazy_apps("");
+    let run = |event: &str, parameters: &str, act: &str| {
+        let acts = format!(
+            "table 60980 Row {{ fields {{ field(1; No; Integer) {{ }} field(2; T; Text[10]) {{ }} }} }}
+            codeunit 60981 Act {{
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", '{event}', '', false, false)]
+                local procedure S({parameters}) var R: Record Row; T: Record Row temporary; Ref: RecordRef;
+                begin if TableId = 9008 then begin {act} end; end; }}"
+        );
+        run_apps(&sys, &format!("{partner}\n{acts}"), &lazy_tests(READS_LAZY))
+            .0
+            .remove(0)
+            .1
+    };
+    let setup = "TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean";
+    let asks = [
+        ("GetDatabaseTableTriggerSetup", setup),
+        (
+            "GetGlobalTableTriggerMask",
+            "TableId: Integer; var TableTriggerMask: Integer",
+        ),
+    ];
+    let served = [
+        "WorkDate(20300101D);",
+        "T.No := 1; T.Insert(); T.DeleteAll();",
+        "if R.FindFirst() then;",
+    ];
+    for act in served {
+        assert_eq!(run(asks[0].0, setup, act), Outcome::Pass, "{act}");
+        let o = run(asks[1].0, asks[1].1, act);
+        assert!(not_run_for(&o, "changed it before the first test"), "mask: {act} {o:?}");
+    }
+    for (event, parameters) in asks {
+        for act in [
+            "if R.Insert() then;",
+            "if R.Modify() then;",
+            "if R.Delete() then;",
+            "if R.Rename(2) then;",
+            "R.DeleteAll();",
+            "R.ModifyAll(T, 'x');",
+            "Ref.Open(60980); if Ref.Insert() then;",
+            "Commit();",
+            "GlobalLanguage(1031);",
+            "Error('x');",
+        ] {
+            let o = run(event, parameters, act);
+            assert!(
+                not_run_for(&o, "changed it before the first test"),
+                "{event} {act} {o:?}"
+            );
+        }
+    }
+}
+
+/// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.
+fn run_apps(sys: &str, partner: &str, tests: &str) -> OutcomesAndHits {
+    outcomes_and_hits_with(
+        &[
+            ("dep", &[], sys),
+            ("dep2", &["dep"], partner),
+            ("main", &["dep2"], tests),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    )
+}
+
+// Al-runner issue 10624, the refused test after and before one that sees nothing of the login: only the refused one takes
+// its result, and the entry, from the second run, with what the login of that run relied on. The other one keeps the first
+// run's marks: after the refused test, that it ran after it (ADR-083 decision 1).
+#[test]
+fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
+    let orders: [(_, &[&str]); 2] = [
+        ([READS_NOTHING, READS_LAZY], &[]),
+        ([READS_LAZY, READS_NOTHING], &[RAN]),
+    ];
+    for (tests, nothing) in orders {
+        let (o, hits) = run_lazy("", &tests);
+        assert_eq!(o.len(), 2, "{o:?}");
+        assert!(o.iter().all(|(_, o)| *o == Outcome::Pass), "{o:?}");
+        // The first ask fills the holder, before the login code reads a row of the install sessions.
+        assert_eq!(marks(&hits, "Reads"), ["partner-login-through-microsoft"], "{hits:?}");
+        assert_eq!(marks(&hits, "Nothing"), nothing, "{hits:?}");
+    }
+}
+
+// A holder of Microsoft's app that the partner login subscriber changed asks for no second run, although Microsoft's login
+// code runs to its end here (`partner_login::is_holder`): the first refusal stands.
+#[test]
+fn a_holder_of_microsofts_app_asks_for_no_second_run() {
+    let sys = format!("{}{SYS_CACHE}", login_code(false, ""));
+    let login = partner("var S: Codeunit \"Sys Cache\"; begin S.Set(); end;");
+    let reads = "[Test] procedure Reads() var S: Codeunit \"Sys Cache\"; begin if S.Get() = 1 then; end;";
+    let (o, hits) = run_apps(&sys, &login, &lazy_tests(reads));
+    assert!(not_run_for(&o[0].1, "changed it before the first test"), "{o:?}");
+    assert!(hits.is_empty(), "{hits:?}");
+}
+
+// Microsoft's login code does not run to its end: the first run's report stands, with one row a test.
+#[test]
+fn a_second_run_that_does_not_open_leaves_the_first_report() {
+    let (o, hits) = run_lazy(REFUSES, &[READS_NOTHING, READS_LAZY]);
+    assert_eq!(o.len(), 2, "{o:?}");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(not_run_for(&o[1].1, "changed it before the first test"), "{o:?}");
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 fn not_run_for(o: &Outcome, why: &str) -> bool {
@@ -662,7 +952,8 @@ fn a_partner_login_subscriber_next_to_an_own_one() {
             [Test] procedure CountOther() var O: Record Other; begin O.No := 'A'; O.Insert(); O.No := 'B'; O.Blocked := true; O.Insert(); if O.Count() <> 1 then Error('rows %1', O.Count()); end;
             [Test] procedure OwnRow() var M: Record Mine; begin M.Get('L'); end;
             [Test] procedure NoTable() begin end; }";
-    let (o, _) = run_with("Probe", SETS_FILTER, tests, false, TestIsolation::Codeunit);
+    // `OwnRow` reads what the own subscriber wrote, so main raises the login through Microsoft's code, which ends here.
+    let (o, _) = run_apps(&login_code(false, ""), &partner(SETS_FILTER), tests);
     for k in 0..3 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }

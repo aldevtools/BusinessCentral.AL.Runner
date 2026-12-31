@@ -258,7 +258,7 @@ impl ChainWalk<'_> {
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
                         let refused = super::carry_after::Refused::with_whole(
-                            after.refused(&r),
+                            after.refused_judged(&mut r),
                             after.login_only(&r).or(unpinned.as_ref()),
                         );
                         known_run = r.result.is_ok() && refused.is_none();

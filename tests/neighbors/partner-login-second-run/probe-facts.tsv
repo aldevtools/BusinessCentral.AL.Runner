@@ -1,0 +1,24 @@
+# axis	value	cell
+what the ask does with the holder	reads it only	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+what the ask does with the holder	fills it	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+what the ask does with the holder	nothing, the login subscriber alone fills it	corpus-pr3102:"LFC T Login Holders"/T03_ChangedOnlyByTheLoginSubscriber
+holder global types	Boolean, Integer, Text, List of Text only	corpus-pr2996:"ML T Fill Read"/T04_FourTypeHoldersAnAskFillsKeepTheAsk
+holder global types	other types too	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the ask subscriber that changes the holder	the holder's own	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the ask subscriber that changes the holder	another	corpus-pr3102:"LFC T Login Holders"/T01_ChangedOnlyByAnotherAppsSetupSubscriber
+app of the login subscribers that change the holder	the holder's own	corpus-pr2996:"ML T Fill Read"/T03_HoldersAnAskFillsKeepTheAsk
+app of the login subscribers that change the holder	another too	NOT MEASURED no probe has it
+code of another app that changes the holder	none	corpus-pr3102:"LFC T Login Holders"/T03_ChangedOnlyByTheLoginSubscriber
+code of another app that changes the holder	a setup subscriber, the holder's own code too	corpus-pr3102:"LFC T Login Holders"/T02_FilledByAnAskAndChangedByAnotherApp
+code of another app that changes the holder	a global modify subscriber	corpus-pr3102:"LFC T Login Holders"/T05_ChangedByAnotherAppsGlobalModifySubscriber
+code of another app that changes the holder	a table event subscriber	corpus-pr3102:"LFC T Login Holders"/T06_ChangedByAnotherAppsTableModifySubscriber
+code of another app that changes the holder	a subscriber of an event of the holder's app	corpus-pr3102:"LFC T Login Holders"/T07_ChangedByAnotherAppsSubscriberOfAnOwnEvent
+code of another app that changes the holder	a setup subscriber of an app under test, for an ask only the raised login makes	NOT MEASURED no probe has it
+code of another app that changes the holder	an OnCompanyOpenCompleted subscriber of another partner app	NOT MEASURED no probe has it
+code of another app that changes the holder	an OnCompanyOpen subscriber of an app under test	NOT MEASURED no probe has it
+code of another app that changes the holder	code of an app that does not depend on the holder's app, reached by Codeunit.Run by id	NOT MEASURED no probe has it
+a value of the holder that something outside it holds too	none	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+a value of the holder that something outside it holds too	another codeunit keeps it	NOT MEASURED no probe has it
+installed Microsoft apps	the System Application and the Base Application	corpus-pr3102:"LFH T First Session"/T03_HolderTheAskForTable9150Fills
+installed Microsoft apps	the System Application alone	corpus-pr3102:"LFS T First Session"/T03_HolderTheAskForTable9150Fills
+installed Microsoft apps	every Microsoft app	NOT MEASURED no probe has it

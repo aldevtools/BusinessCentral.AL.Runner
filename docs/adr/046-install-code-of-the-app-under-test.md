@@ -1434,3 +1434,71 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
    (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
+
+## Amendment 12 (Proposed, 2026-12-30): a second run of a codeunit for the tests refused on a partner login holder (al-runner issue 10624)
+
+Status: Proposed. Text accepted by the supervisor on 2026-12-30; becomes Accepted when corpus 3102 and 2996 are green on
+27, 28 and 29 and the runner CI is green. (Amendment 11 is the install time stamps one, al-runner pull request 11541.)
+
+**Context.** BC runs a dependency app's `OnAfterLogin` subscriber inside Microsoft's login code. That code writes rows
+first, and those writes ask every app's `GetDatabaseTableTriggerSetup` subscribers. A SingleInstance codeunit that fills
+itself on first use therefore keeps what the ask filled (corpus PR 2996, "ML T Fill Read", T03 and T04). The runner raises
+the event to the partner subscribers alone, and refuses a test that reads such a codeunit in a shape no probe measured.
+
+**Rule.**
+1. Every test codeunit runs first as before this amendment.
+2. When that run refused at least one test because it read a SingleInstance codeunit of a partner dependency app, the
+   codeunit runs once more in a new session, with the login raised through Microsoft's code. A read of a SingleInstance
+   codeunit of Microsoft or of an app under test stays refused and asks for no second run.
+   Who changed a holder is judged over the whole login of the second run: WorkDate, Company Triggers and Microsoft's login
+   code, whatever way the code is reached: a login, setup or other event subscriber, an interface, `Codeunit.Run`
+   (al-vm `holder_watch`). The changer is the first open frame of an app other than the holder's own. Microsoft's
+   dependency apps are not told apart, so a change through their code counts as the holder's own. The first run judges no
+   changer. A second run takes no recorded login start, because a replay runs no code and leaves no record.
+   A holder is served when only code of its own app changed it, or when only trigger setup subscribers of other apps did
+   and no code of its own app (cell "changed by another app's setup subscriber": corpus PR 3102, "LFC T Login Holders",
+   T01). A holder the first run refused that has no change recorded in the second login stays refused
+   (`partner_login::PartnerLogin::serves`).
+   The second run also refuses what the first run refused for another reason: the same partner tables, the same group 1
+   filters and the same SingleInstance codeunits (`PartnerLogin::refuse_again`). When its login made no instance of one of
+   those codeunits, the second run does not open.
+   The second run asks the trigger setup of the tables BC asks before a dependency app's login subscriber on a new
+   database, in BC's order (`second_login::asks_of_run`): 2000000073 before the OnCompanyOpen subscribers, the others
+   right before the subscriber that raises the login. With the Base Application set: 2000000073, 9008, 9150, 9152, 9151, 9153, 472, 2000000175, 2000000184, 2000000185,
+   1990, 3712, 1997, 1991, 1992 and 1996. With the System Application alone: 2000000073 and 9008. The answer of each ask is kept, so a
+   later write of that table asks no second time. What a setup subscriber leaves (SingleInstance globals, a manual binding,
+   WorkDate) stays, except a WorkDate set in the ask for 2000000073: BC
+   sets the work date after that ask. A setup subscriber that runs a writing record method on a non-temporary record, a
+   `Commit` or a `GlobalLanguage` change in an ask, and a partner subscriber of `GetGlobalTableTriggerMask`, are not
+   measured: the second run does not open.
+3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
+   `partner-login-through-microsoft`, whatever it read.
+4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
+   the first run's.
+5. When the second run does not open, or refuses the test again, the first run's report stands.
+6. The first run's result also comes back for a test that read, in the second run, what an earlier codeunit with
+   `RequiredTestIsolation = Disabled` or BcContainerHelper's discovery pass left.
+7. With `--strict-order` the rules are the same. A codeunit that starts a BC session, so that it took over no single
+   instances, gets a second run. That run starts without single instances and hands none on: the next codeunit starts from
+   those the first run left. A codeunit that took over single instances from an earlier one gets no second run, because that
+   run would start without them; the first run's result stays.
+
+**Consequences.**
+- The report of one codeunit can come from two runs. Each reported result comes from one whole run of the codeunit.
+- A codeunit with such a refusal costs one more run. Other codeunits cost nothing more.
+- Accepted limit: live test events and the observer show the first run's refusal of a taken test. The final report shows
+  the second run's result.
+- Accepted limit: coverage of a taken test is partial. It holds only the lines the first run reached before the refusal.
+- Accepted limit: a taken test that fails does not stop the run when the run stops after the first failure.
+- The trigger setup subscribers are compiled whenever the install or login code is, also when no code of the program
+  writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
+- Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). Two sets
+  are measured: with the Base Application (corpus PR 3102, "LFH T First Session", T01) and with the System Application
+  alone (the same PR, "LFS T First Session", T01). An app without code that runs uncalled (an automatic subscriber,
+  an interface implementation, a table extension trigger, install code; `second_login::apps_with_own_code`) cannot change
+  what is asked, so Library Assert may be there and Any and Permissions Mock may be missing. Test Runner was in both
+  measured databases and does not count. The apps with such code must be those of a measured set: Base Application, Business
+  Foundation and System Application Test Library, or none beside the System Application. Else there is no second run and
+  the first refusal stands.
+- End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login
+  then runs through Microsoft's code in the first run, and this second run and the assumption id are deleted.

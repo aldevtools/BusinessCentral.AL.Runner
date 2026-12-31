@@ -1394,6 +1394,11 @@ impl TableGlobals {
         (self.data.borrow().as_ref()).map(|d| (Rc::as_ptr(d) as usize, Rc::strong_count(d)))
     }
 
+    /// Keeps the address of the shared set from being used again, and owns nothing.
+    pub fn set_pin(&self) -> Option<Box<dyn std::any::Any>> {
+        (self.data.borrow().as_ref()).map(|d| Box::new(Rc::downgrade(d)) as Box<dyn std::any::Any>)
+    }
+
     /// The xRec set of this set, when one was made ([`TableGlobals::xrec`] makes it); `None` makes nothing.
     pub fn made_xrec(&self) -> Option<TableGlobals> {
         let data = self.data.borrow();
@@ -2009,8 +2014,9 @@ pub struct Instance {
 /// The mark of a single instance whose state the run found somewhere no pin covers ([`Instance::unmeasured`]).
 #[derive(Debug, Clone)]
 pub enum SingleMark {
-    /// What it holds is not BC's value: every read of one of its globals is refused with this reason.
-    Refused(Rc<str>),
+    /// What it holds is not BC's value: every read of one of its globals is refused with this refusal, its key
+    /// included.
+    Refused(Rc<crate::refusal::Refusal>),
     /// What it holds is BC's value by this assumption entry: every read of one of its globals marks it.
     Assumed(crate::assumptions::Assumption),
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;

@@ -91,8 +91,21 @@ pub(crate) fn watched(session: &al_vm::Session, disabled: bool) -> Option<&'stat
     }
 }
 
-/// Whether the login of test codeunit `test` is raised through Microsoft's code in a session `watched` like this, on a
-/// first run or on the run again after a refusal (`after_refusal`): [`decide`] answers [`Login::Raise`] and the session has
+/// Which run of a test codeunit asks for its login ([`decide`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum LoginRun {
+    /// The codeunit's run.
+    #[default]
+    First,
+    /// The open again after Microsoft's login code refused (`install::NotOpened::retry_own_login`).
+    OwnAfterMicrosoftRefused,
+    /// The codeunit's second run, for its tests refused on a SingleInstance codeunit a partner login subscriber changed
+    /// (`runtime/second_login.rs`, ADR-046 amendment 12).
+    MicrosoftAfterHolderRefused,
+}
+
+/// Whether the login of test codeunit `test` is raised through Microsoft's code in a session `watched` like this, on the
+/// run `login_run` of the codeunit: [`decide`] answers [`Login::Raise`] and the session has
 /// a client. `Some(fallback)` is its answer, the only login a session can replay (`login_start.rs`); the login key holds
 /// it, so two codeunits with another answer never share a start. Once per engine, codeunit, watch and run. A codeunit
 /// that becomes `Raise` only because the checklist is set up (`install::open_test_session_company`) runs its login.
@@ -101,28 +114,28 @@ pub(crate) fn raised(
     lowered: &Lowered,
     test: usize,
     watched: Option<&'static str>,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> Option<bool> {
-    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, bool), Option<bool>>>;
+    type Raises = std::sync::Mutex<std::collections::HashMap<(usize, Option<&'static str>, LoginRun), Option<bool>>>;
     #[derive(Default)]
     struct Memo(Raises);
     let memo = engine.derived(Memo::default);
-    if let Some(&known) =
-        memo.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&(test, watched, after_refusal))
+    if let Some(&known) = memo
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&(test, watched, login_run))
     {
         return known;
     }
-    let raised = match (watched != Some(NO_CLIENT)).then(|| decide(engine, lowered, test, watched, after_refusal)) {
+    let raised = match (watched != Some(NO_CLIENT)).then(|| decide(engine, lowered, test, watched, login_run)) {
         Some(Login::Raise { fallback }) => Some(fallback),
         _ => None,
     };
     memo.0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert((test, watched, after_refusal), raised);
+        .insert((test, watched, login_run), raised);
     raised
 }
 
@@ -133,7 +146,7 @@ pub(crate) enum Login {
     /// The login is raised before the first test, through Microsoft's code. `fallback`: Microsoft's code is raised only
     /// because the subscribers read System Application's login memos the way `login_memo::filled_alone` accepts, and
     /// the test codeunit passes `login_memo::test_reads_measured`: when that code refuses (a refusal, not an AL error),
-    /// the codeunit runs again from a new session with [`decide`]'s `after_refusal` (`runtime::run`), which gives
+    /// the codeunit runs again from a new session with [`LoginRun::OwnAfterMicrosoftRefused`] (`runtime::run`), which gives
     /// [`Login::Own`] with `memo_alone`.
     Raise { fallback: bool },
     /// The login events are raised to the apps under test's own subscribers only, before the first test, in this order:
@@ -343,19 +356,7 @@ fn reads_microsofts_login(
     let objects = &lowered.program.objects;
     let dependency = |i: usize| lowered.dependency.get(i).copied().unwrap_or(false);
     let mut ms = ReachFacts::default();
-    let raiser = (objects.heads().iter().enumerate())
-        .filter(|(i, o)| dependency(*i) && o.id == Some(LOGIN_RAISER))
-        .map(|(i, _)| i);
-    let roots: Vec<(usize, usize)> = raiser
-        .flat_map(|i| {
-            events
-                .subscribers
-                .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".to_string()))
-                .into_iter()
-                .flatten()
-                .filter(move |s| s.object == i)
-                .map(|s| (s.object, s.routine))
-        })
+    let roots: Vec<(usize, usize)> = login_raisers(lowered, events)
         .chain(own_events_of_microsoft(lowered, events))
         .collect();
     for (o, r) in roots {
@@ -490,15 +491,55 @@ fn own_events_of_microsoft(lowered: &Lowered, events: &Registry) -> Vec<(usize, 
 /// When the only such reads are of System Application's login memos ([`LoginLeaves::memo_only`]) and the test codeunit
 /// would get Own otherwise, reads no table Microsoft's login code writes and reads the memos only as the probe measured
 /// (`login_memo::test_reads_measured`), the login is still raised through Microsoft's code first (`Raise { fallback }`);
-/// `after_refusal`, the run again after that code refused, gives Own with `memo_alone` (assumption
+/// [`LoginRun::OwnAfterMicrosoftRefused`], the run again after that code refused, gives Own with `memo_alone` (assumption
 /// `login-own-memo-alone`).
+///
+/// [`LoginRun::MicrosoftAfterHolderRefused`] raises the login through Microsoft's code where a first run would raise it to
+/// the partner dependency apps' subscribers alone (`partner_login::subscribers`) and Microsoft's code that raises it is
+/// there.
 pub(crate) fn decide(
     engine: &Engine,
     lowered: &Lowered,
     test: usize,
     watched: Option<&'static str>,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> Login {
+    let login = decide_for_own_apps(engine, lowered, test, watched, login_run);
+    let through_microsoft = login_run == LoginRun::MicrosoftAfterHolderRefused
+        && matches!(login, Login::None | Login::Own { .. })
+        && !crate::partner_login::subscribers(lowered, &engine.events, false, watched).is_empty()
+        && login_raisers(lowered, &engine.events).next().is_some();
+    match through_microsoft {
+        true => Login::Raise { fallback: false },
+        false => login,
+    }
+}
+
+/// The Company Triggers subscribers of System Application's [`LOGIN_RAISER`] that raise the login.
+pub(crate) fn login_raisers<'a>(
+    lowered: &'a Lowered,
+    events: &'a Registry,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let objects = lowered.program.objects.heads();
+    (events.subscribers)
+        .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".to_string()))
+        .into_iter()
+        .flatten()
+        .filter(move |s| {
+            lowered.dependency.get(s.object).copied().unwrap_or(false) && objects[s.object].id == Some(LOGIN_RAISER)
+        })
+        .map(|s| (s.object, s.routine))
+}
+
+/// [`decide`] by what the apps under test's own login subscribers leave and read.
+fn decide_for_own_apps(
+    engine: &Engine,
+    lowered: &Lowered,
+    test: usize,
+    watched: Option<&'static str>,
+    login_run: LoginRun,
+) -> Login {
+    let after_refusal = login_run == LoginRun::OwnAfterMicrosoftRefused;
     let events = &engine.events;
     let login = login_subscribers(engine, lowered);
     let subs = &login.subs;

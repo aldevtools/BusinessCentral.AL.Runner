@@ -10,6 +10,7 @@ use super::held_login::{
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
+use crate::login::LoginRun;
 use al_vm::group1_sessions::Part;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
@@ -252,7 +253,7 @@ fn open_company(
     skipped_installs: &[al_vm::SkippedInstall],
     perturb: &crate::stability::Perturb,
     scratch: &Scratch,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> Result<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits), crate::install::NotOpened> {
     let (steps, isolation) = (&start.steps, start.steps.isolation);
     if steps.execute {
@@ -261,14 +262,14 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
-    let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
+    let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, login_run);
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, _)) = &thawed {
-                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
+                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, login_run);
             }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
@@ -336,11 +337,11 @@ fn against_fresh_login(
     wrote: &crate::install::CompanyOpenWrites,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> held_login::AgainstFresh {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
+    let fresh = fresh_login(start, &data, skipped_installs, scratch, login_run);
     let against = held_login::against_fresh(session, held, wrote, fresh);
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
@@ -358,7 +359,7 @@ fn fresh_login(
     data: &al_vm::Baseline,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> Option<(Session, crate::install::CompanyOpenWrites)> {
     let steps = &start.steps;
     let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
@@ -370,7 +371,7 @@ fn fresh_login(
         .ok()
         .and_then(|()| {
             let open = crate::install::test_session_company_open;
-            open(steps.lowered, &mut fresh, disabled, skipped_installs, after_refusal).ok()
+            open(steps.lowered, &mut fresh, disabled, skipped_installs, login_run).ok()
         });
     fresh.commit_transaction();
     wrote.map(|wrote| (fresh, wrote))
@@ -383,7 +384,7 @@ fn run_login(
     skipped_installs: &[al_vm::SkippedInstall],
     perturb: &crate::stability::Perturb,
     scratch: &Scratch,
-    after_refusal: bool,
+    login_run: LoginRun,
 ) -> Result<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits), crate::install::NotOpened> {
     let steps = &start.steps;
     let (lowered, isolation, observed, moved) = (steps.lowered, steps.isolation, steps.observed, steps.moved_in);
@@ -393,18 +394,12 @@ fn run_login(
     let (flags, check) = (scratch.flags, scratch.flags.login_replay_check());
     // Al-runner issue 8211: what the login can read, before it runs (the key of a login start, or of the check). Only a
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
-    // (`Start::again`, `after_refusal`) takes its own key; the call that refused ends at `?` below unnoted, so only the
+    // (`Start::again`, `login_run`) takes its own key; the call that refused ends at `?` below unnoted, so only the
     // session that opens the company is checked or recorded.
     // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
     let raised = || {
         (session.test_object_by_content()).and_then(|t| {
-            crate::login::raised(
-                &engine,
-                lowered,
-                t,
-                crate::login::watched(session, disabled),
-                after_refusal,
-            )
+            crate::login::raised(&engine, lowered, t, crate::login::watched(session, disabled), login_run)
         })
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
@@ -425,8 +420,10 @@ fn run_login(
         moved_in: moved,
     };
     let gate = crate::login_start::run_gate(facts);
+    // A replay runs no code: a second run has nothing to judge its holders on then (`partner_login::watched_login`).
+    let replays = !check && !scratch.is_second();
     let replayed =
-        (key.as_ref().filter(|_| !check)).and_then(|key| crate::login_start::replay(&engine, key, session, gate));
+        (key.as_ref().filter(|_| replays)).and_then(|key| crate::login_start::replay(&engine, key, session, gate));
     let (wrote, hits) = match replayed {
         Some(opened) => opened,
         None => {
@@ -440,9 +437,10 @@ fn run_login(
             // Base Application's login code sets WorkDate when the session opens the company (`install::login_work_date`).
             // It runs before the workspace's own Company Triggers subscribers: the order of the two is not pinned
             // (docs/probes-needed.md, WorkDate row).
-            crate::install::login_work_date(&engine, lowered, session)?;
-            let wrote =
-                crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
+            let wrote = crate::partner_login::watched_login(lowered, session, login_run, |s| {
+                crate::install::login_work_date(&engine, lowered, s)?;
+                crate::install::test_session_company_open(lowered, s, disabled, skipped_installs, login_run)
+            })?;
             session.commit_transaction();
             let hits = session.take_kept_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
@@ -690,8 +688,8 @@ fn run_codeunit_checked(
                 .map(|r| (r.name.clone(), Outcome::NotRun(why.clone())))
                 .collect()
         }
-        None => run_codeunit_inner(
-            engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit, execute,
+        None => super::second_login::run_codeunit(
+            engine, lowered, object, baseline, isolation, observe, stacks, times, hits, scratch, limit,
         ),
     }
 }
@@ -719,7 +717,7 @@ fn call_test_onrun(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_codeunit_inner(
+pub(super) fn run_codeunit_inner(
     engine: &Arc<Engine>,
     lowered: &Lowered,
     object: usize,
@@ -740,7 +738,7 @@ fn run_codeunit_inner(
     let own_session = own_session_id(held, scratch.hub_leg, isolation, execute, host.identity.session_id());
     let (mut session, moved) = new_session(engine, host, own_session, baseline, execute);
     set_up_session(&mut session, scratch, observe.is_some());
-    let covering = crate::coverage::enabled();
+    let covering = crate::coverage::enabled() && !scratch.is_second();
     let tests = test_routines(obj, scratch, execute);
     // `order.methods` of a stability run (ADR-058): the test methods in another order.
     let tests: Vec<usize> = perturb
@@ -803,19 +801,14 @@ fn run_codeunit_inner(
             own_session,
         },
         baseline,
-        after_refusal: Default::default(),
+        login_run: Default::default(),
     };
-    let mut opened = start.open(&mut session, scratch, &perturb, false);
-    // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
-    // codeunit starts again from a new session, with the apps under test's own login.
-    if opened.as_ref().is_err_and(|not| not.retry_own_login) {
-        session = start.again(scratch, moved.as_ref());
-        opened = start.open(&mut session, scratch, &perturb, true);
-    }
+    let opened = start.open_run(&mut session, scratch, &perturb, moved.as_ref());
     let (skipped_installs, (company_open, company_open_marks)) = match opened {
         Ok(opened) => opened,
         Err(not) => return observed_not_run(observe.as_deref_mut(), &session, &not, all),
     };
+    scratch.first_login = company_open.partner_login.clone();
     // SingleInstance state an earlier test codeunit left (ADR-066 amendment 2): notes from here on, and in the lane the
     // single instances of the codeunit before are moved in.
     start_singles(&mut session, execute, moved, scratch.watch);
@@ -1360,7 +1353,7 @@ fn run_codeunit_inner(
                             Err(Signal::Unsupported(r)) => {
                                 let part = Part::of_test(case.is_some());
                                 crate::stopped_state::roll_back_refused_test(session, carried, part);
-                                Outcome::NotRun(not_run_reason(r))
+                                Outcome::NotRun(scratch.refused_test(&name, r))
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
                         };
@@ -1540,7 +1533,7 @@ fn run_codeunit_inner(
             times.push((name.clone(), took));
             let cov = if covering { session.take_coverage() } else { Vec::new() };
             record_trace(session, lowered, scratch, &routine.name);
-            if crate::events::wants_events() {
+            if crate::events::wants_events() && !scratch.is_second() {
                 crate::events::report(crate::events::TestEvent {
                     codeunit: obj.id.unwrap_or(0),
                     codeunit_name: obj.name.clone(),
@@ -1599,8 +1592,8 @@ fn run_codeunit_inner(
     scratch.note_ended(ends.get());
     scratch.singles_out = ended(&mut session, lowered, object, times, execute, scratch);
     let out = match ran {
-        Ok(out) => out,
-        Err(early) => return early,
+        Ok(out) if !scratch.is_second() => out,
+        Ok(early) | Err(early) => return early,
     };
     // RequiredTestIsolation = Disabled under the TestRunnerHub: everything persists into the next codeunit, the write
     // still open when a test ended included, as the boundary commits it (QuCommitIsolation.al:695-718 QU_D11_NextCodeunitSees).
@@ -1887,9 +1880,7 @@ fn session_from(
     baseline: Option<&al_vm::Baseline>,
     moved: Option<&al_vm::single_track::MovedSingles>,
 ) -> Session {
-    let mut session = session_on(engine, host, own, baseline, moved);
-    crate::profiling::begin(&mut session);
-    session
+    session_on(engine, host, own, baseline, moved)
 }
 
 /// [`session_from`] without a profile.
@@ -1918,8 +1909,12 @@ fn session_host(scratch: &Scratch) -> al_host::Host {
     host
 }
 
-/// The settings of the run on a new session: fault tracing when observed, the run's flags, coverage, impact trace.
+/// The settings of the run on a new session: its profile (not a second run's, `second_login.rs`), fault tracing when
+/// observed, the run's flags, coverage, impact trace.
 fn set_up_session(session: &mut Session, scratch: &Scratch, observed: bool) {
+    if !scratch.is_second() {
+        crate::profiling::begin(session);
+    }
     session.trace_faults(observed);
     scratch.flags.apply(session);
     if crate::coverage::enabled() {
@@ -1936,8 +1931,8 @@ struct Start<'a> {
     /// The install baseline the session starts from. Not shared between threads: the check's twin takes its data with
     /// the store the login started from ([`Steps::twin`]).
     baseline: Option<&'a al_vm::Baseline>,
-    /// The `after_refusal` of the last [`Start::open`]: [`Start::scratch`] opens the same way.
-    after_refusal: std::cell::Cell<bool>,
+    /// The `login_run` of the last [`Start::open`]: [`Start::scratch`] opens the same way.
+    login_run: std::cell::Cell<LoginRun>,
 }
 
 /// The steps that make a test codeunit's session and bring it to its login, besides the restore of the install
@@ -1973,17 +1968,44 @@ impl Start<'_> {
         session: &mut Session,
         scratch: &Scratch,
         perturb: &crate::stability::Perturb,
-        after_refusal: bool,
+        login_run: LoginRun,
     ) -> Result<Opened, crate::install::NotOpened> {
-        self.after_refusal.set(after_refusal);
+        self.login_run.set(login_run);
         let skipped = self.steps.before_login(session, scratch);
         // Company Triggers when the test session opens the company, before the codeunit's OnRun and first test (ADR-046
         // amendment 1, A4 item 10). What the step relied on counts for every test of the session
         // (`mark_test_start_assumptions`).
-        let opened = open_company(self, session, &skipped, perturb, scratch, after_refusal)?;
+        let opened = open_company(self, session, &skipped, perturb, scratch, login_run)?;
         // From here on the codeunit's own run: its OnRun, its tests and their handlers (`Scratch::storage_calls`).
         session.start_counting_storage_calls();
         Ok((skipped, opened))
+    }
+
+    /// [`Start::open`] of the codeunit's run. A second run keeps the first login's refusals that still hold
+    /// (`partner_login.rs` `refuse_again`). Where Microsoft's login code refused only because System Application's login
+    /// memos made it decide (`login::decide`), the codeunit starts again from a new session, with the single instances
+    /// `moved` and the apps under test's own login.
+    fn open_run(
+        &self,
+        session: &mut Session,
+        scratch: &Scratch,
+        perturb: &crate::stability::Perturb,
+        moved: Option<&al_vm::single_track::MovedSingles>,
+    ) -> Result<Opened, crate::install::NotOpened> {
+        let opened = self
+            .open(session, scratch, perturb, scratch.login_run)
+            .and_then(|mut opened| {
+                if scratch.is_second() {
+                    let login = &mut opened.1.0.partner_login;
+                    *login = (scratch.first_login).refuse_again(self.steps.lowered, session, login)?;
+                }
+                Ok(opened)
+            });
+        if !opened.as_ref().is_err_and(|not| not.retry_own_login) {
+            return opened;
+        }
+        *session = self.again(scratch, moved);
+        self.open(session, scratch, perturb, LoginRun::OwnAfterMicrosoftRefused)
     }
 
     /// The baseline the check's twin runs the install code on ([`Steps::twin`]): only where the session ran it on its
@@ -1994,21 +2016,20 @@ impl Start<'_> {
         not_installed.then(|| self.baseline?.freeze().ok()).flatten()
     }
 
-    /// A session at the codeunit's start state, made by the same steps as its session ([`Start::open`], `after_refusal`
+    /// A session at the codeunit's start state, made by the same steps as its session ([`Start::open`], `login_run`
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
     /// could not run). `None` when single instances of an earlier codeunit moved into the codeunit's session, or the open
     /// did not end. What the open relied on marks every later codeunit's tests through its own open.
     fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<(Session, BTreeSet<u32>)> {
-        if self.steps.moved_in {
+        let s = &self.steps;
+        if s.moved_in {
             return None;
         }
-        let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
-        let (skipped, (company_open, _)) =
-            (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
+        let (skipped, (company_open, _)) = (self.open(&mut session, scratch, perturb, self.login_run.get())).ok()?;
         let watched = with_skipped(company_open.watched().iter(), &skipped);
         Some((session, watched))
     }
@@ -2269,7 +2290,7 @@ fn watched_stops(execute: bool) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
 /// The reason of a test refused with `r`. When the runner stopped this test (`al_vm::STOPPED`): the run's memory limit
 /// when the run stopped there, else "cancelled" when the run was cancelled (al-runner issue 10247). Any other refusal,
 /// a runtime panic among them, keeps its own reason.
-fn not_run_reason(r: Refusal) -> String {
+pub(super) fn not_run_reason(r: Refusal) -> String {
     match crate::events::halted() {
         Some(why) if r == al_vm::STOPPED => why,
         _ if r == al_vm::STOPPED && crate::events::cancelled() => "cancelled".into(),

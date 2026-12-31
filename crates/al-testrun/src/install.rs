@@ -85,7 +85,7 @@ impl AppInstall {
     }
 }
 
-fn is_install(o: &al_ir::ObjectHead) -> bool {
+pub(crate) fn is_install(o: &al_ir::ObjectHead) -> bool {
     o.is_kind(al_ir::ObjKind::Codeunit)
         && o.properties
             .iter()
@@ -1728,19 +1728,18 @@ pub(crate) struct HeldMarks {
 /// All of it runs with the tables of `skipped` watched (`runtime::skipped_install_tables`): code that reads or writes the
 /// rows of install code that did not run to its end refuses the codeunit (review of al-runner PR 8119, probes n15, n16).
 ///
-/// `after_refusal`: the second open of a codeunit whose first one ended with [`NotOpened::retry_own_login`]
-/// (`login::decide`).
+/// `login_run`: which run of the codeunit opens the company (`login::decide`).
 pub(crate) fn test_session_company_open(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
     skipped: &[al_vm::SkippedInstall],
-    after_refusal: bool,
+    login_run: crate::login::LoginRun,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
         s.group1_part_begins(al_vm::group1_sessions::Part::Open);
-        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
+        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, login_run));
         s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
@@ -1764,7 +1763,7 @@ fn open_test_session_company(
     lowered: &Lowered,
     session: &mut Session,
     disabled: bool,
-    after_refusal: bool,
+    login_run: crate::login::LoginRun,
 ) -> Result<CompanyOpenWrites, NotOpened> {
     let engine = session.engine.clone();
     let mut wrote = CompanyOpenWrites::default();
@@ -1774,7 +1773,7 @@ fn open_test_session_company(
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
     let mut decision = session.test_object_by_content().map_or(crate::login::Login::None, |t| {
-        crate::login::decide(&engine, lowered, t, watched, after_refusal)
+        crate::login::decide(&engine, lowered, t, watched, login_run)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
     // where it was not, the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw): when it is, Microsoft's code decides (review of al-runner
@@ -1824,6 +1823,14 @@ fn open_test_session_company(
         .events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
+    let asks = crate::runtime::second_login::asks_of_run(lowered, &engine, login_run);
+    if let Some(asks) = asks {
+        let start = crate::company_open_marks::Followed::begin(session, al_builtins::assumptions::HitBits::EMPTY);
+        call_open_step(lowered, session, &mut wrote, asks.raiser, fallback, |s| {
+            s.ask_setup_before_company_open(asks.before_open)
+        })?;
+        followed.end(session, start);
+    }
     for (step, &slot) in order.steps.iter().enumerate() {
         let start = crate::company_open_marks::Followed::begin(session, order.marks(step));
         let of_completed = match slot {
@@ -1849,40 +1856,17 @@ fn open_test_session_company(
                 continue;
             }
         };
-        let name = label(lowered, o, r);
-        let who = format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}");
         if let Some(reason) = crate::runtime::blocked_reason(lowered, o, r) {
+            let who = open_subscriber(lowered, (o, r));
             let not = NotOpened::refused_at_lowering(format!("{who} before the first test: {reason}"), o, r);
             return Err(not.after_microsofts_login(lowered, fallback));
         }
-        // The subscriber runs here, so what it wrote is what it wrote while it ran, not what its static reach could write:
-        // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
-        // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
-        let since = session.store_mut().change_counter();
-        call_before_first_test(lowered, session, &who, |s| s.call_parameterless_subscriber(o, r))
-            .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
-        let store = session.store_mut();
-        // A change to a computed (platform) table is not a stored row the watch can follow.
-        if store.virtual_write_pending() {
-            return Err(format!(
-                "{who} changed a platform table in the test session before the first test: what the test runner does with the change is not pinned (ADR-046 amendment 1, A4 item 10)"
-            )
-            .into());
-        }
-        let changed = store.tables_changed_since(since);
+        let asked = asks.filter(|a| a.raiser == (o, r)).map_or(&[][..], |a| a.before_login);
+        call_open_step(lowered, session, &mut wrote, (o, r), fallback, |s| {
+            asked.iter().try_for_each(|&table| s.ask_setup_of(table))?;
+            s.call_parameterless_subscriber(o, r)
+        })?;
         followed.end(session, start);
-        if changed.is_empty() {
-            continue;
-        }
-        // What the login wrote is in the session for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw,
-        // corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
-        if lowered.dependency[o] {
-            wrote.login.get_or_insert(name);
-            wrote.login_tables.extend(changed);
-        } else {
-            wrote.tables.extend(changed);
-            wrote.who.get_or_insert(name);
-        }
     }
     match watched {
         Some(why) => wrote.watched_login = Some((own_wrote, why)),
@@ -1890,6 +1874,54 @@ fn open_test_session_company(
     }
     followed.finish(&mut wrote);
     Ok(wrote)
+}
+
+/// The company-open subscriber `at` (object, routine), as a refusal names it.
+fn open_subscriber(lowered: &Lowered, (o, r): (usize, usize)) -> String {
+    let name = label(lowered, o, r);
+    format!("Company Triggers OnCompanyOpen(Completed) subscriber {name}")
+}
+
+/// Runs `call`, a step of the company open that belongs to subscriber `at` (object, routine), and notes in `wrote` the
+/// tables it changed.
+fn call_open_step(
+    lowered: &Lowered,
+    session: &mut Session,
+    wrote: &mut CompanyOpenWrites,
+    at: (usize, usize),
+    fallback: bool,
+    call: impl FnOnce(&mut Session) -> Result<(), Signal>,
+) -> Result<(), NotOpened> {
+    let who = open_subscriber(lowered, at);
+    // The subscriber runs here, so what it wrote is what it wrote while it ran, not what its static reach could write:
+    // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
+    // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
+    let since = session.store_mut().change_counter();
+    call_before_first_test(lowered, session, &who, call)
+        .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
+    let store = session.store_mut();
+    // A change to a computed (platform) table is not a stored row the watch can follow.
+    if store.virtual_write_pending() {
+        return Err(format!(
+            "{who} changed a platform table in the test session before the first test: what the test runner does with the change is not pinned (ADR-046 amendment 1, A4 item 10)"
+        )
+        .into());
+    }
+    let changed = store.tables_changed_since(since);
+    if changed.is_empty() {
+        return Ok(());
+    }
+    // What the login wrote is in the session for every test of the codeunit (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw,
+    // corpus:"LGN Login Checklist Tests"/LoginChecklist_SecondTest_NotRaisedAgain): it is not refused, only noted for the carry rule of Disabled isolation (`run.rs`).
+    let name = label(lowered, at.0, at.1);
+    if lowered.dependency[at.0] {
+        wrote.login.get_or_insert(name);
+        wrote.login_tables.extend(changed);
+    } else {
+        wrote.tables.extend(changed);
+        wrote.who.get_or_insert(name);
+    }
+    Ok(())
 }
 
 /// Why the codeunit is not run when the test session opens the company, with what `--explain` shows for each of its tests

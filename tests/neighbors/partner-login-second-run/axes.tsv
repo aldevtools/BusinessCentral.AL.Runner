@@ -1,0 +1,16 @@
+# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit, measured_asks
+# ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
+# HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
+# app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
+# installed Microsoft apps: the gate reads the loaded apps. This app loads no Base Application, ../partner-login-second-run-base
+# loads it; both are served, each with the asks of its own set. Without it a holder that only the ask of a Base
+# Application table would fill keeps the login's value (test HolderAnAskForABaseApplicationTableFills). Only the
+# apps with code that runs without a call count (second_login::apps_with_own_code). Any other set of those starts no second
+# run: Rust test a_holder_only_a_base_application_ask_fills_depends_on_that_app.
+what the ask does with the holder	rule
+holder global types	rule
+app of the ask subscriber that changes the holder	cells	the holder's own
+app of the login subscribers that change the holder	cells	the holder's own
+code of another app that changes the holder	cells	none
+a value of the holder that something outside it holds too	cells	none
+installed Microsoft apps	cells	the System Application alone

@@ -27,6 +27,7 @@
 //! (`shared <n>`). No form: a .NET object of the process, a SQL counter value, a placeholder output's size, a test page
 //! or control, SecretText, HttpClient, File, an open InStream or OutStream, a CRM record, a temporary record whose rows
 //! are not measured. Entry points: `Render::new`, `Render::value`, `content`.
+//! The second mode, what a SingleInstance codeunit holds at two moments of one session, is in `state_render/held.rs`.
 
 use crate::Session;
 use al_builtins::library_kind::LibraryKind;
@@ -36,6 +37,8 @@ use std::rc::Rc;
 
 /// How deep values may nest in one another (instances, arrays, lists, dictionaries, records, nodes).
 const DEEPEST: u8 = 8;
+
+pub(crate) mod held;
 
 type Out = Result<String, String>;
 type Handle = Rc<RefCell<LibraryValue>>;
@@ -78,6 +81,8 @@ pub(crate) struct Render<'a> {
     /// Per temporary table seen (by number) and stored SystemRowVersion of a row in it, the row's place in the table
     /// (`version_of`).
     rows_by_version: std::collections::HashMap<(usize, i64), usize>,
+    /// Set in the mode that compares two moments of one session (`held.rs`).
+    held: Option<held::Held<'a>>,
 }
 
 impl<'a> Render<'a> {
@@ -89,24 +94,37 @@ impl<'a> Render<'a> {
             handles: Vec::new(),
             lines: Vec::new(),
             rows_by_version: Default::default(),
+            held: None,
         }
     }
 
     /// `v` as text. Every variant is named, so a new one is a compile error here and has to get a rule.
     pub(crate) fn value(&mut self, v: &Value, depth: u8) -> Out {
+        if let (true, Value::Blob(b)) = (self.held.is_some(), v) {
+            let owners = std::sync::Arc::strong_count(b);
+            let pin = Box::new(std::sync::Arc::downgrade(b));
+            self.held_in_place(std::sync::Arc::as_ptr(b) as usize, owners, pin)?;
+        }
         match v {
             Value::Codeunit(rc) => self.instance(rc, depth),
+            Value::Array(a) if self.held.is_some() => self.shared(a, depth, Self::array),
             Value::Array(a) => self.array(a, depth),
-            Value::List(l) => self.shared(Rc::as_ptr(l) as usize, Rc::strong_count(l), |s| s.list(l, depth)),
-            Value::Dictionary(d) => {
-                self.shared(Rc::as_ptr(d) as usize, Rc::strong_count(d), |s| s.dictionary(d, depth))
-            }
+            Value::List(l) => self.shared(l, depth, Self::list),
+            Value::Dictionary(d) => self.shared(d, depth, Self::dictionary),
             Value::Record(r) => self.record_handle(r, depth).map(|t| format!("Record {t}")),
-            Value::Library(kind, cell) => self.shared(Rc::as_ptr(cell) as usize, Rc::strong_count(cell), |s| {
-                s.library(kind, cell, depth)
-            }),
-            Value::Query(q) => self.shared(Rc::as_ptr(q) as usize, Rc::strong_count(q), |s| s.query(q, depth)),
+            Value::Library(kind, cell) => {
+                let kind = kind.clone();
+                self.shared(cell, depth, move |s, cell, depth| s.library(&kind, cell, depth))
+            }
+            Value::Query(q) => self.shared(q, depth, Self::query),
             Value::TextConst(..) | Value::CaptionedOption(_) => Ok(content(v)),
+            // The session's own notes of a start value are the only other handles of a page nobody opened.
+            Value::TestPage(page)
+                if self.held.is_some()
+                    && crate::pages::state::never_opened_with(page, 1, self.session.start_notes(v)).is_some() =>
+            {
+                Ok("page never opened".into())
+            }
             Value::TestPage(_) => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
             Value::TestControl(_) => Err("TestControl (a control of a page the test client drives)".into()),
             Value::SqlCount(_) => Err("SQL counter value (its number counts the reads of its own session)".into()),
@@ -114,18 +132,19 @@ impl<'a> Render<'a> {
                 Err("byte size of a placeholder report output (it answers only in the session that wrote it)".into())
             }
             // Numbered when shared: an object the runtime serves itself holds a state that can change.
-            Value::DotNet(d) => {
-                self.shared(
-                    Rc::as_ptr(d) as usize,
-                    Rc::strong_count(d),
-                    |s| match crate::single_track::fp(v, &s.session.engine) {
-                        crate::single_track::Fp::Val(bytes) => Ok(content(&bytes)),
-                        crate::single_track::Fp::Opaque(_) => {
-                            Err("DotNet object (an object of the .NET process: a handle of its session)".into())
-                        }
-                    },
-                )
-            }
+            Value::DotNet(d) => self.shared(d, depth, |s, d, _| {
+                use al_builtins::value::DotNetKind;
+                if let (true, DotNetKind::Internal { type_name, state }) = (s.held.is_some(), &d.kind) {
+                    let state = state.try_borrow().map_err(|_| "DotNet object (in use)")?;
+                    return s.runs(&state, type_name, 0);
+                }
+                match crate::single_track::fp(&Value::DotNet(d.clone()), &s.session.engine) {
+                    crate::single_track::Fp::Val(bytes) => Ok(content(&bytes)),
+                    crate::single_track::Fp::Opaque(_) => {
+                        Err("DotNet object (an object of the .NET process: a handle of its session)".into())
+                    }
+                }
+            }),
             Value::Null
             | Value::Boolean(_)
             | Value::Integer(_)
@@ -151,18 +170,27 @@ impl<'a> Render<'a> {
         }
     }
 
-    /// A handle at `address` with `owners` strong owners: written in place by `render` when it has one owner; else
-    /// `shared <n>`, and once `shared <n> <content>`.
-    fn shared(&mut self, address: usize, owners: usize, render: impl FnOnce(&mut Self) -> Out) -> Out {
-        if owners <= 1 {
-            return render(self);
+    /// A handle: written in place by `render` when it has one strong owner; else `shared <n>`, and once `shared <n>
+    /// <content>`.
+    fn shared<T: 'static>(
+        &mut self,
+        handle: &Rc<T>,
+        depth: u8,
+        render: impl FnOnce(&mut Self, &Rc<T>, u8) -> Out + 'a,
+    ) -> Out {
+        if self.held.is_some() {
+            return self.held_handle(handle, held::Reach::Place, |s, handle| render(s, handle, 0));
         }
+        if Rc::strong_count(handle) <= 1 {
+            return render(self, handle, depth);
+        }
+        let address = Rc::as_ptr(handle) as usize;
         if let Some(n) = self.handles.iter().position(|a| *a == address) {
             return Ok(format!("shared {n}"));
         }
         self.handles.push(address);
         let n = self.handles.len() - 1;
-        let text = render(self)?;
+        let text = render(self, handle, depth)?;
         self.lines.push(format!("shared {n} {text}"));
         Ok(format!("shared {n}"))
     }
@@ -210,7 +238,10 @@ impl<'a> Render<'a> {
             return Err(format!("{what}: nested more than {DEEPEST} deep"));
         }
         let items = self.runs(&l, &what, depth)?;
-        Ok(format!("{items} version {} read-only {}", l.version, l.read_only))
+        Ok(match self.held.is_some() {
+            true => format!("{items} read-only {}", l.read_only),
+            false => format!("{items} version {} read-only {}", l.version, l.read_only),
+        })
     }
 
     /// A Dictionary: its entries in the order they are stored (removed entries included: they decide where the next
@@ -239,6 +270,9 @@ impl<'a> Render<'a> {
     /// comparable form, with the path to the value that has none (`instance of codeunit <id> global <k>: ...`), or that
     /// what it holds is not measured (`Instance::unmeasured`).
     fn instance(&mut self, rc: &Rc<RefCell<Instance>>, depth: u8) -> Out {
+        if self.held.is_some() {
+            return self.held_instance(rc, held::Reach::Place);
+        }
         let address = Rc::as_ptr(rc) as usize;
         if let Some(n) = self.instances.iter().position(|a| *a == address) {
             return Ok(format!("instance {n}"));
@@ -255,6 +289,15 @@ impl<'a> Render<'a> {
         }
         self.instances.push(address);
         let n = self.instances.len() - 1;
+        let text = self.instance_content(&inst, depth)?;
+        self.lines.push(format!("instance {n} {text}"));
+        Ok(format!("instance {n}"))
+    }
+
+    /// What `instance <n>` is followed by ([`Render::instance`]).
+    fn instance_content(&mut self, inst: &Instance, depth: u8) -> Out {
+        let object = &self.session.engine.program.objects[inst.object as usize];
+        let (kind, id) = (content(&object.kind).to_lowercase(), object.id.unwrap_or(0));
         let Instance {
             object: _,
             globals,
@@ -268,7 +311,7 @@ impl<'a> Render<'a> {
             unmeasured,
             // Counts the instance as live while it exists (`instance_cycles`): no state of the instance.
             live: _,
-        } = &*inst;
+        } = inst;
         if unmeasured.is_some() {
             return Err(format!("instance of {kind} {id}: what it holds is not measured"));
         }
@@ -278,6 +321,7 @@ impl<'a> Render<'a> {
             })
             .collect::<Result<Vec<String>, String>>()?;
         let base = match base.as_ref().and_then(std::rc::Weak::upgrade) {
+            Some(b) if self.held.is_some() => self.held_instance(&b, held::Reach::Upgraded)?,
             Some(b) => self.instance(&b, depth + 1)?,
             None => "none".into(),
         };
@@ -286,20 +330,19 @@ impl<'a> Render<'a> {
             let ext_id = self.session.engine.program.objects[*object as usize].id.unwrap_or(0);
             extensions.push(format!("{ext_id}: {}", self.instance(ext, depth + 1)?));
         }
-        self.lines.push(format!(
-            "instance {n} {kind} {id} globals [{}] initialized {initialized} rerun {rerun} born restricted {} single \
+        Ok(format!(
+            "{kind} {id} globals [{}] initialized {initialized} rerun {rerun} born restricted {} single \
              {single} xmlport separators {} base {base} extensions [{}]",
             globals.join(", "),
             born.0,
             content(xp_text),
             extensions.join(", ")
-        ));
-        Ok(format!("instance {n}"))
+        ))
     }
 
     /// A record buffer behind a Record, RecordRef, FieldRef or KeyRef, numbered when several hold it.
     fn record_handle(&mut self, r: &Rc<RefCell<RecordState>>, depth: u8) -> Out {
-        self.shared(Rc::as_ptr(r) as usize, Rc::strong_count(r), |s| s.record(r, depth))
+        self.shared(r, depth, Self::record)
     }
 
     /// What a record buffer carries, the one rule for a Record and a RecordRef: its table (a temporary one by its number
@@ -320,8 +363,10 @@ impl<'a> Render<'a> {
         let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
             (Some(t), true) if !t.rows_watched() => {
-                let n = self.temp_table(t.id());
-                temp = Some(n);
+                let n = match self.held.is_some() {
+                    true => self.held_temp(t.id(), t.sharers())?,
+                    false => temp.insert(self.temp_table(t.id())).to_string(),
+                };
                 match t.variant_content() {
                     al_builtins::value::VariantContent::Shared => format!("temp table {n}"),
                     al_builtins::value::VariantContent::Assigned => format!("temp table {n} of an assigned Variant"),
@@ -337,6 +382,12 @@ impl<'a> Render<'a> {
             ),
             _ => return Err("Record whose temporary flag and table disagree".into()),
         };
+        if self.held.is_some() {
+            // The view writes a Blob field in place; the count of its owners is read before the view adds one.
+            for blob in r.fields.iter().filter(|v| matches!(v, Value::Blob(_))) {
+                self.value(blob, depth)?;
+            }
+        }
         // The view leaves out what a clone does not copy (the table globals, rendered below, the own read and the probed
         // source) and the stamps of the session's counters, written below as their relation to the counters now.
         let mut view = compared(&r);
@@ -344,21 +395,26 @@ impl<'a> Render<'a> {
         view.version_entry = Default::default();
         // The IsDirty base is the record's own; a clone blanks it (`DirtyBase`'s `Clone`).
         view.is_dirty_base = r.is_dirty_base.copy();
-        let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
-        let mut text = format!(
-            "{table}: {} origin version {} held version {} own read {} probed {}",
-            content(&view),
-            origin.unwrap_or_else(|| "none".into()),
-            self.held_version(&r, temp),
-            self.own_read(&r, temp),
-            crate::blob_transfer::probed_reading(&r, self.session.commits)
-        );
+        let mut text = format!("{table}: {}", content(&view));
+        if self.held.is_none() {
+            let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
+            text.push_str(&format!(
+                " origin version {} held version {} own read {} probed {}",
+                origin.unwrap_or_else(|| "none".into()),
+                self.held_version(&r, temp),
+                self.own_read(&r, temp),
+                crate::blob_transfer::probed_reading(&r, self.session.commits)
+            ));
+        }
         text.push_str(&self.table_globals(&r.globals, depth)?);
         Ok(text)
     }
 
     /// The instances of a record's table globals, and of its xRec's, by number: nothing for a set nothing was called on.
     pub(crate) fn table_globals(&mut self, globals: &TableGlobals, depth: u8) -> Out {
+        if self.held.is_some() {
+            return self.held_table_globals(globals);
+        }
         let mut text = String::new();
         for (what, set) in [
             ("globals", globals.instances()),
@@ -575,7 +631,7 @@ impl<'a> Render<'a> {
     }
 }
 
-impl Render<'_> {
+impl<'a> Render<'a> {
     /// A library value (`Value::Library`) by what its cell holds. Every variant is named, so a new one is a compile error
     /// here and has to get a rule.
     fn library(&mut self, kind: &LibraryKind, cell: &Handle, depth: u8) -> Out {
@@ -613,8 +669,15 @@ impl Render<'_> {
             | L::Version(_)
             | L::XmlNameTable(_)
             | L::XmlReadOptions { .. }
-            | L::XmlWriteOptions { .. }
-            | L::XmlNamespaces(_) => Ok(format!("{kind} {}", content(&*lv))),
+            | L::XmlWriteOptions { .. } => Ok(format!("{kind} {}", content(&*lv))),
+            L::XmlNamespaces(scopes) => {
+                let table = scopes.name_table();
+                if self.held.is_some() {
+                    let pin = Box::new(Rc::downgrade(table));
+                    self.held_in_place(Rc::as_ptr(table) as usize, Rc::strong_count(table), pin)?;
+                }
+                Ok(format!("{kind} {}", content(&*lv)))
+            }
             L::RecordRef(r) => self.record_handle(r, depth).map(|t| format!("RecordRef {t}")),
             L::FieldRef(r, p) => self
                 .record_handle(r, depth)
@@ -737,7 +800,7 @@ impl Render<'_> {
 
     /// A header list, which a message and every `HttpHeaders` handed out of it share.
     fn headers(&mut self, h: &al_builtins::value::HttpHeaderList) -> Out {
-        self.shared(Rc::as_ptr(h) as usize, Rc::strong_count(h), |_| match h.try_borrow() {
+        self.shared(h, 0, |_, h, _| match h.try_borrow() {
             Ok(bag) => Ok(content(&*bag)),
             Err(_) => Err("HttpHeaders (in use)".into()),
         })
@@ -746,10 +809,16 @@ impl Render<'_> {
     /// A JSON or XML node reached from outside its tree (a variable, a node list): numbered when its tree holds it too,
     /// with the node it hangs in ([`Render::tree`]).
     fn top_node(&mut self, kind: &LibraryKind, h: &Handle, depth: u8) -> Out {
-        self.shared(Rc::as_ptr(h) as usize, Rc::strong_count(h), |s| match h.try_borrow() {
-            Ok(lv) => s.tree(kind, &lv, depth),
+        self.shared(h, depth, Self::tree_of(kind))
+    }
+
+    /// Writes a node by [`Render::tree`].
+    fn tree_of(kind: &LibraryKind) -> impl FnOnce(&mut Self, &Handle, u8) -> Out + 'a {
+        let kind = kind.clone();
+        move |s, h, depth| match h.try_borrow() {
+            Ok(lv) => s.tree(&kind, &lv, depth),
             Err(_) => Err(format!("{kind} (in use)")),
-        })
+        }
     }
 
     /// A JSON or XML node reached from outside its tree: its content ([`Render::node`]) and, while its parent lives, `in
@@ -763,6 +832,15 @@ impl Render<'_> {
             _ => None,
         };
         match parent {
+            Some(p) if self.held.is_some() => {
+                let reach = match lv {
+                    LibraryValue::Json(_) => held::Reach::Upgraded,
+                    _ => held::Reach::Copied,
+                };
+                let render = Self::tree_of(kind);
+                let p = self.held_handle(&p, reach, |s, p| render(s, p, 0))?;
+                Ok(format!("{own} in {p}"))
+            }
             Some(p) => Ok(format!("{own} in {}", self.top_node(kind, &p, depth + 1)?)),
             None => Ok(own),
         }
@@ -840,8 +918,12 @@ impl Render<'_> {
 
     /// A node reached from its parent: numbered when something else holds it too.
     fn child(&mut self, kind: &LibraryKind, h: &Handle, depth: u8) -> Out {
-        self.shared(Rc::as_ptr(h) as usize, Rc::strong_count(h), |s| match h.try_borrow() {
-            Ok(lv) => s.node(kind, &lv, depth + 1),
+        if self.held.is_some() {
+            return self.top_node(kind, h, depth);
+        }
+        let kind = kind.clone();
+        self.shared(h, depth, move |s, h, depth| match h.try_borrow() {
+            Ok(lv) => s.node(&kind, &lv, depth + 1),
             Err(_) => Err(format!("{kind} (in use)")),
         })
     }

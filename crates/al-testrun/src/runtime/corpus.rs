@@ -1628,7 +1628,7 @@ impl CorpusRuntime {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
                 let before = at.map(|i| &carried[i]);
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
-                if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
+                if let Some((after, c)) = after.filter(|(a, _)| a.read_judged(&mut r)) {
                     let storage = after.read_storage(&r);
                     // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
                     // tests a refusal of some tests names are judged again on that run.
@@ -1644,7 +1644,7 @@ impl CorpusRuntime {
                         };
                         let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
                         r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                        if let (Some(refused), Ok(done)) = (after.refused_judged(&mut r), &mut r.result) {
                             refused.apply(&mut done.0);
                         }
                         after.mark_read(&mut r);

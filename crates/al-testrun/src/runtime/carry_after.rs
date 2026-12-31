@@ -130,6 +130,28 @@ impl<'c> After<'c> {
         self.read_storage(r) || r.result.as_ref().is_ok_and(|done| !done.5.leak_hits.is_empty())
     }
 
+    /// [`After::read`], after [`After::keep_first`].
+    pub(super) fn read_judged(&self, r: &mut UnitResult) -> bool {
+        self.keep_first(r);
+        self.read(r)
+    }
+
+    /// [`After::refused`], after [`After::keep_first`].
+    pub(super) fn refused_judged(&self, r: &mut UnitResult) -> Option<Refused<'_>> {
+        self.keep_first(r);
+        self.refused(r)
+    }
+
+    /// A test taken from the codeunit's second run (`second_login.rs`) that read there what the carry left keeps the first
+    /// run's result: the checks here see the first run's reads only.
+    fn keep_first(&self, r: &mut UnitResult) {
+        let Ok(done) = &mut r.result else { return };
+        super::second_login::keep_first(done, |own, _| {
+            let storage = !self.storage.is_empty() && (self.storage_by_reach || own.calls.read(&self.storage));
+            storage || !own.tables.is_empty()
+        });
+    }
+
     /// Why what run `r` of a chain member found is refused: the storage the carry changed is not followed (when the run
     /// read it), or what the carry left is not known (when the run read that storage or a table whose rows are not
     /// known). The run as a whole: [`After::refused`] is the per test one.
