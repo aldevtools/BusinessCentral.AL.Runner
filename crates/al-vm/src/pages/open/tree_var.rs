@@ -50,7 +50,7 @@ impl Session {
         if let Some(level) = level {
             return self.tree_rows(rec, level);
         }
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         all.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
         let mut rows = Vec::new();
         let table = self.table(&all)?;

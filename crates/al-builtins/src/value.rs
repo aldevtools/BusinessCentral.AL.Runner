@@ -5,9 +5,11 @@
 
 mod row_source;
 pub use row_source::RowSource;
+mod transfer;
 
 pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
+use crate::marks::Transfer;
 use crate::page_handle::{ControlHandle, PageHandle};
 pub use crate::temp_table::{CopyPair, RowUse, TempId, TempTokenParts, VariantContent};
 use rust_decimal::Decimal;
@@ -409,8 +411,8 @@ impl std::fmt::Debug for FilterGeneration {
     }
 }
 
-/// Everything a record variable carries.
-#[derive(Debug, Clone)]
+/// Everything a record variable carries. It has no `Clone`: a copy names its way ([`RecordState::transfer`]).
+#[derive(Debug)]
 pub struct RecordState {
     /// Object index of the table.
     pub table: u32,
@@ -1171,10 +1173,11 @@ impl RecordState {
 
     /// Copies the whole record buffer of `src` between a page and a record: the fields and the mark of the row version they
     /// hold. Every copy of one buffer into another calls this, or `take_buffer_marks` where the copy converts the fields
-    /// itself. No cell writes through a page's buffer, so `free_read` does not go with it.
-    pub fn take_buffer(&mut self, src: &RecordState) {
+    /// itself. The caller names the `transfer` (ADR-088). No cell writes through a page's buffer, so `free_read` does not
+    /// go with it.
+    pub fn take_buffer(&mut self, src: &RecordState, transfer: Transfer) {
         self.fields = src.fields.clone();
-        self.take_buffer_marks(src);
+        self.take_buffer_marks(src, transfer);
         self.free_read = None;
     }
 
@@ -1185,26 +1188,35 @@ impl RecordState {
     }
 
     /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`, `free_read`). The own walk
-    /// does not go on from another variable's row (`key_walk`).
-    pub fn take_buffer_marks(&mut self, src: &RecordState) {
+    /// does not go on from another variable's row (`key_walk`). The value marks become those `transfer` carries from `src`.
+    pub fn take_buffer_marks(&mut self, src: &RecordState, transfer: Transfer) {
         self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
         self.free_read = src.free_read;
+        self.value_marks = src.value_marks.transfer(transfer);
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
-    pub fn copy_buffer(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+    pub fn copy_buffer(
+        dst: &std::cell::RefCell<RecordState>,
+        src: &std::cell::RefCell<RecordState>,
+        transfer: Transfer,
+    ) {
         if !std::ptr::eq(dst, src) {
-            dst.borrow_mut().take_buffer(&src.borrow());
+            dst.borrow_mut().take_buffer(&src.borrow(), transfer);
         }
     }
 
     /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
-    pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+    pub fn copy_buffer_marks(
+        dst: &std::cell::RefCell<RecordState>,
+        src: &std::cell::RefCell<RecordState>,
+        transfer: Transfer,
+    ) {
         if !std::ptr::eq(dst, src) {
             let mut dst = dst.borrow_mut();
-            dst.take_buffer_marks(&src.borrow());
+            dst.take_buffer_marks(&src.borrow(), transfer);
             dst.free_read = None;
         }
     }
@@ -1244,8 +1256,8 @@ impl RecordState {
     /// [`RecordState::security_filtering_unmeasured_copy`] as well, and so does a copy of an element of an array declared with
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
-    pub fn copy_as_new_variable(&self) -> RecordState {
-        let mut st = self.clone();
+    pub fn copy_as_new_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.transfer(transfer);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
@@ -1280,8 +1292,8 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self) -> RecordState {
-        let mut st = self.copy_as_new_variable();
+    pub fn copy_as_unmeasured_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.copy_as_new_variable(transfer);
         st.security_filtering_unmeasured_copy(self);
         st
     }
