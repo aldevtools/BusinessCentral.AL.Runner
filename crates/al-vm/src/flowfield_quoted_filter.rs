@@ -1,6 +1,6 @@
 //! A CalcFormula condition written as one AL string, `filter('...')` (`ir::CalcValue::QuotedFilter`): the content
 //! is read by the filter reader `SetFilter` uses for the source field's type, and a text that is no value of the type
-//! raises BC's `InvalidFilterExpression` error (corpus:"QCF Quoted Filter Tests"). Every error text and code here is
+//! raises BC's `InvalidFilterExpression` error (corpus-pr3151:"QCF Quoted Filter Tests"). Every error text and code here is
 //! measured on the 28 series; a text whose error no cell measures, and another session language, is not run.
 //!
 //! Entry points: `Session::quoted_calc_filter`.

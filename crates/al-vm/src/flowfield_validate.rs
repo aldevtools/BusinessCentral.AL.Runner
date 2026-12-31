@@ -401,7 +401,7 @@ impl Session {
                     Permitted::Value(v.clone())
                 }
                 _ if code_or_integer => permitted(&expr),
-                // A quoted literal on a Text source gives its lowest value too (corpus:"QCF Quoted Filter Tests").
+                // A quoted literal on a Text source gives its lowest value too (corpus-pr3151:"QCF Quoted Filter Tests").
                 _ if matches!(c.value, ir::CalcValue::QuotedFilter(_)) && matches!(sty, RtType::Text(_)) => {
                     permitted(&expr)
                 }
