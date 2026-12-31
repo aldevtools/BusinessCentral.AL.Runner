@@ -4,9 +4,10 @@
 //! it. This file does the same: `schemas` builds the set, `Schemas::compile` holds the errors of the port alone, `Walk` reads
 //! the document against it. Assumption `xmlport-empty-namespace-prefix`.
 //!
-//! `Ok(None)` of `document` is a document outside the cells, which main's code answers: another root name, elements that are
-//! missing, repeated or in another order, text before or between child elements, an attribute with a prefix (unless the
-//! namespace of the root's first child is already wrong, `first_child_refused`), a `""` entry after a named one.
+//! `Ok(None)` of `document` is a document outside the cells; the port without the rule (`ir::XmlPort::without_rule`) answers it:
+//! another root name, an attribute with a prefix, text before the first child element, a required child that is missing below the
+//! root, an element where the port has none, and the places that say `Stop::Unmeasured`. An error that comes earlier in the
+//! document is decided: BC does not read the rest.
 
 use super::{Elem, attribute_not_declared, prefixed_import, schema_error, xerr};
 use crate::Signal;
@@ -190,105 +191,235 @@ enum Stop {
     Unmeasured,
 }
 
+/// The content of one element while it is read.
+struct Content<'a> {
+    schemas: &'a Schemas<'a>,
+    /// The declaration the element is validated against, if there is one.
+    decl: Option<&'a Decl<'a>>,
+    /// The child elements of the port's node.
+    nodes: Vec<usize>,
+    /// How many of the children the reader has passed or read. The last one may still repeat.
+    read: usize,
+}
+
+impl<'a> Content<'a> {
+    fn kids(&self) -> &'a [Kid<'a>] {
+        self.decl.map_or(&[], |d| &d.kids)
+    }
+
+    fn node(&self, kid: &Kid) -> &'a ir::XmlNode {
+        let (Kid::Own(Decl { node, .. }) | Kid::Ref(node, _)) = kid;
+        &self.schemas.port.xp.nodes[*node]
+    }
+
+    /// The next child the port requires.
+    fn required(&self) -> Option<&'a str> {
+        let port = self.schemas.port;
+        let mut left = self.nodes.iter().skip(self.read);
+        left.find(|&&n| !port.xp.nodes[n].min_zero).map(|&n| port.local(n))
+    }
+
+    /// The children the schema takes after the last one: up to and including the first required one.
+    fn followers(&self) -> std::ops::Range<usize> {
+        let kids = self.kids();
+        let required = (self.read..kids.len()).find(|&i| !self.node(&kids[i]).min_zero);
+        self.read..required.map_or(kids.len(), |i| i + 1)
+    }
+
+    /// The last child where the schema takes it again: a text or table element, never a field element.
+    fn repeat(&self) -> Option<usize> {
+        let last = self.read.checked_sub(1)?;
+        let kid = self.kids().get(last)?;
+        (self.node(kid).kind != ir::XmlNodeKind::Field).then_some(last)
+    }
+
+    /// An explicit `MaxOccurs` on the last child: whether it may repeat has no cell.
+    fn sets_max(&self) -> bool {
+        let last = self.read.checked_sub(1).and_then(|last| self.kids().get(last));
+        last.is_some_and(|kid| self.node(kid).max_unbounded.is_some())
+    }
+
+    /// The child that takes element `x`, and the declaration `x` is validated against. A follower comes before a repeat.
+    fn take(&self, e: &Elem, x: &Elem) -> Result<(usize, Option<&'a Decl<'a>>), Stop> {
+        let name = (x.ns.as_str(), local_name(&x.name));
+        if self.decl.is_none() {
+            let next = self.nodes.get(self.read).map(|&n| self.schemas.port.local(n));
+            return match next == Some(name.1) {
+                true => Ok((self.read, self.schemas.find(name))),
+                false => Err(Stop::Unmeasured),
+            };
+        }
+        let kids = self.kids();
+        let named = |i: &usize| self.schemas.name_of(&kids[*i]) == name;
+        let Some(at) = self.followers().chain(self.repeat()).find(named) else {
+            let what = format!("has invalid child element '{}'{}", name.1, in_ns(name.0));
+            return Err(match self.expected()? {
+                expected if expected.is_empty() => Stop::Unmeasured,
+                expected => content_error(e, &what, &expected),
+            });
+        };
+        if at < self.read && self.sets_max() {
+            return Err(Stop::Unmeasured);
+        }
+        match &kids[at] {
+            Kid::Own(d) => Ok((at, Some(d))),
+            Kid::Ref(_, name) => Ok((at, self.schemas.find(*name))),
+        }
+    }
+
+    /// The schema's list of the elements it takes here; empty where it takes none.
+    fn expected(&self) -> Result<String, Stop> {
+        if self.sets_max() {
+            return Err(Stop::Unmeasured);
+        }
+        let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
+        for at in self.repeat().into_iter().chain(self.followers()) {
+            let (ns, local) = self.schemas.name_of(&self.kids()[at]);
+            match groups.last_mut() {
+                Some((last, names)) if *last == ns => names.push(local),
+                _ => groups.push((ns, vec![local])),
+            }
+        }
+        let groups = groups.iter();
+        let groups: Vec<String> = groups
+            .map(|(ns, names)| format!("'{}'{}", names.join(", "), in_ns(ns)))
+            .collect();
+        Ok(groups.join(" as well as "))
+    }
+
+    /// The error of a text at the current place in `e`; `None` where only the reader stops at it.
+    fn text(&self, e: &Elem) -> Result<Option<Signal>, Stop> {
+        if self.read == 0 {
+            return Err(Stop::Unmeasured);
+        }
+        let table = |d: &Decl| self.schemas.port.xp.nodes[d.node].kind == ir::XmlNodeKind::Table;
+        if self.decl.is_some_and(table) {
+            return Err(content_error(e, "cannot contain text", &self.expected()?));
+        }
+        if self.decl.is_none() && self.read < self.nodes.len() {
+            return Err(Stop::Unmeasured);
+        }
+        Ok(self.required().map(|next| not_expected(next, "")))
+    }
+}
+
+/// The schema's error about the content of `e`, with the list of the elements it takes there.
+fn content_error(e: &Elem, what: &str, expected: &str) -> Stop {
+    let mut text = format!("The element '{}'{} {what}.", local_name(&e.name), in_ns(&e.ns));
+    if !expected.is_empty() {
+        text.push_str(&format!(" List of possible elements expected: {expected}."));
+    }
+    Stop::Error(schema_error(text))
+}
+
+fn in_ns(ns: &str) -> String {
+    match ns {
+        "" => String::new(),
+        ns => format!(" in namespace '{ns}'"),
+    }
+}
+
 /// Reads the document below its root. `path` holds the positions in `Elem::children` that lead to the current element; after a
 /// stop it leads to the place of the error.
 struct Walk<'a> {
     schemas: &'a Schemas<'a>,
     root: &'a Elem,
     path: Vec<usize>,
-    /// The first element with text after its last child element: the reader stops there.
+    /// The first element below the root with text after its last child element: the reader stops there.
     stuck: Option<Vec<usize>>,
+    /// The number of children of the root that are read: a text after the last one the port requires ends the import.
+    end: usize,
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
     /// `decl` is the declaration of `e`; without one nothing is validated until a child that is declared.
-    fn children(&mut self, node: usize, e: &Elem, decl: Option<&Decl>) -> Result<(), Stop> {
-        let port = self.schemas.port;
-        for (i, ((at, x), t)) in elements_of(e).zip(port.elements(node)).enumerate() {
+    fn children(&mut self, node: usize, e: &Elem, decl: Option<&'a Decl<'a>>) -> Result<(), Stop> {
+        let mut content = Content {
+            schemas: self.schemas,
+            decl,
+            nodes: self.schemas.port.elements(node),
+            read: 0,
+        };
+        for (at, child) in e.children.iter().enumerate() {
             self.path.push(at);
-            if let Some(stuck) = &self.stuck {
-                return Err(Stop::Error(not_expected(port.local(t), &self.after_text(stuck))));
-            }
-            let name = (x.ns.as_str(), local_name(&x.name));
-            let own = match decl {
-                None => self.schemas.find(name),
-                Some(d) => {
-                    let kid = d.kids.get(i).ok_or(Stop::Unmeasured)?;
-                    if self.schemas.name_of(kid) != name {
-                        return Err(self.invalid_child(e, name, d, i));
+            match child {
+                Node::Elem(x) => content.read = self.element(&content, e, x)? + 1,
+                Node::Text(_) if is_text(child) && !content.nodes.is_empty() => {
+                    let error = content.text(e)?;
+                    if let Some(error) = error {
+                        return Err(match self.stuck {
+                            Some(_) => Stop::Unmeasured,
+                            None => Stop::Error(error),
+                        });
                     }
-                    match kid {
-                        Kid::Own(d) => Some(d),
-                        Kid::Ref(_, name) => self.schemas.find(*name),
+                    if self.path.len() == 1 {
+                        self.end = at;
+                        return Ok(());
                     }
+                    let here = &self.path[..self.path.len() - 1];
+                    self.stuck.get_or_insert_with(|| here.to_vec());
                 }
-            };
-            // Two nodes of one name: the element is validated against the declaration of the other one.
-            if let Some(other) = own.map(|d| d.node).filter(|&n| n != t) {
-                let has = |a: &str| port.children(other, true).any(|n| port.local(n) == a);
-                if let Some(a) = attributes(x).find(|a| !has(a)) {
-                    return Err(Stop::Error(attribute_not_declared(a)));
-                }
-            }
-            if x.name != port.written(t) || !port.known(&x.ns) {
-                return Err(Stop::Error(not_expected(port.local(t), &self.next_known())));
-            }
-            if let (Some(d), Some(text)) = (own, x.children.iter().position(is_text)) {
-                let table = port.xp.nodes[d.node].kind == ir::XmlNodeKind::Table;
-                if table && d.kids.is_empty() && port.children(d.node, true).next().is_some() {
-                    self.path.push(text);
-                    return Err(Stop::Error(schema_error(
-                        "The element cannot contain text. Content model is empty.",
-                    )));
-                }
-            }
-            self.children(t, x, own)?;
-            if self.stuck.is_none() && elements_of(x).next().is_some() && x.children.iter().any(is_text) {
-                self.stuck = Some(self.path.clone());
+                Node::Text(_) => {}
             }
             self.path.pop();
         }
-        Ok(())
+        self.end_of(&content, e)
     }
 
-    /// The schema's error at child `i` of `e`. The schema lets a text or table element repeat, a field element not, so the
-    /// child before it is still possible in the first case.
-    fn invalid_child(&self, e: &Elem, found: Name, decl: &Decl, i: usize) -> Stop {
+    /// Reads child element `x` of `e`, and says which child of the port it is.
+    fn element(&mut self, content: &Content<'a>, e: &Elem, x: &Elem) -> Result<usize, Stop> {
         let port = self.schemas.port;
-        let mut expected: Vec<(&str, Vec<&str>)> = Vec::new();
-        for (at, kid) in decl.kids.iter().enumerate().take(i + 1).skip(i.saturating_sub(1)) {
-            let node = match kid {
-                Kid::Own(d) => d.node,
-                Kid::Ref(node, _) => *node,
-            };
-            if at < i && port.xp.nodes[node].max_unbounded.is_some() {
-                return Stop::Unmeasured;
-            }
-            if at < i && port.xp.nodes[node].kind == ir::XmlNodeKind::Field {
-                continue;
-            }
-            let (ns, local) = self.schemas.name_of(kid);
-            match expected.last_mut() {
-                Some((last, names)) if *last == ns => names.push(local),
-                _ => expected.push((ns, vec![local])),
+        if let Some(stuck) = &self.stuck {
+            let next = content.required().ok_or(Stop::Unmeasured)?;
+            return Err(Stop::Error(not_expected(next, &self.after_text(stuck))));
+        }
+        let (at, own) = content.take(e, x)?;
+        let t = *content.nodes.get(at).ok_or(Stop::Unmeasured)?;
+        if has_prefixed_attribute(x) {
+            return Err(Stop::Unmeasured);
+        }
+        // Two nodes of one name: the element is validated against the declaration of the other one.
+        if let Some(other) = own.map(|d| d.node).filter(|&n| n != t) {
+            let has = |a: &str| port.children(other, true).any(|n| port.local(n) == a);
+            if let Some(a) = attributes(x).find(|a| !has(a)) {
+                return Err(Stop::Error(attribute_not_declared(a)));
             }
         }
-        let in_ns = |ns: &str| match ns {
-            "" => String::new(),
-            ns => format!(" in namespace '{ns}'"),
+        if x.name != port.written(t) || !port.known(&x.ns) {
+            // Measured for the next child only, not for a repeat or after a child that is left out.
+            return Err(match at == content.read {
+                true => Stop::Error(not_expected(port.local(t), &self.next_known())),
+                false => Stop::Unmeasured,
+            });
+        }
+        if let (Some(d), Some(text)) = (own, x.children.iter().position(is_text)) {
+            let table = port.xp.nodes[d.node].kind == ir::XmlNodeKind::Table;
+            if table && d.kids.is_empty() && port.children(d.node, true).next().is_some() {
+                self.path.push(text);
+                return Err(Stop::Error(schema_error(
+                    "The element cannot contain text. Content model is empty.",
+                )));
+            }
+        }
+        self.children(t, x, own)?;
+        Ok(at)
+    }
+
+    /// The end tag of `e`. A required child that is missing has cells for the root only.
+    fn end_of(&mut self, content: &Content, e: &Elem) -> Result<(), Stop> {
+        let kids = content.kids();
+        let complete = match content.decl {
+            Some(_) => content.followers().all(|i| content.node(&kids[i]).min_zero),
+            None => content.read == content.nodes.len(),
         };
-        let expected: Vec<String> = expected
-            .iter()
-            .map(|(ns, names)| format!("'{}'{}", names.join(", "), in_ns(ns)))
-            .collect();
-        Stop::Error(schema_error(format!(
-            "The element '{}'{} has invalid child element '{}'{}. List of possible elements expected: {}.",
-            local_name(&e.name),
-            in_ns(&e.ns),
-            found.1,
-            in_ns(found.0),
-            expected.join(" as well as ")
-        )))
+        if complete {
+            return Ok(());
+        }
+        if content.decl.is_none() || self.stuck.is_some() || !self.path.is_empty() {
+            return Err(Stop::Unmeasured);
+        }
+        self.path.push(e.children.len());
+        Err(content_error(e, "has incomplete content", &content.expected()?))
     }
 
     /// The element the reader stands on when it reads the element at `path`: it passes over elements in a namespace it does not
@@ -364,17 +495,8 @@ fn element_at<'e>(root: &'e Elem, path: &[usize]) -> &'e Elem {
     })
 }
 
-/// The document has the elements of the port, each once and in order, no text before a child element and no attribute with a
-/// prefix.
-fn same_shape(port: Port, node: usize, e: &Elem) -> bool {
-    let nodes = port.elements(node);
-    let last = elements_of(e).last().map_or(0, |(at, _)| at);
-    elements_of(e).count() == nodes.len()
-        && !e.children[..last].iter().any(is_text)
-        && !attributes(e).any(|a| a.contains(':'))
-        && elements_of(e)
-            .zip(nodes)
-            .all(|((_, x), n)| local_name(&x.name) == port.local(n) && same_shape(port, n, x))
+fn has_prefixed_attribute(e: &Elem) -> bool {
+    attributes(e).any(|a| a.contains(':'))
 }
 
 /// The one shape in the cells that this rule does not explain: a table element with a child of its own prefix and name, and
@@ -413,55 +535,10 @@ fn reads_xmlns(port: Port, top: usize, root: &Elem) -> bool {
     read.any(|(at, n)| at % 2 == 1 && n == "xmlns")
 }
 
-/// Whether two sibling elements have one name. What BC answers to such a document is not measured here.
-fn has_repeat(e: &Elem) -> bool {
-    let mut seen = Vec::new();
-    elements_of(e).any(|(_, x)| {
-        let repeated = seen.contains(&local_name(&x.name));
-        seen.push(local_name(&x.name));
-        repeated || has_repeat(x)
-    })
-}
-
-/// The schema's error at the first child of a text element root, when only that child's namespace is wrong: the import stops
-/// there, before anything is read, so the rest of the document does not matter. Any other departure from the port is `None`.
-fn first_child_refused(schemas: &Schemas, top: usize, root: &Elem) -> Option<Signal> {
-    let port = schemas.port;
-    let plain_root = port.xp.nodes[top].kind == ir::XmlNodeKind::Text
-        && port.children(top, true).next().is_none()
-        && attributes(root).next().is_none()
-        && check_root(schemas, top, root).is_ok()
-        && !reads_xmlns(port, top, root)
-        && !has_repeat(root);
-    let (at, child) = elements_of(root).next()?;
-    if !plain_root || root.children[..at].iter().any(is_text) {
-        return None;
-    }
-    let decl = schemas.find((&root.ns, port.local(top)))?;
-    let (ns, local) = schemas.name_of(decl.kids.first()?);
-    let found = (child.ns.as_str(), local_name(&child.name));
-    if found.1 != local || found.0 == ns {
-        return None;
-    }
-    let walk = Walk {
-        schemas,
-        root,
-        path: vec![at],
-        stuck: None,
-    };
-    match walk.invalid_child(root, found, decl, 0) {
-        Stop::Error(error) => Some(error),
-        Stop::Unmeasured => None,
-    }
-}
-
 /// The document of an import by the rule: the tree without namespace declarations, holding the place the import stops at if it
-/// does, or the error that comes before anything is read. `Ok(None)`: main answers the document (see the module).
+/// does, or the error that comes before anything is read. `Ok(None)`: the rule does not decide the document (see the module).
 pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Option<Elem>, Signal> {
     let port = Port { xp };
-    if xp.namespaces.iter().skip(1).any(|(p, _)| p.is_empty()) {
-        return Ok(None);
-    }
     let schemas = Schemas::build(port, top)?;
     schemas.compile()?;
     let parsed = match al_builtins::xmlport::parse_prefixed_root(text, "", "") {
@@ -471,11 +548,8 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
         other => other,
     };
     let Ok(mut root) = parsed else { return Ok(None) };
-    if local_name(&root.name) != port.local(top) || unexplained(port, &root) {
+    if local_name(&root.name) != port.local(top) || has_prefixed_attribute(&root) || unexplained(port, &root) {
         return Ok(None);
-    }
-    if !same_shape(port, top, &root) {
-        return first_child_refused(&schemas, top, &root).map_or(Ok(None), Err);
     }
     check_root(&schemas, top, &root)?;
     let mut walk = Walk {
@@ -483,9 +557,10 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
         root: &root,
         path: Vec::new(),
         stuck: None,
+        end: root.children.len(),
     };
     let stop = if reads_xmlns(port, top, &root) {
-        walk.path.extend(elements_of(&root).next().map(|(at, _)| at));
+        walk.path.push(elements_of(&root).next().map_or(walk.end, |(at, _)| at));
         Err(Stop::Error(xerr(
             "The Attribute <xmlns> is unexpected.",
             "XmlPortUnexpectedAttribute",
@@ -493,9 +568,9 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
     } else {
         walk.children(top, &root, schemas.find((&root.ns, port.local(top))))
     };
-    let path = walk.path;
+    let (path, end) = (walk.path, walk.end);
     match stop {
-        Ok(()) => {}
+        Ok(()) => root.children.truncate(end),
         Err(Stop::Unmeasured) => return Ok(None),
         Err(Stop::Error(error)) => stop_at(&mut root, &path, error),
     }
@@ -516,7 +591,8 @@ fn keep_what_is_read(e: &mut Elem) {
     }
 }
 
-/// Puts `error` in the place at `path`: what stands before it is read, with its triggers, and then the import fails.
+/// Puts `error` in the place at `path`, which may be the end of an element: what stands before it is read, with its triggers,
+/// and then the import fails.
 fn stop_at(root: &mut Elem, path: &[usize], error: Signal) {
     let Signal::Error(error) = error else { return };
     let mut place = Elem::new("");
@@ -531,7 +607,11 @@ fn stop_at(root: &mut Elem, path: &[usize], error: Signal) {
             Node::Text(_) => return,
         }
     }
-    e.children[last] = Node::Elem(place);
+    let place = Node::Elem(place);
+    match e.children.get_mut(last) {
+        Some(child) => *child = place,
+        None => e.children.push(place),
+    }
 }
 
 /// The error an import stops with at an element (`stop_at`); `None` for an element of the document.

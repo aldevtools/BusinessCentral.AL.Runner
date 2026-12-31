@@ -1,7 +1,7 @@
 use super::*;
 
 /// A port from its entries (`ns1=urn:1`, `=urn:e` for the `""` entry), its used default namespace and its nodes: `depth kind
-/// prefix name`, kind `x` text, `t` table, `f` field, `a` attribute, prefix `-` for none.
+/// prefix name`, kind `x` text, `t` table, `f` field (`f?` with MinOccurs Zero), `a` attribute, prefix `-` for none.
 fn port(entries: &str, default: &str, nodes: &str) -> ir::XmlPort {
     let mut above: Vec<usize> = Vec::new();
     let nodes = nodes.split(';').enumerate().map(|(i, node)| {
@@ -12,11 +12,13 @@ fn port(entries: &str, default: &str, nodes: &str) -> ir::XmlPort {
         let kind = match part[1] {
             "x" => ir::XmlNodeKind::Text,
             "t" => ir::XmlNodeKind::Table,
-            "f" => ir::XmlNodeKind::Field,
+            "f" | "f?" => ir::XmlNodeKind::Field,
             _ => ir::XmlNodeKind::TextAttr,
         };
         let prefix = (part[2] != "-").then(|| part[2].to_string());
-        node_of(kind, part[3], prefix, parent)
+        let mut node = node_of(kind, part[3], prefix, parent);
+        node.min_zero = part[1] == "f?";
+        node
     });
     ir::XmlPort {
         direction: ir::XmlDirection::Import,
@@ -286,7 +288,33 @@ fn a_document_the_rule_does_not_decide_is_unmeasured() {
         "<ns1:A><ns1:C>t</ns1:C></ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>",
         // Elements after the text that ends an element below the root.
         "<ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C>text<ns1:C>t</ns1:C></ns1:B>",
+        // A required child that is missing below the root.
+        "<ns1:A>t</ns1:A><ns1:B></ns1:B>",
+        // A repeated element with another prefix of the same namespace.
+        r#"<ns1:A>t</ns1:A><p:A xmlns:p="urn:1">t</p:A><ns1:B><ns1:C>t</ns1:C></ns1:B>"#,
     ] {
         assert_eq!(answer(&plain, &root(inner)), "main", "{inner}");
     }
+}
+
+/// What is read before the import stops: the measured trigger logs have the rows before the place, and none after it.
+#[test]
+fn a_document_is_read_up_to_the_place_of_the_stop() {
+    let rows = port("=urn:e", "", "0 x - Root;1 t - R;2 f - Id");
+    let read = |nodes: &ir::XmlPort, inner: &str| {
+        let text = format!(r#"<Root xmlns="urn:e">{inner}</Root>"#);
+        let root = document(nodes, 0, &text).unwrap().unwrap();
+        let names = elements_of(&root).map(|(_, x)| match stopped(x) {
+            Some(_) => "stop".to_string(),
+            None => x.name.clone(),
+        });
+        names.collect::<Vec<_>>().join(" ")
+    };
+    let row = "<R><Id>1</Id></R>";
+    // A text after the last required child ends the import without an error.
+    assert_eq!(read(&rows, &format!("{row}text{row}")), "R");
+    let tail = port("=urn:e", "", "0 x - Root;1 t - R;2 f - Id;1 x - Tail");
+    assert_eq!(read(&tail, &format!("{row}text<Tail>t</Tail>")), "R stop Tail");
+    assert_eq!(read(&tail, &format!("{row}{row}")), "R R stop");
+    assert_eq!(read(&tail, ""), "stop");
 }
