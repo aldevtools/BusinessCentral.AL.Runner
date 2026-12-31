@@ -7,11 +7,12 @@
 //!
 //! Not a read: `var` passing (a place, never an expression), the receiver of a call (the call raises itself), `is` and
 //! `as` (their own answers), a call statement that drops its result, the right side of `:=` into an interface (its
-//! own check in `stmt.rs`, pinned before this) and the by-value arguments of an event publisher, which are read per
-//! subscriber (al-vm `Session::subscriber_reads_interfaces`).
+//! own check in `stmt.rs`, pinned before this) and the arguments of an event publisher's by-value interface
+//! parameters, which are read per subscriber (al-vm `Session::subscriber_reads_interfaces`).
 //!
-//! The search value of a List of interfaces has its own answer: `Contains`, `IndexOf` and `Remove` are not supported
-//! on such a list, and `in` cannot compare two assigned interfaces (corpus-pr3163:"LT UNI Uses Tests").
+//! The search value of a List of interfaces has its own answer, with or without parentheses around it: `Contains`,
+//! `IndexOf`, `LastIndexOf` and `Remove` are not supported on such a list, and `in` cannot compare two assigned
+//! interfaces (corpus-pr3163:"LT UNI Uses Tests").
 use super::*;
 
 const READ: &str = "Interface.Read#1";
@@ -26,11 +27,11 @@ impl Lowerer<'_> {
         if !matches!(self.ty_ref(n), Ty::Object(ObjKind::Interface, _)) || !self.reads_value(n) {
             return None;
         }
-        match self.list_search_of(n) {
-            Some((method, _)) if method == "contains" || method == "indexof" => Some(SEARCHED),
-            Some((method, true)) if method == "remove" => Some(REMOVED),
+        match self.list_search_of(n).as_deref() {
+            Some("contains" | "indexof") => Some(SEARCHED),
+            // As a statement too (corpus-pr3163:"LT UNI Uses Tests").
+            Some("remove" | "lastindexof") => Some(REMOVED),
             // An element of `AddRange` goes in as it is: the List raises when it reaches it (`interface_add_range`).
-            // A `Remove` statement and `LastIndexOf` are not measured: they go in unchecked too.
             Some(_) => None,
             None => Some(READ),
         }
@@ -49,7 +50,7 @@ impl Lowerer<'_> {
     /// `e`, the lowered call `n`: `AddRange` on a List of interfaces adds element by element and raises at the first
     /// unset one, so it is its own builtin (corpus-pr3163:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
     pub(crate) fn interface_add_range(&self, n: &SyntaxNode, mut e: ir::Expr) -> L<ir::Expr> {
-        if matches!(self.list_method_of(n), Some((method, _)) if method == "addrange")
+        if self.list_method_of(n).as_deref() == Some("addrange")
             && let ir::Expr::Builtin { id, .. } = &mut e
             && *id == super::call::builtin_id("List.AddRange#1")?
         {
@@ -58,15 +59,14 @@ impl Lowerer<'_> {
         Ok(e)
     }
 
-    /// The name of the search method of a List of interfaces whose argument `n` is, and whether its result is used.
-    fn list_search_of(&self, n: &SyntaxNode) -> Option<(String, bool)> {
-        let args = n.parent().filter(|p| p.kind() == SyntaxKind::ArgList)?;
+    /// The name of the method of a List of interfaces whose argument `n` is, of those `list_method_of` knows.
+    fn list_search_of(&self, n: &SyntaxNode) -> Option<String> {
+        let args = unparenthesized(n).parent().filter(|p| p.kind() == SyntaxKind::ArgList)?;
         self.list_method_of(&args.parent()?)
     }
 
-    /// The method `call` calls on a List of interfaces, of those with their own answer here, and whether its result is
-    /// used.
-    fn list_method_of(&self, call: &SyntaxNode) -> Option<(String, bool)> {
+    /// The method `call` calls on a List of interfaces, of those with their own answer here.
+    fn list_method_of(&self, call: &SyntaxNode) -> Option<String> {
         if call.kind() != SyntaxKind::CallExpr {
             return None;
         }
@@ -82,25 +82,48 @@ impl Lowerer<'_> {
         ) {
             return None;
         }
-        let used = call.parent().is_none_or(|p| p.kind() != SyntaxKind::ExprStmt);
-        Some((method, used))
+        Some(method)
     }
 
-    /// `I in [J]` of two interface values, each already read: two assigned ones cannot be compared. `None` for every
-    /// other `in`; a set of more than one element is not measured.
-    pub(crate) fn interface_in(&self, left: &ir::Expr, set: &[ir::SetElem]) -> L<Option<ir::Expr>> {
+    /// `I in [J, ...]` of interface values: BC reads `I` and the first element, and two assigned ones cannot be
+    /// compared, so no later element is read (corpus-pr3163:"LT UNI Uses Tests"; assumption `assigned-interface-value`).
+    /// A first element converted to the left side's base interface is named by its handle type in the error. Later
+    /// elements are measured as variables only; `None` for every other `in`.
+    pub(crate) fn interface_in(
+        &self,
+        left_node: &SyntaxNode,
+        set_node: &SyntaxNode,
+        left: &ir::Expr,
+        set: &[ir::SetElem],
+    ) -> L<Option<ir::Expr>> {
         let read = super::call::builtin_id(READ)?;
         let is_read = |e: &ir::Expr| matches!(e, ir::Expr::Builtin { id, .. } if *id == read);
-        let [ir::SetElem::One(right)] = set else {
+        let variable = |e: &ir::SetElem| {
+            let ir::SetElem::One(e) = e else {
+                return false;
+            };
+            matches!(e, ir::Expr::Builtin { id, args, .. }
+                if *id == read && matches!(args.first(), Some(ir::Arg::Value(ir::Expr::Load(_)))))
+        };
+        let [ir::SetElem::One(first), later @ ..] = set else {
             return Ok(None);
         };
-        if !is_read(left) || !is_read(right) {
+        if !is_read(left) || !is_read(first) || !later.iter().all(variable) {
             return Ok(None);
         }
+        // Both are interfaces here: another interface on the right is one that extends the left one's.
+        let converted = set_node
+            .children()
+            .next()
+            .is_some_and(|e| self.ty_ref(&e) != self.ty_ref(left_node));
         Ok(Some(ir::Expr::Builtin {
             id: super::call::builtin_id(COMPARE)?,
             receiver: None,
-            args: vec![ir::Arg::Value(left.clone()), ir::Arg::Value(right.clone())],
+            args: vec![
+                ir::Arg::Value(left.clone()),
+                ir::Arg::Value(first.clone()),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(converted))),
+            ],
             ret_used: true,
         }))
     }
@@ -119,17 +142,10 @@ impl Lowerer<'_> {
     }
 
     fn reads_value(&self, n: &SyntaxNode) -> bool {
-        let mut node = n.clone();
-        let Some(mut parent) = node.parent() else {
+        let node = unparenthesized(n);
+        let Some(parent) = node.parent() else {
             return true;
         };
-        while parent.kind() == SyntaxKind::ParenExpr {
-            node = parent;
-            let Some(up) = node.parent() else {
-                return true;
-            };
-            parent = up;
-        }
         let first = || parent.children().next().is_some_and(|c| c == node);
         match parent.kind() {
             SyntaxKind::ExprStmt => false,
@@ -151,20 +167,36 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The by-value arguments of an event publisher are not read at the call: a publisher without a subscriber
-    /// raises nothing (corpus-pr3163:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
-    pub(crate) fn unread_publisher_args(&self, object: usize, routine: usize, args: &mut [ir::Arg]) -> L<()> {
+    /// The arguments of an event publisher's interface parameters are not read at the call: a publisher without a
+    /// subscriber raises nothing. A Variant parameter is read there, subscribed or not (corpus-pr3163:"LT UNI Uses Tests";
+    /// assumption `unassigned-interface-read`). `interface[i]` says that parameter i is an interface.
+    pub(crate) fn unread_publisher_args(
+        &self,
+        object: usize,
+        routine: usize,
+        interface: &[bool],
+        args: &mut [ir::Arg],
+    ) -> L<()> {
         if !self.is_event_publisher(object, routine) {
             return Ok(());
         }
         let read = super::call::builtin_id(READ)?;
-        for a in args {
+        for (a, _) in args.iter_mut().zip(interface).filter(|(_, itf)| **itf) {
             if let ir::Arg::Value(e) = a {
                 unread(e, read);
             }
         }
         Ok(())
     }
+}
+
+/// The expression `n` with the parentheses around it: what decides how a value is used is the parent of this node.
+fn unparenthesized(n: &SyntaxNode) -> SyntaxNode {
+    let mut node = n.clone();
+    while let Some(parent) = node.parent().filter(|p| p.kind() == SyntaxKind::ParenExpr) {
+        node = parent;
+    }
+    node
 }
 
 /// `e` without the read check, also under the conversion to an extended interface.

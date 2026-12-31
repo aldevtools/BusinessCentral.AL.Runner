@@ -630,7 +630,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         }
         Some(v) => Ok(v.clone()),
     }),
-    // The search value of `Remove` on a List of interfaces, assigned or not (corpus-pr3163:"LT UNI Uses Tests").
+    // The search value of `Remove` and `LastIndexOf` on a List of interfaces, assigned or not
+    // (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Removed#1", |_, _, a| {
         crate::assumptions::assume(match a.first() {
             Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
@@ -638,7 +639,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         });
         list_search_not_supported()
     }),
-    // `I in [J]` of two assigned interfaces; an unset one raised at its read (corpus-pr3163:"LT UNI Uses Tests").
+    // `I in [J, ...]` of assigned interfaces, `J` the first element; an unset one raised at its read. The third argument
+    // says that `J` was converted to the interface of `I`: BC then names its handle type (corpus-pr3163:"LT UNI Uses Tests").
     ("Interface.Compare#2", |c, _, a| {
         let id = |v: &Value| match v {
             Value::Codeunit(i) => c.codeunit_id(i.borrow().object),
@@ -648,8 +650,12 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             return unsupported("`in` of interface values that hold no codeunit");
         };
         crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+        let right = match a.get(2) {
+            Some(Value::Boolean(true)) => "NavInterfaceHandle".to_string(),
+            _ => format!("Codeunit{right}"),
+        };
         raise(
-            format!("Unable to compare operands of type Codeunit{left} with Codeunit{right}."),
+            format!("Unable to compare operands of type Codeunit{left} with {right}."),
             "InvalidComparison",
         )
     }),

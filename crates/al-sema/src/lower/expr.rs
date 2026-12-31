@@ -1157,7 +1157,7 @@ impl Lowerer<'_> {
                             }
                         }
                     }
-                    if let Some(compared) = self.interface_in(&l, &elems)? {
+                    if let Some(compared) = self.interface_in(&kids[0], set, &l, &elems)? {
                         return Ok(compared);
                     }
                     return Ok(ir::Expr::In(Box::new(l), elems));

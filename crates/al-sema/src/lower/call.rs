@@ -695,7 +695,12 @@ impl Lowerer<'_> {
                     }
                 }
                 self.calls.push((object, routine));
-                self.unread_publisher_args(object, routine, &mut out)?;
+                let interface: Vec<bool> = sig
+                    .params
+                    .iter()
+                    .map(|p| matches!(p.ty, Ty::Object(ObjKind::Interface, _)))
+                    .collect();
+                self.unread_publisher_args(object, routine, &interface, &mut out)?;
                 Ok(ir::Expr::Call {
                     object,
                     routine,
