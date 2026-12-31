@@ -340,7 +340,7 @@ pub fn render_pending_error(report: &str) -> Signal {
     if report == MEDIA_ICON_HOST_HEADER {
         return Signal::Unsupported(
             "the bytes of a JPEG logo's Guided Experience icon from the 29 series (BC on Linux keeps the file, BC on Windows \
-             rewrites 3 bytes of its header; runner issue 12679)"
+             rewrites 3 bytes of its header; runner issue 12717)"
                 .into(),
         );
     }

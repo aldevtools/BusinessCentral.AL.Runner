@@ -2020,8 +2020,13 @@ codeunit 50000 T {{ Subtype = Test;
             None,
             &code,
         );
-        assert!(
-            matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")),
+        // Corpus PR 2968 (`LTUSAppLogoJpegSizes`, these logo files on BC 28.5): the same Mime Type and size there.
+        assert_eq!(
+            (&o[0].1, &o[0].2[..]),
+            (
+                &Outcome::Pass,
+                &[al_builtins::assumptions::Assumption::AppLogoPictureFormats][..]
+            ),
             "28.5 {w} x {h}: {o:?}"
         );
     }
@@ -2034,7 +2039,16 @@ codeunit 50000 T {{ Subtype = Test;
         None,
         &main(535, 534, 14191),
     );
-    assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
+    // Density units 1 are not that entry's header: the content check serves the file, whatever its DPI (corpus PR 2282,
+    // `LTUSAppLogoMatrixRead`).
+    assert_eq!(
+        (&o[0].1, &o[0].2[..]),
+        (
+            &Outcome::Pass,
+            &[al_builtins::assumptions::Assumption::AppLogoPictureFormats][..]
+        ),
+        "{o:?}"
+    );
 }
 
 /// al-runner issue 9111: the import the Guided Experience makes of an app's logo (`Icon.ImportStream(InStream, ExtensionId)`: two
