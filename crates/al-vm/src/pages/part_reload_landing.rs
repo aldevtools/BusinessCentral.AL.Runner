@@ -9,8 +9,8 @@
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
 //! The save of a host edit that an action makes first keeps the load of the part back ([`ActionSave`]). The reload of the
-//! action makes it; where none did, also after a failed action, the end of the action does
-//! ([`Session::load_parts_the_save_left`], main's answer).
+//! action makes it, after `Error('')` the end of the action ([`Session::load_parts_the_save_left`]). A failed action makes no
+//! load: the part keeps its row and the next step loads it ([`Session::settle_failed_action`]).
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
@@ -43,28 +43,27 @@ pub(crate) enum LastRowRead {
 pub(crate) enum ActionSave {
     #[default]
     None,
-    /// The save runs and does not read the part again; the load it kept back, once it came to the part.
-    Saving(Option<KeptBackLoad>),
-    /// The save kept a load of the part back: the reload of the action makes it, else the end of the action
-    /// (`load_parts_the_save_left`).
-    Saved(KeptBackLoad),
-}
-
-/// The load of a part that the save before an action kept back.
-#[derive(Debug, Clone)]
-pub(crate) struct KeptBackLoad {
-    /// The link filters the save left. A load by them is still the load of the action, not a move of the host.
-    link: Vec<FieldFilter>,
-    /// The first row of the view by that link, before the action ran.
-    first: Option<Vec<Value>>,
+    /// The save runs and does not read the part again; the link filters it left, once it came to the part.
+    Saving(Option<Vec<FieldFilter>>),
+    /// The save kept the load by these link filters back: the reload of the action makes it, else the end of the action
+    /// (`load_parts_the_save_left`). A load by them is still the load of the action, not a move of the host.
+    Saved(Vec<FieldFilter>),
+    /// The load by these link filters is made now, whatever the host's row says (`load_part_of_action`).
+    Loading(Vec<FieldFilter>),
+    /// The action failed, so nothing loaded the part: the next step does (`load_part_left_by_failed_action`). Any other
+    /// sync of the part that reads it takes this mark, so the load is made once.
+    LeftByFailedAction,
+    /// On the host: its action failed after the save. The next test call reads the host's row as the rollback left it
+    /// (`settle_failed_action`).
+    HostActionFailed,
 }
 
 impl ActionSave {
     /// The link the save left, for the load it kept back.
     pub(super) fn saved_link(self) -> Option<Vec<FieldFilter>> {
         match self {
-            ActionSave::Saved(kept) => Some(kept.link),
-            ActionSave::None | ActionSave::Saving(_) => None,
+            ActionSave::Saved(link) | ActionSave::Loading(link) => Some(link),
+            _ => None,
         }
     }
 }
@@ -246,73 +245,173 @@ impl Session {
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok(false);
         };
-        let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().clone()));
-        Self::set_link_filters(&mut probe.borrow_mut(), &fields, fresh.clone());
-        let first = self.finds(&probe, "-")?.then(|| probe.borrow().fields.to_vec());
-        child.borrow_mut().action_save = ActionSave::Saving(Some(KeptBackLoad { link: fresh, first }));
+        let (fresh, _) = self.link_filters(host, control, child, link)?;
+        child.borrow_mut().action_save = ActionSave::Saving(Some(fresh));
         Ok(true)
     }
 
-    /// The end of a host action, also of one that failed: a load that the save kept back and no reload of the action made is
-    /// made now, so that the part shows what main shows after the save: the first line by the link the save left, as it was
-    /// before the action ran. Whether BC keeps the line when the action fails is not measured.
+    /// The end of a host action. One that succeeds or ends with `Error('')` loads its parts once, by the link the save left,
+    /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
+    /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
+    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the action first saved a change of the host.
     pub(super) fn load_parts_the_save_left(
         &mut self,
         host: &St,
+        edited: bool,
         ended: Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let parts = host.borrow().parts.clone();
-        let mut left = Vec::new();
-        for (control, child) in &parts {
-            let mut c = child.borrow_mut();
-            c.read_before_host_action = false;
-            if let ActionSave::Saved(kept) = std::mem::take(&mut c.action_save)
-                && c.open
-            {
-                left.push((*control, child, kept));
-            }
+        for (_, child) in &parts {
+            child.borrow_mut().read_before_host_action = false;
         }
+        let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
+        let goes_on = quiet || ended.is_ok();
         // A refusal or the end of the run ends the test.
-        if !host.borrow().open || !matches!(ended, Ok(_) | Err(Signal::Error(_))) {
+        if !host.borrow().open || !goes_on && !matches!(ended, Err(Signal::Error(_))) {
+            for (_, child) in &parts {
+                child.borrow_mut().action_save = ActionSave::None;
+            }
             return ended;
         }
-        for (control, child, kept) in left {
-            match (self.make_kept_back_load(host, control, child, kept), &ended) {
-                // The error of the action is the one the test sees.
-                (Ok(()), _) | (Err(Signal::Error(_)), Err(_)) => {}
-                (Err(e), _) => return Err(e),
+        // The hosts and parts of the cells for an action that saved nothing or ended without a reload.
+        let bare = self.top_level_document_host(host) && !self.declares_row_or_find_trigger(host);
+        let mut failed_save = false;
+        for (control, child) in &parts {
+            let save = std::mem::take(&mut child.borrow_mut().action_save);
+            if !child.borrow().open {
+                continue;
             }
+            match save {
+                ActionSave::Saved(link) if goes_on => self.load_part_of_action(host, *control, child, link)?,
+                ActionSave::Saved(_) => {
+                    child.borrow_mut().action_save = ActionSave::LeftByFailedAction;
+                    failed_save = true;
+                }
+                _ if quiet && bare && self.declares(child, "onaftergetrecord") => {
+                    if let (link, true) = self.part_link_now(host, *control, child)?
+                        && self.part_held_line(host, *control, child)?.is_some()
+                        && !self.part_needs_a_further_load(child)?
+                    {
+                        self.load_part_of_action(host, *control, child, link)?;
+                    }
+                }
+                _ if !goes_on && edited => {
+                    failed_save = failed_save || self.part_held_line(host, *control, child)?.is_some();
+                }
+                _ => {}
+            }
+        }
+        if failed_save {
+            host.borrow_mut().action_save = ActionSave::HostActionFailed;
         }
         ended
     }
 
-    fn make_kept_back_load(&mut self, host: &St, control: usize, child: &St, kept: KeptBackLoad) -> Result<(), Signal> {
-        child.borrow_mut().action_save = ActionSave::Saved(kept.clone());
+    /// The link filters `child` takes from the host's row now, and whether it stands under them.
+    fn part_link_now(&mut self, host: &St, control: usize, child: &St) -> Result<(Vec<FieldFilter>, bool), Signal> {
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok((Vec::new(), false));
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        let rec = self.page_rec(child);
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = (r.filters.iter())
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        let same = same_link_filters(&old, &fresh);
+        Ok((fresh, same))
+    }
+
+    /// The load an action owes `child`, by `link`: a Find from the held line, then the parts linked to `child` by Provider
+    /// follow its new row (corpus PR 3123 cell `PA_m_ok`).
+    fn load_part_of_action(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        link: Vec<FieldFilter>,
+    ) -> Result<(), Signal> {
+        assume(Assumption::SubformKeepsShownLine);
+        child.borrow_mut().action_save = ActionSave::Loading(link);
         let loaded = self.sync_part(host, control, child);
         child.borrow_mut().action_save = ActionSave::None;
         loaded?;
-        let Some(first) = kept.first else {
-            return Ok(());
-        };
-        let rec = self.page_rec(child);
-        let stored = match child.borrow().cursor {
-            Cursor::Row => self.stored_row(&rec)?,
-            _ => None,
-        };
-        if stored.is_some_and(|row| Self::same_values(&row, &first)) {
+        self.sync_dependents(child)
+    }
+
+    /// The next step after a failed action loads `child`, once: the next action before it runs, or a call on a part linked
+    /// to `child` by Provider (corpus PR 3123 cells `BB_m_er_x_3_2_a`, `PA_m_er_x_3_2_w`). A host move takes the mark in its
+    /// own load.
+    fn load_part_left_by_failed_action(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        if !matches!(child.borrow().action_save, ActionSave::LeftByFailedAction) || !child.borrow().open {
             return Ok(());
         }
-        // The action wrote to the first line before it failed.
-        let before = self.xrec_before_move(child);
-        {
-            let mut c = child.borrow_mut();
-            c.cursor = Cursor::Row;
-            c.draft = false;
-            c.placeholder_line = false;
+        let (link, _) = self.part_link_now(host, control, child)?;
+        self.load_part_of_action(host, control, child, link)
+    }
+
+    /// The parts a failed action left, before the next action runs.
+    pub(super) fn load_parts_left_by_failed_action(&mut self, host: &St) -> Result<(), Signal> {
+        let parts = host.borrow().parts.clone();
+        for (control, child) in &parts {
+            self.load_part_left_by_failed_action(host, *control, child)?;
         }
-        self.read_refilled_row(child, &rec, &first)?;
-        self.current_record_trigger(child, before)
+        Ok(())
+    }
+
+    /// The first test call on the page tree of `st` after an action that failed behind its save. The host shows its stored
+    /// row: the one before the save, unless the action committed it (corpus PR 3123 cells `BB_m_er_x_3_2_w`,
+    /// `BB_m_er_cx_3_2_w`). The part keeps its row, under the link of that host row. A call on a part linked by Provider
+    /// loads its source first.
+    pub(super) fn settle_failed_action(&mut self, st: &St) -> Result<(), Signal> {
+        let of_part = st
+            .borrow()
+            .host
+            .clone()
+            .and_then(|(h, control)| Some((h.upgrade()?, control)));
+        let host = of_part.as_ref().map_or_else(|| st.clone(), |(h, _)| h.clone());
+        if matches!(host.borrow().action_save, ActionSave::HostActionFailed) {
+            host.borrow_mut().action_save = ActionSave::None;
+            self.host_back_to_stored_row(&host)?;
+        }
+        let Some((host, control)) = of_part else {
+            return Ok(());
+        };
+        let engine = self.engine();
+        let provider = (page_of(&engine, &host).controls[control].part_link.as_ref()).and_then(|l| l.provider);
+        let source = provider.and_then(|p| Some((p, self.link_page(&host, control)?)));
+        match source {
+            Some((control, source)) => self.load_part_left_by_failed_action(&host, control, &source),
+            None => Ok(()),
+        }
+    }
+
+    fn host_back_to_stored_row(&mut self, host: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(host);
+        // A row the rollback took away is not measured: the page keeps it, as main does.
+        let Some(row) = self.stored_row(&rec)? else {
+            return Ok(());
+        };
+        if !Self::same_values(&row, &rec.borrow().fields) {
+            assume(Assumption::SubformKeepsShownLine);
+            rec.borrow_mut().fields = row.into();
+        }
+        let engine = self.engine();
+        let parts = host.borrow().parts.clone();
+        for (control, child) in &parts {
+            if !matches!(child.borrow().action_save, ActionSave::LeftByFailedAction) {
+                continue;
+            }
+            if let (link, false) = self.part_link_now(host, *control, child)?
+                && let Some(part_link) = page_of(&engine, host).controls[*control].part_link.as_ref()
+            {
+                let (_, fields) = self.link_filters(host, *control, child, part_link)?;
+                self.replace_link_filters(child, &fields, link);
+                child.borrow_mut().window.clear();
+            }
+        }
+        Ok(())
     }
 
     /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read

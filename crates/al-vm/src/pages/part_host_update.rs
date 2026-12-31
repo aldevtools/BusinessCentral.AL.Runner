@@ -291,7 +291,6 @@ impl Session {
                 if self.declares(child, "onaftergetrecord")
                     && self.part_held_line(st, *control, child)?.is_some()
                     && !self.part_needs_a_further_load(child)?
-                    && self.part_on_later_row(child)?.is_some()
                 {
                     assume(Assumption::SubformKeepsShownLine);
                     child.borrow_mut().action_save = ActionSave::Saving(None);

@@ -1258,13 +1258,16 @@ impl Session {
         child.borrow_mut().last_row_read = Default::default();
         let mut same_link = true;
         let mut by_saved_link = false;
+        let mut action_load = false;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (mut fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            let saved = std::mem::take(&mut child.borrow_mut().action_save).saved_link();
-            // The action has ended (`load_parts_the_save_left`): the part follows the link the save left.
-            if let (Some(link), None) = (&saved, host.borrow().running_action) {
+            let save = std::mem::take(&mut child.borrow_mut().action_save);
+            action_load = matches!(save, ActionSave::Loading(_));
+            let saved = save.saved_link();
+            // The action has ended (`load_part_of_action`): the part follows the link the save left.
+            if let (Some(link), true) = (&saved, action_load) {
                 fresh.clone_from(link);
             }
             let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
@@ -1334,7 +1337,7 @@ impl Session {
             None => {
                 let moved = !same_link && !by_saved_link;
                 let landed = match held_line {
-                    Some(held) if self.part_landing_measured(host, moved) => {
+                    Some(held) if action_load || self.part_landing_measured(host, moved) => {
                         self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),
