@@ -1438,6 +1438,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            facts: Default::default(),
         }
     }
 
@@ -1491,6 +1492,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            facts: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1551,6 +1553,7 @@ impl Session {
         self.taken_starts(inst, shows_page);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
+        run.facts.page_shown = shows_page;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
@@ -1610,7 +1613,7 @@ impl Session {
                         // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
                         (None, _) if schema.report().excel_rendering_default() => {
                             let why = schema.report().output.first().cloned().unwrap_or_default();
-                            self.run_without_output(schema, &why)?;
+                            self.run_without_output(&run, schema, &why)?;
                         }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
@@ -1692,8 +1695,9 @@ impl Session {
         }
         // A run that renders writes no output (ADR-040 amendment 2026-11-11, `report_placeholder::run`).
         if let Some(why) = report.output.first().filter(|_| !run.dataset) {
-            self.run_without_output(schema, why)?;
+            self.run_without_output(run, schema, why)?;
         }
+        let at = run.facts.after_events(at);
         // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
         // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
         // report (corpus pull request 2736, "RPT SVS Item Start Tests"); another report keeps the rest (issue 11879).
@@ -1973,6 +1977,7 @@ pub(crate) struct Run {
     /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
     /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
     pub(crate) past_pre_report: std::cell::Cell<bool>,
+    pub(crate) facts: crate::report_placeholder::RunFacts,
 }
 
 impl Run {

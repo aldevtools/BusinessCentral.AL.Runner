@@ -240,7 +240,7 @@ impl Session {
         if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, since)?;
+        self.refuse_rebound_run_events(run, schema, since)?;
         self.raise_run_document(schema)
     }
 
