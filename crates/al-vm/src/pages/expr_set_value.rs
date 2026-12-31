@@ -3,8 +3,10 @@
 //! replaces the value, so it needs no pinned read: it runs in the shapes the probe measured (`expr_set_value_case`, assumption
 //! `page-expression-control-set-value-after-unpinned-call`), and every other shape keeps the refusal of the read.
 //!
-//! - After `New()` the new row is inserted before the control's OnValidate when the key was typed, also with DelayedInsert,
-//!   and with no key typed only on a Card without DelayedInsert (`activate` in `draft.rs`).
+//! - After `New()` the new row is inserted before the control's OnValidate when a field of the row was typed first (key or
+//!   not) and the control is outside the repeater or the page has no DelayedInsert; with nothing typed only on a Card
+//!   without DelayedInsert (`after_new`, `activate` in `draft.rs`). The page type, a temporary source and the row triggers
+//!   change nothing.
 //! - An insert that fails there does not stop the write: OnValidate runs, the page inserts again, and that second error is
 //!   what SetValue raises (`raise_failed_insert`).
 //! - After Last, Previous or an action of a List the write is the ordinary one on the current row.
@@ -23,9 +25,11 @@ use al_builtins::page_op::{PageMethod, PageOp};
 pub(crate) enum TypedSince {
     #[default]
     Nothing,
-    /// One accepted SetValue, on the control of the single key field.
-    Key,
-    /// Anything else: another control, a second SetValue, or one that raised.
+    /// Accepted SetValues on controls of fields of the row only; `key`: one of them is a key field.
+    Row { key: bool },
+    /// Fields outside the key, then accepted SetValues on this one expression control.
+    Expression(usize),
+    /// Anything else: one that raised, two expression controls, a field after an expression control.
     Other,
 }
 
@@ -101,9 +105,10 @@ impl Session {
     }
 
     /// The measured shape of a SetValue on control `idx` after a call whose refresh is not pinned, or `None`. The probe's
-    /// pages: a control outside the repeater, bound to an expression, on a page over a database table with one Integer key,
-    /// without OnAfterGetRecord and OnAfterGetCurrRecord, that the test opened with OpenEdit (or an unlinked ListPart of a
-    /// Card it opened so).
+    /// pages: a control bound to an expression, on a page over a table with one Integer key, that the test opened with
+    /// OpenEdit (or an unlinked ListPart of a Card it opened so). After `New()`: `after_new`. After Last, Previous or an
+    /// action: a control outside the repeater of a List over a database table without OnAfterGetRecord and
+    /// OnAfterGetCurrRecord.
     pub(super) fn expr_set_value_case(&self, st: &St, idx: usize) -> Result<Option<ExprSetValue>, Signal> {
         let engine = self.engine();
         let s = st.borrow();
@@ -114,11 +119,8 @@ impl Session {
             || !matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
             || s.lookup_setting_value
             || s.new_row_inserted_by_trigger
-            || s.focus == Some(idx)
+            || (s.focus == Some(idx)) != (s.typed_since == TypedSince::Expression(idx))
             || !self.has_source(st)
-            || self.in_repeater(st, idx)
-            || self.declares(st, "onaftergetrecord")
-            || self.declares(st, "onaftergetcurrrecord")
             || !self.opened_as_probed(st)
         {
             return Ok(None);
@@ -126,27 +128,49 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let integer_key = matches!(table.keys[0].as_slice(), [k] if table.fields[*k].ty == RtType::Integer);
-        if rec.borrow().temporary || !integer_key {
+        if !integer_key {
             return Ok(None);
         }
         let page_type = engine.object_facts[s.object as usize].page_type_lower();
         let delayed = self.page_property_true(st, "DelayedInsert");
-        if doubts & DOUBT_NEW == 0 {
-            let stored_row = page_type == "list" && !delayed && !s.draft && !s.dirty;
-            return Ok((stored_row && s.typed_since == TypedSince::Nothing).then_some(ExprSetValue::Ordinary));
+        let in_repeater = self.in_repeater(st, idx);
+        if doubts & DOUBT_NEW != 0 {
+            return Ok(Self::after_new(page_type, delayed, in_repeater, s.typed_since, s.draft));
         }
-        if !s.draft {
-            return Ok(None);
+        let measured = page_type == "list"
+            && !delayed
+            && !in_repeater
+            && !rec.borrow().temporary
+            && !self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && !s.draft
+            && !s.dirty
+            && s.typed_since == TypedSince::Nothing;
+        Ok(measured.then_some(ExprSetValue::Ordinary))
+    }
+
+    /// The rule after `New()`: a new row that holds a typed field (`draft`, the row is not inserted yet) is inserted before
+    /// the control's OnValidate, except for a control of the repeater of a DelayedInsert page, whose row waits for the
+    /// Close. A row that holds nothing typed is inserted only on a Card without DelayedInsert.
+    fn after_new(
+        page_type: &str,
+        delayed: bool,
+        in_repeater: bool,
+        typed: TypedSince,
+        draft: bool,
+    ) -> Option<ExprSetValue> {
+        if !matches!(page_type, "card" | "document" | "list" | "listpart" | "worksheet") {
+            return None;
         }
-        Ok(match (page_type, delayed, s.typed_since) {
-            ("card" | "list" | "listpart", _, TypedSince::Key)
-            | ("document", false, TypedSince::Key)
-            | ("card", false, TypedSince::Nothing) => Some(ExprSetValue::InsertsNewRow),
-            ("card", true, TypedSince::Nothing) | ("list" | "listpart", _, TypedSince::Nothing) => {
-                Some(ExprSetValue::Ordinary)
-            }
+        match typed {
+            TypedSince::Row { .. } if draft && in_repeater && delayed => Some(ExprSetValue::Ordinary),
+            TypedSince::Row { .. } if draft => Some(ExprSetValue::InsertsNewRow),
+            // The first SetValue decided about the insert; the next one on the same control only validates again.
+            TypedSince::Expression(_) => Some(ExprSetValue::Ordinary),
+            TypedSince::Nothing if draft && page_type == "card" && !delayed => Some(ExprSetValue::InsertsNewRow),
+            TypedSince::Nothing if draft && page_type != "document" => Some(ExprSetValue::Ordinary),
             _ => None,
-        })
+        }
     }
 
     /// The test opened the page with OpenEdit, or it is a ListPart without a link on a Card opened so.
@@ -178,15 +202,23 @@ impl Session {
     }
 
     /// The insert of the new row that `activate` made for expression control `idx` failed with `e`: kept for
-    /// `raise_failed_insert`. Measured: a duplicate key and an Error of the table's OnInsert, on a page without
-    /// OnInsertRecord whose code wrote nothing.
+    /// `raise_failed_insert`. Measured: a duplicate key and an Error of the table's OnInsert, on a Card or Document over a
+    /// database table, without DelayedInsert and OnInsertRecord, whose code wrote nothing.
     pub(super) fn keep_failed_insert(
         &mut self,
         st: &St,
         e: Box<al_builtins::native::AlError>,
         wrote: bool,
     ) -> Result<(), Signal> {
-        if wrote || self.declares(st, "oninsertrecord") || !matches!(e.code.as_str(), "DB:RecordExists" | "Dialog") {
+        let object = st.borrow().object as usize;
+        let page_type = self.engine.object_facts[object].page_type_lower();
+        if wrote
+            || !matches!(page_type, "card" | "document")
+            || self.page_property_true(st, "DelayedInsert")
+            || self.page_rec(st).borrow().temporary
+            || self.declares(st, "oninsertrecord")
+            || !matches!(e.code.as_str(), "DB:RecordExists" | "Dialog")
+        {
             return unsupported(
                 "SetValue on an expression control of a new row whose insert fails (only a duplicate key and an error of the table's OnInsert are measured)",
             );
@@ -199,11 +231,22 @@ impl Session {
     pub(super) fn note_typed_since(&mut self, method: PageOp, st: &St, target: Option<&ControlTarget>, ok: bool) {
         let typed = match (method.method(), target) {
             (PageMethod::SetValue, Some(ControlTarget::Control(idx))) => {
-                let first = st.borrow().typed_since == TypedSince::Nothing;
-                if ok && first && self.is_single_key_control(st, *idx) {
-                    TypedSince::Key
-                } else {
-                    TypedSince::Other
+                let before = st.borrow().typed_since;
+                let field = match page_of(&self.engine(), st).controls[*idx].binding {
+                    ir::Binding::Field(pos) if self.has_source(st) => Some(pos),
+                    _ => None,
+                };
+                match (before, field) {
+                    _ if !ok => TypedSince::Other,
+                    (TypedSince::Nothing | TypedSince::Row { .. }, Some(pos)) => {
+                        let is_key = self.table(&self.page_rec(st)).is_ok_and(|t| t.keys[0].contains(&pos));
+                        TypedSince::Row {
+                            key: is_key || before == TypedSince::Row { key: true },
+                        }
+                    }
+                    (TypedSince::Row { key: false }, None) => TypedSince::Expression(*idx),
+                    (TypedSince::Expression(same), None) if same == *idx => before,
+                    _ => TypedSince::Other,
                 }
             }
             (PageMethod::Invoke, _)
@@ -223,12 +266,5 @@ impl Session {
             _ => return,
         };
         st.borrow_mut().typed_since = typed;
-    }
-
-    fn is_single_key_control(&self, st: &St, idx: usize) -> bool {
-        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
-            return false;
-        };
-        self.table(&self.page_rec(st)).is_ok_and(|t| t.keys[0] == [pos])
     }
 }
