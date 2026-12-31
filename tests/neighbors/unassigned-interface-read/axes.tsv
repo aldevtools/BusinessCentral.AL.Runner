@@ -1,0 +1,14 @@
+# gate: al-sema/src/lower/interface_read.rs, reads_interface
+unset state	rule
+use	cells	value read|List search|CopyArray
+publisher parameter	cells	by value of an interface
+List search method	cells	Contains|IndexOf|Remove|LastIndexOf
+set size of in	rule	1|2|5
+assigned format number	cells	0|1|2|9
+assigned format length	rule	0|3|10
+in first element interface	cells	same|extends
+in interface spelling	rule	as declared|other case|qualified
+format string code	cells	0|1|2|9
+format string length	rule	0|2|8
+format string shape	rule	one code|text around one code|two codes|no codes
+format string shape in a length	cells	one code|text around one code|empty

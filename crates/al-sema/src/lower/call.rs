@@ -695,6 +695,8 @@ impl Lowerer<'_> {
                     }
                 }
                 self.calls.push((object, routine));
+                let types = sig.params.iter().map(|p| &p.ty);
+                self.unread_publisher_args(object, routine, types, &mut out)?;
                 Ok(ir::Expr::Call {
                     object,
                     routine,

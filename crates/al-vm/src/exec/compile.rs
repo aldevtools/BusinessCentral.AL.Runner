@@ -462,6 +462,7 @@ impl<'a> Compiler<'a> {
             ids::LIST_ADD_1
             | ids::LIST_ADDRANGE_1
             | ids::LIST_ADDRANGE_2
+            | ids::LIST_ADDRANGEINTERFACES_1
             | ids::LIST_INSERT_1
             | ids::LIST_REMOVE_1
             | ids::LIST_REMOVEAT_1

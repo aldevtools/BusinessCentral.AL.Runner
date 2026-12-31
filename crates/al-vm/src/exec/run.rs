@@ -1710,7 +1710,11 @@ impl Session {
                     al_builtins::value::RtType::Array(_, element) => *element,
                     element => element,
                 };
-                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+                // Interfaces in a row of a 2D array, or in an array copied onto itself, are not measured.
+                let unmeasured = matches!(element, al_builtins::value::RtType::Interface(_))
+                    && (copy_array_row_back.is_some()
+                        || matches!(values.get(1), Some(Value::Array(b)) if std::rc::Rc::ptr_eq(a, b)));
+                copy_array_own = (!unmeasured).then(|| (a.clone(), a.borrow().clone(), element));
             }
         }
         let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {

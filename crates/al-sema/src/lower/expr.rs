@@ -908,13 +908,25 @@ impl Lowerer<'_> {
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
         // Parentheses are the expression inside, with its records.
-        if !self.tys_on || n.kind() == SyntaxKind::ParenExpr {
+        if n.kind() == SyntaxKind::ParenExpr {
             return self.expr_raw(n);
+        }
+        let reads = self.reads_interface(n);
+        if !self.tys_on {
+            let e = self.expr_raw(n)?;
+            return match reads {
+                Some(check) => self.interface_read(check, e),
+                None => Ok(e),
+            };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
-            Ok(e) => {
+            Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
+                if let Some(check) = reads {
+                    e = self.interface_read(check, e)?;
+                    self.seal_expr(mark, n, &e);
+                }
                 Ok(e)
             }
             Err(m) => {
@@ -1071,6 +1083,9 @@ impl Lowerer<'_> {
                             }
                         }
                     }
+                    if let Some(compared) = self.interface_in(&kids[0], set, &l, &elems)? {
+                        return Ok(compared);
+                    }
                     return Ok(ir::Expr::In(Box::new(l), elems));
                 }
                 let r = self.operand(&kids[1], operand_use)?;
@@ -1157,6 +1172,7 @@ impl Lowerer<'_> {
             CallExpr => {
                 let args: Vec<SyntaxNode> = kids.get(1).map(|a| a.children().collect()).unwrap_or_default();
                 self.call(n, &kids[0], &args)
+                    .and_then(|e| self.interface_add_range(n, e))
             }
             ScopeExpr => match self.res(n).cloned() {
                 // `--tdd`: a stub field or enum value is declared by the compile that follows; here it is refused.
