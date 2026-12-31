@@ -2151,6 +2151,7 @@ impl Session {
         if t.fields[pos].id == 2_000_000_000 {
             // Wording after the pinned fragment: corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnSystemId_Fails, docs/probes-needed.md.
             // corpus:"Probe System Field Stamps"/SystemId_Duplicate_And_ModifyAll_Texts (SystemId_Duplicate_And_ModifyAll_Texts).
+            self.note_unmeasured_write(rec, t);
             return Err(error(cannot_change_value_text("SystemId", &self.caption(t)), "Dialog"));
         }
         let value = ops::convert(args.get(1).cloned().unwrap_or(Value::Null), &t.fields[pos].ty)?;
@@ -2189,9 +2190,11 @@ impl Session {
                     "ModifyAll on an AutoIncrement field with no rows or with a caption (error text not pinned)",
                 );
             }
+            self.note_unmeasured_write(rec, t);
             return Err(error(cannot_change_value_text(&field, &table), "DB:Ok"));
         }
-        self.modify_all_audit_field(rec, t, pos, &rows, &value, args)?;
+        let audit = self.modify_all_audit_field(rec, t, pos, &rows, &value, args);
+        self.unmeasured_if_refused(rec, t, audit)?;
         // One fresh set of table globals for all rows, not the caller's (ADR-021 decision 6; corpus
         // probe TableGlobals_ModifyAll_WhatTheTriggersAndSubscribersSee).
         let shared = al_builtins::value::TableGlobals::new_shared();
@@ -2208,7 +2211,8 @@ impl Session {
         if let Value::Decimal(d) = &value
             && (!rows.is_empty() || !(run_trigger || rec.borrow().temporary))
         {
-            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
+            let range = self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false);
+            self.unmeasured_if_refused(rec, t, range)?;
         }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {

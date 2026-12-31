@@ -278,6 +278,7 @@ impl Session {
                 "a Modify that changes an AutoIncrement field of a temporary record or a table with triggers or events (not pinned)",
             );
         }
+        self.note_unmeasured_write(rec, t);
         let br = crate::records::BR;
         Err(Signal::Error(Box::new(AlError {
             message: format!(

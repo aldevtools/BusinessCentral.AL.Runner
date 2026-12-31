@@ -268,6 +268,168 @@ codeunit 50112 "NFF Refused"
         Assert('0', Format(H.Next()));
     end;
 
+    // A write refused for the value it carries: whether it closes the loop's set of rows is not measured.
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfADateOutOfRange()
+    var
+        H: Record "NFF Auto Head";
+        G: Record "NFF Auto Head";
+    begin
+        SeedAutoLoop(H);
+        asserterror G.ModifyAll(Day, 17530615D);
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopModifyOfAnAutoIncrementField()
+    var
+        H: Record "NFF Auto Head";
+        G: Record "NFF Auto Head";
+    begin
+        SeedAutoLoop(H);
+        G.Get('H2');
+        G.No := 99;
+        asserterror G.Modify();
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfAnAutoIncrementField()
+    var
+        H: Record "NFF Auto Head";
+        G: Record "NFF Auto Head";
+    begin
+        SeedAutoLoop(H);
+        asserterror G.ModifyAll(No, 99);
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfSystemId()
+    var
+        H: Record "NFF Auto Head";
+        G: Record "NFF Auto Head";
+    begin
+        SeedAutoLoop(H);
+        asserterror G.ModifyAll(SystemId, CreateGuid());
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopModifyOfADateOutOfRange()
+    var
+        H: Record "NFF Auto Head";
+        G: Record "NFF Auto Head";
+    begin
+        SeedAutoLoop(H);
+        G.Get('H2');
+        G.Day := 17530615D;
+        asserterror G.Modify();
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopInsertOfADateOutOfRange()
+    var
+        H: Record "NFF Day Head";
+        G: Record "NFF Day Head";
+    begin
+        SeedDayLoop(H);
+        G.Day := 17530615D;
+        asserterror
+        begin
+            G.Insert();
+            if G.Count() = 0 then;
+        end;
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopRenameToADateOutOfRange()
+    var
+        H: Record "NFF Day Head";
+    begin
+        SeedDayLoop(H);
+        asserterror RenameToADateOutOfRange();
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
+    // The record that raised is gone when the error is caught.
+    local procedure RenameToADateOutOfRange()
+    var
+        G: Record "NFF Day Head";
+    begin
+        G.Get(20260102D);
+        G.Rename(17530615D);
+    end;
+
+    local procedure SeedDayLoop(var H: Record "NFF Day Head")
+    var
+        G: Record "NFF Day Head";
+        L: Record "NFF Line";
+    begin
+        L.DeleteAll();
+        G.DeleteAll();
+        AddLine(1, 'H1', 10.5, 20260110D);
+        AddLine(3, 'H2', 7, 20260310D);
+        AddDayHead(20260101D, 'H1');
+        AddDayHead(20260102D, 'H2');
+        AddDayHead(20260103D, 'H3');
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        L.Get(1);
+        L.Amt := 1;
+        L.Modify();
+        Commit();
+    end;
+
+    local procedure AddDayHead(Day: Date; HeadCode: Code[10])
+    var
+        G: Record "NFF Day Head";
+    begin
+        G.Day := Day;
+        G."Code" := HeadCode;
+        G.Insert();
+    end;
+
+    // The loop is on its first row, whose looked up value has moved since.
+    local procedure SeedAutoLoop(var H: Record "NFF Auto Head")
+    var
+        G: Record "NFF Auto Head";
+        L: Record "NFF Line";
+    begin
+        L.DeleteAll();
+        G.DeleteAll();
+        AddLine(1, 'H1', 10.5, 20260110D);
+        AddLine(3, 'H2', 7, 20260310D);
+        AddAutoHead('H1');
+        AddAutoHead('H2');
+        AddAutoHead('H3');
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        L.Get(1);
+        L.Amt := 1;
+        L.Modify();
+        Commit();
+    end;
+
+    local procedure AddAutoHead(HeadCode: Code[10])
+    var
+        G: Record "NFF Auto Head";
+    begin
+        G."Code" := HeadCode;
+        G.Insert();
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

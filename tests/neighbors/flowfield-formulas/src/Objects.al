@@ -115,6 +115,37 @@ table 50103 "NFF Shared Head"
     }
 }
 
+table 50104 "NFF Auto Head"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; No; Integer) { AutoIncrement = true; }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+        field(4; Day; Date) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 50105 "NFF Day Head"
+{
+    fields
+    {
+        field(1; Day; Date) { }
+        field(2; "Code"; Code[10]) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+    }
+
+    keys
+    {
+        key(PK; Day) { Clustered = true; }
+    }
+}
+
 query 50100 "NFF Look"
 {
     elements { dataitem(H; "NFF Head") { column(C; "Code") { } column(V; Look) { } } }

@@ -3,7 +3,8 @@
 //! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that is refused or
 //! that a rollback takes back), `LockTable` on it, a new filter, a value assigned to the FlowField and `SelectLatestVersion`
 //! close the set, and then the FlowField's value in the buffer counts (assumption
-//! `flowfield-key-place-of-read`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
+//! `flowfield-key-place-of-read`). A write refused for the value it carries is not measured and keeps main's answer
+//! (`note_unmeasured_write`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
 use super::*;
@@ -36,13 +37,16 @@ impl Session {
             return not_measured();
         };
         // A write asked of the table, or a lock, in another company than the one the record reads does not close the set.
-        let own = self.store.asked_since(&self.cx_for(rec, t)?, t, read.moment);
+        let cx = self.cx_for(rec, t)?;
+        let own = self.store.asked_since(&cx, t, read.moment);
+        let unmeasured_write = self.store.asked_unmeasured_since(&cx, t, read.moment);
         // The looked up table in any company: it only decides whether an answer is marked, or not measured.
         let source = self.schema_calc_table(t, ff);
         let of_source = self.store.tables_changed_since(read.moment).contains(&source);
         // Not measured: a turn of the direction, another key or sort order (above), another row in the buffer, a table that looks into itself,
-        // `SelectLatestVersion(Table)`.
-        if read.forward != forward
+        // `SelectLatestVersion(Table)`, a write refused for its value.
+        if unmeasured_write
+            || read.forward != forward
             || read.selects.1 != self.latest_selects.1
             || source == t.object && (own || of_source)
             || !same_values(&read.place[1..], &after[1..])
@@ -132,6 +136,25 @@ impl Session {
     pub(crate) fn asked_if_refused<T>(&mut self, rec: &Rec, t: &TableDef, r: Result<T, Signal>) -> Result<T, Signal> {
         if r.is_err() {
             self.note_write_asked(rec, t);
+        }
+        r
+    }
+
+    /// Notes a write of `rec`'s table that is refused for the value it carries: a value its column cannot hold, an
+    /// AutoIncrement field, `ModifyAll` of SystemId or of an audit field. Whether BC closes the set of rows of a loop for
+    /// such a write is not measured, so a loop that meets one keeps main's answer.
+    pub(crate) fn note_unmeasured_write(&mut self, rec: &Rec, t: &TableDef) {
+        if !rec.borrow().temporary
+            && let Ok(cx) = self.cx_for(rec, t)
+        {
+            self.store.note_asked_unmeasured(&cx, t);
+        }
+    }
+
+    /// [`Self::note_unmeasured_write`] for a check that can refuse such a write.
+    pub(crate) fn unmeasured_if_refused<T>(&mut self, rec: &Rec, t: &TableDef, r: Result<T, Signal>) -> Result<T, Signal> {
+        if r.is_err() {
+            self.note_unmeasured_write(rec, t);
         }
         r
     }

@@ -222,8 +222,8 @@ pub struct MemStore {
     counter: u64,
     /// The moment of the last write or lock asked of each table ([`MemStore::asked_since`]). No part of the transaction: neither a
     /// rollback nor a snapshot put back takes one away. A company dropped, renamed or copied notes none: no row is left, or none
-    /// was there, for a loop to go on to.
-    asked: crate::pmap::PMap<Slot, u64>,
+    /// was there, for a loop to go on to. The flag keeps the writes of [`MemStore::note_asked_unmeasured`] apart.
+    asked: crate::pmap::PMap<(Slot, bool), u64>,
     /// Tables that have no stored rows (ADR-019).
     virtuals: Option<std::rc::Rc<dyn VirtualTables>>,
     /// Rows a table holds before anything wrote to it (ADR-020).
@@ -950,7 +950,12 @@ impl MemStore {
     /// Whether table `t` was written, or a write or a lock was asked of it ([`MemStore::note_asked`]), after the moment `since`
     /// ([`MemStore::moment`]) in the company of `cx`: also a write that a rollback undid.
     pub fn asked_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
-        self.asked.get(&slot(cx, t)).is_some_and(|at| *at > since)
+        self.asked.get(&(slot(cx, t), false)).is_some_and(|at| *at > since)
+    }
+
+    /// As [`MemStore::asked_since`], for the writes [`MemStore::note_asked_unmeasured`] noted.
+    pub fn asked_unmeasured_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
+        self.asked.get(&(slot(cx, t), true)).is_some_and(|at| *at > since)
     }
 
     /// A moment later than every write so far and earlier than the next one, for [`MemStore::asked_since`] and
@@ -962,7 +967,12 @@ impl MemStore {
     /// Notes for [`MemStore::asked_since`] that a write or a lock was asked of table `t`, whatever becomes of it: the caller
     /// knows a write that is refused before it reaches the store. No change of the table: its version and the change counter stay.
     pub fn note_asked(&mut self, cx: &AccessContext, t: &TableDef) {
-        self.asked.insert(slot(cx, t), next_stamp());
+        self.asked.insert((slot(cx, t), false), next_stamp());
+    }
+
+    /// Notes a refused write of table `t` whose effect on what `asked_since` stands for is not measured.
+    pub fn note_asked_unmeasured(&mut self, cx: &AccessContext, t: &TableDef) {
+        self.asked.insert((slot(cx, t), true), next_stamp());
     }
 
     /// Whether any write since the last commit or rollback is pending.
@@ -1395,7 +1405,7 @@ impl MemStore {
         self.counts.writes.set(self.counts.writes.get() + 1);
         self.stamp();
         let slot = slot(cx, t);
-        self.asked.insert(slot.clone(), self.counter);
+        self.asked.insert((slot.clone(), false), self.counter);
         self.versions.insert(slot, self.counter);
     }
 
