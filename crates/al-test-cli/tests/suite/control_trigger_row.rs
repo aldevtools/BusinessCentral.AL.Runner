@@ -570,6 +570,52 @@ fn a_list_that_refuses_the_save_does_not_go_to_another_key() {
     steps_end_with(&page, "MODIFY", "DD NEXT K2 SHOW CLOSE", "No No 1:x / TM1=x|");
 }
 
+/// Cells LR_Mid_*, CR_Mid_*, LNmID_M_MidRefused_*, CNmID_M_MidRefused_*, H6_L09_Refused_First.
+#[test]
+fn a_page_that_refuses_the_save_stays_at_every_move() {
+    for (page_type, to_second_row, first) in [("List", "NEXT", "No"), ("Card", "K2", "Yes")] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        for (step, answer) in [
+            ("FIRST", first),
+            ("LAST", "Yes"),
+            ("PREV", "No"),
+            ("K2", "Yes"),
+            ("K3", "No"),
+        ] {
+            let direct = format!("{to_second_row} DD {step} ERR SHOW CLOSE");
+            steps_end_with(
+                &page,
+                "MODIFY",
+                &direct,
+                &format!("Yes {answer} SaveAbort 2:x / TM2=x|"),
+            );
+            let after = format!("{to_second_row} DD NEXT {step} SHOW CLOSE");
+            steps_end_with(&page, "MODIFY", &after, &format!("Yes No {answer} 2:x / TM2=x|"));
+        }
+    }
+    let list = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
+    steps_end_with(&list, "MODIFY", "DD NEXT FIRST SHOW CLOSE", "No Yes 1:x / TM1=x|");
+}
+
+/// Cells H6_L09_Held_Action, H6_L09_Refused_Action, CR_Held_X, CR_Held_FILX, CR_Refused_SV: the action does not run, the
+/// filter is not set, a typed value is dropped at Close.
+#[test]
+fn a_page_that_refuses_the_save_skips_an_action_and_a_filter() {
+    let action = "pageextension 50111 \"SV PX\" extends \"SV P\" { actions { addlast(Processing) { action(Act) { \
+        trigger OnAction() var L: Codeunit \"SV Log\"; begin L.Add('ACT'); end; } } } }";
+    for page_type in ["List", "Card"] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", action);
+        for step in ["P.Act.Invoke();", "P.Filter.SetFilter(\"No.\", '2..3');"] {
+            let body = format!(
+                "var P: TestPage \"SV P\"; begin ClearLastError(); L.Start('MODIFY'); P.OpenView(); P.Status.DrillDown(); {step} \
+                 P.Status.SetValue('typed'); P.Close(); Error('OBS<%1 %2>', GetLastErrorCode(), L.Take()); end;"
+            );
+            let seen = observed_with(&page, "", &body);
+            assert_eq!(seen, ("OBS<SaveAbort TM1=x|>".into(), true), "{page_type} {step}");
+        }
+    }
+}
+
 /// Cells H1_B2_Refused_Next, NmXX_M_Reopen.
 #[test]
 fn nothing_of_the_changed_row_is_left_after_a_reopen() {

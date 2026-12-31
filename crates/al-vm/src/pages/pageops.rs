@@ -57,7 +57,9 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
-        self.changed_row_step(recv.as_deref(), method)?;
+        if let Some(skipped) = self.changed_row_step(recv.as_deref(), method)? {
+            return Ok(skipped);
+        }
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
         self.save_abort_swallowed(method, r)
     }

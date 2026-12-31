@@ -103,6 +103,8 @@ fn keeps_changed_row(m: PageMethod) -> bool {
             m,
             First | Last | Next | Previous | GoToKey | Close | DrillDown | AssistEdit | Lookup
         )
+        // `TestPage.Filter` alone does nothing: the call on it decides.
+        || m == Filter
 }
 
 fn same_beside_blobs(a: &[Value], b: &[Value]) -> bool {
@@ -377,25 +379,61 @@ impl Session {
     }
 
     /// Every method of a TestPage or its controls passes here: only moves, GoToKey, Close, a control trigger and reads leave the
-    /// changed row held.
-    pub(super) fn changed_row_step(&mut self, recv: Option<&Value>, op: PageOp) -> Result<(), Signal> {
-        let st = match recv {
-            Some(Value::TestPage(st)) if op.recv() == PageRecv::TestPage => st_of(st).clone(),
-            Some(Value::TestControl(c)) => control_of(c).page.clone(),
-            _ => return Ok(()),
+    /// changed row held. `Some`: the page refused the step, which does not run.
+    pub(super) fn changed_row_step(&mut self, recv: Option<&Value>, op: PageOp) -> Result<Option<Value>, Signal> {
+        let (st, declared) = match recv {
+            Some(Value::TestPage(st)) if op.recv() == PageRecv::TestPage => (st_of(st).clone(), false),
+            Some(Value::TestControl(c)) => {
+                let c = control_of(c);
+                (c.page.clone(), matches!(c.target, state::ControlTarget::Control(_)))
+            }
+            _ => return Ok(None),
         };
+        // An action of the page (its code does not run) and SetFilter (the filter is not set): cells H6_L09_Held_Action, CR_Held_X,
+        // CR_Held_FILX; after a refusal, without a second error, H6_L09_Refused_Action, H6_L09_Refused_FilterDrops, CR_Refused_X.
+        if op == PageOp::TestActionInvoke && declared || op == PageOp::TestFilterSetFilter {
+            let refused = matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused);
+            let refuses = !refused && self.shown_changed_row(&st)?.is_some_and(|h| h.rule == Rule::Refuses);
+            if refuses {
+                self.refuse_move(&st)?;
+            }
+            if refused || refuses {
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+                return Ok(Some(Value::Null));
+            }
+        }
         let held = (st.borrow().changed_row.as_ref()).map(|h| (h.phase, h.refuses_other_steps));
         match held {
-            Some((Phase::Shown, _)) if !keeps_changed_row(op.method()) => self.let_go_of_changed_row(&st),
+            Some((Phase::Shown, _)) if !keeps_changed_row(op.method()) => self.let_go_of_changed_row(&st)?,
             // The cells end with reads and Close after the move that dropped an unstored change
             // (corpus-pr3164:"LT CR Control Row Tests"/Q09_Assign_Next_Close).
             Some((Phase::Left, true))
                 if !matches!(op.method(), PageMethod::Close | PageMethod::GoToKey) && !reads_row(op.method()) =>
             {
-                unsupported(modify_denied::DRILL_DOWN_UNSAVED)
+                return unsupported(modify_denied::DRILL_DOWN_UNSAVED);
             }
-            _ => Ok(()),
+            _ => {}
         }
+        Ok(None)
+    }
+
+    /// What a move answers on a page that refuses to save its changed row, at the refusal and after it: Last Yes; First Yes on a
+    /// card (CR_Mid_First) and on the first row of a list, else No (LR_Mid_First, LNmID_M_MidRefused_First); Next and Previous No.
+    fn refused_move_answer(&self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        Ok(Value::Boolean(match how {
+            PageMethod::Last => true,
+            PageMethod::First => !self.is_list_page(st) || self.on_first_list_row(st)?,
+            _ => false,
+        }))
+    }
+
+    /// A move after the page refused to save its changed row; `None` when it refused none.
+    pub(super) fn move_after_refused_row(&self, st: &St, how: PageMethod) -> Result<Option<Value>, Signal> {
+        if !matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused) {
+            return Ok(None);
+        }
+        assume(Assumption::PageKeepsRowOfControlTrigger);
+        self.refused_move_answer(st, how).map(Some)
     }
 
     /// Whether the page is a List that stands on its first row.
@@ -465,10 +503,9 @@ impl Session {
             Rule::Saves => Self::save_changed_row_now(st),
             Rule::RecordsAtClose => Self::set_changed_row_phase(st, Phase::Left),
             Rule::Shows => {}
-            // Q06_Modify_Next_Close and Q06_Modify_FirstFromRow2_Close answer No, Q06_Modify_Last_Close answers Yes.
             Rule::Refuses => {
                 self.refuse_move(st)?;
-                return Ok(Some(Value::Boolean(how == PageMethod::Last)));
+                return self.refused_move_answer(st, how).map(Some);
             }
         }
         Ok(None)
@@ -499,12 +536,14 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         // H6_L09_Held_KeyOther, H6_L09_Refused_KeyOther; the row error of an unused result as `save_abort_swallowed` has it.
-        if list && !own && (refused || rule == Some(Rule::Refuses)) {
+        // Its own key answers Yes, off the first row of a list after the refusal (LR_Mid_K2, CR_Mid_K2; other key CR_Mid_K3).
+        if refused || rule == Some(Rule::Refuses) {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             if !refused {
                 self.refuse_move(st)?;
             }
-            return match self.pages.result_used {
+            return match own || self.pages.result_used {
+                true if own => Ok(Value::Boolean(true)),
                 true => Ok(Value::Boolean(false)),
                 false => Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound")),
             };
@@ -566,6 +605,11 @@ impl Session {
 
     /// TestPage.Close while the page holds a changed row (see [`Rule`]).
     pub(super) fn close_on_changed_row(&mut self, st: &St) -> Result<Value, Signal> {
+        if matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused) {
+            // A value typed after the refusal is dropped without an error (H6_L09_Refused_SetValue, CR_Refused_SV).
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            st.borrow_mut().dirty = false;
+        }
         let records = match self.shown_changed_row(st)? {
             Some(held) if held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? => {
                 st.borrow_mut().changed_row = None;
