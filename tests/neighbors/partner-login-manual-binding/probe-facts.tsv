@@ -1,0 +1,19 @@
+# axis	value	cell
+what keeps the bound subscriber	a global of a SingleInstance codeunit	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+what keeps the bound subscriber	a local of the login subscriber	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+what keeps the bound subscriber	an array global of a SingleInstance codeunit	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+what keeps the bound subscriber	a codeunit a SingleInstance codeunit holds	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+what keeps the bound subscriber	itself, a SingleInstance codeunit	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+where a kept binding is read	a later test codeunit	corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary
+app of the bound subscriber	the holder's own	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+app of the bound subscriber	another	corpus-pr3138:"LT LB Login Binding A"/HolderShapes_EventsOnly
+globals of the holder	one subscriber codeunit and one Boolean	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+globals of the holder	other	corpus-pr3138:"LT LB Login Binding A"/HolderShapes_EventsOnly
+bound instances of one subscriber codeunit	one	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+bound instances of one subscriber codeunit	two	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+instancing of the bound subscriber	not SingleInstance	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+instancing of the bound subscriber	SingleInstance	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+values of the subscriber globals at the end of the session open	declared	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+values of the subscriber globals at the end of the session open	changed by the login	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange
+when the bound subscriber is called	after the login	corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+when the bound subscriber is called	during the login	corpus-pr3138:"LT LB Login Binding A"/BoundInstances_ReadThenChange

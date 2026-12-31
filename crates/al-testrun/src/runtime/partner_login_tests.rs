@@ -580,11 +580,45 @@ fn a_write_of_an_unmeasured_single_instance_runs() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// A manual subscriber the subscriber binds through a SingleInstance codeunit: no test runs.
+// A manual subscriber that is SingleInstance itself, bound by the subscriber: the test session keeps the binding, flagged
+// (corpus PR 3138, `LT LB Login Binding A`/BoundInstances_ReadThenChange, 'SingleInstance subscriber').
 #[test]
-fn a_partner_subscriber_that_binds_refuses_the_codeunit() {
-    let (o, _) = run("var H: Codeunit Hook; begin if BindSubscription(H) then; end;");
-    assert!(o.iter().all(|(_, x)| matches!(x, Outcome::NotRun(_))), "{o:?}");
+fn a_partner_subscriber_that_binds_a_single_instance_keeps_the_binding_flagged() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Asks() var P: Codeunit Pub; N: Integer;
+            begin N := P.Ask(); if N <> 2 then Error('asked %1', N); end; }";
+    let login = "var H: Codeunit Hook; begin if BindSubscription(H) then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "Asks"), ["partner-login-through-microsoft"], "{hits:?}");
+}
+
+// A raise during the login calls the binding that is kept: no pin has such a call, so every test is flagged, also one
+// that never reaches the subscriber.
+#[test]
+fn a_call_of_a_kept_binding_during_the_login_flags_every_test() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test; [Test] procedure Nothing() begin end; }";
+    let login = "var H: Codeunit Hook; P: Codeunit Pub; begin if BindSubscription(H) then; if P.Ask() = 2 then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "Nothing"), ["partner-login-through-microsoft"], "{hits:?}");
+}
+
+// BindSubscription and UnbindSubscription in a test see a kept binding of another shape than the pinned one.
+#[test]
+fn a_test_that_binds_or_unbinds_a_kept_binding_is_flagged() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Binds() var H: Codeunit Hook; begin if BindSubscription(H) then Error('bound twice'); end;
+            [Test] procedure Unbinds() var H: Codeunit Hook; begin UnbindSubscription(H); end; }";
+    let login = "var H: Codeunit Hook; begin if BindSubscription(H) then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    for test in ["Binds", "Unbinds"] {
+        assert_eq!(marks(&hits, test), ["partner-login-through-microsoft"], "{hits:?}");
+    }
 }
 
 // WorkDate the subscriber moves on in each session: no test runs.

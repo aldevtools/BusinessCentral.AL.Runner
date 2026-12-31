@@ -80,7 +80,10 @@ pub fn run_renderer(
     // The render process runs on the .NET major of the build whose sets it fetches (crate::dotnet_runtime).
     let cfg = match &src.tier {
         Some(t) => crate::dotnet::SidecarConfig {
-            service_runtime: Some(crate::dotnet_runtime::ServiceRuntime::of_tier(t.clone())),
+            service_runtime: Some(crate::dotnet_runtime::ServiceRuntime::of_tier(
+                t.clone(),
+                al_deps::cache::bcartifacts_sandbox_from_env(),
+            )),
             ..cfg
         },
         None => cfg,
