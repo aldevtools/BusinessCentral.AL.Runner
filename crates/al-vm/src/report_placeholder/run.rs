@@ -20,13 +20,14 @@ use crate::reports::Schema;
 use crate::{Session, Signal, Value};
 use al_builtins::native::{AlError, unsupported};
 
-/// The layout and printer events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
-/// runtime does not raise. SubstituteReport is raised by the static forms already.
-const RUN_EVENTS: &[&str] = &[
-    "getprintername",
-    "getpapertrayforreport",
-    "setupprinters",
-    "ondocumentdownload",
+/// The printer and download events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
+/// runtime does not raise there, each with the integration event Base Application's ReportManagement calls from its own
+/// subscriber to it: BC raises that one too, so a subscriber to either refuses the run.
+const RUN_EVENTS: &[(&str, &str)] = &[
+    ("getprintername", "onaftergetprintername"),
+    ("getpapertrayforreport", "onaftergetpapertrayforreport"),
+    ("setupprinters", "onaftersetupprinters"),
+    ("ondocumentdownload", "onafterdocumentdownload"),
 ];
 
 impl Session {
@@ -137,14 +138,15 @@ impl Session {
 
     /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
     fn refuse_run_event_subscriber(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        let who = RUN_EVENTS.iter().find_map(|e| {
-            self.unraised_subscriber_since(
-                &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-                Some(e),
-                None,
-                at,
-            )
-            .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let but = self.report_management_exempt(at);
+        let who = RUN_EVENTS.iter().find_map(|(e, forward)| {
+            self.unraised_subscriber_since(&reporting, Some(e), but, at)
+                .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
+                .or_else(|| {
+                    self.unraised_subscriber_since("reportmanagement", Some(forward), None, at)
+                        .map(|(_, sub)| format!("a subscriber to ReportManagement's {forward} ({sub})"))
+                })
         });
         match who {
             Some(who) => unsupported(format!(

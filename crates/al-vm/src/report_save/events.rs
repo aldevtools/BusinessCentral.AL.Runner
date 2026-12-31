@@ -23,7 +23,8 @@ const LAYOUT_EVENTS: &[(&str, &str)] = &[
 ];
 
 /// The integration events Base Application's ReportManagement raises from its subscribers to [`LAYOUT_EVENTS`]: a
-/// subscriber to one of them would see the call.
+/// subscriber to one of them would see the call. The forwards of the printer and download events of a run are with those
+/// events (`report_placeholder::run`).
 const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
     "onaftersubstitutereport",
     "onselectreportlayoutcode",
@@ -31,6 +32,15 @@ const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
     "onafterdocumentready",
     "onafterintermediatedocumentready",
     "onfetchreportlayoutbycode",
+];
+
+/// The forwards of ReportManagement whose raise no cell measures: OnGetFilename (no cell subscribes to GetFilename), and
+/// the merger and print-ready events (the RDLC cells of corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal log
+/// neither; no other layout is measured). While one is heard, ReportManagement's own subscribers count like any other.
+const UNMEASURED_FORWARDS: &[&str] = &[
+    "ongetfilename",
+    "oncustomdocumentmergerex",
+    "onafterdocumentprintready",
 ];
 
 const REPORT_MANAGEMENT: &str = "ReportManagement";
@@ -46,18 +56,27 @@ pub(crate) enum ReadySeen {
 }
 
 impl Session {
+    /// Base Application's ReportManagement, whose own subscribers to a platform event of a render refuse neither a save nor
+    /// a run: beside reading tables they only call integration events of ReportManagement, which have their own check (and
+    /// `fact_selection` raises the two selection events to it). `None` while one of [`UNMEASURED_FORWARDS`] is heard.
+    pub(crate) fn report_management_exempt(&self, at: BoundAt) -> Option<usize> {
+        let heard = UNMEASURED_FORWARDS.iter().any(|e| {
+            self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
+                .is_some()
+        });
+        self.report_management_object().filter(|_| !heard)
+    }
+
     /// Refuses `what` while a subscriber the test can see listens to a layout event this runtime does not raise (`except`, and
-    /// the subscribers of object `report_management` to `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`, which `fact_selection`
-    /// raises).
+    /// [`Session::report_management_exempt`]).
     pub(crate) fn refuse_layout_event_subscribers(
         &self,
         schema: &Schema,
         what: &str,
         except: &[&str],
-        report_management: Option<usize>,
         at: BoundAt,
     ) -> Result<(), Signal> {
-        if let Some(who) = self.layout_event_subscriber(except, report_management, at) {
+        if let Some(who) = self.layout_event_subscriber(except, at) {
             return Err(Signal::unsupported(format!(
                 "{what} of report \"{}\" with {who} (BC raises the layout events around a render; this runtime \
                  writes a placeholder or answers without a render and raises none of them)",
@@ -98,22 +117,14 @@ impl Session {
         self.document_ready_seen(true, at) != ReadySeen::No
     }
 
-    /// The first subscriber to a layout event (other than those in `except`, and those of object `report_management` to the
-    /// events `fact_selection` raises to it) that refuses a placeholder, as text for a refusal.
-    fn layout_event_subscriber(
-        &self,
-        except: &[&str],
-        report_management: Option<usize>,
-        at: BoundAt,
-    ) -> Option<String> {
+    /// The first subscriber to a layout event (other than those in `except`, and ReportManagement's own) that refuses a
+    /// placeholder, as text for a refusal.
+    fn layout_event_subscriber(&self, except: &[&str], at: BoundAt) -> Option<String> {
         let events = &self.engine.events;
+        let but = self.report_management_exempt(at);
         // A subscriber the test cannot see (it names neither the subscriber's codeunit nor a SingleInstance codeunit the
         // subscriber holds) cannot tell whether the event ran, as for CaptionClassTranslate (`Registry::unraised_subscriber`).
         for (key, name) in LAYOUT_EVENTS.iter().filter(|(k, _)| !except.contains(k)) {
-            let raised = al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS
-                .iter()
-                .any(|e| e.eq_ignore_ascii_case(key));
-            let but = report_management.filter(|_| raised);
             if let Some((_, sub)) = self.unraised_subscriber_since(
                 &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
                 Some(key),
