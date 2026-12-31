@@ -30,7 +30,9 @@ enum Sync {
     /// The host's new row was stored: as `Plain`, except a part that links set values the new row started with, on a page a
     /// measured Create action opened: its link did not change and it reads nothing
     /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
-    Stored,
+    /// A part whose table was written since `since`, taken before the insert, reads again: the insert code changed its rows
+    /// (measured on BC for al-runner issue 12785: lines and CardPart show what the insert code wrote).
+    Stored { since: al_builtins::value::WriteLogMark },
     /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
     /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
     /// inside the move.
@@ -447,9 +449,25 @@ impl Session {
     }
 
     /// [`Self::sync_parts`] after the new row of `st` was stored: see `Sync::Stored`.
-    pub(super) fn sync_parts_of_stored_row(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn sync_parts_of_stored_row(
+        &mut self,
+        st: &St,
+        since: al_builtins::value::WriteLogMark,
+    ) -> Result<(), Signal> {
         self.note_created_row(st);
-        self.sync_parts_with(st, Sync::Stored)
+        self.sync_parts_with(st, Sync::Stored { since })
+    }
+
+    /// Whether part `child` keeps its rows when the new row of its host is stored: see `Sync::Stored`.
+    fn keeps_started_rows(&self, host: &St, control: usize, child: &St, how: Sync) -> bool {
+        let Sync::Stored { since } = how else {
+            return false;
+        };
+        self.links_started_values(host, control)
+            && (!self.has_source(child)
+                || self
+                    .other_table_writes_since(since, self.page_rec(child).borrow().table)
+                    .is_some())
     }
 
     /// [`Self::sync_parts`] for the parts of a host that moves (`Sync::HostRows`).
@@ -644,12 +662,12 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::Stored | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved)
                         && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::Stored | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved)
                         && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
@@ -660,7 +678,7 @@ impl Session {
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
-                    .or_else(|| (how == Sync::Stored && self.links_started_values(st, *i)).then_some(true))
+                    .or_else(|| self.keeps_started_rows(st, *i, child, how).then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
@@ -1425,7 +1443,7 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let started = super::new_row_links::started_value(&src_page.borrow(), *hf);
+                    let started = self.started_value(src_page, *hf);
                     let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value

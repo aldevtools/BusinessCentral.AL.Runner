@@ -296,9 +296,7 @@ impl Session {
             if !setting_value {
                 return Err(view_filtered_error());
             }
-            if own_validate {
-                self.note_create_validate(st);
-            }
+            self.note_create_validate(st, own_validate);
             self.pages.set_value_insert_error = Some(view_filtered_error());
             return Ok(());
         }
@@ -1163,6 +1161,7 @@ impl Session {
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
+        let before_insert = self.tx.write_log_mark();
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
         // The new row holds no row version, also after the page stood on a stored row: a `Modify` in its `OnInsert` finds no
@@ -1351,7 +1350,7 @@ impl Session {
                     c.borrow_mut().chain_refill = ChainRefill::Skipped;
                 }
             }
-            let r = self.sync_parts_of_stored_row(st);
+            let r = self.sync_parts_of_stored_row(st, before_insert);
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = false;
                 if c.borrow().chain_refill == ChainRefill::Skipped {

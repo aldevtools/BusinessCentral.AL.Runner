@@ -109,7 +109,27 @@ impl Session {
             host.borrow_mut().new_host_part_rows = false;
             return Ok(false);
         }
-        if !pinned_call || reached_before || host.borrow().dirty {
+        // A part that shows the rows of the values the new row started with (`links_started_values`): these calls insert the host
+        // first too and then work on those rows, measured on BC for al-runner issue 12785. Another call there is refused: the
+        // part shows rows main never read, and whether the call inserts the host is not measured.
+        let started = idx.is_some_and(|i| self.links_started_values(host, i));
+        let started_call = started
+            && !factbox
+            && matches!(
+                m,
+                PageMethod::Next
+                    | PageMethod::Last
+                    | PageMethod::New
+                    | PageMethod::Filter
+                    | PageMethod::SetValue
+                    | PageMethod::Value
+            );
+        if !(pinned_call || started_call) || reached_before || host.borrow().dirty {
+            if started {
+                return unsupported(format!(
+                    "{m} on a part that shows rows of the values its new, unsaved host started with, other than a first field read, First, Next, Last, New, a filter or SetValue on a host nothing was typed into (not pinned)"
+                ));
+            }
             if shows_rows {
                 return unsupported(format!(
                     "{m} on a part whose new, unsaved host shows rows of the blank key, other than a first field read or First of a host nothing was typed into (not pinned)"

@@ -40,6 +40,8 @@ pub(crate) struct OutsideValidate {
     fields: Vec<Value>,
     filters: Vec<al_builtins::filter::FieldFilter>,
     writes: (i64, u64),
+    /// Whether the control has an OnValidate of its own.
+    own: bool,
 }
 
 impl Session {
@@ -76,13 +78,14 @@ impl Session {
 
     /// Notes the page before the control's own OnValidate runs, with the code of a page extension and of subscribers around it
     /// (`create_validate_done` compares).
-    pub(in crate::pages) fn note_create_validate(&mut self, st: &St) {
+    pub(in crate::pages) fn note_create_validate(&mut self, st: &St, own: bool) {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         self.pages.create_validate = Some(OutsideValidate {
             fields: rec.fields.to_vec(),
             filters: rec.filters.to_vec(),
             writes: self.write_mark(),
+            own,
         });
     }
 
@@ -94,8 +97,10 @@ impl Session {
         }
     }
 
-    /// The end of such a SetValue: the measured OnValidate raised nothing, wrote nothing and changed no field, its own
-    /// included, and no filter. Any other outcome is refused, and so is every later call.
+    /// The end of such a SetValue: no measured code raised an error or changed a filter. Code of a page extension or a subscriber
+    /// may write another table or change a field (measured on BC for al-runner issue 12785: the view error is the same); an
+    /// OnValidate of the control itself is measured without either. Any other outcome is refused, and so is every later call: an
+    /// error of that code comes out on BC instead of the view error.
     pub(in crate::pages) fn create_validate_done(
         &mut self,
         st: &St,
@@ -107,9 +112,9 @@ impl Session {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         let measured = !matches!(set, Err(Signal::Error(_)))
-            && Self::same_values(&rec.fields, &before.fields)
             && crate::records::same_filters(&rec.filters, &before.filters)
-            && self.write_mark() == before.writes;
+            && (!before.own
+                || Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes);
         if measured {
             return set;
         }

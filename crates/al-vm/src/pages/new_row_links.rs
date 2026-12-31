@@ -23,18 +23,43 @@ fn started_row(p: &PageState) -> Option<&Vec<Value>> {
     p.draft_start.as_ref().filter(|_| measured)
 }
 
-/// The value a part's link reads from field `field` of page `p`: `None` when the row of `p` is no new, unsaved host row or links
-/// the blank value.
-pub(super) fn started_value(p: &PageState, field: usize) -> Option<Value> {
-    started_row(p).filter(|_| unsaved_host(p)).map(|row| row[field].clone())
-}
-
 /// Whether the row of `p` is a new host row that is not stored yet.
 pub(super) fn unsaved_host(p: &PageState) -> bool {
     p.host.is_none() && p.draft && !p.draft_stored
 }
 
 impl Session {
+    /// The value a part's link reads from field `field` of page `host`: `None` when the row of `host` is no new, unsaved host row
+    /// or links the blank value.
+    pub(super) fn started_value(&self, host: &St, field: usize) -> Option<Value> {
+        let p = host.borrow();
+        started_row(&p)
+            .filter(|_| unsaved_host(&p))
+            .and_then(|row| self.new_row_link_value(host, row, field))
+    }
+
+    /// The value a link reads from field `field` of the unsaved row of `host` that started as `started`, by the type of the
+    /// field and whether it is in the primary key (measured on BC for al-runner issue 12785):
+    /// - outside the key, Code and Integer: the value the row started with;
+    /// - Integer in the key: the value the row holds, a typed one too;
+    /// - Option or Enum in the key: the value the row started with, while nothing else was typed;
+    /// - Code in the key: blank, though OnNewRecord set it. So does every type that is not measured.
+    fn new_row_link_value(&self, host: &St, started: &[Value], field: usize) -> Option<Value> {
+        let engine = self.engine();
+        let rec = self.page_rec(host);
+        let rec = rec.borrow();
+        let table = engine.program.objects[rec.table as usize].table.as_ref()?;
+        let (start, held) = (&started[field], &rec.fields[field]);
+        match (&table.fields[field].ty, table.keys[0].contains(&field)) {
+            (RtType::Code(_) | RtType::Integer, false) => Some(start.clone()),
+            (RtType::Integer, true) => Some(held.clone()),
+            (RtType::Option(_) | RtType::Enum(_), true) => {
+                Self::same_values(std::slice::from_ref(start), std::slice::from_ref(held)).then(|| start.clone())
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the link of the part `control` of `host` reads host fields and each had a value other than blank when the new row
     /// of `host` started: the rows the part shows are not those of the blank key.
     pub(super) fn links_started_values(&self, host: &St, control: usize) -> bool {
@@ -98,8 +123,12 @@ impl Session {
         }
         let shown = !started && !unsaved_host(&p);
         Some(fields.iter().all(|&f| {
-            let value = if shown { &rec.fields[f] } else { &started_row[f] };
-            !is_blank(value, &table.fields[f].ty)
+            let value = if shown {
+                Some(rec.fields[f].clone())
+            } else {
+                self.new_row_link_value(host, started_row, f)
+            };
+            value.is_some_and(|value| !is_blank(&value, &table.fields[f].ty))
         }))
     }
 }
