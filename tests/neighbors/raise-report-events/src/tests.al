@@ -365,23 +365,22 @@ codeunit 50410 "RE Tests"
             Error('got %1', GetLastErrorText());
     end;
 
-    // Not measured: each of these ends in a refusal.
     [Test]
-    procedure RefusedQuitInOnPreReport()
+    procedure QuitInOnPreReport()
     begin
         Seed('quit');
         Report.Run(Report::"RE Rdlc");
     end;
 
     [Test]
-    procedure RefusedBindingInOnPreReport()
+    procedure BindingInOnPreReport()
     begin
         Seed('bind');
         Report.Run(Report::"RE Rdlc");
     end;
 
     [Test]
-    procedure RefusedPrintReadySuccess()
+    procedure PrintReadySuccess()
     var
         Subs: Codeunit "RE Print Success Subs";
     begin
@@ -390,6 +389,7 @@ codeunit 50410 "RE Tests"
         Report.Run(Report::"RE Rdlc");
     end;
 
+    // Not measured: each of these ends in a refusal.
     [Test]
     procedure RefusedDownloadAfterReadySuccess()
     var
@@ -415,7 +415,7 @@ codeunit 50410 "RE Tests"
     end;
 
     [Test]
-    procedure RefusedDownloadBesideOnPostReport()
+    procedure DownloadBesideOnPostReport()
     begin
         Seed('');
         Report.Run(Report::"RE With Post");

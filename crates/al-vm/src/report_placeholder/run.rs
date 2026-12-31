@@ -3,18 +3,19 @@
 //!
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
-//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises the
-//!   printer, print and download events (`run_events.rs`) and `ReportManagement.OnAfterDocumentReady`
-//!   (`report_save::document_ready`), and a subscriber to a layout event the test can see refuses the run. Assumption
+//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); a served run raises
+//!   them (`run_events.rs`, `file_name.rs`); any other raises only `ReportManagement.OnAfterDocumentReady`
+//!   (`report_save::document_ready`) and a subscriber the test can see to another refuses it. Assumption
 //!   `report-run-without-output`.
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). That pins a report
 //!   without OnInitReport, request page or reportextension. With an Excel rendering default, the three are served too
 //!   (assumption `report-extension-layout-properties`); another Excel default with one of them is refused.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
-//! - Before any of these: a subscriber the test can see to a layout event, a layout selection, and a run that would
-//!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
-//!   the amendment ("What stays refused"), and BC may run an Excel layout report a selection points at a Word layout.
+//! - Before any of these: in a run that is not served, a subscriber the test can see to one of its events and a layout
+//!   selection of another kind refuse the run, and so does a run that would print (SystemPrinter `true`, or a report that
+//!   declares `UseSystemPrinter = true`). Printing is not part of the amendment ("What stays refused"), and BC may run an
+//!   Excel layout report a selection points at a Word layout.
 
 use crate::reports::Schema;
 use crate::{Session, Signal, Value};

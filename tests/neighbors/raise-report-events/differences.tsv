@@ -6,24 +6,67 @@ RE Tests::RdlcRunByVariable	ASSUMED report-run-without-output
 RE Tests::WordRun	ASSUMED report-run-without-output
 RE Tests::WordRunModal	ASSUMED report-run-without-output
 RE Tests::WordExecute	ASSUMED report-run-without-output
-RE Tests::NameRdlcRun	ASSUMED report-run-without-output
-RE Tests::NameRdlcRunModal	ASSUMED report-run-without-output
-RE Tests::NameRdlcExecute	ASSUMED report-run-without-output
-RE Tests::NameWordRun	ASSUMED report-run-without-output
-RE Tests::NameWordExecute	ASSUMED report-run-without-output
-RE Tests::TrayChangesNothing	ASSUMED report-run-without-output
-RE Tests::SuccessReachesThePlatformSubscriber	ASSUMED report-run-without-output
-RE Tests::PlatformSubscribersSeeTheirEvents	ASSUMED report-run-without-output
-RE Tests::RefusedAddedPrinterWithEmptyPayload	REFUSED a run of report "RE Rdlc" with a subscriber to
 RE Tests::AddedPrinterWordExecute	ASSUMED ran-after-refused-step,report-run-without-output
 RE Tests::SaveAsPdf	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-run-without-output
-RE Tests::RefusedNoRow	REFUSED a run of report "RE Rdlc" with a subscriber to
-RE Tests::RefusedQuitInOnPreReport	REFUSED a run of report "RE Rdlc" with a subscriber to
-RE Tests::RefusedBindingInOnPreReport	REFUSED a run of report "RE Rdlc" with a subscriber to
-RE Tests::RefusedPrintReadySuccess	REFUSED a run of report "RE Rdlc" with a subscriber to
 RE Tests::RefusedDownloadAfterReadySuccess	REFUSED a run of report "RE Rdlc" with a subscriber to
 RE Tests::RefusedAddedPrinterWithPayload	REFUSED a run of report "RE Rdlc" with a subscriber to
 RE Tests::RefusedDownloadPayload	REFUSED the ObjectPayload of OnDocumentReady is not pinned
-RE Tests::RefusedDownloadBesideOnPostReport	REFUSED a run of report "RE With Post" with a subscriber to
 RE App Tests::NoNameSet_AllRoutes	ASSUMED report-run-without-output
 RE App Tests::NameSet_PrintReadyFollows	ASSUMED report-run-without-output
+RE Fn Tests::CaptionRdlc	ASSUMED report-run-without-output
+RE Fn Tests::CaptionWithASlashAndASubscriberThatLeaves	ASSUMED ran-after-refused-step,report-run-without-output
+RE Fn Tests::CaptionWord	ASSUMED report-run-without-output
+RE Fn Tests::EmptyCaption	ASSUMED report-run-without-output
+RE Fn Tests::ExecutePlain	ASSUMED report-run-without-output
+RE Fn Tests::ExecuteWithRecordRef	ASSUMED report-run-without-output
+RE Fn Tests::NoCaption	ASSUMED report-run-without-output
+RE Fn Tests::RefusedCaptionWithASlash	REFUSED a run of report "RE Fn Slash" with a subscriber to getfilename
+RE Fn Tests::RefusedRunModalWithRecord	REFUSED a run of report "RE Fn Caption" with a subscriber to getfilename
+RE Fn Tests::RunWithRecord	ASSUMED report-run-without-output
+RE Fn Tests::RunWithRecordWithoutFilter	ASSUMED report-run-without-output
+RE Fn Tests::VariableWithView	ASSUMED report-run-without-output
+RE Run Tests::BlankPrinterRow	ASSUMED report-run-without-output
+RE Run Tests::BoundInOnPreReport	ASSUMED report-run-without-output
+RE Run Tests::CustomLayoutEmptyRdlc	ASSUMED ran-after-refused-step,report-run-without-output
+RE Run Tests::CustomLayoutEmptyWord	ASSUMED ran-after-refused-step,report-run-without-output
+RE Run Tests::CustomLayoutMissingRdlc	ASSUMED ran-after-refused-step,report-run-without-output
+RE Run Tests::CustomLayoutMissingWord	ASSUMED ran-after-refused-step,report-run-without-output
+RE Run Tests::DownloadBytesRdlc	ASSUMED report-run-without-output
+RE Run Tests::DownloadBytesWord	ASSUMED report-run-without-output
+RE Run Tests::DownloadSuccess	ASSUMED report-run-without-output
+RE Run Tests::EmptyPrinterPayload	ASSUMED report-run-without-output
+RE Run Tests::ErrorInOnPreReport	ASSUMED report-run-without-output
+RE Run Tests::NameFromAPrinterRow	ASSUMED report-run-without-output
+RE Run Tests::NameFromASubscriber	ASSUMED report-run-without-output
+RE Run Tests::NoRow	ASSUMED report-run-without-output
+RE Run Tests::PrintBytesRdlc	ASSUMED report-run-without-output
+RE Run Tests::PrintBytesWord	ASSUMED report-run-without-output
+RE Run Tests::QuitInOnPreReport	ASSUMED report-run-without-output
+RE Run Tests::RdlcExecute	ASSUMED report-run-without-output
+RE Run Tests::RdlcRun	ASSUMED report-run-without-output
+RE Run Tests::RdlcRunModal	ASSUMED report-run-without-output
+RE Run Tests::RdlcVariableRunHasNoSubstitute	ASSUMED report-run-without-output
+RE Run Tests::RefusedDownloadCopyFifthByte	REFUSED a read of the content of a placeholder Pdf for print or download
+RE Run Tests::RefusedDownloadFifthByte	REFUSED a read of the content of a placeholder Pdf for print or download
+RE Run Tests::RefusedDownloadReadText	REFUSED a read of the content of a placeholder Pdf for print or download
+RE Run Tests::RefusedIntermediateByte	REFUSED a read of the content of a placeholder intermediate document
+RE Run Tests::WordExecute	ASSUMED report-run-without-output
+RE Run Tests::WordNoRow	ASSUMED report-run-without-output
+RE Run Tests::WordRun	ASSUMED report-run-without-output
+RE Tests::AddedPrinterWithEmptyPayload	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NameRdlcExecute	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NameRdlcRun	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NameRdlcRunModal	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NameWordExecute	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NameWordRun	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::NoRow	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::PlatformSubscribersSeeTheirEvents	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::BindingInOnPreReport	ASSUMED ran-after-refused-step,report-document-ready-event,report-run-without-output
+RE Tests::DownloadBesideOnPostReport	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::PrintReadySuccess	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::QuitInOnPreReport	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::SuccessReachesThePlatformSubscriber	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::TrayChangesNothing	ASSUMED ran-after-refused-step,report-run-without-output
+RE Unseen Tests::ServedRdlcRun	ASSUMED ran-after-refused-step,report-run-without-output
+RE User Printer Tests::Rdlc	ASSUMED report-run-without-output
+RE User Printer Tests::Word	ASSUMED report-run-without-output
