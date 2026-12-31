@@ -5,9 +5,9 @@
 //! declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
 //! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
 //! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
-//! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
-//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`). A
-//! part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
+//! Update, without the two reads of the row at the end. Before a host action runs, the part reads
+//! its later row (`read_later_part_rows_before_action`); on a host where it does not, an Update in the action is refused
+//! (`refuse_update_in_action`). A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
 //! main's path here.
 
 use super::pinned_shape::TestCall;
@@ -286,19 +286,27 @@ impl Session {
         if !self.action_reads_later_part_rows(st) {
             return Ok(());
         }
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for child in &parts {
+        let parts = st.borrow().parts.clone();
+        let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
+        for (control, child) in &parts {
             if self.declares_only_after_get_record(child) {
-                self.read_later_part_row(child)?;
+                // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
+                // what the action does later cannot change it.
+                let pinned = only_part
+                    && self.link_by_fields_only(st, *control)
+                    && self.part_held_line(st, *control, child)?.is_some();
+                self.read_later_part_row(child, pinned)?;
             }
         }
         Ok(())
     }
 
-    /// Reads the row `child` stands on when it is a later row of its view.
-    pub(super) fn read_later_part_row(&mut self, child: &St) -> Result<(), Signal> {
+    /// Reads the row `child` stands on when it is a later row of its view; `pinned`: the corpus holds this read.
+    pub(super) fn read_later_part_row(&mut self, child: &St, pinned: bool) -> Result<(), Signal> {
         if let Some((rows, at)) = self.part_on_later_row(child)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+            if !pinned {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+            }
             let rec = self.page_rec(child);
             self.read_refilled_row(child, &rec, &rows[at])?;
         }

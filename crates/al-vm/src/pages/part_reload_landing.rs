@@ -9,7 +9,7 @@
 
 use super::parts::LINK_GROUP;
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 /// The fields of the line a part holds before a reload; Find reads the key fields among them.
@@ -18,12 +18,7 @@ pub(super) struct HeldLine(Vec<Value>);
 impl Session {
     /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
     /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on).
-    pub(super) fn part_held_line(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-    ) -> Result<Option<HeldLine>, Signal> {
+    pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[control]
             .part_link
@@ -98,7 +93,7 @@ impl Session {
             let rec = self.page_rec(child);
             if self.declares_only_after_get_record(child) {
                 if child.borrow().refresh.asked() {
-                    self.read_later_part_row(child)?;
+                    self.read_later_part_row(child, false)?;
                 }
             } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -156,8 +151,18 @@ impl Session {
         if at == 0 && (host_moved || !exceeds_a_load(rows.len())) {
             return Ok(false);
         }
-        assume(Assumption::SubformKeepsShownLine);
+        if !(host_moved && Self::moved_back_to_last_line(child, rows.len(), at)) {
+            assume(Assumption::SubformKeepsShownLine);
+        }
         self.read_reloaded_part_rows_around(child, &rows, at)?;
         Ok(true)
+    }
+
+    /// The host moved back (Previous or First) and the part landed on the last of at most three lines. The corpus pins the reads
+    /// with OnAfterGetRecord alone (corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove) and with
+    /// OnAfterGetCurrRecord too (corpus:"LT Y80 SV Tests"/Y80_SV_All_HostPrevious), and the line shown
+    /// (corpus:"LT PnG Part Rows"/PartReturnsToFirstRowWhenHostMoves `part-at-d1-again`).
+    fn moved_back_to_last_line(child: &St, lines: usize, at: usize) -> bool {
+        child.borrow().read_backwards == Some(ReadBackwards::AfterMove) && lines <= 3 && at + 1 == lines
     }
 }
