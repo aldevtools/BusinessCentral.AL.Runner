@@ -1676,3 +1676,62 @@ codeunit 80083 "NB TV RowOne"
         Error('%1', T);
     end;
 }
+
+page 80034 "NB TV PlainRowOne"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80084 "NB TV PlainRowOne"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV PlainRowOne";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        for I := 1 to 19 do
+            P.Next();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
