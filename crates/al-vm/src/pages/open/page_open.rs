@@ -606,9 +606,12 @@ impl Session {
 
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
+            let own_row = self.view_leaves_rec_on_its_row(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.take_buffer(&src);
+            if !own_row {
+                dst.take_buffer(&src);
+            }
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();

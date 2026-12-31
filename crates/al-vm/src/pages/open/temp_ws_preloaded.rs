@@ -80,17 +80,7 @@ impl Session {
     /// Page variable ran page code before `Run()` (corpus PR 3128 "XA R3 WFM Tests"/RowTemp_*, RowStored_*; al-runner issue
     /// 12646), without code that sees the open (OnOpenPage, a record-read trigger) or a subscriber that could.
     pub(super) fn trapped_worksheet_opens_on_rec(&mut self, st: &St) -> Result<bool, Signal> {
-        let ran = {
-            let s = st.borrow();
-            s.trapped_variable_run_edit()
-                && s.trapped_built_variable
-                && self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet)
-        };
-        if !ran
-            || self.declares_or_ext_declares(st, "onopenpage")
-            || !Self::reads_no_trigger(page_of(&self.engine(), st))
-            || !self.unwatched_reads(st, true)
-        {
+        if !self.trapped_worksheet_opens_unseen(st) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -106,6 +96,28 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextExtendedWorksheet);
         }
         Ok(other)
+    }
+
+    /// The page and the run of `trapped_worksheet_opens_on_rec`, without a look at the rows.
+    fn trapped_worksheet_opens_unseen(&self, st: &St) -> bool {
+        let ran = {
+            let s = st.borrow();
+            s.trapped_variable_run_edit()
+                && s.trapped_built_variable
+                && self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet)
+        };
+        ran && !self.declares_or_ext_declares(st, "onopenpage")
+            && Self::reads_no_trigger(page_of(&self.engine(), st))
+            && self.unwatched_reads(st, true)
+    }
+
+    /// Whether the view of a `SetTableView` alone leaves the temporary Rec of page `st` on the row the page's own code left it on:
+    /// a view carries no position (corpus PR 3128 "XA R3 WFM Tests"/RowTemp_SetTableView, `pre=5` with Rec on 6 and the view
+    /// 2..5). Every other open takes the blank buffer that comes with the view.
+    pub(super) fn view_leaves_rec_on_its_row(&self, st: &St) -> bool {
+        let view_alone =
+            st.borrow().trapped_run == Some(crate::pages::page_run_close::PageRunCall::VariableAfterSetTableView);
+        view_alone && self.page_rec(st).borrow().temporary && self.trapped_worksheet_opens_unseen(st)
     }
 
     /// The page opens on the row Rec was left on. The client reads that row first, then the rows from it to the end of the view,
