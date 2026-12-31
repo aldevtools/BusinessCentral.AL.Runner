@@ -1,0 +1,4 @@
+# key	entry
+NQ Tests::ListAfterNothing	ASSUMED page-open-read-denial-closes
+NQ Tests::CardAfterNothing	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterSetFlag	ASSUMED page-open-read-denial-closes

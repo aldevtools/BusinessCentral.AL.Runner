@@ -149,9 +149,7 @@ impl Session {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
         let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
-        let built = from.borrow().instance.is_some();
         let mut t = trap.borrow_mut();
-        t.built_before_run = built;
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;

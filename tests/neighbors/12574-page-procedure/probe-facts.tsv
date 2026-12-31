@@ -1,0 +1,9 @@
+# axis	value	cell
+catcher frame	above the opening frame	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+catcher frame	the opening frame	corpus-pr3124:"PERM PageOpen Read Denial"/ListSameFrameAfterNothing
+page type	List	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+page type	Card	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterNothing
+procedure before Run	changes nothing	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+procedure before Run	filters Rec	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNarrow
+built-in call before Run	none	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+built-in call before Run	yes	NOT MEASURED the probe has no such cell

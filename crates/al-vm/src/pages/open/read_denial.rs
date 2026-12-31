@@ -91,7 +91,9 @@ impl Session {
     fn measured_denied_open(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
         let (route, variable_run) = {
             let s = st.borrow();
-            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.built_before_run;
+            // Procedures of the page may have run on the variable before (`code_calls` does not count them): they change
+            // neither answer (ListProcedureAfterNothing, ListProcedureAfterNarrow, CardProcedureAfterNothing, ...).
+            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly);
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
             let route = matches!(mode, PageMode::View | PageMode::Edit)
                 && !s.modal
