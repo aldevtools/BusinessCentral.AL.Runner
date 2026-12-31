@@ -3,8 +3,8 @@
 //! `P132_CalcDate_SignOnly` and their `P132_German_*` forms). Every other text keeps the grammar's answer.
 
 use crate::assumptions::{Assumption, HitBits, assume};
-use crate::native::{Ctx, Signal, raise};
 use crate::datefns::Evaluated;
+use crate::native::{Ctx, Signal, raise};
 use crate::value::Value;
 
 const ID: Assumption = Assumption::DateFormulaSignOnlyTexts;
@@ -48,12 +48,12 @@ pub(crate) fn evaluate(c: &mut dyn Ctx, text: &str, number: i64) -> Option<Resul
         }
         None => return None,
     };
-    // What the grammar alone answers. Where it already gives this error, it keeps the call, unmarked. Where it already
-    // answered false, only a reader of the last error takes this answer.
+    // What the grammar alone answers. Where a statement already raises this error, it keeps the call, unmarked. Where a
+    // used result already is false, only a reader of the last error takes this answer.
     let grammar = crate::date_formula_language::evaluate(text, language, number, used);
     match &grammar {
         Err(Signal::Error(e)) if e.message == message => return None,
-        Ok(Evaluated::Rejected(Some(m)) | Evaluated::Failed(m)) if *m == message => return None,
+        Ok(Evaluated::Rejected(Some(m)) | Evaluated::Failed(m)) if !used && *m == message => return None,
         _ => {}
     }
     let kept_answer = used && matches!(grammar, Ok(Evaluated::Rejected(_) | Evaluated::Failed(_)));
