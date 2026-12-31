@@ -1,70 +1,41 @@
 //! `Evaluate` into a Duration.
 
+use super::duration_forms::{self, digits};
 use super::{Parsed, unsupported};
 use crate::native::Signal;
 use crate::value::Value;
 use rust_decimal::Decimal;
 
-fn digits(t: &str) -> bool {
-    !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
-}
-
 /// Texts the format numbers 0, 1 and 2 all reject under language 1033 (`evaluate-format-one-two`).
 const REJECTED_BY_ALL: [&str; 4] = ["Name", "1:30", "P1DT2H3M4.005S", "-P0DT0H1M1.0S"];
 
-/// Format number 2 under language 1033: a plain number (hours) and the empty text read as with 0. The text
-/// `Format(Duration, 0, 2)` gives is read by `value_unit_pairs`; `REJECTED_BY_ALL`, the word texts 0 reads and `1,5` are
-/// rejected. Another text is refused.
-fn number_two(text: &str, language: i32) -> Result<Parsed, Signal> {
-    if REJECTED_BY_ALL.contains(&text) {
-        return Ok(Parsed::Rejected);
-    }
-    let unsigned = text.strip_prefix('-').unwrap_or(text);
-    let decimal = text.split_once('.').is_some_and(|(w, f)| digits(w) && digits(f));
-    if text.is_empty() || digits(unsigned) || decimal {
-        return duration(text, 0, language);
-    }
-    if let Some(ms) = value_unit_pairs(text) {
-        return Ok(Parsed::Value(Value::Duration(ms)));
-    }
-    match duration(text, 0, language)? {
-        Parsed::Value(_) => Ok(Parsed::Rejected),
-        Parsed::Rejected if text.contains(',') => Ok(Parsed::Rejected),
-        _ => unsupported(format!("Evaluate of `{text}` into Duration with format 2 (not pinned)")),
-    }
-}
-
-/// `1 0 2 3`: pairs of a value and a unit code, the larger unit first, `-` before the first value only. A code is twice the
-/// unit's rank (day, hour, minute, second, millisecond), plus one for a value that is not 1. A value that reaches the next
-/// larger unit is not read.
-fn value_unit_pairs(text: &str) -> Option<i64> {
-    const MILLISECONDS: [i64; 5] = [86_400_000, 3_600_000, 60_000, 1000, 1];
-    let (negative, body) = match text.strip_prefix('-') {
-        Some(body) => (true, body),
-        None => (false, text),
+/// Format numbers 1 and 2 in an en-US session, for a text that is not a plain unsigned whole number. Format 1 reads as
+/// format 0; format 2 reads a text of numbers (`duration_forms::number_two`) and rejects the word texts.
+fn by_number(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
+    let refuse = || {
+        unsupported(format!(
+            "Evaluate of `{text}` into Duration with format {number} (not pinned)"
+        ))
     };
-    let mut words = body.split(' ');
-    let mut total = 0i64;
-    let mut last = None;
-    while let Some(value) = words.next() {
-        let code = words.next()?;
-        if !digits(value) || value.starts_with('0') || code.len() != 1 || !digits(code) {
-            return None;
+    if number == 2 {
+        if REJECTED_BY_ALL.contains(&text) {
+            return Ok(Parsed::Rejected);
         }
-        let value: i64 = value.parse().ok()?;
-        let code: usize = code.parse().ok()?;
-        let rank = code / 2;
-        if (code % 2 == 0) != (value == 1) || last.is_some_and(|l| rank <= l) {
-            return None;
+        if let Some(read) = duration_forms::number_two(text) {
+            return Ok(read);
         }
-        let ms = value.checked_mul(MILLISECONDS[rank])?;
-        if rank > 0 && ms >= MILLISECONDS[rank - 1] {
-            return None;
-        }
-        total = total.checked_add(ms)?;
-        last = Some(rank);
     }
-    Some(if negative { -total } else { total })
+    let read = match duration(text, 0, language, true) {
+        Err(Signal::Unsupported(_)) => return refuse(),
+        read => read?,
+    };
+    match read {
+        _ if number == 1 => Ok(read),
+        Parsed::Value(_) | Parsed::Rejected if text.bytes().any(|b| b.is_ascii_alphabetic()) => Ok(Parsed::Rejected),
+        // `+3`, `1,5`.
+        Parsed::Rejected => Ok(Parsed::Rejected),
+        _ => refuse(),
+    }
 }
 
 /// A Duration as `Evaluate` reads it (corpus:"LT DtT Evaluate"/Duration_Evaluate Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations BT_Duration_UnitAbbreviations,
@@ -88,7 +59,7 @@ fn value_unit_pairs(text: &str) -> Option<i64> {
 /// (corpus:"LT FM Eval Duration"/Evaluate_Duration_4); a minus before a text of terms negates the whole (`-1 millisecond`, `-1 day 2 hours` corpus:"LT FM Eval Duration"/Evaluate_Duration_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_3); `Second` (corpus:"LT FM Eval Duration"/Evaluate_Duration_3);
 /// a value beyond the range of a Duration is rejected (`9223372036854775807` and `9223372036854775808` hours, `999999999999 days`
 /// corpus:"LT FM Eval Duration"/Evaluate_Duration_4, corpus:"LT FM Eval Duration"/Evaluate_Duration_5). Under GlobalLanguage 1031 the English unit words are rejected (corpus:"LT FM Eval Duration"/Evaluate_Duration_de_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_de_2); other words are not pinned there.
-pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed, Signal> {
+pub(super) fn duration(text: &str, number: i64, language: i32, us: bool) -> Result<Parsed, Signal> {
     let refuse = || {
         unsupported(format!(
             "Evaluate of `{text}` into Duration with format {number} (not pinned)"
@@ -164,15 +135,11 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
         if digits(text) {
             return hours(text);
         }
-        if !(matches!(number, 1 | 2) && language == 1033) {
+        if !(matches!(number, 1 | 2) && us) {
             return refuse();
         }
         crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
-        return if number == 1 {
-            duration(text, 0, language)
-        } else {
-            number_two(text, language)
-        };
+        return by_number(text, number, language);
     }
     if text.is_empty() {
         return Ok(Parsed::Value(Value::Duration(0)));
@@ -180,10 +147,15 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
     if matches!(text, "\0" | "?" | "1T" | "P1DT2H" | "PT1.5S") {
         return Ok(Parsed::Rejected);
     }
-    // Number 0 also rejects the text `Format(Duration, 0, 2)` gives (`evaluate-format-one-two`).
-    if language == 1033 && (REJECTED_BY_ALL.contains(&text) || matches!(text, "1 0 2 3 3 5 4 7 5 9" | "-1 4 1 6")) {
+    // Texts of numbers and a few others that only an en-US session was measured with (`evaluate-format-one-two`).
+    if us
+        && let Some(read) = REJECTED_BY_ALL
+            .contains(&text)
+            .then_some(Parsed::Rejected)
+            .or_else(|| duration_forms::numbers(text))
+    {
         crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
-        return Ok(Parsed::Rejected);
+        return Ok(read);
     }
     if language == 1031 && text.bytes().any(|b| b.is_ascii_alphabetic()) {
         const ENGLISH: [&str; 4] = ["millisecond", "milliseconds", "day", "days"];
@@ -214,6 +186,8 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
     let mut negative = false;
     let mut rejected = false;
     let mut terms = 0;
+    // A form that only an en-US session was measured with: `- 2 hours`, `1.5 days`.
+    let mut measured_in_us = false;
     while i < b.len() {
         while b.get(i) == Some(&b' ') {
             i += 1;
@@ -227,12 +201,22 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
             }
             negative = true;
             i += 1;
+            if us && b.get(i) == Some(&b' ') {
+                measured_in_us = true;
+                i += 1;
+            }
         }
         let start = i;
         while b.get(i).is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
             i += 1;
         }
         if start == i {
+            // `2 hours abc`: the word `abc` after a term is rejected.
+            if us && terms > 0 && &text[start..] == "abc" {
+                measured_in_us = true;
+                rejected = true;
+                break;
+            }
             return refuse();
         }
         let num = &text[start..i];
@@ -265,9 +249,10 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
             _ => return refuse(),
         };
         let fraction = !n.fract().is_zero();
-        if fraction && matches!(per, 86_400_000 | 60_000) {
+        if fraction && (per == 60_000 || (per == 86_400_000 && !us)) {
             return refuse();
         }
+        measured_in_us |= fraction && per == 86_400_000;
         if fraction && per == 1 {
             rejected = true;
         }
@@ -285,7 +270,12 @@ pub(super) fn duration(text: &str, number: i64, language: i32) -> Result<Parsed,
     // A minus before the first term negates the whole text: `-1 millisecond`, `-1 day 2 hours` (corpus:"LT FM Eval Duration"/Evaluate_Duration_1, corpus:"LT FM Eval Duration"/Evaluate_Duration_3) and
     // the text Format gives for a negative Duration, `-1 day 1 hour 1 minute 1 second 1 millisecond` (corpus:"LT FM Fields Tests"
     // FieldRef_FormatThenEvaluate_Roundtrip_1, corpus PR 1256; al-runner issue 7471).
-    if rejected {
+    // A text of terms with a blank at its end is rejected: `2h `.
+    let trailing_blank = us && terms > 0 && text.ends_with(' ');
+    if measured_in_us || trailing_blank {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
+    }
+    if rejected || trailing_blank {
         return Ok(Parsed::Rejected);
     }
     let Some(ms) = ms_of(total) else {

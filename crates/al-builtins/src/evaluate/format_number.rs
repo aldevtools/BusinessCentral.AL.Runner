@@ -1,28 +1,38 @@
 //! The format number of `Evaluate(Variable, Text, Number)`: which number the reader of a target runs with.
 //! Entry: `reading_number`. A Duration reads the numbers 1 and 2 itself (`duration`), Text and Code in `text_or_code`.
 
-use super::{platform_options, unsupported};
-use crate::native::Signal;
+use super::{document_date, platform_options, unsupported};
+use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
 /// The number the reader of `target` runs with for the number given, or a refusal where that number is not pinned for it.
 /// A number the corpus pins for the target is handed on as it is. Else 1 and 2 under language 1033 read as 0, for the
-/// targets `reads_as_default` names: the same result, value and statement error for every text measured.
+/// targets `reads_as_default` names: the same result, value and statement error for every text measured. In a report
+/// document whose trigger set the region de-DE they read as 0 only where the reader of 0 answers as BC does there.
 pub(super) fn reading_number(
+    c: &dyn Ctx,
     number: i64,
     target: &Value,
     text: &str,
     variable_option: bool,
-    language: i32,
 ) -> Result<i64, Signal> {
+    let one_or_two = matches!(number, 1 | 2);
+    // `document_date::read` takes a Date or DateTime by the number, so these go to it as 0 in such a document.
+    if one_or_two && german_document(c) && document_date::region_reads(c, target, text) {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
+        return Ok(0);
+    }
     if let Some(n) = pinned_number(number, target, variable_option) {
         return Ok(n);
     }
-    // BC reads `Name` into a RecordId as a table name and answers true; number 0 answers false here. Serving 1 and 2 would
-    // hand on that wrong answer, so this one measured text stays refused.
-    let wrong_by_default =
-        text == "Name" && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _));
-    if matches!(number, 1 | 2) && language == 1033 && !wrong_by_default && reads_as_default(target, variable_option) {
+    // BC reads a Decimal, Integer, Time and Boolean under de-DE as without a region, as the readers of 0 do here.
+    let region_reads = crate::format::en_us_session(c)
+        || german_document(c)
+            && matches!(
+                target,
+                Value::Decimal(_) | Value::Integer(_) | Value::Time(_) | Value::Boolean(_)
+            );
+    if one_or_two && c.language() == 1033 && region_reads && reads_as_default(target, variable_option) {
         crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
         return Ok(0);
     }
@@ -31,8 +41,16 @@ pub(super) fn reading_number(
     ))
 }
 
+/// A report document in an en-US session whose trigger set `CurrReport.FormatRegion` to de-DE.
+fn german_document(c: &dyn Ctx) -> bool {
+    c.language() == 1033
+        && c.region_unpinned().is_none()
+        && c.region().as_deref() == Some("de-DE")
+        && (c.region_of_document() || c.region_set_first())
+}
+
 /// The targets measured with the numbers 1 and 2 that `pinned_number` does not already answer. A FieldRef and an Option
-/// field with an OptionCaption were not measured.
+/// field with an OptionCaption were not measured, nor was a platform option type outside `measured_platform_option`.
 fn reads_as_default(target: &Value, variable_option: bool) -> bool {
     match target {
         Value::Integer(_)
@@ -46,9 +64,7 @@ fn reads_as_default(target: &Value, variable_option: bool) -> bool {
         | Value::Guid(_)
         | Value::Char(_)
         | Value::Byte(_) => true,
-        Value::Option(_, members) => {
-            variable_option && !platform_options::reads(members) && !crate::system_option_eval::reads(members)
-        }
+        Value::Option(_, members) => platform_options::reads_one_and_two_as_zero(members, variable_option),
         Value::Library(crate::library_kind::LibraryKind::RecordId, _) => true,
         _ => false,
     }

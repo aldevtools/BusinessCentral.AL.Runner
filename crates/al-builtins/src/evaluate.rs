@@ -8,6 +8,7 @@ mod date_forms;
 mod datetime_forms;
 mod document_date;
 mod duration;
+mod duration_forms;
 mod enum_text;
 mod filter_text;
 mod format_number;
@@ -2256,7 +2257,7 @@ fn evaluate_with_max(
         a[0] = Value::Guid(g);
         return Ok(Value::Boolean(true));
     }
-    let number = format_number::reading_number(number, &a[0], &text, variable_option, c.language())?;
+    let number = format_number::reading_number(c, number, &a[0], &text, variable_option)?;
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
         return into_field_ref(c, a, number, place);
     }
@@ -2301,7 +2302,7 @@ fn evaluate_with_max(
             let read = document_date::decimal(c, &text, number);
             filter_text::or_rejected(c, place, &text, read)?
         }
-        Value::Duration(_) => duration(&text, number, c.language())?,
+        Value::Duration(_) => duration(&text, number, c.language(), crate::format::en_us_session(c))?,
         Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
@@ -2362,6 +2363,9 @@ fn evaluate_with_max(
         }
         Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number)?,
         Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
+        Value::Option(_, members) if platform_options::reads_blank_or_past_end(c, members, &text) => {
+            platform_options::blank_or_past_end(c, members, &text)?
+        }
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
@@ -2818,7 +2822,7 @@ mod tests {
     // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn evaluate_into_a_duration() {
-        let ms = |t: &str, n: i64| match duration(t, n, 1033) {
+        let ms = |t: &str, n: i64| match duration(t, n, 1033, true) {
             Ok(Parsed::Value(Value::Duration(ms))) => Some(ms),
             Ok(Parsed::Rejected) => None,
             other => panic!("{t}: {}", other.is_err()),
@@ -2872,7 +2876,10 @@ mod tests {
             ("-P0DT1H0M0.0S", 9),
             ("Abc", 9),
         ] {
-            assert!(matches!(duration(t, n, 1033), Err(Signal::Unsupported(_))), "{t} {n}");
+            assert!(
+                matches!(duration(t, n, 1033, true), Err(Signal::Unsupported(_))),
+                "{t} {n}"
+            );
         }
     }
 }
