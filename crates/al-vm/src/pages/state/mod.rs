@@ -900,8 +900,8 @@ pub struct PageState {
     pub save_record_called: bool,
     /// A part's: the host value its one `field()` link entry was last built from (`goto_record_same_link.rs`).
     pub link_host_value: Option<Value>,
-    /// A part's: its store's write count when its link last made it read (`goto_record_same_link.rs`).
-    pub link_read_writes: Option<u64>,
+    /// A part's: its table's stamp when its link last made it read (`goto_record_same_link.rs`).
+    pub link_read_stamp: Option<u64>,
     /// A SetValue on a control of this page is running its validation (CurrPage.SaveRecord inside it keeps xRec).
     pub validating_control: bool,
     /// Rec before the control was typed whose validation runs now (`pages/part_insert_xrec.rs`).

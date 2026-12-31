@@ -1063,6 +1063,50 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure Served_GoToRecord_TwentyRowsHostWrite()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Writes";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 20 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Host.HostName.SetValue('new');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToRecord_TwentyOneRowsHostWrite()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Writes";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 21 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Host.HostName.SetValue('new');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
     local procedure NameLines(Value: Text)
     var
         Line: Record "NGL Line";

@@ -6,11 +6,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
-use al_data::{Scan, Store, position};
 use al_ir::{self as ir, LinkEntry};
 
 use super::parts::LINK_GROUP;
-use super::state::row_block::load_size;
 use super::*;
 
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
@@ -74,11 +72,13 @@ impl Session {
         Ok(keeps)
     }
 
-    /// Notes the writes so far of `child`'s store: the part is about to read its rows.
+    /// Notes the state of `child`'s table: the part is about to read its rows.
     fn note_link_read(&mut self, child: &St) -> Result<(), Signal> {
         let rec = self.page_rec(child);
-        let writes = self.store_for(&rec)?.writes();
-        child.borrow_mut().link_read_writes = Some(writes);
+        let table = self.table(&rec)?;
+        let cx = self.cx_for(&rec, &table)?;
+        let stamp = self.store_for(&rec)?.table_stamp(&cx, &table);
+        child.borrow_mut().link_read_stamp = Some(stamp);
         Ok(())
     }
 
@@ -102,7 +102,7 @@ impl Session {
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
-    /// walk passes, and its shown part as they have it, holding the stored rows it read, all of them or one load from the first (corpus PR 2765,
+    /// walk passes, and its shown part as they have it, its table not written since it read (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
     /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet, and
     /// Lnk_Walk1To3_, _Walk2To3_, _Walk3To2_, _Walk1To10_, _TwoLines_, _TenLines_, _SecondLine_, _NextThenGoTo_,
@@ -194,64 +194,19 @@ impl Session {
         if !unchanged {
             return Ok(false);
         }
-        let (shown, more_unread): (Vec<_>, bool) = {
+        // BC leaves the part as it is, also with rows it has not read yet and wherever it stands (cells Lnk_TwoLines_,
+        // Lnk_SecondLine_, Lnk_Lines21_ and Lnk_Lines50_Quiet). A write to the part's table since it read keeps the old
+        // read (BC ran no trigger either in cell Lnk_Lines50Wrote_Quiet, one write and one insert: other writes are
+        // unmeasured, so none is served).
+        {
             let c = child.borrow();
-            let shown: Vec<_> = match c.cursor == Cursor::Row && c.test_filters.is_empty() {
-                true => (0..c.window.len()).map(|i| c.window[i].clone()).collect(),
-                false => Vec::new(),
-            };
-            // The part has read one load from the first row, stands on it, and may hold more rows it has not read.
-            let w = &c.window;
-            let on_first = shown.first().is_some_and(|f| {
-                Self::same_key(&table.primary_key(&f.stored), &table.primary_key(&rec.borrow().fields))
-            });
-            let more_unread =
-                w.from_start && !w.eof && !w.whole && !w.above_unread && shown.len() == load_size() && on_first;
-            (shown, more_unread)
-        };
-        if shown.is_empty() {
-            return Ok(false);
-        }
-        // The rows the part read are still the first rows of its source, in order, read without counting a read: BC makes
-        // none here. Past one load the rows it has not read are read when it reaches them (cells Lnk_Lines21_ and
-        // Lnk_Lines50_Quiet: no part trigger on GoToRecord with 21 or 50 rows). A written or inserted row keeps the old read
-        // (past one load any write since the part read does; BC ran no trigger in cell Lnk_Lines50Wrote_Quiet: not served).
-        let (filters, key, ascending) = {
-            let r = rec.borrow();
-            (
-                r.filters.iter().cloned().collect::<Vec<FieldFilter>>(),
-                r.key,
-                r.ascending,
-            )
-        };
-        if key != 0 || !ascending {
-            return Ok(false);
+            if c.cursor != Cursor::Row || !c.test_filters.is_empty() || c.window.is_empty() {
+                return Ok(false);
+            }
         }
         let cx = self.cx_for(&rec, &table)?;
-        let store = self.store_for(&rec)?;
-        // Rows the part has not loaded cannot be compared: any write since it read keeps the old read.
-        if more_unread && child.borrow().link_read_writes != Some(store.writes()) {
-            return Ok(false);
-        }
-        Ok(store.read_silently(|s| {
-            let mut after: Option<Vec<Value>> = None;
-            matches!(s.count(&cx, &table, &filters), Ok(n) if n == shown.len() || more_unread && n > shown.len())
-                && shown.iter().all(|w| {
-                    let scan = Scan {
-                        key,
-                        filters: &filters,
-                        ascending,
-                        after: after.as_deref(),
-                    };
-                    match s.next(&cx, &table, &scan) {
-                        Ok(Some(row)) if Self::same_values(&row, &w.stored) => {
-                            after = Some(position(&table, key, &row));
-                            true
-                        }
-                        _ => false,
-                    }
-                })
-        }))
+        let stamp = self.store_for(&rec)?.table_stamp(&cx, &table);
+        Ok(child.borrow().link_read_stamp == Some(stamp))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,
