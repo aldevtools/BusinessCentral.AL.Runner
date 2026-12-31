@@ -41,3 +41,12 @@ NB SR Round 5 Tests::TA_m_er_x_3_2_n	ASSUMED subform-keeps-shown-line (corpus PR
 NB SR Round 5 Tests::PA_m_ok_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Cell BA_m_rl_x_3_2_w: the part is as BC (line 25, main 15). The host's link field stays D1 on main and here, BC shows D2 (issue 12700).
 NB SR Round 5 Tests::BA_m_rl_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Round 8: the read of the part around the action and the kept line are the cells'; the page after the error is main's. A part trigger that raises is not measured (issue 12724).
+NB SR Round 8 Tests::PartReadBeforeAction_EmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::PartReadBeforeAction_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::CleanHost_PartReadBeforeAction_EmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::CleanHost_PartReadBeforeAction_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::PartReadAfterAction_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::CleanHost_PartReadAfterAction_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::Plain_SavedHost_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 8 Tests::Nested_SavedHost_Error	ASSUMED subform-keeps-shown-line (corpus PR 3123)
