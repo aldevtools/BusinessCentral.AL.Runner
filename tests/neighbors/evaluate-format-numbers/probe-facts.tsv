@@ -1,0 +1,19 @@
+# axis	value	cell
+target type	Integer	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+target type	Date	corpus-pr3064:"Eval Format Numbers"/DateFormat1SameAsFormat0
+target type	Duration	corpus-pr3064:"Eval Format Numbers"/DurationFormat2ReadsItsOwnText
+target type	RecordId	corpus-pr3064:"Eval Format Numbers"/RecordIdFormat1SameAsFormat0
+format number	1	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+format number	2	corpus-pr3064:"Eval Format Numbers"/IntegerFormat2SameAsFormat0
+variable kind	local	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+language	1033	corpus-pr3064:"Eval Format Numbers"/IntegerFormat1SameAsFormat0
+report region	none	corpus-pr3064:"Eval Format Region"/IntegerIgnoresRegionDeDe
+report region	de-DE	corpus-pr3064:"Eval Format Region"/IntegerIgnoresRegionDeDe
+report region	en-US	corpus-pr3064:"Eval Format Region"/IntegerFormat9SameInEveryContext
+target type	Decimal	corpus-pr3064:"Eval Format Region"/DecimalIgnoresRegionDeDe
+target type	Boolean	corpus-pr3064:"Eval Format Region"/BooleanFormat9SameInEveryContext
+target type	Time	corpus-pr3064:"Eval Format Region"/TimeIgnoresRegionDeDe
+target type	DateTime	corpus-pr3064:"Eval Format Region"/DateTimeUnderRegionDeDeReadsDayFirst
+target type	Option	corpus-pr3064:"Eval Format Option Types"/ClientTypeEmptyTextIsFirstMember
+duration text	words	corpus-pr3064:"Eval Format Duration Texts"/WordsWithTrailingBlankRejected
+recordid table text	Name spellings	corpus-pr3064:"Eval Format RecordId Names"/NameTextPicksNameValueBufferInAnySpelling

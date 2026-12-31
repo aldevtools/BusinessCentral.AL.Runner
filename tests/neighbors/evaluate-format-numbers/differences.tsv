@@ -1,0 +1,36 @@
+# key	entry
+EFN Cells::ArrayElementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::DateShortWithTimeFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationHourThenBlankFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationNameFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationNameFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationPairsFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationPointDaysFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationSignedWordsFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationThreeNumbersFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationThreeNumbersFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationTwoNumbersFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationTwoNumbersFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::DurationUnmeasuredTextFormat2	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::EmptyClientTypeFormat0	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::EmptyExecutionModeFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::EmptyIsolationLevelFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::EmptyTableConnectionTypeFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::EmptyTextEncodingFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::FieldFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::GermanRegionIntegerFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::GlobalFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::LocalFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::PlatformOptionFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::RecordIdNameFormat0	ASSUMED ran-after-refused-step (false on main and head, only the message of earlier steps differs)
+EFN Cells::RecordIdNameFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
+EFN Cells::StatementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::VarParameterFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::DurationCodeSevenWithOneFormat2	REFUSED Evaluate of `1 7 1 0` into Duration with format 2
+EFN Cells::DurationCodeTenFormat2	REFUSED Evaluate of `1 0 2 10` into Duration with format 2
+EFN Cells::DurationExponentFormat2	REFUSED Evaluate of `1e3` into Duration with format 2
+EFN Cells::DurationFiveNumbersFormat2	REFUSED Evaluate of `1 0 2 3 4` into Duration with format 2
+EFN Cells::DurationFractionOfDaysFormat2	REFUSED Evaluate of `1.5 0 1 2` into Duration with format 2
+EFN Cells::DurationHourReachesDayFormat2	REFUSED Evaluate of `1 0 25 2` into Duration with format 2
+EFN Cells::DurationLeadingZeroFormat2	REFUSED Evaluate of `1 0 05 2` into Duration with format 2
+EFN Cells::DurationQuestionMarkFormat2	REFUSED Evaluate of `?` into Duration with format 2

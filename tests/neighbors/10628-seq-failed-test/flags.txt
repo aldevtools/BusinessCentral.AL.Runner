@@ -1,0 +1,3 @@
+# TestIsolation = Function, the runs the rule is for.
+--isolation
+test
