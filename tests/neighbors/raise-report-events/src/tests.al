@@ -422,6 +422,7 @@ codeunit 50410 "RE Tests"
     procedure RefusedSetupPrintersBesideAShownPage()
     begin
         Seed('');
+        Commit(); // a request page is refused inside a write transaction
         Report.Run(Report::"RE With Page");
     end;
 
@@ -489,6 +490,7 @@ codeunit 50421 "RE App Tests"
     procedure NoNameSet_ShownPage()
     begin
         Seed();
+        Commit();
         Report.Run(Report::"RE With Page");
     end;
 

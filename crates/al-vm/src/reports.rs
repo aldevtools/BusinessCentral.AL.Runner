@@ -1550,7 +1550,8 @@ impl Session {
         self.taken_starts(inst, shows_page);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
-        run.facts.execute = execute_parameters.is_some();
+        // Also with empty parameters, which `execute_parameters` does not hold.
+        run.facts.execute = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Execute);
         run.facts.page_shown = shows_page;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
