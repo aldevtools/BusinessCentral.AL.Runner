@@ -411,6 +411,65 @@ codeunit 54703 "NHE Round Tests"
     end;
 
     [Test]
+    procedure NewRecordOnlyInsertWritesThenFailsPartAction()
+    begin
+        FailAfterWrite('WRITE');
+    end;
+
+    [Test]
+    procedure NewRecordOnlyInsertCommitsThenFailsPartAction()
+    begin
+        FailAfterWrite('COMMIT');
+    end;
+
+    [Test]
+    procedure NewRecordOnlyBlankInsertWritesThenFailsPartAction()
+    var
+        Host: Record "NHE Host";
+        Line: Record "NHE Line";
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        Line."Host No." := 'ARM';
+        Line.Insert();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Look.Invoke();
+        Error('%1 hosts=%2 lines=%3', Log.Take(), Host.Count(), Line.Count());
+    end;
+
+    // The second action is no first call on the part: main tries no insert before it.
+    [Test]
+    procedure NewRecordOnlyInsertFailsSecondPartAction()
+    var
+        Host: Record "NHE Host";
+        Line: Record "NHE Line";
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.Lines.Look.Invoke();
+        P.New();
+        P."No.".SetValue('WRITE');
+        P.Lines.Look.Invoke();
+        Error('%1 hosts=%2 lines=%3', Log.Take(), Host.Count(), Line.Count());
+    end;
+
+    local procedure FailAfterWrite(HostNo: Code[20])
+    var
+        Host: Record "NHE Host";
+        Line: Record "NHE Line";
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P."No.".SetValue(HostNo);
+        P.Lines.Look.Invoke();
+        Error('%1 hosts=%2 lines=%3', Log.Take(), Host.Count(), Line.Count());
+    end;
+
+    [Test]
     procedure NewRecordOnlyBlankKeyExistsPartAction()
     var
         Host: Record "NHE Host";

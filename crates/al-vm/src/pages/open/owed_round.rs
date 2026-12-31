@@ -397,7 +397,7 @@ impl Session {
                         }
                     }
                 }
-                Due::StoreHost => self.store_host_for_part(&host, method.method(), &parts)?,
+                Due::StoreHost => self.store_host_for_part(&host, (st, target), method.method(), &parts)?,
                 Due::Unmeasured => self.leave_line_unmeasured(&host, &parts)?,
             }
         }
@@ -565,28 +565,53 @@ impl Session {
 
     /// The insert of host `host`, on the line `New()` started, before a call on its part: with the key that was typed, or
     /// blank. The parts are linked afresh, which is the pass they owe. A failed insert is not measured: parts whose `New()` is
-    /// not refused without this module go on beside the line that is not stored, as they do there.
-    fn store_host_for_part(&mut self, host: &St, m: PageMethod, parts: &[(usize, St)]) -> Result<(), Signal> {
+    /// not refused without this module go on beside the line that is not stored, as they do there. The first call on `child`
+    /// after a typed key has its own rule for that (`part_call_stores_pending.rs`); without a typed key no insert is tried
+    /// there, so what the insert's triggers wrote is put back.
+    fn store_host_for_part(
+        &mut self,
+        host: &St,
+        (child, target): (&St, Option<&ControlTarget>),
+        m: PageMethod,
+        parts: &[(usize, St)],
+    ) -> Result<(), Signal> {
         assume(Assumption::HostNewEmptyPart);
         let dirty = host.borrow().dirty;
         let goes_on = |c: &St| matches!(c.borrow().owed_round.unmeasured(), Some(Unmeasured::GoesOn { .. }));
         let go_on = parts.iter().all(|(_, c)| goes_on(c));
-        let (writes, fields) = (self.write_mark(), self.page_rec(host).borrow().fields.clone());
+        if go_on && child.borrow().part_accessed {
+            // No cell calls a part that was reached before; without this module such a call stores nothing.
+            return self.leave_line_unmeasured(host, parts);
+        }
+        if go_on && dirty && self.store_pending_at_first_part_call(host, child, m, target, false)? {
+            // `first_part_access` comes after this and would store the row a second time.
+            child.borrow_mut().part_accessed = true;
+            return if host.borrow().draft {
+                self.leave_line_unmeasured(host, parts)
+            } else {
+                Ok(())
+            };
+        }
+        let before = go_on.then(|| {
+            let fields = self.page_rec(host).borrow().fields.clone();
+            (self.isolated_subscriber_save(), self.tx.phase, fields)
+        });
         let stored = if dirty {
             self.save_row(host)
         } else {
             self.insert_new_host_for_part(host, m, true, false).map(|_| ())
         };
-        match stored {
-            Err(Signal::Error(_)) if go_on && self.write_mark() == writes => {
+        match (stored, before) {
+            (Err(Signal::Error(_)), Some((saved, phase, fields))) => {
+                self.undo_isolated_subscriber(saved, phase);
                 self.page_rec(host).borrow_mut().fields = fields;
                 host.borrow_mut().dirty = dirty;
                 self.leave_line_unmeasured(host, parts)
             }
-            Err(Signal::Error(_)) => unsupported(
+            (Err(Signal::Error(_)), None) => unsupported(
                 "a failed insert of the host's new row before an action of its part (what the action then does is not pinned)",
             ),
-            r => r,
+            (r, _) => r,
         }
     }
 }

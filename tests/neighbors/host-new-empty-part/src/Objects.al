@@ -35,8 +35,24 @@ table 54700 "NHE Host"
     }
 
     trigger OnInsert()
+    var
+        Line: Record "NHE Line";
+        Log: Codeunit "NHE Log";
     begin
-        if "No." = 'BAD' then
+        // A test that inserts the line ARM makes the insert of a blank key fail after a write.
+        if ("No." = '') and Line.Get('ARM', 0) then begin
+            Line."Host No." := 'OTHER';
+            Line.Insert();
+            Error('the insert fails');
+        end;
+        if "No." in ['WRITE', 'COMMIT'] then begin
+            Log.Add('t.Insert');
+            Line."Host No." := 'OTHER';
+            Line.Insert();
+        end;
+        if "No." = 'COMMIT' then
+            Commit();
+        if "No." in ['BAD', 'WRITE', 'COMMIT'] then
             Error('the insert fails');
     end;
 }
