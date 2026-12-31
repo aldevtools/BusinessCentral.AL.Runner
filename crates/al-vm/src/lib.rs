@@ -110,9 +110,11 @@ mod dispatch;
 pub mod dotnet;
 mod effect_log;
 mod effects;
+mod trapped_errors;
 pub use effect_log::{
     Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
 };
+pub use trapped_errors::LastError;
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -894,9 +896,11 @@ impl CarriedState {
 
 pub struct Session {
     pub engine: Arc<Engine>,
-    pub last_error: AlError,
+    pub last_error: LastError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
+    /// What a failure report shows of the errors before it (trapped_errors.rs). AL code never reads it.
+    trapped: trapped_errors::TrappedErrors,
     depth: usize,
     /// Emptied vectors of call values (arguments, a frame's slots, a builtin's operands), taken again by the next call
     /// (`spare_vec`, `return_vec`): a call of a procedure or a builtin allocates nothing once there are some.
@@ -1553,8 +1557,9 @@ impl Session {
             clock_draws: 0,
             work_date: None,
             engine,
-            last_error: AlError::default(),
+            last_error: LastError::of_new_session(),
             caught_errors: 0,
+            trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
@@ -1759,6 +1764,7 @@ impl Session {
     /// tests that write setup rows put the demo values back afterwards (corpus:"LT QK Setup Rows"), which leaves the
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
         self.pages.read_denial = None;
