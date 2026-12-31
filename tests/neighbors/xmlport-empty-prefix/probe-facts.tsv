@@ -1,0 +1,47 @@
+# axis	value	cell
+# The two rules are read from a generated matrix on a local BC; these are the corpus tests that hold each value.
+Format	Xml	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Encoding	UTF8	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Encoding	UTF16	NOT MEASURED no cell
+UseLax, InlineSchema, V11, PreserveWhiteSpace	off	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+MinOccurs	Once	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+MinOccurs	Zero	NOT MEASURED no cell
+node kind	text element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+node kind	table element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+node kind	field element	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+node kind	attribute	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixTableAndFieldNodes_BelowPrefixedRoot_WrittenAsWithoutProperty
+named prefixes	0	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_ImportWithoutNamespaces_BlankAsOmitted
+named prefixes	1	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+named prefixes	2	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+named prefixes	3	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_SeveralPrefixes_BlankRoot_DeclaresEntryNamespace
+named prefixes	4	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_FourNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+named prefixes	5	corpus-pr3111:"LT XNR Tests"/Import_Schema_PrefixReturnsToRoot_EqualUris
+Direction	Export	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+Direction	Import	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+Direction	Both	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_TableAndFieldPorts_DirectionBoth_ExportWritesNoPrefix
+default namespace	none	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixOnly_BlankAsOmitted_RootKeepsPrefix
+default namespace	unused	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUnused_BlankAsOmitted_RootKeepsPrefix
+default namespace	used	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_DefaultNamespaceUsed_ImportReadsOnlyDefaultNamespaceDocument
+default namespace	generated	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_UseDefaultNamespaceAlone_GeneratedNamespace_PrefixedRootWrittenWithoutPrefix
+a "" entry	no	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+a "" entry	yes	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+uris	different	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoNamedPrefixes_RootLosesPrefix_ChildrenKeepTheirs
+uris	equal	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_TwoPrefixesWithOneUri_ChildrenKeepTheirPrefix
+NamespacePrefix of a node	omitted	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_PrefixOnly_BlankAsOmitted_RootKeepsPrefix
+NamespacePrefix of a node	blank	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+NamespacePrefix of a node	named	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+why the port takes the rules	a '' node	corpus-pr3084:"LT Y17 Xp Ns Tests"/XpNs_BlankPrefixElements_BelowPrefixedRoot_WrittenWithoutPrefix
+why the port takes the rules	a "" entry and a prefix on the root	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_EmptyPrefixEntry_PrefixedRootWrittenWithoutPrefix
+why the port takes the rules	used default, equal uris, a prefix named	corpus-pr3111:"LT XN1 Blank Ns Tests"/XpNs_UsedDefaultNamespace_TwoPrefixesWithOneUri_BlankRoot_ChildWrittenWithOtherPrefix
+rows of a table element	1, 2, 3	corpus-pr3111:"LT XNRR Tests"/Rows_Three
+rows of a table element	0	corpus-pr3111:"LT XNRR Tests"/Rows_None
+rows of a table element	wrong element after a row	corpus-pr3111:"LT XNRR Tests"/Rows_TwoThenWrongFollower
+rows of a table element	follower in another namespace	corpus-pr3111:"LT XNRR Tests"/Rows_FollowerInOtherNamespace
+text in a table element	between fields	corpus-pr3111:"LT XNRR Tests"/Rows_TextBetweenFields
+text in a table element	after the last row	corpus-pr3111:"LT XNRR Tests"/Rows_TextAfterTheLastRow
+repeated element	text element	corpus-pr3111:"LT XNRR Tests"/TextElement_SecondHasOtherName
+repeated element	table in table	corpus-pr3111:"LT XNRR Tests"/Nested_TwoByTwo
+a "" entry order	after a named entry	corpus-pr3111:"LT XNRR Tests"/LateEntry_SecondRowInOtherNamespace
+repeated element	text element with child elements	NOT MEASURED not served, port without the rule
+object trigger	none	corpus-pr3111:"LT XNRR Tests"/Rows_Three
+object trigger	OnInitXmlPort, OnPreXmlPort or OnPostXmlPort	NOT MEASURED not served, port without the rule
