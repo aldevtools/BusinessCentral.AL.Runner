@@ -17,3 +17,5 @@ code of another app that changes the holder	a setup subscriber of an app under t
 code of another app that changes the holder	an OnCompanyOpenCompleted subscriber of another partner app	NOT MEASURED no probe has it
 code of another app that changes the holder	an OnCompanyOpen subscriber of an app under test	NOT MEASURED no probe has it
 code of another app that changes the holder	code of an app that does not depend on the holder's app, reached by Codeunit.Run by id	NOT MEASURED no probe has it
+a value of the holder that something outside it holds too	none	corpus-pr2996:"ML T Fill Read"/T01_HoldersTheAsksOnlyReadKeepTheLogin
+a value of the holder that something outside it holds too	another codeunit keeps it	NOT MEASURED no probe has it
