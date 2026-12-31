@@ -13,3 +13,7 @@ NB Neighbors::Assigned_InFunctionResultOfOtherCase	ASSUMED assigned-interface-va
 NB Neighbors::Assigned_InExtendedFunctionResult	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
 NB Neighbors::Assigned_FormatString	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
 NB Neighbors::Assigned_FormatStringInLength	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
+NB Neighbors::Assigned_FormatStringWithTextAroundTheCode	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
+NB Neighbors::Assigned_FormatStringWithoutCodes	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
+NB Neighbors::Assigned_InResultOfAnotherFile	ASSUMED assigned-interface-value (corpus PR 3163); main did not run it
+NB Neighbors::Unset_FormatStringWithoutCodes	ASSUMED unassigned-interface-read (corpus PR 3163); main ran on without the error

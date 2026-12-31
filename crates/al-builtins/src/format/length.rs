@@ -190,6 +190,12 @@ pub(crate) fn with_format_string(
         (Value::Time(t), false, Less) if *t != 0 => template == SECOND_DEC,
         // The undefined Time as long as a positive length, only under the measured string: corpus:"LT DtT Format"/TU_Time_Format_CodeNames (` 0:00:00` in 8).
         (Value::Time(0), true, Equal) => template == HOURS_MINUTES_SECONDS,
+        // A codeunit shorter than a length of 8, padded, under the two measured strings: the empty one and text around one
+        // code (corpus-pr3163:"LT UNI In Spelling Tests"; assumption `assigned-interface-value`).
+        (Value::Codeunit(_), true, Less) if length == 8 && matches!(template, "" | "x<Standard Format,0>y") => {
+            crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+            true
+        }
         _ => false,
     };
     let culture = temporal_kind(v).is_some() && measured_culture(ctx);

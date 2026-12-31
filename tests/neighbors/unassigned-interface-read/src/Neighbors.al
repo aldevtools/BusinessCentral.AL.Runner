@@ -5,6 +5,12 @@ interface "NB IShape"
     procedure Name(): Text;
 }
 
+// The short name of an interface of the namespace NB.Dup, which this file does not use.
+interface "NB IDup"
+{
+    procedure Other(): Text;
+}
+
 interface "NB IWide" extends "NB IShape"
 {
     procedure Width(): Integer;
@@ -297,6 +303,63 @@ codeunit 78622 "NB Neighbors"
         S := Impl;
         Check(Format(S, 8, '<Standard Format,0>') = '78620   ', 'padded');
         Check(Format(S, 2, '<Standard Format,9>') = '78', 'cut');
+    end;
+
+    [Test]
+    procedure Assigned_FormatStringWithoutCodes()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Check(Format(S, 0, 'abc') = 'abc', 'literal');
+        Check(Format(S, 0, '') = '', 'empty');
+        Check(Format(S, 8, '') = '        ', 'empty in a length');
+    end;
+
+    [Test]
+    procedure Assigned_FormatStringWithTextAroundTheCode()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Check(Format(S, 0, 'x<Standard Format,0>y') = 'x78620y', 'around');
+        Check(Format(S, 0, 'x<Standard Format,0>') = 'x78620', 'before');
+        Check(Format(S, 0, '<Standard Format,0>y') = '78620y', 'after');
+        Check(Format(S, 8, 'x<Standard Format,0>y') = 'x78620y ', 'around in a length');
+    end;
+
+    [Test]
+    procedure Assigned_InResultOfAnotherFile()
+    var
+        S: Interface NB.Dup."NB IDup";
+        Impl: Codeunit NB.Dup."NB Dup Shape";
+        Maker: Codeunit NB.Dup."NB Dup Maker";
+    begin
+        S := Impl;
+        asserterror if S in [Maker.Make()] then;
+        Check(StrPos(GetLastErrorText(), 'with Codeunit78629.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_FormatStringLiteralInALength()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Error('[%1]', Format(S, 8, 'abc'));
+    end;
+
+    [Test]
+    procedure Unset_FormatStringWithoutCodes()
+    var
+        S: Interface "NB IShape";
+        T: Text;
+    begin
+        asserterror T := Format(S, 0, 'abc');
+        Check(GetLastErrorText() = 'Interface not initialized', GetLastErrorText());
     end;
 
     local procedure OtherCase(): Interface "NB ISHAPE"

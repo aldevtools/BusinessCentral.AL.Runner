@@ -87,8 +87,27 @@ impl Lowerer<'_> {
         Some(method)
     }
 
+    /// The interface object the type of `node` names, not the written name: AL names ignore case and may be namespace
+    /// qualified. A function result's type name is written in the file of the function, whose `using` lines resolve it.
+    fn interface_object(&self, node: &SyntaxNode) -> Option<usize> {
+        let Ty::Object(ObjKind::Interface, name) = self.ty_ref(node) else {
+            return None;
+        };
+        // A call resolves on the node itself or on its callee.
+        let called = [Some(node.clone()), node.children().next()]
+            .into_iter()
+            .flatten()
+            .find_map(|n| match self.res(&n) {
+                Some(Res::Proc { object, .. }) => Some(self.ws.objects[*object].file),
+                _ => None,
+            });
+        self.resolve_obj_in(called.unwrap_or(self.file), ObjKind::Interface, name)
+            .ok()
+    }
+
     /// `I in [J, ...]` of interface values: BC reads `I` and the first element, and two assigned ones cannot be
-    /// compared, so no later element is read (corpus-pr3163:"LT UNI Uses Tests"; assumption `assigned-interface-value`).
+    /// compared, so no later element is read (corpus-pr3163:"LT UNI Uses Tests", the spellings and extended interfaces
+    /// corpus-pr3163:"LT UNI In Spelling Tests"; assumption `assigned-interface-value`).
     /// A first element of an interface that extends the left one's is converted to it and named by its handle type in
     /// the error. Later elements are measured as variables only. `None` for every other `in`, also for a first element
     /// of any other interface, which the AL compiler rejects (AL0122).
@@ -114,13 +133,9 @@ impl Lowerer<'_> {
         if !is_read(left) || !is_read(first) || !later.iter().all(variable) {
             return Ok(None);
         }
-        // The declared objects, not the written names: AL names ignore case and may be namespace qualified.
-        let object = |node: &SyntaxNode| match self.ty_ref(node) {
-            Ty::Object(ObjKind::Interface, name) => self.resolve_obj(ObjKind::Interface, name).ok(),
-            _ => None,
-        };
         let element = set_node.children().next();
-        let (Some(left_of), Some(first_of)) = (object(left_node), element.as_ref().and_then(object)) else {
+        let first_of = element.as_ref().and_then(|e| self.interface_object(e));
+        let (Some(left_of), Some(first_of)) = (self.interface_object(left_node), first_of) else {
             return Ok(None);
         };
         let converted = left_of != first_of;
