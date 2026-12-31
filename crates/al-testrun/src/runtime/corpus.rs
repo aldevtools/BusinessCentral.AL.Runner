@@ -2465,8 +2465,9 @@ fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
 /// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers and with
 /// TestPermissions = Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A",
 /// lines 10-16). `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for
-/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`).
-fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
+/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`); `held_login::mark_carried` for the measured
+/// holder of the run's one login.
+pub(super) fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
     !super::carry_after::has_handlers(lowered, oi)
         && lowered.program.objects[oi]
             .properties
