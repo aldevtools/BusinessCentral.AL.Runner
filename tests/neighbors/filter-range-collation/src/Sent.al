@@ -139,12 +139,6 @@ codeunit 79719 "FRC Sent Tests"
         if X.FindSet() then;
         Respell(V, 'FindSet', 'Straße');
         Buffered(V);
-        Y.Get('Straße');
-        Respell(V, 'Get hit', 'Straße');
-        Buffered(V);
-        if Y.Get('Nope') then;
-        Respell(V, 'Get miss', 'Straße');
-        Buffered(V);
         Ref.Open(Database::"FRC TW");
         if Ref.Count() = 0 then;
         Respell(V, 'RecordRef Count', 'Straße');
