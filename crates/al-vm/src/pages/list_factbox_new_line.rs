@@ -451,7 +451,7 @@ impl Session {
         let Ok(typed) = ops::convert(Value::Text(text.clone()), &table.fields[field].ty) else {
             return Ok(false);
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields[field] = typed;
         self.key_is_new(&probe)
     }

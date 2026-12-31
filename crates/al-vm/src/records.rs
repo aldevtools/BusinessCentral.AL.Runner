@@ -12,6 +12,7 @@ use crate::key_enabled::KeyUse;
 use al_builtins::date_filter_forms::datetime_rejected as dt_rejected;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
+use al_builtins::marks::Transfer;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -89,7 +90,8 @@ mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
-    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    ByValueCall, EventArg, EventPublisher, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation,
+    primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -870,7 +872,7 @@ impl Session {
 
     /// A record handle holding `fields` and otherwise `rec`'s state: an `xRec`.
     pub(crate) fn xrec_handle(rec: &Rec, fields: Vec<Value>) -> Rec {
-        let mut st = state_with_fields(rec, fields.into());
+        let mut st = state_with_fields(rec, fields.into(), Transfer::XRecSnapshot);
         // The variable's xRec keeps its globals from one operation to the next (ADR-021).
         st.globals = rec.borrow().globals.xrec();
         Rc::new(RefCell::new(st))
@@ -1598,7 +1600,7 @@ impl Session {
                 // corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals, XRecPlainProc_*).
                 let table = rec.borrow().table as usize;
                 let fields = self.initial_fields(table);
-                let mut st = state_with_fields(&rec, fields);
+                let mut st = state_with_fields(&rec, fields, Transfer::XRecSnapshot);
                 st.globals = rec.borrow().globals.xrec();
                 // The blank xRec of a record that a partial fetch filled loads nothing from the row: every field reads empty, the
                 // key too (corpus:"XL XRec Unloaded Tests" PartialGet_XRecFields_ReadInTableMethod,

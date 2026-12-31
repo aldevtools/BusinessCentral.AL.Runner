@@ -12,6 +12,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `check/` (26 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
 - `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); files: `lower/mod.rs`. Entry: `Lowered`.
+- `lower/control_add_in.rs`: `CurrPage.<usercontrol>` names and calls. Entry: `usercontrol_name`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
 - `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `platform_beside_own`.
