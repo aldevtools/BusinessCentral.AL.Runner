@@ -152,7 +152,7 @@ impl Session {
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
                             self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
-                            let view = Rc::new(RefCell::new(r.borrow().clone()));
+                            let view = Rc::new(RefCell::new(r.borrow().working_copy()));
                             view.borrow_mut().crm_opened.into_new_record();
                             (r.borrow().table, view)
                         }

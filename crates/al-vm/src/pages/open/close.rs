@@ -572,7 +572,7 @@ impl Session {
 
     /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
     pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let mut rec = self.page_rec(st).borrow().clone();
+        let mut rec = self.page_rec(st).borrow().working_copy();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;

@@ -96,7 +96,7 @@ impl Session {
             if method == "Validate"
                 && let LibraryValue::FieldRef(rec, pos) | LibraryValue::KeyFieldRef(rec, pos) = &*target.borrow()
             {
-                let copy = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().clone()));
+                let copy = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().working_copy()));
                 let scratch: Lib =
                     std::rc::Rc::new(std::cell::RefCell::new(LibraryValue::FieldRef(copy.clone(), *pos)));
                 self.fieldref_op("Value", &scratch, &mut [arg.clone()])?;

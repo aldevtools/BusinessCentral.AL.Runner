@@ -69,7 +69,7 @@ impl Session {
             return refuse("the view had filters before the action");
         }
         let old = || -> Rec {
-            let mut r = rec.borrow().clone();
+            let mut r = rec.borrow().working_copy();
             r.filters = Default::default();
             r.key = key;
             r.ascending = ascending;
@@ -127,7 +127,7 @@ impl Session {
     /// next row of the view after it, else the one before it, or no row is left. A page that settles on a row asks this; what
     /// it then reads is its own rule.
     pub(super) fn settled_row(&mut self, rec: &Rec) -> Result<SettledRow, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -136,7 +136,7 @@ impl Session {
             return Ok(SettledRow::InView);
         }
         for step in [1, -1] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
@@ -240,7 +240,7 @@ impl Session {
     }
 
     fn has_row_beside(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0))
     }
@@ -249,7 +249,7 @@ impl Session {
     /// variable with the same filters sees it: without the record's own position, which lets `Find('=')` find a row its
     /// variable moved out of the filter (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow).
     pub(super) fn row_left_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().position = None;
         self.ret_used = true;
         Ok(!matches!(
