@@ -9,6 +9,10 @@ table 50100 "LG4N Item"
         field(3; Qty; Integer) { }
         field(4; Note; Integer) { }
         field(5; "Flt"; Integer) { FieldClass = FlowFilter; }
+        field(6; Dec; Decimal) { }
+        field(7; Dt; Date) { }
+        field(8; Txt; Text[20]) { }
+        field(9; Big; BigInteger) { }
     }
     keys
     {
@@ -204,6 +208,11 @@ codeunit 50102 "LG4N Form Tests"
         S.SetRange(Cd);
         S.SetRange(Qty);
         S.SetRange("Flt");
+        S.SetRange("No.");
+        S.SetRange(Dec);
+        S.SetRange(Dt);
+        S.SetRange(Txt);
+        S.SetRange(Big);
         R.DeleteAll();
         Add('1', 'A1', 1);
         Add('2', 'B1', 2);
@@ -218,6 +227,10 @@ codeunit 50102 "LG4N Form Tests"
         R."No." := No;
         R.Cd := Cd;
         R.Qty := Qty;
+        R.Dec := Qty + 0.5;
+        R.Dt := DMY2Date(Qty, 2, 2026);
+        R.Txt := 'x' + No;
+        R.Big := Qty;
         R.Insert();
     end;
 
@@ -230,6 +243,11 @@ codeunit 50102 "LG4N Form Tests"
         S.SetRange(Cd);
         S.SetRange(Qty);
         S.SetRange("Flt");
+        S.SetRange("No.");
+        S.SetRange(Dec);
+        S.SetRange(Dt);
+        S.SetRange(Txt);
+        S.SetRange(Big);
         S.FilterGroup(0);
         if S.FindSet() then
             repeat
@@ -293,6 +311,126 @@ codeunit 50102 "LG4N Form Tests"
         W.DeleteAll(true);
         Got := Events.Read();
         Check('d2 |1:0 3:0 4:0 ', Got + '|' + Rows());
+    end;
+
+    // Ranges with one end: cells O1_<type><op>_DeleteAll_other of standalone-lg5-open-range-cells-6330eb921365.json.
+    // O1_IntGe_DeleteAll_other
+    [Test]
+    procedure OpenInteger_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '>=3');
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d3 d4 |1:0 2:0 ', Got + '|' + Rows());
+    end;
+
+    // O1_DecLe_DeleteAll_other
+    [Test]
+    procedure OpenDecimal_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Dec, '<=%1', 2.5);
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d1 d2 |3:0 4:0 ', Got + '|' + Rows());
+    end;
+
+    // O1_DateGt_DeleteAll_other
+    [Test]
+    procedure OpenDate_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Dt, '>%1', DMY2Date(3, 2, 2026));
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d4 |1:0 2:0 3:0 ', Got + '|' + Rows());
+    end;
+
+    // O1_TxtLt_DeleteAll_other
+    [Test]
+    procedure OpenText_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Txt, '<%1', 'x3');
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d1 d2 |3:0 4:0 ', Got + '|' + Rows());
+    end;
+
+    // O1_CodFrom_DeleteAll_other
+    [Test]
+    procedure OpenCode_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Cd, '%1..', 'B1');
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d2 d4 |1:0 3:0 ', Got + '|' + Rows());
+    end;
+
+    // O1_KeyTo_DeleteAll_other
+    [Test]
+    procedure OpenCodeKey_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter("No.", '..%1', '2');
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d1 d2 |3:0 4:0 ', Got + '|' + Rows());
+    end;
+
+    // No cell has a range with one end on a BigInteger: refused.
+    [Test]
+    procedure OpenBigInteger_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Big, '>=3');
+        Events.Arm(0);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        Check('d3 d4 |1:0 2:0 ', Got + '|' + Rows());
     end;
 
     // B3_FlowFlt_DeleteAll_replace_other: the runner refuses at the call of the subscriber.
