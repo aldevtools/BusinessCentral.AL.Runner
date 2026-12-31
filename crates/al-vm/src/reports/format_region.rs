@@ -304,7 +304,7 @@ impl Session {
             },
         };
         let same = ds.language.as_deref() == target;
-        let why = if ds.rows > 0 {
+        let why = if ds.item_opened() {
             // The same language again, row after row (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack sets 1031 in every
             // OnAfterGetRecord), changes nothing.
             (!same).then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
