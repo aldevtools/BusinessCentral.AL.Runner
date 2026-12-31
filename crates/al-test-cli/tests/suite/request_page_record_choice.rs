@@ -242,9 +242,8 @@ fn a_text_not_in_a_variant_on_an_option_field_of_a_global_record_is_refused() {
     refused("TextNotInVariant", "SetValue of");
 }
 
-/// Only a control of the shape the corpus file pins takes the field's type: directly in the content area, with no property but
-/// ApplicationArea and no trigger, bound to a field of a global record of the report that is not temporary, or to an Option field
-/// of an element of a global record array (corpus:report:"RPT RpOpt List"). Every other control keeps the base
+/// A data item's field, an Enum field of an array element and a control with another property than ApplicationArea are not
+/// measured: they do not take the field's type (corpus:report:"RPT RpOpt List"; `request_binding` in al-vm) and keep the base
 /// refusal.
 #[test]
 fn only_the_pinned_control_shape_takes_the_field_type() {
@@ -252,6 +251,7 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
         "DataItemField",
         "ArrayElementEnumField",
         "NotEditableControl",
+        "ControlWithCaption",
         "ControlWithOptionCaption",
     ] {
         match outcome(name) {
@@ -264,12 +264,12 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
     }
 }
 
-/// These have the declared type too: corpus pull request 3134, codeunit "LT RqM Tests" (R13Option, R14Enum, M1Shapes).
+/// These have the declared type too: corpus pull request 3134, codeunit "LT RqM Tests". A record field in a group with and
+/// without OnValidate (R13Option, M1Shapes `tv2`), a temporary record field (M1Shapes `tmp`), no group (M1Shapes `bareR`).
 #[test]
-fn a_group_a_trigger_a_caption_and_a_temporary_record_do_not_matter() {
+fn a_group_a_trigger_and_a_temporary_record_do_not_matter() {
     for name in [
         "TemporaryRecordField",
-        "ControlWithCaption",
         "ControlWithOnValidate",
         "ControlInGroup",
     ] {

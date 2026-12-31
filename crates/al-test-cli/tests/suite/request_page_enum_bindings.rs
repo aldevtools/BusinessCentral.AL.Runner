@@ -229,7 +229,6 @@ fn a_member_name_reaches_the_variable_behind_the_control() {
         "SectionName",
         "NoGroup",
         "NoValidate",
-        "ExtraProperty",
         "TableValidate",
         "TemporaryRecord",
         "SectionInVariant",
@@ -240,6 +239,8 @@ fn a_member_name_reaches_the_variable_behind_the_control() {
     ] {
         assert_eq!(outcome(&all, name), Outcome::Pass, "{name}");
     }
+    // A control with a Caption over a record field is not measured.
+    assert!(matches!(outcome(&all, "ExtraProperty"), Outcome::NotRun(_)));
 }
 
 /// Corpus pull request 3134, codeunit "LT RqM Tests": R08Time, A08Time, S08Time (the declared type), S02Code

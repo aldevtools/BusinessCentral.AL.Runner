@@ -10,9 +10,8 @@ use super::*;
 /// control, directly in the content area, with no property but ApplicationArea and no trigger of its own, bound to an Option or
 /// Enum field of a global record variable of the report that is not temporary and is no data item (`MySetup."Logo Position"`),
 /// or to an Option field of an element of a global record array (`SetupArr[2]."Logo Position"`; `array_element_field` is set
-/// only for an array of records that are not temporary). Such a control takes the field's type. Every other control keeps the
-/// type of the value it shows (`control_type`): a data item's field, a temporary record, an Enum field of an array element, a
-/// control in a group or with Editable, Caption, OptionCaption or OnValidate are not pinned.
+/// only for an array of records that are not temporary). This shape also has its own entries (`request_record_choice_entry`).
+/// The declared type of the other measured controls is `request_binding`'s.
 pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir::Control) -> Option<RtType> {
     let object = &program.objects[report];
     let items = &object.report.as_ref()?.items;

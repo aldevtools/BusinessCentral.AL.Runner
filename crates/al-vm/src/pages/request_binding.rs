@@ -72,15 +72,15 @@ fn measured_type(ty: &RtType) -> bool {
 }
 
 /// The report's own field control without a change by an extension, with no trigger but OnValidate (S03Integer; M1Shapes
-/// without it) and no property but ApplicationArea, Caption and ToolTip (the last two: corpus pull request 3039, on a
-/// report variable). Whether it stands in a group does not matter (M1Shapes).
+/// without it) and no property but ApplicationArea, the one property measured. Whether it stands in a group does not
+/// matter (M1Shapes).
 fn measured_control(ctl: &ir::Control) -> bool {
     ctl.kind == ir::ControlKind::Field
         && ctl.owner.is_none()
         && ctl.ext_triggers.is_empty()
         && ctl.ext_modifies.is_empty()
         && (ctl.triggers.iter()).all(|(n, _)| n == "onvalidate" || n == "__sourceset")
-        && (ctl.props.iter()).all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "tooltip"))
+        && (ctl.props.iter()).all(|(n, _)| n == "applicationarea")
 }
 
 /// The record field or array element behind the control `ctl` of report `object`, and its declared type. A field of a data
