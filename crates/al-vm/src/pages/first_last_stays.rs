@@ -493,7 +493,7 @@ impl Session {
     /// (`draft.rs`); one retyped to the key of the stored row First lands on stays and is not served here.
     fn change_outside_key_and_links(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let read = Rc::new(RefCell::new(rec.borrow().clone()));
+        let read = Rc::new(RefCell::new(rec.borrow().working_copy()));
         read.borrow_mut().fields = self.page_xrec_fields(st).into();
         if !Self::same_key(&self.row_key(&read)?, key) {
             return Ok(false);
@@ -637,7 +637,7 @@ impl Session {
     fn lands_on_its_row(&mut self, st: &St, name: PageMethod) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let find = if name == PageMethod::First {
             RecordOp::FindFirst
         } else {

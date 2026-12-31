@@ -223,7 +223,7 @@ impl Session {
         group: i32,
         (keep_unnamed, order_needs_key): (bool, bool),
     ) -> Result<Vec<FieldFilter>, Signal> {
-        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+        let copy = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut c = copy.borrow_mut();
             c.filters.clear();
