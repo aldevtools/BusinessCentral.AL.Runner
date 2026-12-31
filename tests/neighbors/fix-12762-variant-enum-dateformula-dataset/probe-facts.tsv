@@ -55,3 +55,18 @@ dataset: character	U+0085	corpus-pr3166:"W3 Dataset Probe"/Column_ControlCharact
 dataset: character	CR	corpus-pr3166:"W3 Dataset Probe"/Column_LineBreaks
 dataset: character	LF	corpus-pr3166:"W3 Dataset Probe"/Column_LineBreaks
 dataset: character	CR LF	corpus-pr3166:"W3 Dataset Probe"/Column_LineBreaks
+filter: held value	Option variable in a Variant	corpus-pr3184:"LT EFV Form Tests"/OptionVariableInAVariant_UsesItsMemberName
+filter: call	SetRange with two values	corpus-pr3184:"LT EFV Form Tests"/Range_VariantEnum_Text
+filter: call	SetFilter with two values	corpus-pr3184:"LT EFV Form Tests"/SetFilterTwoValues_Enum
+filter: SetFilter text	%1..%2	corpus-pr3184:"LT EFV Form Tests"/SetFilterTwoValues_Enum
+filter: SetFilter text	%1 or %2	corpus-pr3184:"LT EFV Form Tests"/SetFilterTwoValues_Enum
+filter: ordinal	with a member	corpus-pr3166:"LT EFV Tests"/VariantEnum_IntoText
+filter: ordinal	without a member	corpus-pr3184:"LT EFV Form Tests"/Ordinal_VariantEnum_IsTheNumber
+filter: OptionCaption	an entry for the member	corpus-pr3166:"LT EFV Tests"/VariantOption_IntoText
+filter: OptionCaption	empty entry	corpus-pr3184:"LT EFV Form Tests"/OptionCaptionEmptyEntry_Variant
+filter: OptionCaption	short list	corpus-pr3184:"LT EFV Form Tests"/OptionCaptionShortList_Variant
+filter: OptionCaption	no OptionCaption	corpus-pr3184:"LT EFV Form Tests"/OptionNoCaption_Variant
+dataset: value type	Code column	corpus-pr3184:"W3 Dataset Probe"/Column_Code_WithATab
+dataset: value type	Option field column with its caption	corpus-pr3184:"W3 Dataset Probe"/Captions_OptionFieldColumn_WithATab
+dataset: value type	column with the OptionCaption property	corpus-pr3184:"W3 Dataset Probe"/Captions_OptionCaptionOnAColumn_WithATab
+dataset: value type	label(Name; ..) entry	corpus-pr3184:"W3 Dataset Probe"/Captions_NamedLanguageLabel_WithATab
