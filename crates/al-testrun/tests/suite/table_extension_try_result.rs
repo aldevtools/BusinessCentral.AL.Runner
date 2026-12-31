@@ -64,6 +64,35 @@ tableextension 50101 "TFE Row Ext" extends "TFE Row"
         exit(Result);
     end;
 
+    procedure ViaProtected(V: Integer): Boolean
+    var
+        Result: Boolean;
+    begin
+        Result := TryProtected(V);
+        exit(Result);
+    end;
+
+    procedure ViaProtectedWith(var Other: Record "TFE Row"): Boolean
+    var
+        Result: Boolean;
+    begin
+        with Other do
+            Result := TryProtectedPositive();
+        exit(Result);
+    end;
+
+    [TryFunction]
+    protected procedure TryProtected(V: Integer) begin if V < 0 then Error('protected %1', V); end;
+
+    [TryFunction]
+    protected procedure TryProtectedPositive() begin if K < 0 then Error('protected %1', K); end;
+
+    [TryFunction]
+    internal procedure TryInternal(V: Integer) begin if V < 0 then Error('internal %1', V); end;
+
+    [TryFunction]
+    internal procedure TryInternalPositive() begin if K < 0 then Error('internal %1', K); end;
+
     [TryFunction]
     procedure TryPositive() begin if K < 0 then Error('negative %1', K); end;
 
@@ -92,6 +121,40 @@ tableextension 50102 "TFE Row Second" extends "TFE Row"
         Result := TryPublic(V);
         exit(Result);
     end;
+
+    procedure ViaSiblingProtected(V: Integer): Boolean
+    var
+        Result: Boolean;
+    begin
+        Result := TryProtected(V);
+        exit(Result);
+    end;
+
+    procedure ViaSiblingInternal(V: Integer): Boolean
+    var
+        Result: Boolean;
+    begin
+        Result := TryInternal(V);
+        exit(Result);
+    end;
+
+    procedure ViaSiblingProtectedWith(var Other: Record "TFE Row"): Boolean
+    var
+        Result: Boolean;
+    begin
+        with Other do
+            Result := TryProtectedPositive();
+        exit(Result);
+    end;
+
+    procedure ViaSiblingInternalWith(var Other: Record "TFE Row"): Boolean
+    var
+        Result: Boolean;
+    begin
+        with Other do
+            Result := TryInternalPositive();
+        exit(Result);
+    end;
 }
 
 codeunit 50103 "TFE Tests"
@@ -111,6 +174,23 @@ codeunit 50103 "TFE Tests"
     [Test] procedure Overload() begin Check(Row.ViaOverload('good'), Row.ViaOverload('bad'), 'text'); end;
     [Test] procedure ArrayElement() begin Check(Row.ViaArrayElement(1), Row.ViaArrayElement(-1), 'local -1'); end;
     [Test] procedure OtherExtension() begin Check(Row.ViaOtherExtension(1), Row.ViaOtherExtension(-1), 'public -1'); end;
+
+    [Test] procedure OwnProtected() begin Check(Row.ViaProtected(1), Row.ViaProtected(-1), 'protected -1'); end;
+    [Test] procedure SiblingProtected() begin Check(Row.ViaSiblingProtected(1), Row.ViaSiblingProtected(-1), 'protected -1'); end;
+    [Test] procedure SiblingInternal() begin Check(Row.ViaSiblingInternal(1), Row.ViaSiblingInternal(-1), 'internal -1'); end;
+
+    [Test]
+    procedure RestrictedInAWithStatement()
+    var
+        Good: Record "TFE Row";
+        Bad: Record "TFE Row";
+    begin
+        Good.K := 1;
+        Bad.K := -1;
+        Check(Bad.ViaProtectedWith(Good), Good.ViaProtectedWith(Bad), 'protected -1');
+        Check(Bad.ViaSiblingProtectedWith(Good), Good.ViaSiblingProtectedWith(Bad), 'protected -1');
+        Check(Bad.ViaSiblingInternalWith(Good), Good.ViaSiblingInternalWith(Bad), 'internal -1');
+    end;
 
     [Test]
     procedure RecordOfAWithStatement()
@@ -165,7 +245,8 @@ codeunit 50103 "TFE Tests"
 
 /// corpus-pr2910:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
 /// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues), and so is the record a
-/// `with` statement supplies (corpus:"LT WithAmb"/P195_With_ProcedureSameNameAsTableProcedure).
+/// `with` statement supplies (corpus:"LT WithAmb"/P195_With_ProcedureSameNameAsTableProcedure). The `protected` and the
+/// sibling's `internal` functions are measured too, and are not in the merged pull request yet.
 #[test]
 fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
     let rt = CorpusRuntime::run_suites_with(
@@ -184,7 +265,7 @@ fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
         &RunOptions::default(),
     );
     let results = rt.results();
-    assert_eq!(results.len(), 9);
+    assert_eq!(results.len(), 13);
     for r in results.iter() {
         let marks: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
         assert!(matches!(r.outcome, Outcome::Pass), "{}: {:?}", r.test, r.outcome);

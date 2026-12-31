@@ -528,12 +528,13 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, one of the table a
-    /// table extension extends, or a public one of another extension of that table in the same app (a `local` procedure is
-    /// not visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). Not measured, so
-    /// AL0122 from None stays: a `protected` function, an `internal` one of another object, one of another app's extension
-    /// (issue 12318), the code of the table itself, and the record of another table or a `local` procedure in a `with`
-    /// statement.
+    /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, or one that
+    /// another extension of the same table in the same app declares and that is not `local` (a `local` procedure is not
+    /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). `protected` and
+    /// `internal` ones are pinned by corpus-pr2910:"ERR TryExt Tests" and the cells of its follow-up. A function of the
+    /// table itself compiled before, so it needs no answer here. Not measured, so AL0122 from None stays: an extension
+    /// of another app (issue 12318), the code of the table itself, and in a `with` statement the record of another table
+    /// or a `local` procedure.
     fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
         let declared_in = self.ws.object_ast(object);
         let Some(routine) = declared_in
@@ -542,20 +543,15 @@ impl<'a> Checker<'a> {
         else {
             return false;
         };
-        if routine.is_protected() {
-            return false;
+        if object == sc.oi {
+            return !(in_with && routine.is_local());
         }
-        if object == sc.oi && !(in_with && routine.is_local()) {
-            return true;
-        }
-        let same_table = object == sc.self_obj
-            || self.ws.objects[object].kind == ObjKind::TableExtension
-                && self.ws.objects[object].app == self.ws.objects[sc.oi].app
-                && self.ws.extension_target(object) == Some(sc.self_obj);
-        self.ws.objects[sc.oi].kind == ObjKind::TableExtension
-            && same_table
+        let (caller, declaring) = (&self.ws.objects[sc.oi], &self.ws.objects[object]);
+        caller.kind == ObjKind::TableExtension
+            && declaring.kind == ObjKind::TableExtension
+            && declaring.app == caller.app
+            && self.ws.extension_target(object) == Some(sc.self_obj)
             && !routine.is_local()
-            && !routine.is_internal()
     }
 
     /// Whether a `with` statement supplied the name that the call `rhs` binds.
