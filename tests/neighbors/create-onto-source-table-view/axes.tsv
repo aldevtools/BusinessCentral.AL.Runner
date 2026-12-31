@@ -5,3 +5,11 @@ target page type	cells	Card|Document|List
 target SourceTableView	cells	none|where const|where filter|where two fields|where linked|order(descending)
 link entry kind	cells	field
 RunPageView clauses	cells	where
+link entry count	cells	1
+linked field type	cells	Code
+linked and viewed field role	cells	Normal outside the primary key
+RunPageView condition	cells	one const()
+viewed field type	cells	Text
+RunPageOnRec beside link or view	cells	no
+new row page property	cells	none
+filters at SetValue	cells	those of the open
