@@ -102,7 +102,7 @@ impl Session {
 
     /// The run of report `inst` starts in the `Language` of the instance. Without one it starts in `around`, the language of
     /// the report around it. `caller_set` says that `around` is what the caller assigned to the variable. A `Language` a
-    /// trigger left on the instance is assumed, also in a later test. What a SaveAs writes then: `reports/held_language.rs`.
+    /// trigger left on the instance is assumed, also in a later test. What a SaveAs writes then: `reports/dataset_language.rs`.
     pub(crate) fn begin_report_language(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
@@ -122,14 +122,6 @@ impl Session {
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
         }
-    }
-
-    /// What `read` answers in a session whose `GlobalLanguage` is `language`; nothing else of the session changes.
-    pub(crate) fn read_in_language<R>(&mut self, language: i32, read: impl FnOnce(&Self) -> R) -> R {
-        let session = std::mem::replace(&mut self.global_language.language, language);
-        let answer = read(self);
-        self.global_language.language = session;
-        answer
     }
 
     /// The report has ended: the report around it has its own languages again.

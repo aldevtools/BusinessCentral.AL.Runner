@@ -1683,6 +1683,9 @@ impl Session {
                 }
             }
         }
+        if let Some(ds) = self.report.dataset.as_mut().filter(|_| run.dataset) {
+            ds.before_items = false;
+        }
         for (rec, view, whole) in kept {
             self.after_pre_report(&run.base, &rec, view, whole)?;
         }
@@ -2387,7 +2390,8 @@ impl Session {
         let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
         let language = variable_language.unwrap_or(self.global_language());
         let saved = (format.as_str(), custom.is_some());
-        self.save_culture_refusals(&schema, saved, variable_language, variable_region.as_deref())?;
+        let gated = ((at == 0).then_some(&inst), &schema);
+        self.save_culture_refusals(gated, saved, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2443,8 +2447,12 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
-        let surrounding = self.surrounding_report_language(&inst, variable_language);
-        self.start_dataset_language(&mut fresh, &inst, variable_language, surrounding);
+        let surrounding = self
+            .surrounding_report_language(&inst, variable_language)
+            .filter(|_| at == 0);
+        let refused_texts = self.report_or_extension_writes_texts(&schema);
+        self.start_dataset_language(&mut fresh, &inst, (variable_language, surrounding), refused_texts);
+        fresh.before_items = at == 0;
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -3376,11 +3384,11 @@ impl Session {
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
         // (corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031); an Option or Enum column is not pinned there.
         // An Option column of a German session shows the DEU caption (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage); in a
-        // language only the report has (its variable or a trigger set it) that is not pinned.
+        // language only the report has (its variable or a trigger set it) and in another session language that is not pinned.
         let report_language = self.report.curr_report_language.or(self.report.run_language);
         if let Some(l) = self.report.dataset.as_ref().and_then(|d| d.language.clone()) {
             if matches!(value, Value::Option(..) | Value::Enum(..))
-                && report_language.is_some_and(|r| r != self.global_language())
+                && report_language.map_or(l != "de-DE", |r| r != self.global_language())
             {
                 return unsupported(format!(
                     "report column {} holds {} in a dataset in {l} (not pinned)",
@@ -3555,11 +3563,11 @@ pub(crate) mod end_of_run;
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
+pub(crate) mod dataset_language;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]
 mod header_tests;
-pub(crate) mod dataset_language;
 mod html_record;
 pub(crate) mod item_view;
 mod object_id;

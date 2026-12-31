@@ -31,20 +31,43 @@ impl crate::Session {
         self.excel_sheets_assumed(inst);
     }
 
+    /// The header of an Xml dataset holds the captions of the company, which are measured in the session's en-US only.
+    pub(super) fn company_captions_in_header(&self) -> bool {
+        self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some()
+    }
+
+    /// The report has a label or an IncludeCaption column, or an extension of it a label.
+    pub(super) fn report_or_extension_writes_texts(&self, schema: &super::Schema) -> bool {
+        super::dataset_language::report_writes_texts(schema)
+            || schema.report().extensions.iter().any(|&e| {
+                self.engine.program.objects[e]
+                    .report_ext
+                    .as_ref()
+                    .is_some_and(|x| !x.labels.is_empty())
+            })
+    }
+
     /// The languages and regions of a SaveAs that are pinned (`report_save_core` says where each is measured); `language`
-    /// and region are those the variable set.
+    /// and region are those the variable set. `variable`: the report variable's instance, `None` for the static SaveAs.
     pub(crate) fn save_culture_refusals(
         &self,
-        schema: &super::Schema,
+        (variable, schema): (Option<&super::Inst>, &super::Schema),
         (format, custom_layout): (&str, bool),
         variable_language: Option<i32>,
         variable_region: Option<&str>,
     ) -> Result<(), Signal> {
         let language = variable_language.unwrap_or(self.global_language());
-        let pinned = matches!(
-            (self.global_language(), variable_language, variable_region),
-            (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
-        );
+        // Every text of the dataset is measured in these languages (assumption `report-language-every-start`).
+        let texts_measured = format == "Xml"
+            && !custom_layout
+            && variable_region.is_none()
+            && schema.report().format_region.is_none()
+            && variable.is_some_and(|inst| self.start_language_measured(inst, variable_language));
+        let pinned = texts_measured
+            || matches!(
+                (self.global_language(), variable_language, variable_region),
+                (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
+            );
         if !pinned {
             return Err(Signal::unsupported(format!(
                 "Report.SaveAs with the session language {}, the report variable's Language {} and FormatRegion {} (only en-US, \
@@ -79,29 +102,14 @@ impl crate::Session {
             )));
         }
         if language != 1033 {
-            // What the dataset writes in German beyond the values: labels and captions (the Labels block, and on BC 29 the report
-            // caption and the company captions of the header) are not pinned.
-            let labels = !schema.report().labels.is_empty()
-                || schema
-                    .report()
-                    .items
-                    .iter()
-                    .any(|i| i.columns.iter().any(|c| c.include_caption))
-                || schema.report().extensions.iter().any(|&e| {
-                    self.engine.program.objects[e]
-                        .report_ext
-                        .as_ref()
-                        .is_some_and(|x| !x.labels.is_empty())
-                });
-            if labels {
+            // What the dataset writes in German beyond the values: the Labels block of another start, and on BC 29 the report
+            // caption and the company captions of the header, are not pinned.
+            if !texts_measured && self.report_or_extension_writes_texts(schema) {
                 return Err(Signal::unsupported(format!(
                     "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
                 )));
             }
-            if format == "Xml"
-                && self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock)
-                && self.compiled_table(79).is_some()
-            {
+            if format == "Xml" && self.company_captions_in_header() {
                 return Err(Signal::unsupported(format!(
                     "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
                      header in that language are not pinned)"

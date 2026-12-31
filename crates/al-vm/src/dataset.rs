@@ -535,8 +535,15 @@ pub(crate) struct Dataset {
     /// The culture name of the run's language when it is not the session's en-US (`de-DE` for 1031: report/
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031), written in the header and on the top data items.
     pub language: Option<String>,
-    /// What gave the dataset `language` (`reports/dataset_language.rs`).
-    pub language_source: crate::reports::dataset_language::LanguageSource,
+    /// The language of the captions and labels; `None`: as the session reads them (`reports/dataset_language.rs`, also the
+    /// three below).
+    pub text_language: Option<i32>,
+    /// The variable or the report instance gave `language`: no assignment in a trigger changes it.
+    pub language_fixed: bool,
+    /// A caption or label that is not measured in `text_language` refuses the dataset; else it stays the session's.
+    pub refuses_unmeasured_text: bool,
+    /// The OnPreReport triggers of a report variable's SaveAs are not done: an assignment there gives the texts its language.
+    pub before_items: bool,
     /// An element written, whatever its kind.
     pub rows: usize,
     /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).

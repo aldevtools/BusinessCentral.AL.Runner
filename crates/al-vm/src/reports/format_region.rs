@@ -254,7 +254,8 @@ impl Session {
     /// language=de-DE`; corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS the header), and the cultures of [`language_culture`], whose datasets
     /// are pinned only with a region a trigger sets after the language (BdRegionTests.al:1350-1460, :1712-1912: `language="es-ES"`
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
-    /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
+    /// list without its region are not pinned: the dataset is refused when it is written. So is one with captions or labels, unless
+    /// they are measured in the language ([`Session::trigger_language_measured`]).
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
         if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
             return Ok(());
@@ -262,17 +263,19 @@ impl Session {
         // The dataset in such a language is measured without a FormatRegion only.
         let alone = self.language_alone(n);
         let schema = self.report_schema(running)?;
-        let labels = !schema.report().labels.is_empty()
-            || schema
-                .report()
-                .items
-                .iter()
-                .any(|i| i.columns.iter().any(|c| c.include_caption));
-        // A dataset in a held language does not follow a later assignment, the same language or another
-        // (`reports/held_language.rs`).
-        let Some(ds) = self.report.dataset.as_mut().filter(|d| d.held_language.is_none()) else {
+        let labels = super::dataset_language::report_writes_texts(&schema);
+        let texts_measured = self.trigger_language_measured(n);
+        // A dataset in the language of the variable or of the instance does not follow a later assignment, the same language or
+        // another (`reports/dataset_language.rs`).
+        let Some(ds) = self.report.dataset.as_mut().filter(|d| !d.language_fixed) else {
             return Ok(());
         };
+        if ds.refuses_unmeasured_text {
+            ds.culture_unpinned.get_or_insert(format!(
+                "the SaveAs dataset after CurrReport.Language := {n} when its texts have a language already (not pinned)"
+            ));
+            return Ok(());
+        }
         let target = match n {
             1033 => None,
             // 2067 without a region: `language="nl-BE" formatRegion="en-US"` on the data item and the column values in en-US
@@ -289,11 +292,11 @@ impl Session {
                 }
             },
         };
+        let same = ds.language.as_deref() == target;
         let why = if ds.rows > 0 {
             // The same language again, row after row (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack sets 1031 in every
             // OnAfterGetRecord), changes nothing.
-            (ds.language.as_deref() != target)
-                .then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
+            (!same).then(|| format!("CurrReport.Language := {n} after the dataset's first data item was written"))
         } else {
             ds.language = target.map(str::to_string);
             // What a Word, Excel or Html document holds in such a language is not measured.
@@ -304,7 +307,7 @@ impl Session {
             // Kept, not pinned: on BC 29 the company captions of the header stay en-US (refusing them would lose
             // corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, which does
             // not read the dataset).
-            (labels && target.is_some()).then(|| {
+            (labels && target.is_some() && !texts_measured).then(|| {
                 format!("CurrReport.Language := {n} with a Labels block (its texts in that language are not pinned)")
             })
         };
@@ -312,7 +315,10 @@ impl Session {
             ds.culture_unpinned
                 .get_or_insert(format!("the SaveAs dataset after {why}"));
         }
-        Ok(())
+        if same {
+            return Ok(());
+        }
+        self.set_dataset_text_language(&schema, texts_measured.then_some(n), labels)
     }
 }
 

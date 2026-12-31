@@ -164,6 +164,8 @@ pub struct Layout {
     pub dataset_reasons: Vec<String>,
     /// The `labels` section: (name, text).
     pub labels: Vec<(String, String)>,
+    /// `ir::Report::unread_labels`.
+    pub unread_labels: bool,
     /// The layouts of the `rendering` section: (name, type lower-case, LayoutFile as written, MimeType).
     pub rendering: Vec<(String, String, String, String)>,
     /// `DefaultRenderingLayout`.
@@ -180,9 +182,11 @@ pub struct Layout {
 
 /// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
 /// none of which reaches the dataset; an empty text reads as the name (corpus:"PZ Report Labels":
-/// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal.
-fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String> {
+/// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal. The bool: the section also has a
+/// `label(Name; ENU = '..')`, which is not among the entries.
+fn label_entries(section: &ast::Section) -> Result<(Vec<(String, String)>, bool), String> {
     let mut out = Vec::new();
+    let unread = section.sections().any(|s| s.name().eq_ignore_ascii_case("label"));
     for p in section.properties() {
         let (name, value) = (p.name(), p.value_text());
         let value = value.trim();
@@ -215,7 +219,7 @@ fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String
         }
         out.push((name.clone(), if text.is_empty() { name } else { text }));
     }
-    Ok(out)
+    Ok((out, unread))
 }
 
 /// The value of a property written as one text literal (`'it''s'`), unquoted.
@@ -456,6 +460,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         layout_file_missing: layout_file_missing(obj),
         dataset_reasons: Vec::new(),
         labels: Vec::new(),
+        unread_labels: false,
         rendering: rendering_layouts(obj),
         layout_properties: [("RDLCLayout", "rdlc"), ("WordLayout", "word"), ("ExcelLayout", "excel")]
             .iter()
@@ -572,7 +577,10 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
             "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
+                Ok((l, unread)) => {
+                    out.labels.extend(l);
+                    out.unread_labels |= unread;
+                }
                 Err(why) => out.dataset_reasons.push(why),
             },
             n if LAYOUT_SECTIONS.contains(&n) => out
@@ -877,6 +885,8 @@ pub struct ExtLayout {
     pub reasons: Vec<String>,
     /// The `labels` section of the extension.
     pub labels: Vec<(String, String)>,
+    /// `ir::Report::unread_labels`.
+    pub unread_labels: bool,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
     /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
@@ -921,6 +931,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         adds: Vec::new(),
         reasons: Vec::new(),
         labels: Vec::new(),
+        unread_labels: false,
         output: Vec::new(),
         layouts: Vec::new(),
         layout_properties: al_ir::report_layouts::layout_property_files(|n| object_property(obj, n))
@@ -1019,7 +1030,10 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
             "requestpage" => {}
             // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
             "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
+                Ok((l, unread)) => {
+                    out.labels.extend(l);
+                    out.unread_labels |= unread;
+                }
                 Err(why) => out.reasons.push(format!("reportextension {why}")),
             },
             n if LAYOUT_SECTIONS.contains(&n) => {
@@ -1695,6 +1709,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         about_text: layout.about_text.clone(),
         layout: layout.default_layout,
         labels: layout.labels.clone(),
+        unread_labels: layout.unread_labels,
         dataset_unsupported: layout.dataset_reasons.clone(),
         layout_file_missing: layout.layout_file_missing,
         rendering_layouts: layout
@@ -2260,6 +2275,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             added,
             adds,
             labels: cx.layout.labels.clone(),
+            unread_labels: cx.layout.unread_labels,
         },
         reasons,
     )

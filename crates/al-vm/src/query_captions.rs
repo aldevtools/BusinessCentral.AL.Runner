@@ -126,12 +126,7 @@ impl Session {
     }
 
     /// [`Self::caption_without_class`] of a field that is not a system field, searched in `languages`, first one first.
-    pub(crate) fn caption_in_languages(
-        &self,
-        t: &TableDef,
-        field: usize,
-        languages: &[i32],
-    ) -> Result<String, String> {
+    pub(crate) fn caption_in_languages(&self, t: &TableDef, field: usize, languages: &[i32]) -> Result<String, String> {
         let f = &t.fields[field];
         let sources = self.caption_sources(t, field)?;
         for &language in languages {
@@ -151,6 +146,13 @@ impl Session {
         }
         let english = self.caption_entry(&sources, "ENU", "en-US")?;
         Ok(english.unwrap_or_else(|| f.name.clone()))
+    }
+
+    /// Whether a CaptionML of field `field` of `t` has an entry for `language` itself, not for its primary language.
+    pub(crate) fn caption_ml_names(&self, t: &TableDef, field: usize, language: i32) -> Result<bool, String> {
+        let [own, _] = language_names(language);
+        let sources = self.caption_sources(t, field)?;
+        Ok(own.is_some_and(|(code, _)| sources.iter().any(|s| s.ml && s.entry(code).is_some())))
     }
 
     /// The objects that say something about the caption of field `field` of `t`, the one that counts most first: the table
