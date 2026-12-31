@@ -233,6 +233,14 @@ impl<'a> Content<'a> {
         (self.node(kid).kind != ir::XmlNodeKind::Field).then_some(last)
     }
 
+    /// The import reads a second element for a table element and for one with nothing below it in the port. BC repeats a
+    /// text element with child elements too, which the import does not.
+    fn import_repeats(&self, kid: &Kid) -> bool {
+        let (Kid::Own(Decl { node, .. }) | Kid::Ref(node, _)) = kid;
+        let nodes = &self.schemas.port.xp.nodes;
+        nodes[*node].kind == ir::XmlNodeKind::Table || nodes.iter().all(|n| n.parent != Some(*node))
+    }
+
     /// An explicit `MaxOccurs` on the last child: whether it may repeat has no cell.
     fn sets_max(&self) -> bool {
         let last = self.read.checked_sub(1).and_then(|last| self.kids().get(last));
@@ -258,7 +266,7 @@ impl<'a> Content<'a> {
                 expected => content_error(e, &what, &expected),
             });
         };
-        if at < self.read && self.sets_max() {
+        if at < self.read && (self.sets_max() || !self.import_repeats(&kids[at])) {
             return Err(Stop::Unmeasured);
         }
         match &kids[at] {

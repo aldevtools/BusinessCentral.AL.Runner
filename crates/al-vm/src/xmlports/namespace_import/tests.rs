@@ -292,9 +292,14 @@ fn a_document_the_rule_does_not_decide_is_unmeasured() {
         "<ns1:A>t</ns1:A><ns1:B></ns1:B>",
         // A repeated element with another prefix of the same namespace.
         r#"<ns1:A>t</ns1:A><p:A xmlns:p="urn:1">t</p:A><ns1:B><ns1:C>t</ns1:C></ns1:B>"#,
+        // A repeat of a text element that has child elements: the import does not take it.
+        "<ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B><ns1:B><ns1:C>t</ns1:C></ns1:B>",
     ] {
         assert_eq!(answer(&plain, &root(inner)), "main", "{inner}");
     }
+    // A leaf text element repeats.
+    let twice = root("<ns1:A>t</ns1:A><ns1:A>t</ns1:A><ns1:B><ns1:C>t</ns1:C></ns1:B>");
+    assert_eq!(answer(&plain, &twice), "OK");
 }
 
 /// What is read before the import stops: the measured trigger logs have the rows before the place, and none after it.
