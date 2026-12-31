@@ -262,3 +262,50 @@ codeunit 50129 "W_html"
         A.Go(ReportFormat::Html, 1031, 0, 0, 0, '', false);
     end;
 }
+
+// Another language is held by the instance or by the run around the SaveAs: keeps main's refusal.
+codeunit 50130 "P_held_saveas2057"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure T()
+    var
+        A: Codeunit "N Run";
+    begin
+        A.HeldFromSaveAs();
+    end;
+
+    [RequestPageHandler]
+    procedure HandlePage(var P: TestRequestPage "N Pdf")
+    begin
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 50131 "P_around1033_static"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure T()
+    var
+        A: Codeunit "N Run";
+    begin
+        A.InsideRun1033(true);
+    end;
+}
+
+codeunit 50132 "P_around1033_variable"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure T()
+    var
+        A: Codeunit "N Run";
+    begin
+        A.InsideRun1033(false);
+    end;
+}

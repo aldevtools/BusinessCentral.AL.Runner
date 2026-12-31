@@ -12,6 +12,14 @@ report 50100 "N Pdf"
             column(Number; Number) { }
         }
     }
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            if Do1.GetPre() <> 0 then
+                CurrReport.Language := Do1.GetPre();
+        end;
+    }
     rendering
     {
         layout(Rdlc)
@@ -27,6 +35,8 @@ report 50100 "N Pdf"
             GlobalLanguage(Do1.GetGlobal());
         if Do1.GetPre() <> 0 then
             CurrReport.Language := Do1.GetPre();
+        if Do1.GetRegion() = 'fail' then
+            Error('stopped by the test');
         if Do1.GetRegion() <> '' then
             CurrReport.FormatRegion := Do1.GetRegion();
     end;
@@ -48,6 +58,17 @@ codeunit 50101 "N Do"
         Pre: Integer;
         Global: Integer;
         Region: Text;
+        Static: Boolean;
+
+    procedure SetStatic(S: Boolean)
+    begin
+        Static := S;
+    end;
+
+    procedure GetStatic(): Boolean
+    begin
+        exit(Static);
+    end;
 
     procedure Set(P: Integer; G: Integer; R: Text)
     begin
@@ -69,6 +90,38 @@ codeunit 50101 "N Do"
     procedure GetRegion(): Text
     begin
         exit(Region);
+    end;
+}
+
+report 50105 "N Outer"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(R; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        R1: Report "N Pdf";
+        Blob: Codeunit "N Blob";
+        Do1: Codeunit "N Do";
+        O: OutStream;
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        Blob.Out(O);
+        if Do1.GetStatic() then
+            Ok := Report.SaveAs(Report::"N Pdf", '', ReportFormat::Pdf, O)
+        else
+            Ok := R1.SaveAs('', ReportFormat::Pdf, O);
+        if not Ok then
+            Error('SaveAs failed: %1', GetLastErrorText());
     end;
 }
 
@@ -97,6 +150,45 @@ codeunit 50102 "N Run"
         GlobalLanguage(1033);
         if not Ok then
             Error('SaveAs failed: %1', GetLastErrorText());
+    end;
+
+    // Session 1031: the variable holds 2057 from the request page of an earlier RunRequestPage, then saves as Pdf.
+    procedure HeldFromSaveAs()
+    var
+        R1: Report "N Pdf";
+        Blob: Codeunit "N Blob";
+        Do1: Codeunit "N Do";
+        O: OutStream;
+        Ok: Boolean;
+    begin
+        SetRow();
+        GlobalLanguage(1031);
+        Do1.Set(2057, 0, '');
+        R1.RunRequestPage();
+        Do1.Set(0, 0, '');
+        Blob.Out(O);
+        Ok := R1.SaveAs('', ReportFormat::Pdf, O);
+        GlobalLanguage(1033);
+        if not Ok then
+            Error('SaveAs failed: %1', GetLastErrorText());
+    end;
+
+    // A SaveAs as Pdf in session 1031 inside the SaveAs of a variable with Language 1033.
+    procedure InsideRun1033(Static: Boolean)
+    var
+        Outer: Report "N Outer";
+        Blob: Codeunit "N Blob";
+        Do1: Codeunit "N Do";
+        O: OutStream;
+    begin
+        SetRow();
+        GlobalLanguage(1033);
+        Do1.Set(0, 0, '');
+        Do1.SetStatic(Static);
+        Blob.Out(O);
+        Outer.Language := 1033;
+        Outer.SaveAs('', ReportFormat::Xml, O);
+        GlobalLanguage(1033);
     end;
 
     local procedure SetRow()
