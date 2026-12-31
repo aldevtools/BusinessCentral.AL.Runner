@@ -55,13 +55,14 @@ impl Session {
         old: &[Value],
         stored: &mut [Value],
         read_rolled: bool,
+        stamped_over: Option<&(usize, Value)>,
     ) -> Result<(), Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
         let respelled = |i: &usize| match (&old[*i], &stored[*i]) {
             (Value::Text(a), Value::Text(b)) | (Value::Code(a), Value::Code(b)) => a != b,
             _ => false,
         };
-        if t.keys[0].iter().any(respelled) && self.holds_current_version(rec, t, old) {
+        if t.keys[0].iter().any(respelled) && self.holds_current_version(rec, t, old, stamped_over) {
             assume(Assumption::LatinAccentOrder);
             for &i in &t.keys[0] {
                 stored[i] = old[i].clone();
@@ -76,7 +77,15 @@ impl Session {
     /// counts once a Commit, a Count of the table or the Insert's own used result sent the row; after anything else, and
     /// for an Insert through a RecordRef, it does not (not measured). A version that came with TransferFields counts only
     /// when LockTable is all the variable ran after it (KeptSpellingByArrival).
-    fn holds_current_version(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
+    ///
+    /// `stamped_over` is the version the Modify replaced in the buffer, `None` when it left the buffer's version.
+    fn holds_current_version(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        old: &[Value],
+        stamped_over: Option<&(usize, Value)>,
+    ) -> bool {
         let r = rec.borrow();
         let version = crate::version_entry::row_version(t, old);
         if version == 0 {
@@ -84,7 +93,11 @@ impl Session {
         }
         if r.row_id != crate::version_entry::held_row(t, old) {
             let ran = |ops: &[RecordOp]| r.methods.others_are(ops);
-            return crate::version_entry::row_version(t, &r.fields) == version
+            let buffer = match stamped_over {
+                Some((_, Value::BigInteger(v))) => *v,
+                _ => crate::version_entry::row_version(t, &r.fields),
+            };
+            return buffer == version
                 && (ran(&[RecordOp::TransferFields, RecordOp::LockTable])
                     || ran(&[RecordOp::Clear, RecordOp::TransferFields, RecordOp::LockTable]));
         }
