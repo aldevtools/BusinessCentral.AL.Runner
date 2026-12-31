@@ -334,11 +334,7 @@ impl Session {
             let (ext_inst, e) = &run.exts[k];
             match self.modify_trigger_kind(run, r, m.item, trigger) {
                 Some(kind) => {
-                    let flow = self.report_trigger_call(*e, t, ext_inst.clone(), kind)?;
-                    if flow.is_some() {
-                        self.cleared_report_extension_asked_flow();
-                    }
-                    broke |= flow == Some(Flow::Break);
+                    broke |= self.report_trigger_call(*e, t, ext_inst.clone(), kind)? == Some(Flow::Break);
                 }
                 None => {
                     self.call(*e, t, ext_inst.clone(), Vec::new())?;

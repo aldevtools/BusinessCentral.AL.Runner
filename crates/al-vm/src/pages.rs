@@ -1123,6 +1123,7 @@ impl Session {
             return Err(e);
         }
         Ok(if answers.contains(&false) {
+            self.cleared_report_close_vetoed();
             Some(false)
         } else if answers.is_empty() {
             None

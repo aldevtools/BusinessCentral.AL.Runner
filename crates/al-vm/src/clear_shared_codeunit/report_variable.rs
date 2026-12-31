@@ -13,9 +13,10 @@
 //!   Item_SB_After, Item_SA_After) and a reportextension's triggers around them: "The record is not open." when the
 //!   whole group of the item has run (Item_XT_BeforePre, Item_XT_After), also after `exit` or Skip (End_PreItem_Exit,
 //!   End_PreItem_Skip, End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit,
-//!   End_PreItem_Quit).
+//!   End_PreItem_Quit). The same holds with two reportextensions on the item and with a base item without its own
+//!   trigger (Two_X1BeforePre, Two_X2AfterAfter, NoBase_BeforePre).
 //! - The request page's OnQueryClosePage: the variable is new; a Run or RunModal that goes on from OK fails with that
-//!   error (Close_run_OK_T, Close_runmodal_OK_T), after Cancel and after RunRequestPage nothing fails
+//!   error (Close_run_OK, Close_runmodal_OK), after Cancel and after RunRequestPage nothing fails
 //!   (Close_runmodal_Cancel_T, Close_reqpage_OK_T). A trigger that returns false keeps main's answer.
 //! - OnPostReport (Site_PostReport), a procedure (Site_Proc, P1_runmodal_Proc, End_Proc_ExitValue) and a report
 //!   handler that calls one (RpOn_P1_runmodal_Handler): the variable is new.
@@ -94,6 +95,8 @@ enum Ends {
     ItemTrigger,
     /// OnQueryClosePage: the run fails when its request page closed ([`Session::cleared_report_request_closed`]).
     QueryClose,
+    /// OnQueryClosePage returned false after it: main's answer when the request page closes.
+    Vetoed,
 }
 
 /// Where a report is when the store that holds it is cleared.
@@ -321,8 +324,9 @@ impl Session {
     #[cold]
     pub(crate) fn cleared_report_call_ends(&mut self, left: Option<crate::CallFrame>, returned: bool) {
         let Some(left) = left else { return };
+        let page_end = |e| matches!(e, Ends::QueryClose | Ends::Vetoed);
         let ended = (self.report.cleared_running)
-            .take(|p| p.serial == left.serial && (p.ends == Ends::Call || p.ends == Ends::QueryClose && !returned));
+            .take(|p| p.serial == left.serial && (p.ends == Ends::Call || page_end(p.ends) && !returned));
         for p in ended.into_iter().filter(|p| returned && p.ends == Ends::Call) {
             self.give_new_instance(&p);
         }
@@ -370,8 +374,9 @@ impl Session {
 
     /// The request page of report `inst` closed. When its OnQueryClosePage cleared the report's holder, the variable is
     /// new, and a Run or RunModal that goes on from an OK (`runs`) fails with "The record is not open."
-    /// (Close_run_OK_T, Close_runmodal_OK_T); after a Cancel and after RunRequestPage nothing fails
-    /// (Close_run_Cancel_T, Close_reqpage_OK_T). `runs` is None when the page ended with an error: main's answer.
+    /// (Close_run_OK, Close_runmodal_OK); after a Cancel and after RunRequestPage nothing fails
+    /// (Close_run_Cancel_T, Close_reqpage_OK_T). `runs` is None when the page ended with an error, and a trigger that
+    /// returned false after the ClearAll() stays recorded: main's answer for both.
     pub(crate) fn cleared_report_request_closed(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
@@ -380,8 +385,12 @@ impl Session {
         if !self.report.cleared_running.any() {
             return Ok(());
         }
-        let cleared = self.take_cleared(inst, Ends::QueryClose);
+        let mut cleared = self.take_cleared(inst, Ends::QueryClose);
+        let vetoed = self.take_cleared(inst, Ends::Vetoed);
         let Some(runs) = runs else { return Ok(()) };
+        if !vetoed.is_empty() {
+            cleared.clear();
+        }
         if cleared.is_empty() {
             return Ok(());
         }
@@ -392,11 +401,13 @@ impl Session {
         Ok(())
     }
 
-    /// A reportextension's item trigger called CurrReport.Skip, Break or Quit: a ClearAll() of the same trigger group is
-    /// not measured there, so its pending effect is dropped.
-    pub(crate) fn cleared_report_extension_asked_flow(&mut self) {
-        if self.report.cleared_running.any() {
-            self.report.cleared_running.take(|p| p.ends == Ends::ItemTrigger);
+    /// An OnQueryClosePage returned false. Business Central crashes when it cleared a report's holder first, so the
+    /// report keeps its instance however the page closes later: main's answer.
+    pub(crate) fn cleared_report_close_vetoed(&mut self) {
+        for p in self.report.cleared_running.pending.borrow_mut().iter_mut() {
+            if p.ends == Ends::QueryClose {
+                p.ends = Ends::Vetoed;
+            }
         }
     }
 
@@ -410,7 +421,7 @@ impl Session {
     pub(crate) fn cleared_report_record_used(&self, rec: &Rc<RefCell<RecordState>>) {
         if self.report.cleared_running.any() {
             let of = |p: &Pending| p.records.iter().any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-            self.report.cleared_running.pending.borrow_mut().retain(|p| !of(p));
+            (self.report.cleared_running.pending.borrow_mut()).retain(|p| p.ends == Ends::Vetoed || !of(p));
         }
     }
 }
