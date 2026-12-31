@@ -262,9 +262,10 @@ codeunit 80603 "NB SR Round 4 Tests"
         Check('A E r30 r40 r50 r30 r20 r30 r30 c30', Log.Take(), '30', Host.Lines."Line No.".Value());
     end;
 
-    // D_s1_d1_same
+    // D_s1_d1_same. A dependent (Provider) part follows main's rule: BC reads its rows again
+    // here, main and head do not (issue 12648).
     [Test]
-    procedure DescendingProviderPart_Action_ReadsTheDependentPart()
+    procedure DescendingProviderPart_Action_ReadsTheDependentPart_AsMain()
     var
         Host: TestPage "NB SR Sub Doc";
     begin
@@ -274,7 +275,7 @@ codeunit 80603 "NB SR Round 4 Tests"
         Host.Lines.GoToKey(10);
         Log.Take();
         Host.Act.Invoke();
-        Check('A E r10 r20 r30 r10 r10 c10 p13 p12 p11 p13 p13 q13', Log.Take(), '10/13', Host.Lines."Line No.".Value() + '/' + Host.Subs."No.".Value());
+        Check('A E r10 r20 r30 r10 r10 c10', Log.Take(), '10/13', Host.Lines."Line No.".Value() + '/' + Host.Subs."No.".Value());
     end;
 
     // kRng_pre_goto: the walk loads the part for D0 without serving it, so main's answer stays.

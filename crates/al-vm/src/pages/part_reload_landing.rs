@@ -8,6 +8,10 @@
 //! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
+//! The save of a host edit that an action makes first keeps the load of the part back ([`ActionSave`]). The reload of the
+//! action makes it; where none did, also after a failed action, the end of the action does
+//! ([`Session::load_parts_the_save_left`], main's answer).
+//!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
 
@@ -311,9 +315,9 @@ impl Session {
         self.current_record_trigger(child, before)
     }
 
-    /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read that passes a record by
-    /// (`GoToKey`): BC finds from the held line on each of those records and this load does not, so the record the host
-    /// arrives on would give neither BC's line nor main's. Main's answer stays for it.
+    /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read
+    /// that passes a record by (`GoToKey`): BC finds from the held line on each of those records and this load does not, so
+    /// the record the host arrives on would give neither BC's line nor main's. Main's answer stays for it.
     pub(super) fn note_read_passed_by(&self, host: &St, child: &St, moved: bool) {
         if !moved
             || self.part_landing_measured(host, true)
