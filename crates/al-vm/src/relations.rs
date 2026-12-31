@@ -182,9 +182,14 @@ impl Session {
                 }
                 let stored = &r.fields[c.field];
                 let ok = match entered {
-                    // A `filter(...)` condition on the validated field itself takes the value being validated
-                    // (assumption relation-condition-own-field).
-                    Some((pos, value)) if c.filter && c.field == pos => {
+                    // The one `filter(...)` condition of an arm, on the validated Code field itself, takes the value being
+                    // validated (assumption relation-condition-own-field).
+                    Some((pos, value))
+                        if c.filter
+                            && c.field == pos
+                            && arm.conditions.len() == 1
+                            && matches!(t.fields[pos].ty, RtType::Code(_)) =>
+                    {
                         let ok = self.relation_cond_holds(t, field_name, c, value)?;
                         // Marked only where the stored value would answer otherwise.
                         if self.relation_cond_answer(t, field_name, c, stored).ok().map(|a| a.0) != Some(ok) {

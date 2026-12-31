@@ -1,0 +1,14 @@
+# gate: al-vm/src/relations.rs, first_arm_that_applies (the own axes) and quoted_not_equal (the quote axes)
+own field type	cells	Code
+own condition kind	cells	filter
+own conditions in arm	cells	1
+own relation mixed by table extensions	cells	no
+own route	rule
+own held value	rule
+own filter expression	rule
+own else arm	rule
+quote field type	cells	Code
+quote operator	cells	<>
+quote literal content	cells	quote characters only, a quoted value
+quote characters read	rule	0|1|3
+quote route	rule

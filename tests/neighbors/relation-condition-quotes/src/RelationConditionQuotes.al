@@ -20,6 +20,8 @@ table 77301 "NB RCQ Source"
         field(10; OwnFilter; Code[20]) { TableRelation = if (OwnFilter = filter(<> 'A')) "NB RCQ Target".Code; }
         field(11; Kind; Code[20]) { }
         field(12; OtherFilter; Code[20]) { TableRelation = if (Kind = filter(<> 'A')) "NB RCQ Target".Code; }
+        field(13; OwnText; Text[20]) { TableRelation = if (OwnText = filter(<> 'A')) "NB RCQ Target".Code; }
+        field(14; TwoConds; Code[20]) { TableRelation = if (TwoConds = filter(<> 'A'), Kind = filter(<> 'Z')) "NB RCQ Target".Code; }
     }
     keys { key(PK; PK) { } }
 }
@@ -164,5 +166,21 @@ codeunit 77302 "NB RCQ Tests"
         Source: Record "NB RCQ Source";
     begin
         Source.Validate(OtherFilter, 'X');
+    end;
+
+    [Test]
+    procedure OwnText_Excluded()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(OwnText, 'A');
+    end;
+
+    [Test]
+    procedure TwoConds_Excluded()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(TwoConds, 'A');
     end;
 }
