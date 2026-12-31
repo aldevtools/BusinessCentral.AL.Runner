@@ -23,13 +23,25 @@ format of the SaveAs	Excel	corpus-pr3103:"Test Report Language Start"/SaveAsExce
 format of the SaveAs	Html	corpus-pr3103:"Test Report Language Start"/SaveAsHtmlWordLayout_Init1031_Session1033_NoRegion
 format of the SaveAs	Word layout	corpus-pr3103:"Test Report Language Start"/SaveAsWordWordLayout_Init1031_Session1033_NoRegion
 FormatRegion	none	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
-FormatRegion	set	NOT MEASURED in the probes of this entry
+FormatRegion	variable de-DE	corpus-pr3103:"Test Report Language Shapes"/SaveAsVariableRegionDeDE_Pre1031
+FormatRegion	property de-DE	corpus-pr3103:"Test Report Language Shapes"/ExecuteRegionProperty_Pre3079
+FormatRegion	trigger de-DE	corpus-pr3103:"Test Report Language Shapes"/SaveAsVariable1031_PreAssignsRegionDeDE
+FormatRegion	en-US after the language	corpus-pr3103:"Test Report Language Shapes"/SaveAs_Pre1031_ThenRegionEnUS
 run of the variable	first	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
 run of the variable	later	NOT MEASURED no second start of one variable
 request page	not opened	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
-request page	opened	NOT MEASURED no cell opens a request page
+request page	opened	corpus-pr3103:"Test Report Language Shapes"/RunRequestPage_Pre3079
 nesting	outermost	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
-nesting	inside another report	NOT MEASURED no nested report cell
+nesting	inside another report	corpus-pr3103:"Test Report Language Shapes"/NestedExecute_Pre1031
+start	Print	corpus-pr3103:"Test Report Language Shapes"/Print_Pre1031
+start	Print of variable	corpus-pr3103:"Test Report Language Shapes"/PrintVariable1031
+trigger language	1036	corpus-pr3103:"Test Report Language Shapes"/Execute_Init1036
+trigger language	2067	corpus-pr3103:"Test Report Language Shapes"/SaveAsVariable1031_Init2067
+column code	none	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+column code	expression	corpus-pr3103:"Test Report Language Shapes"/ExecuteVariable1031_ColumnExpression
+column code	report extension	corpus-pr3103:"Test Report Language Shapes"/ExecuteVariable1031_ReportExtension
+labels	none	corpus-pr3103:"Test Report Language Start"/RunVariable1031_InitNone_NoRegion
+labels	block	corpus-pr3103:"Test Report Language Shapes"/SaveAsVariable1031_Labels
 layout	RDLC	corpus-pr3103:"Test Report Language Start"/SaveAsPdf_Init1033_Session1031_NoRegion
 layout	Word	corpus-pr3103:"Test Report Language Start"/SaveAsWordWordLayout_Init1031_Session1033_NoRegion
 layout	Custom	NOT MEASURED no cell merges a Custom layout

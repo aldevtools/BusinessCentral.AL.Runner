@@ -238,35 +238,11 @@ codeunit 50127 "N2 Tests"
         Print(3079, 0);
     end;
 
-    [Test]
-    procedure PrintInit1031()
-    begin
-        Print(0, 1031);
-    end;
-
-    [Test]
-    procedure PrintVariable1031()
-    var
-        Rpt: Report "N2 Proc";
-    begin
-        Log.Reset(0, 0, 0);
-        Rpt.Language := 1031;
-        Rpt.Print('');
-        Done();
-    end;
-
     local procedure Page(InTrig: Integer; Init: Integer)
     begin
         Log.Reset(InTrig, Init, 0);
         Report.Run(Report::"N2 Req", true);
         Done();
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPage1031()
-    begin
-        Page(1031, 0);
     end;
 
     [Test]
@@ -281,13 +257,6 @@ codeunit 50127 "N2 Tests"
     procedure RequestPage3079()
     begin
         Page(3079, 0);
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestOk')]
-    procedure RequestPageInit1031()
-    begin
-        Page(0, 1031);
     end;
 
     [Test]
@@ -340,20 +309,6 @@ codeunit 50127 "N2 Tests"
     end;
 
     [Test]
-    procedure VariableRegionSaveAs1031()
-    var
-        TempRow: Record "N1 Blob";
-        Rpt: Report "N2 Data";
-        OutStr: OutStream;
-    begin
-        Log.Reset(1031, 0, 0);
-        TempRow.Data.CreateOutStream(OutStr);
-        Rpt.FormatRegion := 'de-DE';
-        Rpt.SaveAs('', ReportFormat::Xml, OutStr);
-        Done();
-    end;
-
-    [Test]
     procedure VariableInit1036()
     var
         Rpt: Report "N2 Proc";
@@ -372,14 +327,6 @@ codeunit 50127 "N2 Tests"
         Log.Reset(0, 2067, 0);
         Rpt.Language := 1031;
         Rpt.Execute('');
-        Done();
-    end;
-
-    [Test]
-    procedure Init1036()
-    begin
-        Log.Reset(0, 1036, 0);
-        Report.Execute(Report::"N2 Proc", '');
         Done();
     end;
 

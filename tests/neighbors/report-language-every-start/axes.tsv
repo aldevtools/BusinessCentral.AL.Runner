@@ -1,12 +1,15 @@
 # gate: al-vm/src/reports/format_region.rs, language_alone_served and run_variable_language; al-vm/src/reports/property_gates.rs, session_pdf
 session language	cells	1033|1031
 variable Language	cells	none|1031
-trigger language	cells	none|1031|1033|2057|3079
+trigger language	cells	none|1031|1033|2057|3079|1036|2067
+# An OnInitReport language is served only in Run or Execute of a variable with a Language; every other start keeps main's answer.
 trigger	cells	OnInitReport|OnPreReport|OnAfterGetRecord
-start	cells	SaveAs variable|Run variable|Execute variable|SaveAs|Run
+start	cells	SaveAs variable|Run variable|Execute variable|SaveAs|Run|Print
 format of the SaveAs	cells	Xml|Pdf|Word|Excel|Html|Word layout
-FormatRegion	cells	none
+FormatRegion	cells	none|variable de-DE|property de-DE|trigger de-DE|en-US after the language
 run of the variable	cells	first
-request page	cells	not opened
-nesting	cells	outermost
+request page	cells	not opened|opened
+nesting	cells	outermost|inside another report
 layout	cells	RDLC|Word
+column code	cells	none
+labels	cells	none

@@ -55,11 +55,14 @@ impl crate::Session {
             )));
         }
         // A Pdf in session 1031 (corpus PR 3091 "Test Report Language Scope"): the document does not hold the dataset header, but
-        // a subscriber that merges a Custom layout gets it.
+        // a subscriber that merges a Custom layout gets it. No other language may be set in the run: not by the caller, and
+        // not by an OnInitReport, which runs after this gate.
         let session_pdf = format == "Pdf"
             && !custom_layout
             && (self.global_language(), variable_language, variable_region) == (1031, None, None)
-            && schema.report().format_region.is_none();
+            && schema.report().format_region.is_none()
+            && schema.report().on_init.is_none()
+            && self.report.curr_report_language.is_none();
         if session_pdf {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
         } else if (language != 1033 || variable_region.is_some())

@@ -383,6 +383,16 @@ codeunit 50993 "SL Tests"
         Rpt.Run();
         exit(Format(true));
     end;
+
+    procedure PdfInit1031()
+    var
+        B: Record "SL Row";
+        O: OutStream;
+    begin
+        B.Data.CreateOutStream(O);
+        GlobalLanguage(1031);
+        Report.SaveAs(Report::"SL Init Pdf", '', ReportFormat::Pdf, O);
+    end;
 }
 
 report 50997 "SL Outer"
@@ -402,6 +412,17 @@ report 50998 "SL Init"
     trigger OnInitReport()
     begin
         CurrReport.Language := 1031;
+    end;
+}
+
+report 50999 "SL Init Pdf"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
+    dataset { dataitem(T; "SL Row") { column(TId; Id) { } } }
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 1033;
     end;
 }
 "#;
@@ -519,6 +540,13 @@ fn only_the_first_run_of_a_variable_with_a_language_is_served() {
 #[test]
 fn a_language_set_in_oninitreport_stays_the_callers() {
     assert_refused("CallerAfterInitLanguage", "1031");
+}
+
+/// A Pdf in session 1031 is served only for a run in the session language throughout. OnInitReport can set another one, which
+/// is not measured there.
+#[test]
+fn a_session_1031_pdf_of_a_report_with_oninitreport_is_refused() {
+    assert_refused("PdfInit1031", "Report.SaveAs as Pdf in language 1031");
 }
 
 /// corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns and corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS: `CurrReport.Language := 1031`

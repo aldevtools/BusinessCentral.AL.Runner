@@ -201,44 +201,9 @@ codeunit 50103 "M1 Tests"
     [Test]
     procedure Run_S1033_P1031() begin Go(1033, 0, 2, 1031, 10); end;
 
-    // b) OnInitReport sets a language, saved in each format
-    [Test]
-    procedure Pdf_S1033_I1031() begin Go(1033, 0, 1, 1031, 5); end;
-
-    [Test]
-    procedure Word_S1033_I1031() begin Go(1033, 0, 1, 1031, 6); end;
-
-    [Test]
-    procedure Excel_S1033_I1031() begin Go(1033, 0, 1, 1031, 7); end;
-
-    [Test]
-    procedure WordHtml_S1033_I1031() begin Go(1033, 0, 1, 1031, 8); end;
-
-    [Test]
-    procedure WordWord_S1033_I1031() begin Go(1033, 0, 1, 1031, 9); end;
-
-    [Test]
-    procedure Xml_S1031_I1033() begin Go(1031, 0, 1, 1033, 4); end;
-
-    [Test]
-    procedure Pdf_S1031_I1033() begin Go(1031, 0, 1, 1033, 5); end;
-
-    [Test]
-    procedure Word_S1031_I1033() begin Go(1031, 0, 1, 1033, 6); end;
-
-    [Test]
-    procedure Excel_S1031_I1033() begin Go(1031, 0, 1, 1033, 7); end;
-
-    [Test]
-    procedure WordHtml_S1031_I1033() begin Go(1031, 0, 1, 1033, 8); end;
-
-    [Test]
-    procedure WordWord_S1031_I1033() begin Go(1031, 0, 1, 1033, 9); end;
-
+    // b) OnInitReport sets a language outside a run of a variable with a Language: these keep main's answer and leave the
+    // language in the session, so each has its own codeunit in Last.al.
     // c) Boolean texts, and the Xml datasets in another language
-    [Test]
-    procedure Xml_S1033_I1031() begin Go(1033, 0, 1, 1031, 4); end;
-
     [Test]
     procedure Xml_S1033_P3079() begin Go(1033, 0, 2, 3079, 4); end;
 
@@ -251,16 +216,20 @@ codeunit 50103 "M1 Tests"
     [Test]
     procedure VarXml_S1033_V1031_I0() begin Go(1033, 1031, 1, 0, 1); end;
 
-    [Test]
-    procedure VarXml_S1033_V1031_I1031() begin Go(1033, 1031, 1, 1031, 1); end;
-
-    [Test]
-    procedure VarXml_S1033_V1031_I1033() begin Go(1033, 1031, 1, 1033, 1); end;
-
-    [Test]
-    procedure VarXml_S1033_V1031_I2057() begin Go(1033, 1031, 1, 2057, 1); end;
-
     local procedure Go(Session: Integer; VarLanguage: Integer; SetWhere: Integer; SetLanguage: Integer; How: Integer)
+    var
+        Start: Codeunit "M1 Start";
+    begin
+        Start.Go(Session, VarLanguage, SetWhere, SetLanguage, How);
+    end;
+}
+
+codeunit 50189 "M1 Start"
+{
+    var
+        Log: Codeunit "M1 Log";
+
+    procedure Go(Session: Integer; VarLanguage: Integer; SetWhere: Integer; SetLanguage: Integer; How: Integer)
     var
         TempBlob: Codeunit "Temp Blob";
         Rdlc: Report "M1 Rdlc";

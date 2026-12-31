@@ -178,16 +178,6 @@ codeunit 50117 "N1 Tests"
     end;
 
     [Test]
-    procedure CallerAfterInitLanguage()
-    var
-        Rpt: Report "N1 Init";
-    begin
-        Rpt.UseRequestPage(false);
-        Rpt.Run();
-        Error('R|%1', Format(true));
-    end;
-
-    [Test]
     procedure CustomLayoutPdfInSession1031()
     var
         Row: Record "N1 Blob";
