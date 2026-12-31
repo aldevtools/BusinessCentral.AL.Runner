@@ -312,6 +312,8 @@ impl Session {
         }
         let rec = self.page_rec(child);
         self.read_refilled_row(child, &rec, &rows[at])?;
+        // The shown line is the row read last now.
+        child.borrow_mut().last_row_read = Default::default();
         Ok(true)
     }
 
