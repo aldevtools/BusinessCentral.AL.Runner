@@ -26,9 +26,7 @@ impl KeySpelling {
     /// Whether no save runs and no record it noted still lives.
     pub(crate) fn holds_no_record(&self) -> bool {
         let lives = |w: &Weak<RefCell<RecordState>>| w.strong_count() > 0;
-        !self.by_save_record
-            && !lives(&self.writes_new)
-            && !self.kept.as_ref().is_some_and(|(w, _)| lives(w))
+        !self.by_save_record && !lives(&self.writes_new) && !self.kept.as_ref().is_some_and(|(w, _)| lives(w))
     }
 
     /// Whether the Modify of `rec` that runs now is the page's own save of a key the page code changed.
@@ -84,12 +82,7 @@ impl Session {
     }
 
     /// The page's own Modify of `rec`. `respells`: `page_respells_key` before OnModifyRecord.
-    pub(super) fn modify_page_row(
-        &mut self,
-        st: &St,
-        rec: &Rec,
-        respells: bool,
-    ) -> Result<Value, Signal> {
+    pub(super) fn modify_page_row(&mut self, st: &St, rec: &Rec, respells: bool) -> Result<Value, Signal> {
         if respells {
             self.pages.spelling.writes_new = Rc::downgrade(rec);
         }
@@ -115,10 +108,7 @@ impl Session {
             return;
         };
         let mut read = rec.borrow().fields.to_vec();
-        let unchanged = table.keys[0]
-            .iter()
-            .zip(&key)
-            .all(|(&i, k)| !respelled(&read[i], k));
+        let unchanged = table.keys[0].iter().zip(&key).all(|(&i, k)| !respelled(&read[i], k));
         for &i in &table.keys[0] {
             read[i] = stored[i].clone();
         }
