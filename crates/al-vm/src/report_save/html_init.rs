@@ -53,10 +53,18 @@ pub(crate) fn html_layout(program: &al_ir::Program, object: usize) -> Option<Htm
 
 impl ReportState {
     /// A new instance of the variable starts: what the last one did is forgotten.
-    pub(crate) fn forget_init_marks(&mut self, inst: &Inst) {
+    pub(crate) fn forget_run_marks(&mut self, inst: &Inst) {
         let other = |w: &std::rc::Weak<_>| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst));
         self.init_raised.retain(other);
         self.html_refused.retain(other);
+        self.prepared.retain(other);
+        self.rp_init_done.retain(other);
+        self.rp_init_by_handler.retain(other);
+        let of = Rc::as_ptr(inst);
+        self.stored_taken
+            .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
+        self.rests_on_stored
+            .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
     }
 
     /// A use without a cell: the variable whose OnInitReport raised counts as initialized from here on.

@@ -915,23 +915,7 @@ impl Session {
         // A run again after a raised one (`rerun_raised_init`) answers no quit, so the use goes on: no cell has that.
         let again = first && self.report.init_raised(inst);
         if first {
-            self.report.forget_init_marks(inst);
-            self.report
-                .prepared
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            let of = Rc::as_ptr(inst);
-            self.report
-                .stored_taken
-                .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
-            self.report
-                .rests_on_stored
-                .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
-            self.report
-                .rp_init_done
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            self.report
-                .rp_init_by_handler
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+            self.report.forget_run_marks(inst);
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
