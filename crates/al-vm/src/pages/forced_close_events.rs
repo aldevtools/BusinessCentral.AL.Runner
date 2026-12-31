@@ -89,6 +89,14 @@ impl Session {
         }
     }
 
+    /// An `OnAction` is about to settle: what an earlier veto left no longer counts.
+    pub(super) fn start_on_action_settle(&mut self, st: &St) {
+        let mut s = st.borrow_mut();
+        s.forced_close_vetoed_in_action = false;
+        s.forced_close_vetoed = None;
+        s.settling_on_action = true;
+    }
+
     /// Raises OnQueryClosePageEvent: `Closes` goes on with the close. A veto keeps the page open. An error of a subscriber
     /// is shown as a message: a handler that takes it leaves the page open as a veto does, and without one the page closes
     /// with no further close code and the unhandled message comes out, `TestWrapped` where no row is left. An empty error

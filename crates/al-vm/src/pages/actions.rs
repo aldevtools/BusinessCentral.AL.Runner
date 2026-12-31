@@ -1372,12 +1372,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 self.stored_row(&rec)?.is_some()
             };
-            {
-                let mut s = st.borrow_mut();
-                s.forced_close_vetoed_in_action = false;
-                s.forced_close_vetoed = None;
-                s.settling_on_action = true;
-            }
+            self.start_on_action_settle(st);
             if settle && (moved_other || !self.modal_page_left_its_row(st)?) {
                 self.settle_after_action(st)?;
             }
