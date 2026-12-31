@@ -2535,10 +2535,7 @@ impl Session {
             }
             Ok(true) => {
                 let header = self.dataset_header(&schema)?;
-                let after_run = written
-                    .as_ref()
-                    .and_then(|d| d.document.as_ref())
-                    .is_some_and(|d| d.after_run);
+                let after_run = written.as_ref().is_some_and(dataset::Dataset::raises_after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {
                     return self.render_custom_layout(&schema, &format, layout, bytes, (id, &target), filter_views);

@@ -90,6 +90,13 @@ impl SaveDocument {
     }
 }
 
+impl crate::dataset::Dataset {
+    /// Whether the `OnDocumentReady` of this save is still to raise (`SaveDocument::after_run`).
+    pub(crate) fn raises_after_run(&self) -> bool {
+        self.document.as_ref().is_some_and(|d| d.after_run)
+    }
+}
+
 /// A document the event is raised for.
 #[derive(Clone, Copy)]
 pub(crate) struct Document<'a> {
