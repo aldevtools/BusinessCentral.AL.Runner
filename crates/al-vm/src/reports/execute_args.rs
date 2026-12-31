@@ -90,8 +90,8 @@ impl Session {
         call: RefCall,
     ) -> Result<(), Signal> {
         let deferred = self.report_record_ref(inst, schema, record_ref, parameters.is_some(), call)?;
-        let measured = parameters.is_none() && call == RefCall::StaticExecute;
-        self.report.start_record = crate::report_placeholder::StartRecord::of(record_ref, measured);
+        let measured = call == RefCall::StaticExecute;
+        self.report.start_record = crate::report_placeholder::StartRecord::of(record_ref, measured, false);
         self.report.execute_parameters = parameters;
         let ran = self.report_run_unshown(inst, schema, Entry::Execute(call.start()), deferred);
         self.report.execute_parameters = None;

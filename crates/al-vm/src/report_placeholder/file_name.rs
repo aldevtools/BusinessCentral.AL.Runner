@@ -19,15 +19,17 @@ pub(crate) enum StartRecord {
     /// No record argument, or a run on a report variable, also with a SetTableView: a RecordRef that is not open.
     #[default]
     None,
-    /// The record of the static `Run`, or the RecordRef of the static `Execute` without parameters.
+    /// The record of the static `Run` or `RunModal`, or the RecordRef of the static `Execute`, as it is at the start.
     Given(Rc<RefCell<RecordState>>),
-    /// A start no cell measures: `RunModal` with a record, a temporary record, an `Execute` with parameters and a RecordRef.
+    /// A start no cell measures: a temporary record of `RunModal` or `Execute`, an `Execute` of a report variable with a
+    /// RecordRef.
     Unmeasured,
 }
 
 impl StartRecord {
-    /// The record argument of a start, `measured` when a cell has that kind of start.
-    pub(crate) fn of(argument: Option<&Value>, measured: bool) -> Self {
+    /// The record argument of a start: `measured` when a cell has that kind of start, `temporary` when one has it with a
+    /// temporary record.
+    pub(crate) fn of(argument: Option<&Value>, measured: bool, temporary: bool) -> Self {
         let record = match argument {
             None => return StartRecord::None,
             Some(Value::Record(record)) => Some(record.clone()),
@@ -38,16 +40,23 @@ impl StartRecord {
             Some(_) => None,
         };
         match record {
-            Some(record) if measured && !record.borrow().temporary => StartRecord::Given(record),
+            Some(record) if measured && (temporary || !record.borrow().temporary) => StartRecord::Given(record),
             _ => StartRecord::Unmeasured,
         }
     }
 }
 
-/// Whether the cells have the file name BC makes of a caption like this: whole, with `.pdf` behind it. Characters a file
-/// name cannot hold, and a dot or a space at the end, give another name or an error.
+/// The longest caption the event takes; a longer one is BC's error of its parameter.
+const MEASURED_CAPTION: usize = 250;
+
+/// Whether the cells have the file name BC makes of a caption like this: whole, with `.pdf` behind it, and `_` for a slash
+/// between two other characters. Any other character a file name cannot hold, and a dot or a space at the end, give another
+/// name or an error.
 fn plain_file_name(caption: &str) -> bool {
-    !caption.contains(|c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c)) && !caption.ends_with(['.', ' '])
+    !caption.contains(|c: char| c.is_control() || r#"\:*?"<>|"#.contains(c))
+        && !caption.ends_with(['.', ' ', '/'])
+        && !caption.starts_with('/')
+        && !caption.contains("//")
 }
 
 impl Session {
@@ -64,8 +73,9 @@ impl Session {
     }
 
     /// `GetFilename(ReportID, Caption, ObjectPayload, FileExtension, ReportRecordRef, var Filename, var Success)`. The file
-    /// name is the caption with `.pdf`, and empty for an empty caption. With a value no cell measures and a subscriber that
-    /// could read it, the event keeps the older answer: refused when the test can see that subscriber, else not raised.
+    /// name is the caption with `.pdf`, `_` in place of a slash, and empty for an empty caption. With a value no cell
+    /// measures and any subscriber that could read it, the event keeps the older answer for all of them: refused when the
+    /// test can see one, also one that reads nothing, else not raised.
     /// What a subscriber answers changes nothing: the run writes no output.
     pub(super) fn raise_file_name(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
         let caption = self.file_caption(schema);
@@ -78,21 +88,26 @@ impl Session {
             open.push("reportrecordref");
         }
         let id = self.object_id_of(schema.object as u32)? as i32;
-        if !open.is_empty() {
-            if let Some(who) = self.file_name_reader(&open, id, &|u| self.unraised_seen(u), since) {
-                return unsupported(format!(
-                    "a run of report \"{}\" with a subscriber to getfilename ({who}) that takes a value no cell reads (not pinned)",
-                    schema.name()
-                ));
-            }
-            if self.file_name_reader(&open, id, &|_| true, since).is_some() {
-                return Ok(());
-            }
-        }
         let caption = caption.unwrap_or_default();
+        // BC's error for a longer caption was measured with a subscriber that takes it.
+        let too_long = caption.encode_utf16().count() > MEASURED_CAPTION
+            && self.file_name_listener(&|u| self.takes(u, "caption"), since).is_none();
+        if too_long
+            || self
+                .file_name_listener(&|u| self.could_read(u, &open, id), since)
+                .is_some()
+        {
+            return match self.file_name_listener(&|u| self.unraised_seen(u), since) {
+                None => Ok(()),
+                Some(who) => unsupported(format!(
+                    "a run of report \"{}\" with a subscriber to getfilename ({who}) and a value no cell reads (not pinned)",
+                    schema.name()
+                )),
+            };
+        }
         let file = match caption.is_empty() {
             true => String::new(),
-            false => format!("{caption}.pdf"),
+            false => format!("{}.pdf", caption.replace('/', "_")),
         };
         let record = match &run.facts.record {
             StartRecord::Given(record) => {
@@ -122,30 +137,28 @@ impl Session {
         self.raise_reporting(FILE_NAME.platform, &names, &mut args)
     }
 
-    /// A subscriber to the event or to its forward, ReportManagement's own aside, for which `counts` holds, that would run
-    /// now and could read one of the parameters `open` (lower case) in a run of report `id`.
-    fn file_name_reader(
-        &self,
-        open: &[&str],
-        id: i32,
-        counts: &dyn Fn(&Unraised) -> bool,
-        since: Since,
-    ) -> Option<&str> {
-        let reads = |u: &Unraised| {
-            counts(u) && self.unraised_active(u, since.at) && self.could_read(u.object, u.routine, open, id)
-        };
+    /// A subscriber to the event or to its forward, ReportManagement's own aside, that would run now and for which `counts`
+    /// holds.
+    fn file_name_listener(&self, counts: &dyn Fn(&Unraised) -> bool, since: Since) -> Option<&str> {
+        let runs = |u: &Unraised| self.unraised_active(u, since.at) && counts(u);
         let events = &self.engine.events;
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let own = self.report_management_object();
         events
-            .unraised_subscriber(&reporting, Some(FILE_NAME.platform), own, &reads)
-            .or_else(|| events.unraised_subscriber("reportmanagement", Some(FILE_NAME.forward), None, &reads))
+            .unraised_subscriber(&reporting, Some(FILE_NAME.platform), own, &runs)
+            .or_else(|| events.unraised_subscriber("reportmanagement", Some(FILE_NAME.forward), None, &runs))
             .map(|(_, subscriber)| subscriber)
     }
 
-    /// Whether the subscriber has one of the parameters `open` and does not leave before it could read it.
-    fn could_read(&self, object: usize, routine: usize, open: &[&str], id: i32) -> bool {
-        let routine = &self.engine.program.objects[object].routines[routine];
+    fn takes(&self, u: &Unraised, parameter: &str) -> bool {
+        let routine = &self.engine.program.objects[u.object].routines[u.routine];
+        (routine.locals[..routine.params].iter()).any(|slot| slot.name.eq_ignore_ascii_case(parameter))
+    }
+
+    /// Whether the subscriber has one of the parameters `open` (lower case) and does not leave before it could read it in a
+    /// run of report `id`.
+    fn could_read(&self, u: &Unraised, open: &[&str], id: i32) -> bool {
+        let routine = &self.engine.program.objects[u.object].routines[u.routine];
         let slot = |wanted: &str| {
             (routine.locals[..routine.params].iter()).position(|slot| slot.name.eq_ignore_ascii_case(wanted))
         };

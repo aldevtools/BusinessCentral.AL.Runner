@@ -8,11 +8,12 @@
 //! Any other run keeps the older answer: a subscriber the test can see refuses it, any other is not called.
 //! SubstituteReport comes earlier (`reports.rs`).
 
+use super::printer_entry::Entry;
 use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
 use al_builtins::native::unsupported;
-use al_builtins::placeholder_output::EVENT_PDF_KIND;
+use al_builtins::placeholder_output::{EVENT_PDF_KIND, READY_PDF_KIND};
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
 use std::cell::{Cell, RefCell};
@@ -201,7 +202,7 @@ impl Session {
             use al_builtins::assumptions::{Assumption, assume};
             assume(Assumption::ReportDocumentReadyEvent);
         }
-        if self.raise_run_document(schema)? {
+        if self.raise_run_document(schema, READY_PDF_KIND)? {
             // What BC raises after a subscriber replaced the document is not measured.
             return self.refuse_run_events(schema, &[DOWNLOAD, PRINT], "after OnDocumentReady with Success", since);
         }
@@ -373,19 +374,17 @@ impl Session {
         self.raise_reporting(TRAY.platform, &names, &mut args)
     }
 
-    /// `SetupPrinters` of a run. An added printer with an empty payload is BC's error, whose text the raw result redacts
-    /// (cells D_Rdlc and D_Word "add:empty"). Any other payload is refused where the test can see the subscriber.
+    /// `SetupPrinters` of a run: the first added printer whose payload BC does not take ends the run (`printer_entry`). A
+    /// payload no cell has is refused where the test can see the subscriber.
     fn raise_run_printers(&mut self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        let added = self.added_printers()?;
-        let empty = |v: &Value| al_builtins::json::is_empty_object(v);
-        if added.iter().any(|(_, payload)| empty(payload)) {
-            let probe = "corpus pull request 3144, SetupPrinters with an empty payload";
-            return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error_for(probe))));
+        for (_, payload) in self.added_printers()? {
+            match super::printer_entry::check(&payload) {
+                Entry::Fine => {}
+                Entry::Fails(error) => return Err(Signal::Error(Box::new(error))),
+                Entry::Open => return self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", since),
+            }
         }
-        if added.is_empty() {
-            return Ok(());
-        }
-        self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", since)
+        Ok(())
     }
 
     /// Raises `SetupPrinters` for a request page. What the subscribers add is not read: a printer they add is refused.

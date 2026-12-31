@@ -100,7 +100,7 @@ impl Session {
         });
         let printer = matches!(args.get(2), Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
-        self.report.start_record = super::StartRecord::of(args.get(3), !modal);
+        self.report.start_record = super::StartRecord::of(args.get(3), true, !modal);
         let ran = run(self);
         self.report.start_record = super::StartRecord::None;
         self.report.end_run(outer);

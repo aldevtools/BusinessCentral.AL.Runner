@@ -261,7 +261,7 @@ impl Session {
             // `since` is the start of the run: a selection row a trigger has removed again still counts.
             self.refuse_rebound_run_events(schema, since)?;
             assume(Assumption::ReportDocumentReadyEvent);
-            self.raise_run_document(schema)?;
+            self.raise_run_document(schema, Format::Pdf.name())?;
         }
         Ok(())
     }
@@ -349,8 +349,8 @@ impl Session {
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
     /// output, so a subscriber's Success (the answer) changes nothing here. The caller names the assumption.
-    pub(crate) fn raise_run_document(&mut self, schema: &Schema) -> Result<bool, Signal> {
-        let document = run_document(schema, Format::Pdf.name())?;
+    pub(crate) fn raise_run_document(&mut self, schema: &Schema, kind: &str) -> Result<bool, Signal> {
+        let document = run_document(schema, kind)?;
         let made = Document {
             blob: &document,
             documenttype: (schema.report().default_layout_kind == "rdlc").then(|| Format::Pdf.content_type()),

@@ -21,11 +21,13 @@
 //! `mod.rs` writes the output of a rendering save (`write_save_output`: dataset, nothing, or a
 //! placeholder file, from the row `report_save` answers after the run); `files.rs` the placeholder
 //! bytes (PDF, .docx, .xlsx, html); `run.rs` Run/RunModal/Execute of a report that renders
-//! (`run_without_output`); `run_events.rs` the platform events of such a run and `file_name.rs` its GetFilename. A stream
+//! (`run_without_output`); `run_events.rs` the platform events of such a run, `file_name.rs` its GetFilename and
+//! `printer_entry.rs` the check of a printer SetupPrinters added. A stream
 //! Html save of a measured shape takes the real Html of `report_render/` instead of the placeholder.
 
 mod file_name;
 mod files;
+mod printer_entry;
 mod run;
 mod run_events;
 
