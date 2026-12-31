@@ -42,6 +42,11 @@ mod long_view;
 mod long_view_steps;
 mod moves;
 mod opened_row;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the filter and the action ask it in the next commits")
+)]
+mod read_rule;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
