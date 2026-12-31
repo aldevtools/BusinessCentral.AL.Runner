@@ -458,7 +458,7 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        let allowed = self.later_query_close_event(st);
         if matches!(allowed, Err(Signal::Error(_))) {
             refuse_raising_query(st)?;
         }

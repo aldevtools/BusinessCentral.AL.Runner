@@ -1,6 +1,6 @@
-//! A card that closes because its OnAction deleted its row: what an error means before the close and in it, and a second
-//! action on a page a subscriber kept open. The values are cells of a local BC of the 28 series for the assumption
-//! `forced-close-events` (E2tq_again, E2tc_again, E2veto_again, E2q_msg).
+//! A card that closes because its OnAction deleted its row: what an error of OnClosePage means, and a second action on a page
+//! a subscriber kept open. The values are cells of a local BC of the 28 series for the assumption `forced-close-events`
+//! (E2tc_again, E2veto_again). Dialogs need a test session: `tests/neighbors/forced-close-events/` has those cases.
 
 use al_testkit::{run_in, text};
 
@@ -36,7 +36,6 @@ page 69982 "FP Card"
     trigger OnQueryClosePage(CloseAction: Action): Boolean
     begin
         Log.Add('T.query');
-        if Log.GetMode() = 'tq' then Error('raised in tq');
         exit(true);
     end;
     trigger OnClosePage()
@@ -52,9 +51,7 @@ codeunit 69983 "FP Sub"
     local procedure OnQuery(var Rec: Record "FP Row"; var AllowClose: Boolean)
     begin
         Log.Add('E.query');
-        if Log.GetMode() = 'veto' then AllowClose := false;
-        if Log.GetMode() = 'msg' then Message('said in q');
-    end;
+        if Log.GetMode() = 'veto' then AllowClose := false;    end;
     [EventSubscriber(ObjectType::Page, Page::"FP Card", 'OnClosePageEvent', '', false, false)]
     local procedure OnClosed(var Rec: Record "FP Row")
     begin
@@ -64,7 +61,7 @@ codeunit 69983 "FP Sub"
 codeunit 69984 "C"
 {
     var Log: Codeunit "FP Log";
-    local procedure Del(Mode: Text; var P: TestPage "FP Card"): Text
+    local procedure Open(Mode: Text; var P: TestPage "FP Card")
     var R: Record "FP Row"; I: Integer;
     begin
         for I := 1 to 2 do begin
@@ -74,23 +71,22 @@ codeunit 69984 "C"
         Log.SetMode(Mode);
         P.OpenEdit();
         P.First();
-        asserterror begin P.Del.Invoke(); Error('no error'); end;
-        exit(GetLastErrorText() + ' [' + GetLastErrorCode() + ']');
     end;
-    local procedure Raised(Mode: Text): Text
+    procedure PageCloseRaises(): Text
     var P: TestPage "FP Card"; First: Text;
     begin
-        First := Del(Mode, P);
+        Open('tc', P);
+        asserterror P.Del.Invoke();
+        First := GetLastErrorText() + ' [' + GetLastErrorCode() + ']';
         asserterror P.Again.Invoke();
         exit(First + '|' + Log.Take() + '|' + GetLastErrorCode());
     end;
-    procedure PageQueryRaises(): Text begin exit(Raised('tq')); end;
-    procedure PageCloseRaises(): Text begin exit(Raised('tc')); end;
-    procedure EventAsks(): Text begin exit(Raised('msg')); end;
     procedure VetoThenAction(): Text
     var P: TestPage "FP Card"; First: Text;
     begin
-        First := Del('veto', P);
+        Open('veto', P);
+        P.Del.Invoke();
+        First := GetLastErrorCode();
         P.Again.Invoke();
         ClearLastError();
         P.Close();
@@ -98,22 +94,6 @@ codeunit 69984 "C"
     end;
 }
 "#;
-
-#[test]
-fn an_error_before_the_close_becomes_a_message_and_the_page_closes_without_a_handler() {
-    assert_eq!(
-        text(run_in(SRC, "C", "PageQueryRaises")),
-        "Unhandled UI: Message raised in tq [MissingUIHandler]|T.query;|TestPageNotOpened"
-    );
-}
-
-#[test]
-fn a_dialog_of_a_subscriber_before_the_close_comes_out_wrapped() {
-    assert_eq!(
-        text(run_in(SRC, "C", "EventAsks")),
-        "Unhandled UI: Message said in q [TestWrapped]|T.query;E.query;|TestPageNotOpened"
-    );
-}
 
 #[test]
 fn an_error_in_the_close_is_wrapped_closes_the_page_and_skips_the_event() {
@@ -127,6 +107,6 @@ fn an_error_in_the_close_is_wrapped_closes_the_page_and_skips_the_event() {
 fn a_second_action_on_a_kept_page_raises_no_event_and_the_next_close_is_refused() {
     assert_eq!(
         text(run_in(SRC, "C", "VetoThenAction")),
-        "no error [Dialog]|T.query;E.query;again;T.query;E.query;|FormCloseNotAllowed"
+        "PageCloseRequest|T.query;E.query;again;T.query;E.query;|FormCloseNotAllowed"
     );
 }

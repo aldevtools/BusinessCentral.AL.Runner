@@ -11,6 +11,8 @@ use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::AlError;
+use al_builtins::record_fields::Fields;
+use al_builtins::record_op::RecordOp;
 
 const CLOSE_EVENTS: [&str; 2] = ["onqueryclosepageevent", "onclosepageevent"];
 const CLOSE_TRIGGERS: [&str; 2] = ["onqueryclosepage", "onclosepage"];
@@ -39,14 +41,6 @@ const CLOSING: [Step; 3] = [Step::Part, Step::Page, Step::Event];
 /// An error that is no AL statement's own: a dialog nobody handled, or what a handler raised (`dispatch_ui` wraps it).
 fn is_ui_error(e: &AlError) -> bool {
     e.code == "MissingUIHandler" || e.code.starts_with("TestWrapped")
-}
-
-/// A part's trigger was measured with an `Error` of a text only; any other error of it refuses, as the page did before.
-fn part_error_measured(e: &AlError) -> Result<(), Signal> {
-    if e.code == "Dialog" && !e.message.is_empty() {
-        return Ok(());
-    }
-    unsupported(PART_REFUSAL)
 }
 
 /// What an error of any step of the closing phase comes out as; an unhandled dialog is one of them.
@@ -162,6 +156,7 @@ impl Session {
 
     /// The phase before the close. A step that refuses, or whose error was shown, keeps the page open.
     fn ask_forced_close(&mut self, st: &St, part: Option<&St>) -> Result<ForcedClose, Signal> {
+        let row = self.page_rec(st).borrow().fields.clone();
         for step in ASKED {
             let answer = match (step, part) {
                 (Step::Part, None) => continue,
@@ -183,16 +178,13 @@ impl Session {
                 Ok(true) => continue,
                 Ok(false) => {}
                 Err(Signal::Error(e)) => {
-                    if step == Step::Part {
-                        part_error_measured(&e)?;
-                    }
                     if let Some(raised) = self.asked_error(st, *e)? {
                         return Ok(ForcedClose::Raised(raised));
                     }
                 }
                 Err(other) => return Err(other),
             }
-            self.stay_after_refused_forced_close(st)?;
+            self.stay_after_refused_forced_close(st, row)?;
             return Ok(ForcedClose::Stays);
         }
         Ok(ForcedClose::Closes)
@@ -228,7 +220,7 @@ impl Session {
     }
 
     /// The phase of the close: the page closes whatever a step raises. An error of the part's OnClosePage stops nothing, one
-    /// of the page's OnClosePage skips the event (cells CE2pc, E2tc_again).
+    /// of the page's OnClosePage skips the event; the first error comes out (cells CE2pc, E2tc_again, F_CE2pc_tc, F_CE2pc_c).
     fn run_forced_closing(&mut self, st: &St, part: Option<&St>) -> Result<ForcedClose, Signal> {
         let mut raised = None;
         for step in CLOSING {
@@ -241,13 +233,7 @@ impl Session {
             match ran {
                 Ok(()) => {}
                 Err(Signal::Error(e)) => {
-                    if step == Step::Part {
-                        part_error_measured(&e)?;
-                    } else if raised.is_some() {
-                        // The text of two errors is not measured; such a page refused before the rule.
-                        return unsupported(PART_REFUSAL);
-                    }
-                    raised = Some(closing_step_error(&e));
+                    raised.get_or_insert_with(|| closing_step_error(&e));
                     if step == Step::Page {
                         break;
                     }
@@ -256,6 +242,22 @@ impl Session {
             }
         }
         Ok(raised.map_or(ForcedClose::Closes, ForcedClose::Raised))
+    }
+
+    /// OnQueryClosePageEvent of a later close. A page its refused forced close left keeps that mark, whatever the subscriber
+    /// writes into Rec (cells F_E2veto_set, E1q_mod_h).
+    pub(super) fn later_query_close_event(&mut self, st: &St) -> Result<bool, Signal> {
+        let kept = self.keeps_refused_forced_close(st);
+        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        if kept {
+            self.mark_refused_forced_close(st);
+        }
+        allowed
+    }
+
+    fn mark_refused_forced_close(&self, st: &St) {
+        let shown = self.page_rec(st).borrow().fields.to_vec();
+        st.borrow_mut().forced_close_vetoed = Some(shown);
     }
 
     /// Whether the error `e` of the OnQueryClosePageEvent of a later close is shown and refuses it (`kept_page_query_error`):
@@ -284,7 +286,9 @@ impl Session {
 
     /// The page stays open: the row it moved to is read again (OnAfterGetRecord, OnAfterGetCurrRecord, then its parts), and
     /// with no row left it shows none. The last error is the one of a close the page answered.
-    fn stay_after_refused_forced_close(&mut self, st: &St) -> Result<(), Signal> {
+    /// `row`: Rec before the page was asked. What a trigger or subscriber wrote into Rec since is lost with a row left (cells
+    /// E2q_mod_h, F_E2tq_mod_h, F_E2veto_set) and stays in Rec with none (E1q_mod_h, F_E1tq_mod_h, F_E1veto_set).
+    fn stay_after_refused_forced_close(&mut self, st: &St, row: Fields) -> Result<(), Signal> {
         let row_left = {
             let mut s = st.borrow_mut();
             s.forced_close_vetoed_in_action = true;
@@ -294,13 +298,18 @@ impl Session {
         let rec = self.page_rec(st);
         if row_left {
             st.borrow_mut().window.clear();
+            rec.borrow_mut().fields = row;
+            self.ret_used = true;
+            self.record_op(RecordOp::Find, &rec, &mut [Value::Text("=".into())])?;
             self.arrive(st)?;
+            self.sync_parts(st)?;
         } else {
+            let written = rec.borrow().fields.clone();
             self.show_no_row(st, &rec);
+            self.sync_parts(st)?;
+            rec.borrow_mut().fields = written;
         }
-        self.sync_parts(st)?;
-        let shown = rec.borrow().fields.to_vec();
-        st.borrow_mut().forced_close_vetoed = Some(shown);
+        self.mark_refused_forced_close(st);
         self.note_page_close_request();
         Ok(())
     }
