@@ -14,7 +14,7 @@ page 77300 "NB UQN Card"
             usercontrol("NB-Ctl"; "NB UQN Addin") { }
             usercontrol("NB Ctl"; "NB UQN Addin") { }
             usercontrol("5N (x) ""q"" é"; "NB UQN Addin") { }
-            usercontrol("NB-€"; "NB UQN Addin") { }
+            usercontrol("NB-©"; "NB UQN Addin") { }
             usercontrol(Plain; "NB UQN Addin") { }
         }
     }
@@ -43,7 +43,7 @@ page 77300 "NB UQN Card"
     procedure Unmeasured(Reach: Boolean)
     begin
         if Reach then
-            CurrPage."NB-€".Ping();
+            CurrPage."NB-©".Ping();
     end;
 
     procedure LowerCaseCurrPage()
