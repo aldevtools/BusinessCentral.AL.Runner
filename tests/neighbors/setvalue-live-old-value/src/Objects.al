@@ -307,9 +307,57 @@ page 78751 "SVO Host"
     {
         area(Content)
         {
-            part(Lines; "SVO Lines") { ApplicationArea = All; }
+            part(Lines; "SVO Part Lines") { ApplicationArea = All; }
         }
     }
+}
+
+// The host's part. An expression control runs after New in a ListPart only.
+page 78759 "SVO Part Lines"
+{
+    PageType = ListPart;
+    SourceTable = "SVO Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            field(Plain; Buf.Amount) { ApplicationArea = All; }
+            field(Checked; Buf.Amount)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if Buf.Amount < 0 then
+                        Error('no negative amount');
+                    Seen := Buf.Amount;
+                end;
+            }
+            field(Seen; Seen) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Log.Add('I;');
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Log.Add('M;');
+        exit(true);
+    end;
+
+    var
+        Buf: Record "SVO Buffer";
+        Log: Codeunit "SVO Log";
+        Seen: Decimal;
 }
 
 // Shapes that run. No test here follows a refused one, so a pass stays clean.
@@ -406,6 +454,21 @@ codeunit 78750 "SVO Served Tests"
         NewLine(Lines);
         Lines.Checked.SetValue(7);
         Lines.Seen.AssertEquals(7);
+    end;
+
+    [Test]
+    procedure Previous_AfterNext()
+    var
+        Line: Record "SVO Line";
+        Lines: TestPage "SVO Lines";
+    begin
+        Init();
+        Line."No." := 2;
+        Line.Insert();
+        Lines.OpenEdit();
+        Lines.Next();
+        Lines.Previous();
+        Lines.Plain.SetValue(5);
     end;
 }
 

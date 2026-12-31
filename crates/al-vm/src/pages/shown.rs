@@ -304,7 +304,16 @@ impl Session {
                 s.shown_current = false;
             }
             let measured = DOUBT_NEW | DOUBT_PREVIOUS | DOUBT_LAST | DOUBT_ACTION;
-            if kind & measured != 0 && s.shown_doubts != 0 {
+            let moved_next = method == PageOp::TestPageNext
+                && is_p
+                && on_root
+                && tree.len() == 1
+                && matches!(r, Ok(Value::Boolean(true)));
+            s.next_mark = s.next_mark.after(kind, s.shown_doubts, moved_next);
+            if kind & measured != 0
+                && s.shown_doubts != 0
+                && s.next_mark != super::expr_set_value::NextMark::ThenPrevious
+            {
                 s.shown_doubts |= DOUBT_NOT_ALONE;
             }
             s.shown_doubts |= kind;

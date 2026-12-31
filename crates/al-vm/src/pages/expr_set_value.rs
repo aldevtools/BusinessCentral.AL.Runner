@@ -11,13 +11,14 @@
 //!   what SetValue raises (`raise_failed_insert`).
 //! - A row inserted there is modified once more by the next save (`PageState::inserted_row_unsaved`), except where the
 //!   page's OnInsertRecord inserted it itself.
-//! - After Last, Previous or an action of a List the write is the ordinary one on the current row.
+//! - After Last, Previous (with the `TestPage.Next` that left the first row) or an action of a List the write is the
+//!   ordinary one on the current row.
 //!
 //! Entry points: `control_set_value_or_refuse` (from `control_set_value`), `expr_set_value_case` (from `activate`),
 //! `value_before_set` (from `control_set_value_now`), `note_typed_since` (from `shown_client_call`).
 
 use super::draft::unnamed_validation_error;
-use super::shown::{DOUBT_ACTION, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS, DOUBT_SET_VALUE};
+use super::shown::{DOUBT_ACTION, DOUBT_ASSUMED, DOUBT_LAST, DOUBT_NEW, DOUBT_PREVIOUS, DOUBT_SET_VALUE};
 use super::state::ModalRun;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -40,6 +41,29 @@ pub(crate) enum TypedSince {
     Expression(usize),
     /// Anything else: one that raised, two expression controls, a field after an expression control.
     Other,
+}
+
+/// Whether the last marking call is a `TestPage.Next` that moved and left the only mark, or a `Previous` that moved
+/// right after it. That pair is measured as one `Previous`
+/// (corpus-pr3154:"TPG SetValueExprRows Tests"/List_AfterPrevious_ValidatesOnFirstRow).
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(crate) enum NextMark {
+    #[default]
+    None,
+    Alone,
+    ThenPrevious,
+}
+
+impl NextMark {
+    /// The state after a call that leaves the mark `kind` on a page holding the marks `doubts`.
+    pub(super) fn after(self, kind: u16, doubts: u16, moved_next: bool) -> Self {
+        match self {
+            _ if kind == 0 => self,
+            _ if moved_next && doubts == 0 => Self::Alone,
+            Self::Alone if kind == DOUBT_PREVIOUS => Self::ThenPrevious,
+            _ => Self::None,
+        }
+    }
 }
 
 /// A measured shape of a SetValue on an expression control.
@@ -141,12 +165,18 @@ impl Session {
         }
     }
 
-    /// The read of expression control `idx` is refused now. An array element and a control whose value the page keeps
-    /// are answered without the refresh, and run no code here: `control_value` refuses before it evaluates anything.
-    pub(super) fn read_is_refused(&mut self, st: &St, idx: usize) -> bool {
-        Self::control_var(page_of(&self.engine(), st), idx).is_none()
-            && !st.borrow().shown_exprs.iter().any(|(i, _)| *i == idx)
-            && matches!(self.control_value(st, idx), Err(Signal::Unsupported(_)))
+    /// The refusal of a read of expression control `idx` now, if it is refused. An array element and a control whose
+    /// value the page keeps are answered without the refresh, and run no code here: `control_value` refuses before it
+    /// evaluates anything.
+    pub(super) fn refused_read(&mut self, st: &St, idx: usize) -> Option<Signal> {
+        if Self::control_var(page_of(&self.engine(), st), idx).is_some()
+            || st.borrow().shown_exprs.iter().any(|(i, _)| *i == idx)
+        {
+            return None;
+        }
+        self.control_value(st, idx)
+            .err()
+            .filter(|e| matches!(e, Signal::Unsupported(_)))
     }
 
     /// What an action must leave as it was for the SetValue after it to run on "the current row": the page's Rec, its
@@ -181,8 +211,14 @@ impl Session {
         } else {
             DOUBT_SET_VALUE
         };
+        // The mark of the Next before the Previous.
+        let next_marks = if s.next_mark == NextMark::ThenPrevious {
+            DOUBT_ASSUMED
+        } else {
+            0
+        };
         if call.count_ones() != 1
-            || doubts & !(call | typed_marks) != 0
+            || doubts & !(call | typed_marks | next_marks) != 0
             || !matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
             || s.lookup_setting_value
             || s.new_row_inserted_by_trigger
@@ -303,12 +339,14 @@ impl Session {
 
     /// The insert of the new row that `activate` made for expression control `idx` failed with `e`: kept for
     /// `raise_failed_insert`. Measured: a duplicate key and an Error of the table's OnInsert, on a Card or Document over a
-    /// database table, without DelayedInsert and OnInsertRecord, whose code wrote nothing.
+    /// database table, without DelayedInsert and OnInsertRecord, whose code wrote nothing. Every other failed insert
+    /// keeps `refusal`, the refusal of the read the insert was made after (`refused_read`).
     pub(super) fn keep_failed_insert(
         &mut self,
         st: &St,
         e: Box<al_builtins::native::AlError>,
         wrote: bool,
+        refusal: Signal,
     ) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower();
@@ -329,9 +367,7 @@ impl Session {
             || self.declares(st, "oninsertrecord")
             || !matches!(e.code.as_str(), "DB:RecordExists" | "Dialog")
         {
-            return unsupported(
-                "SetValue on an expression control of a new row whose insert fails (only a duplicate key and an error of the table's OnInsert are measured)",
-            );
+            return Err(refusal);
         }
         self.pages.set_value_insert_error = Some(Signal::Error(e));
         Ok(())

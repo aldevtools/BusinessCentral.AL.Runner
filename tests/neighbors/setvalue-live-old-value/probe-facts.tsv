@@ -29,3 +29,10 @@ second control	other	corpus-pr3154:"TPG SetValueExprInsert Tests"/Sheet_HeaderTh
 next save	modifies the inserted row once	corpus-pr3154:"TPG SetValueExprNew Tests"/Card_DecimalAfterTypedKey_InsertsBeforeOnValidate
 OnInsertRecord inserts itself	yes	corpus-pr3154:"TPG SetValueExprInsert Tests"/Tracking_NameTyped_HeaderControl_InsertsWithoutModifyAtClose
 failed insert	duplicate key or OnInsert Error	corpus-pr3154:"TPG SetValueExprRows Tests"/Card_DuplicateKey_RaisesFromSetValue
+control value the page keeps or array element	no	corpus-pr3154:"TPG SetValueExprNew Tests"/Card_DecimalAfterTypedKey_InsertsBeforeOnValidate
+key assigned by the insert	no	corpus-pr3154:"TPG SetValueExprNew Tests"/Card_DecimalAfterTypedKey_InsertsBeforeOnValidate
+part type	ListPart	corpus-pr3154:"TPG SetValueExprNew Tests"/ListPart_DecimalAfterTypedKey_InsertsBeforeOnValidate
+Previous returns	true	corpus-pr3154:"TPG SetValueExprRows Tests"/List_AfterPrevious_ValidatesOnFirstRow
+action changes Rec, view or database	no	corpus-pr3154:"TPG SetValueExprRows Tests"/List_AfterAction_TakesTheSetValue
+insert code of subscribers or extensions	none	corpus-pr3154:"TPG SetValueExprRows Tests"/Card_DuplicateKey_RaisesFromSetValue
+TestPage.Next before Previous	moved once	corpus-pr3154:"TPG SetValueExprRows Tests"/List_AfterPrevious_ValidatesOnFirstRow

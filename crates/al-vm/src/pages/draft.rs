@@ -1360,9 +1360,9 @@ impl Session {
             return Ok(());
         }
         // An expression control is outside the key as well, in the shapes measured for it (decided on the focus before this).
-        let expression_inserts = setting_value
-            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow)
-            && self.read_is_refused(st, idx);
+        let inserts = setting_value
+            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow);
+        let expression_inserts = inserts.then(|| self.refused_read(st, idx)).flatten();
         {
             let mut s = st.borrow_mut();
             s.focus = Some(idx);
@@ -1386,7 +1386,7 @@ impl Session {
                         .as_ref()
                         .is_some_and(|t| t.keys[0].contains(&pos))
             }
-            _ => expression_inserts,
+            _ => expression_inserts.is_some(),
         };
         if st.borrow().draft
             && leaves_for_non_key
@@ -1396,11 +1396,11 @@ impl Session {
             && !self.insert_waits_for_close(st)
         {
             let writes = self.write_mark();
-            match self.insert_draft(st) {
-                Err(Signal::Error(e)) if expression_inserts => {
-                    return self.keep_failed_insert(st, e, self.write_mark() != writes);
+            match (self.insert_draft(st), expression_inserts) {
+                (Err(Signal::Error(e)), Some(refusal)) => {
+                    return self.keep_failed_insert(st, e, self.write_mark() != writes, refusal);
                 }
-                inserted => inserted?,
+                (inserted, _) => inserted?,
             }
             self.inserted_outside_view(st, idx)?;
         }

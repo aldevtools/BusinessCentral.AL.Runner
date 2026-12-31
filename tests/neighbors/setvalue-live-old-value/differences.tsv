@@ -15,3 +15,4 @@ SVO Refused Tests::Part_New_TwoExpressionControls	ASSUMED page-expression-contro
 SVO Served Tests::New_Boolean	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
 SVO Served Tests::New_OnValidateRuns	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
 SVO Served Tests::New_Text	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Served Tests::Previous_AfterNext	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154), after TestPage.Next also page-expression-control-live-read-after-next-filter-activate

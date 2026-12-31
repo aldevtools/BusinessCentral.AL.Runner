@@ -14,3 +14,10 @@ OnInsertRecord inserts itself	cells	yes
 failed insert	cells	duplicate key or OnInsert Error
 RunModal caller	no-shape	the static call or a Page variable is the app of the caller; the Page variable form has only a standalone probe (assumption entry)
 why a read of the control is refused	no-shape	a refusal of the runner, BC has no such state; the write does not read the old value (CLAUDE.md rule 3)
+control value the page keeps or array element	cells	no
+key assigned by the insert	cells	no
+part type	cells	ListPart
+Previous returns	cells	true
+action changes Rec, view or database	cells	no
+insert code of subscribers or extensions	cells	none
+TestPage.Next before Previous	cells	moved once
