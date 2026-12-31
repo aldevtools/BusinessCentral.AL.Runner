@@ -168,7 +168,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0305",
-        "an object name over 30 characters (codeunit, table, page, report, query, xmlport, table/page/report extension, profile) or over 20 (permission set)",
+        "an object name over 30 characters (codeunit, table, page, report, query, xmlport, table/page/report extension, profile) or over 20 (permission set); a CDS table is exempt up to 118",
     ),
     (
         "AL0135",
@@ -1406,6 +1406,11 @@ const AL0305_LIMIT: usize = 30;
 /// corpus:"LT Y12 PermSet Name Length": 21 to 30 compile; al-runner issue 6445).
 const AL0305_PERMISSION_SET_LIMIT: usize = 20;
 
+/// A `TableType = CDS` table has no AL0305: alc (16.2, 17.0, 18.1, 30.0) compiles a quoted name of up to 118
+/// characters, no other TableType and no table extension (al-runner issue 12597). From 119 alc answers AL0304, which
+/// this list does not judge, so such a name keeps AL0305.
+const AL0305_CDS_TABLE_LIMIT: usize = 118;
+
 /// The name limit AL0305 applies to an object type, where a case pins it: codeunits (0055, 2115, 2120, 2121), tables
 /// (2122), pages (2123), reports (2124), queries (2125), xmlports (2126), table, page and report extensions
 /// (2127-2129), profiles (2130) and permission sets (2131). Enums have no such limit (2132's comment, and
@@ -1435,16 +1440,21 @@ fn long_object_names(ws: &Workspace, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let Some(mut limit) = name_limit(o.kind) else { continue };
+        let property_is = |name: &str, value: &str| {
+            ws.object_ast(oi)
+                .properties()
+                .any(|p| p.name().eq_ignore_ascii_case(name) && p.value_text().trim().eq_ignore_ascii_case(value))
+        };
         // The 20-character limit holds only with an explicit `Assignable = true` (case 2131); without it the limit is 30
         // (cases 2333, 2334; issue 6445).
-        if o.kind == ObjKind::PermissionSet
-            && !ws.object_ast(oi).properties().any(|p| {
-                p.name().eq_ignore_ascii_case("Assignable") && p.value_text().trim().eq_ignore_ascii_case("true")
-            })
-        {
+        if o.kind == ObjKind::PermissionSet && !property_is("Assignable", "true") {
             limit = AL0305_LIMIT;
         }
-        if o.name.chars().count() <= limit {
+        let length = o.name.chars().count();
+        if o.kind == ObjKind::Table && length <= AL0305_CDS_TABLE_LIMIT && property_is("TableType", "CDS") {
+            continue;
+        }
+        if length <= limit {
             continue;
         }
         push(

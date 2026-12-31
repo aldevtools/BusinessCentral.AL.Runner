@@ -1386,3 +1386,24 @@ How the code reads it:
 - A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
 - A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).
 - The length of a stream (`InStream.Length`) is not carried on: for it the amendment of 2026-12-23 holds, so arithmetic, `Format` and an `if` or `case` it does not decide refuse; the text `StrSubstNo` makes of it is a size text like any other.
+
+## Amendment 2026-12-25: the stored size of a Blob where the server decides it (Accepted 2026-12-25)
+
+Al-runner issue 11854. This uses the unknown size of the amendment of 2026-12-24 for a second source.
+
+"The unknown size also stands for the stored size of a Blob field with `Compressed = true` (the default) on BC 27 and 28, when content was written and no corpus test pins its size: BC compresses the content, and the result can depend on the operating system of the server (14 of the 46 measured contents). Its range starts at 7, the smallest measured size (one byte, corpus-pr2813:"LT PnA Blob Length"/Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4#'size'). An empty Blob has the size 0, a field with `Compressed = false` its exact size, and BC 29 its measured rule."
+
+7 is also a floor, not only the smallest sample: a deflate stream with content is at least 3 bytes (3 bits of block header, 8 of one byte, 7 of the end-of-block code), and 4 bytes come before it. The run on Windows that was made for corpus codeunit 95042 (27 and 28 series) gave 7 for one byte too. Corpus pull request 2813 was merged on 2026-12-25 and the runner's corpus pin does not contain it yet.
+
+- "14 of the 46 measured contents" corrects a fact (review of 2026-12-25): the accepted text said that the result depends on the operating
+  system. Corpus pull request 2813 asserts 32 of its 46 contents on every version. 4 of the other 14 were measured on Windows (5 and
+  1000 times `x`, two XML texts); for the other 10 the difference is calculated with classic zlib.
+- A content in which no three bytes occur twice is not unknown: no library finds anything to shorten, so it has the number of the rule
+  on BC 27 and 28 too (assumption `blob-stored-size-rule`). Four equal bytes are 10 there as well. These are 23 of the 32 contents. The other 9 stay
+  unknown, although both systems store them alike.
+- The accepted text had 5 as the start of the range, on the condition that 5 is the smallest measured size. The smallest measured size
+  is 7, so the range starts at 7.
+- Empty (never written, or cleared) is 0: corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result. The exact size with
+  `Compressed = false` on BC 27, 28 and 29: the `U-` observations of the same codeunit, for example
+  corpus:"LT BSS Probe"/StoredSize_SmallText_Result#'U-text5'.
+- The rule of BC 29 (assumption `blob-stored-size-rule`): 4 bytes plus the length of the content as a raw deflate stream.

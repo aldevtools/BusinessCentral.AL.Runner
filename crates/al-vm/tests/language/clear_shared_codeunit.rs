@@ -290,8 +290,7 @@ fn an_instance_nothing_shares_keeps_main_with_no_mark() {
 }
 
 // The shapes the probe does not measure refuse when another holder shares the instance: Clear of a by-value parameter
-// nothing used yet, Clear or ClearAll of an array whose unused element is shared, ClearAll of a shared instance of a codeunit
-// with two globals, ClearAll while a routine of X runs. A used by-value parameter
+// nothing used yet, Clear of an array whose unused element is shared, ClearAll while a routine of X runs. A used by-value parameter
 // keeps main's fresh instance.
 #[test]
 fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
@@ -305,21 +304,14 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
             "Clear of a codeunit variable that nothing used yet and another variable shares",
         ),
         ("ClearArrayShared", "Clear of an array whose unused codeunit element"),
-        (
-            "ClearAllArrayShared",
-            "ClearAll of a global array whose codeunit element",
-        ),
-        (
-            "ClearAllTwoGlobalsShared",
-            "ClearAll of a global codeunit variable whose instance",
-        ),
-        (
-            "ClearAllWhileXRuns",
-            "ClearAll of a global codeunit variable whose instance",
-        ),
     ] {
         let got = shape(cell, false).0;
         assert!(got.starts_with("refused: ") && got.contains(why), "{cell}: {got}");
+    }
+    // Assumption clear-all-shared-instance: cells E4 (an array element), C01 (an instance never called) and D03 (a routine
+    // of the instance runs).
+    for cell in ["ClearAllArrayShared", "ClearAllTwoGlobalsShared", "ClearAllWhileXRuns"] {
+        assert_eq!(shape(cell, false).0, "done", "{cell}");
     }
     assert_eq!(shape("ClearValueParamUsed", false), ("0".to_string(), false));
     // The Integer store under a SingleInstance owner runs since corpus PR 1564 (ClearSharedCodeunitOwnerKinds.al
@@ -584,12 +576,22 @@ codeunit 50839 T {
 /// What routine `cell` of codeunit `T` in `src` gives with `args` (its text, or `refused: ...`) and whether it ran a path
 /// of assumption `clear-shared-codeunit`. Shared by the `clear_shared_codeunit*` test files.
 pub(crate) fn run_cell(src: &str, cell: &str, args: Vec<al_builtins::value::Value>) -> (String, bool) {
+    run_marked(src, cell, args, Assumption::ClearSharedCodeunit)
+}
+
+/// [`run_cell`], for a path of assumption `entry`.
+pub(crate) fn run_marked(
+    src: &str,
+    cell: &str,
+    args: Vec<al_builtins::value::Value>,
+    entry: Assumption,
+) -> (String, bool) {
     take_hits();
     let got = match al_testkit::run_with(src, "T", cell, args).map(|(v, _)| v) {
         Err(al_builtins::native::Signal::Unsupported(why)) => format!("refused: {why}"),
         other => al_testkit::text(other),
     };
-    (got, take_hits().contains(&Assumption::ClearSharedCodeunit))
+    (got, take_hits().contains(&entry))
 }
 
 /// Asserts that `got`, what routine `name` gave, is a refusal whose reason contains `why`.
@@ -710,25 +712,18 @@ fn clear_all_of_a_temp_store_in_a_pair_1564_measures_runs() {
     }
 }
 
-// The cells no probe measures refuse: the Label store shared under a SingleInstance owner, as a test codeunit global,
-// behind a by-value parameter of the routine that runs ClearAll while never written before; a Label between the RecordRef array and the Integer
-// array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; "CLB Store" with one more Integer
-// under a SingleInstance owner; a wrapper never written whose store an alias shares; an array of stores whose shared
-// element holds no rows.
+// The cells no probe measures refuse: the Label store shared under a SingleInstance owner, as a test codeunit global;
+// a Label between the RecordRef array and the Integer array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; "CLB Store" with one more Integer
+// under a SingleInstance owner; an array of stores whose shared element holds no rows.
 #[test]
 fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
     for (cell, why) in [
         ("LabelSiShared", "whose instance another variable shares"),
         ("LabelTestWritten", "whose instance holds temporary rows"),
-        ("LabelValueParam", "whose instance another variable shares"),
         ("LabelBetweenArrays", "whose instance holds temporary rows"),
         ("LabelLocked", "whose instance holds temporary rows"),
         ("ArrNormalWritten", "whose instance holds temporary rows"),
         ("PlusSiWritten", "whose instance holds temporary rows"),
-        (
-            "WrapperInnerSharedUnwritten",
-            "whose inner store another variable shares",
-        ),
     ] {
         let got = temp_store(cell).0;
         assert!(
@@ -775,9 +770,23 @@ fn clear_all_of_a_temp_table_a_record_outside_shares() {
     for cell in ["ArrUnwrittenSharedByCopy", "ArrUnwrittenSharedByCopySi"] {
         assert_eq!(temp_store(cell), ("1".to_string(), true), "{cell}");
     }
-    // A codeunit global whose own temporary table holds rows, in a store no probe measures: refused as before.
-    let got = temp_store("GenRowsNow").0;
-    assert!(got.contains("whose instance holds temporary rows"), "{got}");
+    // A codeunit global whose own temporary table holds rows and that nothing shares is reset in place, rows kept
+    // (assumption clear-all-shared-instance; issue 12493 third set A07).
+    assert_eq!(temp_store("GenRowsNow").0, "done");
+}
+
+// A Label store never written, shared by a by-value parameter of the routine that runs ClearAll, stays shared and the
+// later write goes through (assumption clear-all-shared-instance; issue 12493 third set U01, second set Label).
+#[test]
+fn clear_all_of_a_never_written_label_store_shared_by_value_runs() {
+    assert_eq!(temp_store("LabelValueParam").0, "done");
+}
+
+// A wrapper never written whose inner store an alias shares: nothing made yet stays as it is (third set U02), and a
+// shared inner instance of an unshared holder is reset in place (C02).
+#[test]
+fn clear_all_of_a_never_written_wrapper_with_a_shared_inner_store_runs() {
+    assert_eq!(temp_store("WrapperInnerSharedUnwritten").0, "done");
 }
 
 // A temporary table a record outside shares other than as the target of `Copy(x, true)`, the one share the probes measure

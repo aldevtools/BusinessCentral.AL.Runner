@@ -45,7 +45,7 @@ impl Session {
             return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
         }
         self.execute_variable(inst, schema, taken, |s| {
-            s.report_run(inst, schema, Entry::Print, false, None, false)
+            s.report_run_unshown(inst, schema, Entry::Print, None)
         })?;
         Ok(true)
     }

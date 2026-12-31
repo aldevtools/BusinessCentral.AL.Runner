@@ -215,14 +215,20 @@ fn clear_all_of_an_unshared_register_keeps_its_rows() {
     assert_eq!(cell("RegUnsharedEmptied"), (format!("rows=0 {RESET}"), false));
 }
 
-// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a SingleInstance or Subtype = Normal
+// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a Subtype = Normal
 // owner, a record that is not temporary that read a row, and an unshared register whose table a record outside shares.
 #[test]
 fn clear_all_of_a_register_in_an_unmeasured_shape_refuses() {
-    assert_refused("RegSiOwner", "whose instance another variable shares");
     assert_refused("RegNormalOwner", "whose instance holds temporary rows");
     assert_refused("RegRecRead", "whose instance another variable shares");
     assert_refused("RegUnsharedCopy", "a temporary table that another record shares");
+}
+
+// The register under a SingleInstance owner, shared after a call wrote rows (ClearSharedCodeunitTwoHolders.al
+// SIReg_TwoGlobalPair_Rows :20836).
+#[test]
+fn clear_all_of_a_shared_register_in_a_single_instance_owner_runs() {
+    assert_eq!(cell("RegSiOwner"), ("done".to_string(), true));
 }
 
 // An unshared register with a TableNo and one more global, a Text, is reset in place with its rows kept and the Text empty
@@ -238,7 +244,8 @@ fn clear_all_of_a_register_with_a_text_keeps_its_rows_and_empties_the_text() {
 
 // The Label store written once, shared through an interface (L:451) or a by-value parameter of the clearing routine
 // (L:503) or of its caller (L:519): reset in place, rows kept, the Label keeps its text, a write through the sharer shows
-// through X. Never written, the holder kind is not measured (L:451 to L:783 all write X first): refused.
+// through X. Never written, the instance stays shared (assumption clear-all-shared-instance; issue 12493 first set
+// C18, sharer the caller's Interface variable, third set U02).
 #[test]
 fn clear_all_of_a_label_store_shared_by_interface_or_value_resets_it_in_place() {
     let reset = "rows=1 int1=0 label=kept label text";
@@ -253,7 +260,7 @@ fn clear_all_of_a_label_store_shared_by_interface_or_value_resets_it_in_place() 
             "{name}"
         );
     }
-    assert_refused("LabelIfaceUnwritten", "whose instance another variable shares");
+    assert_eq!(cell("LabelIfaceUnwritten").0, "done");
 }
 
 // An array of temporary records whose element 1 a record of the test shares through Copy(A[1], true), never written or

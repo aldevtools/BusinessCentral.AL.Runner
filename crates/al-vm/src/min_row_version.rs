@@ -135,7 +135,7 @@ impl Session {
         if self.tx.phase == crate::transactions::TxPhase::Write || self.tx.last_commit_wrote || self.tx.open.locks.any()
         {
             // While the company opens BC answers there: a subscriber after another one's LockTable or Insert, or after a
-            // Commit of writes, reads a positive value (corpus-pr2501:"LT COS Tests", assumption
+            // Commit of writes, reads a positive value (corpus-pr2655:"LT COS Tests", assumption
             // `company-open-pending-transaction`).
             if self.opening_company {
                 if let Some(v) = self.first_row_version_after_commit() {

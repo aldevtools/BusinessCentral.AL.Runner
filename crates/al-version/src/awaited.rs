@@ -20,12 +20,19 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
 }
 
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
-/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
+/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-innermost-operation`, al-vm `left_out_params_unmeasured`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
 /// covers them. Not an inherited answer (owner decision 2026-12-11): major 27 keeps main's refusal; any other major, and no
 /// target, serve them.
 pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether the row of an API page or API query with ObsoleteState = Pending in Api Web Service is measured (al-vm
+/// `platform/api_web_service.rs`, assumption `api-web-service-rows`, corpus PR 3006, open): on the 28 series alone, by a
+/// local run. Every other version, and no target, refuse it (owner decision for al-runner pull request 12288).
+pub fn api_obsolete_pending_measured(target: Option<&Target>) -> bool {
+    target.is_some_and(|t| t.bc.major == 28)
 }
 
 /// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
@@ -73,11 +80,36 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `NavUserAccountHelper.GetPermissionSetRelations` ignores an App ID argument that is not the app of a Metadata
+/// permission set and answers its relations (the root items echo the argument): `true` on 27 and 28, `false` on 29, which
+/// answers none. Open corpus PR 2029, permission-set-relations/LtPsPermSetRelations.al M_AppMismatch (27.5, 28.5, 29.0);
+/// assumption `permission-set-relations`, al-vm `dotnet/permission_set_relations.rs`.
+pub fn permission_set_relations_ignore_app_id(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
 /// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
 pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// Whether the OnAfterGetCurrRecord a reportextension declares on its request page runs, on a report whose request page has no
+/// source table and does not declare it: `true` on 28 and 29, `false` on 27. Corpus PR 2391 (merged, not pinned yet),
+/// reports/extensions/ErqRequestPageMatrix.al, the `#if BC28PLUS` guards (al-vm `pages/request_ext_triggers.rs`).
+pub fn request_page_extension_current_record(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), true),
@@ -294,11 +326,25 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
     }
 }
 
+/// Whether `Next` on a list with a header filter reads the row after the current one and stays when `CurrPage.SaveRecord`
+/// stored the line and a filter change then took that row, the last one the page holds, out of the view: `true` on 28, `false`
+/// on 27 and 29, where the page goes to the new line (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).
+/// Another major inherits the nearest measured one ([`resolve_for`]); no target is the newest.
+pub fn list_new_line_next_stays_on_left_row(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
 /// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
 /// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and
 /// No in a List page's repeater; `false` on 27 and 28, where it fails the open as an Editable does. Another major inherits
-/// the nearest measured one ([`resolve_for`]); no target is the newest, 29.
+/// the nearest measured one ([`resolve_for`]); no target is the newest, 29. Open corpus PR 2921
+/// (ControlExpressionXor.al) measured the same split for a Visible with `xor` (al-runner issue 12096).
 pub fn control_expr_arithmetic_visible_reads(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
@@ -579,6 +625,13 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_current_record_trigger_of_a_request_page_extension_runs_from_28() {
+        let at = |v: &str| request_page_extension_current_record(Some(&target(v))).value;
+        assert_eq!((at("27.5"), at("28.5"), at("29.0")), (false, true, true));
+        assert!(request_page_extension_current_record(None).value);
     }
 
     #[test]

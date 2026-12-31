@@ -39,9 +39,11 @@ impl Session {
 
     /// `CurrPage.Close()` or `Close()` of a Page variable: closes as `close_with` does, the cause `ClosedBy::PageCode`.
     pub(super) fn close_by_page_code(&mut self, st: &St, action: &str) -> Result<Value, Signal> {
+        st.borrow_mut().close.forget_measured_ok();
         let r = self.close_with(st, action, false, false)?;
         if !st.borrow().open {
             st.borrow_mut().closed_by = Some(ClosedBy::PageCode);
+            self.note_relation_close_by_page_code(st);
         }
         Ok(r)
     }

@@ -193,6 +193,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         namespace: _,
         // The id of the extended object, not a position.
         extends_id: _,
+        extends_app: _,
         layouts: _,
         modified_fields: _,
     } = o;
@@ -720,7 +721,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         on_lookup,
         caption_class,
         caption_class_refusal: _,
-        caption_modified: _,
+        caption_set_by: _,
         option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
@@ -728,6 +729,8 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
+        relation_by_text,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -758,7 +761,12 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,
@@ -857,6 +865,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         big_integer_expressions: _,
         restricted_refusals: _,
         dropped_parts: _,
+        user_controls: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).
@@ -947,6 +956,8 @@ fn walk_control<V: RefVisitor>(
         run_object,
         action_ref: _,
         prop_texts: _,
+        client_xor: _,
+        moved: _,
         var_field,
         var_slot: _,
         array_element_field,
@@ -1084,6 +1095,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             ty,
             static_filter,
             flow_below_join: _,
+            flow_table_filtered: _,
             properties: _,
         } = c;
         field_opt(v, field, TableOf::object(tables.get(*item).copied().flatten()));
@@ -1257,9 +1269,11 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_rec_routines: _,
         request_page_ok_only: _,
         request_page_ext_triggers: _,
+        request_page_ext_silent: _,
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
+        empty_request_page_only: _,
         output: _,
         unsupported: _,
         extension_order: _,
@@ -1280,6 +1294,8 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         default_layout_kind: _,
         layout_properties: _,
         extension_layouts: _,
+        preview_visible: _,
+        preview_hidden: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {

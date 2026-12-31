@@ -1,6 +1,7 @@
 //! Which variables a piece of code names, found by reading its statements: the question of a run that must know whether AL
 //! code can see a record (`xmlports/linked_view.rs`, `report_handler_unshown.rs`).
 
+use crate::capture::root_place as root;
 use al_ir as ir;
 
 /// Whether code of `stmts` names a variable `is` accepts: reads it, writes it, passes it to a `var` parameter or calls a method
@@ -87,13 +88,5 @@ fn expr_places(e: &ir::Expr, receivers: bool, is: &dyn Fn(&ir::Place) -> bool) -
         | Expr::FitOrRefuse { .. }
         | Expr::VarSectionValue(_)
         | Expr::CompoundFieldValue(_) => false,
-    }
-}
-
-/// The variable a place starts from.
-fn root(p: &ir::Place) -> &ir::Place {
-    match p {
-        ir::Place::Index(b, _) | ir::Place::Field(b, _) | ir::Place::RecGlobal(b, ..) => root(b),
-        ir::Place::Global(_) | ir::Place::Local(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..) => p,
     }
 }

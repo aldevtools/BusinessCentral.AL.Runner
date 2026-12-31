@@ -188,6 +188,12 @@ pub(crate) fn al_error_code(message: &str, code: &str) -> Signal {
 }
 
 impl Session {
+    /// Whether the open transaction holds a change a rollback takes back: rows, or a write call that changed no table row,
+    /// such as `IsolatedStorage.Set` (`isolated_storage_op` sets the phase). A lock alone is none.
+    pub(crate) fn writes_pending(&self) -> bool {
+        self.store.has_uncommitted() || self.tx.phase == TxPhase::Write
+    }
+
     /// Whether the session holds an open write transaction
     /// (codeunits/TestWriteTxTestBoundary.al:Test02/Test03, `Database.IsInWriteTransaction`).
     ///
@@ -204,15 +210,11 @@ impl Session {
         if self.pages.bg_worker.is_some() {
             return Ok(false);
         }
-        if self.store.has_uncommitted()
-            || self.tx.phase == TxPhase::Write
-            || self.tx.open.locks.lock_tx
-            || self.tx.open.locks.recref_lock_tx
-        {
+        if self.writes_pending() || self.tx.open.locks.lock_tx || self.tx.open.locks.recref_lock_tx {
             return Ok(true);
         }
         // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
-        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+        // (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
         if self.opening_company
             && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
         {
@@ -328,6 +330,11 @@ impl Session {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
         self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
+    }
+
+    /// Whether frame `d` runs `routine` as a TryFunction whose result its caller uses.
+    pub(crate) fn is_used_try_frame(&self, d: usize, routine: (usize, usize)) -> bool {
+        (self.tx.used_tries.iter()).any(|t| t.frame == d && t.routine == routine)
     }
 
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
@@ -824,7 +831,7 @@ impl Session {
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
-        let result = self.call(object, on_run, inst, Vec::new());
+        let result = self.call_as(crate::EffectRole::OnRun, object, on_run, inst, Vec::new());
         self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();
@@ -884,7 +891,7 @@ impl Session {
                     // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
                     self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                     return Ok(Value::Boolean(false));
                 }
@@ -927,7 +934,7 @@ impl Session {
                 }
                 self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                 Ok(Value::Boolean(false))
             }
@@ -990,8 +997,11 @@ impl Session {
     /// the Restarts ([`Session::note_restarts_rolled_back`]), so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
-        let (store, demo_written, tasks) = restored;
+        let (store, demo_written, tasks, isolated) = restored;
         self.store = store;
+        if let Some(isolated) = isolated {
+            self.isolated_storage = isolated;
+        }
         self.tasks.put_back(tasks);
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
@@ -1003,7 +1013,7 @@ impl Session {
 
     /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
     /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
-    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2655:"LT COS Tests", assumption
     /// `company-open-pending-transaction`).
     pub fn commit_before_completed_step(&mut self) {
         use al_builtins::assumptions::{Assumption, assume};
@@ -1026,7 +1036,9 @@ impl Session {
         self.guarded_body_commit();
         self.send_pending_inserts();
         self.send_queues_at_commit();
+        let before = self.store.change_counter();
         al_data::Store::commit(&mut self.store);
+        self.effect_log.tx_end(true, before, self.store.change_counter());
         self.crm_committed();
         self.commits += 1;
         self.bg_note_commit();

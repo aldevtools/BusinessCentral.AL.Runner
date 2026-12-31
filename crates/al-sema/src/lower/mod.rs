@@ -309,6 +309,8 @@ pub(crate) struct Lowerer<'a> {
     run_failures: HashMap<String, (String, String)>,
     /// The record of each `with` statement being lowered, by the start offset of the statement.
     with_places: HashMap<usize, ir::Place>,
+    /// The written-out `with` statement being lowered (`lower/with_region.rs`).
+    region: Option<&'a crate::check::with_region::WithRegion>,
     reasons: Vec<String>,
     /// Where the statement is that gave the routine's first reason, when one did (`--explain`, al-runner issue 6061).
     refusal_at: Option<ir::SrcPos>,
@@ -660,9 +662,10 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-pub(crate) mod ext_request_triggers;
+mod ext_request_trace;
 mod extend;
 mod isolation_level;
+mod mixed_relation;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
@@ -692,6 +695,7 @@ mod tests;
 mod tys;
 mod var_option_arg;
 mod with_events;
+mod with_region;
 
 /// What the lowering does with a `CreateInStream` call that creates a handed-back InStream on a local of the routine.
 #[derive(Clone)]

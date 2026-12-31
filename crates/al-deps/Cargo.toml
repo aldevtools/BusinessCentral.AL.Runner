@@ -12,6 +12,7 @@ flate2.workspace = true
 crc32fast = "1"
 sha2 = "0.10"
 quick-xml.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 rayon = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }

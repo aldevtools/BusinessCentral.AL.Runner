@@ -434,9 +434,9 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     add_stubs(&mut row, r.stubs);
     crate::dev_endpoint_ui::add_json(&mut row, r.ui_answered);
     add_slept(&mut row, r.slept_ms);
-    // A pass that ran through an unprobed assumption (additive: v2 readers ignore it); the matrix report shows it as PASS*
-    // (ADR-052 3.6).
-    if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
+    // A row of any outcome that ran through an unprobed assumption (additive: v2 readers ignore it); the matrix report
+    // shows a flagged pass as PASS* (ADR-052 3.6).
+    if !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
     // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
@@ -1225,6 +1225,24 @@ pub(crate) mod tests {
             "{}",
             failure_tail(&fail)
         );
+    }
+
+    /// Al-runner issue 9914: a row that ran through an unprobed assumption is flagged whatever its outcome; the summary
+    /// counts the flagged passes only.
+    #[test]
+    fn a_row_that_ran_through_an_assumption_is_flagged_whatever_its_outcome() {
+        for outcome in [
+            Outcome::Fail("x".into()),
+            Outcome::NotRun("x".into()),
+            Outcome::Skipped("x".into()),
+        ] {
+            let mut row = r(1, "A", "T1", outcome);
+            assert_eq!(test_row(RowOf::from(&row)).get("flagged"), None);
+            row.assumptions = vec![al_testrun::assumptions::Assumption::TextDigitsToInteger];
+            let doc: serde_json::Value = serde_json::from_str(&json(&[&row], 1, 1.0)).unwrap();
+            assert_eq!(doc["tests"][0]["flagged"], serde_json::json!(true), "{doc}");
+            assert_eq!(doc["flagged"], serde_json::json!(0), "{doc}");
+        }
     }
 
     #[test]

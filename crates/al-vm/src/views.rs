@@ -515,8 +515,7 @@ impl Session {
     pub(crate) fn put_copied_filters(dst: &Rec, to: usize, to_group: i32, copied: Vec<FieldFilter>) {
         let mut d = dst.borrow_mut();
         d.position = None;
-        d.filters.retain(|f| !(f.field == to && f.group == to_group));
-        d.filters.xport.written(|f, g| (f, g) == (to, to_group));
+        d.filters.remove_key(to, to_group);
         for mut f in copied {
             f.field = to;
             f.group = to_group;
@@ -564,7 +563,7 @@ impl Session {
             );
         }
         r.filter_group = group;
-        r.filters = filters;
+        r.filters.assign(filters);
         r.decimal_cut_filters = cut_filters;
         if !itself {
             r.position = None;
@@ -1034,6 +1033,7 @@ impl Session {
         }
         if key.is_some() || !keep_unnamed {
             r.key = key.unwrap_or(0);
+            r.get_table_lookup_key = false;
         }
         // A view that names no ORDER keeps the direction
         // (corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage, SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).

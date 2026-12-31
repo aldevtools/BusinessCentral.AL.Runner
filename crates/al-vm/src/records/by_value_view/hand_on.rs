@@ -113,19 +113,18 @@ impl Session {
         if !own_frame || !(handed(callee.rec_slot) || handed(callee.xrec_slot)) {
             return None;
         }
-        let view = |origin| {
-            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))
+        let view = |origin, item_view| {
+            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin), item_view)
                 .then_some(origin)
         };
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and
         // the page whose Rec it is, if any, opened on a route the cells have (`Session::validate_rec_measured`).
         let validated = || {
-            (self.validate_statement_measured()
-                && self.validate_rec_measured(&rec)
+            (self.validate_rec_measured(&rec)
                 // xRec handed on from a page's action: no page cell hands xRec on (the xRec cells run from codeunits and tables).
                 && !(handed(callee.xrec_slot) && self.validate_runs_under_page_code())
                 && source.borrow().row_source.is_measured())
-            .then(|| view(RowOrigin::ValidateStatement))
+            .then(|| view(RowOrigin::ValidateStatement, self.holds_item_view_filters(source)))
             .flatten()
         };
         let depth = self.call_stack.len() - 1;
@@ -145,10 +144,10 @@ impl Session {
                     return None;
                 }
                 if self.sole_validate_list_line_at(handle, depth) {
-                    return view(RowOrigin::ListLine);
+                    return view(RowOrigin::ListLine, false);
                 }
                 (self.sole_validate_from_al_at(handle, depth) && rec.borrow().codeunit_read.0)
-                    .then(|| view(RowOrigin::CodeunitRead))
+                    .then(|| view(RowOrigin::CodeunitRead, false))
                     .flatten()
             };
             return by_statement.or_else(by_main);
@@ -159,7 +158,7 @@ impl Session {
             (true, None) => r.name.eq_ignore_ascii_case("OnInsert") || r.name.eq_ignore_ascii_case("OnModify"),
         };
         (measured_routine && handed(callee.rec_slot) && self.test_codeunit_code_at(1) && rec.borrow().codeunit_read.0)
-            .then(|| view(RowOrigin::CodeunitRead))
+            .then(|| view(RowOrigin::CodeunitRead, false))
             .flatten()
     }
 
@@ -167,44 +166,110 @@ impl Session {
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
     /// ([`RowSource::is_measured`], `records/row_source.rs`: `A_Validate_TabRead_*` and `A_Validate_HopRead_*` of corpus PR 2060
     /// at c8127ce14 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
-    /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780).
+    /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780). The temporary Rec of a
+    /// request page is served on no row ([`Session::note_request_page_source`]).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
-        let (temporary, row) = {
+        let (temporary, row, request_page_source) = {
             let s = rec.borrow();
-            (s.temporary, s.row_source)
+            (s.temporary, s.row_source, s.request_page_source)
         };
         self.pages.page_events_running == 0
             && row.is_measured()
+            && !request_page_source
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
-    /// What the target's BC major says of the cells of the Validate statement (`al_version::by_value_validate_statement_served`):
-    /// measured on BC 29 only, the legs of corpus PR 2060 on BC 27 and 28 have not run, so those two keep main's answer and a later
-    /// major inherits BC 29's.
-    fn validate_statement_resolved(&self) -> al_version::Resolved<bool> {
-        let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-        al_version::by_value_validate_statement_served(major)
+    /// Marks the temporary `Rec` among `globals`, the defaults of `object`'s slots, when `object` is a report
+    /// (`RecordState::request_page_source`): the record of its request page's temporary SourceTable. No cell of
+    /// `by-value-validate-hand-on` holds a view on it and moves to another row, where BC keeps the caller's view (al-runner
+    /// issue 12264), so it keeps main's answer. Every builder of a report's `Rec` slot calls this: `Session::instance` (a new
+    /// instance, also the one after a run) and `Session::clear_all_store` (`ClearAll()` in the report's own code, with the
+    /// defaults of `cleared_slot_defaults`). A login image carries the mark with the record, and `Clear(Rec)` and an
+    /// assignment to `Rec` write into the record it already has.
+    pub(crate) fn note_request_page_source(&self, object: usize, globals: &[Value]) {
+        let o = &self.engine.program.objects[object];
+        if o.kind != ObjKind::Report {
+            return;
+        }
+        if let Some(Value::Record(r)) = o.rec_slot.and_then(|s| globals.get(s)) {
+            let mut r = r.borrow_mut();
+            r.request_page_source = r.temporary;
+        }
     }
 
-    /// Whether the statement path is served on the target's major (inherited answers included; the read of the copy's view marks
-    /// the inheritance, `Session::mark_hand_on_view_read`).
-    fn validate_statement_measured(&self) -> bool {
-        self.validate_statement_resolved().value
-    }
-
-    /// The read of a copy's view that marks `by-value-validate-hand-on` also marks `version-inherits-nearest-measured` when the
-    /// target's major inherits the answer (ADR-015 3.4).
+    /// Marks the assumptions a copy holds when its view is read.
     pub(crate) fn mark_view_assumptions(&self, assumed: &std::collections::BTreeSet<Assumption>) {
         for &a in assumed {
-            self.mark_hand_on_view_read(a);
+            assumptions::assume(a);
         }
     }
 
-    fn mark_hand_on_view_read(&self, a: Assumption) {
-        assumptions::assume(a);
-        if a == Assumption::ByValueValidateHandOn {
-            assumptions::inherited_in(self.engine.target.as_ref(), self.validate_statement_resolved());
+    /// Corpus PR 3027, P92SetTable.al. The general rule already handles ordinary
+    /// sources. Only the four additional sources pass here, on both sides of the pair.
+    pub(super) fn validate_row_set_table(&self, call: &ByValueCall, source: &Rec) -> bool {
+        use al_builtins::filter::FilterExpr;
+
+        let Some((&object, frame)) = self.frames.last().zip(self.call_stack.last()) else {
+            return false;
+        };
+        let table = &self.engine.program.objects[call.callee];
+        let Some(def) = table.table.as_ref() else { return false };
+        if object != call.callee
+            || frame.event
+            || call.receiver
+            || !std::ptr::eq(frame.instance, Rc::as_ptr(call.instance))
+            || !self.test_codeunit_code_at(1)
+            || !def.extensions.is_empty()
+            || self.engine.events.any_subscriber_of(object)
+        {
+            return false;
         }
+        let caller = &table.routines[frame.routine];
+        let Some(field) = caller.field else { return false };
+        let callee = &table.routines[call.routine];
+        if !caller.is_trigger
+            || !caller.name.eq_ignore_ascii_case("OnValidate")
+            || def.fields[field].ty != RtType::Integer
+            || def.keys[0].contains(&field)
+            || callee.local
+            || !normal_field(Some(def), field)
+            || callee.is_trigger
+            || callee.by_var.as_slice() != [false, false]
+            || callee.locals[..2]
+                .iter()
+                .any(|local| local.ty != RtType::Record(call.callee as u32, false))
+            || !self.hand_on_routines_plain(call)
+        {
+            return false;
+        }
+        let instance = call.instance.borrow();
+        let Some(Value::Record(rec)) = table.rec_slot.and_then(|slot| instance.globals.get(slot)) else {
+            return false;
+        };
+        let handle = Rc::as_ptr(rec) as usize;
+        if !self.sole_validate_from_al_at(handle, self.call_stack.len() - 1)
+            || !self.sole_validate_run(handle).is_some_and(|run| run.with_value)
+            || self.pages.page_events_running != 0
+            || !self.every_page_holding_rec(rec, |_| false)
+        {
+            return false;
+        }
+        let measured = |row: &Rec| {
+            let state = row.borrow();
+            state.row_source.is_validation_pair()
+                && !state.temporary
+                && !state.request_page_source
+                && !state.change_company_called
+                && state.key == 0
+                && state.ascending
+                && state.filter_group == 0
+                && self.hand_on_view(&state, HandOn::OwnRec(RowOrigin::ValidateStatement), false)
+                && matches!(state.filters.as_slice(), [f] if f.group == 0
+                    && def.keys[0].contains(&f.field)
+                    && matches!(def.fields[f.field].ty, RtType::Code(_))
+                    && matches!(&f.expr, FilterExpr::Range(Some(from), Some(to)) if f.equal_ends.is_none() && from.identical(to)))
+        };
+        measured(rec) && measured(source)
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
@@ -229,8 +294,10 @@ impl Session {
     ///   group A, filters in groups -1, 0, 2 and 4 (`A_Validate_Proc_HelperCodeunit_GroupMinus1Filter` :1990, `_Group4Filter`
     ///   :2008, `_Group2Filter` :1756) and the caller in group 0 or 2 (`_StandingInGroup2` :2026, `_StandingInGroup2Group0Filter`
     ///   :2044), on any declared key in either order (`_SecondaryKeyRead` :1720, `_SecondaryKeyDescending` :2062,
-    ///   `_PrimaryKeyDescending` :2080); the rest as for groups A and E.
-    pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
+    ///   `_PrimaryKeyDescending` :2080); the rest as for groups A and E. `item_view`: the filters in group
+    ///   [`ITEM_VIEW_GROUP`] are the `where()` of the data item whose record this is (`Session::holds_item_view_filters`),
+    ///   which BC has in group 2 and does not hand on (corpus PR 2962, `BVX_DataItemTableView_Where`).
+    pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn, item_view: bool) -> bool {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
         let unmarked = s.marks.is_empty() && !s.marked_only;
         let key = match shape {
@@ -242,7 +309,9 @@ impl Session {
         };
         let groups = match shape {
             HandOn::OwnRec(RowOrigin::CodeunitRead | RowOrigin::ValidateStatement) => {
-                s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4)) && matches!(s.filter_group, 0 | 2)
+                (s.filters.iter())
+                    .all(|f| matches!(f.group, -1 | 0 | 2 | 4) || (item_view && f.group == ITEM_VIEW_GROUP))
+                    && matches!(s.filter_group, 0 | 2)
             }
             HandOn::OwnRec(RowOrigin::ListLine) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0

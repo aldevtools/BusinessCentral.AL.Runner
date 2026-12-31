@@ -41,6 +41,8 @@ name = "al-builtins"
 version = "3.0.0-alpha.18"
 dependencies = [
  "al-version",
+ "flate2",
+ "memchr",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -79,6 +81,7 @@ dependencies = [
  "flate2",
  "quick-xml",
  "rayon",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
@@ -268,6 +271,7 @@ dependencies = [
  "flate2",
  "libc",
  "mimalloc",
+ "rayon",
  "serde_json",
  "sha2",
  "tempfile",

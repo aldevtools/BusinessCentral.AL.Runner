@@ -5,11 +5,13 @@
 //! calls, values and rows; names use the measured slots. They run under assumption
 //! `part-update-first-row-find-forward`; after the read the test only reads and closes (`PinnedEnd`). Entry:
 //! `part_refresh_find_forward` (by `part_update_host_unchanged` in `parts.rs`).
-//! Other OnFindRecord parts keep the open read's `=><`: the same rows are read, and Base Application's sales
-//! subforms take this path under Microsoft's tests.
+//! A Document's order lines part of the wider measured shape (`part_refind_measured`, assumption
+//! `part-update-refind-forward`) asks `=>` too, on its first and its last row. Other OnFindRecord parts keep the
+//! open read's `=><`.
 
 use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
+use super::validate_xrec::part_triggers_measured;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -154,20 +156,70 @@ impl Session {
             close: true,
             ok: false,
             walk: false,
+            set_filter: false,
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
         });
         match read {
-            RefreshRead::First => {
-                st.borrow_mut().part_refind_forward = true;
-                let r = self.sync_part(host, c, st);
-                st.borrow_mut().part_refind_forward = false;
-                r?;
-            }
+            RefreshRead::First => self.refinding(st, |s| s.sync_part(host, c, st))?,
             RefreshRead::Second { rows } => self.read_part_rows_around(st, &rows, 1)?,
         }
         Ok(true)
+    }
+
+    /// `read` reads part `st` again after its own update: its OnFindRecord is asked `=>`.
+    pub(super) fn refinding(
+        &mut self,
+        st: &St,
+        read: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        st.borrow_mut().part_refind_forward = true;
+        let r = read(self);
+        st.borrow_mut().part_refind_forward = false;
+        r
+    }
+
+    /// Whether the part's read after its own `CurrPage.Update(true)` in a control's OnValidate, with the host's row
+    /// unchanged, asks OnFindRecord `=>` (corpus PR 2931,
+    /// XRecPartWithTriggersSaveRecord.al "PXT Part Triggers Save Tests" `*_UpdateTrue_*`, first row and last row;
+    /// with UpdatePropagation Both XRecPartOrderPageShape.al, first row;
+    /// `R7820PartUpdateFindForward.al:169` to :205). The facts: a ListPart with AutoSplitKey, with
+    /// OnInit, OnOpenPage and OnFindRecord (each probed part has all three), no OnNextRecord and no page trigger the probes lack,
+    /// linked by fields into a Document opened on its own, over a stored table in primary key order, the view not MarkedOnly (no
+    /// cell reads a marked view right after that find). The part without DelayedInsert asks the same, with RefreshOnActivate on
+    /// either page, a SubPageView filter and a Document with OnFindRecord, OnNextRecord or an extension trigger (measured on the
+    /// 28 series, corpus PR 2999). OnInit, OnOpenPage and OnFindRecord are read from the part itself; every other trigger of
+    /// the list counts from a page extension too (corpus PR 2999 "PXS Ext Trigger Tests" `O*` against `X*`). Which of them the
+    /// last row needs is decided by the caller (`part_keeps_later_row`).
+    pub(super) fn part_refind_measured(&self, host: &St, c: usize, st: &St) -> Result<bool, Signal> {
+        let updated_true = {
+            let s = st.borrow();
+            s.saved_by_update && !s.refresh.update_false()
+        };
+        if !updated_true
+            || host.borrow().host.is_some()
+            || !self.list_part_on_document_host(st)
+            || !["oninit", "onopenpage", "onfindrecord"]
+                .iter()
+                // Declared by the part itself, as in every cell.
+                .all(|t| self.declares(st, t))
+            || self.declares_or_ext_declares(st, "onnextrecord")
+        {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().temporary || rec.borrow().marked_only || Self::reads_in_view_order(&rec) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let linked = page_of(&engine, host).controls[c]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| !l.entries.is_empty() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))));
+        let split = effective_prop(&engine, st.borrow().object as usize, "AutoSplitKey")?
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        Ok(linked && split && part_triggers_measured(page_of(&engine, st)))
     }
 
     /// The entry condition. Names are free through the measured slots; every body, property, call, value and row fact is

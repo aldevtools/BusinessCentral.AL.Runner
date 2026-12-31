@@ -65,6 +65,46 @@ fn last_index_of_agrees_for_ascii_and_non_ascii_text() {
     );
 }
 
+/// Al-runner issue 12082: the length of a builder is kept, so an append does not walk the whole text.
+#[test]
+fn appending_to_a_text_builder_does_not_count_the_whole_text_each_time() {
+    let src = "codeunit 50100 C { procedure F(): Text var B: TextBuilder; I: Integer; begin \
+               for I := 1 to 3000 do B.Append('\u{e4}'); exit(Format(B.Length(), 0, 9) + ',' + Format(B.Capacity(), 0, 9)); end; }";
+    let before = al_builtins::text::unit_counts();
+    let got = al_testkit::run_in(src, "C", "F");
+    let counts = al_builtins::text::unit_counts() - before;
+    assert!(matches!(&got, Ok(Value::Text(t)) if *t == "3000,4096"), "{got:?}");
+    assert!(counts < 100, "{counts} full counts for 3000 appends");
+}
+
+/// The length and the capacity after each way a builder's text changes, with characters of two, three and four UTF-8
+/// bytes (one, one and two UTF-16 units). The values are what the runner answered before the length was kept.
+#[test]
+fn the_length_of_a_text_builder_follows_every_change_of_its_text() {
+    let step = "R += Format(B.Length(), 0, 9) + '/' + Format(B.Capacity(), 0, 9) + ' '; ";
+    let body = [
+        "B.Append('\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}\u{e4}')",
+        "B.Append('\u{20ac}\u{1f600}')",
+        "B.AppendLine('\u{e4}\u{e4}\u{e4}')",
+        "B.Insert(1, '\u{1f600}\u{e4}')",
+        "B.Replace('\u{e4}', '\u{1f600}')",
+        "B.Append('\u{e4}')",
+        "B.Remove(1, 4)",
+        "B.Append('a')",
+        "B.Length(10)",
+        "B.Append('\u{20ac}')",
+        "B.Clear()",
+        "B.Append('\u{e4}\u{1f600}')",
+    ]
+    .map(|op| format!("{op}; {step}"))
+    .concat();
+    let src =
+        format!("codeunit 50100 C {{ procedure F(): Text var B: TextBuilder; R: Text; begin {body} exit(R); end; }}");
+    let got = al_testkit::run_in(&src, "C", "F");
+    let want = "12/16 15/16 20/32 23/32 39/64 40/64 36/64 37/64 10/64 11/64 0/64 3/64 ";
+    assert!(matches!(&got, Ok(Value::Text(t)) if *t == want), "{got:?}");
+}
+
 #[test]
 fn last_index_of_start_index_may_be_one_past_the_end() {
     // corpus:"LT TxA Search 1"/LastIndexOf_StartIndex
