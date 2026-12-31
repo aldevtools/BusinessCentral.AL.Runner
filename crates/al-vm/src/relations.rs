@@ -535,7 +535,12 @@ impl Session {
             let found = (self.store.next(&cx, related, &scan))
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?
                 .map(|row| related.primary_key(&row));
-            self.note_unsure_send(waiting, SendStep::Relation { found: found.as_deref() });
+            self.note_unsure_send(
+                waiting,
+                SendStep::Relation {
+                    found: found.as_deref(),
+                },
+            );
         }
         Ok(cx)
     }
