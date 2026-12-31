@@ -314,7 +314,10 @@ codeunit 60699 "Unlisted Writer"
 /// `PROBE` and an unlisted writer before it; the probe changes "Reached" only when that writer left its row.
 fn with_unlisted_writer(more: &str) -> String {
     let probe = PROBE
-        .replace("O: Record \"In Order\";\n", "O: Record \"In Order\"; L: Record \"Left Before\"; R: Record \"Reached\";\n")
+        .replace(
+            "O: Record \"In Order\";\n",
+            "O: Record \"In Order\"; L: Record \"Left Before\"; R: Record \"Reached\";\n",
+        )
         .replace("{more}", "if not L.IsEmpty() then begin R.K := 'A'; R.Insert(); end;");
     [probe, UNLISTED.replace("{more}", more)].concat()
 }

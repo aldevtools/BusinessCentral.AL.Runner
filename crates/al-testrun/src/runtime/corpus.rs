@@ -271,11 +271,12 @@ impl CorpusRuntime {
         Ok((rt, None))
     }
 
-    /// Runs the codeunits of `opts.strict_after` with `strict_order`, then `compiled` as `opts` says over the same compile
-    /// (its own install baseline, no second compile). The second run knows which tables the first saw those codeunits
-    /// change (`strict_left.rs`, ADR-070 amendment 1), and its cases take the outcomes of the first. What the first run met
-    /// that the compile left out goes to the second's `met`. A run that is itself in BC's order (`AL_STRICT_ORDER_ALL`)
-    /// runs them once: its outcomes already follow the codeunits before each.
+    /// Runs the codeunits of `opts.strict_after`, and those of the selection that leave rows before them, with
+    /// `strict_order`, then `compiled` as `opts` says over the same compile (its own install baseline, no second compile).
+    /// The second run knows which tables the first saw the listed codeunits change (`strict_left.rs`, ADR-070 amendment 1),
+    /// and their cases take the outcomes of the first; only the second run tells `opts.hooks` its tests. What the first
+    /// run met that the compile left out goes to the second's `met`. A run that is itself in BC's order
+    /// (`AL_STRICT_ORDER_ALL`) runs them once: its outcomes already follow the codeunits before each.
     fn run_then_strict(
         compiled: &Compiled,
         target: Option<&al_version::Target>,
@@ -289,9 +290,16 @@ impl CorpusRuntime {
         let probes = strict.map(|s| {
             let o = RunOptions {
                 strict_order: true,
-                only: Some(s.only.clone()),
+                // The selection may leave out a listed writer.
+                only: (opts.only.as_ref()).map(|only| [&only[..], &s.only[..]].concat()),
+                strict_probes: Some(s.only.clone()),
                 strict_after: None,
                 process_ends_after: false,
+                hooks: crate::events::Hooks {
+                    on_test: None,
+                    on_start: None,
+                    ..opts.hooks.clone()
+                },
                 ..opts.clone()
             };
             (s, Self::run_compiled(compiled, target, dotnet.clone(), &o))
@@ -300,7 +308,9 @@ impl CorpusRuntime {
         // not end after it, and engines it left unfreed would stay in memory beside the next compile.
         let o = RunOptions {
             strict_after: None,
-            strict_left: (probes.as_ref()).map_or_else(Default::default, |(_, p)| p.phases.chain.strict_left.clone()),
+            strict_left: (probes.as_ref()).map_or_else(Default::default, |(s, p)| {
+                p.phases.chain.strict_left.of_listed(&p.suites, &s.listed)
+            }),
             process_ends_after: opts.process_ends_after && !Narrowing::may_redo(compiled),
             ..opts.clone()
         };
@@ -1518,6 +1528,7 @@ impl CorpusRuntime {
             // (QuCommitIsolation.al:695-718 QU_D11_NextCodeunitSees; codeunits run in ascending id order, :18-20).
             use super::chain_walk::Link;
             super::order_hint::numbers_unchained(&mut units, opts.strict_order);
+            super::strict_left::hold_probes(&mut units, &mut refused_disabled, lowered, opts, &in_program_order);
             // Codeunits runner 130450 runs whose OnRun can write (`Unit::carry`) join the chain after them: the hub runs
             // its codeunits first (the file header of corpus:"LT RQ Codeunit A"), and each carries what its OnRun left (leg 1).
             let discovery: Vec<(usize, u8, u32, Link)> = plans.iter().filter_map(|p| p.link(&units)).collect();

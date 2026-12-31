@@ -1,8 +1,9 @@
 //! What the order probes of a corpus run changed in BC's order, for its default run (ADR-070 amendment 1).
 //!
-//! `CorpusRuntime::run_then_strict` runs the listed codeunits (`RunOptions::strict_after`) with `strict_order` first. The
-//! walk records in `ChainReport::strict_left` which tables each of them changed ([`StrictLeft::record`]). The default run
-//! gets the record (`RunOptions::strict_left`), and its walk asks it when a listed codeunit fails there
+//! `CorpusRuntime::run_then_strict` runs the listed codeunits (`RunOptions::strict_after`) with `strict_order` first, each
+//! after the unlisted codeunits that leave rows before it ([`hold_probes`]). The walk records in
+//! `ChainReport::strict_left` which tables each codeunit changed ([`StrictLeft::record`]). The default run gets the record
+//! of the listed ones (`RunOptions::strict_left`), and its walk asks it when one of them fails there
 //! ([`StrictLeft::bound`]). Only a corpus run lists codeunits, so every other run has an empty record.
 //!
 //! A record of a pass that ran through assumptions rests on them, and so does each test it lets run: [`LetRead`] hands
@@ -18,15 +19,52 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub struct StrictLeft(BTreeMap<(usize, u32), (BTreeSet<u32>, HitBits)>);
 
+/// Keeps of a run in BC's order the `probes` (`RunOptions::strict_probes`: app, codeunit id) and the codeunits that run
+/// before one of them and leave rows: those under Disabled isolation, also a `refused` one (suite, id, object, why), and
+/// those whose OnRun writes a table under runner 130450. One that leaves only isolated storage or numbers is not kept (the
+/// Limit of ADR-070 amendment 1). `None`: the run keeps every codeunit.
+/// `in_program_order` turns the app numbers of `opts` into those of `lowered`.
+pub(super) fn hold_probes(
+    units: &mut Vec<Unit>,
+    refused: &mut Vec<(usize, u32, usize, String)>,
+    lowered: &al_sema::lower::Lowered,
+    opts: &RunOptions,
+    in_program_order: &dyn Fn(&[(usize, u32)]) -> Vec<(usize, u32)>,
+) {
+    let Some(probes) = opts.strict_probes.as_deref().map(in_program_order) else {
+        return;
+    };
+    let is_probe = |oi: usize, id: u32| probes.contains(&(lowered.program.objects.heads()[oi].app as usize, id));
+    // The highest id of a probe per suite and leg (`true`: the hub leg).
+    let mut last: BTreeMap<(usize, bool), u32> = BTreeMap::new();
+    let places = (units.iter().map(|u| (u.si, u.hub_leg, u.id, u.oi)))
+        .chain(refused.iter().map(|(si, id, oi, _)| (*si, true, *id, *oi)));
+    for (si, hub_leg, id, _) in places.filter(|&(_, _, id, oi)| is_probe(oi, id)) {
+        let highest = last.entry((si, hub_leg)).or_insert(id);
+        *highest = id.max(*highest);
+    }
+    // The order of `strict_walk.rs` `groups`: a suite's hub leg, then the codeunits runner 130450 runs, each by id.
+    let before_a_probe = |si: usize, hub_leg: bool, id: u32| {
+        last.get(&(si, hub_leg)).is_some_and(|highest| id < *highest) || (hub_leg && last.contains_key(&(si, false)))
+    };
+    let leaves_rows =
+        |u: &Unit| u.isolation == TestIsolation::Disabled || u.carry == Some(super::ChainWhy::OnRunWritesTable);
+    units.retain(|u| is_probe(u.oi, u.id) || (leaves_rows(u) && before_a_probe(u.si, u.hub_leg, u.id)));
+    refused.retain(|(si, id, oi, _)| is_probe(*oi, *id) || before_a_probe(*si, true, *id));
+}
+
 impl StrictLeft {
     /// Records what unit `u` left in BC's order, when its run `r` measured all of it: it ran under Disabled isolation,
     /// each of its tests passed, none after a refused step, and it changed no isolated storage and no number sequence.
-    pub(super) fn record(&mut self, u: &Unit, r: &UnitResult, left: &Carried) {
+    /// `before`: what the codeunits before it left. When one of them was refused or did not end, the rows `u` met are not
+    /// BC's, and `u` is not recorded.
+    pub(super) fn record(&mut self, u: &Unit, r: &UnitResult, left: &Carried, before: Option<&Carried>) {
         let (Ok(done), Some(changed)) = (&r.result, &left.changed) else {
             return;
         };
+        let known_start = before.is_none_or(|b| b.unfinished.is_none());
         let all_passed = !done.0.is_empty() && done.0.iter().all(|(_, o)| *o == Outcome::Pass);
-        if all_passed && done.5.after_refused.is_empty() && left.storage.is_empty() {
+        if known_start && all_passed && done.5.after_refused.is_empty() && left.storage.is_empty() {
             let ids = (done.3.iter().flat_map(|(_, ids)| ids)).fold(HitBits::EMPTY, |bits, a| bits.with(*a));
             self.0.insert((u.si, u.id), (changed.clone(), ids));
         }
@@ -54,6 +92,18 @@ impl StrictLeft {
             left.unknown = left.tables.clone();
             left.unbounded = false;
         }
+    }
+
+    /// The record of the `listed` codeunits (run name, id) alone; `suites` are the run's names.
+    pub(super) fn of_listed(&self, suites: &[String], listed: &BTreeSet<(String, u32)>) -> StrictLeft {
+        let is_listed = |(si, id): &(usize, u32)| listed.contains(&(suites[*si].clone(), *id));
+        StrictLeft(
+            self.0
+                .iter()
+                .filter(|(k, _)| is_listed(k))
+                .map(|(k, v)| (*k, v.clone()))
+                .collect(),
+        )
     }
 
     /// Adds the record of another walk.
