@@ -1,4 +1,4 @@
-// Ports that no BC cell has: main's answer, or a refusal where main writes an element name without a prefix before its colon.
+// Ports that no BC cell has and the rules take: no element name may be written without a prefix before its colon.
 xmlport 69390 "NB31 V Attribute Names"
 {
     Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;

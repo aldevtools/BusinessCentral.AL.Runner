@@ -1,5 +1,5 @@
-// The edges of the two namespace rules: outside `measured`, the third branch of `differs`, and a reader error that would
-// name a later element below depth 1.
+// The edges of the two namespace rules: an optional node, four named prefixes, a `""` entry without a blank node, and a
+// reader error that names a later element below depth 1.
 xmlport 69396 "NB31 G Optional Node"
 {
     Format = Xml; Direction = Export; Encoding = UTF8; UseRequestPage = false;
