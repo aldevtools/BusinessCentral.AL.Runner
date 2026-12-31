@@ -61,6 +61,9 @@ enum Phase {
     Left,
     /// A move off the row was refused.
     MoveRefused,
+    /// The test typed over the stored row of a [`Rule::RecordsAtClose`] page: Close drops the typed value and records SaveAbort
+    /// (cells LX_Held_SV, CX_Held_SV).
+    TypedOver,
 }
 
 /// The changed row the page holds after a control trigger.
@@ -241,17 +244,21 @@ impl Session {
             && (temporary || !self.global_enabled(&table, GlobalOp::Modify)?))
     }
 
-    /// Whether `how` moves a list off its row, seen from the rows it has read. A move that finds no row there is in no cell.
-    fn leaves_list_row(&self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        let key = self.row_key(&self.page_rec(st))?;
-        let s = st.borrow();
-        let Some(at) = s.window.iter().position(|w| Self::same_key(&w.key, &key)) else {
-            return Ok(false);
+    /// Whether the page has a row where `how` goes: among the rows it has read, else in its view.
+    fn row_that_way(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let up = matches!(how, PageMethod::First | PageMethod::Previous);
+        let read = {
+            let s = st.borrow();
+            let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
+            at.is_some_and(|at| if up { at > 0 } else { at + 1 < s.window.len() })
         };
-        Ok(match how {
-            PageMethod::First | PageMethod::Previous => at > 0,
-            _ => at + 1 < s.window.len(),
-        })
+        Ok(read
+            || match up {
+                true => self.has_row_before(&rec)?,
+                false => self.has_row_after(&rec)?,
+            })
     }
 
     /// The pages of the cells: a List or Card the test opened, whose own row triggers are OnAfterGetRecord and, where the
@@ -391,19 +398,25 @@ impl Session {
         };
         // An action of the page (its code does not run) and SetFilter (the filter is not set): cells H6_L09_Held_Action, CR_Held_X,
         // CR_Held_FILX; after a refusal, without a second error, H6_L09_Refused_Action, H6_L09_Refused_FilterDrops, CR_Refused_X.
-        if op == PageOp::TestActionInvoke && declared || op == PageOp::TestFilterSetFilter {
-            let refused = matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused);
-            let refuses = !refused && self.shown_changed_row(&st)?.is_some_and(|h| h.rule == Rule::Refuses);
-            if refuses {
-                self.refuse_move(&st)?;
-            }
-            if refused || refuses {
-                assume(Assumption::PageKeepsRowOfControlTrigger);
-                return Ok(Some(Value::Null));
+        let action = op == PageOp::TestActionInvoke && declared;
+        if (action || op == PageOp::TestFilterSetFilter) && self.skips_on_changed_row(&st, action)? {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            return Ok(Some(Value::Null));
+        }
+        if op.method() == PageMethod::SetValue && declared {
+            let records = |h: &ChangedRow| h.rule == Rule::RecordsAtClose && h.is_stored;
+            if self.shown_changed_row(&st)?.as_ref().is_some_and(records) {
+                Self::set_changed_row_phase(&st, Phase::TypedOver);
             }
         }
         let held = (st.borrow().changed_row.as_ref()).map(|h| (h.phase, h.refuses_other_steps));
         match held {
+            // Typing again, reads and Close stay with the typed row; any other step is main's.
+            Some((Phase::TypedOver, _)) => {
+                if !reads_row(op.method()) && !matches!(op.method(), PageMethod::SetValue | PageMethod::Close) {
+                    st.borrow_mut().changed_row = None;
+                }
+            }
             Some((Phase::Shown, _)) if !keeps_changed_row(op.method()) => self.let_go_of_changed_row(&st)?,
             // The cells end with reads and Close after the move that dropped an unstored change
             // (corpus-pr3164:"LT CR Control Row Tests"/Q09_Assign_Next_Close).
@@ -415,6 +428,37 @@ impl Session {
             _ => {}
         }
         Ok(None)
+    }
+
+    /// The save an action (`action`) or SetFilter asks for on a page that holds a changed row; true: the page skips the step.
+    /// A page that saves stores the row first (cells LS_Held_X, LS_Held_FIL, CS_Held_X, CS_Held_FILX). A page that records at
+    /// Close records at the action and skips it, its Close then records nothing (LX_Held_X, CX_Held_NOP); SetFilter runs there
+    /// (LX_Held_FILX). Both cells sets have a row the trigger stored.
+    fn skips_on_changed_row(&mut self, st: &St, action: bool) -> Result<bool, Signal> {
+        if matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused) {
+            return Ok(true);
+        }
+        let Some(held) = self.shown_changed_row(st)? else {
+            return Ok(false);
+        };
+        match held.rule {
+            Rule::Refuses => {
+                self.refuse_move(st)?;
+                return Ok(true);
+            }
+            Rule::RecordsAtClose if action && held.is_stored => {
+                self.hold_error(save_abort())?;
+                st.borrow_mut().changed_row = None;
+                return Ok(true);
+            }
+            Rule::Saves if held.is_stored && !self.second_save_runs_no_code(st)? => {
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+                Self::save_changed_row_now(st);
+                self.save_row(st)?;
+            }
+            Rule::Saves | Rule::RecordsAtClose | Rule::Shows => {}
+        }
+        Ok(false)
     }
 
     /// What a move answers on a page that refuses to save its changed row, at the refusal and after it: Last Yes; First Yes on a
@@ -485,12 +529,21 @@ impl Session {
             st.borrow_mut().changed_row = None;
             return Ok(None);
         }
-        if self.is_list_page(st) {
-            if !self.leaves_list_row(st, how)? {
+        // A move that finds no row that way asks for no save: the page stays and keeps the row, Close decides. Lists, a stored row:
+        // cells LS_Edge_*, LX_Edge_*, LR_Edge_Prev, LNmID_M_LastRow_*; a card only at CX_Edge_Next.
+        let list = self.is_list_page(st);
+        let asks_no_save = list || held.rule == Rule::RecordsAtClose && how == PageMethod::Next && held.is_stored;
+        if asks_no_save && !self.row_that_way(st, how)? {
+            if !held.is_stored {
                 self.let_go_of_changed_row(st)?;
-                return Ok(None);
+            } else if how == PageMethod::Last {
+                // The rows the page has read can hold the row as it was before the trigger: Last must not show that one.
+                assume(Assumption::PageKeepsRowOfControlTrigger);
+                return Ok(Some(Value::Boolean(true)));
             }
-        } else if held.is_stored && self.second_save_runs_no_code(st)? {
+            return Ok(None);
+        }
+        if !list && held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? {
             // A card reads the stored row at every move: nothing differs without the held row.
             st.borrow_mut().changed_row = None;
             return Ok(None);
@@ -610,7 +663,15 @@ impl Session {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             st.borrow_mut().dirty = false;
         }
+        let typed_over = matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::TypedOver);
+        if typed_over {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            let mut s = st.borrow_mut();
+            s.changed_row = None;
+            s.dirty = false;
+        }
         let records = match self.shown_changed_row(st)? {
+            None if typed_over => true,
             Some(held) if held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? => {
                 st.borrow_mut().changed_row = None;
                 false

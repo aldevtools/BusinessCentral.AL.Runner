@@ -257,7 +257,7 @@ fn a_move_or_close_saves_the_row_the_drill_down_changed() {
 }
 
 /// The expected texts are what main answers: no cell calls CurrPage.SaveRecord, writes by another variable or a
-/// RecordRef, deletes the row or moves Next on the last row.
+/// RecordRef or deletes the row.
 #[test]
 fn an_explicit_save_or_another_writer_keeps_mains_answer_unflagged() {
     for (mode, step, expected) in [
@@ -276,11 +276,17 @@ fn an_explicit_save_or_another_writer_keeps_mains_answer_unflagged() {
         ("RECREF", "CLOSE", "1:x  TM1=x| 1=x 2=n2 3=n3"),
         ("ASSIGNDELETE", "FIRST", "1:x Yes 2:n2  2=n2 3=n3"),
         ("ASSIGNDELETE", "CLOSE", "1:x   2=n2 3=n3"),
-        ("MODIFYLAST", "NEXT", "3:x No 3:x TM3=x| 1=n1 2=n2 3=x"),
     ] {
         let expected = format!("OBS<{expected}>");
         assert_eq!(drill(mode, step), (expected, false), "{mode} {step}");
     }
+}
+
+/// Cells I_L01_ModifyLastRow_Next and LS_Edge_Next: Next on the last row answers No, and Close saves the row again.
+#[test]
+fn next_on_the_last_row_keeps_the_changed_row_for_close() {
+    let expected = "OBS<3:x No 3:x TM3=x|TM3=x| 1=n1 2=n2 3=x>";
+    assert_eq!(drill("MODIFYLAST", "NEXT"), (expected.into(), true));
 }
 
 #[test]
@@ -384,6 +390,7 @@ const GO: &str = r#"
                 'FIRST': Out += Format(P.First()) + ' ';
                 'NEXT': Out += Format(P.Next()) + ' ';
                 'PREV': Out += Format(P.Previous()) + ' ';
+                'LAST': Out += Format(P.Last()) + ' ';
                 'CLOSE': P.Close();
                 'RAISE': begin asserterror P.Close(); Out += GetLastErrorText() + ' '; end;
                 'ERR': Out += GetLastErrorCode() + ' ';
@@ -612,6 +619,90 @@ fn a_page_that_refuses_the_save_skips_an_action_and_a_filter() {
             );
             let seen = observed_with(&page, "", &body);
             assert_eq!(seen, ("OBS<SaveAbort TM1=x|>".into(), true), "{page_type} {step}");
+        }
+    }
+}
+
+/// Cells LS_Edge_Next, LS_Edge_Last, LS_Edge_Prev, LX_Edge_Next, CX_Edge_Next, LR_Edge_Prev, LNmID_M_LastRow_Next: a move that
+/// finds no row that way asks for no save, and Close still decides.
+#[test]
+fn a_move_that_finds_no_row_keeps_the_changed_row() {
+    let records = "ModifyAllowed = false; InsertAllowed = false;";
+    let refuses = "ModifyAllowed = false;";
+    for (page_type, properties, steps, expected) in [
+        ("List", "", "LAST DD NEXT CLOSE", "Yes No / TM3=x|TM3=x|1=n1 2=n2 3=x |"),
+        (
+            "List",
+            "",
+            "LAST DD SHOW LAST SHOW CLOSE",
+            "Yes 3:x Yes 3:x / TM3=x|TM3=x|1=n1 2=n2 3=x |",
+        ),
+        ("List", "", "DD PREV CLOSE", "No / TM1=x|TM1=x|1=x 2=n2 3=n3 |"),
+        (
+            "List",
+            records,
+            "LAST DD NEXT CLOSE ERR",
+            "Yes No SaveAbort / TM3=x|1=n1 2=n2 3=x |",
+        ),
+        (
+            "Card",
+            records,
+            "K3 DD NEXT CLOSE ERR",
+            "Yes No SaveAbort / TM3=x|1=n1 2=n2 3=x |",
+        ),
+        ("List", refuses, "DD PREV RAISE", "No Page cannot be saved. / TM1=x|"),
+        (
+            "List",
+            refuses,
+            "LAST DD NEXT RAISE",
+            "Yes No Page cannot be saved. / TM3=x|",
+        ),
+    ] {
+        steps_end_with(
+            &temporary_page(page_type, "SV Row", properties, ""),
+            "MODIFY",
+            steps,
+            expected,
+        );
+    }
+}
+
+/// A card that refuses the save refuses it also over a table whose Modify runs no code (rule of CNmID, table of H3_L12).
+#[test]
+fn a_card_that_refuses_the_save_does_so_without_modify_code() {
+    let page = temporary_page("Card", "SV Quiet", "ModifyAllowed = false;", "");
+    steps_end_with(&page, "MODIFY", "DD NEXT ERR SHOW CLOSE", "No SaveAbort 1:x / ");
+}
+
+/// Cells LS_Held_X, LS_Held_FILX, CS_Held_X, CS_Held_FILX (stored before the step), LX_Held_X, CX_Held_X (recorded, skipped)
+/// and LX_Held_SV, CX_Held_SV (typed value dropped, recorded at Close).
+#[test]
+fn a_held_row_is_saved_or_recorded_at_an_action_a_filter_and_a_typed_value() {
+    let action = "pageextension 50111 \"SV PX\" extends \"SV P\" { actions { addlast(Processing) { action(Act) { \
+        trigger OnAction() var L: Codeunit \"SV Log\"; begin L.Add('ACT'); end; } } } }";
+    let records = "ModifyAllowed = false; InsertAllowed = false;";
+    for page_type in ["List", "Card"] {
+        for (properties, step, expected) in [
+            ("", "P.Act.Invoke();", "OBS< 1:x TM1=x|TM1=x|ACT|1=x 2=n2 3=n3 |>"),
+            (
+                "",
+                "P.Filter.SetFilter(\"No.\", '2..3');",
+                "OBS< 2:n2 TM1=x|TM1=x|1=x 2=n2 3=n3 |>",
+            ),
+            (records, "P.Act.Invoke();", "OBS<SaveAbort 1:x TM1=x|1=x 2=n2 3=n3 |>"),
+            (
+                records,
+                "P.Status.SetValue('typed');",
+                "OBS<SaveAbort 1:typed TM1=x|1=x 2=n2 3=n3 |>",
+            ),
+        ] {
+            let page = temporary_page(page_type, "SV Row", properties, action);
+            let body = format!(
+                "var P: TestPage \"SV P\"; S: Text; begin ClearLastError(); L.Start('MODIFY'); P.OpenView(); P.Status.DrillDown(); {step} \
+                 S := P.No.Value() + ':' + P.Status.Value(); P.Close(); Error('OBS<%1 %2 %3>', GetLastErrorCode(), S, L.Take()); end;"
+            );
+            let seen = observed_with(&page, "", &body);
+            assert_eq!(seen, (expected.to_string(), true), "{page_type} {properties} {step}");
         }
     }
 }
