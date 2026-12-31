@@ -21,7 +21,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
-use late_columns::late_read_error_measured;
+use column_source_error::SourceError;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -3332,7 +3332,7 @@ impl Session {
         object: usize,
         table: usize,
         rec: &Rec,
-        read_late: bool,
+        errors_measured: bool,
     ) -> Result<Column, Signal> {
         let name = dataset::dataset_name(&c.name)?;
         if let Some(why) = c.unsupported.as_ref().or(c.value_unsupported.as_ref()) {
@@ -3344,8 +3344,8 @@ impl Session {
         // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
             Err(Signal::Error(e)) => {
-                let measured = c.source_calls_procedure || (read_late && late_read_error_measured(&e));
-                return Err(self.column_source_error(c, &name, measured, e));
+                let source = SourceError::of(c, errors_measured);
+                return Err(self.column_source_error(c, &name, source, e));
             }
             r => r?,
         };

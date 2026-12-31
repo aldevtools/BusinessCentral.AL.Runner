@@ -10,7 +10,6 @@
 use super::*;
 use crate::effects::reads_only;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::AlError;
 
 /// A row that is open but whose `DataItem` element is not written yet.
 #[derive(Clone)]
@@ -19,29 +18,31 @@ pub(crate) struct Waiting {
     rec: Rec,
     identity: Option<(u32, String)>,
     declares_children: bool,
-    /// The values read right after `OnAfterGetRecord`, for the columns whose source can be read twice.
-    early: Vec<Option<Column>>,
+    /// Per column whose source can be read twice, its read right after `OnAfterGetRecord` (`Some(None)`: that read
+    /// failed). It only decides the flag: the value and the error are the late read's.
+    early: Vec<Option<Option<Column>>>,
     /// Whether AL code of a nested data item ran since then.
     code_ran: bool,
 }
 
-/// Whether the late read of a waiting row raises this error of a source without a procedure call as the column's error,
-/// as BC does: a division by zero and an array index out of range (assumption `report-parent-columns-read-late`).
-pub(super) fn late_read_error_measured(e: &AlError) -> bool {
-    matches!(e.code.as_str(), "AL:DivideByZero" | "IndexOutOfBounds")
+/// Whether the items nested in `r` are the measured ones: all have columns and none is `PrintOnlyIfDetail`.
+fn nested_items_measured(run: &Run, r: ItemRef) -> bool {
+    run.children(r).into_iter().all(|c| {
+        let item = run.item(c);
+        !item.columns.is_empty() && !item.print_only_if_detail && nested_items_measured(run, c)
+    })
 }
 
 /// Whether the columns of a row of `r` wait in a dataset that lets them (`Dataset::columns_late`): a report without
-/// extensions, an item with nested items that all have columns and none `PrintOnlyIfDetail` (the shapes of report
-/// "P75 Tree").
+/// extensions, an item with measured nested items (the shapes of report "P75 Tree").
 fn waits(run: &Run, r: ItemRef) -> bool {
-    fn below(run: &Run, r: ItemRef) -> bool {
-        run.children(r).into_iter().all(|c| {
-            let item = run.item(c);
-            !item.columns.is_empty() && !item.print_only_if_detail && below(run, c)
-        })
-    }
-    run.exts.is_empty() && !run.children(r).is_empty() && below(run, r)
+    run.exts.is_empty() && !run.children(r).is_empty() && nested_items_measured(run, r)
+}
+
+/// Whether every error of a column of item `r` is measured, also of a source that calls no procedure: the dataset that
+/// reads late, a report without extensions, a top-level item, with or without nested items (corpus-pr3142:"PColE Tests").
+fn errors_measured(run: &Run, r: ItemRef) -> bool {
+    run.exts.is_empty() && run.item(r).parent.is_none() && nested_items_measured(run, r)
 }
 
 impl Session {
@@ -83,11 +84,10 @@ impl Session {
         let (owner, object) = run.owner(r);
         let table = rec.borrow().table as usize;
         for c in &run.item(r).columns {
-            let early = if self.column_read_twice(c, object) {
-                Some(self.dataset_column(c, owner, object, table, rec, false)?)
-            } else {
-                None
-            };
+            // A failure here is not the run's: the columns of this row run in declared order when it is written.
+            let early = self
+                .column_read_twice(c, object)
+                .then(|| self.dataset_column(c, owner, object, table, rec, false).ok());
             row.early.push(early);
         }
         if let Some(ds) = self.report.dataset.as_mut() {
@@ -110,7 +110,7 @@ impl Session {
     pub(super) fn late_rows_saw_code(&mut self) {
         for row in self.report.dataset.iter_mut().flat_map(|d| d.late.iter_mut()) {
             row.code_ran = true;
-            if row.early.iter().any(Option::is_none) {
+            if !row.early.iter().all(|early| matches!(early, Some(Some(_)))) {
                 assume(Assumption::ReportParentColumnsReadLate);
             }
         }
@@ -139,22 +139,23 @@ impl Session {
         let rec = &row.rec;
         let table = rec.borrow().table as usize;
         let mut early = row.early.into_iter();
-        // A row that did not wait has no early value.
-        let waited = early.len() > 0;
-        let once = waited && early.as_slice().iter().any(Option::is_none);
+        // A row that did not wait has no early read.
+        let once = early.as_slice().iter().any(Option::is_none);
+        let measured = self.report.dataset.as_ref().is_some_and(|d| d.columns_late) && errors_measured(run, r);
         let mut columns = Vec::new();
         for c in &item.columns {
-            let late = self.dataset_column(c, &owner, object, table, rec, waited);
-            columns.push(match early.next().flatten() {
-                // An error or a refusal of the late read is the run's: BC raises the column's error then.
-                Some(early) => {
-                    if !matches!(&late, Ok(late) if *late == early) && (row.code_ran || !once) {
-                        assume(Assumption::ReportParentColumnsReadLate);
-                    }
-                    late?
+            let late = self.dataset_column(c, &owner, object, table, rec, measured);
+            if let Some(early) = early.next().flatten() {
+                let same = match (&late, &early) {
+                    (Ok(late), Some(early)) => late == early,
+                    (Err(_), None) => !row.code_ran,
+                    _ => false,
+                };
+                if !same && (row.code_ran || !once) {
+                    assume(Assumption::ReportParentColumnsReadLate);
                 }
-                None => late?,
-            });
+            }
+            columns.push(late?);
         }
         for (k, add) in run.item_additions(r) {
             let (ext_inst, e) = &run.exts[k];

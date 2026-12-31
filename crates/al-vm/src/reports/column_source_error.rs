@@ -89,7 +89,7 @@ const WRAPPED_CODES: &[&str] = &[
 /// The one error that leaves the call unwrapped in the cells is the Insert of an existing row: BC queues the Insert and raises
 /// its duplicate key when the queue is sent, after the column's call (`records/insert_buffer.rs`); its code `DB:RecordExists`
 /// is not listed. A field that is added to `RaisedBy` must be decided here.
-fn column_error_wrapped(e: &AlError) -> bool {
+fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
     let RaisedBy {
         call: _,
         record,
@@ -102,7 +102,35 @@ fn column_error_wrapped(e: &AlError) -> bool {
     else {
         return false;
     };
-    record.is_none_or(|r| !r.other_company) && WRAPPED_CODES.contains(&e.code.as_str())
+    record.is_none_or(|r| !r.other_company)
+        && match source {
+            SourceError::ProcedureOrFormat => WRAPPED_CODES.contains(&e.code.as_str()),
+            // Every kind (corpus-pr3142:"PColE Tests"). The test framework's missing handler and the queued insert's
+            // duplicate key are not errors of the column itself, and no cell raises them.
+            SourceError::Expression => !matches!(e.code.as_str(), "MissingUIHandler" | "DB:RecordExists"),
+            SourceError::Unmeasured => false,
+        }
+}
+
+/// Which measurements cover an error of a column.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SourceError {
+    /// Of a source that is a call of a procedure, or of a format expression.
+    ProcedureOrFormat,
+    /// Of another source, at a top-level data item whose late read is measured (`late_columns.rs`).
+    Expression,
+    /// Of another source anywhere else: only a conversion error is pinned.
+    Unmeasured,
+}
+
+impl SourceError {
+    pub(super) fn of(c: &ir::ReportColumn, errors_measured: bool) -> Self {
+        match (c.source_calls_procedure, errors_measured) {
+            (true, _) => SourceError::ProcedureOrFormat,
+            (false, true) => SourceError::Expression,
+            (false, false) => SourceError::Unmeasured,
+        }
+    }
 }
 
 /// The errors a column's arguments raise on a BC major that leaves them unwrapped (ColumnSourceErrorsRaise.al `Arg_*`, 27.5): an
@@ -311,7 +339,7 @@ impl Session {
                 Ok(_) => {}
                 Err(Signal::Error(e)) => {
                     assume(Assumption::ReportColumnFormatProcedure);
-                    let signal = self.column_source_error(c, name, true, e);
+                    let signal = self.column_source_error(c, name, SourceError::ProcedureOrFormat, e);
                     if self.report.column_error == ColumnError::Wrapped {
                         self.report.column_error = ColumnError::WrappedFormat;
                     }
@@ -332,7 +360,7 @@ impl Session {
         &mut self,
         c: &ir::ReportColumn,
         name: &str,
-        measured: bool,
+        source: SourceError,
         mut e: Box<AlError>,
     ) -> Signal {
         let wrap = |message: &str| {
@@ -343,14 +371,14 @@ impl Session {
             e.code = "ReportSourceExpression".into();
             return Signal::Error(e);
         }
-        if !measured {
+        if source == SourceError::Unmeasured {
             return Signal::unsupported(format!(
-                "report column {}: an error in its source expression ({}): only a conversion error and the error of a source that \
-                 calls a procedure are pinned",
+                "report column {}: an error in its source expression ({}): only a conversion error, the error of a source that \
+                 calls a procedure and the errors of a top-level data item's columns in an Xml dataset are pinned",
                 c.name, e.code
             ));
         }
-        if !column_error_wrapped(&e) {
+        if !column_error_wrapped(source, &e) {
             return Signal::unsupported(format!(
                 "report column {name}: an error in its source expression ({}) whose code, raise site or record no cell measures (the \
                  test framework's unhandled dialog or handler error, a database error other than the cells', a TableRelation, a record in \
@@ -365,6 +393,13 @@ impl Session {
                 self.engine.target.as_ref(),
                 al_version::report_column_operator_error_wrapped(major),
             ) {
+                // Unwrapped is measured for the arguments of a procedure call only.
+                if source != SourceError::ProcedureOrFormat {
+                    return Signal::unsupported(format!(
+                        "report column {name}: an operator error in its source expression ({}) is not pinned on this version",
+                        e.code
+                    ));
+                }
                 return self.unwrapped_operator_error(e);
             }
         }
