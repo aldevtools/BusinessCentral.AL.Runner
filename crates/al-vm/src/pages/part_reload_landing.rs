@@ -385,7 +385,7 @@ impl Session {
             return Ok(false);
         };
         // The landed line, then the lines above it from the nearest up.
-        let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
+        let mut rows = self.rows_from(&probe, -1, load_size() + 2)?;
         let at = rows.len() - 1;
         rows.reverse();
         rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));

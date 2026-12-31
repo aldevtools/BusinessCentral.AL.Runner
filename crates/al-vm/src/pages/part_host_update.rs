@@ -276,7 +276,7 @@ impl Session {
         .any(|t| self.declares(st, t))
     }
 
-    /// [`Self::save_edit_and_refresh`] before an action. A host without row triggers saves its edit and does not read a part
+    /// [`Self::save_edit_and_refresh`] before an action. A host without find triggers saves its edit and does not read a part
     /// again that the action reads first (`read_later_part_rows_before_action`): `A dirty host adds only its save trigger`
     /// (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10` for an action with and without OnAction).
     pub(super) fn save_edit_before_action_keeping_parts(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
@@ -286,7 +286,11 @@ impl Session {
             || !self.ext_after_action(st, idx).is_empty();
         let parts = st.borrow().parts.clone();
         let mut kept = Vec::new();
-        if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
+        if reads
+            && self.top_level_document_host(st)
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+        {
             for (control, child) in &parts {
                 if self.declares(child, "onaftergetrecord")
                     && self.part_held_line(st, *control, child)?.is_some()
