@@ -315,7 +315,6 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
-        protected: _,
         signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);

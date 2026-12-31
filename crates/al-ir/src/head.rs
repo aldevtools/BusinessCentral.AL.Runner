@@ -101,9 +101,6 @@ pub struct EventRoutine {
     /// The routine is declared `local` (`Routine::local`).
     #[serde(default)]
     pub local: bool,
-    /// The routine is declared `internal` or `protected`.
-    #[serde(default)]
-    pub restricted: bool,
 }
 
 /// Whether an attribute named `name` declares an event or a subscriber.
@@ -132,7 +129,6 @@ impl ObjectHead {
                     .chain(r.locals.iter().filter_map(|s| codeunit_of(&s.ty)))
                     .collect(),
                 local: r.local,
-                restricted: r.internal || r.protected,
             })
             .collect();
         ObjectHead {

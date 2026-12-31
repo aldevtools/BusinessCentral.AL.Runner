@@ -216,7 +216,6 @@ mod tests {
             signature: Default::default(),
             local: false,
             internal: false,
-            protected: false,
         }
     }
 

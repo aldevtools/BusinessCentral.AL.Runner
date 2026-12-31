@@ -188,15 +188,13 @@ pub(super) fn measured(
         Some((Assumption::ExtensionEventSubscriberActive, DECIDED, None))
     } else {
         // The rule (corpus PRs 2787, 3116 and 3117).
-        Some(
-            if plain && of_extension && !one_app && !sender && among(ACTIVE_CELLS) {
-                let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);
-                (Assumption::ExtensionEventSubscriberActive, &[7, 9][..], Some(other))
-            } else {
-                let also = list_cell.then_some((Assumption::ExtensionEventSubscriberActive, DECIDED));
-                (Assumption::ExtensionEventRowOfAnyApp, DECIDED, also)
-            },
-        )
+        Some(if plain && of_extension && !one_app && !sender && among(ACTIVE_CELLS) {
+            let other: (_, &[u32]) = (Assumption::ExtensionEventRowOfAnyApp, &[3, 6]);
+            (Assumption::ExtensionEventSubscriberActive, &[7, 9][..], Some(other))
+        } else {
+            let also = list_cell.then_some((Assumption::ExtensionEventSubscriberActive, DECIDED));
+            (Assumption::ExtensionEventRowOfAnyApp, DECIDED, also)
+        })
     };
     Some(Row {
         published: routine.name.clone(),

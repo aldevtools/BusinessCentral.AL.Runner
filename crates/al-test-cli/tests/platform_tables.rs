@@ -6023,13 +6023,19 @@ codeunit 50208 "EE Plain Sub" { SingleInstance = false;
         (50203, "OnSkip", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
         (50204, "OnSingle", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
         (50205, "OnInside", "Business;Page;50201;OnInside;Yes;;Static-Automatic"),
-        (50206, "OnDerived", "Business;Page;50201;OnDerived;Yes;;Static-Automatic"),
-        (50207, "OnPrinted", "Business;Report;50202;OnPrinted;Yes;;Static-Automatic"),
+        (
+            50206,
+            "OnDerived",
+            "Business;Page;50201;OnDerived;Yes;;Static-Automatic",
+        ),
+        (
+            50207,
+            "OnPrinted",
+            "Business;Report;50202;OnPrinted;Yes;;Static-Automatic",
+        ),
         (50208, "OnPlain", "Business;Page;50203;OnPlain;Yes;;Static-Automatic"),
     ]
-    .map(|(id, routine, want)| {
-        ext_event_row_test(&format!("Sub{id}"), id, routine, &format!("{want};0"), Some(1))
-    })
+    .map(|(id, routine, want)| ext_event_row_test(&format!("Sub{id}"), id, routine, &format!("{want};0"), Some(1)))
     .concat();
     let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{served}}}");
     assert_rows_of_any_app(&ext_event_hits(&src, None));
@@ -6114,11 +6120,21 @@ codeunit 50103 "EE Internal Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtInternalEvent', '', false, false)] local procedure OnInternal(Code: Code[10]) begin end; }
 "#;
     let tests = [
-        (50102, "OnBusiness", "Business;Table;50100;OnTableExtBusinessSenderEvent"),
+        (
+            50102,
+            "OnBusiness",
+            "Business;Table;50100;OnTableExtBusinessSenderEvent",
+        ),
         (50103, "OnInternal", "Internal;Table;50100;OnTableExtInternalEvent"),
     ]
     .map(|(id, routine, want)| {
-        ext_event_row_test(routine, id, routine, &format!("{want};Yes;;Static-Automatic;0"), Some(1))
+        ext_event_row_test(
+            routine,
+            id,
+            routine,
+            &format!("{want};Yes;;Static-Automatic;0"),
+            Some(1),
+        )
     })
     .concat();
     let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");

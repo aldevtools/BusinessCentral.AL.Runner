@@ -315,7 +315,6 @@ impl Lowerer<'_> {
             has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
-            protected: r.is_protected(),
             signature: signature(r),
         }
     }
@@ -886,7 +885,6 @@ impl Lowerer<'_> {
             has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
-            protected: r.is_protected(),
             signature: signature(r),
         }
     }
