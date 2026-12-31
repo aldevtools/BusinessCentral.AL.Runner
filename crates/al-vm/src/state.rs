@@ -143,6 +143,8 @@ pub(crate) struct OpenTx {
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
+    /// The highest row version handed out when a measured step last sent the table's inserted rows (`Session::note_inserts_sent`).
+    pub(crate) inserts_sent: ByTableCompany<i64>,
     /// The tables a LockTable locked since the last Commit or rollback.
     pub(crate) locked_tables: Vec<LockedTable>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
@@ -1432,6 +1434,8 @@ impl OpenTx {
         let OpenTx {
             rows_touched,
             tables_inserted,
+            // Says something only about rows of `tables_inserted`; a Count alone sets it.
+            inserts_sent: _,
             locked_tables,
             writes,
             writers_kept,

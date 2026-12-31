@@ -7,6 +7,8 @@
 
 use super::*;
 use crate::bgsession::BgWrite;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::VersionHow;
 use al_data::memory::RowMark;
 use al_data::{AccessContext, StoreError};
 
@@ -33,6 +35,9 @@ impl Session {
         self.bg_write_done();
         if matches!(done.0, InsertOutcome::Inserted) {
             self.cap_row_stored(t, None, after);
+            if self.ret_used {
+                self.note_inserts_sent(rec, t);
+            }
         } else {
             crate::variant_copy::note_row_shown(rec);
         }
@@ -40,31 +45,63 @@ impl Session {
     }
 
     /// What a Modify of a database row leaves of the stored row `old` in `stored`, the row it writes: a rolled time
-    /// (`sqltime::keep_rolled`), and the spelling of the primary key when `rec` has read the row and then assigned
-    /// another spelling of the key `pk`. A Modify without a read writes the buffer's spelling, and so does a temporary
-    /// table (corpus-pr3114:"Write Collation Pairs"/TextKeyWrites).
+    /// (`sqltime::keep_rolled`), and the spelling of a Code or Text of the primary key when `rec` holds the current version of
+    /// the row (`holds_current_version`). Every other Modify writes the buffer's spelling, and so does a temporary table
+    /// (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByArrival, KeptSpellingTrailingBlank).
     pub(super) fn keep_stored_parts(
+        &self,
         rec: &Rec,
         t: &TableDef,
-        pk: &[Value],
         old: &[Value],
         stored: &mut [Value],
         read_rolled: bool,
     ) -> Result<(), Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
-        // `rec` read this row when its last read key is `pk` as a key: AL's `=` tells two spellings apart, a key does not.
-        let same = |(a, b)| al_builtins::ops::compare_key_value(a, b).is_ok_and(|o| o.is_eq());
-        if rec
-            .borrow()
-            .position
-            .as_deref()
-            .is_some_and(|p| p.iter().zip(pk).all(same))
-        {
+        let respelled = |i: &usize| match (&old[*i], &stored[*i]) {
+            (Value::Text(a), Value::Text(b)) | (Value::Code(a), Value::Code(b)) => a != b,
+            _ => false,
+        };
+        if t.keys[0].iter().any(respelled) && self.holds_current_version(rec, t, old) {
+            assume(Assumption::LatinAccentOrder);
             for &i in &t.keys[0] {
                 stored[i] = old[i].clone();
             }
         }
         Ok(())
+    }
+
+    /// Whether the variable `rec` got the version the stored row `old` has now from a read or from its own write
+    /// ([`al_builtins::value::RecordState::row_id`]): filters, Reset, Init and a failed Get leave it, Clear and a write by
+    /// another variable end it (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByStepAfterGet). The version of an Insert
+    /// counts once a Commit, a Count of the table or the Insert's own used result sent the row; after anything else, and
+    /// for an Insert through a RecordRef, it does not (not measured). A version that came with TransferFields counts only
+    /// when LockTable is all the variable ran after it (KeptSpellingByArrival).
+    fn holds_current_version(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
+        let r = rec.borrow();
+        let version = crate::version_entry::row_version(t, old);
+        if version == 0 {
+            return false;
+        }
+        if r.row_id != crate::version_entry::held_row(t, old) {
+            let ran = |ops: &[RecordOp]| r.methods.others_are(ops);
+            return crate::version_entry::row_version(t, &r.fields) == version
+                && (ran(&[RecordOp::TransferFields, RecordOp::LockTable])
+                    || ran(&[RecordOp::Clear, RecordOp::TransferFields, RecordOp::LockTable]));
+        }
+        let unsent = (r.version_entry.0.as_ref()).is_some_and(|e| {
+            e.source.version == version && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OtherWrite)
+        });
+        let sent = self.tx.open.inserts_sent.get(t.object, &r.company).copied();
+        !unsent || version <= sent.unwrap_or(0).max(self.tx.committed_row_version)
+    }
+
+    /// BC has sent every row inserted so far into the table `t` of `rec` (`holds_current_version`): a Count of the table ran,
+    /// or an Insert whose result the code uses.
+    pub(super) fn note_inserts_sent(&mut self, rec: &Rec, t: &TableDef) {
+        let r = rec.borrow();
+        if !r.temporary {
+            *self.tx.open.inserts_sent.entry(t.object, &r.company) = self.next_row_version;
+        }
     }
 
     /// Writes `row` over the stored row with its primary key.

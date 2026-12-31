@@ -820,7 +820,7 @@ impl Session {
                 }
                 let mut stored = Self::to_store(rec, view);
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
-                    Self::keep_stored_parts(rec, &t, &pk, old, &mut stored, read_rolled)?;
+                    self.keep_stored_parts(rec, &t, old, &mut stored, read_rolled)?;
                 }
                 if let Some(bad) =
                     self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?
@@ -2199,6 +2199,9 @@ impl Session {
         cx: &al_data::AccessContext,
     ) -> Result<Value, Signal> {
         let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
+        if count_by_al {
+            self.note_inserts_sent(rec, t);
+        }
         let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
         let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
             // IsEmpty needs one row: the store stops at it.
