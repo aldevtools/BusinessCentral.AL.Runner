@@ -622,7 +622,7 @@ fn from_base64_text_enc_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value
 
 fn from_base64_text_out(_: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let bytes = b64_decode(&text_arg(&a[0])?)?;
-    crate::stream_borrowed::write_raw_routed(&mut a[1], &bytes, crate::stream_borrowed::Route::Stays)?;
+    crate::stream_borrowed::write_raw_routed(&mut a[1], &bytes, crate::stream_borrowed::Route::StaysAfterCopy)?;
     Ok(Value::Null)
 }
 

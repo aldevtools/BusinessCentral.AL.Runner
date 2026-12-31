@@ -72,6 +72,19 @@ fn apostrophe_grouped(text: &str) -> bool {
     whole.contains('\u{2019}') && whole.split('\u{2019}').all(digits) && fraction.is_none_or(digits)
 }
 
+/// Whether `read` with format number 0 reads `text` into `target`, at `place`, by the region.
+pub(super) fn region_reads(c: &dyn Ctx, target: &Value, text: &str, place: Place) -> bool {
+    if place != Place::Variable {
+        return false;
+    }
+    let measured = match target {
+        Value::Date(..) => true,
+        Value::DateTime(_) => !c.region_of_document(),
+        _ => false,
+    };
+    measured && day_first(c, target, text).is_some()
+}
+
 /// The Date or DateTime, as `target` is, whose text in the region in force is exactly `text`.
 fn day_first(c: &dyn Ctx, target: &Value, text: &str) -> Option<Value> {
     let (day, month, rest) = (text.get(..2)?, text.get(3..5)?, text.get(6..)?);
