@@ -15,6 +15,7 @@
 //! points: `runs`, `scan_flowfield_key`, `measured_lookup_key`, `write_on_lookup_key`.
 
 use super::*;
+use crate::flowfield_readers::value_in_key_order;
 use crate::flowfields::{Asked, CalcFrame};
 use crate::hostvalues::SYSTEM_ID;
 use crate::permissions::{Access, Verdict};
@@ -147,11 +148,20 @@ impl Session {
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
+        // A `-lookup` is served as a compared value only under a key `pinned_first_flowfield` takes.
+        let compared = self.pinned_lookup_key(rec, t);
         for p in fields {
             self.check_calc_field(table, p)?;
             let asked = match asked {
                 Some(asked) => asked,
-                None => self.lookup_walk_asked(rec, t, p).unwrap_or(Asked::Other),
+                None => {
+                    let walk = self.lookup_walk_asked(rec, t, p).unwrap_or(Asked::Other);
+                    if compared {
+                        self.asked_by_rows(rec, p, walk)
+                    } else {
+                        walk
+                    }
+                }
             };
             row[p] = self.calc_value_in(&probe, p, &mut Vec::new(), asked)?;
         }
@@ -550,7 +560,7 @@ impl Session {
         let conds = formulas.iter().flat_map(|c| &c.conds);
         conds
             .filter_map(|c| match c.value {
-                V::Field(p) | V::UpperLimit(p) | V::FieldFilter(p) => Some(p),
+                V::Field(p) | V::UpperLimit(p) | V::UpperLimitOfFilter(p) | V::FieldFilter(p) => Some(p),
                 V::Const(_) | V::Filter(_) => None,
             })
             .collect()
@@ -812,7 +822,8 @@ impl Session {
             return Ok(None);
         }
         let key = rec.borrow().key;
-        if t.keys.get(key).is_some_and(|f| !self.pinned_first_flowfield(rec, t, f)) {
+        let pinned = self.pinned_lookup_key(rec, t);
+        if !pinned {
             self.refuse_range_beyond_ascii(rec, t)?;
         }
         let mut rows: Vec<(Vec<Value>, Vec<Value>)> = Vec::new();
@@ -845,6 +856,15 @@ impl Session {
             }
             Ordering::Equal
         };
+        let ff = ffs[0];
+        // A `-lookup` orders by the value with the sign, and the buffer never holds that one.
+        let signed = self.signed_decimal_lookup(t.object as usize, ff);
+        let place = match after {
+            Some(a) if pinned && self.decimal_lookup(t.object as usize, ff) => {
+                Some(self.place_of_read(rec, t, ff, forward, a)?)
+            }
+            _ => after.clone(),
+        };
         // The row next to the cursor, or the end of the set, in one of the two orders.
         let nearest = |as_stored: bool| {
             let walk = |a: &[Value], b: &[Value]| match forward {
@@ -853,7 +873,7 @@ impl Session {
             };
             (0..rows.len())
                 .filter(|&i| {
-                    after
+                    place
                         .as_deref()
                         .is_none_or(|a| walk(&rows[i].0, a) == Ordering::Greater)
                 })
@@ -865,7 +885,22 @@ impl Session {
         if measured && hit != nearest(false) {
             assume(Assumption::FlowfieldLookupKeyOrder);
         }
-        Ok(Some(hit.map(|hit| rows.swap_remove(hit).1)))
+        Ok(Some(hit.map(|hit| {
+            let (place, mut row) = rows.swap_remove(hit);
+            if pinned {
+                self.note_key_read(rec, t, ff, forward, &place);
+            }
+            if signed {
+                row[ff] = value_in_key_order();
+            }
+            row
+        })))
+    }
+
+    /// Whether the current key is one [`Session::pinned_first_flowfield`] takes.
+    fn pinned_lookup_key(&self, rec: &Rec, t: &TableDef) -> bool {
+        let key = rec.borrow().key;
+        t.keys.get(key).is_some_and(|f| self.pinned_first_flowfield(rec, t, f))
     }
 }
 

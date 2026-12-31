@@ -265,6 +265,7 @@ impl Session {
         d.take_buffer_marks(&src.borrow());
         d.own_read = Default::default();
         d.rolled_read = Default::default();
+        d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
         d.innermost_xrec_assumed = false;

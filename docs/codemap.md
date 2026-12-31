@@ -83,7 +83,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
 - `json/var.rs`: A Json variable's object and its node. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
-- `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `resource.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
+- `json/`: JSON. Entry: `parse_read_from`. `parse.rs`, `tolerant.rs`, `resource.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
@@ -188,7 +188,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
 - `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
-- `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
 - `partner_login.rs`: Partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
@@ -244,11 +244,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dotnet/` (36 files): `DotNet` calls (ADR-014). Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
-- `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
-- `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
-- `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
+- `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id shapes. Entry: `Registry`.
+- `auto_format_writer.rs`: Non-Microsoft subscriber that can… Entry: `auto_format_writer_refusal`.
+- `faultsite.rs`: Where a refusal or failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
-- `flowfield_validate.rs`: FlowField `Validate`.
+- `flowfield_readers.rs`: Signed reads. `reader_of`.
+- `flowfield_validate.rs`: `Validate`.
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
@@ -344,7 +345,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
-- `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
+- `storage_checkpoint/` (2 files): what Function rollback leaves. `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests…
 - `storage_kind.rs`: Sequences and isolated storage kept apart. Entry: `StorageKinds`, `StorageSet`.
 - `sequence_tx.rs`: Number sequences as transactional state.

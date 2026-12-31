@@ -34,11 +34,10 @@ pub(super) fn record_choice_field(program: &ir::Program, report: usize, ctl: &ir
     field_type(ctl.array_element_field?).filter(|ty| matches!(ty, RtType::Option(_)))
 }
 
-/// The page's or report's own control over a variable with no property but those of `props`, no `modify` of an extension
+/// A control over a variable of its declaring object with no property but those of `props`, no `modify` of an extension
 /// and no trigger but OnValidate.
 fn plain_variable_control(ctl: &ir::Control, props: &[&str]) -> bool {
     matches!(ctl.binding, ir::Binding::Var(_))
-        && ctl.owner.is_none()
         && ctl.ext_triggers.is_empty()
         && ctl.ext_modifies.is_empty()
         && ctl.triggers.iter().all(|(n, _)| n == "onvalidate")
@@ -76,6 +75,7 @@ impl Session {
             && !self.has_source(st)
             && !self.is_list(st)
             && page_of(&engine, st).controls[idx].triggers.is_empty()
+            && page_of(&engine, st).controls[idx].owner.is_none()
             && plain_variable_control(&page_of(&engine, st).controls[idx], &["applicationarea"]);
         if serves {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageVariableNoMemberInteger);
@@ -89,7 +89,8 @@ impl Session {
     /// ApplicationArea (on a request page also Caption and ToolTip), no `modify` of an
     /// extension names it, and it has no trigger but OnValidate. Measured:
     /// - a report's own request page without a source record (al-runner issue 12433; corpus probe EnumBlankRequestPage.al,
-    ///   corpus pull request 3039);
+    ///   corpus pull request 3039), and there also a reportextension's control over its own variable (al-runner issue
+    ///   12585; corpus probe EnumBlankRequestBindings.al, corpus pull request 3108);
     /// - a Card or List open for edit, or without a source table a StandardDialog or a part (al-runner issue 12520;
     ///   corpus:"LT Y86 TestPage Values"/Y86_NoSourcePage_EnumAndOptionBlank and Y86_SourceList_EnumAndOptionBlank; corpus probe
     ///   EnumBlankPageVariable.al, corpus pull request 3077).
@@ -129,7 +130,11 @@ impl Session {
         } else {
             &["applicationarea"]
         };
-        let serves = plain_variable_control(ctl, props)
+        // With an owner, a request page control over a Var is a reportextension's own over its own variable, also
+        // one of its requestpage section (both measured).
+        let declared_here = ctl.owner.is_none() || request;
+        let serves = declared_here
+            && plain_variable_control(ctl, props)
             && object.enum_captions.iter().any(|(v, c)| *v == member && c == " ")
             && object.enum_values.iter().filter(|(v, n)| shows(*v, n)).count() == 1;
         if serves {

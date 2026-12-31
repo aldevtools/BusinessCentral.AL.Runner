@@ -557,7 +557,7 @@ fn calc_formulas<'a>(
         al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => true,
         al_ir::CalcValue::Field(x) => !flow_field(row, x),
         al_ir::CalcValue::FieldFilter(x) => !flow_field(row, x),
-        al_ir::CalcValue::UpperLimit(_) => false,
+        al_ir::CalcValue::UpperLimit(_) | al_ir::CalcValue::UpperLimitOfFilter(_) => false,
     };
     let mut formulas = vec![calc];
     for c in &calc.conds {
@@ -602,9 +602,10 @@ fn calc_reads_one_table(row: &al_ir::Table, source: Option<&al_ir::Table>, calc:
         && calc.conds.iter().all(|c| {
             !flow_field(source, c.field)
                 && match c.value {
-                    al_ir::CalcValue::Field(x) | al_ir::CalcValue::UpperLimit(x) | al_ir::CalcValue::FieldFilter(x) => {
-                        !flow_field(row, x)
-                    }
+                    al_ir::CalcValue::Field(x)
+                    | al_ir::CalcValue::UpperLimit(x)
+                    | al_ir::CalcValue::FieldFilter(x)
+                    | al_ir::CalcValue::UpperLimitOfFilter(x) => !flow_field(row, x),
                     _ => true,
                 }
         })
@@ -778,7 +779,7 @@ impl Session {
         al_version::bulk_commit_ends_cached_row(target, kind).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
 
-    fn in_worker(&self) -> bool {
+    pub(crate) fn in_worker(&self) -> bool {
         self.pages.bg_worker.is_some()
     }
 
