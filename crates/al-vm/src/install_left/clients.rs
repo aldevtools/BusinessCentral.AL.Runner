@@ -458,6 +458,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         ext_closes,
         rp_init_done,
         rp_init_by_handler,
+        handed_over,
+        dropped_views,
         report_preview_pinned,
         target_formats,
         run_modal,
@@ -506,6 +508,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
+        && handed_over.is_empty()
+        && weaks.none(dropped_views, |d| reads::lives(&d.inst))
         && report_preview_pinned.is_empty()
         && target_formats.is_empty()
         && !run_modal

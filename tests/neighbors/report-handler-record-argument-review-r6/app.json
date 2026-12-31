@@ -1,0 +1,11 @@
+{
+ "id": "1d7e6eb9-cdd2-57ce-b19f-9faab447575f",
+ "name": "RST State Table Probe",
+ "publisher": "Probe",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "idRanges": [ { "from": 95000, "to": 95399 } ],
+ "dependencies": [],
+ "runtime": "14.0"
+}

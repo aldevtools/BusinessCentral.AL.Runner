@@ -1,0 +1,15 @@
+{
+  "id": "1f0e9b7a-5c24-4d8e-a1b3-6a2f4c8d9e05",
+  "name": "Neighbors report handler record argument",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 95000,
+      "to": 95299
+    }
+  ]
+}
