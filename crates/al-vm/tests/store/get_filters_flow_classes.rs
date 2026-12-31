@@ -513,7 +513,11 @@ fn unmeasured_key_states_keep_the_key_text() {
         ("Integer", format!("{other} Row.SetFilter(Id, '55|55');"), "Id='0'"),
         ("Integer", format!("{other} Row.SetFilter(Id, '55|55|55');"), "Id='0'"),
         ("Text[10]", format!("{other} Row.SetRange(Id, 'AB');"), "Id=''"),
-        ("Integer", "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);".to_string(), "Id='0'"),
+        (
+            "Integer",
+            "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);".to_string(),
+            "Id='0'",
+        ),
         (
             "Integer",
             "Row.SetCurrentKey(Loose, \"Stored Code\"); Row.SetRange(Id, 55);".to_string(),
