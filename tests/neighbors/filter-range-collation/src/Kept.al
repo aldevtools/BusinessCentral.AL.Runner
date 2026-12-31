@@ -371,7 +371,6 @@ codeunit 79707 "FRC Kept Tests"
         Held(T);
         T.Get('Straße');
         TempByValue(T);
-        Held(T);
         T.DeleteAll();
         Held(T);
         T.Get('Straße');

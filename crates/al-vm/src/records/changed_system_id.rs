@@ -4,7 +4,7 @@
 
 use super::Rec;
 use crate::Session;
-use crate::version_entry::{row_version, system_id_of};
+use crate::version_entry::{held_row, row_version, system_id_of};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
@@ -16,23 +16,29 @@ use al_data::TableDef;
 /// (errors/error-texts/ErTRollback.al:175-190); the other ways keep main's answer. After a guarded duplicate BC still holds
 /// the row (corpus PR 2555 `SidHeld_FailIns`), which is not served yet (al-runner issue 11304).
 ///
+/// A temporary record that still has the version and the SystemId of the row it holds keeps the hold: its Insert stores that same
+/// row, and a database variable that takes it holds the database's row
+/// (corpus-pr3114:"Write Collation Routes"/ModifyAfterATemporaryVariable).
+///
 /// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
 pub(super) struct HeldBeforeInsert<'a> {
+    t: &'a TableDef,
     rec: &'a Rec,
     row: Option<(i64, [u8; 16])>,
 }
 
 impl<'a> HeldBeforeInsert<'a> {
-    pub(super) fn of(rec: &'a Rec) -> Self {
+    pub(super) fn of(t: &'a TableDef, rec: &'a Rec) -> Self {
         let row = rec.borrow().row_id;
-        Self { rec, row }
+        Self { t, rec, row }
     }
 }
 
 impl Drop for HeldBeforeInsert<'_> {
     fn drop(&mut self) {
         let mut r = self.rec.borrow_mut();
-        if r.row_id == self.row {
+        let same_row = r.temporary && held_row(self.t, &r.fields) == self.row;
+        if r.row_id == self.row && !same_row {
             r.row_id = None;
         }
     }
