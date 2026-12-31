@@ -1,0 +1,12 @@
+# axis	value	cell
+declared by	reportextension	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+bound to	its own variable	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+placement	group	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+blank caption	one space	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+number of spaces	1	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+number of spaces	2	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+number of spaces	10	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+bound to	its requestpage section variable	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionSectionVariable_SelectsBlank
+placement	content area	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionDirectControl_SelectsBlank
+OnValidate	yes	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionControl_SelectsBlank
+OnValidate	no	corpus-pr3108:"LT RqBind Tests"/TestRequestPage_SetValue_SpacesOnExtensionDirectControl_SelectsBlank
