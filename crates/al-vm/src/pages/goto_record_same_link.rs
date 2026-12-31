@@ -103,7 +103,7 @@ impl Session {
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
-    /// walk passes, and its shown part as they have it, its table not written since it read (corpus PR 2765,
+    /// walk passes, and its shown part as they have it, its table not written since the link last made it read (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
     /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet, and
     /// Lnk_Walk1To3_, _Walk2To3_, _Walk3To2_, _Walk1To10_, _TwoLines_, _TenLines_, _SecondLine_, _NextThenGoTo_,

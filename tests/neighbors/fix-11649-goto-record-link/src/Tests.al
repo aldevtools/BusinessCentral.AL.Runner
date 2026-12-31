@@ -789,7 +789,7 @@ codeunit 79890 "NGL Tests"
         No: Integer;
     begin
         Seed('A');
-        for No := 2 to 30 do
+        for No := 2 to 50 do
             AddLine(No, 'A');
         Host.OpenEdit();
         Host.Lines.Last();
@@ -799,7 +799,7 @@ codeunit 79890 "NGL Tests"
         Runs := Log.Take();
         if Runs <> '' then
             Error('part runs [%1]', Runs);
-        if Host.Lines."No.".AsInteger() <> 30 then
+        if Host.Lines."No.".AsInteger() <> 50 then
             Error('part stands on %1', Host.Lines."No.".Value());
         Host.Close();
     end;
@@ -813,17 +813,17 @@ codeunit 79890 "NGL Tests"
         No: Integer;
     begin
         Seed('A');
-        for No := 2 to 30 do
+        for No := 2 to 50 do
             AddLine(No, 'A');
         Host.OpenEdit();
-        Host.Lines.GoToKey(25);
+        Host.Lines.GoToKey(45);
         Log.Take();
         Row.Get(2);
         Host.GoToRecord(Row);
         Runs := Log.Take();
         if Runs <> '' then
             Error('part runs [%1]', Runs);
-        if Host.Lines."No.".AsInteger() <> 25 then
+        if Host.Lines."No.".AsInteger() <> 45 then
             Error('part stands on %1', Host.Lines."No.".Value());
         Host.Close();
     end;
