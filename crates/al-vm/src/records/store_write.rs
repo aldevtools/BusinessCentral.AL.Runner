@@ -75,7 +75,8 @@ impl Session {
     /// ([`al_builtins::value::RecordState::row_id`]): filters, Reset, Init and a failed Get leave it, Clear and a write by
     /// another variable end it (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByStepAfterGet). The version of an Insert
     /// counts once a Commit, a Count of the table or the Insert's own used result sent the row; after anything else, and
-    /// for an Insert through a RecordRef, it does not (not measured). A version that came with TransferFields counts only
+    /// for an Insert through a RecordRef, it does not (not measured). Neither does a version a RecordRef read, nor a Modify
+    /// through a RecordRef (not measured: main's answer). A version that came with TransferFields counts only
     /// when LockTable is all the variable ran after it (KeptSpellingByArrival).
     ///
     /// `stamped_over` is the version the Modify replaced in the buffer, `None` when it left the buffer's version.
@@ -101,11 +102,29 @@ impl Session {
                 && (ran(&[RecordOp::TransferFields, RecordOp::LockTable])
                     || ran(&[RecordOp::Clear, RecordOp::TransferFields, RecordOp::LockTable]));
         }
-        let unsent = (r.version_entry.0.as_ref()).is_some_and(|e| {
-            e.source.version == version && matches!(e.source.how, VersionHow::OwnInsert | VersionHow::OtherWrite)
-        });
+        let how = (r.version_entry.0.as_ref())
+            .filter(|e| e.source.version == version)
+            .map(|e| e.source.how);
+        let measured = !self.through_recordref
+            && matches!(
+                how,
+                Some(
+                    VersionHow::Get
+                        | VersionHow::Find
+                        | VersionHow::FindSet
+                        | VersionHow::FindSetNext
+                        | VersionHow::FindSetNextAfterModify
+                        | VersionHow::FilteredBatchFindSet
+                        | VersionHow::GetBySystemId
+                        | VersionHow::OwnInsert
+                        | VersionHow::OwnModify
+                        | VersionHow::OwnRename
+                        | VersionHow::OtherWrite
+                )
+            );
+        let unsent = matches!(how, Some(VersionHow::OwnInsert | VersionHow::OtherWrite));
         let sent = self.tx.open.inserts_sent.get(t.object, &r.company).copied();
-        !unsent || version <= sent.unwrap_or(0).max(self.tx.committed_row_version)
+        measured && (!unsent || version <= sent.unwrap_or(0).max(self.tx.committed_row_version))
     }
 
     /// BC has sent every row inserted so far into the table `t` of `rec` (`holds_current_version`): a Count of the table ran,
