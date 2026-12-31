@@ -35,20 +35,21 @@ report 50303 "RV Trigger Report"
             var
                 Mode: Codeunit "RV Mode";
             begin
-                if Mode.GetMode() div 10 = 2 then
+                if Mode.GetMode() div 10 in [2, 5] then
                     RemoveState();
             end;
         }
     }
 
-    // Mode 1x: OnPostReport takes the state away after the render; 3x: and then errors.
+    // Mode 1x: OnPostReport takes the state away after the render; 3x: and then errors; 4x: errors and the
+    // state stays; 5x: errors after the data item took it away.
     trigger OnPostReport()
     var
         Mode: Codeunit "RV Mode";
     begin
         if Mode.GetMode() div 10 in [1, 3] then
             RemoveState();
-        if Mode.GetMode() div 10 = 3 then
+        if Mode.GetMode() div 10 in [3, 4, 5] then
             Error('RV post');
     end;
 
@@ -329,5 +330,96 @@ codeunit 50331 "RV Trigger State Tests"
         Start(0);
         HoldWordLayout();
         SaveLegacy(ReportFormat::Html);
+    end;
+
+    // A save or a run that ends in an error after BC made the document.
+    [Test]
+    procedure PrinterRowRemovedThenErrorSaveAs()
+    begin
+        Start(31);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowStaysThenErrorRun()
+    begin
+        Start(41);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowStaysThenErrorSaveAs()
+    begin
+        Start(41);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedByDataItemThenErrorRun()
+    begin
+        Start(51);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedByDataItemThenErrorSaveAs()
+    begin
+        Start(51);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure NothingSetThenErrorRun()
+    begin
+        Start(40);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure NothingSetThenErrorSaveAs()
+    begin
+        Start(40);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowDocumentReadyErrorSaveAs()
+    var
+        ReadyError: Codeunit "RV Sub Ready Error";
+    begin
+        Start(1);
+        AddRow();
+        BindSubscription(ReadyError);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure NothingSetDocumentReadyErrorSaveAs()
+    var
+        ReadyError: Codeunit "RV Sub Ready Error";
+    begin
+        Start(0);
+        AddRow();
+        BindSubscription(ReadyError);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    local procedure AddRow()
+    var
+        Row: Record "RV Row";
+    begin
+        Row."No." := 1;
+        if Row.Insert() then;
+    end;
+}
+
+codeunit 50332 "RV Sub Ready Error"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentReady', '', false, false)]
+    local procedure Heard()
+    begin
+        Error('RV ready');
     end;
 }
