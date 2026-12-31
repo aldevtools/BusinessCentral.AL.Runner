@@ -6,6 +6,8 @@ use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
+mod create_onto_view;
+
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
 const RUN_LINK_GROUP: i32 = 0;
@@ -418,7 +420,10 @@ impl Session {
         // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
-            return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
+            if !create_onto_view::measured(&engine, object, ro) {
+                return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
         }
         if target_view {
             let linked = ro.link.as_ref().is_some_and(|l| !l.entries.is_empty());

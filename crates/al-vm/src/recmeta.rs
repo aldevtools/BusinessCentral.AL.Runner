@@ -1437,7 +1437,18 @@ impl Session {
         let r = rec.borrow();
         let mut parts = Vec::new();
         for &p in &t.keys[0] {
-            let mut value = self.message_value(&r.fields[p])?;
+            // Without names an enum is its ordinal (corpus:"LT ECR Enum Readers"/ECR_KeyValues_1033 `Field1=0(1)`),
+            // and so is an option (corpus PR 3140, an assumption).
+            let mut value = match &r.fields[p] {
+                Value::Enum(_, ordinal) if !use_names => ordinal.to_string(),
+                Value::Option(ordinal, _) if !use_names => {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::RecordPositionOptionOrdinal,
+                    );
+                    ordinal.to_string()
+                }
+                other => self.message_value(other)?,
+            };
             // A double quote is written as it is when the value needs no quotes around it (record/crud/RcAMisc.al:
             // GetPosition_Text_With_Special_Characters `a"b`); inside quotes it is not pinned.
             if value.contains(['(', ')']) {
