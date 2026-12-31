@@ -1,0 +1,36 @@
+# axis	value	cell
+# The "Test Report Events" cells are queued corpus tests (standalone app on the 28 and 29 series, 192 cells).
+subscriber owner	ReportManagement	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	GetPrinterName	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	GetPaperTrayForReport	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SetupPrinters	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	OnDocumentDownload	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SelectReportLayoutCode	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	HasCustomLayout	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SelectedBuiltinLayoutType	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	OnDocumentReady	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	ApplicationReportMergeStrategy	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+platform event of the run	OnIntermediateDocumentReady	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+platform event of the run	GetCompanyMetadata	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+platform event of the run	FetchReportLayoutByCode (never raised)	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+# GetCompanyMetadata: the 29 series only; Word renders and SaveAs Xml raise it, RDLC and Excel renders do not.
+Company Information row	present	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+Company Information row	deleted	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+# Bodies of ReportManagement's subscribers to these events (27, 28 and 29 series): no database write, no error on an empty table.
+rows ReportManagement reads	only rows of other reports, or none	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+rows ReportManagement reads	a row for the report	NOT MEASURED no cell has a layout or printer selection row for the report
+design-time layout selection	none	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+design-time layout selection	held	NOT MEASURED no cell holds one
+forward to GetFilename, the merger or print-ready	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+forward to GetFilename, the merger or print-ready	heard	NOT MEASURED no cell of the exemption with one
+own subscriber to the platform event GetFilename	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+own subscriber to the platform event GetFilename	heard	NOT MEASURED no corpus cell subscribes to GetFilename
+call	Run	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+call	SaveAs Pdf	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+call	SaveAs Word	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+call	SaveAs Excel	corpus:"Test Report Events"/PlatformEvents_Excel_PerRoute
+call	SaveAs Html	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+call	SaveAs Xml	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+layout kind	RDLC	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
+layout kind	Word	corpus:"Test Report Events"/PlatformEvents_Word_PerRoute
+layout kind	Excel	corpus:"Test Report Events"/PlatformEvents_Excel_PerRoute
