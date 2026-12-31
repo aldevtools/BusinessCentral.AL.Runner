@@ -22,8 +22,16 @@ impl Session {
     /// The filter `text`, the content of the quoted literal, on the field `pos` of the source table `t`.
     pub(crate) fn quoted_calc_filter(&self, t: &TableDef, pos: usize, text: &str) -> Result<FilterExpr, Signal> {
         let ty = &t.fields[pos].ty;
+        // The reader passes over `@` on a number; BC does not.
+        let parsed = if matches!(ty, RtType::Integer | RtType::Decimal) && text.contains('@') {
+            let one_value = text.strip_prefix('@').filter(|v| v.chars().all(|c| c.is_ascii_digit()));
+            if one_value.is_none() {
+                return unsupported(format!("CalcFormula filter '{text}' with `@` on a number (not measured)"));
+            }
+            let type_name = if *ty == RtType::Integer { "Integer" } else { "Decimal" };
+            Err(format!("{}{type_name}\t{text}", filter::NOT_EVALUATED))
         // The reader takes an empty text as no filter.
-        let parsed = if text.is_empty() {
+        } else if text.is_empty() {
             Err(match ty {
                 RtType::Integer => format!("{}Integer\t", filter::NOT_EVALUATED),
                 RtType::Decimal => format!("{}Decimal\t", filter::NOT_EVALUATED),
