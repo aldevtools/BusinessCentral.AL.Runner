@@ -16,4 +16,6 @@ parent records	no-shape	the rule applies to each parent record by itself; the ga
 column source	rule
 nested trigger before the late read	rule
 error of a late read	rule
-erroring column's item	cells	top-level
+erroring column's item	cells	top-level|nested
+# column_source_error.rs serves an error by its code (an allowlist); a duplicate Insert is not in it.
+error of a column source with no own procedure call	cells	Error|TestField|FieldError|Get of a missing row|Modify of a stale row

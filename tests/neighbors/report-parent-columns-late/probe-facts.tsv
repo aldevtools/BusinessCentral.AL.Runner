@@ -59,3 +59,18 @@ nested data items	none	corpus-pr3142:"PColE Tests"/A03ErrorInADataItemWithoutChi
 error of a late read	source fails earlier only	corpus-pr3142:"PColE Tests"/R01ChildRecordRepairsTheOperands
 error of a late read	two failing columns	corpus-pr3142:"PColE Tests"/R07FirstDeclaredColumnReportsItsError
 nested trigger before the late read	an earlier function column repairs	corpus-pr3142:"PColE Tests"/S04EarlierFunctionColumnRepairsTheOperands
+erroring column's item	nested	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 G; corpus test being added)
+erroring column's item	top-level	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S11 P; corpus test being added)
+column source	an operator over a procedure call	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S11 P; corpus test being added)
+column source	a table method on the item record	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S12 P; corpus test being added)
+nested trigger before the late read	a grandchild spoils	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 G; corpus test being added)
+nested trigger before the late read	a grandchild pre-item trigger with no row spoils	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 E; corpus test being added)
+nested trigger before the late read	a grandchild repairs	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 R; corpus test being added)
+nested trigger before the late read	the item's own trigger spoils	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 C; corpus test being added)
+nested trigger before the late read	no child item	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell D1 W; corpus test being added)
+error of a column source with no own procedure call	Error	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S11 P; corpus test being added)
+error of a column source with no own procedure call	TestField	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S21 P; corpus test being added)
+error of a column source with no own procedure call	FieldError	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S31 P; corpus test being added)
+error of a column source with no own procedure call	Get of a missing row	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S41 P; corpus test being added)
+error of a column source with no own procedure call	Modify of a stale row	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S51 P; corpus test being added)
+error of a column source with no own procedure call	duplicate Insert	corpus-pr3142:"PColE Tests" (round 4 standalone probe, BC 28.5, cell S61 P; corpus test being added)

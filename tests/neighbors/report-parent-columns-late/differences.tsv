@@ -44,5 +44,30 @@ NB Order Tests::O1FunctionColumnRepairs	ASSUMED report-parent-columns-read-late 
 NB Order Tests::O2ChildTriggerRepairs	ASSUMED error-text-procedure-result,report-parent-columns-read-late
 NB Order Tests::O3ParentDivisorStaysZero	ASSUMED report-column-source-error,report-parent-columns-read-late
 NB Order Tests::O4ParentListIndex	ASSUMED report-column-source-error,report-parent-columns-read-late
-NB Order Tests::O5NestedColumnError	REFUSED report column cChild: an error in its source expression
-NB Order Tests::O6FlatItemError	ASSUMED ran-after-refused-step,report-column-source-error
+NB Order Tests::O5NestedColumnError	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Order Tests::O6FlatItemError	ASSUMED report-column-source-error
+# Nested items' column errors and sources that call no procedure of their own (BC 28.5 standalone probe
+# of round 4: wrapped as shown; a spoiled value repaired by the grandchild is the value).
+NB Deep Tests::C1ChildStaysSpoiled	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D1GrandchildSpoilsDivision	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D2GrandchildSpoilsIndex	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D3GrandchildSpoilsList	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D4GrandchildSpoilsFunction	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D5GrandchildSpoilsMethod	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::D6GrandchildSpoilsTwoLevelsUp	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::E1GrandchildWithoutRowSpoils	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::W1NestedItemWithoutChild	ASSUMED report-column-source-error
+NB Deep Tests::R1GrandchildRepairsDivision	ASSUMED error-text-procedure-result,report-parent-columns-read-late
+NB Deep Tests::R2GrandchildRepairsMethod	ASSUMED error-text-procedure-result,report-parent-columns-read-late
+NB Deep Tests::S1MethodError	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::S2MethodTestField	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::S3MethodFieldError	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::S4MethodGetMissing	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::P1PlusError	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::P2PlusTestField	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::P3PlusFieldError	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Deep Tests::P4PlusGetMissing	ASSUMED report-column-source-error,report-parent-columns-read-late
+# BC raises DB:RecordChanged here. The head writes the values, as main does (a build of main raises
+# nothing for this stale Modify inside a column source either): issue 12735.
+NB Deep Tests::P5PlusStaleModify	ASSUMED report-parent-columns-read-late
+NB Deep Tests::S5MethodStaleModify	ASSUMED report-parent-columns-read-late
