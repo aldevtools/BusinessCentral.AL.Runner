@@ -62,13 +62,46 @@ codeunit 60704 "Later Reads In Order"
 const SETTER: u32 = 60700;
 const READER: u32 = 60701;
 
+/// More codeunits after the probe. `Copies Reached` runs under Disabled isolation and hands on what it read of "Reached".
+const AFTER: &str = r#"
+table 50704 "Copied" { fields { field(1; N; Integer) { } } keys { key(PK; N) { Clustered = true; } } }
+codeunit 60705 "Later Tests In Turn"
+{
+    Subtype = Test;
+    [Test] procedure ReadsNothing() begin end;
+    [Test] procedure ThenReadsReached() var R: Record "Reached"; begin if not R.IsEmpty() then Error('rows'); end;
+    [Test] procedure ThenReadsNothing() begin end;
+}
+codeunit 60706 "Later OnRun Reads"
+{
+    Subtype = Test;
+    trigger OnRun() var R: Record "Reached"; begin if R.IsEmpty() then; end;
+    [Test] procedure AfterOnRun() begin end;
+}
+codeunit 60707 "Copies Reached"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Copies() var R: Record "Reached"; C: Record "Copied"; begin C.N := R.Count(); C.Insert(); end;
+}
+codeunit 60708 "Later Reads Copied"
+{
+    Subtype = Test;
+    [Test] procedure ReadsCopied() var C: Record "Copied"; begin C.FindFirst(); if C.N <> 0 then Error('copied %1', C.N); end;
+}
+"#;
+
 fn run(more: &str, opts: RunOptions) -> CorpusRuntime {
+    run_source(PROBE.replace("{more}", more), opts)
+}
+
+fn run_source(source: String, opts: RunOptions) -> CorpusRuntime {
     CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), PROBE.replace("{more}", more))],
+            files: vec![("main.al".into(), source)],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -142,6 +175,83 @@ fn a_run_without_listed_probes_keeps_its_answers_in_both_orders() {
     for r in rt.results() {
         assert_eq!(r.outcome, Outcome::Pass, "{}", r.test);
         assert!(r.assumptions.is_empty(), "{}", r.test);
+    }
+}
+
+/// The ids `test` ran through.
+fn ids(rt: &CorpusRuntime, codeunit: u32, test: &str) -> Vec<&'static str> {
+    let name = test.into();
+    let hits = rt.assumptions_in("", &al_testrun::CaseId { codeunit, name });
+    hits.iter().map(|a| a.info().id).collect()
+}
+
+/// A record from a pass that ran through an assumption hands the id on to each test it lets run: from the first test of a
+/// codeunit that reads such a table on, to every test when its OnRun does, and to a reader of what such a codeunit left. A
+/// record from a clean pass hands on nothing.
+#[test]
+fn a_test_that_the_record_of_a_flagged_pass_lets_run_has_its_ids() {
+    const ID: &str = "decimal-limit-rounds-down";
+    let source = |more: &str| {
+        let probe = PROBE.replace("{more}", more);
+        let probe = probe.replace("O: Record \"In Order\";\n", "O: Record \"In Order\"; D: Decimal;\n");
+        [probe, AFTER.to_string()].concat()
+    };
+    let tests = [
+        (60702, "ReadsReached", true),
+        (60705, "ReadsNothing", false),
+        (60705, "ThenReadsReached", true),
+        (60705, "ThenReadsNothing", true),
+        (60706, "AfterOnRun", true),
+        (60707, "Copies", true),
+        (60708, "ReadsCopied", true),
+    ];
+    for (more, flagged) in [("D := 1;", false), ("D := 79228162514264337593543950335.0;", true)] {
+        let rt = run_source(source(more), listing(&[SETTER, READER]));
+        assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{more}");
+        assert_eq!(ids(&rt, READER, "ReadsTheFlag").contains(&ID), flagged, "{more}");
+        let mut wrong = vec![];
+        for (codeunit, test, reads) in tests {
+            let (o, got) = (outcome(&rt, codeunit, test), ids(&rt, codeunit, test));
+            if o != Outcome::Pass || got.contains(&ID) != (flagged && reads) {
+                wrong.push((test, o, got));
+            }
+        }
+        assert!(wrong.is_empty(), "{more}: {wrong:?}");
+    }
+}
+
+/// A probe that ran after a refused step, in either order, keeps the answer of a codeunit that is not recorded. In BC's
+/// order: a listed codeunit before it was refused while it ran. In the default order: the probe fails after it touched a
+/// table that install code which was stopped writes, on a branch it does not take in BC's order.
+#[test]
+fn a_probe_that_ran_after_a_refused_step_counts_as_not_known() {
+    let sets = "[Test] procedure SetsTheFlag()";
+    let refused_before = PROBE.replace(
+        sets,
+        &format!("[Test] procedure AIsRefused() begin Sleep(-1); end;\n    {sets}"),
+    );
+    let install = r#"
+table 50705 "Seeded" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 50706 "Stopped Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var S: Record "Seeded"; begin GlobalLanguage(-5); S.K := 'A'; S.Insert(); end;
+}
+"#;
+    let touches = "if S.GetFlag() <> 'left' then begin Ref.Open(50705); if Ref.IsEmpty() then; Ref.Close(); end;\n        {more}";
+    let in_default = [
+        &PROBE
+            .replace("O: Record \"In Order\";\n", "O: Record \"In Order\"; Ref: RecordRef;\n")
+            .replace("if S.GetFlag() <> 'left' then Error", &touches.replace("{more}", "if S.GetFlag() <> 'left' then Error")),
+        install,
+    ]
+    .concat();
+    for (what, source, after_refused) in [("in BC's order", refused_before, true), ("in the default order", in_default, false)] {
+        let rt = run_source(source.replace("{more}", ""), listing(&[SETTER, READER]));
+        assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{what}");
+        let marked = ids(&rt, READER, "ReadsTheFlag").contains(&"ran-after-refused-step");
+        assert_eq!(marked, after_refused, "{what}");
+        assert!(refused(&rt, 60702, "ReadsReached"), "{what}: {:?}", rt.results());
     }
 }
 
