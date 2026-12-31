@@ -95,6 +95,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         close_save_error,
         set_value_insert_error,
         close_save_raised_in,
+        close_save_year2,
         shown_frames,
         shown_controls,
         trigger_kinds,
@@ -151,6 +152,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
         && close_save_raised_in.is_none()
+        && close_save_year2.is_none()
         && shown_frames.is_empty()
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()

@@ -131,7 +131,9 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
+        self.pages.close_save_year2 = (route == Route::TestClose && self.top_level(st)).then_some(false);
         let r = self.save_row(st);
+        self.pages.close_save_year2 = self.pages.close_save_year2.filter(|&raised| raised && r.is_err());
         st.borrow_mut().close.saving = false;
         if let Err(Signal::Error(e)) = &r {
             self.pages.close_save_error = Some((**e).clone());
@@ -147,6 +149,9 @@ impl Session {
         st: &St,
         r: &Result<Value, Signal>,
     ) -> Option<Result<Value, Signal>> {
+        // The SQL range error of year 2 (corpus-pr3118:"CTX Clock Route Tests"): wrapped, and the page stays as after any
+        // failed Close. `sql_range.rs` passed the assumption.
+        let year2 = self.pages.close_save_year2.take() == Some(true);
         let code = std::mem::take(&mut self.pages.close_save_error)?.code;
         let Err(Signal::Error(e)) = r else { return None };
         if !self.top_level(st) {
@@ -174,7 +179,7 @@ impl Session {
             return Some(Ok(Value::Null));
         }
         let mut retries = false;
-        if !pinned {
+        if !pinned && !year2 {
             let (_, row) = self.measured_state(st)?;
             retries = measured_source(&code, row)? == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
