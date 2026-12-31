@@ -439,6 +439,7 @@ impl ValueKind {
 pub(crate) type ColumnKinds = Vec<(String, Option<ValueKind>)>;
 
 /// One column of a row: its name, an attribute written after the name, and its text.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Column {
     pub name: String,
     pub attribute: Option<(&'static str, String)>,
@@ -452,7 +453,7 @@ pub(crate) struct Column {
 }
 
 /// The value of a column in a SaveAsXml data file (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum DataFileText {
     /// The text the dataset writes.
     #[default]
@@ -529,7 +530,8 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
-    /// The save is `ReportFormat::Xml`.
+    /// The save is `ReportFormat::Xml`, in every `SaveAs` call form. Only such a dataset lets rows wait
+    /// (`reports/late_columns.rs`): a request page save builds its own dataset and never sets this.
     pub xml: bool,
     /// The language a trigger set is served without a region (`reports/format_region.rs` `language_alone_served`), so
     /// `language_wants_region` does not refuse the dataset.
@@ -576,6 +578,8 @@ pub(crate) struct Dataset {
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
     marks: Vec<Mark>,
+    /// The open rows whose `DataItem` element is not written yet (`reports/late_columns.rs`).
+    pub(crate) late: Vec<crate::reports::late_columns::Waiting>,
 }
 
 impl Dataset {
@@ -791,7 +795,12 @@ impl Dataset {
     /// Where the rows of a data item about to run will start (`item_done`).
     /// Whether no data item has been opened yet, so that a region set now is the region of every item and column.
     pub(crate) fn nothing_written(&self) -> bool {
-        self.body.is_empty() && self.rows == 0 && self.open.is_empty()
+        self.body.is_empty() && self.open.is_empty() && !self.item_opened()
+    }
+
+    /// Whether a `DataItem` element was opened, written or still waiting (`reports/late_columns.rs`).
+    pub(crate) fn item_opened(&self) -> bool {
+        self.rows > 0 || !self.late.is_empty()
     }
 
     pub(crate) fn mark(&self) -> usize {

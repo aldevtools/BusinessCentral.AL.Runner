@@ -1,6 +1,0 @@
-# axis	value	cell
-source of the language	variable	corpus-pr3103:"Test Report Language Texts"/HeaderBlocks_HeldLanguage_EqualSessionLanguageRun
-source of the language	session	corpus-pr3103:"Test Report Language Texts"/HeaderBlocks_HeldLanguage_EqualSessionLanguageRun
-dataset language	1031	corpus-pr3103:"Test Report Language Texts"/HeaderBlocks_HeldLanguage_EqualSessionLanguageRun
-dataset language	2057	corpus-pr3103:"Test Report Language Texts"/HeaderBlocks_HeldLanguage_EqualSessionLanguageRun
-dataset language	3079	corpus-pr3103:"Test Report Language Texts"/HeaderBlocks_HeldLanguage_EqualSessionLanguageRun

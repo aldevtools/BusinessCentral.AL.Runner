@@ -789,6 +789,8 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
+    /// Rec of the page whose OnOpenPage runs, when an action's link or view filled it (`run_page_link_open/action_open.rs`).
+    pub(crate) action_open: Option<crate::run_page_link_open::action_open::ActionOpen>,
     /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
     /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
     pub(crate) page_events_running: u32,
@@ -801,8 +803,8 @@ pub(crate) struct PageClients {
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
-    /// The error a SetValue raises once it has written its value, after its insert of the new row failed
-    /// (`Session::set_value_insert_hits_onopenpage_row`).
+    /// The error a SetValue raises once it has written its value: its insert of the new row failed
+    /// (`Session::set_value_insert_hits_onopenpage_row`), or put the row outside the view (`Session::inserted_outside_view`).
     pub(crate) set_value_insert_error: Option<Signal>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
