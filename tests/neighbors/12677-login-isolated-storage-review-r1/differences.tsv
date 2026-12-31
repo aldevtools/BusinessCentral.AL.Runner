@@ -10,5 +10,4 @@ LIR Task Function Other::Test_FunctionOther2_TaskReadsLogin	ASSUMED partner-logi
 LIR Scopes::Test_Scopes1_DeleteEach	ASSUMED partner-login-isolated-storage
 LIR Scopes::Test_Scopes2_SetEach	ASSUMED partner-login-isolated-storage
 LIR Counter::Test_Counter1_HasKey	ASSUMED partner-login-isolated-storage
-LIR Counter::Test_Counter2_GetIsRefused	ASSUMED partner-login-isolated-storage
-LIR Counter::Test_Counter3_GetOfTheTestsValue	ASSUMED partner-login-isolated-storage
+LIR Counter::Test_Counter3_GetOfTheTestsValue	ASSUMED partner-login-isolated-storage,ran-after-refused-step

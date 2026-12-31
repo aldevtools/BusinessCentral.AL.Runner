@@ -1,4 +1,2 @@
 # key	entry
 LIH Function Later::Test_Held2_LaterHubCodeunitReads	ASSUMED hub-disabled-login-once,hub-login-later-runners
-LIH Runner First::Test_Held3_RunnerReads	ASSUMED partner-login-isolated-storage,test-codeunit-onrun-rows
-LIH Runner Later::Test_Held4_LaterRunnerCodeunitReads	ASSUMED hub-disabled-login-once,hub-login-later-runners,partner-login-isolated-storage
