@@ -35,6 +35,16 @@ const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
 
 const REPORT_MANAGEMENT: &str = "ReportManagement";
 
+/// [`Session::document_ready_seen`].
+#[derive(PartialEq, Eq)]
+pub(crate) enum ReadySeen {
+    No,
+    /// A subscriber the test codeunit names.
+    Named,
+    /// Only a bound Manual one it does not name.
+    BoundOnly,
+}
+
 impl Session {
     /// Refuses `what` while a subscriber the test can see listens to a layout event this runtime does not raise (`except`, and
     /// the subscribers of object `report_management` to `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`, which `fact_selection`
@@ -57,17 +67,35 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a subscriber the test can see listens to OnDocumentReady, or to the event ReportManagement raises from it (`at`:
-    /// the bindings when the run started). Base Application always subscribes to it, which no test sees.
-    pub(crate) fn document_ready_is_seen(&self, at: BoundAt) -> bool {
-        let seen = |publisher: &str, event| {
-            self.unraised_subscriber_since(publisher, Some(event), None, at)
-                .is_some()
+    /// Who listens to OnDocumentReady, or to the event ReportManagement raises from it, as the test can see it (`raised`:
+    /// the save raises the event; `at`: the bindings when the run started). Base Application always subscribes to it, which
+    /// no test sees.
+    pub(crate) fn document_ready_seen(&self, raised: bool, at: BoundAt) -> ReadySeen {
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let listens = |counts: &dyn Fn(&crate::events::Unraised) -> bool| {
+            [
+                (reporting.as_str(), "ondocumentready"),
+                ("reportmanagement", "onafterdocumentready"),
+            ]
+            .iter()
+            .any(|&(publisher, event)| {
+                (self.engine.events)
+                    .unraised_subscriber(publisher, Some(event), None, &|u| {
+                        counts(u) && self.unraised_active(u, at)
+                    })
+                    .is_some()
+            })
         };
-        seen(
-            &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-            "ondocumentready",
-        ) || seen("reportmanagement", "onafterdocumentready")
+        match raised {
+            true if listens(&|u| self.test_declares(u)) => ReadySeen::Named,
+            true if listens(&|u| self.unraised_seen(u)) => ReadySeen::BoundOnly,
+            _ => ReadySeen::No,
+        }
+    }
+
+    /// Whether a subscriber the test can see listens to either event of [`Session::document_ready_seen`].
+    pub(crate) fn document_ready_is_seen(&self, at: BoundAt) -> bool {
+        self.document_ready_seen(true, at) != ReadySeen::No
     }
 
     /// The first subscriber to a layout event (other than those in `except`, and those of object `report_management` to the

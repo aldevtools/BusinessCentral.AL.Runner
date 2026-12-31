@@ -193,7 +193,8 @@ impl Session {
     }
 
     /// Whether this run has a document for the event and no subscriber for it yet. One that is bound later (in
-    /// OnPostReport) is never called (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).
+    /// OnPostReport) is not called (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled), except by
+    /// the raise after the run ([`Session::hand_over_document`]).
     pub(crate) fn document_without_subscriber(&self, run: &Run, schema: &Schema, at: BoundAt) -> bool {
         let made = if run.dataset {
             let save = self.report.dataset.as_ref().and_then(|d| d.document.as_ref());
@@ -204,9 +205,11 @@ impl Session {
         made && !self.after_document_ready_is_seen(at)
     }
 
-    /// The one place of the event, called by `Session::end_of_run`: who is bound now is called, a later binding never
-    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled).A run that renders without a dataset row
-    /// makes no document ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
+    /// The one place of the event, called by `Session::end_of_run`: who is bound now is called, a later binding not
+    /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). The exception is an Xml save whose
+    /// platform raise waits for the end of the run (`SaveDocument::after_run`): it calls who is bound then, as main does;
+    /// issue 12627 tracks the difference from BC. A run that renders without a dataset row makes no document
+    /// ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
     pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
         if run.dataset {
             let Some(mut save) = self.report.dataset.as_mut().and_then(|d| d.document.take()) else {

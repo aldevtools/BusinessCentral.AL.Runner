@@ -1,0 +1,4 @@
+# gate: al-vm/src/dispatch.rs, Session::unraised_seen
+subscriber instance	rule
+binding when the event is raised	cells	bound
+codeunit that declares the subscriber variable	no-shape	BC calls a bound subscriber whatever codeunit declares its variable; the variable only tells the runner whether a test can see the call

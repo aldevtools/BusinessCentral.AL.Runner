@@ -1,0 +1,5 @@
+# axis	value	cell
+subscriber instance	Manual	corpus:"LT P114 Global Events"/PW_CaptionClassTranslate_SubscriberSetsTranslation
+subscriber instance	static	corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall
+binding when the event is raised	bound	corpus:"LT P114 Global Events"/PW_CaptionClassTranslate_SubscriberSetsTranslation
+codeunit that declares the subscriber variable	the test codeunit	corpus:"LT P114 Global Events"/PW_CaptionClassTranslate_SubscriberSetsTranslation

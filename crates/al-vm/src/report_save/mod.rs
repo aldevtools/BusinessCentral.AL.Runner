@@ -34,6 +34,7 @@ mod cells_rgba_trees;
 pub(crate) mod document_ready;
 mod errors;
 mod events;
+pub(crate) use events::ReadySeen;
 mod fact_report;
 mod fact_run;
 mod fact_selection;
