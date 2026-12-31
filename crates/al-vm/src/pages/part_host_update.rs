@@ -294,24 +294,21 @@ impl Session {
                     && self.part_on_later_row(child)?.is_some()
                 {
                     assume(Assumption::SubformKeepsShownLine);
-                    child.borrow_mut().action_save = ActionSave::Saving;
-                    kept.push((*control, child.clone()));
+                    child.borrow_mut().action_save = ActionSave::Saving(None);
+                    kept.push(child.clone());
                 }
             }
         }
         let saved = self.save_edit_and_refresh(st);
-        for (_, child) in &kept {
-            child.borrow_mut().action_save = ActionSave::None;
-        }
-        saved?;
         // The load after the action is by the link values the save left, from the held line (`part_reload_landing.rs`).
-        for (control, child) in kept {
-            if let Some(link) = page_of(&engine, st).controls[control].part_link.as_ref() {
-                let (fresh, _) = self.link_filters(st, control, &child, link)?;
-                child.borrow_mut().action_save = ActionSave::Saved(fresh);
-            }
+        for child in kept {
+            let mut c = child.borrow_mut();
+            c.action_save = match std::mem::take(&mut c.action_save) {
+                ActionSave::Saving(Some(load)) => ActionSave::Saved(load),
+                _ => ActionSave::None,
+            };
         }
-        Ok(())
+        saved
     }
 
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the

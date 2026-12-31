@@ -39,10 +39,30 @@ pub(crate) enum LastRowRead {
 pub(crate) enum ActionSave {
     #[default]
     None,
-    /// The save does not read the part again.
-    Saving,
+    /// The save runs and does not read the part again; the load it kept back, once it came to the part.
+    Saving(Option<KeptBackLoad>),
+    /// The save kept a load of the part back: the reload of the action makes it, else the end of the action
+    /// (`load_parts_the_save_left`).
+    Saved(KeptBackLoad),
+}
+
+/// The load of a part that the save before an action kept back.
+#[derive(Debug, Clone)]
+pub(crate) struct KeptBackLoad {
     /// The link filters the save left. A load by them is still the load of the action, not a move of the host.
-    Saved(Vec<FieldFilter>),
+    link: Vec<FieldFilter>,
+    /// The first row of the view by that link, before the action ran.
+    first: Option<Vec<Value>>,
+}
+
+impl ActionSave {
+    /// The link the save left, for the load it kept back.
+    pub(super) fn saved_link(self) -> Option<Vec<FieldFilter>> {
+        match self {
+            ActionSave::Saved(kept) => Some(kept.link),
+            ActionSave::None | ActionSave::Saving(_) => None,
+        }
+    }
 }
 
 /// Whether two sets of link filters name the same rows.
@@ -207,7 +227,91 @@ impl Session {
         Ok(())
     }
 
-    /// A part with OnAfterGetCurrRecord and a test filter of several values, loaded by a host read that passes a record by
+    /// Whether the save before an action comes to `child`, which it does not read (`save_edit_before_action_keeping_parts`):
+    /// the load is kept back.
+    pub(super) fn part_kept_out_of_action_save(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<bool, Signal> {
+        if !matches!(child.borrow().action_save, ActionSave::Saving(_)) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().clone()));
+        Self::set_link_filters(&mut probe.borrow_mut(), &fields, fresh.clone());
+        let first = self.finds(&probe, "-")?.then(|| probe.borrow().fields.to_vec());
+        child.borrow_mut().action_save = ActionSave::Saving(Some(KeptBackLoad { link: fresh, first }));
+        Ok(true)
+    }
+
+    /// The end of a host action, also of one that failed: a load that the save kept back and no reload of the action made is
+    /// made now, so that the part shows what main shows after the save: the first line by the link the save left, as it was
+    /// before the action ran. Whether BC keeps the line when the action fails is not measured.
+    pub(super) fn load_parts_the_save_left(
+        &mut self,
+        host: &St,
+        ended: Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        let parts = host.borrow().parts.clone();
+        let mut left = Vec::new();
+        for (control, child) in &parts {
+            let mut c = child.borrow_mut();
+            c.read_before_host_action = false;
+            if let ActionSave::Saved(kept) = std::mem::take(&mut c.action_save)
+                && c.open
+            {
+                left.push((*control, child, kept));
+            }
+        }
+        // A refusal or the end of the run ends the test.
+        if !host.borrow().open || !matches!(ended, Ok(_) | Err(Signal::Error(_))) {
+            return ended;
+        }
+        for (control, child, kept) in left {
+            match (self.make_kept_back_load(host, control, child, kept), &ended) {
+                // The error of the action is the one the test sees.
+                (Ok(()), _) | (Err(Signal::Error(_)), Err(_)) => {}
+                (Err(e), _) => return Err(e),
+            }
+        }
+        ended
+    }
+
+    fn make_kept_back_load(&mut self, host: &St, control: usize, child: &St, kept: KeptBackLoad) -> Result<(), Signal> {
+        child.borrow_mut().action_save = ActionSave::Saved(kept.clone());
+        let loaded = self.sync_part(host, control, child);
+        child.borrow_mut().action_save = ActionSave::None;
+        loaded?;
+        let Some(first) = kept.first else {
+            return Ok(());
+        };
+        let rec = self.page_rec(child);
+        let stored = match child.borrow().cursor {
+            Cursor::Row => self.stored_row(&rec)?,
+            _ => None,
+        };
+        if stored.is_some_and(|row| Self::same_values(&row, &first)) {
+            return Ok(());
+        }
+        // The action wrote to the first line before it failed.
+        let before = self.xrec_before_move(child);
+        {
+            let mut c = child.borrow_mut();
+            c.cursor = Cursor::Row;
+            c.draft = false;
+            c.placeholder_line = false;
+        }
+        self.read_refilled_row(child, &rec, &first)?;
+        self.current_record_trigger(child, before)
+    }
+
+    /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read that passes a record by
     /// (`GoToKey`): BC finds from the held line on each of those records and this load does not, so the record the host
     /// arrives on would give neither BC's line nor main's. Main's answer stays for it.
     pub(super) fn note_read_passed_by(&self, host: &St, child: &St, moved: bool) {
@@ -219,11 +323,8 @@ impl Session {
             return;
         }
         let rec = self.page_rec(child);
-        let filtered = rec.borrow().filters.iter().any(|f| {
-            f.group != LINK_GROUP
-                && !names_one_value(f)
-                && child.borrow().test_filters.iter().any(|t| t.field == f.field)
-        });
+        // Each condition of a served link names one value (`part_held_line`), so such a filter is no link filter.
+        let filtered = !rec.borrow().filters.iter().all(names_one_value);
         if filtered {
             child.borrow_mut().last_row_read = LastRowRead::PassedBy;
         }
@@ -458,39 +559,6 @@ impl Session {
         let above = self.rows_from(&rec, -1, load_size() + 2)?.len() - 1;
         let from_line = self.rows_from(&rec, 1, load_size() + 1)?.len();
         Ok(exceeds_a_load(above) || exceeds_a_load(from_line))
-    }
-
-    /// The sync of a part whose Provider kept its line after a host action: it finds its row from its own (assumed, corpus PR
-    /// 3123 cells). Main keeps what such a part shows while its field() link holds the same values, so the test takes the
-    /// id only where this may differ from that: another link or row, or code of the page that sees the read.
-    pub(super) fn sync_provider_landed_part(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        let before = self.part_shown(child);
-        child.borrow_mut().read_backwards = None;
-        let landed = self.sync_part_landing(host, control, child, true);
-        let seen = [
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-            "onfindrecord",
-            "onnextrecord",
-        ]
-        .iter()
-        .any(|t| self.runs_row_trigger(child, t));
-        let (cursor, link, row) = self.part_shown(child);
-        let as_before = cursor == before.0
-            && same_link_filters(&before.1.iter().collect::<Vec<_>>(), &link)
-            && Session::same_values(&before.2, &row);
-        if landed.is_err() || seen || !self.link_by_fields_only(host, control) || !as_before {
-            assume(Assumption::SubformKeepsShownLine);
-        }
-        landed
-    }
-
-    /// What part `child` shows: its cursor, the filters of its link and its row.
-    fn part_shown(&self, child: &St) -> (Cursor, Vec<FieldFilter>, Vec<Value>) {
-        let rec = self.page_rec(child);
-        let r = rec.borrow();
-        let link = r.filters.iter().filter(|f| f.group == LINK_GROUP).cloned().collect();
-        (child.borrow().cursor, link, r.fields.to_vec())
     }
 
     /// [`Self::shown_by_link_alone`] of a part without a SubPageView.

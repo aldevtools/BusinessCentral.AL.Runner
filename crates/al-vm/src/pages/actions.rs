@@ -851,15 +851,13 @@ impl Session {
         let held = {
             let mut s = st.borrow_mut();
             s.running_action = was_running;
-            for (_, part) in &s.parts {
-                part.borrow_mut().read_before_host_action = false;
-            }
             s.editable_set_later = None;
             s.marking_action = false;
             s.unmarking_action = false;
             s.gone_new_line_settled = false;
             std::mem::take(&mut s.marked_rows_held)
         };
+        let r = self.load_parts_the_save_left(st, r);
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         // An action that turned MarkedOnly on for a list with row triggers: the moves after it walk only the marked rows
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
