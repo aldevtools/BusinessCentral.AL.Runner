@@ -78,7 +78,7 @@ codeunit 60972 "LMB Tests B"
     end;
 }
 
-// A holder the first run does not serve: the second run takes Business Central's order for it.
+// A holder of another shape whose globals the test reads: not run, as on main.
 codeunit 60973 "LMB Tests C"
 {
     Subtype = Test;
