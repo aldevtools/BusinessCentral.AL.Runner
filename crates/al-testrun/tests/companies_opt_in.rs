@@ -521,9 +521,20 @@ fn base_table(id: u32, properties: &str) -> String {
 // on only, table 244 on 29 only. A table a corpus test pins carries no mark.
 #[test]
 fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
-    for (bc, id) in [("27.5", 402), ("28.5", 402), ("29.0", 402), ("29.1", 402), ("27.5", 61), ("28.5", 244)] {
+    for (bc, id) in [
+        ("27.5", 402),
+        ("28.5", 402),
+        ("29.0", 402),
+        ("29.1", 402),
+        ("27.5", 61),
+        ("28.5", 244),
+    ] {
         let (o, marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
-        assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]), "{id} on {bc}");
+        assert_eq!(
+            (o, marks),
+            (Outcome::Pass, vec!["other-company-empty-tables"]),
+            "{id} on {bc}"
+        );
     }
     let pinned = "table 5330 \"CRM Connection Setup\" { fields { field(1; \"Primary Key\"; Code[20]) { } } }";
     let (o, marks) = read_in_my_company(pinned, "CRM Connection Setup", Some("29.0"));
@@ -538,7 +549,10 @@ fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one() {
     assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
     assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
     let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some("30.0"));
-    assert!(matches!(&o, Outcome::NotRun(_)), "244 has rows on the nearest one: {o:?}");
+    assert!(
+        matches!(&o, Outcome::NotRun(_)),
+        "244 has rows on the nearest one: {o:?}"
+    );
 }
 
 // What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
