@@ -534,10 +534,7 @@ impl Session {
             .filter_map(|(control, _)| page_of(&engine, host).controls[*control].part_link.as_ref())
             .filter(|link| link.provider.is_none())
             .flat_map(|link| &link.entries)
-            .filter_map(|entry| match entry {
-                ir::LinkEntry::Field(_, host_field) | ir::LinkEntry::FieldFilter(_, host_field) => Some(*host_field),
-                ir::LinkEntry::Filter(..) => None,
-            })
+            .filter_map(ir::LinkEntry::host_field)
             .collect();
         for (at, value) in std::mem::take(&mut host.borrow_mut().typed_before_action) {
             if !linked.contains(&at) && at < row.len() {
