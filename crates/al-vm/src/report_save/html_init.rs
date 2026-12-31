@@ -51,11 +51,14 @@ pub(crate) fn html_layout(program: &al_ir::Program, object: usize) -> Option<Htm
     (section && kinds == ["word"]).then_some(HtmlLayout::Renders)
 }
 
-/// The report has a request page without code and no layout at all, not ProcessingOnly, no layout of a reportextension
+/// The report has columns and no layout at all, and opens the request page every report has: no `requestpage` section, no
+/// `UseRequestPage` property, no request page code. Not ProcessingOnly, no layout of a reportextension
 /// (corpus-pr3119:"H8 Init State Tests"/Table_Page_Returned).
 pub(crate) fn no_layout_with_page(program: &al_ir::Program, object: usize) -> bool {
     program.objects[object].report.as_ref().is_some_and(|r| {
-        r.has_request_page
+        r.use_request_page.is_none()
+            && !r.has_request_page
+            && r.items.iter().any(|i| !i.columns.is_empty())
             && r.layout == al_ir::ReportLayout::None
             && r.layout_properties.is_empty()
             && r.rendering_layouts.is_empty()

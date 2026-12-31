@@ -699,7 +699,33 @@ codeunit 50131 "HSI Tests"
     [Test]
     procedure T51_HtmlSave_Run_HtmlSave()
     begin
-        Expect('html=No|ok|i; run=|ok| html=No|ok|i;', Ops(false, 'html', 'run', 'html'));
+        // Main's `run=|ok|` was a false pass: `H!R` in corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned.
+        Expect(
+            'html=No|ok|i; run=|The object has been run. Use the function CLEAR(Report).| html=No|ok|i;',
+            Ops(false, 'html', 'run', 'html'));
+    end;
+
+    // No cell has a report without OnInitReport: main's answer stays, and the pass is not flagged.
+    [Test]
+    procedure T61_NoInit_HtmlSave_Run()
+    var
+        Rep: Report "HSI NoInit";
+        O: OutStream;
+    begin
+        Start(O);
+        Expect('No', Format(Rep.SaveAs('', ReportFormat::Html, O)));
+        Rep.Run();
+    end;
+
+    [Test]
+    procedure T62_NoInit_HtmlSave_Execute()
+    var
+        Rep: Report "HSI NoInit";
+        O: OutStream;
+    begin
+        Start(O);
+        Expect('No', Format(Rep.SaveAs('', ReportFormat::Html, O)));
+        Rep.Execute('');
     end;
 
     [Test]

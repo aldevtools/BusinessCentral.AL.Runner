@@ -172,7 +172,7 @@ impl Session {
         }
         let object = inst.borrow().object as usize;
         let report = self.engine.program.objects[object].report.as_ref();
-        if run && report.is_some_and(|r| r.has_request_page) && self.in_write_transaction()? {
+        if run && report.is_some_and(|r| r.use_request_page != Some(false)) && self.in_write_transaction()? {
             self.refuse_unmeasured_use(inst)?;
             return Ok(false);
         }
