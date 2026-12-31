@@ -723,7 +723,7 @@ pub(crate) fn major(v: &str) -> Option<u32> {
 }
 
 pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
-    let need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
+    let mut need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
     let needed = need.major;
     if let Some(p) = &cfg.dotnet {
         if !p.is_file() {
@@ -755,7 +755,11 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         sidecar,
         versions,
         runtime,
-        assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
+        assembly_dirs: crate::dotnet_runtime::probe_folders(
+            &cfg.assembly_dirs,
+            cfg.other_build_dir.as_deref(),
+            &mut need,
+        ),
         need,
     })
 }

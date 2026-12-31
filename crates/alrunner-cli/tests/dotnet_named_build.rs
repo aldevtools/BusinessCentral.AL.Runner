@@ -104,7 +104,7 @@ fn a_named_build_without_its_runtime_configuration_takes_the_nearest_measured_bu
 fn the_reported_build_takes_the_oldest_measured_build_of_its_major() {
     let root = tempfile::tempdir().unwrap();
     let out = run(root.path(), &["--bc-version", "28.0.46665.47126"]);
-    assert_falls_back(&out, "28.0.46665.47126", "28.5.54151.56267", 8);
+    assert_falls_back(&out, "28.0.46665.47126", "28.0.46665.55698", 8);
 }
 
 /// A build of the same minor, extracted or cached, is nearer than any build of another minor.

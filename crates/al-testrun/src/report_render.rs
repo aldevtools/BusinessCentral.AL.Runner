@@ -567,6 +567,31 @@ mod tests {
         (h, log, starts, prepares)
     }
 
+    /// Issue 12727: a render on a .NET version taken from another build flags the running test.
+    #[test]
+    fn a_render_on_a_borrowed_dotnet_version_flags_the_test() {
+        use al_builtins::assumptions::{Assumption, clear_hits, marked};
+        for inherited in [None, Some(("28.0.1.1".to_string(), "28.0.46665.55698".to_string()))] {
+            let (mut h, ..) = host(false);
+            let flagged = inherited.is_some();
+            h.runtime = Some(crate::dotnet_runtime::ServiceRuntime(Arc::new(move || {
+                Ok(crate::dotnet_runtime::Need {
+                    major: 8,
+                    of: None,
+                    inherited: inherited.clone(),
+                    unread: None,
+                })
+            })));
+            clear_hits();
+            h.call(
+                RenderNeed::Merge,
+                json!({"op": "word_merge", "layout": "AA==", "title": "t"}),
+            )
+            .unwrap();
+            assert_eq!(marked(Assumption::VersionInheritsNearestMeasured), flagged);
+        }
+    }
+
     /// L5 of the review of draft PR 8140: the converter's version is read from the pieces before any render, once, and
     /// starts no process.
     #[test]

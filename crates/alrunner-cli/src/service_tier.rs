@@ -244,11 +244,11 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         extract(&t.path().join("sandbox"), NEWER, 10, true);
         let cfg = run_of_named(t.path(), Vec::new());
-        // No build of 28.4 is known: the oldest known build of the major above it, a measured one (issue 12727).
+        // The named build is not measured: the measured build of its line at or below it (issue 12727).
         let need = (cfg.service_runtime.unwrap().0)().unwrap();
         assert_eq!(
             (need.major, need.inherited),
-            (8, Some((NAMED.into(), "28.5.54151.56267".into())))
+            (8, Some((NAMED.into(), "28.4.53241.55685".into())))
         );
     }
 
