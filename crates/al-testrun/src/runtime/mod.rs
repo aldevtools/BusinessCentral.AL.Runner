@@ -854,6 +854,8 @@ pub(crate) struct Scratch {
     leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// A test or the `OnRun` trigger read or wrote a table of `leak`'s `let_read` (`strict_left.rs` `note_hits`).
+    read_let: bool,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
     /// `carry_after.rs` `after_disabled_measured` serves a read of these tables only.
     login_tables: std::collections::BTreeSet<u32>,
@@ -980,6 +982,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            read_let: false,
             login_tables: Default::default(),
             calls: Default::default(),
             per_test: Default::default(),

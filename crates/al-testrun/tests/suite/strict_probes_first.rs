@@ -238,15 +238,22 @@ codeunit 50706 "Stopped Install"
     trigger OnInstallAppPerCompany() var S: Record "Seeded"; begin GlobalLanguage(-5); S.K := 'A'; S.Insert(); end;
 }
 "#;
-    let touches = "if S.GetFlag() <> 'left' then begin Ref.Open(50705); if Ref.IsEmpty() then; Ref.Close(); end;\n        {more}";
+    let touches =
+        "if S.GetFlag() <> 'left' then begin Ref.Open(50705); if Ref.IsEmpty() then; Ref.Close(); end;\n        {more}";
     let in_default = [
         &PROBE
             .replace("O: Record \"In Order\";\n", "O: Record \"In Order\"; Ref: RecordRef;\n")
-            .replace("if S.GetFlag() <> 'left' then Error", &touches.replace("{more}", "if S.GetFlag() <> 'left' then Error")),
+            .replace(
+                "if S.GetFlag() <> 'left' then Error",
+                &touches.replace("{more}", "if S.GetFlag() <> 'left' then Error"),
+            ),
         install,
     ]
     .concat();
-    for (what, source, after_refused) in [("in BC's order", refused_before, true), ("in the default order", in_default, false)] {
+    for (what, source, after_refused) in [
+        ("in BC's order", refused_before, true),
+        ("in the default order", in_default, false),
+    ] {
         let rt = run_source(source.replace("{more}", ""), listing(&[SETTER, READER]));
         assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{what}");
         let marked = ids(&rt, READER, "ReadsTheFlag").contains(&"ran-after-refused-step");

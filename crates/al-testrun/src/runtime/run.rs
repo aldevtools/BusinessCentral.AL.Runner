@@ -942,7 +942,7 @@ fn run_codeunit_inner(
                 let timed_out = watchdog.and_then(Watchdog::finish);
                 let ran = on_run_time_limit(session, ran, limit, timed_out);
                 let (hits, again) = (session.store_mut().watch_hits(), session.store_mut().watch_again());
-                scratch.leak_hits.extend(leak.intersection(&hits));
+                super::strict_left::note_hits(scratch, &hits, &mut on_run_marks);
                 session.store_mut().watch(Default::default());
                 if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
                     break 'on_run Some(format!("OnRun: {why}"));
@@ -1022,7 +1022,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = session.take_marks_for_later();
+                on_run_marks = on_run_marks | session.take_marks_for_later();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1409,15 +1409,11 @@ fn run_codeunit_inner(
             // same set, and a test the company-open rule refuses adds none to either (as on main).
             let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
                 Some(why) => (Outcome::NotRun(why), Default::default()),
-                None => {
-                    let tables: std::collections::BTreeSet<u32> = if began {
-                        leak.intersection(&touched).copied().collect()
-                    } else {
-                        Default::default()
-                    };
-                    scratch.leak_hits.extend(tables.iter().copied());
+                None if began => {
+                    let tables = super::strict_left::note_hits(scratch, &touched, &mut on_run_marks);
                     (outcome, tables)
                 }
+                None => (outcome, Default::default()),
             };
             session.store_mut().watch(Default::default());
             scratch.per_test.note_test_calls(session, &name, carry_tables);
@@ -1787,6 +1783,7 @@ fn carry_disabled(
         },
         tables,
         changed: Some(tables_changed),
+        let_read: Default::default(),
         unbounded,
         unfinished,
         storage_why,
@@ -2154,6 +2151,8 @@ pub(crate) struct Carried {
     /// The tables its run changed, without those `tables` names for its reach. `None`: not a codeunit under Disabled
     /// isolation that ran (`strict_left.rs`).
     pub changed: Option<BTreeSet<u32>>,
+    /// The tables an order probe's record lets a later codeunit read, with the ids it then has (`strict_left.rs`).
+    pub let_read: super::strict_left::LetRead,
     /// Why what it left is not known (a test of it did not pass): a later codeunit that reads a table of `unknown` is
     /// not run.
     pub unfinished: Option<String>,
@@ -2203,6 +2202,7 @@ impl Carried {
             baseline: None,
             tables: BTreeSet::new(),
             changed: None,
+            let_read: Default::default(),
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,

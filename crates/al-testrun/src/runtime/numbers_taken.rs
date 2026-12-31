@@ -28,6 +28,7 @@ pub(super) fn onrun_left(
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
         changed: None,
+        let_read: Default::default(),
         unfinished: None,
         unknown: Default::default(),
         unbounded: false,

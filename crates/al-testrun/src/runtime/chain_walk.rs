@@ -188,6 +188,8 @@ impl ChainWalk<'_> {
             };
             // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
             let mut called_sequences = false;
+            // Whether that run read a table an order probe's record let it read (`strict_left.rs` `note_hits`).
+            let mut read_let = false;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -272,6 +274,7 @@ impl ChainWalk<'_> {
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
                     }
+                    read_let = r.result.as_ref().is_ok_and(|done| done.5.read_let);
                     match left.as_mut() {
                         Some(l) if self.sequential => report.strict_left.record(&units[k], &r, l),
                         Some(l) => self.known.bound(&units[k], &r, l),
@@ -322,6 +325,7 @@ impl ChainWalk<'_> {
                     && !b.followed.is_empty()
                     && (called_sequences
                         || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed));
+                super::strict_left::LetRead::follow(&mut left, b, read_let);
                 super::carry_after::follow(&mut left, b, known_run, takes);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
