@@ -358,6 +358,8 @@ codeunit 61010 "BWS Held Tests"
         Expect(Stale);
     end;
 
+    // Business Central's measured answer (corpus PR 3137, cell L02, watched table). The runner writes, as main does:
+    // al-runner issue 12686.
     [Test]
     procedure S_NotHeld_Delete_L02()
     var

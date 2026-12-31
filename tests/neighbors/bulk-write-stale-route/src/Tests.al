@@ -203,6 +203,8 @@ codeunit 61004 "BWS Tests"
         Expect(Stale);
     end;
 
+    // This Delete and Watched_ModifyAll_Then_ByValue_Delete expect Business Central's measured answer (28 series, cells
+    // Ref_Delete_Committed and Param_Delete_Committed). The runner writes, as main does: al-runner issue 12686.
     [Test]
     procedure Watched_ModifyAll_Then_RecordRef_Holder_Delete()
     var
