@@ -74,5 +74,5 @@ sibling	Provider part, same link, descending	corpus-pr3123:"LT SL Saved Tests"/C
 host move	test walks past a row with a range test filter	NOT MEASURED in the corpus: local probe cell kRng_pre_goto, not served: main answer (issue 12665)
 host move	walks past a row with a page range	NOT MEASURED not served: main's answer (issue 12665)
 host edit	no action of the open page began with an unsaved edit	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
-host edit	an action of the open page began with an unsaved editNOT MEASURED in the corpus: local BC cells of round 9 (RWork_HG_P_N) differ, not served: main answer (issue 12745)
+host edit	an action of the open page began with an unsaved edit	NOT MEASURED in the corpus: local BC cells of round 9 (RWork_HG_P_N) differ, not served: main answer (issue 12745)
 action effect	action on a host without an unsaved edit ends with an error	NOT MEASURED in the corpus: local BC probe 12651 round 6: the read before the action is served, the rest is main answer
