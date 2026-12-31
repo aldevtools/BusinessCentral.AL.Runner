@@ -1,5 +1,6 @@
-Logo Neighbors::PublishedLogoRow	main does not run the app: its JPEG logo has another size than the pinned ones. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix, corpus PR 2968).
-Logo Neighbors::IconWithAGuidDescription	main does not run the app: its JPEG logo has another size than the pinned ones. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix, corpus PR 2968).
-Logo Neighbors::ImportWithATextDescription	main does not run the app: its JPEG logo has another size than the pinned ones. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix, corpus PR 2968).
-Logo Neighbors::IconHasAValueAndTheFileLength	main does not run the app: its JPEG logo has another size than the pinned ones. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix, corpus PR 2968).
-Logo Neighbors::IconBytesRead	Still not run on head, on purpose: Linux and Windows store different header bytes for this icon on the 29 series (runner issue 12717), so a read of the bytes is refused.
+Logo Neighbors::PublishedLogoRow	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconWithAGuidDescription	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::ImportWithATextDescription	ASSUMED app-logo-picture-formats,ran-after-refused-step (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconHasAValueAndTheFileLength	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+# IconBytesRead: Linux and Windows store different header bytes for this icon on the 29 series (runner issue 12717).
+Logo Neighbors::IconBytesRead	REFUSED the bytes of a JPEG logo's Guided Experience icon from the 29 series

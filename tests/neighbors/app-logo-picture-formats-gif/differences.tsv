@@ -1,2 +1,2 @@
-Logo Neighbors::PublishedLogoRow	main does not run the app: its logo is a GIF. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix).
-Logo Neighbors::IconWithAGuidDescription	main does not run the app: its logo is a GIF. Head serves it by assumption app-logo-picture-formats (corpus PR 2282 matrix).
+Logo Neighbors::PublishedLogoRow	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconWithAGuidDescription	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
