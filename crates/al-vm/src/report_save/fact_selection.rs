@@ -225,7 +225,11 @@ impl Session {
             let Some(t) = self.table_def(table) else {
                 continue;
             };
-            if self.all_rows(&self.cx, &t)?.iter().any(|row| of_report(&t, row, report)) {
+            if self
+                .all_rows(&self.cx, &t)?
+                .iter()
+                .any(|row| of_report(&t, row, report))
+            {
                 return Ok(true);
             }
         }
