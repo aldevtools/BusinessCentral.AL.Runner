@@ -1,8 +1,8 @@
 # Code map
 
-Read this before a source file. One line per module: the path, what it owns, the entry point.
-The full description of a module is the `//!` header of its file. Read it before you change the file.
-Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
+Read before a source file. Per module: path, what it owns, entry point.
+Full description: the file's `//!` header; read it before a change.
+Main flows: `docs/flows.md`. Tests and ratchets:
 `docs/agents/workflow.md`.
 
 Other crates: `docs/codemap/<crate>.md` for
@@ -238,7 +238,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/forced_close_events.rs`: Forced close events. Entry: `run_forced_close_code`.
-- `pages/filter_new_line/client_list.rs`: Moves after SaveRecord only. Entry: `list_move`.
+- `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
@@ -321,7 +321,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (68 files): `blob_in_hand.rs`. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
+- `records/` (68 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.

@@ -1,7 +1,8 @@
 //! The close of a Card or Document that closes because an action deleted its row: its close code, the close events, what a
-//! subscriber that vetoes leaves, and the close code of a part. Entry point: `run_forced_close_code` (by
-//! `card_closes_itself`). corpus-pr3152:"EVT GoneClose Tests" measures the pages without a part; the pages with parts were
-//! measured for the same change and have no corpus case yet (entry `forced-close-events`).
+//! subscriber that vetoes or raises leaves, and the close code of a part. Entry points: `run_forced_close_code` (by
+//! `card_closes_itself`) and `kept_page_query_error` (by a later close). corpus-pr3152:"EVT GoneClose Tests" measures the
+//! pages without a part and without an error; pages with parts and raising subscribers were measured for the same change
+//! and have no corpus case yet (entry `forced-close-events`).
 
 use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
 use super::page_run_close::PageRunClose;
