@@ -1,3 +1,0 @@
-# One refused cell of the main run would leave GlobalLanguage set, and the test runner app then refuses every later test.
---test-runner
-builtin

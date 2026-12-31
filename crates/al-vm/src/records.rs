@@ -2399,9 +2399,18 @@ impl Session {
         args: &mut [Value],
         why: &'static str,
     ) -> Result<Value, Signal> {
+        // A copy taken in OnOpenPage counts and gets every row too, and reads its RecordId (corpus PR 3140, "LT RCV Tests"
+        // `copy id=LT RCV Row: First,"" filters= count=5 get A1=Yes`).
+        let in_open = why == RUN_PAGE_LINK_OPEN_COPY && self.pages.action_open.is_some();
+        if in_open && matches!(method, RecordOp::Count | RecordOp::Get | RecordOp::RecordId) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
+        }
         let runs = match method {
             RecordOp::GetFilters => rec.borrow().filters.is_empty(),
-            RecordOp::Count | RecordOp::Get => why == RUN_PAGE_LINK_COPY && rec.borrow().filters.is_empty(),
+            RecordOp::Count | RecordOp::Get => {
+                (why == RUN_PAGE_LINK_COPY || in_open) && rec.borrow().filters.is_empty()
+            }
+            RecordOp::RecordId => in_open,
             RecordOp::FieldNo
             | RecordOp::IsTemporary
             | RecordOp::TableName

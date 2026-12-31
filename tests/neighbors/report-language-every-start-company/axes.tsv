@@ -1,5 +1,0 @@
-# gate: al-vm/src/reports/dataset_header.rs, measured_company_name (the CompanyName of the company block, 29 series). That it is the
-# Name of the Company Information row, and empty without a row, is a local BC 29 run of 18 cells (H_*) with no corpus test yet, so
-# those two values are not rows of probe-facts.tsv: Company.al asserts them. A row with a country is not measured and stays refused.
-source of the language	cells	variable|session
-dataset language	cells	1031|2057|3079
