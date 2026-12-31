@@ -17,7 +17,7 @@ pub use awaited::{
     bulk_commit_ends_cached_row, control_expr_arithmetic_visible_reads, failed_session_no_record_error_measured,
     failed_session_rollback_measured, fieldref_media_variant_evaluate_error, http_handler_response_measured,
     journal_temp_part_reads_after_refresh, list_new_line_next_stays_on_left_row, media_image_mime_validated,
-    member_text_into_option_evaluate_error, page_save_values_function_measured, permission_set_relations_ignore_app_id,
+    member_text_into_option_evaluate_error, other_company_tables_measured, page_save_values_function_measured,permission_set_relations_ignore_app_id,
     prompt_allow_connection_error, recordref_rename_text_into_integer_evaluates, request_page_extension_current_record,
     runner_function_next_kept_measured, runner_function_no_commit_measured, runner_function_range_commit_measured,
     runner_function_storage_measured, section_order_al0926, system_table_reads_measured,

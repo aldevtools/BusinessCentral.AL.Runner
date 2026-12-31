@@ -489,6 +489,61 @@ fn crm_connection_setup_starts_empty_in_my_company() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
+/// The outcomes, with the assumptions each run relied on, of one test that reads table `name` in "My Company" on a run of
+/// version `bc` (none: a run without a version). `base` declares the table in Base Application.
+fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec<&'static str>) {
+    let main = format!(
+        "{COMPANY_TABLE}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure Read() var R: Record \"{name}\"; begin
+                R.ChangeCompany('My Company');
+                if not R.IsEmpty() then Error('not empty');
+                if R.Count() <> 0 then Error('count %1', R.Count());
+            end; }}"
+    );
+    let (mut engine, l, _, oi) = compiled(&[(BASE_APP, &[], base), ("main", &[BASE_APP], &main)], None, false);
+    Arc::get_mut(&mut engine).expect("a new engine").target =
+        bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    al_builtins::assumptions::clear_hits();
+    let mut o = al_testrun::runtime::run_codeunit_from(&engine, &l, oi, None);
+    let marks = al_builtins::assumptions::take_hits();
+    (o.remove(0).1, marks.into_iter().map(|a| a.info().id).collect())
+}
+
+// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows is empty there, and
+// the pass is marked; a version nobody measured takes the nearest measured one and says so. A table a corpus test pins
+// carries no mark.
+#[test]
+fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
+    let table = "table 402 \"Change Log Setup\" { fields { field(1; \"Primary Key\"; Code[10]) { } } }";
+    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("28.5"));
+    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
+    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("29.0"));
+    assert_eq!(o, Outcome::Pass);
+    assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
+    assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
+    let pinned = "table 5330 \"CRM Connection Setup\" { fields { field(1; \"Primary Key\"; Code[20]) { } } }";
+    let (o, marks) = read_in_my_company(pinned, "CRM Connection Setup", Some("29.0"));
+    assert_eq!((o, marks), (Outcome::Pass, vec![]));
+}
+
+// What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
+// without a version.
+#[test]
+fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
+    let with = |id: u32, properties: &str| {
+        format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
+    };
+    for (case, base, bc) in [
+        ("rows there", with(1222, ""), Some("28.5")),
+        ("removed", with(402, "ObsoleteState = Removed;"), Some("28.5")),
+        ("no version", with(402, ""), None),
+    ] {
+        let (o, _) = read_in_my_company(&base, "Some Table", bc);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains("decision 5")), "{case}: {o:?}");
+    }
+}
+
 // The same inside install code: per-company install code of the app under test that reads CDS Connection Setup (as Base
 // Application's database trigger setup does on every insert) runs in "My Company" too, and its writes there are answered.
 #[test]

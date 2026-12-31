@@ -18,8 +18,10 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
-use al_ir::BASE_APPLICATION_APP_ID;
+use corpus_other_company::CORPUS_OTHER_COMPANY;
 use std::rc::Rc;
+
+mod corpus_other_company;
 
 /// The Company row `Database.CopyCompany` inserts, while it does (`Session::copy_company`): the insert gives the row its Id and
 /// copies the rows of the source company between the Before and the After event (`Session::company_insert_after_before_event`).
@@ -40,29 +42,8 @@ pub(crate) struct CopyCompanyInsert {
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 
-/// The company of the corpus CI database other than the session company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
-const CORPUS_OTHER_COMPANY: &str = "My Company";
-
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
-
-/// The id of the app System Application, which holds the table User Login.
-const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
-
-/// The (app id, table id) of the tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]):
-/// of Base Application Company Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection
-/// Setup and CRM Connection Setup, and of System Application User Login (9008): install-upgrade/UlInstallUserLoginTests.al
-/// (`CompanyOpen_ChangeCompany_UserLoginRows`, `InstallPerCompany_ChangeCompany_UserLoginRows`, `InstallPerDatabase_UserLoginRows`,
-/// `TestSession_Control_UserLoginRows`: IsEmpty Yes, Count 0, FindFirst and Get find no row in "My Company", on BC 27.5, 28.5 and 29.0).
-const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
-    (BASE_APPLICATION_APP_ID, 79),
-    (BASE_APPLICATION_APP_ID, 98),
-    (BASE_APPLICATION_APP_ID, 242),
-    (BASE_APPLICATION_APP_ID, 311),
-    (BASE_APPLICATION_APP_ID, 5330),
-    (BASE_APPLICATION_APP_ID, 7200),
-    (SYSTEM_APPLICATION_APP_ID, 9008),
-];
 
 impl Session {
     /// The Company table, if the program compiled it.
@@ -278,37 +259,20 @@ impl Session {
     /// what install code and tests write.
     ///
     /// - With test data, the restored database says (`TableProvider::holds_rows_in`): BC has what that database holds.
-    /// - Without test data the run models the corpus CI database, whose "My Company" holds no row of these Base
-    ///   Application tables, the same on the three supported majors: CDS Connection Setup
-    ///   (record/BfInstallTests.al `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
-    ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at :317-318,
-    ///   corpus issue 811), General Ledger Setup, Sales & Receivables Setup and Company Information (the same file,
-    ///   `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany`), Source Code Setup
-    ///   (`corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest`). Every other table there holds rows no test pins (Report Selections, No. Series, Job
-    ///   Queue Entry) or is not pinned, and stays refused (decision 5).
+    /// - Without test data the run models the corpus CI database (`corpus_other_company.rs`).
     fn starts_empty_in(&self, company: &str, t: &TableDef) -> bool {
+        let Some(td) = &self.engine.test_data else {
+            return self.empty_in_corpus_other_company(company, t);
+        };
         let program = &self.engine.program;
         let obj = &program.objects[t.object as usize];
-        let app_id = program.apps.get(obj.app as usize).map(|a| a.id.as_str());
-        match &self.engine.test_data {
-            Some(td) => {
-                let request = al_host::testdata::TableRequest {
-                    name: obj.name.clone(),
-                    app_id: app_id.map(str::to_string),
-                    per_company: t.per_company,
-                    ..Default::default()
-                };
-                td.holds_rows_in(company, &request) == Some(false)
-            }
-            None => {
-                company == CORPUS_OTHER_COMPANY
-                    && app_id.zip(obj.id).is_some_and(|(a, id)| {
-                        EMPTY_IN_CORPUS_OTHER_COMPANY
-                            .iter()
-                            .any(|(app, table)| a.eq_ignore_ascii_case(app) && *table == id)
-                    })
-            }
-        }
+        let request = al_host::testdata::TableRequest {
+            name: obj.name.clone(),
+            app_id: program.apps.get(obj.app as usize).map(|a| a.id.clone()),
+            per_company: t.per_company,
+            ..Default::default()
+        };
+        td.holds_rows_in(company, &request) == Some(false)
     }
 
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:
