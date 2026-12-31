@@ -32,3 +32,18 @@ subscribers	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPa
 subscribers	part page	corpus-pr2952:"HNE Tests"/HostNew_DocPartSub_TypedNew_NewRunsNoPartTrigger
 subscribers	part table	corpus-pr2952:"HNE Tests"/HostNew_DocTabSub_TypedNew_NewRunsNoPartTrigger
 subscribers	host page	corpus-pr2952:"HNE Tests"/HostNew_DocHostSub_TypedNew_NewRunsNoPartTrigger
+AutoSplitKey	false	corpus-prNNNN:"HNE Tests"/HostNew_PartPropNoSplit_OpenNewNew_Key_KeyRunsPart6Times
+DelayedInsert	false	corpus-prNNNN:"HNE Tests"/HostNew_PartPropNoDelay_OpenNewNew_Key_KeyRunsPart6Times
+SourceTableTemporary	true	corpus-prNNNN:"HNE Tests"/HostNew_PartPropTemporary_OpenNewNew_Key_KeyRunsPart6Times
+host mode at New	edit	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+host mode at New	view	corpus-pr2952:"HNE Tests"/HostNew_Document_ViewEmpty_Key_KeyRunsPart2Times
+next call after New	key	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+next call after New	host action	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_HostActionTwice_RunsPartOnce
+next call after New	part action	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_PartAction_StoresHost
+next call after New	part read	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_HostActionThenPartRead
+next call after New	control read	corpus-prNNNN:"HNE Tests"/HostNew_Call_OpenNewNew_ControlRead_RunsPart3Times
+next call after New	Close	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_CloseOnly_RunsNothing
+failed insert before a part action	true	NOT MEASURED the probe has no failing insert
+failed insert before a part action	false	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_PartAction_StoresHost
+part shows a row before New	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+part shows a row before New	true	corpus-prNNNN:"HNE Tests"/HostNew_Call_EditRow_Key_PartLineValue

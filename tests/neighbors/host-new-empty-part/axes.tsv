@@ -1,14 +1,18 @@
-# gate: al-vm/src/pages/open/part_links.rs, host_new_skips_part_triggers
+# gate: al-vm/src/pages/open/owed_round.rs, owed_round_shape and before_host_call
 host page type	cells	Card|Document|ListPlus|List|Worksheet
 host is a part	cells	false
 open route	rule
 part page type	cells	ListPart
 part link	cells	field|const|filter|none
 Provider	cells	none
-part area	rule
+part area	cells	Content
 OnFindRecord on the part	cells	false
-AutoSplitKey	cells	true
-DelayedInsert	cells	true
-SourceTableTemporary	cells	false
+AutoSplitKey	rule
+DelayedInsert	rule
+SourceTableTemporary	rule
 part page extension	rule
 subscribers	rule
+host mode at New	rule
+next call after New	cells	key|host action|part action|part read|control read|Close
+failed insert before a part action	cells	false
+part shows a row before New	rule
