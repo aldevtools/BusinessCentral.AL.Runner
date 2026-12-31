@@ -1,2 +1,0 @@
-# gate: al-vm/src/pages/close_save_failed.rs, after_failed_close_save: the failed Close of a changed row is held
-close save error	cells	UI handler missing
