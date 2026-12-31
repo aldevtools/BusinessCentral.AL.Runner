@@ -46,3 +46,21 @@ asking part linked through Provider	no	corpus-pr3086:"HPV Tests"/Hidden_ExtProvi
 asking part linked through Provider	yes	NOT MEASURED an asking part with a Provider link
 another part linked through Provider	yes	corpus-pr3086:"HPV Tests"/Hidden_BaseProvider_DetailShown_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
 another part linked through Provider	no	corpus-pr3086:"TP NSU Own Update Tests"/Hidden_CardHost_FromAction_UpdateFalse_OpenEdit_SameAsNoUpdate
+another part linked through Provider	yes	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromAction_UpdateFalse_Direct
+linked part declared by	base page	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromAction_UpdateTrue_Direct
+linked part declared by	page extension	corpus-pr3086:"HPV Tests"/Hidden_ExtProvider_DetailShown_FromAction_UpdateTrue_OpenView_SameAsNoUpdate
+argument to the part	text	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromAction_UpdateTrue_Direct
+argument to the part	Variant	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromAction_UpdateTrue_Variant
+asked from	control OnDrillDown	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromDrillDown_UpdateFalse_Direct
+asked from	control OnValidate	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromValidate_UpdateFalse_Direct
+asked from	row trigger beside a base-page part	NOT MEASURED a row trigger as asker on a base-page asking part
+validating control	page variable on the base page	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromValidate_UpdateFalse_Direct
+validating control	Rec field	NOT MEASURED the OnValidate of a Rec field
+validating control	extension control	NOT MEASURED the OnValidate of a page-extension control
+control OnValidate beside	a Provider link	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromValidate_UpdateFalse_Direct
+control OnValidate beside	no Provider link	NOT MEASURED an OnValidate ask on a host without a linked part
+route beside a Provider link	OpenEdit	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromAction_UpdateFalse_Direct
+route beside a Provider link	OpenView	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromAction_UpdateFalse_Direct
+route beside a Provider link	Trapped	NOT MEASURED no equal cell; the "HPV Tests" trapped cells differ in the count of host row triggers
+subform off its first line at the ask	yes	corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromAction_NoUpdate_Direct
+subform off its first line at the ask	no	corpus-pr3086:"HPV Tests"/Hidden_ExtProvider_DetailHidden_FromRowTrigger_UpdateFalse_OpenEdit_SameAsNoUpdate
