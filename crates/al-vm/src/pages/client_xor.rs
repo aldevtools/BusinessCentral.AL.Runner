@@ -67,7 +67,11 @@ impl Session {
             });
             let on_blank_line =
                 s.cursor == Cursor::NewLine && s.tree_call_set.page_any(|c| *c == TestCall::Page(PageMethod::Next));
-            let other_call = !measured || s.tree_call_set.control_invoked() || on_blank_line;
+            let other_call = !measured
+                || s.tree_call_set.control_invoked()
+                || s.tree_call_set.move_unanswered()
+                || s.tree_call_set.written_between()
+                || on_blank_line;
             (
                 s.mode,
                 s.opened_in(),
