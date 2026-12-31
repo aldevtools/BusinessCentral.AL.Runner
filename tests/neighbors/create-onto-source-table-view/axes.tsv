@@ -1,0 +1,33 @@
+# gate: al-vm/src/pages/runobject/create_onto_view.rs, create_onto_measured
+action source	rule
+run mode	cells	Create
+target page type	cells	Card|Document|List
+target SourceTableView	cells	none|where const|where filter|where two fields|where linked|order(descending)
+link entry kind	cells	field
+RunPageView clauses	cells	where
+link entry count	cells	1
+linked field type	cells	Code
+linked and viewed field role	cells	Normal outside the primary key
+RunPageView condition	cells	one const()
+viewed field type	cells	Text
+RunPageOnRec beside link or view	cells	no
+stated page property	cells	PageType|ApplicationArea|UsageCategory|SourceTable|SourceTableView
+caption or teaching text	no-shape	Caption, CaptionML, AboutTitle and AboutText are not read: they take no part in a new row
+filters at SetValue	cells	those of the open
+host link field class	cells	Normal
+host link field type	cells	Code
+host record state	cells	on a stored row
+host link field in its primary key	no-shape	not read: the link takes the field's value, and main links key fields onto other targets
+host page type	cells	Card
+host opened by	cells	TestPage.OpenEdit
+host is a part	cells	no
+host mode switched or lookup	cells	no
+host SourceTableView	cells	none
+host stated page property	cells	PageType,ApplicationArea,UsageCategory,SourceTable
+host Rec temporary	cells	no
+host Rec filtered	cells	no
+linked host value	cells	not blank
+target table TableType	cells	Normal
+host table beside target table	no-shape	not read: the link takes the field value of the host, whatever its table
+host Rec buffer beside its stored row, and how the test reached the row	no-shape	not read: every RunPageLink takes the value of the host Rec
+host facts of an action that reads no host	no-shape	not read: a RunPageView alone or no record source takes nothing from the host

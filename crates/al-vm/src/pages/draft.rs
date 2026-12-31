@@ -233,7 +233,11 @@ impl Session {
     /// end of the variable's scope. The insert outside the filters at Close raises nothing (testpage/
     /// corpus:"LT AP TestPage Tests"/Ap02_OpenNew_NonKeyFilter_SetValue, `closed-row |typed|` outside `G7`), and so does the save
     /// of a filter change (misc FilterChangeSavesThePendingRow); this is only called for the insert of a SetValue.
-    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    ///
+    /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
+    /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
+    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`).
+    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
         }
@@ -249,7 +253,12 @@ impl Session {
         ) {
             return Ok(());
         }
-        let shape = self.is_list_page(st) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
+        // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
+        // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
+        // Only while the filters are those the action and `SourceTableView` gave: no cell has one from OnOpenPage or the test.
+        let own_filters = |f: &Vec<_>| crate::records::same_filters(&rec.borrow().filters, f);
+        let by_create = setting_value && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
+        let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let plain_field = ctl.trigger("onvalidate").is_none()
@@ -266,11 +275,21 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.unpinned_state = Some("a list page after it inserted a new row outside its filters (not pinned)".into());
-            s.unpinned_close = true;
+            let why = if by_create {
+                super::runobject::OUTSIDE_VIEW_OF_CREATE
+            } else {
+                "a list page after it inserted a new row outside its filters (not pinned)"
+            };
+            s.unpinned_state = Some(why.into());
+            s.unpinned_close = !by_create;
         }
         if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, st)) {
             self.pages.scope_unpinned.push(st.clone());
+        }
+        if by_create {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            self.pages.set_value_insert_error = Some(view_filtered_error());
+            return Ok(());
         }
         Err(view_filtered_error())
     }
@@ -1403,7 +1422,7 @@ impl Session {
                 }
                 (inserted, _) => inserted?,
             }
-            self.inserted_outside_view(st, idx)?;
+            self.inserted_outside_view(st, idx, setting_value)?;
         }
         Ok(())
     }

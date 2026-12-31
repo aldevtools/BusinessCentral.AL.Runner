@@ -1,0 +1,11 @@
+{
+  "id": "6a1f0c3e-2b7d-4e8a-9c41-12535a0b0c01",
+  "name": "Neighbors temporary find list with a sorting view or a Rec hand-on",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 80000, "to": 80099 }],
+  "dependencies": []
+}
