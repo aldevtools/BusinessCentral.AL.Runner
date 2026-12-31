@@ -22,3 +22,26 @@ const or filter entry on a view host on no row	cells	false
 part without link on an OpenNew host or an edit host on no row	cells	false
 FactBox or no-line part on an edit host	cells	false
 OnFindRecord part landed on a row by the open	cells	false
+part triggers	rule
+open mode	rule
+call after New()	rule
+part page Editable	rule
+part page InsertAllowed	rule
+part control Editable	rule
+part control Visible	rule
+link	rule
+host record moved after New()	rule
+before the move	rule
+moved host, part rows	rule
+moved host, open mode	rule
+stored hosts and lines	cells	one host, one line (two hosts in Moved cells)
+part count on host	cells	1
+part AutoSplitKey and DelayedInsert	cells	true (subscriber-only part: neither)
+host and part source tables	cells	normal tables, key Code[20] / Code[20]+Integer
+BC version of the measurement	cells	28.5
+Rec.FindLast() after a host key, hosts with lines	no-shape	MovedLastL HostKey: not measured, the gate does not read it
+OpenNew host	no-shape	calls other than a key typed then a part line value: not measured, the gate does not read it
+moved view host	no-shape	part action or key before; Next with lines; FindLast without lines: not measured, the gate does not read it
+kind of app	no-shape	other than the test app: not measured, the gate does not read it
+page driver	no-shape	client session: not measured, the gate does not read it
+part page extension and subscriber entries	no-shape	present: not measured, the gate does not read it
