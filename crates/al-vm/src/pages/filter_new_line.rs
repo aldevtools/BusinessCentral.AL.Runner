@@ -45,7 +45,7 @@ mod opened_row;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
-use long_view::EndsAbove;
+use long_view::{EndsAbove, FilterFill};
 
 type Key = Vec<Value>;
 
@@ -87,6 +87,9 @@ pub struct FilterLine {
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
     /// refuses too.
     main_refuses: bool,
+    /// Every filter since the open only changed values, on a page that opened on its first row: `filter_fill` then has an
+    /// answer for every view (corpus PR 3099).
+    value_changes: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
     /// The page stands on the line where it stood on a row before these rules (`below_rows`), and nothing saw that yet: after
@@ -165,6 +168,7 @@ impl FilterLine {
             stored_at: None,
             stood: Stood::Line,
             main_refuses: false,
+            value_changes: false,
             running: false,
             owes_id: false,
             writes,

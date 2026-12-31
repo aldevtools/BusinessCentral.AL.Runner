@@ -37,6 +37,8 @@ struct FilterShape {
     /// The filters and the page have the cells of corpus PR 3115, which measure every row the page can stand on: the open, a
     /// GoToKey ("LT ORQ Tests") and a second filter ("LT ORZ Tests").
     row_rule: bool,
+    /// The filters and the page have the cells of corpus PR 3099 (`FilterLine::value_changes`); both can hold.
+    value_changes: bool,
     /// The row triggers the page runs, in the order of `ROW_TRIGGERS`.
     runs: [bool; 3],
     /// The OnValidate removed the filter of a field.
@@ -179,6 +181,13 @@ impl Session {
             None if self.opened_row_has_cell(st, start, shape)? => self.opened_line(st, start)?,
             None => return Ok(false),
         };
+        line.value_changes = shape.value_changes
+            && match &earlier {
+                Some(l) => l.value_changes && !moved(l),
+                None => {
+                    self.stands_where_opened(st, MoreCalls::OtherTableDeleted) && self.opened_on_first_row(st, start)?
+                }
+            };
         let rows = self.view_row_count(st)?;
         // No cell: back from the view without rows after `CurrPage.Editable := false`. Main answers it on the modal Worksheet
         // with all three triggers, with the calls of the way back below, so that page keeps running.
@@ -356,8 +365,7 @@ impl Session {
         // with the two other save calls (`E_update_*`, `E_save_*`), and opened for edit with every other trigger set but
         // OnNewRecord with OnAfterGetCurrRecord ("LT ORQ Tests"); the Worksheet that can insert with all three triggers
         // (`sheet_needs_rules`).
-        let sheet_with_line =
-            runs == RUNS_ALL && self.is_modal_temporary_sheet(st) && !self.declares_property(st, "InsertAllowed");
+        let sheet_with_line = self.is_sheet_with_line(st);
         let update_only = matches!(ran.saves.as_slice(), [Update(false)]);
         // Without the new-row line `refresh_after_validate_filter` owns it (corpus:"LT RZ Update From Validate"/RZ_PlainList_B_G1).
         let no_line = !st.borrow().new_line && st.borrow().open_editable == OpenEditable::Unset;
@@ -398,8 +406,13 @@ impl Session {
             .filters
             .iter()
             .all(|b| r.filters.iter().any(|a| a.field == b.field));
+        let value_changes = values_changed
+            && matches!(runs, [_, true, true] | [true, false, true] | READS_ROWS)
+            && self.editable_has_cell(st, false)
+            && Self::rec_untouched(&start.fields, &r.fields, false, false);
         served.then_some(FilterShape {
             row_rule,
+            value_changes,
             runs,
             removes,
             sheet_with_line,
@@ -422,6 +435,13 @@ impl Session {
             (true, false) => Self::same_but_unwritten_blobs(now, before),
             (false, _) => Self::same_values(before, now),
         }
+    }
+
+    /// The modal Worksheet with all three triggers of the cells: `is_modal_temporary_sheet`, without an InsertAllowed property.
+    pub(super) fn is_sheet_with_line(&self, st: &St) -> bool {
+        ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == RUNS_ALL
+            && self.is_modal_temporary_sheet(st)
+            && !self.declares_property(st, "InsertAllowed")
     }
 
     /// The modal Worksheet with OnAfterGetRecord alone of the cells: `is_modal_temporary_sheet`, without inserts.
@@ -490,8 +510,12 @@ impl Session {
             && !close_code("onqueryclosepage")
             && !close_code("onclosepage")
         {
-            assume(Assumption::ListFilterRefreshOpenedRow);
-            self.long_view_server_to_row(st)?;
+            // The shortest view with a cell (`F3_WI_G15`, the filter `..14`).
+            const FEWEST_ROWS: i64 = 14;
+            if i64::from(self.view_row_count(st)?) >= FEWEST_ROWS {
+                assume(Assumption::ListFilterRefreshOpenedRow);
+                self.long_view_server_to_row(st)?;
+            }
         }
         Ok(())
     }
@@ -599,41 +623,78 @@ impl Session {
         Ok(self.view_rows(&Rc::new(RefCell::new(table)), 1)?.is_empty())
     }
 
-    /// The modal Worksheet with OnAfterGetRecord alone reads one load above its row at every refresh (corpus PR 3115, "LT ORZ
-    /// Tests": `G_W60_prev`).
-    pub(super) fn reads_one_load_above(&self, st: &St, line: &FilterLine) -> bool {
-        line.opened
-            && !line.back_from_line
-            && self.is_modal_sheet(st)
-            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+    /// The modal Worksheet with OnAfterGetRecord alone reads one load above its row at every refresh: on the last row of the
+    /// view (corpus PR 3115, "LT ORZ Tests": `G_W60_prev`) and with one or two rows after it ("LT ORB Tests": `F2_25`,
+    /// `F2_60`, the next and skip rows).
+    pub(super) fn reads_one_load_above(&self, st: &St, line: &FilterLine, view: &ClientView) -> bool {
+        const MOST_AFTER: usize = 2;
+        line.opened && !line.back_from_line && view.rows.len() - view.at - 1 <= MOST_AFTER && self.reads_only_sheet(st)
     }
 
-    /// The loads (1 to 3) a filter reads above the row it leaves the page on, when no full load of rows follows that row.
-    /// Only the place of the row Rec holds in the view with the filters `before` decides, not the trigger set and not how
-    /// far the page moves: one load when a full load of rows followed it, else two from the first row of that view and three
-    /// from any other. A page that kept its row (`kept`) before a full load of rows has no cell and reads two, as before.
-    pub(super) fn loads_above_after_filter(
+    fn reads_only_sheet(&self, st: &St) -> bool {
+        self.is_modal_sheet(st) && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+    }
+
+    /// What a filter reads around the row it leaves the page on, `view.at`. `None`: the shape has no cell, and the page
+    /// answers as without these rules. A filter that `FilterLine::value_changes` covers then reads two loads above.
+    ///
+    /// The one owner of the read rule (corpus PR 3115, "LT ORB Tests"). It holds on the last row of the view, where the place
+    /// of the row Rec holds in the view with the filters `before` decides: one load above when a full load of rows followed
+    /// it (`F7_18` to `F7_63`), else two from the first row of that view and three from any other (`F1_25` to `F1_60`).
+    pub(super) fn filter_fill(
         &mut self,
         st: &St,
         line: &FilterLine,
         before: &[FieldFilter],
         kept: bool,
-    ) -> Result<usize, Signal> {
-        if self.reads_one_load_above(st, line) {
-            return Ok(1);
-        }
+        view: &ClientView,
+    ) -> Result<Option<FilterFill>, Signal> {
+        let two_loads = FilterFill {
+            ends: self.loads_end_above(st, line, view),
+            loads_all: false,
+        };
         if !line.opened || line.back_from_line {
-            return Ok(2);
+            return Ok(Some(two_loads));
+        }
+        let no_cell = line.value_changes.then_some(two_loads);
+        if self.held_to_end_without_cell(st, view) {
+            return Ok(None);
+        }
+        // Up to one load of rows above, every number of loads reads the same rows.
+        if two_loads.ends.is_some() || view.at <= load_size() {
+            return Ok(Some(two_loads));
+        }
+        let one_load = FilterFill {
+            ends: Some(EndsAbove::FirstWithLastRow),
+            loads_all: false,
+        };
+        if self.reads_one_load_above(st, line, view) {
+            return Ok(Some(one_load));
+        }
+        if view.at + 1 != view.rows.len() || self.reads_only_sheet(st) {
+            return Ok(no_cell);
         }
         let mut left = self.page_rec(st).borrow().clone();
         left.filters = before.to_vec().into();
         let left = Rc::new(RefCell::new(left));
         // Both counts hold the row itself.
         if self.rows_from(&left, 1, load_size() + 1)?.len() > load_size() {
-            return Ok(if kept { 2 } else { 1 });
+            // A view that was filtered has these cells on the List with OnAfterGetRecord alone (`F7_18` to `F7_63`, the vprev
+            // and vskip rows).
+            let reads_only_list =
+                !st.borrow().modal && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS;
+            let measured = !kept && (before.is_empty() || reads_only_list);
+            return Ok(if measured { Some(one_load) } else { no_cell });
         }
         let on_first = self.rows_from(&left, -1, 2)?.len() == 1;
-        Ok(if on_first { 2 } else { 3 })
+        Ok(match (on_first, kept, before.is_empty()) {
+            (true, false, _) => Some(two_loads),
+            (false, _, true) => Some(FilterFill {
+                loads_all: true,
+                ..two_loads
+            }),
+            _ => no_cell,
+        })
     }
 
     /// After an action on that line whose code left Rec, its filters and the page's table alone: the line shows again, and a
