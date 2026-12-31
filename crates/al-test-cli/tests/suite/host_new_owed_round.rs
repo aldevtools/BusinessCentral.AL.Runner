@@ -19,7 +19,9 @@ fn a_call_after_the_rounds_of_a_typed_name_refuses() {
     let src = FIXTURE.replace(what, "        Expect(2);\n        P.Look.Invoke();\n");
     let outcomes = run_with_deps(&[], &src);
     assert!(
-        outcomes.iter().any(|(_, o)| matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+        outcomes
+            .iter()
+            .any(|(_, o)| matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
         "{outcomes:?}"
     );
 }
