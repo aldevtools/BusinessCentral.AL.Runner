@@ -113,7 +113,7 @@ impl Session {
         if !only_key_typed {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = held.into();
         if self.stored_row(&probe)?.is_none() {
             return Ok(false);

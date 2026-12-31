@@ -69,7 +69,7 @@ impl Session {
         if !from.on_row {
             return Ok(None);
         }
-        let row = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let row = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         row.borrow_mut().fields = from.fields.clone().into();
         if let Some(stored) = self.stored_row(&row)? {
             let table = self.table(&row)?;

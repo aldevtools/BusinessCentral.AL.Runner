@@ -122,7 +122,7 @@ impl Session {
         rec: &Rc<RefCell<RecordState>>,
     ) -> Result<Vec<Vec<Value>>, Signal> {
         let top = st.borrow().window[0].key.clone();
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Get, &probe, &mut top.clone())?,

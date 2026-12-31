@@ -4,6 +4,10 @@ use super::*;
 use crate::state::ReportStart;
 
 impl al_builtins::format::FormatCtx for Session {
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let o = self.engine.program.objects.get(object as usize)?;
+        (o.kind == al_ir::ObjKind::Codeunit).then_some(o.id? as i32)
+    }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
