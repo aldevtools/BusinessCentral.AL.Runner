@@ -384,7 +384,7 @@ impl Session {
         let opened = super::super::state::MovedRecOpen {
             key: self.row_key(&rec)?,
             changes: self.store_changes(&rec),
-            view: rec.borrow().working_copy(),
+            view: Rc::new(rec.borrow().working_copy()),
             row_one,
         };
         let mut s = st.borrow_mut();

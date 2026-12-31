@@ -537,7 +537,7 @@ impl Session {
     /// is the last statement (review of #8720, point 1).
     pub(super) fn extra_code_at_update(&mut self, st: &St) -> Result<SavedView, Signal> {
         Ok(SavedView {
-            rec: self.page_rec(st).borrow().working_copy(),
+            rec: std::rc::Rc::new(self.page_rec(st).borrow().working_copy()),
             writes: self.write_mark(),
             rows: Some(self.extra_code_rows(st)?),
             extra: true,
