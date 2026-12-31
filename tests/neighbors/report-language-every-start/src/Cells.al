@@ -206,9 +206,7 @@ codeunit 50237 "C1 Cells"
     begin
         Setup(0, 1043, 1);
         Cell(R, 'M');
-        // BC runs OnInitReport again after the raise (I1033 before r1, and the second run goes through). The runner keeps the
-        // variable's other state, as main does: only its Language is that of a new instance.
-        Expect('c0=1033;I1033:1033;P1043:1033;E1=E1;c1=1033;r1=-1;P1033:1033;D1033:1033;O1033:1033;c2=1033;r2=-1;I1033:1033;r3=-1;c3=1033;');
+        Expect('c0=1033;I1033:1033;P1043:1033;E1=E1;c1=1033;I1033:1033;r1=-1;P1033:1033;D1033:1033;O1033:1033;c2=1033;r2=-1;I1033:1033;r3=-1;c3=1033;');
     end;
 
     [Test]
@@ -272,9 +270,7 @@ codeunit 50237 "C1 Cells"
         Setup(1036, 0, 1);
         R.Language := 1031;
         Cell(R, 'M');
-        // As A_NM1p: OnInitReport does not run again, so the Language is the one its only run left. BC runs it again, and
-        // here that second run sets nothing: BC reads -1 at r1 and r2 and runs the second RunModal in 1033.
-        Expect('I1036:1033;c0=1033;P1031:1033;E1=E1;c1=1033;r1=1036;P1036:1033;D1036:1033;O1036:1033;c2=1033;r2=1036;I1033:1033;r3=-1;c3=1033;');
+        Expect('I1036:1033;c0=1033;P1031:1033;E1=E1;c1=1033;I1033:1033;r1=-1;P1033:1033;D1033:1033;O1033:1033;c2=1033;r2=-1;I1033:1033;r3=-1;c3=1033;');
     end;
 
     [Test]

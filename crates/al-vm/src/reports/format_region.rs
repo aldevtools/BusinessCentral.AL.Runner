@@ -273,7 +273,6 @@ impl Session {
         };
         let target = match n {
             1033 => None,
-            1031 => Some("de-DE"),
             // 2067 without a region: `language="nl-BE" formatRegion="en-US"` on the data item and the column values in en-US
             // (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, SaveAs of a report variable and the static SaveAs).
             2067 => Some("nl-BE"),
@@ -452,12 +451,13 @@ impl Session {
     }
 }
 
-/// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
-/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
-/// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
-fn language_culture(n: i32) -> Option<&'static str> {
+/// The culture name a dataset writes for language `n`. 1031 is pinned alone; after an assignment the others are pinned only
+/// together with a region set after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034,
+/// :1388 `en-GB`, :1422 `nl-NL`, :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
+pub(crate) fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
         1030 => "da-DK",
+        1031 => "de-DE",
         1034 => "es-ES",
         1043 => "nl-NL",
         1044 => "nb-NO",
