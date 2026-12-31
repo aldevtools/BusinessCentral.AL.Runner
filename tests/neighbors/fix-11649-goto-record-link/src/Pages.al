@@ -1113,3 +1113,35 @@ page 79925 "NGL Doc Sets Part"
         CurrPage.Lines.Page.Editable(true);
     end;
 }
+
+page 79926 "NGL Doc Host Init Editable"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        CurrPage.Editable(true);
+    end;
+}

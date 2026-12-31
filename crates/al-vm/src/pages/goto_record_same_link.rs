@@ -31,6 +31,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
         if asked.is_none() || child.borrow().dirty {
+            self.note_link_read(child)?;
             return Ok(false);
         }
         let same = {
@@ -67,7 +68,18 @@ impl Session {
         {
             assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
         }
+        if !keeps {
+            self.note_link_read(child)?;
+        }
         Ok(keeps)
+    }
+
+    /// Notes the writes so far of `child`'s store: the part is about to read its rows.
+    fn note_link_read(&mut self, child: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(child);
+        let writes = self.store_for(&rec)?.writes();
+        child.borrow_mut().link_read_writes = Some(writes);
+        Ok(())
     }
 
     /// Keeps the host value that `child`'s one `field()` entry is built from, for `goto_record_link_shape`.
@@ -90,11 +102,12 @@ impl Session {
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
-    /// walk passes, and its shown part as they have it, holding all the stored rows it read (corpus PR 2765,
+    /// walk passes, and its shown part as they have it, holding the stored rows it read, all of them or one load from the first (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
     /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet, and
     /// Lnk_Walk1To3_, _Walk2To3_, _Walk3To2_, _Walk1To10_, _TwoLines_, _TenLines_, _SecondLine_, _NextThenGoTo_,
-    /// _GoToKeyThenGoTo_, _Filtered_, _IntZero_, _OptZero_, _EnumS_, _GuidS_, _DecS_, _BigS_, _Group_ and _Capt_Quiet:
+    /// _GoToKeyThenGoTo_, _Filtered_, _IntZero_, _OptZero_, _EnumS_, _GuidS_, _DecS_, _BigS_, _Group_, _Capt_, _Lines21_ and
+    /// _Lines50_Quiet:
     /// after GoToRecord only the host and the page extension log). A Boolean entry runs the part after each host load there (cell
     /// Lnk_BoolS_Action_Quiet), so it is not this rule.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
@@ -113,6 +126,7 @@ impl Session {
                 || h.refresh.asked()
                 || h.saves_asked != 0
                 || h.editability_set_by_code()
+                || h.editable_preset.is_some()
                 || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
             {
                 return Ok(false);
@@ -201,7 +215,7 @@ impl Session {
         // The rows the part read are still the first rows of its source, in order, read without counting a read: BC makes
         // none here. Past one load the rows it has not read are read when it reaches them (cells Lnk_Lines21_ and
         // Lnk_Lines50_Quiet: no part trigger on GoToRecord with 21 or 50 rows). A written or inserted row keeps the old read
-        // (BC ran no trigger in cell Lnk_Lines50Wrote_Quiet, which changed one row and added one after them: not served).
+        // (past one load any write since the part read does; BC ran no trigger in cell Lnk_Lines50Wrote_Quiet: not served).
         let (filters, key, ascending) = {
             let r = rec.borrow();
             (
@@ -215,6 +229,10 @@ impl Session {
         }
         let cx = self.cx_for(&rec, &table)?;
         let store = self.store_for(&rec)?;
+        // Rows the part has not loaded cannot be compared: any write since it read keeps the old read.
+        if more_unread && child.borrow().link_read_writes != Some(store.writes()) {
+            return Ok(false);
+        }
         Ok(store.read_silently(|s| {
             let mut after: Option<Vec<Value>> = None;
             matches!(s.count(&cx, &table, &filters), Ok(n) if n == shown.len() || more_unread && n > shown.len())
