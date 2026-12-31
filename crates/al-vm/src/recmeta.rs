@@ -624,7 +624,7 @@ impl Session {
                             self.tx.open.locks.lock_tx = true;
                             self.tx.open.locks.isolation_lock = true;
                             let key = (r.table, r.company.clone());
-                            self.tx.open.locks.note_isolation_lock(key.0, key.1);
+                            self.tx.open.locks.note_isolation_lock(key.0, key.1, rec);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
                         // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).

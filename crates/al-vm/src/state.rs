@@ -210,6 +210,8 @@ pub(crate) struct TxLocks {
     /// The tables (object index, company) a locking ReadIsolation locked since the last Commit: UpdLock set on a database
     /// table, or a read under RepeatableRead or UpdLock.
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
+    /// Who holds each of those locks (`records/bulk_written_stale.rs`).
+    pub(crate) isolation_holders: crate::records::bulk_written_stale::IsolationHolders,
     /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// The database `FindSet(true)` reads without a locking ReadIsolation since the last Commit or rollback, each kind once.
@@ -1466,6 +1468,8 @@ impl OpenTx {
                     recref_lock_tx,
                     isolation_lock,
                     isolation_lock_tables,
+                    // One entry per locked table of the line above.
+                    isolation_holders: _,
                     locking_reads,
                     find_for_updates,
                     db_reads,
@@ -1516,8 +1520,9 @@ impl TxLocks {
         self.lock_tx || self.lock_unpinned.is_some()
     }
 
-    /// Notes a table a locking ReadIsolation locked (`isolation_lock_tables`).
-    pub(crate) fn note_isolation_lock(&mut self, table: u32, company: Option<String>) {
+    /// Notes a table that a locking ReadIsolation of `rec` locked (`isolation_lock_tables`).
+    pub(crate) fn note_isolation_lock(&mut self, table: u32, company: Option<String>, rec: &crate::records::Rec) {
+        self.isolation_holders.note(table, &company, rec);
         let key = (table, company);
         if !self.isolation_lock_tables.contains(&key) {
             self.isolation_lock_tables.push(key);

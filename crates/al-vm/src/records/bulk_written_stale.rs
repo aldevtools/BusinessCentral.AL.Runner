@@ -8,6 +8,9 @@
 //! - the row's last write was a one-statement ModifyAll: its row version is in `TxState::set_versions`.
 //! - LockTable is in effect on the table now.
 //!
+//! The rule answers only where its cells are: no other write in the log that concerns the row (`NoCell::Other`), and no lock
+//! on the row now but LockTable and the writing variable's own UpdLock (`locks_on_row`).
+//!
 //! | last write of the row | buffer | answer |
 //! |---|---|---|
 //! | one-statement ModifyAll | not held; or held, a Modify, no LockTable now | "Sorry, we just updated this page" |
@@ -16,18 +19,54 @@
 //!
 //! corpus PR 3137 (open), "Test Bulk Write By Row".
 //!
-//! Entry points: `Session::bulk_stale_verdict`, asked by `stale_verdict`; `Session::note_set_versions`, by `ModifyAll`.
+//! Entry points: `Session::bulk_stale_verdict`, asked by `stale_verdict`; `Session::note_set_versions`, by `ModifyAll`;
+//! `IsolationHolders`, noted by `TxLocks::note_isolation_lock`.
 
+use super::delete_all_media::media_fields;
+use super::stale_rule::NoCell;
 use super::*;
-use crate::state::TxWriteKind;
+use crate::state::{TxWriteKind, UnpinnedLock};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{ReadBy, RowOrigin};
+use al_builtins::value::{ReadBy, RecordState, RowOrigin};
+
+/// Which record variable took each ReadIsolation lock of `TxLocks::isolation_lock_tables`, by table and company; no holder
+/// once a second variable took it. The `Weak` keeps a dropped variable's address from being reused.
+#[derive(Default)]
+pub(crate) struct IsolationHolders(Vec<(u32, Option<String>, Option<Holder>)>);
+
+type Holder = std::rc::Weak<std::cell::RefCell<RecordState>>;
+
+impl IsolationHolders {
+    pub(crate) fn note(&mut self, table: u32, company: &Option<String>, rec: &Rec) {
+        let same = |h: &Holder| h.as_ptr() == std::rc::Rc::as_ptr(rec);
+        match self.0.iter_mut().find(|(t, c, _)| *t == table && c == company) {
+            Some((_, _, holder)) => {
+                if !holder.as_ref().is_some_and(same) {
+                    *holder = None;
+                }
+            }
+            None => self
+                .0
+                .push((table, company.clone(), Some(std::rc::Rc::downgrade(rec)))),
+        }
+    }
+
+    /// Whether no variable but `rec` holds a ReadIsolation lock of the table.
+    fn none_but(&self, table: u32, company: &Option<String>, rec: &Rec) -> bool {
+        let of_table = self.0.iter().find(|(t, c, _)| *t == table && c == company);
+        of_table.is_none_or(|(_, _, h)| {
+            h.as_ref()
+                .is_some_and(|h| h.as_ptr() == std::rc::Rc::as_ptr(rec))
+        })
+    }
+}
 
 /// The buffer and the stored row a write meets: `mine` is the buffer's row version, `theirs` the stored one, `committed` the
 /// one the last Commit left (`None`: the open transaction inserted the row).
 pub(super) struct StaleRow<'a> {
     pub(super) company: &'a Option<String>,
+    pub(super) pk: &'a [Value],
     pub(super) mine: i64,
     pub(super) theirs: i64,
     pub(super) committed: Option<i64>,
@@ -49,9 +88,22 @@ impl Session {
         ranges.get(at).is_some_and(|(first, _)| *first <= v)
     }
 
+    /// Which locks hold the row now, for the writing variable `rec`: whether LockTable is in effect. `None`, a lock no cell
+    /// has: another variable's ReadIsolation UpdLock or RepeatableRead, taken before or after the Get, or another unpinned
+    /// lock.
+    fn locks_on_row(&self, t: &TableDef, company: &Option<String>, rec: &Rec) -> Option<bool> {
+        let locks = &self.tx.open.locks;
+        let measured = matches!(
+            locks.lock_unpinned,
+            None | Some(UnpinnedLock::LockingRead | UnpinnedLock::RecordRefLockTable)
+        );
+        (measured && locks.isolation_holders.none_but(t.object, company, rec))
+            .then(|| self.tx.open.table_lock_is_contact(t.object, company))
+    }
+
     /// The rule's answer for `write` through the buffer of `row` (module comment). `None`, the caller's own answer: no bulk
     /// write is involved, or the shape has no cell (a buffer from a Find, a version another variable's Modify wrote before the
-    /// Get, a failed Insert, a rollback, a route not known).
+    /// Get, a failed Insert, a rollback, another write or lock on the row, a route not known).
     pub(super) fn bulk_stale_verdict(
         &self,
         t: &TableDef,
@@ -70,11 +122,17 @@ impl Session {
             || !matches!(o.read_by, ReadBy::NoRead | ReadBy::Get)
             || modified_by_other
             || self.tx.rolled_back
-            || !self.stale_writes_noted()
             || (rec.borrow().failed_insert.as_ref()).is_some_and(|f| f.version == row.mine)
+            || matches!(
+                self.table_writes_known((t, row.company, row.pk), o.read_at),
+                Err(NoCell::Other(_))
+            )
         {
             return Ok(None);
         }
+        let Some(locked_now) = self.locks_on_row(t, row.company, rec) else {
+            return Ok(None);
+        };
         let by_set = self.set_version(row.theirs);
         // Beside a RecordRef lock of the open transaction the cells have one shape: the Get under it, then a ModifyAll over the
         // buffer's row (corpus-pr3137:"Test Bulk Write Held Buffer"/RecordRefLock_Modify_Plain_Writes).
@@ -92,15 +150,14 @@ impl Session {
             Some(locked) => locked,
             None => return Ok(None),
         };
-        let locked_now = self.tx.open.table_lock_is_contact(t.object, row.company);
         // Without a later version from the last Commit the caller writes, so a write needs no answer from here.
         let left_behind = row.committed.is_some_and(|c| row.mine < c);
         let (delete, method, run_trigger) = match write {
             StaleWrite::Modify { run_trigger } => (false, RecordOp::ModifyAll, run_trigger),
             StaleWrite::Delete { run_trigger } => (true, RecordOp::DeleteAll, run_trigger),
         };
-        // The events and triggers of the write run before either error. `refuse_stale_modify` does that for the Modify that
-        // raises DB:RecordChanged; for the others, where there is code to run, the caller's answer stays.
+        // BC runs the events and triggers of the write before either error, and that order is not built: where there is code
+        // to run, the caller's answer stays.
         let runs_code = self.bulk_route_known(t, method, run_trigger) != Some(false);
         if by_set && !(held && (delete || locked_now)) {
             if runs_code {
@@ -110,7 +167,8 @@ impl Session {
             return Err(Self::row_just_updated());
         }
         let writes = held && (written || locked_now);
-        if !left_behind && (writes || (delete && runs_code)) {
+        // A buffer the last Commit did not leave behind is one the caller writes: with code to run it keeps doing so.
+        if !left_behind && (writes || runs_code) {
             return Ok(None);
         }
         assume(Assumption::BulkWriteRouteStaleBuffer);
@@ -122,7 +180,8 @@ impl Session {
     }
 
     /// Whether the open transaction ran a ModifyAll or DeleteAll of `t`, and whether it wrote the table: a row of it, or a bulk
-    /// write as one statement. `None`: the route of one that matched no row is not known.
+    /// write as one statement. `None`: the route of one that matched no row is not known, or a DeleteAll of a table with
+    /// media fields ran (no cell).
     fn bulk_and_written(&self, t: &TableDef, company: &Option<String>) -> Option<(bool, bool)> {
         let (mut bulk, mut written) = (false, false);
         for w in &self.tx.open.writes {
@@ -137,6 +196,9 @@ impl Session {
                     continue;
                 }
             };
+            if method == RecordOp::DeleteAll && media_fields(t) != (vec![], vec![]) {
+                return None;
+            }
             bulk = true;
             written |= w.bulk?.counter != w.before || !self.bulk_route_known(t, method, w.by?.run_trigger)?;
         }
