@@ -1,8 +1,8 @@
 # key	entry
 N11 Tests::Card_Link_SetValueOutside_UnderAssertError	REFUSED an open TestPage goes out of scope: a page an action opened with RunPageMode = Create after asserterror rolled its new row back
-N11 Tests::Card_Link_SetValueOutside_CloseStoresTheValue	ASSUMED run-object-create-onto-view (corpus PR 3140)
-N11 Tests::ListWithoutView_Link_SetValueOutside_CloseStoresTheValue	ASSUMED run-object-create-onto-view (corpus PR 3140)
-N11 Tests::DocumentWithPart_Link_RowInsideTheView	ASSUMED run-object-create-onto-view (corpus PR 3140)
+N11 Tests::Card_Link_SetValueOutside_CloseStoresTheValue	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3140)
+N11 Tests::ListWithoutView_Link_SetValueOutside_CloseStoresTheValue	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3140)
+N11 Tests::DocumentWithPart_Link_RowInsideTheView	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3140)
 N11 Tests::Card_Link_SetValueOutside_ThenAnotherSetValue	REFUSED an open TestPage goes out of scope: a page an action opened with RunPageMode = Create after it inserted
 N11 Tests::Card_Link_ActivateOutside	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code
 N11 Tests::Card_Link_SetValueOutside_FieldWithOnValidate	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code
