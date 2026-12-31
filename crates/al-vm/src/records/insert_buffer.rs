@@ -204,7 +204,7 @@ impl InsertQueue {
     }
 
     /// Whether a waiting row can have the row version `version`.
-    pub(super) fn holds(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+    fn holds(&self, table: u32, company: &Option<String>, version: i64) -> bool {
         (self.table, &self.company) == (table, company)
             && (self.versions).is_some_and(|(first, last)| first <= version && version <= last)
     }
@@ -641,6 +641,10 @@ impl Session {
     }
 
     /// Whether the test session's insert queue of `table` (object index) holds rows: Inserts it counts since it was last sent.
+    pub(crate) fn queue_holds_version(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+        (self.tx.open.insert_buffer.iter()).any(|q| q.holds(table, company, version))
+    }
+
     pub(crate) fn queue_holds_rows(&self, table: u32) -> bool {
         self.tx
             .open
@@ -837,6 +841,12 @@ impl Session {
             return r;
         }
         if rec.borrow().temporary || (method != RecordOp::Insert && !sends_queue(method)) {
+            return r;
+        }
+        // CalcFields reads the tables its FlowFields name, and one over the record's own table sends by that read
+        // (`note_indirect_read_of_queue`); over another table the rows stay queued (measured for corpus PR 3114). With an
+        // Insert's error pending it stays a send, which no cell measures.
+        if method == RecordOp::CalcFields && self.tx.open.deferred_insert.is_none() {
             return r;
         }
         let (table, company) = {

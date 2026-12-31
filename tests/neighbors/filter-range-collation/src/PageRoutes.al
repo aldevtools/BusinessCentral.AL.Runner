@@ -208,6 +208,11 @@ codeunit 79710 "FRC Resp Lib"
                 Card.ModifyIt.Invoke();
             'actionmodify-other':
                 Card.ModifyThenOther.Invoke();
+            'saverecord-edit':
+                begin
+                    Card.SaveIt.Invoke();
+                    Card.G.SetValue(5);
+                end;
             else
                 Card.G.SetValue(5);
         end;
@@ -325,6 +330,14 @@ codeunit 79711 "FRC Resp Kept Tests"
         if Got <> WantShown then
             Error('%1 shows [%2], want [%3]', Mode, Got, WantShown);
         Lib.Check(S, Want);
+    end;
+
+    // The page's next save after CurrPage.SaveRecord leaves the stored key as it is.
+    [Test]
+    procedure SaveRecordThenEditKeepsStored()
+    begin
+        Lib.Edit('Straße', 'Strasse', 'saverecord-edit', 'Straße|2MM');
+        Lib.Edit('AB', 'AB ', 'saverecord-edit', 'AB|2MM');
     end;
 
     // Another record keeps a spelling after Rec did: Rec still holds the stored one when the page saves again.

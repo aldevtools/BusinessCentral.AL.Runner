@@ -10,6 +10,7 @@
 //! `KeySpelling` (by `keep_stored_parts` in `records/store_write.rs` and by `save_record_now`).
 
 use super::*;
+use al_data::TableDef;
 use std::rc::Weak;
 
 /// What the Modify of a page does with a key that Rec spells another way than the stored row.
@@ -62,6 +63,12 @@ impl KeySpelling {
         });
     }
 
+    /// Whether `CurrPage.SaveRecord` saved the key values `key` of `rec` under another spelling, so that the page shows
+    /// them.
+    fn shows(&self, rec: &Rec, key: &[Value]) -> bool {
+        (self.kept.iter()).any(|k| k.is_of(rec) && k.shown && Session::same_values(&k.key, key))
+    }
+
     /// `CurrPage.SaveRecord` saved `rec`: where that kept the stored spelling, the page goes on to show the one `rec` holds.
     fn note_shown(&mut self, rec: &Rec) {
         for k in self.kept.iter_mut().filter(|k| k.is_of(rec)) {
@@ -107,7 +114,7 @@ impl Session {
         let table = self.table(rec)?;
         let key = &table.keys[0];
         let text = |i: &usize| matches!(rec.borrow().fields[*i], Value::Text(_) | Value::Code(_));
-        if !key.iter().any(text) {
+        if !key.iter().any(text) || self.shows_saved_key(rec, &table) {
             return Ok(false);
         }
         let Some(stored) = self.stored_row(rec)? else {
@@ -132,14 +139,22 @@ impl Session {
         Ok(true)
     }
 
+    fn shows_saved_key(&self, rec: &Rec, table: &TableDef) -> bool {
+        let key = table.primary_key(&rec.borrow().fields);
+        self.pages.spelling.shows(rec, &key)
+    }
+
     /// The page's own Modify of `rec`. `respells`: `page_respells_key` before OnModifyRecord.
     pub(super) fn modify_page_row(&mut self, st: &St, rec: &Rec, respells: bool) -> Result<Value, Signal> {
         if respells {
             self.pages.spelling.writes_new = Rc::downgrade(rec);
         }
+        // A later save of the key the page shows leaves the stored one, and the page goes on to show its own.
+        let table = self.table(rec)?;
+        let shown = self.shows_saved_key(rec, &table);
         let modified = self.modify_saved_row(st, rec);
         self.pages.spelling.writes_new = Weak::new();
-        if modified.is_ok() && self.pages.spelling.by_save_record {
+        if modified.is_ok() && (shown || self.pages.spelling.by_save_record) {
             self.pages.spelling.note_shown(rec);
         }
         modified
@@ -178,9 +193,7 @@ impl Session {
     pub(super) fn read_row_again(&mut self, rec: &Rec) -> Result<(), Signal> {
         let table = self.table(rec)?;
         let mut key = table.primary_key(&rec.borrow().fields);
-        let shown = (self.pages.spelling.kept.iter())
-            .any(|k| k.is_of(rec) && k.shown && Self::same_values(&k.key, &key))
-            .then(|| key.clone());
+        let shown = self.shows_saved_key(rec, &table).then(|| key.clone());
         self.ret_used = true;
         let found = self.record_op(al_builtins::record_op::RecordOp::Get, rec, &mut key)?;
         if let (Some(shown), Value::Boolean(true)) = (shown, found) {

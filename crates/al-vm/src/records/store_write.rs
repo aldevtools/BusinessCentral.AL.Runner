@@ -155,7 +155,7 @@ impl Session {
     /// one a step sends. A queued row has none (measured for corpus PR 3114). An Insert that is not queued is followed by
     /// no batch.
     fn insert_gave_version(&self, table: u32, company: &Option<String>, version: i64) -> Given {
-        if (self.tx.open.insert_buffer.iter()).any(|q| q.holds(table, company, version)) {
+        if self.queue_holds_version(table, company, version) {
             return Given::No;
         }
         match self.tx.followed.batch(table, company, version) {
