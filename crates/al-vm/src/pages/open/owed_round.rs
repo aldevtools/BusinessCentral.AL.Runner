@@ -25,6 +25,9 @@ pub enum OwedRound {
     Owed(Unmeasured),
     /// The pass ran, and the part is still the one of that `New()`.
     Ran(Unmeasured),
+    /// `Ran`, while an action of the host or the part runs on a host opened for edit that is stored: the pass it makes looks
+    /// for the part's line first, OnFindRecord(`=>`).
+    RanInAction(Unmeasured),
     /// The passes of a non-key field typed on a host opened for view ran: only host reads and Close are measured after it.
     RanAtName(Unmeasured),
 }
@@ -39,18 +42,10 @@ pub enum Unmeasured {
 }
 
 impl OwedRound {
-    /// The part was linked afresh, which is the pass it owed.
-    pub fn after_refill(self) -> Self {
-        match self {
-            OwedRound::Owed(u) => OwedRound::Ran(u),
-            other => other,
-        }
-    }
-
     fn unmeasured(self) -> Option<Unmeasured> {
         match self {
             OwedRound::Nothing => None,
-            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanAtName(u) => Some(u),
+            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanInAction(u) | OwedRound::RanAtName(u) => Some(u),
         }
     }
 }
@@ -357,11 +352,38 @@ impl Session {
             }
         }
         let action = matches!(step, Step::HostAction | Step::PartAction);
+        let stored_for_edit = !host.borrow().draft && host.borrow().mode != PageMode::View;
+        for (_, part) in &parts {
+            let owed = &mut part.borrow_mut().owed_round;
+            if let OwedRound::Ran(u) | OwedRound::RanInAction(u) = *owed {
+                *owed = if action && stored_for_edit {
+                    OwedRound::RanInAction(u)
+                } else {
+                    OwedRound::Ran(u)
+                };
+            }
+        }
         Ok(if action {
             Some(self.row_key(&self.page_rec(&host))?)
         } else {
             None
         })
+    }
+
+    /// `sync_part` links part `child` afresh: that is the pass it owes.
+    pub(in crate::pages) fn refill_is_owed_pass(&mut self, child: &St) -> Result<(), Signal> {
+        let owed = child.borrow().owed_round;
+        match owed {
+            OwedRound::Owed(u) => child.borrow_mut().owed_round = OwedRound::Ran(u),
+            OwedRound::RanInAction(_)
+                if child.borrow().cursor != Cursor::Row && self.declares(child, "onfindrecord") =>
+            {
+                assume(Assumption::HostNewEmptyPart);
+                self.page_trigger(child, "onfindrecord", vec![Value::Text("=>".into())])?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     fn owed_step(
@@ -454,8 +476,7 @@ impl Session {
     }
 
     /// The end of an action; `key` is what `pay_owed_rounds` answered.
-    /// - An action of the part is followed by one more pass, also once the host is stored; on a host opened for edit the
-    ///   part's OnFindRecord looks for its line first.
+    /// - An action of the part is followed by one more pass, also once the host is stored.
     /// - An action of the host that moved Rec: measured for a stored host and a part that shows a row neither before `New()`
     ///   nor after the move, which goes on as it is.
     pub(in crate::pages) fn owed_call_ended(&mut self, st: &St, key: Option<Vec<Value>>) -> Result<(), Signal> {
@@ -463,14 +484,11 @@ impl Session {
             return Ok(());
         };
         if let Some((host, control)) = Self::host_control_of(st) {
-            let ran = matches!(st.borrow().owed_round, OwedRound::Ran(_));
+            let ran = matches!(st.borrow().owed_round, OwedRound::Ran(_) | OwedRound::RanInAction(_));
             if !ran || st.borrow().cursor == Cursor::Row || !self.observes_pass(st) {
                 return Ok(());
             }
             assume(Assumption::HostNewEmptyPart);
-            if host.borrow().mode != PageMode::View && self.declares(st, "onfindrecord") {
-                self.page_trigger(st, "onfindrecord", vec![Value::Text("=>".into())])?;
-            }
             return self.sync_part(&host, control, st);
         }
         let parts = Self::parts_since_new(st);
