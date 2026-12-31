@@ -16,5 +16,5 @@ NB Tree Tests::T11TwoParents	ASSUMED report-parent-columns-read-late (corpus PR 
 NB Tree Tests::T12SkipAllThenSibling	ASSUMED report-parent-columns-read-late (corpus PR 3142)
 NB Tree Tests::T13SkipSecond	ASSUMED report-parent-columns-read-late (corpus PR 3142)
 NB Tree Tests::T14BreakSecond	ASSUMED report-parent-columns-read-late (corpus PR 3142)
-NB Tree Tests::N1QuitInChild	SKIPPED ASSUMED report-parent-columns-read-late CurrReport.Quit during a SaveAs
+NB Tree Tests::N1QuitInChild	ASSUMED report-parent-columns-read-late
 NB Tree Tests::N2ErrorInChild	ASSUMED ran-after-refused-step,report-parent-columns-read-late
