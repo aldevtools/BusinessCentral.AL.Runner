@@ -81,6 +81,17 @@ pub struct RaisedBy {
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
+    /// Which end of a chain of sessions a StartSession statement raised it for (al-vm `bgsession.rs`).
+    pub chain_end: Option<ChainEnd>,
+}
+
+/// [`RaisedBy::chain_end`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainEnd {
+    /// The chain was as deep as BC allows: no session started.
+    TooDeep,
+    /// The session started and did not open its company, because of a chain end inside it.
+    NotOpened,
 }
 
 /// [`RaisedBy::collection`].
@@ -132,6 +143,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("collection", &self.collection)
             .field("handler", &self.handler)
             .field("query_message", &self.query_message.is_some())
+            .field("chain_end", &self.chain_end)
             .finish()
     }
 }

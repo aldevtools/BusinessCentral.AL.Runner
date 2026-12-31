@@ -144,6 +144,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         handler: _,
         // Not read: a dialog's error is not one the cells raise.
         query_message: _,
+        // Not read: `StartSession` is not a call the cells raise from.
+        chain_end: _,
     } = e.raised_by
     else {
         return false;

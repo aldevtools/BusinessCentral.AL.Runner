@@ -15,7 +15,8 @@
 //! result used, an isolated subscriber, and builtins that write the last error through
 //! `Ctx::set_last_error`. Read by the close of the pinned Document after a handler error. A failing
 //! page background task's error caught right at its call keeps the last error (`pages/background.rs`
-//! `bg_catch_keeps_last_error`). Entry points: `catch_error`, `set_last_error_of_builtin`,
+//! `bg_catch_keeps_last_error`), and so does the error of a StartSession statement whose session did not
+//! open (`started_open.rs` `caught_not_opened`). Entry points: `catch_error`, `set_last_error_of_builtin`,
 //! `caught_errors`, `subscriber_write_kept`.
 
 use al_builtins::assumptions::{Assumption, assume};
@@ -79,7 +80,8 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
 /// (`Session::runner_log_trapped`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrappedBy {
-    AssertError,
+    /// `lone`: what its body is when it is one statement.
+    AssertError { lone: crate::exec::LoneBody },
     /// `Codeunit.Run` with its result used, whose OnRun raised the error.
     GuardedRun,
     /// A TryFunction call whose result is used: it rolls nothing back.
@@ -103,13 +105,18 @@ impl Session {
         // Whoever catches it, the page open's read denial is no longer on its way out.
         self.pages.read_denial = None;
         self.refuse_live_failed_rename()?;
-        if self.bg_catch_keeps_last_error() {
-            self.clear_trigger_origin();
-            self.caught_errors += 1;
-            self.effect_log.caught();
-            return Ok(());
+        let new = match self.bg_catch_keeps_last_error() {
+            true => None,
+            false => self.caught_not_opened(e, by),
+        };
+        match new {
+            Some(e) => self.note_caught(e),
+            None => {
+                self.clear_trigger_origin();
+                self.caught_errors += 1;
+                self.effect_log.caught();
+            }
         }
-        self.note_caught(e);
         Ok(())
     }
 

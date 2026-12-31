@@ -27,7 +27,7 @@ use super::*;
 use crate::started_open::Opened;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
-use al_builtins::native::unpinned_error_for;
+use al_builtins::native::{ChainEnd, RaisedBy, unpinned_error_for};
 use al_builtins::record_op::RecordOp;
 
 /// A kind of write in a session `StartSession` started.
@@ -101,12 +101,20 @@ const MAX_SESSION_DEPTH: u32 = 13;
 const TOO_DEEP_CODE: &str = "19@1439";
 
 /// The error of a StartSession statement whose session did not open its company because a chain got too deep: that it raises is
-/// measured, its text is not (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
-const DID_NOT_OPEN: &str = "started-session-statement-did-not-open";
+/// measured (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen). Its text and code are where the cells catch it
+/// only: `Session::caught_not_opened` puts them in.
+fn did_not_open() -> Signal {
+    Signal::Error(Box::new(AlError {
+        raised_by: ended_chain(ChainEnd::NotOpened),
+        ..unpinned_error_for("started-session-statement-did-not-open")
+    }))
+}
 
-/// Whether `e` is the end of a chain that got too deep, as a StartSession statement raises it in each session of the chain.
-pub(crate) fn ends_chain(e: &AlError) -> bool {
-    e.code == TOO_DEEP_CODE || e.message == unpinned_error_for(DID_NOT_OPEN).message
+fn ended_chain(end: ChainEnd) -> RaisedBy {
+    RaisedBy {
+        chain_end: Some(end),
+        ..Default::default()
+    }
 }
 
 /// Where the running session is in the chain of sessions that started each other.
@@ -192,6 +200,7 @@ impl Session {
         };
         let value_used = self.ret_used;
         self.started_open.unopened = None;
+        self.started_open.open_error = None;
         // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
         let from_open = self.background_session && self.opening_company;
         // Its codeunit does: corpus-pr2924:"LT SCH Tests", the ChainOfOnRun cells.
@@ -395,7 +404,13 @@ impl Session {
             self.background_notes = starter_notes;
             return match value_used {
                 true => Ok(id),
-                false => Err(Signal::Error(Box::new(unpinned_error_for(DID_NOT_OPEN)))),
+                false => {
+                    // No cell hands a record or a Timeout to a session that does not open.
+                    if !plain_call {
+                        self.started_open.open_error = None;
+                    }
+                    Err(did_not_open())
+                }
             };
         }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
@@ -447,6 +462,7 @@ impl Session {
                 "Excessive recursive session creation detected, original session ID: {first}, current session ID: {id}.\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger."
             ),
             code: TOO_DEEP_CODE.into(),
+            raised_by: ended_chain(ChainEnd::TooDeep),
             ..Default::default()
         };
         if !value_used {

@@ -6,13 +6,27 @@
 //! runner refuses, and every shape no cell measured, leaves the session the test starts as if no subscriber had run. In a session
 //! further inside a chain it refuses the start (`bgsession.rs`), which gives the open of the session the test starts back too.
 //!
-//! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
+//! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`),
+//! `Session::caught_not_opened` (called by `caught_errors.rs`), `lone_start` (from `exec/mod.rs` `LoneBody::of`).
 
 use crate::Session;
+use crate::caught_errors::TrappedBy;
+use crate::exec::LoneBody;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
-use al_builtins::native::Signal;
+use al_builtins::native::{AlError, ChainEnd, Signal, UNTRACKED_CALL_STACK};
 use al_data::SnapshotStore;
 use al_data::memory::KeptState;
+
+/// An `asserterror` body that is one `StartSession(SessionId, CodeunitId)` in its statement form and nothing else, as
+/// corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementAssertError_EmptyError writes it.
+pub(crate) fn lone_start(body: &[crate::ir::Stmt]) -> bool {
+    use crate::ir::{Expr, Stmt};
+    matches!(
+        crate::fieldref_value_into::sole_statement(body),
+        Some(Stmt::Expr(Expr::Builtin { id, ret_used: false, .. }))
+            if *id == al_builtins::builtin_id::ids::SESSION_STARTSESSION_1
+    )
+}
 
 /// One step of the open, in the order BC runs them.
 #[derive(Debug, Clone)]
@@ -58,6 +72,9 @@ pub struct StartedOpen {
     pub(crate) failed: bool,
     /// The id the last session started got although it did not open its company (`Ctx::unopened_session_id`).
     pub(crate) unopened: Option<i32>,
+    /// The text of the error the last StartSession statement raised because its session did not open. `None`: no such statement,
+    /// or one whose text no cell measured. No AL code runs between the raise and the catch, so it belongs to the error on its way.
+    pub(crate) open_error: Option<String>,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -234,8 +251,9 @@ impl Session {
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
                 (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
-                    if value_used || (chain_end_measured && crate::bgsession::ends_chain(&e)) =>
+                    if value_used || (chain_end_measured && e.raised_by.chain_end.is_some()) =>
                 {
+                    self.started_open.open_error = self.open_error_text(&e, step);
                     Opened::Failed
                 }
                 _ => Opened::NotServed,
@@ -359,6 +377,64 @@ impl Session {
                 self.raise_to(publisher.0, publisher.1, subscribers)
             }
             OpenStep::Refused(why) => Err(Signal::unsupported(why.clone())),
+        }
+    }
+
+    /// The text of the error a StartSession statement raises because `e`, the end of a chain, left the subscriber `step` of the
+    /// session it started: the text of the error inside, wrapped once per session whose company did not open
+    /// (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementInTryFunction_WrappedError). That cell pins the start of each level
+    /// and of the innermost text; the stack trace after each level and the one backslash per line break of the innermost text
+    /// are measured on a standalone app only. `None`: an error, an event or a company no cell measured.
+    fn open_error_text(&mut self, e: &AlError, step: &OpenStep) -> Option<String> {
+        let inside = self.started_open.open_error.take();
+        let inner = match e.raised_by.chain_end? {
+            ChainEnd::TooDeep => e.message.replace("\r\n", "\\"),
+            ChainEnd::NotOpened => inside?,
+        };
+        if !matches!(step, OpenStep::Open(..)) || self.works_elsewhere() || e.call_stack.contains(UNTRACKED_CALL_STACK)
+        {
+            return None;
+        }
+        let company = &self.cx.company;
+        let frames = e.call_stack.replace('\n', "\\");
+        Some(format!(
+            "While opening company '{company}', the following error occurred: '{inner}'\\\\AL stack trace:\\{frames}\\\"Company Triggers\"(CodeUnit 2000000003).OnCompanyOpen(Event) line 2\\"
+        ))
+    }
+
+    /// AL code of the test caught `e` (`by`): the error that becomes the last error, `None` when the last error stays. An
+    /// `asserterror` that holds only the StartSession statement whose session did not open keeps it, a TryFunction that holds the
+    /// statement itself gets code and text (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementAssertError_EmptyError,
+    /// corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementInTryFunction_WrappedError). That an error from before stays is
+    /// measured on a standalone app only: the cell clears it first. Caught any other way, the text stays unpinned.
+    pub(crate) fn caught_not_opened(&mut self, e: AlError, by: TrappedBy) -> Option<AlError> {
+        if e.raised_by.chain_end != Some(ChainEnd::NotOpened) || self.background_session {
+            return Some(e);
+        }
+        let Some(message) = self.started_open.open_error.take() else {
+            return Some(e);
+        };
+        // The catcher added the frames of the routines still running (`add_top_frame`).
+        let routines_left = e.frames().len().checked_sub(self.call_stack.len());
+        match (by, routines_left) {
+            (
+                TrappedBy::AssertError {
+                    lone: LoneBody::StartSession,
+                },
+                Some(0),
+            ) => {
+                assume(Assumption::StartedSessionChain);
+                None
+            }
+            (TrappedBy::TryFunction, Some(1)) => {
+                assume(Assumption::StartedSessionChain);
+                Some(AlError {
+                    message,
+                    code: "DB:Ok".into(),
+                    ..e
+                })
+            }
+            _ => Some(e),
         }
     }
 

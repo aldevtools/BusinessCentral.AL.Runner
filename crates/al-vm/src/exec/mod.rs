@@ -480,6 +480,8 @@ pub(crate) enum LoneBody {
     FieldRefWrite,
     /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
     Insert,
+    /// One `StartSession(SessionId, CodeunitId)` in its statement form (`started_open::lone_start`).
+    StartSession,
 }
 
 impl LoneBody {
@@ -488,6 +490,8 @@ impl LoneBody {
             LoneBody::FieldRefWrite
         } else if crate::records::lone_insert(body) {
             LoneBody::Insert
+        } else if crate::started_open::lone_start(body) {
+            LoneBody::StartSession
         } else {
             LoneBody::No
         }

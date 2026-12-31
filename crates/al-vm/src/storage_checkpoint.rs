@@ -301,10 +301,10 @@ impl Session {
     pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
         let not_measured = match by {
             TrappedBy::TryFunction => return,
-            TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
+            TrappedBy::AssertError { .. } | TrappedBy::GuardedRun if self.used_try_running() => {
                 Some(NotKept::TrapInTryFunction)
             }
-            TrappedBy::AssertError | TrappedBy::GuardedRun => self.other_transaction_model(),
+            TrappedBy::AssertError { .. } | TrappedBy::GuardedRun => self.other_transaction_model(),
             TrappedBy::IsolatedSubscriber => Some(NotKept::IsolatedEvent),
             TrappedBy::TryArguments => Some(NotKept::TrapInArguments),
             TrappedBy::FailedCommit => Some(NotKept::RunFailedAtCommit),
