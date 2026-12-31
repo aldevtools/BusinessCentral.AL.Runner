@@ -63,8 +63,8 @@ pub const MICROSOFT_ISOL_CODEUNIT: u32 = 130_450;
 /// Codeunit 130451 "Test Runner - Isol. Disabled".
 pub const MICROSOFT_ISOL_DISABLED: u32 = 130_451;
 
-/// Test codeunits that run once more in BC's order over the compile of the run (ADR-066 amendment 12, owner decision
-/// of 2026-11-09), and take the outcomes of that run (`CorpusRuntime::adopt_cases`).
+/// Test codeunits that also run in BC's order, before the run and over its compile (ADR-066 amendment 12, ADR-070
+/// amendment 1), and take the outcomes of that run (`CorpusRuntime::adopt_cases`).
 #[derive(Debug, Clone, Default)]
 pub struct StrictAfter {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).

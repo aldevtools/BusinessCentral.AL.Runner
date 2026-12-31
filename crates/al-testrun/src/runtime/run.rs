@@ -1750,7 +1750,7 @@ fn carry_disabled(
         )
     });
     let mut tables = session.store_mut().tables_changed_since(changes_from);
-    let changed = Some(tables.clone());
+    let tables_changed = tables.clone();
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
@@ -1786,7 +1786,7 @@ fn carry_disabled(
             BTreeSet::new()
         },
         tables,
-        changed,
+        changed: Some(tables_changed),
         unbounded,
         unfinished,
         storage_why,

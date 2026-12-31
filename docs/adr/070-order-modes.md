@@ -182,7 +182,8 @@ Limit: the run in BC's order holds only the listed codeunits. Every writer a lis
 
 ## Conformance
 
-- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them once more, alone).
+- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them first, alone).
+- `crates/al-testrun/tests/suite/strict_probes_first.rs` (amendment 1).
 - `crates/al-testrun/tests/suite/order_default.rs` (default order, hint, no re-run) and the serial-walk tests of the
   carry chain.
 - Step 2 adds a differential test of the sequential strict run against the lane-based path. The nightly job of decision 5
