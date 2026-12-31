@@ -280,6 +280,20 @@ const CELLS: &[Cell] = &[
         ..before("ROW", cell("Rollback Row", "Commit(); NEXT", 101, ROW))
     },
     Cell {
+        rollback: "A_Before",
+        ..before(
+            "ROW",
+            cell(
+                "Rollback Row No Commit",
+                "RANGE",
+                103,
+                Err(
+                    "a draw without a Commit() before it, after a test under TransactionModel::AutoRollback that wrote a row",
+                ),
+            ),
+        )
+    },
+    Cell {
         rollback: "C_Between",
         ..between(
             "ROW",

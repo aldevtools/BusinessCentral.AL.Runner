@@ -275,6 +275,29 @@ fn steps_inside_a_report_and_one_fact_flipped_each() {
     }
 }
 
+/// M1 F: the draws after a row under AutoRollback come after a Commit().
+#[test]
+fn a_draw_after_a_row_under_auto_rollback_needs_a_commit_before_it() {
+    let draws = |form_cells, body: &dyn Fn(&mut Log)| {
+        let mut log = log(form_cells);
+        log.begins_auto_rollback();
+        log.note_rows(6);
+        let test = log.end_test();
+        log.note_ended(Some(test), Some(TestEnd::Passed));
+        body(&mut log);
+        log.end_test().only_draws_and_rows().err()
+    };
+    let commit = |log: &mut Log| log.commit(Committed::Statement, false);
+    assert_eq!(draws(true, &|log| (commit(log), range(log)).1), None);
+    assert_eq!(draws(true, &range), Some(NotKept::DrawAfterRolledBackRow));
+    let late = |log: &mut Log| (range(log), commit(log)).1;
+    assert_eq!(draws(true, &late), Some(NotKept::DrawAfterRolledBackRow));
+    let of_a_run = |log: &mut Log| (log.commit(Committed::Run, false), range(log)).1;
+    assert_eq!(draws(true, &of_a_run), Some(NotKept::DrawAfterRolledBackRow));
+    // Without the cells the test itself is the other step.
+    assert_eq!(draws(false, &range), None);
+}
+
 /// M: a test under AutoRollback that wrote a row.
 #[test]
 fn a_row_under_auto_rollback_is_no_other_step_for_the_draws_after_it() {

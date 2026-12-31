@@ -509,7 +509,7 @@ codeunit 50127 "SFT Report Variable"
     end;
 }
 
-// Rollback Row: a row under AutoRollback before the draws.
+// Rollback Row: a row under AutoRollback, then a Commit() and the draws.
 codeunit 50128 "SFT Rollback Row"
 {
     Subtype = Test;
@@ -527,6 +527,7 @@ codeunit 50128 "SFT Rollback Row"
     [Test]
     procedure B_Second()
     begin
+        Commit();
         if NumberSequence.Range('SFT18', 3) = 0 then;
     end;
 

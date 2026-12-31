@@ -20,7 +20,8 @@ failed test committed	yes	corpus-pr3105:"LT SQFT F2 F"/Z_Report
 run in the failed test	none	corpus-pr3105:"LT SQFT F1 C"/Z_Report
 run in the failed test	guarded, wrote a row	corpus-pr3105:"LT SQFT X7 C"/Z_Report
 run in the failed test	unguarded, wrote a row	corpus-pr3105:"LT SQFT X7A C"/Z_Report
-AutoRollback test before the draws	wrote a row	corpus-pr3105:"LT SQRP M1 F"/Z_Report
+AutoRollback test before the draws	wrote a row, Commit() before the draws	corpus-pr3105:"LT SQRP M1 F"/Z_Report
+AutoRollback test before the draws	wrote a row, no Commit() before the draws	NOT MEASURED no cell has one
 second run, or a Commit() beside the run, in the failed test	no	corpus-pr3105:"LT SQFT X7A C"/Z_Report
 second run, or a Commit() beside the run, in the failed test	yes	NOT MEASURED no cell has one
 model of the failed test	AutoCommit	corpus-pr3105:"LT SQFT F1 C"/Z_Report

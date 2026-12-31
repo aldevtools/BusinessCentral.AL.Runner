@@ -7,7 +7,7 @@ failure	cells	Error|TestField|Get
 failed test wrote rows	cells	no|yes
 failed test committed	cells	no|yes
 run in the failed test	cells	none|guarded, wrote a row|unguarded, wrote a row
-AutoRollback test before the draws	cells	wrote a row
+AutoRollback test before the draws	cells	wrote a row, Commit() before the draws
 second run, or a Commit() beside the run, in the failed test	cells	no
 model of the failed test	cells	AutoCommit
 trapped error or report in the failed test	cells	none|asserterror beside a draw, no row|Report.Run beside a draw, no row|SaveAs Xml beside a draw, no row

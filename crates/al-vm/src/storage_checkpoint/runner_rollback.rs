@@ -144,6 +144,8 @@ pub(crate) enum NotKept {
     TestRunnerRun,
     RunInTryFunction,
     TransactionModel,
+    /// A draw with [`Log::rolled_back_row`].
+    DrawAfterRolledBackRow,
     /// A draw from a sequence with a negative increment.
     Descending,
     /// A Commit() that raised an error, whatever trapped it.
@@ -217,6 +219,9 @@ impl std::fmt::Display for NotKept {
             NotKept::TestRunnerRun => "a Codeunit.Run of a test runner codeunit",
             NotKept::RunInTryFunction => "a Codeunit.Run inside a TryFunction whose result is used",
             NotKept::TransactionModel => "a step under a TransactionModel other than AutoCommit",
+            NotKept::DrawAfterRolledBackRow => {
+                "a draw without a Commit() before it, after a test under TransactionModel::AutoRollback that wrote a row"
+            }
             NotKept::Descending => "a draw from a sequence with a negative increment",
             NotKept::CommitRaised => "a Commit() that raised an error",
             NotKept::TrapInsideRun => "an asserterror inside a Codeunit.Run, an XMLport or a page",
@@ -442,7 +447,10 @@ pub(crate) struct Log {
     pub(crate) report_call: ReportCall,
     /// How the outermost report that runs now began, and its transaction world.
     outer_report: Option<(ReportCaller, ReportCall)>,
-    report_world: u32,
+    report_world: usize,
+    /// A test under AutoRollback wrote rows and no AL Commit() ran since: a draw now is no cell's (corpus PR 3105, "LT SQRP M1 F",
+    /// draws after a Commit()).
+    rolled_back_row: bool,
     /// The forms the tests that ended had ([`Stretch::shapes`]).
     shapes_before: BTreeSet<Assumption>,
     /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
@@ -480,6 +488,10 @@ impl Log {
         if self.storage_only && kind != Kind::Storage {
             return;
         }
+        let draws = matches!(method, "Next" | "Range");
+        if draws && self.rolled_back_row {
+            self.other_step(NotKept::DrawAfterRolledBackRow);
+        }
         let stretch = self.running();
         let call = Call {
             method,
@@ -487,7 +499,7 @@ impl Log {
             all_commits_before: stretch.all_commits,
             world_commits_before: stretch.world_commits,
         };
-        stretch.open_draws += u32::from(matches!(method, "Next" | "Range"));
+        stretch.open_draws += u32::from(draws);
         stretch.calls.entry((kind, key)).or_default().push(call);
     }
 
@@ -528,7 +540,7 @@ impl Log {
 
     /// A report run begins. No cell has one in the codeunit's OnRun.
     /// `not_measured`: why no cell has this one; `caller`: where it began.
-    pub(crate) fn report_begins(&mut self, not_measured: Option<NotKept>, caller: ReportCaller, world: u32) {
+    pub(crate) fn report_begins(&mut self, not_measured: Option<NotKept>, caller: ReportCaller, world: usize) {
         if !self.in_tests {
             self.other_step(NotKept::Report);
         }
@@ -578,7 +590,7 @@ impl Log {
     }
 
     /// One report runs, not one inside another, and the transaction world is its own: `world`.
-    pub(crate) fn in_outer_report(&self, world: u32) -> bool {
+    pub(crate) fn in_outer_report(&self, world: usize) -> bool {
         self.reports_running == 1 && self.report_world == world
     }
 
@@ -588,6 +600,7 @@ impl Log {
         if committed == Committed::Statement && in_report {
             self.note_inside_report(Some(ReportStep::Commit));
         }
+        self.rolled_back_row &= committed != Committed::Statement;
         let in_subscriber = self.isolated_subscribers > 0;
         let stretch = self.running();
         stretch.commits += u32::from(committed == Committed::Statement);
@@ -646,6 +659,7 @@ impl Log {
         self.reports_running = 0;
         if self.form_cells && self.test.auto_rollback && self.test.wrote && self.test.only_rows() {
             self.test.shapes.insert(Assumption::RunnerFunctionAutoRollbackRow);
+            self.rolled_back_row = true;
         }
         std::mem::take(&mut self.test)
     }
@@ -970,7 +984,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   and in a guarded run that ends well (R2) or fails after it (R3).
 ///
 /// - On the versions of [`Log::form_cells`] also a test that failed ([`Stretch::failed_steps`]), itself the one that drew or one before
-///   it; a Commit(), a run, a trapped error or a report directly inside a report, as far as [`report_has`] has it; and a test before the draws under AutoRollback that only wrote rows. Each has an assumption of its own.
+///   it; a Commit(), a run, a trapped error or a report directly inside a report, as far as [`report_has`] has it; and a test under AutoRollback that only wrote rows, before a Commit() and the draws. Each has an assumption of its own.
 ///
 /// Refused by name ([`Log::other_step`]): isolated events, XMLports and pages, a report that shows a request page, fails, or
 /// has another step inside it; another TransactionModel of the
