@@ -6,7 +6,6 @@ RV Visible Tests::RunStatic	ASSUMED report-run-without-output
 RV Visible Tests::RunVariable	ASSUMED report-run-without-output
 RV Visible Tests::WordRunModal	ASSUMED report-run-without-output
 RV Visible Tests::PrinterSelectionOfAnotherReport	ASSUMED report-run-without-output
-RV Visible Tests::ExcelRunModal	ASSUMED report-run-without-output
 RV Visible Tests::SaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
 RV Visible Tests::WordSaveAsPdf	ASSUMED report-pdf-placeholder,report-run-without-output
 RV Visible Tests::SaveAsWordOfRdlc	ASSUMED report-word-placeholder,report-run-without-output
