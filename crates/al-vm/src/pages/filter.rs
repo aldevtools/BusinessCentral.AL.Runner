@@ -164,9 +164,13 @@ impl Session {
                 if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
                     return Ok(Value::Text(t.into()));
                 }
-                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
-                // assumption marks only a text that `plain_filter_text` does not give.
-                let read = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f));
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`;
+                // on a trapped Worksheet `filter_eq_text.rs`). The assumption marks only a text that `plain_filter_text` does
+                // not give.
+                let read = first.as_ref().and_then(|f| {
+                    self.filter_reading_text(st, &table, f)
+                        .or_else(|| self.trapped_kept_read(st, &rec, f))
+                });
                 let plain = self.plain_filter_text(st, &rec, &table, pos, first.as_ref());
                 if let Some((text, under)) = read {
                     if !matches!(&plain, Ok(p) if *p == text) {

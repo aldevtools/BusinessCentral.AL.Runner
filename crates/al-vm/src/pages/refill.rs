@@ -2,6 +2,7 @@
 //! shape of page 5530 "Item Availability by Event" (corpus:"LT RM Refill Tests", al-runner issues 5779
 //! and 5780): what the client reads afterwards and which row it shows.
 
+use super::page_run_close::PageRunCall;
 use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
@@ -267,7 +268,11 @@ impl Session {
     /// the view, more rows than a window, and without OnAfterGetCurrRecord a client on a row reached another way than by the
     /// open, `First` or `Next`, are refused.
     /// Returns whether it handled the action.
-    pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
+    pub(super) fn reread_after_refill_to_fewer_rows(
+        &mut self,
+        st: &St,
+        (since, changes): (i64, u64),
+    ) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
             return Ok(false);
         }
@@ -330,8 +335,9 @@ impl Session {
             (s.client_arrival.action_route, s.client_arrival.long_view)
         };
         if rows.len() > 1 {
-            // Page.Run: the pins shrink the view to two or three rows and keep its first ones; the walk after 22 rows differs
-            // from BC's (RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22).
+            // Page.Run: the pins shrink the view to two or three rows and keep its first ones (the walk after 22 rows differs
+            // from BC's, RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22); four to nineteen rows are
+            // corpus-pr3122:"LT RM Refill Tests"/TD_RefillShrink_NoCurrRecord_10To4_ReadsEachNewRowThenTheFirst.
             let kept_first = {
                 let s = st.borrow();
                 rows.len() < s.window.len()
@@ -340,8 +346,10 @@ impl Session {
                         .zip(&rows)
                         .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
             };
-            let pinned_shape = rows.len() <= 3 && kept_first;
-            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !pinned_shape) {
+            let measured = rows.len() <= 3
+                || route != RowRoute::Pinned
+                || self.refill_of_many_rows_is_measured(st, &rows, (since, changes))?;
+            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !(kept_first && measured)) {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
@@ -361,6 +369,9 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
         }
+        if route == RowRoute::Pinned && rows.len() > 3 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
+        }
         self.read_rows_from_first_again(st, &rec, &rows, true)?;
         // From a view longer than a load the client reads the two rows, and the first, once more
         // (corpus-pr2971:"PGWR Action Reads Tests" W_Fill_Edit_H31_S2_None `R101;R101;R102;R101;R101;R102;R101;`).
@@ -371,6 +382,28 @@ impl Session {
             self.read_refilled_row(st, &rec, &rows[0])?;
         }
         Ok(true)
+    }
+
+    /// Whether a `Page.Run` page's refill to more than three rows is the measured one (corpus pull request 3122): the page a
+    /// `Trap` caught, run by its variable's `Run` alone, and an action without CurrPage.Update or SaveRecord that inserted
+    /// every row again with the values the client holds. Any other keeps main's refusal.
+    fn refill_of_many_rows_is_measured(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        (since, changes): (i64, u64),
+    ) -> Result<bool, Signal> {
+        let held = {
+            let s = st.borrow();
+            let run = s.caught_by_trap && s.trapped_run == Some(PageRunCall::VariableRunOnly);
+            if !run || s.refresh.asked() || s.save_record_called {
+                return Ok(false);
+            }
+            s.window.to_vec()
+        };
+        let same = held.iter().zip(rows).all(|(w, r)| Self::same_values(&w.stored, r));
+        // A Modify or Rename writes a row as an Insert does, so none may have run.
+        Ok(same && changes == self.xrec_operation.changes() && self.every_row_written(st, rows, since)?)
     }
 
     /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one

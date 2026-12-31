@@ -1159,7 +1159,11 @@ impl Session {
             let row_start = self.filter_line_row_start(st)?;
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
-            let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
+            let (stored_before, writes_before, changes_before) = (
+                !st.borrow().never_stored,
+                self.write_mark().0,
+                self.xrec_operation.changes(),
+            );
             st.borrow_mut().save_record_called = false;
             st.borrow_mut().refresh.action_starts();
             let empty_tree_part = self.empty_tree_part_in_key(st);
@@ -1242,7 +1246,7 @@ impl Session {
             if gone_row_read && self.refresh_from_gone_row(st)? {
                 return Ok(Value::Null);
             }
-            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, writes_before)? {
+            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, (writes_before, changes_before))? {
                 return Ok(Value::Null);
             }
             // A temporary Worksheet whose action left Rec on another row (a refill: RmTempRefill.al:323-:420) is read again from the

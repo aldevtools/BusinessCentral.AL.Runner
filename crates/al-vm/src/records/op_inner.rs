@@ -782,6 +782,7 @@ impl Session {
                     (&pk, entry_version.as_ref(), entry_counter),
                 )?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
+                self.xrec_operation.modifies += 1;
                 let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
                 let keeps_assigned = stored_row.as_deref().is_some_and(|s| {
