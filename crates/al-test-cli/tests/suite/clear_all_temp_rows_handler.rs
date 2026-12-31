@@ -1,13 +1,13 @@
 //! `ClearAll()` of a test codeunit whose global store holds temporary rows keeps them in the test function and in a handler function.
-//! The test function is pinned (ClearAllTempStoreInTest.al, codeunit 88038), so it passes clean; a handler function is not (open corpus
-//! pull request 2845, ClearAllVariableKindHandlerTests.al), so it carries assumption clear-all-keeps-temp-rows.
+//! The store holds a Locked Label too, which no older `ClearAll()` entry takes, so assumption clear-all-keeps-temp-rows serves it
+//! (handler function: open corpus pull request 2845, ClearAllVariableKindHandlerTests.al).
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;
 
 const SOURCE: &str = "
 table 51960 TwRow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
-codeunit 51976 TwStore { var TempRow: Record TwRow temporary;
+codeunit 51976 TwStore { var TempRow: Record TwRow temporary; Note: Label 'n', Locked = true;
     procedure Fill() begin TempRow.No := TempRow.Count() + 1; TempRow.Insert(); end;
     procedure Rows(): Integer begin exit(TempRow.Count()); end; }
 codeunit 51977 TwLog { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary; Msg: Text;
@@ -30,11 +30,11 @@ codeunit 51975 TwHandlerTests { Subtype = Test; var Store: Codeunit TwStore;
 ";
 
 #[test]
-fn clear_all_of_a_test_codeunit_keeps_the_rows_and_is_an_assumption_in_a_handler_function() {
+fn clear_all_of_a_test_codeunit_keeps_the_rows_in_the_test_function_and_in_handler_functions() {
     let got = al_testkit::outcomes_and_marks_in(SOURCE, "TwHandlerTests");
     let handler = vec![Assumption::ClearAllKeepsTempRows];
     for (name, marks) in [
-        ("InTest", vec![]),
+        ("InTest", handler.clone()),
         ("InConfirm", handler.clone()),
         ("InMessage", handler),
         // The store and owner main already ran under its own entry keep that one entry, also inside a handler.
