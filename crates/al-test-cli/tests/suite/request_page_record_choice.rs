@@ -251,11 +251,7 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
     for name in ["ControlWithCaption", "ControlWithOptionCaption"] {
         assert_eq!(outcome(name), Outcome::Pass, "{name}");
     }
-    for name in [
-        "DataItemField",
-        "ArrayElementEnumField",
-        "NotEditableControl",
-    ] {
+    for name in ["DataItemField", "ArrayElementEnumField", "NotEditableControl"] {
         match outcome(name) {
             Outcome::NotRun(why) => assert!(
                 why.contains("SetValue on a control whose type is not known"),

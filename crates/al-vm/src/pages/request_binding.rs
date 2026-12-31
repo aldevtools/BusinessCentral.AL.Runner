@@ -119,8 +119,7 @@ impl Session {
                     .is_none_or(|v| matches!(v, ir::PropVal::Lit(v) if v.eq_ignore_ascii_case("true")))
             })
         };
-        !self.says_editable_false(st)
-            && std::iter::successors(Some(idx), |&i| controls[i].parent).all(open)
+        !self.says_editable_false(st) && std::iter::successors(Some(idx), |&i| controls[i].parent).all(open)
     }
 
     /// The declared type of the record field or array element behind control `idx`. Asked where the value the control shows
