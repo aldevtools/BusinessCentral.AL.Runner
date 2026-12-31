@@ -601,22 +601,6 @@ codeunit 50110 "NFF Changed"
     end;
 
     [Test]
-    procedure SignedLookup_KeyLoopTruncateOfNoRow()
-    var
-        G: Record "NFF Head";
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        Commit();
-        H.SetCurrentKey(NLook);
-        H.FindSet();
-        G.SetRange("Code", 'ZZ');
-        G.Truncate();
-        H.CalcFields(NLook);
-        Assert('?', Format(H.Next()) + H."Code");
-    end;
-
-    [Test]
     procedure SignedLookup_KeyLoopOfASharedTableWriteThroughAnotherCompany()
     var
         G: Record "NFF Shared Head";
@@ -686,6 +670,23 @@ codeunit 50110 "NFF Changed"
         asserterror G.Modify();
         H.CalcFields(NLook);
         Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    // Refused, so it stays last: every test after a refused one carries its flag.
+    [Test]
+    procedure SignedLookup_KeyLoopTruncateOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.Truncate();
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
     end;
 
     local procedure SeedShared(var H: Record "NFF Shared Head")
