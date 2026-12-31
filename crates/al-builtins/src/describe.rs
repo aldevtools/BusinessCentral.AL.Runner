@@ -351,12 +351,15 @@ pub(crate) mod tests {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            get_table_lookup_key: false,
+            key_walk: Default::default(),
             uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
             innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
         })))
     }

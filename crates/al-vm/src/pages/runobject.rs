@@ -17,10 +17,11 @@ impl Session {
     /// Invokes the `RunObject` of action control `idx` of the open page `st`.
     pub(super) fn run_object_action(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
-        let ro = page_of(&engine, st).controls[idx]
+        let mut ro = page_of(&engine, st).controls[idx]
             .run_object
             .clone()
             .expect("an action with a RunObject");
+        self.filter_line_run_object_begins(st, &ro)?;
         if let Some(why) = &ro.unsupported {
             return unsupported(format!("RunObject action: {why}"));
         }
@@ -44,9 +45,11 @@ impl Session {
             }
             ir::RunKind::Codeunit => self.run_object_codeunit(st, &ro)?,
             ir::RunKind::Page => {
+                ro.on_rec &= !self.filter_line_runs_blank(st, &ro);
                 self.run_object_page(st, &ro)?;
             }
         }
+        self.filter_line_run_object_ends(st, &ro)?;
         Ok(Value::Null)
     }
 
@@ -225,7 +228,7 @@ impl Session {
                 self.mark_closed(&target_state);
                 if let (Some(_), Signal::Error(e)) = (&ro.link, self.unhandled_page(kind, target as u32)) {
                     self.error_finals = None;
-                    self.last_error = *e;
+                    self.replace_last_error(*e);
                 }
                 Ok(())
             }

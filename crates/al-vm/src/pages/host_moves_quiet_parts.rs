@@ -263,7 +263,7 @@ impl Session {
 
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
     /// as another method of the filter, `TestCall::Other`); `None` when they were too many to keep.
-    fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
+    pub(super) fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
         let mut calls = super::pinned_shape::test_moves(&st.borrow())?;
         match calls.pop()? {
             TestCall::Page(m) | TestCall::Other(m) if m == running => Some(calls),

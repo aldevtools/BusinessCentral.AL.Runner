@@ -20,7 +20,7 @@ impl Session {
     /// (pages/long-list-open/corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow25 `next log` `R:26;R:26;C:26;`,
     /// `first log` `R:5;R:4;R:3;R:2;R:1;R:1;C:1;`, LT_C312_List_30Rows_GetRow5 `last log`
     /// `R:24;R:25;...;R:30;R:30;C:30;`). Moves past an edge with a second block of 20 unread rows, and Next or Previous
-    /// off the rows held, are not pinned.
+    /// off the rows held, are not pinned, except on a temporary list's own open (below).
     pub(super) fn move_after_long_moved_rec_open(
         &mut self,
         st: &St,
@@ -30,6 +30,8 @@ impl Session {
         let UnreadEdges {
             above: top_unread,
             below: bottom_unread,
+            stood_first,
+            above_read,
         } = edges;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
@@ -59,7 +61,10 @@ impl Session {
                 assume(Assumption::PlainPartGetLaterRow);
             }
             let before = s.xrec_before_move(st);
-            if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
+            // A temporary list's First and Last do the same (the probe's `*Open_30Rows_RecOnRow25` `first-log`, the
+            // `*ThenFirst` cells, assumption `temp-list-opens-from-rec`).
+            let stood_first = part || stood_first;
+            if stood_first && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
                 s.populate_current(st)?;
             }
             let edge = if up { 0 } else { len - 1 };
@@ -68,7 +73,9 @@ impl Session {
             s.populate_current(st)?;
             let mut new_rows = Vec::new();
             while s.nav_next(st, if up { -1 } else { 1 })? {
-                if !part && is_a_load(new_rows.len()) {
+                // A temporary list's own open reads on past a second block (the probe's `LT TE Temp List Edge Tests`,
+                // up to 40 rows).
+                if !stood_first && is_a_load(new_rows.len()) {
                     return unsupported(
                         "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)",
                     );
@@ -82,7 +89,7 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
             }
-            if !part {
+            if !stood_first {
                 s.populate_current(st)?;
             }
             let shown = rec.borrow().fields.clone();
@@ -109,6 +116,26 @@ impl Session {
             s.current_record_trigger(st, before)?;
             Ok(true)
         };
+        // A temporary list's own open (assumption `temp-list-opens-from-rec`): past the edge of the rows held the client
+        // reads a block at a time (the probe's `*PastTheTopRow`, `*PastTheBottomRow`, `*Above_*` and `*Below_*`, 1 to 40
+        // rows unread). Previous on the top row held reads the block above (`*_10Above_*` and `*_19Above_*` stay); it moves only when that block is the first one
+        // read upward and is full. The Next that lands on the bottom row held reads the two rows it stands between and the
+        // block below. A second block on the same side is read by `*_21Above_*` and `*_40Above_*` upward (4up: one of the 20
+        // presses does not move) and by `*_20Below_*`, `*_21Below_*` and `*_40Below_*` downward (4down).
+        if stood_first && !part {
+            if how == PageMethod::Previous && at == 0 && top_unread {
+                let read = self.read_a_block(st, true, at)?;
+                if !above_read && is_a_load(read) {
+                    self.read_client_row(st, read - 1)?;
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
+            if how == PageMethod::Next && at + 2 == len && bottom_unread {
+                self.read_a_block(st, false, at)?;
+                return Ok(true);
+            }
+        }
         let target = match how {
             PageMethod::First if top_unread => return walk(self, true),
             PageMethod::Last if bottom_unread => return walk(self, false),
@@ -126,5 +153,59 @@ impl Session {
         };
         self.read_client_row(st, target)?;
         Ok(true)
+    }
+
+    /// Reads the block of rows past the edge of the held rows (`up`: above; below, after the held rows from `from` on are
+    /// read again) and leaves the page on the row `from` above, `from + 1` below. A block that is not full ends the rows
+    /// unread on that side. Returns the rows added.
+    fn read_a_block(&mut self, st: &St, up: bool, from: usize) -> Result<usize, Signal> {
+        let rec = self.page_rec(st);
+        let len = st.borrow().window.len();
+        let held = |i: usize| st.borrow().window[i].stored.clone();
+        if !up {
+            for i in from..len {
+                rec.borrow_mut().fields = held(i).into();
+                self.populate_current(st)?;
+            }
+        }
+        rec.borrow_mut().fields = held(if up { 0 } else { len - 1 }).into();
+        let mut new_rows = Vec::new();
+        while !is_a_load(new_rows.len()) && self.nav_next(st, if up { -1 } else { 1 })? {
+            let key = self.row_key(&rec)?;
+            let stored = rec.borrow().fields.to_vec();
+            self.populate_current(st)?;
+            new_rows.push(crate::pages::WindowRow {
+                key,
+                stored,
+                shown: rec.borrow().fields.to_vec(),
+            });
+        }
+        let read = new_rows.len();
+        let row = if up { from + read } else { from + 1 };
+        {
+            let mut b = st.borrow_mut();
+            if up {
+                new_rows.reverse();
+                new_rows.append(&mut b.window.take());
+                b.window.set_rows(new_rows);
+            } else {
+                b.window.append(&mut new_rows);
+            }
+            if let Some(e) = b.moved_rec_open_partial.as_mut() {
+                if up {
+                    e.above = is_a_load(read);
+                    e.above_read = true;
+                } else {
+                    e.below = is_a_load(read);
+                }
+            }
+        }
+        let (stored, shown) = {
+            let b = st.borrow();
+            (b.window[row].stored.clone(), b.window[row].shown.clone())
+        };
+        rec.borrow_mut().fields = shown.into();
+        self.set_xrec_fields(st, stored);
+        Ok(read)
     }
 }

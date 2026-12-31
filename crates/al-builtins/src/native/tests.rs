@@ -112,7 +112,7 @@ fn variant_conversions_and_log_message() {
     ));
     assert!(matches!(
         call("System.Variant2Date#1", vec![Value::Integer(1)]),
-        Err(Signal::Unsupported(_))
+        Err(Signal::Error(..))
     ));
     assert!(matches!(
         call("Session.LogMessage#2", vec![t("E"), t("m")]),

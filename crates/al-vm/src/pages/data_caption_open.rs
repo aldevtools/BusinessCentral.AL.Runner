@@ -424,7 +424,9 @@ impl Session {
         match s.open_editable {
             OpenEditable::Unset => Ok(true),
             OpenEditable::InOpenPage(on) => Ok(on),
-            OpenEditable::Other => Err("CurrPage.Editable was assigned in OnInit or more than once"),
+            OpenEditable::Assigned { .. } | OpenEditable::Other => {
+                Err("CurrPage.Editable was assigned in OnInit or more than once")
+            }
         }
     }
 

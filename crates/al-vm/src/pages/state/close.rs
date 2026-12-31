@@ -78,9 +78,33 @@ struct FailedQuery {
     unhandled: Option<NonZeroU64>,
 }
 
+/// What made the platform find that the page's row is gone (`Session::close_without_row`): it decides what an error of the
+/// close triggers shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowGoneBy {
+    /// Code of another page: its action or its OnValidate.
+    OtherPage,
+    /// The page's own built-in View or Edit.
+    View,
+}
+
+/// The close of a page whose row is gone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum RowGone {
+    /// No such close, or the page read a row since.
+    #[default]
+    No,
+    /// It runs now.
+    Closing(RowGoneBy),
+    /// OnQueryClosePage refused it, or failed with an error that does not close: the page is open without a row.
+    LeftOpen(RowGoneBy),
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
+    /// The platform's close of the page because its row is gone.
+    row_gone: RowGone,
     /// A request page's handler returned without closing it (`handler_left_it_open`).
     left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
@@ -103,6 +127,8 @@ pub struct CloseOutcome {
     /// (`take_assumed_correction`).
     assumed_edit: Option<usize>,
     assumed_corrections: u8,
+    /// A SetValue of any control came after the save failed at `TestPage.Close()`.
+    set_since_close_failed: bool,
     /// A second Close runs the save once more (a TestField failure).
     retries_save: bool,
     /// A second Close runs the save once more only after the correction (a new row whose insert is still pending).
@@ -113,9 +139,47 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
+    /// The last close was the OK of a ModalPageHandler on a page whose part order is measured. With `refused` it says that the
+    /// platform's close that follows is measured too.
+    measured_ok: bool,
+    /// A part's error was shown as a message at a modal close: with `measured_ok`, the platform's close that follows is
+    /// measured as after a false answer.
+    part_raise_shown: bool,
+    /// A part's error reached the ModalPageHandler at its OK and closed the page: a lookup takes no row.
+    part_raise_closed: bool,
+    /// A part's error or a subscriber's veto ended the last close, and that close was the ModalPageHandler's OK or the
+    /// platform's after it. `true`: a part's trigger had answered false before the error.
+    part_error_ended_ok: Option<bool>,
+    /// `lookup_ok_assigned.rs` changed the answer for OK and the earlier rules did not answer OK (they answered "no OK" or refused), also
+    /// where the new answer is "no OK". A close then raises this refusal when no handler takes the message of an OnQueryClosePage error, or when a subscriber of OnQueryClosePageEvent raises: what Business Central does then
+    /// (`TestWrapped:MissingUIHandler` out of the action) is not reproduced. Cleared at each open.
+    pub refusal_if_query_raises: Option<String>,
 }
 
 impl CloseOutcome {
+    pub fn part_error_ends_ok(&mut self, after_refusal: bool) {
+        self.part_error_ended_ok = Some(after_refusal);
+    }
+
+    /// What `part_error_ends_ok` was told for the last close, `None` when it was not called. `Page.GetRecord` reads it
+    /// (`pages/page_get_record.rs`).
+    pub fn part_error_ended_ok(&self) -> Option<bool> {
+        self.part_error_ended_ok
+    }
+
+    pub fn part_raise_closed(&mut self) {
+        self.part_raise_closed = true;
+    }
+
+    /// Whether `part_raise_closed` was called since the page went to its handler.
+    pub fn closed_by_part_raise(&self) -> bool {
+        self.part_raise_closed
+    }
+
+    pub fn part_raise_shown(&mut self) {
+        self.part_raise_shown = true;
+    }
+
     /// The platform closes a request page whose handler left it open: not the handler's own OK or Cancel.
     pub fn handler_left_it_open(&mut self) {
         self.left_open = true;
@@ -126,10 +190,70 @@ impl CloseOutcome {
         self.left_open
     }
 
-    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
-    pub fn close_started(&mut self) {
+    /// The platform closes the page because its row is gone; what an earlier close left no longer counts.
+    pub fn row_gone(&mut self, by: RowGoneBy) {
+        self.failed_query = None;
+        self.row_gone = RowGone::Closing(by);
+    }
+
+    /// That close ended.
+    pub fn row_gone_close_ended(&mut self) {
+        self.row_gone = RowGone::No;
+    }
+
+    /// What started that close, while it runs.
+    pub fn row_gone_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::Closing(by) => Some(by),
+            RowGone::No | RowGone::LeftOpen(_) => None,
+        }
+    }
+
+    /// That close did not close the page: it stays open without a row, until it reads one (`row_read`).
+    pub fn left_open_without_row(&mut self, by: RowGoneBy) {
+        self.row_gone = RowGone::LeftOpen(by);
+    }
+
+    /// What started the close that left the page open without a row.
+    pub fn left_without_row_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::LeftOpen(by) => Some(by),
+            RowGone::No | RowGone::Closing(_) => None,
+        }
+    }
+
+    /// Whether the page is open without a row after such a close.
+    pub fn is_left_open_without_row(&self) -> bool {
+        self.left_without_row_by().is_some()
+    }
+
+    /// The page reads a row.
+    pub fn row_read(&mut self) {
+        if self.is_left_open_without_row() {
+            self.row_gone = RowGone::No;
+        }
+    }
+
+    /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again. Answers
+    /// whether the close before it was a measured OK that a false answer refused (`measured_ok_asks`).
+    pub fn close_started(&mut self) -> bool {
+        let raise_shown = std::mem::take(&mut self.part_raise_shown);
+        let after_refused_ok = std::mem::take(&mut self.measured_ok) && (self.refused() || raise_shown);
+        self.part_error_ended_ok = None;
         self.vetoed = false;
         self.vetoed_by_subscriber = false;
+        after_refused_ok
+    }
+
+    /// The OK of a ModalPageHandler asks a page whose part order is measured (`pages/part_close_order.rs`).
+    pub fn measured_ok_asks(&mut self) {
+        self.measured_ok = true;
+    }
+
+    /// AL code closes the page, or its handler raised an error: the close that follows is no measured answer to a refused
+    /// OK of the handler.
+    pub fn forget_measured_ok(&mut self) {
+        self.measured_ok = false;
     }
 
     /// A subscriber to OnQueryClosePageEvent answered false. `vetoed` stays: it is the page's own answer.
@@ -215,6 +339,7 @@ impl CloseOutcome {
     /// (corpus PR 2066, `<Type>_TableModifyError_CorrectedThenClose`). `false` for a second correction or another control.
     pub fn take_assumed_correction(&mut self, idx: usize) -> bool {
         let allowed = self.assumed_edit == Some(idx) && self.assumed_corrections == 0;
+        self.set_since_close_failed = true;
         if allowed {
             self.assumed_corrections = 1;
             self.retries_save |= self.retries_once_corrected;
@@ -222,10 +347,16 @@ impl CloseOutcome {
         allowed
     }
 
+    /// The save failed at `TestPage.Close()`, and no SetValue came after it.
+    pub fn save_failed_and_uncorrected(&self) -> bool {
+        self.save_failed && !self.save_failed_at_set_value && !self.set_since_close_failed
+    }
+
     /// The save of the row failed at `TestPage.Close()`; `assumed` when only the open probe measured the page's type.
     pub fn save_failed_at_close(&mut self, assumed: bool) {
         self.save_failed = true;
         self.save_failed_assumed = assumed;
+        self.set_since_close_failed = false;
     }
 
     /// The insert of the new row failed at a SetValue, and the page holds it as a failed save at Close
@@ -266,6 +397,9 @@ impl CloseOutcome {
     pub fn handler_started(&mut self) {
         self.test_vetoed_in_handler = false;
         self.test_closed_in_handler = false;
+        self.measured_ok = false;
+        self.part_raise_closed = false;
+        self.part_error_ended_ok = None;
     }
 
     /// Whether a `TestPage.Close()` in the handler was vetoed; reading it clears it.
@@ -311,7 +445,27 @@ impl CloseOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::CloseOutcome;
+    use super::{CloseOutcome, RowGoneBy};
+
+    #[test]
+    fn a_page_left_open_without_a_row_stays_so_until_it_reads_one() {
+        let mut c = CloseOutcome::default();
+        c.refused_by_error("Dialog");
+        c.row_gone(RowGoneBy::View);
+        assert!(!c.error() && c.row_gone_by() == Some(RowGoneBy::View) && !c.is_left_open_without_row());
+        // A read of the row while the close runs does not end it.
+        c.row_read();
+        assert_eq!(c.row_gone_by(), Some(RowGoneBy::View));
+        c.row_gone_close_ended();
+        assert_eq!((c.row_gone_by(), c.left_without_row_by()), (None, None));
+        c.left_open_without_row(RowGoneBy::OtherPage);
+        assert_eq!(
+            (c.row_gone_by(), c.left_without_row_by()),
+            (None, Some(RowGoneBy::OtherPage))
+        );
+        c.row_read();
+        assert!(!c.is_left_open_without_row());
+    }
 
     #[test]
     fn a_new_outcome_answers_nothing() {
