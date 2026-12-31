@@ -23,6 +23,27 @@ pub(crate) fn save_as_declaration_refusals(schema: &super::Schema) -> Result<(),
     Ok(())
 }
 
+/// The region a SaveAs runs in, with its name: the report's FormatRegion property, else the variable's (`de-DE` only, see
+/// `Session::save_culture_refusals`). The property sets the culture of the Xml dataset and of Format in the triggers that write
+/// it, for the regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure; any other region is
+/// refused. What a region writes on a version that did not measure it is refused where the text is made
+/// (`al_builtins::format::Region`).
+pub(super) fn save_region(
+    schema: &super::Schema,
+    format: &str,
+    variable_region: Option<&str>,
+) -> Result<Option<(String, al_builtins::format::Region)>, Signal> {
+    let parse = al_builtins::format::Region::parse;
+    match schema.report().format_region.as_deref() {
+        None => Ok(variable_region.map(|r| (r.to_string(), parse(r).expect("de-DE is a region")))),
+        Some(r) if format == "Xml" && parse(r).is_some() => Ok(parse(r).map(|region| (r.to_string(), region))),
+        Some(r) => Err(Signal::unsupported(format!(
+            "Report.SaveAs of \"{}\" as {format} with FormatRegion = '{r}' (only the Xml dataset of de-DE, en-GB, fr-FR, ja-JP, zz-ZZ, da-DK, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE and nb-NO is pinned)",
+            schema.name()
+        ))),
+    }
+}
+
 impl crate::Session {
     /// Marks a use of `inst` under each assumption its report's properties run under, so that also a use that never
     /// reaches the data items is flagged.

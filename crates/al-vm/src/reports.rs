@@ -2405,30 +2405,7 @@ impl Session {
             variable_region.as_deref(),
             start,
         )?;
-        // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
-        // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
-        // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
-        // made (`al_builtins::format::Region`).
-        let region = match schema.report().format_region.as_deref() {
-            None => None,
-            Some(r) if format == "Xml" && al_builtins::format::Region::parse(r).is_some() => {
-                Some((r.to_string(), al_builtins::format::Region::parse(r).expect("checked")))
-            }
-            Some(r) => {
-                return unsupported(format!(
-                    "Report.SaveAs of \"{}\" as {format} with FormatRegion = '{r}' (only the Xml dataset of de-DE, en-GB, fr-FR, ja-JP, zz-ZZ, da-DK, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE and nb-NO is pinned)",
-                    schema.name()
-                ));
-            }
-        };
-        let region = region.or_else(|| {
-            variable_region.as_deref().map(|r| {
-                (
-                    r.to_string(),
-                    al_builtins::format::Region::parse(r).expect("de-DE is a region"),
-                )
-            })
-        });
+        let region = property_gates::save_region(&schema, &format, variable_region.as_deref())?;
         let quit = match init? {
             Ok(quit) => quit,
             Err(answer) => return Ok(answer),
