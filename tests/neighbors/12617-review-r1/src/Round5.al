@@ -1,5 +1,6 @@
-// Round 5: an action that fails after it saved an edit of the host, and a host that walks past a record while the part has a
-// page filter of several values. Every row keeps main's answer.
+// Round 5 and 6: a host action that saves a changed header first, and a host that walks past a record while the part has a
+// page filter of several values. A test named after a cell (BA_, TA_, PA_) holds BC's value of that cell of probe 12651 round 6
+// (BC 28.5): "shown line|host link field|walk of the part". H1 links D1 (lines 10,20,30), D2 has 15,25,35, H2 links D3 (17,27).
 
 table 80604 "NB SR Head"
 {
@@ -63,6 +64,120 @@ page 80670 "NB SR Fail Doc"
                     Error('');
                 end;
             }
+            action(Keep)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                    Commit();
+                    Error('failed');
+                end;
+            }
+            action(Other)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('A2');
+                end;
+            }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        if Rec.Descr = 'D2' then
+            Rec."Lines Of" := 'D2';
+    end;
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+// The same host with row triggers.
+page 80671 "NB SR Fail Trig Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+            field("Lines Of"; Rec."Lines Of") { ApplicationArea = All; }
+            part(Lines; "NB SR Read") { ApplicationArea = All; SubPageLink = "Doc No." = field("Lines Of"); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fail)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                    Error('failed');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('g' + Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('c' + Rec."No.");
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        if Rec.Descr = 'D2' then
+            Rec."Lines Of" := 'D2';
+    end;
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+// A host with a second part that the first one provides.
+page 80672 "NB SR Fail Prov Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+            field("Lines Of"; Rec."Lines Of") { ApplicationArea = All; }
+            part(Lines; "NB SR Read") { ApplicationArea = All; SubPageLink = "Doc No." = field("Lines Of"); }
+            part(Subs; "NB SR Subs") { ApplicationArea = All; Provider = Lines; SubPageLink = "Line No." = field("Line No."); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Work)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                end;
+            }
         }
     }
 
@@ -85,96 +200,188 @@ codeunit 80604 "NB SR Round 5 Tests"
         Log: Codeunit "NB SR Log";
 
     [Test]
-    procedure FailingAction_ChangedLink_AsMain()
+    procedure BA_m_er_x_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
         Host.Descr.SetValue('D2');
         asserterror Host.Fail.Invoke();
-        Check('15/25', Host);
+        Check('20|D1|10;20;30;0;', Host);
     end;
 
     [Test]
-    procedure FailingAction_SameLink_AsMain()
+    procedure BA_o_er_x_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
         Host.Descr.SetValue('new');
         asserterror Host.Fail.Invoke();
-        Check('10/20', Host);
+        Check('20|D1|10;20;30;0;', Host);
     end;
 
     [Test]
-    procedure EmptyError_ChangedLink_AsMain()
+    procedure BA_m_ee_x_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
         Host.Descr.SetValue('D2');
         Host.Quiet.Invoke();
-        Check('15/25', Host);
+        Check('25|D2|15;25;35;0;', Host);
     end;
 
     [Test]
-    procedure EmptyError_SameLink_AsMain()
+    procedure BA_o_ee_x_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
         Host.Descr.SetValue('new');
         Host.Quiet.Invoke();
-        Check('10/20', Host);
+        Check('20|D1|10;20;30;0;', Host);
     end;
 
-    // The part was read by the save, so it shows the line that the action deletes before it fails.
+    // The action deletes line 15 and fails: the delete is rolled back with the save.
     [Test]
-    procedure FailingAction_DeletesTheFirstLine_AsMain()
+    procedure BA_m_er_d_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 15);
+        Open(Host, 15);
         Host.Descr.SetValue('D2');
         asserterror Host.Fail.Invoke();
-        Check('15/25', Host);
+        Check('20|D1|10;20;30;0;', Host);
     end;
 
     [Test]
-    procedure EmptyError_DeletesTheFirstLine_AsMain()
+    procedure BA_m_ee_d_3_2_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 15);
+        Open(Host, 15);
         Host.Descr.SetValue('D2');
         Host.Quiet.Invoke();
-        Check('15/25', Host);
+        Check('25|D2|25;35;0;', Host);
     end;
 
-    // The link is the one that was saved, not the one the action left on Rec.
     [Test]
-    procedure EmptyError_ActionChangesTheLinkField_AsMain()
+    procedure BA_m_er_x_3_1_w()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
+        Host.Lines.GoToKey(10);
         Host.Descr.SetValue('D2');
-        Host.Relink.Invoke();
-        Check('15/25', Host);
+        asserterror Host.Fail.Invoke();
+        Check('10|D1|10;20;30;0;', Host);
     end;
 
-    // Nothing of the failed action is left for the next action.
     [Test]
-    procedure FailingActionTwice_AsMain()
+    procedure BA_m_er_x_3_2_a()
     var
         Host: TestPage "NB SR Fail Doc";
     begin
-        OpenOnLine30(Host, 0);
+        Open(Host, 0);
+        Host.Descr.SetValue('D2');
+        asserterror Host.Fail.Invoke();
+        Host.Other.Invoke();
+        Check('20|D1|10;20;30;0;', Host);
+    end;
+
+    [Test]
+    procedure BA_m_er_x_3_2_n()
+    var
+        Host: TestPage "NB SR Fail Doc";
+    begin
+        Open(Host, 0);
+        Host.Descr.SetValue('D2');
+        asserterror Host.Fail.Invoke();
+        Host.Next();
+        Check('27|D3|17;27;0;', Host);
+    end;
+
+    // Only the shown line and the host's link: the walk of the part still differs from BC here.
+    [Test]
+    procedure BA_m_er_cx_3_2_w()
+    var
+        Host: TestPage "NB SR Fail Doc";
+    begin
+        Open(Host, 0);
+        Host.Descr.SetValue('D2');
+        asserterror Host.Keep.Invoke();
+        Compare('20|D2', Host.Lines."Line No.".Value() + '|' + Host."Lines Of".Value());
+    end;
+
+    [Test]
+    procedure BA_m_ee_x_3_2_t()
+    var
+        Host: TestPage "NB SR Fail Doc";
+    begin
+        Open(Host, 0);
         Host.Descr.SetValue('D2');
         Host.Quiet.Invoke();
         Host.Lines.Next();
         Host.Quiet.Invoke();
-        Check('25/35', Host);
+        Check('35|D2|15;25;35;0;', Host);
+    end;
+
+    // Cell BA_m_rl_x_3_2_w: BC's host field shows D2 here. The runner keeps what the action wrote (D1), as before (issue 12700).
+    [Test]
+    procedure BA_m_rl_x_3_2_w()
+    var
+        Host: TestPage "NB SR Fail Doc";
+        Shown: Text;
+    begin
+        Open(Host, 0);
+        Host.Descr.SetValue('D2');
+        Host.Relink.Invoke();
+        Shown := Host.Lines."Line No.".Value();
+        Compare('25|15;25;35;0;', Shown + '|' + Walk(Host));
+    end;
+
+    [Test]
+    procedure TA_m_er_x_3_2_n()
+    var
+        Host: TestPage "NB SR Fail Trig Doc";
+        Shown: Text;
+        All: Text;
+    begin
+        Data(0);
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('D2');
+        asserterror Host.Fail.Invoke();
+        Host.Next();
+        Shown := Host.Lines."Line No.".Value();
+        if Host.Lines.First() then
+            repeat
+                All += Host.Lines."Line No.".Value() + ';';
+            until (not Host.Lines.Next()) or (StrLen(All) > 60);
+        Compare('27|D3|17;27;0;', Shown + '|' + Host."Lines Of".Value() + '|' + All);
+    end;
+
+    [Test]
+    procedure PA_m_ok_x_3_2_w()
+    var
+        Host: TestPage "NB SR Fail Prov Doc";
+        Shown: Text;
+        All: Text;
+    begin
+        Data(0);
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('D2');
+        Host.Work.Invoke();
+        Shown := Host.Lines."Line No.".Value() + '/' + Host.Subs."No.".Value();
+        if Host.Lines.First() then
+            repeat
+                All += Host.Lines."Line No.".Value() + ';';
+            until (not Host.Lines.Next()) or (StrLen(All) > 60);
+        Compare('25/25|D2|15;25;35;0;', Shown + '|' + Host."Lines Of".Value() + '|' + All);
     end;
 
     // The page filter twin of TestFilterRange_HostWalksPastARow_AsMain.
@@ -204,23 +411,63 @@ codeunit 80604 "NB SR Round 5 Tests"
             Error('OBS:%1;END', Host.Lines."Line No.".Value());
     end;
 
-    local procedure Check(Lines: Text; var Host: TestPage "NB SR Fail Doc")
+    local procedure Check(Expected: Text; var Host: TestPage "NB SR Fail Doc")
     var
-        Actual: Text;
+        Shown: Text;
+        Link: Text;
     begin
-        Actual := Host.Lines."Line No.".Value();
-        Host.Lines.Next();
-        Actual += '/' + Host.Lines."Line No.".Value();
-        if Actual <> Lines then
+        Shown := Host.Lines."Line No.".Value();
+        Link := Host."Lines Of".Value();
+        Compare(Expected, Shown + '|' + Link + '|' + Walk(Host));
+    end;
+
+    local procedure Walk(var Host: TestPage "NB SR Fail Doc") All: Text
+    begin
+        if Host.Lines.First() then
+            repeat
+                All += Host.Lines."Line No.".Value() + ';';
+            until (not Host.Lines.Next()) or (StrLen(All) > 60);
+    end;
+
+    local procedure Compare(Expected: Text; Actual: Text)
+    begin
+        if Actual <> Expected then
             Error('OBS:%1;END', Actual);
     end;
 
-    local procedure OpenOnLine30(var Host: TestPage "NB SR Fail Doc"; LineToDelete: Integer)
+    local procedure Open(var Host: TestPage "NB SR Fail Doc"; LineToDelete: Integer)
     begin
-        Initialize(5, LineToDelete);
+        Data(LineToDelete);
         Host.OpenEdit();
         Host.GoToKey('H1');
-        Host.Lines.GoToKey(30);
+        Host.Lines.GoToKey(20);
+    end;
+
+    // Three lines per document, the second host with its own two, and one sub row per line numbered like the line.
+    local procedure Data(LineToDelete: Integer)
+    var
+        Head: Record "NB SR Head";
+        Line: Record "NB SR Line";
+        Sub: Record "NB SR Sub";
+    begin
+        Initialize(3, LineToDelete);
+        Head."No." := 'H2';
+        Head."Lines Of" := 'D3';
+        Head.Insert();
+        Line."Doc No." := 'D3';
+        Line."Line No." := 17;
+        Line.Insert();
+        Line."Line No." := 27;
+        Line.Insert();
+        Sub.DeleteAll();
+        Line.Reset();
+        Line.FindSet();
+        repeat
+            Sub."Line No." := Line."Line No.";
+            Sub."No." := Line."Line No.";
+            Sub.Insert();
+        until Line.Next() = 0;
+        Commit();
     end;
 
     // D1 has 10, 20, .. and D2 has 15, 25, ..; H1 shows the lines of D1.

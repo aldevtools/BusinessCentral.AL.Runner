@@ -317,9 +317,11 @@ codeunit 80602 "NB SR Round 3 Tests"
         Check('', '', '30', Host.Lines."Line No.".Value());
     end;
 
-    // kRng_pre_goto: BC walks the host records; main's answer stays.
+    // Not a cell of its own, a chain: the host moves (GoToKey) and the part finds from the line it holds, as cells
+    // kRng_pre_next and kRng_pre_prev measured for Next and Previous. kRng_pre_goto itself stays wrong (issue 12665).
+    // The trace of this chain is not measured, so only the shown line is checked.
     [Test]
-    procedure TestFilterRange_HostMove_AsMain()
+    procedure TestFilterRange_HostMove()
     var
         Host: TestPage "NB SR Filtered Doc";
     begin
@@ -330,7 +332,7 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Lines.GoToKey(30);
         Log.Take();
         Host.GoToKey('D2');
-        Check('CD1 CD2 r15 r25 r15 r15 c15', Log.Take(), '15', Host.Lines."Line No.".Value());
+        Check('', '', '25', Host.Lines."Line No.".Value());
     end;
 
     [Test]

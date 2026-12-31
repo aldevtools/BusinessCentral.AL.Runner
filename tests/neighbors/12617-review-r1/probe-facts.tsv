@@ -74,6 +74,10 @@ host move	page filter, part with both row triggers	corpus-pr3123:"LT SL Saved Te
 host dirty	save changes the link	corpus-pr3123:"LT SL Saved Tests"/E_2_mrec
 sibling	Provider part, same link, descending	corpus-pr3123:"LT SL Saved Tests"/C_s2_d1_same
 host move	test walks past a row with a range test filter	NOT MEASURED in the corpus: local probe cell kRng_pre_goto, not served: main answer (issue 12665)
-action effect	failing action, link changed	NOT MEASURED not served: main's answer
-action effect	failing action, same link	NOT MEASURED not served: main's answer
 host move	walks past a row with a page range	NOT MEASURED not served: main's answer (issue 12665)
+action effect	failing action, link changed or same	corpus-pr3123:"LT SL Action Tests"/BA_m_er_x_3_2_w
+action effect	Error with empty text, link changed	corpus-pr3123:"LT SL Action Tests"/BB_m_ee_x_3_2_w
+action effect	next step after a failed action	corpus-pr3123:"LT SL Action Tests"/BB_m_er_x_3_2_n
+action effect	action commits, then fails	corpus-pr3123:"LT SL Action Tests"/BA_m_er_cx_3_2_w
+action effect	action writes the link field, then Error with empty text	NOT MEASURED in the corpus: local probe cell BA_m_rl_x_3_2_w, host field not served: main answer (issue 12700)
+action effect	two actions with Error with empty text	NOT MEASURED in the corpus: local probe cell BA_m_ee_x_3_2_t

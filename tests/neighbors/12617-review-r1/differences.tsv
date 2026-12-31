@@ -16,21 +16,28 @@ NB SR Round 3 Tests::TestFilterNotEqual_HostMove_LandsFromHeldLine	ASSUMED subfo
 NB SR Round 3 Tests::TestFilterRange_Action_DeletedLine_ShowsPrevious	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Differs from BC: the Provider part (Sub) shows the line main shows, BC shows another one (issue 12648). The Lines part is as BC.
 NB SR Round 3 Tests::DescendingProviderPart_Action_SubAsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-# A part with both row triggers finds from the held line on each host record, a range test filter too: follows from the
-# rule find-from-held-line, no exact cell. Line 25, main 15. The host records BC walks on the way are not read here (issue 12665).
-NB SR Round 3 Tests::TestFilterRange_HostMove_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# A chain, not a cell: the host moves with GoToKey and the part finds from the held line, as cells kRng_pre_next and
+# kRng_pre_prev measured for Next and Previous. Line 25, main 15. The host records BC walks are not read here (issue 12665).
+NB SR Round 3 Tests::TestFilterRange_HostMove	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Same as main and differs from BC: LongPart_HostMove_AsMain (more than one load of lines, issue 12668).
 NB SR Round 4 Tests::TestFilter_HostMove_FindsFromLastRowOfTheView	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 4 Tests::PageRange_HostMove_FindsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 4 Tests::PageRangeInGroup4_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Main's answer: the host walk loads the part without serving it. BC walks the host records and shows line 40 (issue 12665).
 NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-# Main's answer for the values: an action that fails after it saved the host. The id is on the part's reads before it.
-NB SR Round 5 Tests::EmptyError_ActionChangesTheLinkField_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::EmptyError_ChangedLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::EmptyError_DeletesTheFirstLine_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::EmptyError_SameLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::FailingActionTwice_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::FailingAction_ChangedLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::FailingAction_DeletesTheFirstLine_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 5 Tests::FailingAction_SameLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# A host action that saves a changed header first. Each value is the cell of the same name (probe 12651 round 6); main differs.
+NB SR Round 5 Tests::BA_m_er_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_o_er_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_ee_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_o_ee_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_er_d_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_ee_d_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_er_x_3_1_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_er_x_3_2_a	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_er_x_3_2_n	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_er_cx_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::BA_m_ee_x_3_2_t	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::TA_m_er_x_3_2_n	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::PA_m_ok_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Cell BA_m_rl_x_3_2_w: the part is as BC (line 25, main 15). The host's link field stays D1 on main and here, BC shows D2 (issue 12700).
+NB SR Round 5 Tests::BA_m_rl_x_3_2_w	ASSUMED subform-keeps-shown-line (corpus PR 3123)
