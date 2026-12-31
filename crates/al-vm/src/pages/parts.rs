@@ -654,9 +654,9 @@ impl Session {
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord"))
-                        || how == Sync::Stored && self.links_started_values(st, *i))
+                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
+                    .or_else(|| (how == Sync::Stored && self.links_started_values(st, *i)).then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
@@ -1587,7 +1587,7 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.provider.is_none() && l.entries.iter().any(|e| e.host_field() == Some(pos)));
-            if reads {
+            if reads || self.set_value_rereads_blank_link(st, *i) {
                 child.borrow_mut().field_captions_link_refill = true;
                 let r = self.sync_part(st, *i, child);
                 child.borrow_mut().field_captions_link_refill = false;
