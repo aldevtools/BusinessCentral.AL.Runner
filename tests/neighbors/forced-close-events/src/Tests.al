@@ -170,4 +170,44 @@ codeunit 58702 "NB FC Tests"
         Card.Delete.Invoke();
         Error(Trace.Get());
     end;
+
+    // The subscriber's error does not reach the test: the answer before the rule.
+    [Test]
+    procedure Card_SubscriberRaises()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(1);
+        Card.OpenEdit();
+        Trace.SetRaise(true);
+        Card.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure TrigPart_VetoRereadsPartAndKeepsError()
+    var
+        Doc: TestPage "NB FC Trig Doc";
+    begin
+        Rows(2);
+        Doc.OpenEdit();
+        Trace.SetVeto(true);
+        Doc.Delete.Invoke();
+        Trace.Add(GetLastErrorCode());
+        Doc.Close();
+        Trace.Add(GetLastErrorCode());
+        Error(Trace.Get());
+    end;
+
+    // The action is a RunObject one: no cell, the answer before the rule.
+    [Test]
+    procedure Card_RunObjectDeletes()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(2);
+        Card.OpenEdit();
+        Card.DeleteByObject.Invoke();
+        Error(Trace.Get());
+    end;
 }

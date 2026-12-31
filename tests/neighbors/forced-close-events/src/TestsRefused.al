@@ -19,18 +19,6 @@ codeunit 58703 "NB FC Tests Refused"
     end;
 
     [Test]
-    procedure Card_SubscriberRaises()
-    var
-        Card: TestPage "NB FC Card";
-    begin
-        OneRow();
-        Card.OpenEdit();
-        Trace.SetRaise(true);
-        Card.Delete.Invoke();
-        Error(Trace.Get());
-    end;
-
-    [Test]
     procedure Card_OnFindRecord()
     var
         Card: TestPage "NB FC Find Card";

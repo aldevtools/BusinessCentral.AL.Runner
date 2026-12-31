@@ -82,6 +82,11 @@ page 58700 "NB FC Card"
                     Rec.Delete(true);
                 end;
             }
+            action(DeleteByObject)
+            {
+                ApplicationArea = All;
+                RunObject = codeunit "NB FC Deleter";
+            }
             action(Leave)
             {
                 ApplicationArea = All;
@@ -355,6 +360,110 @@ page 58708 "NB FC Find Card"
     begin
         exit(Rec.Find(Which));
     end;
+}
+
+codeunit 58704 "NB FC Deleter"
+{
+    TableNo = "NB FC Row";
+
+    trigger OnRun()
+    begin
+        Rec.Delete(true);
+    end;
+}
+
+// A manual subscriber that no test binds: it must not flag Card_NoSubscriber.
+codeunit 58705 "NB FC Unbound Subs"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB FC Unheard Card", 'OnClosePageEvent', '', false, false)]
+    local procedure Closed()
+    begin
+    end;
+}
+
+page 58709 "NB FC Trig Part"
+{
+    PageType = ListPart;
+    ApplicationArea = All;
+    SourceTable = "NB FC Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Trace.Add('P.agr ' + Format(Rec.Id));
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Trace.Add('P.query ' + Format(CloseAction));
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Trace.Add('P.close');
+    end;
+
+    var
+        Trace: Codeunit "NB FC Trace";
+}
+
+page 58710 "NB FC Trig Doc"
+{
+    PageType = Document;
+    ApplicationArea = All;
+    SourceTable = "NB FC Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            part(Lines; "NB FC Trig Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Delete)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Delete(true);
+                end;
+            }
+        }
+    }
+}
+
+codeunit 58706 "NB FC Trig Subs"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB FC Trig Doc", 'OnQueryClosePageEvent', '', false, false)]
+    local procedure Query(var Rec: Record "NB FC Row"; var AllowClose: Boolean)
+    begin
+        Trace.Add('E.query');
+        if Trace.Veto() then
+            AllowClose := false;
+    end;
+
+    var
+        Trace: Codeunit "NB FC Trace";
 }
 
 pageextension 58700 "NB FC Base Card Ext" extends "NB FC Base Card"
