@@ -149,8 +149,9 @@ impl Session {
     ///   ("LT SD SV OnRun Req": under a runner codeunit BC gives no result for such a codeunit);
     /// - under al-runner's own runner, every value a report's request page stored, whatever is bound to the control and
     ///   whatever its type, also when the save wrote the Object Options row (BC keeps the values as database rows, so
-    ///   TestIsolation alone decides: al-runner PR 12658, round 3 cells on a local BC, record field, array element, Text and
-    ///   Integer variables, Report.Run and a report variable); the report held nothing at the checkpoint. After a failed
+    ///   TestIsolation alone decides: corpus PR 3134, "LT SD SVR Types Tests" (every variable type, Report.Run and
+    ///   Report.RunModal) and "LT SD SVR Shapes Tests" (record fields, array element, report variable), local BC of the
+    ///   28 series; assumption `page-save-values-function-isolation`); the report held nothing at the checkpoint. After a failed
     ///   test too ("LT SD SV Failed Request" FQ0..FQ6, `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289). Under the hub
     ///   FQR0..FQR6 the values survive, so `runner == Own` only.
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Saved>, runner: FunctionRunner) -> bool {
