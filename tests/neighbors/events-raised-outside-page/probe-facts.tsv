@@ -113,8 +113,10 @@ Enum members and typed ordinal	ordinals 1 2 3, =1	corpus-pr3128:"XA R3 WFM Tests
 # Not measured (corpus PR 3128): manual subscriber; event with IncludeSender; List page; part or modal page; a '=' text on an
 # enum with an empty caption, CaptionML or an extension; other filter texts and field types; the 27 and 29 series (the CI of
 # the corpus PR).
-# Round 4 (corpus PR 3128, "XA R4O Tests" and "XA R4F Tests", measured on the 28 series only). Actions that filter or move, an
-# action after First or Next, a subscriber extension, a FactBox and SourceTableView filters ran in a standalone app only.
+# Round 4 (corpus PR 3128, "XA R4O Tests" and "XA R4F Tests", measured on the 28 series only).
+# Round 5 (corpus PR 3128, "XA R5K Tests", "XA R5T Tests" and "XA R5L Tests", the 28 series only). Actions that filter or move,
+# a FactBox, a page extension and SourceTableView filters are in "XA R5L Tests". Also measured, and refused by main and here: a
+# static subscriber to the page's OnNewRecordEvent behind the =0 text (XA R5T Tests, S_Sub*).
 source of the trapped page	temporary	corpus-pr3128:"XA R4O Tests"/Open_TDesc_3_blank
 source of the trapped page	stored	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
 Rec before the trapped Run	blank, stored source	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
@@ -141,3 +143,39 @@ actions before the text	0	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_0
 actions before the text	1	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_1
 actions before the text	2	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_2
 actions before the text	3	corpus-pr3128:"XA R4F Tests"/ActionsBeforeText_S_3
+source behind a writing OnNewRecord	stored	corpus-pr3128:"XA R5T Tests"/S_NewIns_Empty
+source behind a writing OnNewRecord	temporary	corpus-pr3128:"XA R5T Tests"/T_NewIns_Empty
+rows behind a writing OnNewRecord	with rows	corpus-pr3128:"XA R5T Tests"/S_NewIns_Rows
+rows behind a writing OnNewRecord	empty	corpus-pr3128:"XA R5T Tests"/S_NewIns_Empty
+InsertAllowed of a writing OnNewRecord page	true	corpus-pr3128:"XA R5T Tests"/S_NewIns_Rows
+InsertAllowed of a writing OnNewRecord page	false	corpus-pr3128:"XA R5T Tests"/S_NewNo_Rows
+what else the stored trapped page has	OnOpenPage	corpus-pr3128:"XA R5T Tests"/S_OnOpenPage_Rows
+what else the stored trapped page has	OnOpenPage of a page extension	corpus-pr3128:"XA R5T Tests"/S_ExtOnOpenPage_Rows
+what else the stored trapped page has	table extension with triggers	corpus-pr3128:"XA R5T Tests"/S_TableExt_Rows
+what else the stored trapped page has	control with Visible false	corpus-pr3128:"XA R5T Tests"/S_HiddenField_Rows
+FactBox with InsertAllowed true	stored source, with rows	corpus-pr3128:"XA R5T Tests"/S_FactBoxInsert_Rows
+FactBox with InsertAllowed true	stored source, empty	corpus-pr3128:"XA R5T Tests"/S_FactBoxInsert_Empty
+FactBox with InsertAllowed true	none	corpus-pr3128:"XA R5T Tests"/S_OnOpenPage_Rows
+FactBox with InsertAllowed true	temporary source	NOT MEASURED not in the probe
+source of GetFilter of a code set range	stored	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_Range
+source of GetFilter of a code set range	temporary	corpus-pr3128:"XA R5L Tests"/GetFilter_T_Procedure_Range
+code filter read by GetFilter	range by a procedure	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_Range
+code filter read by GetFilter	range by SetTableView	corpus-pr3128:"XA R5L Tests"/GetFilter_S_SetTableView_Range
+code filter read by GetFilter	list of two by a procedure	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_ListOfTwo
+code filter read by GetFilter	range of two by a procedure	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_RangeOfTwo
+code filter read by GetFilter	list by SetTableView	corpus-pr3128:"XA R5L Tests"/GetFilter_S_SetTableView_List
+source of an assigned primary key	stored	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+source of an assigned primary key	temporary	corpus-pr3128:"XA R5K Tests"/AssignedKey_Temp_View_BoolAsc
+view of an assigned primary key	SourceTableView	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+view of an assigned primary key	code	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_Code_BoolAsc
+sorting of an assigned primary key	Boolean ascending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+sorting of an assigned primary key	Boolean descending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolDesc
+sorting of an assigned primary key	Integer ascending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_IntAsc
+sorting of an assigned primary key	Integer descending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_IntDesc
+shape of an assigned primary key	composite primary key	NOT MEASURED not in the probe
+shape of an assigned primary key	Code, Text, Enum or Date sorting key	NOT MEASURED not in the probe
+shape of an assigned primary key	view filter on the sorting field	NOT MEASURED not in the probe
+shape of an assigned primary key	view set by SetTableView	NOT MEASURED not in the probe
+shape of an assigned primary key	Ascending(false) over a SourceTableView	NOT MEASURED not in the probe
+shape of an assigned primary key	descending key of the table	NOT MEASURED not in the probe
+shape of an assigned primary key	Integer primary key, Id range view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc

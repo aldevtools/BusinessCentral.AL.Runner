@@ -31,3 +31,14 @@ Rec before the trapped Run	cells	blank, stored source|blank, temporary source|bl
 earlier filter, stored source	cells	none|single value|range|list|not equal|enum value
 GetFilter of a filter AL code set	cells	one value by a procedure|not equal|list, also with an empty caption|set by name|set by SetTableView|stored source
 actions before the text	rule	0|2|3
+source behind a writing OnNewRecord	cells	stored|temporary
+rows behind a writing OnNewRecord	cells	with rows|empty
+InsertAllowed of a writing OnNewRecord page	cells	true|false
+what else the stored trapped page has	cells	OnOpenPage|OnOpenPage of a page extension|table extension with triggers|control with Visible false
+FactBox with InsertAllowed true	cells	none
+source of GetFilter of a code set range	cells	stored|temporary
+code filter read by GetFilter	cells	range by a procedure|range by SetTableView|list of two by a procedure|range of two by a procedure|list by SetTableView
+source of an assigned primary key	cells	stored|temporary
+view of an assigned primary key	cells	SourceTableView|code
+sorting of an assigned primary key	cells	Boolean ascending|Boolean descending|Integer ascending|Integer descending
+shape of an assigned primary key	cells	Integer primary key, Id range view
