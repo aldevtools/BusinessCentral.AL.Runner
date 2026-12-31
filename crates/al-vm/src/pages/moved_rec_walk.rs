@@ -118,9 +118,10 @@ impl Session {
         };
         // A temporary list's own open (assumption `temp-list-opens-from-rec`): past the edge of the rows held the client
         // reads a block at a time (the probe's `*PastTheTopRow`, `*PastTheBottomRow`, `*Above_*` and `*Below_*`, 1 to 40
-        // rows unread). Previous on the top row held reads the block above; it moves only when that block is the first one
+        // rows unread). Previous on the top row held reads the block above (`*_10Above_*` and `*_19Above_*` stay); it moves only when that block is the first one
         // read upward and is full. The Next that lands on the bottom row held reads the two rows it stands between and the
-        // block below.
+        // block below. A second block on the same side is read by `*_21Above_*` and `*_40Above_*` upward (4up: one of the 20
+        // presses does not move) and by `*_20Below_*`, `*_21Below_*` and `*_40Below_*` downward (4down).
         if stood_first && !part {
             if how == PageMethod::Previous && at == 0 && top_unread {
                 let read = self.read_a_block(st, true, at)?;
