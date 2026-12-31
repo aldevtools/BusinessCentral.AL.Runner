@@ -1,6 +1,7 @@
 //! A read denial in OnAfterGetRecord while a page opens. Values: corpus-pr3037:"PERM PageOpen Read Denial"
 //! (every supported BC version): an `asserterror` above the procedure that opened the page reads `Page <name> has to close.`,
-//! code `FormAbort:Permission`; an `asserterror` in the frame that opened it reads the read denial itself.
+//! code `FormAbort:Permission`; an `asserterror` in the frame that opened it reads the read denial itself. A page variable's
+//! RunModal with a handler declared reads the denial text with `ClientPageAbort:FormAbort` in both frames.
 
 use super::permission_writes::run_main;
 use al_testrun::Outcome;
@@ -167,6 +168,44 @@ codeunit 51551 "PO Tests"
         end;
         Denied();
     end;
+
+    local procedure ModalList()
+    var Opening: Page "PO List";
+    begin
+        Opening.RunModal();
+    end;
+
+    local procedure Aborted()
+    begin
+        Expect('Sorry, the current permissions prevented the action. (TableData 51551 PO Extra Read: main)', 'ClientPageAbort:FormAbort');
+    end;
+
+    [ModalPageHandler]
+    procedure ListHandler(var P: TestPage "PO List")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure ProcedureRunModalIsAPageAbort()
+    begin
+        Arrange();
+        asserterror ModalList();
+        Aborted();
+        Page.RunModal(Page::"PO List");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SameFrameRunModalIsAPageAbort()
+    var Opening: Page "PO List";
+    begin
+        Arrange();
+        asserterror Opening.RunModal();
+        Aborted();
+        Page.RunModal(Page::"PO List");
+    end;
 }
 "#;
 
@@ -213,4 +252,12 @@ fn an_open_edit_in_the_asserterror_frame_is_the_denial() {
 #[test]
 fn an_asserterror_in_the_opening_procedure_is_the_denial() {
     passes("AsserterrorInTheOpeningProcedureIsTheDenial");
+}
+#[test]
+fn a_run_modal_from_a_procedure_is_a_page_abort() {
+    passes("ProcedureRunModalIsAPageAbort");
+}
+#[test]
+fn a_run_modal_in_the_asserterror_frame_is_a_page_abort() {
+    passes("SameFrameRunModalIsAPageAbort");
 }

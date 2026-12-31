@@ -78,7 +78,7 @@ impl GlobalSetup {
     }
 
     /// Whether a write `op` of the table raises an event.
-    fn raises(&self, op: GlobalOp) -> bool {
+    pub(crate) fn raises(&self, op: GlobalOp) -> bool {
         match op {
             GlobalOp::Insert => self.insert,
             GlobalOp::Modify => self.modify,

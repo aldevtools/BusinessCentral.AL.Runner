@@ -3,12 +3,14 @@
 //! An `asserterror` in the AL frame that opened the page reads the denial, `DB:ClientReadDenied`
 //! (SameFrameVarRunReadsTheDenial, AsserterrorInTheOpeningProcedureReadsTheDenial). One in a frame above it reads
 //! `Page <name> has to close.` with `FormAbort:Permission` (ProcedureRunOfOuterPageVarClosesThePage,
-//! CodeunitOnRunRunClosesThePage). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
+//! CodeunitOnRunRunClosesThePage). A page variable's RunModal of a List, its handler declared, gives the denial's text
+//! with `ClientPageAbort:FormAbort` in both places (ProcedureRunModalIsAPageAbort, SameFrameRunModalIsAPageAbort). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
 //! decides ([`Session::close_page_of_read_denial`]). Every other catcher, route and page keeps the denial.
 
 use super::super::page_run_close::PageRunCall;
 use super::*;
 use al_builtins::native::AlError;
+use al_builtins::page_op::PageMethod;
 
 /// A measured read denial on its way out of a page open: the AL call depth of the frame that opened the page, the page
 /// object, and the error's text and code as it leaves. Kept on the session, not on `AlError`, whose size every frame of a
@@ -17,6 +19,8 @@ pub(crate) struct PageOpenDenial {
     depth: usize,
     page: usize,
     error: (String, String),
+    /// A page variable's RunModal opened it: every `asserterror` reads the denial's text as a page abort.
+    modal: bool,
     /// The denial's text and code where the error carries the refusal of an OpenEdit instead: only the `asserterror` of the
     /// opening frame reads them.
     withheld: Option<(String, String)>,
@@ -24,13 +28,14 @@ pub(crate) struct PageOpenDenial {
 
 impl Session {
     /// The first row's load of an opening page. A measured denial leaves as an error here, noted with the frame that opened
-    /// the page, and past `open_row_error`. Anything else is returned for that. `fed`: the open got a record or a handler, or
-    /// another page open started during this load, which may have raised the denial.
+    /// the page, and past `open_row_error`. Anything else is returned for that. `fed`: the open got a record, or another page
+    /// open started during this load, which may have raised the denial. `handled`: a handler is bound, which the probe has for
+    /// RunModal only.
     pub(super) fn page_open_read_denial(
         &mut self,
         st: &St,
         (mode, test_open): (PageMode, bool),
-        fed: bool,
+        (fed, handled): (bool, bool),
         origin: Option<&str>,
         loaded: Result<(), Signal>,
     ) -> Result<Result<(), Signal>, Signal> {
@@ -45,17 +50,26 @@ impl Session {
         let codeunits_only = self.frames.iter().all(|&o| objects[o].kind == al_ir::ObjKind::Codeunit);
         // A denial an inner open noted is not this page's own.
         self.pages.read_denial = None;
+        let (modal, only_call) = {
+            let s = st.borrow();
+            (s.modal, s.code_calls == [PageMethod::RunModal] && !s.built_before_run)
+        };
         let own = codeunits_only
             && origin == Some("onaftergetrecord")
             && first_row
             && !fed
-            && self.measured_denied_open(st, mode, test_open);
+            && handled == modal
+            && if modal {
+                only_call && self.measured_denied_modal(st, mode, test_open)
+            } else {
+                self.measured_denied_open(st, mode, test_open)
+            };
         if !own {
             return Ok(Err(Signal::Error(e)));
         }
         let mut withheld = None;
         // `open_row_error` refuses an OpenEdit, and every other catcher still gets that.
-        if test_open && mode == PageMode::Edit {
+        if !modal && test_open && mode == PageMode::Edit {
             let refusal = al_builtins::native::unpinned_error();
             let code = std::mem::replace(&mut e.code, refusal.code);
             let message = std::mem::replace(&mut e.message, refusal.message);
@@ -65,6 +79,7 @@ impl Session {
             depth: self.call_stack.len(),
             page: st.borrow().object as usize,
             error: (e.message.clone(), e.code.clone()),
+            modal,
             withheld,
         });
         Err(Signal::Error(e))
@@ -76,7 +91,7 @@ impl Session {
     fn measured_denied_open(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
         let (route, variable_run) = {
             let s = st.borrow();
-            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.trapped_built_variable;
+            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.built_before_run;
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
             let route = matches!(mode, PageMode::View | PageMode::Edit)
                 && !s.modal
@@ -91,9 +106,27 @@ impl Session {
             Some(al_ir::PageType::Card) => variable_run,
             _ => false,
         };
+        route && measured_type && self.probed_page(st)
+    }
+
+    /// Such a List with no close trigger, opened by a page variable's RunModal. The handler the test declares never runs.
+    fn measured_denied_modal(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
+        let route = {
+            let s = st.borrow();
+            matches!(mode, PageMode::View | PageMode::Edit) && !test_open && s.host.is_none()
+        };
+        let object = st.borrow().object as usize;
         route
-            && measured_type
-            && self.has_source(st)
+            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && !self.declares(st, "onqueryclosepage")
+            && !self.declares(st, "onclosepage")
+            && self.probed_page(st)
+    }
+
+    /// The page over a stored table, its trigger and its declarations are those of the probe pages.
+    fn probed_page(&mut self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.has_source(st)
             && !self.page_rec(st).borrow().temporary
             && !self.is_request_page(st)
             && self.declares(st, "onaftergetrecord")
@@ -140,6 +173,11 @@ impl Session {
             return;
         };
         if denial.error.0 != e.message || denial.error.1 != e.code {
+            return;
+        }
+        if denial.modal {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
+            e.code = "ClientPageAbort:FormAbort".into();
             return;
         }
         if denial.depth <= self.call_stack.len() {

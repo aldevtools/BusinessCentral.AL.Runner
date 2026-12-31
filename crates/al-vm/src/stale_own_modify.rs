@@ -205,7 +205,7 @@ impl Session {
                 let write = crate::records::StaleWrite::Modify { run_trigger: run };
                 let contact = match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                     Ok(_) if self.locking_read_in_tx() => Err("after a ReadIsolation read that locks"),
-                    c => c,
+                    c => c.map_err(crate::records::NoCell::text),
                 };
                 if let Err(why) = contact {
                     return Err(Signal::unsupported(format!(

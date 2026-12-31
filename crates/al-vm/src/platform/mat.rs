@@ -1537,7 +1537,7 @@ mod tests {
         let (t, early, inside) = (
             table(),
             Assumption::FeatureKeyEnabledModify,
-            Assumption::TextKeyAeSortsAsAe,
+            Assumption::LatinAccentOrder,
         );
         take_hits();
         assume(early);
