@@ -226,7 +226,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (6 files): by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` resets a held instance in place)
+- `clear_shared_codeunit/`: by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
@@ -240,6 +240,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
+- `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
@@ -298,7 +299,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page test client: shared helpers.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.
-- `permissions/` (4 files): Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs` (row-by-row bulk writes)
+- `permissions/`: Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs`
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
 - `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
@@ -337,10 +338,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (8 files): `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
+- `reports/`: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
-- `report_save/`: Save answers; `document_ready.rs`: its event.
+- `report_save/`: Save answers; `document_ready.rs` event.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…

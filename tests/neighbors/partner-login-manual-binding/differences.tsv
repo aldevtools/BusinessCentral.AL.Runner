@@ -1,0 +1,12 @@
+# key	entry
+LMB Tests A::BoundInTheFirstTest	PINNED corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+LMB Tests A::BoundInTheSecondTest	PINNED corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+LMB Tests A::ReadsNothing	PINNED corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+LMB Tests A::HolderSaysBound	PINNED corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin
+LMB Tests B::BoundInTheNextTestCodeunit	PINNED corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary
+LMB Tests B::UnbindEndsIt	PINNED corpus:"PA Event Contracts"/BindSubscription_ManualCountsAndUnbind
+LMB Tests C::HolderOfAnotherShape	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft (corpus PR 2996, open)
+LMB Tests D::TwoInstancesInBindingOrder	ASSUMED partner-login-through-microsoft (corpus PR 3138, open)
+LMB Tests D::HeldOneLevelDeeper	ASSUMED partner-login-through-microsoft (corpus PR 3138, open)
+LMB Tests D::BoundSingleInstance	ASSUMED partner-login-through-microsoft (corpus PR 3138, open)
+LMB Tests D::SubscriberOfAnotherApp	ASSUMED partner-login-through-microsoft (corpus PR 3138, open)

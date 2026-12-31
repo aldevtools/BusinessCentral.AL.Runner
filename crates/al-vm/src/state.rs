@@ -856,6 +856,8 @@ pub(crate) struct EventState {
     /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
     /// opens no company.
     pub(crate) login_bindings: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
+    /// The ones a partner app's login subscriber made (`partner_bindings.rs`); none of them is in `login_bindings`.
+    pub(crate) partner_bindings: crate::partner_bindings::PartnerBindings,
     /// Manual bindings whose bound instance the globals of a page reached when they were made (`page_held_bindings.rs`,
     /// al-runner issue 6924).
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
