@@ -63,6 +63,12 @@ impl Session {
         });
     }
 
+    /// Whether the innermost run or SaveAs is one of report `inst`.
+    pub(super) fn innermost_run_is_of(&self, inst: &Inst) -> bool {
+        let run = self.report.target_formats.last();
+        run.is_some_and(|f| std::ptr::eq(f.inst.as_ptr(), Rc::as_ptr(inst)))
+    }
+
     pub(super) fn pop_format(&mut self) {
         self.report.target_formats.pop();
     }

@@ -1,7 +1,0 @@
-# key	entry
-NR Tests::VariableRunModalSameFrame	ASSUMED page-open-read-denial-closes
-NR Tests::VariableRunModalFromProcedure	ASSUMED page-open-read-denial-closes
-NR Tests::CodeunitRunRunModal	ASSUMED page-open-read-denial-closes
-NR Tests::SecondRunModalOnOneVariable	ASSUMED page-open-read-denial-closes a chain: main already makes the variable fresh after the failed run (modal-handler-error-close-outside-lookup), then the measured RunModal
-NR Tests::AssignedResultRunModal	ASSUMED page-open-read-denial-closes
-NR Tests::ComparedResultRunModal	ASSUMED page-open-read-denial-closes

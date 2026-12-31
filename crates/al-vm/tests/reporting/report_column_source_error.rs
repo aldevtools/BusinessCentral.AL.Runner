@@ -37,12 +37,13 @@ fn an_error_of_a_called_procedure_is_wrapped_and_flagged() {
 }
 
 #[test]
-fn an_error_of_an_operator_source_is_refused() {
-    // ColumnSourceErrorsMore.al, Inline_DivZero_*: BC 27.5 leaves it unwrapped (AL:DivideByZero), 28.5 and 29.0 wrap it.
-    match al_testkit::run_in(&src("1 div (Row.Id - Row.Id)"), "C", "F") {
-        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("IntOrDec"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn an_error_of_an_operator_source_is_wrapped() {
+    // ColumnSourceErrorsMore.al, Inline_DivZero_*: 28.5 and 29.0 wrap it. Served for a top-level data item's column
+    // (`reports/late_columns.rs`).
+    assert_eq!(
+        text(al_testkit::run_in(&src("1 div (Row.Id - Row.Id)"), "C", "F")),
+        "The SourceExpr for report control 'IntOrDec' is not valid. The following error occurred: Attempted to divide by zero.|ReportSourceExpression"
+    );
 }
 
 #[test]

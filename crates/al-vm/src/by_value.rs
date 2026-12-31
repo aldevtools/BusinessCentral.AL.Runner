@@ -43,9 +43,16 @@ impl Session {
         // A copy of Rec of a page an action opened through `RunPageLink` holds Rec's fields and not the link's filters
         // (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=` in OnOpenPage and OnAfterGetCurrRecord); what else it
         // answers is not pinned (`records::RUN_PAGE_LINK_COPY`). Filters Rec's own code added stay and refuse GetFilters.
+        // In OnOpenPage the filters of the RunPageView and of the target's SourceTableView are not handed either
+        // (`run_page_link_open/action_open.rs`).
         if let Some(link) = st.run_page_link.take() {
             if crate::records::same_filters(&st.filters, &link) {
                 st.filters.clear();
+            } else if self.action_open_rec_unchanged(rc) {
+                st.filters.clear();
+                // A read of the copy's view, `GetFilters` say, is then flagged (corpus PR 3140).
+                st.view_assumptions
+                    .insert(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
             }
             if st
                 .unpinned_buffer
@@ -286,6 +293,9 @@ impl Session {
         own: Vec<Value>,
         element: &RtType,
     ) -> Result<(), Signal> {
+        if matches!(element, RtType::Interface(_)) {
+            return crate::interfaces::stop_at_unset_element(into, own);
+        }
         for (i, own) in own.into_iter().enumerate() {
             let copied = into.borrow()[i].clone();
             let Value::Record(src) = &copied else { continue };

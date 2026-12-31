@@ -1779,6 +1779,11 @@ impl Lowerer<'_> {
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
+            if target_ty == Ty::Variant && is_variable_place(&place) && self.reads_interface(&kids[1]).is_some() {
+                // Returns before the text constant path, which asks this for every other value into a Variant.
+                self.multi_extends_into_variant(&target_ty, &kids[1])?;
+                return self.assign_interface_to_variant(place, value);
+            }
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
                 (Ty::Object(ObjKind::Interface, _), Ty::Object(ObjKind::Interface, _)) => {
                     Some("Interface.AssertAssigned#1")
