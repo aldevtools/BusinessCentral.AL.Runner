@@ -606,7 +606,10 @@ mod tests {
             element: String::new(),
             offset: 0,
         };
-        assert!(ws.scanned_subscriber_publishers(0, ObjKind::Codeunit, &scanned("Alone")).is_empty());
+        assert!(
+            ws.scanned_subscriber_publishers(0, ObjKind::Codeunit, &scanned("Alone"))
+                .is_empty()
+        );
     }
 
     /// Twin access cells, corpus PR 2560: beyond the pin, so through the assumption.
