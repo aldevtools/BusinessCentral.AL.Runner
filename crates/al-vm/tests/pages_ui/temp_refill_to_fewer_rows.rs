@@ -181,9 +181,9 @@ fn four_new_rows_from_another_change_or_run_form_are_refused() {
             r#"Rec.SetFilter("Entry No.", '>4'); Rec.DeleteAll(); Rec.Reset(); if Rec.FindSet() then repeat Rec.Modify(); until Rec.Next() = 0; if Rec.FindFirst() then; end; }"#,
         ),
         (
-            "tail delete and ModifyAll",
+            "ModifyAll of the held value",
             fill,
-            r#"Rec.SetFilter("Entry No.", '>4'); Rec.DeleteAll(); Rec.Reset(); Rec.ModifyAll(Name, 'x'); Rec.ModifyAll(Name, 'y'); if Rec.FindFirst() then; end; }"#,
+            r#"Fill(1, 4); Rec.SetRange("Entry No.", 1); Rec.ModifyAll(Name, 'R1'); Rec.Reset(); if Rec.FindFirst() then; end; }"#,
         ),
         ("delete, insert and Modify", fill, "Fill(1, 4); Rec.Modify(); end; }"),
         ("new values", fill, "Fill(1, 4); Rec.Name := 'X'; Rec.Modify(); end; }"),
