@@ -1462,11 +1462,13 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    The second run also refuses what the first run refused for another reason: the same partner tables, the same group 1
    filters and the same SingleInstance codeunits (`PartnerLogin::refuse_again`). When its login made no instance of one of
    those codeunits, the second run does not open.
-   Right before it calls the subscriber that raises the login, the second run asks the trigger setup of the tables BC
-   asks before a dependency app's login subscriber on a new database, in BC's order (`second_login::asked_before`). With
-   the Base Application loaded: 2000000073, 9008, 9150, 9152, 9151, 9153, 472, 2000000175, 2000000184, 2000000185,
-   1990, 3712, 1997, 1991, 1992 and 1996. Without it: 2000000073 and 9008. The answer of each ask is kept, so a later
-   write of that table asks no second time.
+   The second run asks the trigger setup of the tables BC asks before a dependency app's login subscriber on a new
+   database, in BC's order (`second_login::asks_of_run`): 2000000073 before the OnCompanyOpen subscribers, the others
+   right before the subscriber that raises the login. With the Base Application set: 2000000073, 9008, 9150, 9152, 9151, 9153, 472, 2000000175, 2000000184, 2000000185,
+   1990, 3712, 1997, 1991, 1992 and 1996. With the System Application alone: 2000000073 and 9008. The answer of each ask is kept, so a
+   later write of that table asks no second time. A write inside an ask asks for no setup. What a setup subscriber leaves
+   (rows, SingleInstance globals, a manual binding, WorkDate) stays, except a WorkDate set in the ask for 2000000073: BC
+   sets the work date after that ask.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
    `partner-login-through-microsoft`, whatever it read.
 4. Every other test keeps its result and its assumption ids from the first run. What a later codeunit starts from is also
@@ -1490,9 +1492,8 @@ the event to the partner subscribers alone, and refuses a test that reads such a
   writes a row, because BC's login asks them all the same (al-sema `reach_install_events`).
 - Which tables BC asks before the login depends on the installed Microsoft apps (first login of a database). Two sets
   are measured: with the Base Application (corpus PR 3102, "LFH T First Session", T01) and with the System Application
-  alone (the same PR, "LFS T First Session", T01). Any other set gets the list of one of the two, by whether the Base
-  Application is loaded. That is an assumption.
-- BC asks for 2000000073 before the OnCompanyOpen subscribers, the runner after them. What that changes is not measured.
-- A setup subscriber that writes a database row during one of these asks is not measured.
+  alone (the same PR, "LFS T First Session", T01). The first set is compared by equality: System Application, Base
+  Application, Business Foundation, System Application Test Library, Any and Permissions Mock. With any other set, also a
+  part of it or one with Library Assert, there is no second run and the first refusal stands.
 - End state: corpus tests pin the order and the list of tables asked before a dependency app's login subscriber. The login
   then runs through Microsoft's code in the first run, and this second run and the assumption id are deleted.

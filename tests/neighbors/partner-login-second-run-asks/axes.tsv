@@ -1,4 +1,4 @@
-# gate: al-testrun/src/runtime/second_login.rs, asked_before_open, asked_before; al-vm/src/globaltriggers.rs, ask_setup_of_login
+# gate: al-testrun/src/runtime/second_login.rs, asks_of_run; al-vm/src/globaltriggers.rs, ask_setup_before_company_open, in_login_ask
 # Every fact here is a rule of the asks, not a gate: BC does the same for each value (runner PR 12594, review round 9).
 place of the ask for 2000000073	rule
 what a setup subscriber does in the ask	rule

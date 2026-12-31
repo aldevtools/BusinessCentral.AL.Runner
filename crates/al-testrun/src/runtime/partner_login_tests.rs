@@ -240,11 +240,8 @@ fn only_the_test_refused_on_a_partner_holder_comes_from_the_second_run() {
         let (o, hits) = run_lazy("", &tests);
         assert_eq!(o.len(), 2, "{o:?}");
         assert!(o.iter().all(|(_, o)| *o == Outcome::Pass), "{o:?}");
-        assert_eq!(
-            marks(&hits, "Reads"),
-            ["install-company-triggers-all-apps", "partner-login-through-microsoft"],
-            "{hits:?}"
-        );
+        // The first ask fills the holder, before the login code reads a row of the install sessions.
+        assert_eq!(marks(&hits, "Reads"), ["partner-login-through-microsoft"], "{hits:?}");
         assert_eq!(marks(&hits, "Nothing"), nothing, "{hits:?}");
     }
 }

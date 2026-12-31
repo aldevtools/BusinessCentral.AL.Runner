@@ -153,7 +153,7 @@ codeunit 60925 "PL Asks"
         ByEvent: Codeunit "PL By Event";
         DeepCounter: Codeunit "PL Deep Counter";
     begin
-        // Only for tables asked in the login or by the check of the missing asks (2000000073, 472): a later ask that
+        // Only for tables asked in the login or before it (2000000073): a later ask that
         // read a refused holder would stop the whole codeunit.
         if TableId = 154 then begin // "Sys Log", which the platform stand-in writes before the raise
             Lazy.Fill('ask');
