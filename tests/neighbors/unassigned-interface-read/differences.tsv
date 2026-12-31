@@ -1,1 +1,2 @@
-# No difference expected: each test is a shape the change does not read.
+# Every other test is a shape the change does not read, and does not differ.
+NB Neighbors::Extended_Unset_ByValue	ASSUMED unassigned-interface-read (corpus PR 3163); main raised the same error later, inside the callee
