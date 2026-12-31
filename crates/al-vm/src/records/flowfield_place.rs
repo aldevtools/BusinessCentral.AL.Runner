@@ -152,7 +152,12 @@ impl Session {
     }
 
     /// [`Self::note_unmeasured_write`] for a check that can refuse such a write.
-    pub(crate) fn unmeasured_if_refused<T>(&mut self, rec: &Rec, t: &TableDef, r: Result<T, Signal>) -> Result<T, Signal> {
+    pub(crate) fn unmeasured_if_refused<T>(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        r: Result<T, Signal>,
+    ) -> Result<T, Signal> {
         if r.is_err() {
             self.note_unmeasured_write(rec, t);
         }

@@ -229,7 +229,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.note_unmeasured_write(rec, t);
         let code = self.table_code(rec, t, Write::Insert)?;
-        let base =self.sql_range_write_measured(rec) && !self.ret_used && !shape.auto;
+        let base = self.sql_range_write_measured(rec) && !self.ret_used && !shape.auto;
         // The Blob and subscriber cells measured a Date in 1753 (1753-06-15) and a DateTime in 1753 that stays in its minute
         // (1753-06-15 03:00): not a closing date, not 23:59:59.999.
         let cell_value = matches!(bad.insert, InsertEvidence::Reporter | InsertEvidence::ProbeHour);
@@ -354,7 +354,7 @@ impl Session {
             return Ok(());
         };
         self.note_unmeasured_write(rec, t);
-        let own_field =self.engine.program.objects[t.object as usize]
+        let own_field = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
             .and_then(|s| s.fields.get(pos))
