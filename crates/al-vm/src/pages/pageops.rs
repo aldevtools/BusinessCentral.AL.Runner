@@ -447,8 +447,7 @@ impl Session {
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
-        self.end_reads_of_rolled_back_row(st)?;
-        let read_outside_view = method.recv() != PageRecv::Page && super::runobject::reads_outside_view(st, name);
+        let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
         if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }

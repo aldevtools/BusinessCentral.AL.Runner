@@ -27,6 +27,12 @@ pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
 }
 
 impl Session {
+    /// [`reads_outside_view`] for a client's page call, after [`Self::end_reads_of_rolled_back_row`].
+    pub(in crate::pages) fn reads_row_outside_view(&mut self, st: &St, call: PageMethod) -> Result<bool, Signal> {
+        self.end_reads_of_rolled_back_row(st)?;
+        Ok(reads_outside_view(st, call))
+    }
+
     /// Ends the reads of [`reads_outside_view`] once the page's new row is no longer stored: `asserterror` rolled its
     /// insert back, which no cell measures (the cells raise in a TryFunction, the row stays). Called before a client call.
     pub(in crate::pages) fn end_reads_of_rolled_back_row(&mut self, st: &St) -> Result<(), Signal> {
