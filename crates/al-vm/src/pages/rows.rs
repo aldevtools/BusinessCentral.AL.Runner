@@ -1037,7 +1037,7 @@ impl Session {
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
         full: bool,
-        first_of_part: bool,
+        first_of_part: Option<al_builtins::value::RecordState>,
     ) -> Result<(), Signal> {
         // A ListPart with a full first window reads as a page of its own (corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart
         // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887); so does the read of a part's refill from its host's control,
@@ -1053,7 +1053,7 @@ impl Session {
         let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
         // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
         let filled_part =
-            short_part && first_of_part && self.page_rec(st).borrow().ascending && self.filled_part_is_measured(st);
+            short_part && first_of_part.as_ref().is_some_and(|v| v.ascending) && self.filled_part_is_measured(st);
         if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
@@ -1086,7 +1086,12 @@ impl Session {
                 break;
             }
         }
-        if filled_part {
+        if let Some(view) = first_of_part.filter(|_| filled_part) {
+            if !Self::same_view(&rec.borrow(), &view) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose triggers change the view (not pinned)",
+                );
+            }
             assume(Assumption::PartOpenRowsBeforeFirst);
             st.borrow_mut().filled_part_read = true;
             st.borrow_mut().filled_cursor_key = forward[0].key.clone();

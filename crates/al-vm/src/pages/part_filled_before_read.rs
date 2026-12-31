@@ -5,6 +5,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::RecordState;
 
 impl Session {
     /// The only kind of part served (corpus PR 3127): a ListPart with both OnFindRecord and OnNextRecord.
@@ -14,12 +15,16 @@ impl Session {
             && self.declares(st, "onnextrecord")
     }
 
-    /// Notes that a window read starts, and answers whether it is the first of a part whose Rec its host positioned.
-    pub(super) fn first_read_of_a_filled_part(&mut self, st: &St) -> bool {
+    /// Notes that a window read starts. On the first of a part whose Rec its host positioned, answers the view it starts in:
+    /// the walk forward and the walk back must hold one view.
+    pub(super) fn first_read_of_a_filled_part(&mut self, st: &St) -> Option<RecordState> {
         let mut s = st.borrow_mut();
         s.filled_part_reread |= std::mem::take(&mut s.filled_part_read);
         let first = !std::mem::replace(&mut s.window_was_read, true);
-        first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open && !s.open_reads_above
+        let filled =
+            first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open && !s.open_reads_above;
+        drop(s);
+        filled.then(|| self.page_rec(st).borrow().clone())
     }
 
     /// Whether the part and its host are of the measured kinds. No cell's part declares OnAfterGetCurrRecord.
@@ -104,9 +109,14 @@ impl Session {
         let served = |c: &St| c.borrow().filled_part_read || c.borrow().filled_part_reread;
         let (parts, hidden, modal) = {
             let s = st.borrow();
-            let parts: Vec<St> = s.parts.iter().map(|(_, c)| c.clone()).filter(served).collect();
+            let parts: Vec<(usize, St)> = s.parts.iter().filter(|(_, c)| served(c)).cloned().collect();
             (parts, s.hidden_parts.iter().any(|(_, c)| served(c)), s.modal)
         };
+        // A part hidden after the open stays in `parts`: its visibility now is what counts.
+        let mut hidden = hidden;
+        for (control, _) in &parts {
+            hidden |= !self.control_visible(st, *control)?;
+        }
         if hidden {
             return unsupported("closing a page whose hidden part was filled before its first read (not pinned)");
         }
@@ -128,7 +138,7 @@ impl Session {
         if parts.len() > 2 {
             return unsupported("closing a page with more than two parts filled before their first read (not pinned)");
         }
-        for child in parts.iter().rev() {
+        for (_, child) in parts.iter().rev() {
             let (changed, reread, on_row, on_first) = {
                 let c = child.borrow();
                 let first = c
@@ -143,7 +153,7 @@ impl Session {
                 )
             };
             if reread {
-                return unsupported("closing a page whose filled part was read again (not pinned)");
+                return unsupported("closing a page whose filled part was read again or closed before (not pinned)");
             }
             if changed {
                 return unsupported(
@@ -162,6 +172,8 @@ impl Session {
             }
             assume(Assumption::PartOpenRowsBeforeFirst);
             self.populate_current(child)?;
+            // A close that is vetoed and tried again is not measured: one close read per part.
+            child.borrow_mut().filled_part_reread = true;
         }
         Ok(())
     }
@@ -192,10 +204,19 @@ impl Session {
         }
     }
 
-    /// Where Rec stands after a test's call on a served part is the client's cursor row.
+    /// The held row Rec stands on after a test's move of a served part is the client's cursor row. A Rec that shows no held
+    /// row, as where a trigger wrote a key field, notes none, so the close refuses.
     pub(super) fn note_filled_part_cursor(&mut self, st: &St) -> Result<(), Signal> {
-        let key = self.row_key(&self.page_rec(st))?;
-        st.borrow_mut().filled_cursor_key = key;
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let held = {
+            let fields = rec.borrow().fields.to_vec();
+            st.borrow()
+                .window
+                .iter()
+                .any(|w| Self::same_key(&w.key, &key) && Self::same_key(&w.shown, &fields))
+        };
+        st.borrow_mut().filled_cursor_key = if held { key } else { Vec::new() };
         Ok(())
     }
 
