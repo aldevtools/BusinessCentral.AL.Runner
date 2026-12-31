@@ -303,6 +303,8 @@ impl Session {
         let update_only = matches!(ran.saves.as_slice(), [Update(false)]);
         let page_measured = match runs {
             READS_ROWS => list || sheet && update_only,
+            // Without the new-row line `refresh_after_validate_filter` owns it (corpus:"LT RZ Update From Validate"/RZ_PlainList_B_G1).
+            READS_AND_CURRENT if !st.borrow().new_line => false,
             RUNS_NONE | RUNS_NEW | READS_AND_NEW | READS_AND_CURRENT => list && update_only && st.borrow().mode == PageMode::Edit,
             _ => false,
         };
