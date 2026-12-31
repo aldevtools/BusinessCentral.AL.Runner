@@ -1268,6 +1268,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, host);
         let held_line = self.part_held_line(host, control, child)?;
+        child.borrow_mut().last_row_read = None;
         let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;

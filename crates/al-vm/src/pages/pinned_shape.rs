@@ -501,6 +501,21 @@ impl Session {
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
+        // The calls that cannot move the page.
+        if !matches!(
+            (call, m),
+            (TestCall::Read, _)
+                | (
+                    _,
+                    PageMethod::AssertEquals
+                        | PageMethod::Caption
+                        | PageMethod::Editable
+                        | PageMethod::Enabled
+                        | PageMethod::Visible
+                )
+        ) {
+            s.last_row_read = None;
+        }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {

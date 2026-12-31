@@ -19,6 +19,8 @@ pub(super) struct HeldLine {
     fields: Vec<Value>,
     /// It is the blank line of an empty view.
     blank: bool,
+    /// The row it read last, when that is not the line it shows (`PageState::last_row_read`).
+    last_read: Option<Vec<Value>>,
 }
 
 /// What became of the line a part held.
@@ -89,6 +91,7 @@ impl Session {
         Ok(Some(HeldLine {
             fields: self.page_rec(child).borrow().fields.to_vec(),
             blank: child.borrow().cursor != Cursor::Row,
+            last_read: child.borrow().last_row_read.clone(),
         }))
     }
 
@@ -215,7 +218,12 @@ impl Session {
     ) -> Result<bool, Signal> {
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = held.fields.into();
+        // A move of the host finds from the row the part read last, an action keeps the shown line.
+        let from = match held.last_read {
+            Some(row) if host_moved => row,
+            _ => held.fields,
+        };
+        probe.borrow_mut().fields = from.into();
         let now = match host_moved {
             true => self.finds(&probe, "=><")?.then_some(LineNow::OfOtherHostRow),
             false => self.line_after_action(host, &probe, held.blank)?,

@@ -768,6 +768,9 @@ pub struct PageState {
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,
+    /// The row a part with OnAfterGetRecord alone read last when it was read again from the line it held: the next move of its
+    /// host lands from this row, not from the shown one (`part_reload_landing.rs`). A test call that can move the part ends it.
+    pub last_row_read: Option<Vec<Value>>,
     /// `CurrPage.SetSelectionFilter(Rec)` ran on this page while it stood on no row: the part's next refresh with its host
     /// drops the filter (corpus:"LT HPSF Tests").
     pub selection_on_rec: bool,
