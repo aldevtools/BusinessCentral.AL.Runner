@@ -1405,6 +1405,7 @@ impl Session {
                 method.method()
             ));
         }
+        self.end_reads_of_rolled_back_row(&c.page)?;
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
