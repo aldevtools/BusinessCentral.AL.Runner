@@ -1,4 +1,5 @@
-PQ Tests::BindingMadeInAnAskStays	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
-PQ Tests::InsertInAnAskAsksNothing	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
-PQ Tests::RowInsertedInAnAskStays	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
-PQ Tests::WorkDateTheFirstAskSees	ASSUMED partner-login-through-microsoft (corpus PR 3102, open)
+# key	entry
+PQ Tests::BindingMadeInAnAskStays	ASSUMED company-open-pending-transaction,partner-login-through-microsoft (corpus PR 3102, open)
+PQ Tests::InsertInAnAskAsksNothing	ASSUMED company-open-pending-transaction,partner-login-through-microsoft (corpus PR 3102, open)
+PQ Tests::RowInsertedInAnAskStays	ASSUMED company-open-pending-transaction,partner-login-through-microsoft (corpus PR 3102, open)
+PQ Tests::WorkDateTheFirstAskSees	ASSUMED company-open-pending-transaction,partner-login-through-microsoft (corpus PR 3102, open)
