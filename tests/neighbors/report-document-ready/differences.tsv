@@ -80,9 +80,7 @@ P Ready Zero Tests::X_Ext_Pdf	ASSUMED report-document-ready-event,report-pdf-pla
 P Ready Zero Tests::X_Ext_Run	ASSUMED report-document-ready-event,report-run-without-output
 P Ready Zero Tests::X_Ext_RunModal	ASSUMED report-document-ready-event,report-run-without-output
 # bound in OnPostReport: not called (corpus PR 3091 Matrix BoundInOnPostReport_IsNotCalled)
-P St Tests::Bound_Language_AfterPlatform	ASSUMED report-document-ready-event
-P St Tests::Bound_Language_Static	ASSUMED report-document-ready-event
-P St Tests::Bound_Language_Variable	ASSUMED report-document-ready-event
+P St Tests::Bound_Xml_PlatformOnly	ASSUMED report-document-ready-event
 P St Tests::Bound_Xml_Static	ASSUMED report-document-ready-event
 P St Tests::Bound_Xml_Variable	ASSUMED report-document-ready-event
 # save as Xml: the event before OnPostReport; an unpinned session language stays refused

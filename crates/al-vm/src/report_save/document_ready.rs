@@ -159,8 +159,8 @@ impl Session {
     }
 
     /// The `OnDocumentReady` of an Xml save whose document no subscriber of ReportManagement gets: what a subscriber that set
-    /// Success wrote goes to the stream instead of the dataset. Only in the run for a document that OnPostReport follows: a
-    /// subscriber the test can see shows the order, which only the assumption measures; so is the false answer of its error.
+    /// Success wrote goes to the stream instead of the dataset. Only in the run when OnPostReport follows: a subscriber the
+    /// test can see shows the order, which only the assumption measures; so is the false answer of its error.
     fn raise_platform_event(&mut self, schema: &Schema, save: &mut SaveDocument, at: BoundAt) -> Result<(), Signal> {
         if self.document_ready_is_seen(at) {
             assume(Assumption::ReportDocumentReadyEvent);
@@ -215,12 +215,9 @@ impl Session {
             let handed = match self.save_goes_to_subscriber(schema, &save, at) {
                 Ok(true) => self.hand_over_save(schema, &mut save),
                 Ok(false) if save.platform_event && save.plain => {
-                    // In the run only for a document, where the order can show and the subscriber can Format in the report's
-                    // language (`region_unpinned`); else after the run.
-                    if save_makes_a_document(schema, &save)
-                        && has_on_post(run, schema)
-                        && al_builtins::format::FormatCtx::region_unpinned(self).is_none()
-                    {
+                    // In the run only where the order can show and the subscriber can Format in the report's language
+                    // (`region_unpinned`); else after the run.
+                    if has_on_post(run, schema) && al_builtins::format::FormatCtx::region_unpinned(self).is_none() {
                         self.raise_platform_event(schema, &mut save, at)
                     } else {
                         save.after_run = true;
