@@ -3,11 +3,21 @@
 //! every other (main's answer); [`measured_use`] names the measured report methods, `reports/excel_sheets.rs`
 //! `report_call` records a variable that had any other one.
 //!
-//! For a report that runs, its [`Stage`] decides: where the report itself is at that moment, never a trigger of another
-//! report. The effect waits in [`ClearedRunning`] until the running call ends, and is dropped when the report touches a
-//! temporary record of its own before that: such a report keeps main's answer. Measured (open corpus pull request 2845,
-//! ClearAllRunningReportTests.al): a procedure (Proc_None_Rows), a report handler (RepHandlerModal_None_Rows,
-//! RepHandlerRun_None_Rows), OnPreDataItem (PreItem_None_Rows) and OnAfterGetRecord (AfterGet_None_Rows).
+//! For a report that runs or is called, its [`Stage`] decides: the trigger the report itself is in and how that trigger
+//! ends, never the route that started the run, its extensions, data item count or records (open corpus pull request
+//! 2845, ClearAllRunningReportRouteTests.al "CARMRunning Route Tests", named below by test). The effect waits in
+//! [`ClearedRunning`] until the call ends, and is dropped when the report touches a temporary record of its own before
+//! that: such a report keeps main's answer.
+//!
+//! - OnPreDataItem, OnAfterGetRecord (Site_PreItem, Site_AfterGet) and the request page's OnQueryClosePage
+//!   (Site_ReqClose_Run): "The record is not open." when the trigger ends, also by `exit` or Skip (End_PreItem_Exit,
+//!   End_AfterGet_Skip); with Quit the run goes on and the variable is new (End_AfterGet_Quit, End_PreItem_Quit).
+//! - OnInitReport, OnPostReport (Site_Init, Site_PostReport), a procedure (Site_Proc, P1_runmodal_Proc,
+//!   End_Proc_ExitValue) and a report handler that calls one (RpOn_P1_runmodal_Handler): the variable is new.
+//!
+//! Every other place keeps main's answer: there Business Central ends with a NullReferenceException (OnPreReport,
+//! OnPostDataItem, OnOpenPage, Break, and OnAfterGetRecord of a data item with a column or a child item), or nothing is
+//! measured.
 
 use super::*;
 use crate::reports::{Flow, TrigKind};
@@ -63,12 +73,22 @@ impl ClearedRunning {
 struct Pending {
     report: Weak<RefCell<Instance>>,
     serial: u64,
-    /// The call is OnPreDataItem or OnAfterGetRecord: the run fails after it.
-    item: bool,
+    ends: Ends,
     /// The store and its global that gets a new instance.
     global: (Weak<RefCell<Instance>>, usize),
     /// The temporary records of the report.
     records: Vec<Weak<RefCell<RecordState>>>,
+}
+
+/// What the end of the call that cleared a report's holder does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ends {
+    /// The variable is new when the call returns.
+    Call,
+    /// OnPreDataItem or OnAfterGetRecord: [`Session::item_trigger_call`] reads how it ended.
+    ItemTrigger,
+    /// OnQueryClosePage: the run fails when its request page closed ([`Session::cleared_report_request_closed`]).
+    QueryClose,
 }
 
 /// Where a report is when the store that holds it is cleared.
@@ -76,13 +96,22 @@ struct Pending {
 enum Stage {
     /// None of its code runs and no handler has it.
     Idle,
-    /// OnPreDataItem or OnAfterGetRecord, the call with this serial: "The record is not open." when it returns.
-    Item(u64),
-    /// A procedure or the report handler, the call with this serial: the variable is new afterwards.
-    GoesOn(u64),
-    /// Every other place keeps main's answer: OnInitReport and OnPostReport, where that is the measured one, and the
-    /// places not measured or not confirmed.
+    /// A measured place: the call with this serial, and what its end does.
+    Runs(u64, Ends),
+    /// Every other place keeps main's answer.
     Kept,
+}
+
+/// Whether OnAfterGetRecord of data item `at` of the report is measured to run on: the item has no column and no child
+/// item, and no reportextension adds a column or a data item. Else Business Central ends with a NullReferenceException
+/// (L1_run_PreItem has the column beside it), or nothing is measured.
+fn after_get_runs_on(program: &al_ir::Program, report: &al_ir::Report, at: usize) -> bool {
+    let adds = |e: &usize| {
+        (program.objects[*e].report_ext.as_ref()).is_some_and(|x| !x.adds.is_empty() || !x.added.is_empty())
+    };
+    report.items[at].columns.is_empty()
+        && report.items.iter().all(|i| i.parent != Some(at))
+        && !report.extensions.iter().any(adds)
 }
 
 /// Whether a global of type `t` is a report, or an array of reports.
@@ -133,7 +162,8 @@ impl Session {
     /// instance: a variable that had an unmeasured report method ([`measured_use`]), an array of a store with rows that
     /// another variable holds too (`shared_rows_store`; one report there is measured, TwoGlobals_Procedure_NewReport
     /// :587), and a report that runs: it goes on with its instance ("CTRVRunning Method Tests" Rows_InProcedure,
-    /// ClearAllReportVarTests.al :496), and the variable gets the new one when the call ends.
+    /// ClearAllReportVarTests.al :496), and the variable gets the new one when the call ends. A report that runs or is
+    /// called does so whatever it was used for before (L1_runmodal_Proc, P1_xml_Proc).
     pub(super) fn report_gets_new_instance(
         &mut self,
         old: &Value,
@@ -143,17 +173,14 @@ impl Session {
         if shared_rows_store && matches!(old, Value::Array(_)) {
             return false;
         }
-        let mut reports = Vec::new();
-        reports_of(old, &mut reports);
-        if reports.iter().any(|n| self.had_unmeasured_use(n)) {
-            return false;
-        }
         if let Value::Codeunit(n) = old {
             let stage = self.report_stage(n);
             self.note_cleared_running(n, stage, (Rc::downgrade(at.0), at.1));
-            return stage == Stage::Idle;
+            return stage == Stage::Idle && !self.had_unmeasured_use(n);
         }
-        reports.iter().all(|n| self.report_stage(n) == Stage::Idle)
+        let mut reports = Vec::new();
+        reports_of(old, &mut reports);
+        (reports.iter()).all(|n| self.report_stage(n) == Stage::Idle && !self.had_unmeasured_use(n))
     }
 
     fn had_unmeasured_use(&self, n: &Rc<RefCell<Instance>>) -> bool {
@@ -161,23 +188,18 @@ impl Session {
     }
 
     fn note_cleared_running(&self, n: &Rc<RefCell<Instance>>, stage: Stage, global: (Weak<RefCell<Instance>>, usize)) {
-        let (serial, item) = match stage {
-            Stage::Item(serial) => (serial, true),
-            Stage::GoesOn(serial) => (serial, false),
-            Stage::Idle | Stage::Kept => return,
-        };
+        let Stage::Runs(serial, ends) = stage else { return };
         self.report.cleared_running.pending.borrow_mut().push(Pending {
             report: Rc::downgrade(n),
             serial,
-            item,
+            ends,
             global,
             records: report_records(n),
         });
     }
 
     /// The [`Stage`] of report `n`, from its own frames (a procedure one of its triggers called counts as that trigger)
-    /// or from the handler that has it. Measured with a temporary record in the report; its triggers in a run of a report
-    /// with one data item and no reportextension.
+    /// or from the handler that has it. Code of a reportextension on the stack is not measured.
     fn report_stage(&self, n: &Rc<RefCell<Instance>>) -> Stage {
         let inst = n.borrow();
         let base = |f: &&crate::CallFrame| f.instance == Rc::as_ptr(n);
@@ -189,32 +211,38 @@ impl Session {
         if outermost.is_none() && handler.is_none() && !ext_runs {
             return Stage::Idle;
         }
-        if ext_runs || report_records(n).is_empty() {
+        if ext_runs {
             return Stage::Kept;
         }
-        let first = match (outermost, handler) {
-            (Some(f), None) => f,
-            (None, Some((_, HandlerOf::Report, depth))) => {
-                return (self.call_stack.get(*depth)).map_or(Stage::Kept, |f| Stage::GoesOn(f.serial));
-            }
-            _ => return Stage::Kept,
+        let of_request_page = matches!(handler, Some((_, HandlerOf::RequestPage, _)));
+        let Some(first) = outermost else {
+            return match handler {
+                Some((_, HandlerOf::Report, depth)) => {
+                    (self.call_stack.get(*depth)).map_or(Stage::Kept, |f| Stage::Runs(f.serial, Ends::Call))
+                }
+                _ => Stage::Kept,
+            };
         };
-        let object = &self.engine.program.objects[inst.object as usize];
-        let trigger = |f: &&crate::CallFrame| object.routines.get(f.routine).is_some_and(|r| r.is_trigger);
-        let Some(t) = self.call_stack.iter().rev().filter(base).find(trigger) else {
-            return Stage::GoesOn(first.serial);
+        let program = &self.engine.program;
+        let object = &program.objects[inst.object as usize];
+        let trigger =
+            |f: &crate::CallFrame| Some((f.serial, f.routine, object.routines.get(f.routine).filter(|r| r.is_trigger)?));
+        let Some((serial, routine, t)) = self.call_stack.iter().rev().filter(base).find_map(trigger) else {
+            // A procedure that a request page handler calls is not measured.
+            return if of_request_page { Stage::Kept } else { Stage::Runs(first.serial, Ends::Call) };
         };
-        match object.report.as_ref().map(|r| (r, r.items.as_slice())) {
-            Some((r, [item]))
-                if inst.exts.is_empty()
-                    && r.extensions.is_empty()
-                    && self.report.dataset.is_none()
-                    && (item.on_pre == Some(t.routine) || item.on_after_get == Some(t.routine)) =>
-            {
-                Stage::Item(t.serial)
-            }
-            _ => Stage::Kept,
+        if t.name.eq_ignore_ascii_case("onqueryclosepage") {
+            return Stage::Runs(serial, Ends::QueryClose);
         }
+        let Some(report) = &object.report else { return Stage::Kept };
+        let at = Some(routine);
+        if report.on_init == at || report.on_post == at {
+            return Stage::Runs(serial, Ends::Call);
+        }
+        let item_trigger = report.items.iter().enumerate().any(|(i, item)| {
+            item.on_pre == at || item.on_after_get == at && after_get_runs_on(program, report, i)
+        });
+        if item_trigger { Stage::Runs(serial, Ends::ItemTrigger) } else { Stage::Kept }
     }
 
     /// Runs `call`, the handler `kind` that has the report `inst`.
@@ -231,13 +259,15 @@ impl Session {
         r
     }
 
-    /// The call of frame `left` ended: a cleared report it was a procedure or the handler of gets its new instance. A
-    /// call an error left keeps main's answer. The item triggers are [`Session::item_trigger_call`]'s.
+    /// The call of frame `left` ended: a cleared report it was a procedure, a handler, OnInitReport or OnPostReport of
+    /// gets its new instance. A call an error left keeps main's answer, an OnQueryClosePage too.
     #[cold]
     pub(crate) fn cleared_report_call_ends(&mut self, left: Option<crate::CallFrame>, returned: bool) {
         let Some(left) = left else { return };
-        let ended = (self.report.cleared_running).take(|p| !p.item && p.serial == left.serial);
-        for p in ended.into_iter().filter(|_| returned) {
+        let ended = (self.report.cleared_running).take(|p| {
+            p.serial == left.serial && (p.ends == Ends::Call || p.ends == Ends::QueryClose && !returned)
+        });
+        for p in ended.into_iter().filter(|p| returned && p.ends == Ends::Call) {
             self.give_new_instance(&p);
         }
     }
@@ -259,8 +289,8 @@ impl Session {
     }
 
     /// Calls the OnPreDataItem or OnAfterGetRecord `routine` of report `inst`. When the store that holds the report was
-    /// cleared in it, the run fails with "The record is not open." after the trigger ([`Stage::Item`]); a Skip, Break,
-    /// Quit or error in the same trigger is not measured and keeps main's answer.
+    /// cleared in it, the run fails with "The record is not open." after the trigger, also after a Skip; after a Quit
+    /// the variable is new and the run goes on. A Break or an error keeps main's answer.
     pub(crate) fn item_trigger_call(
         &mut self,
         object: usize,
@@ -272,13 +302,38 @@ impl Session {
         if !self.report.cleared_running.any() {
             return flow;
         }
-        let cleared =
-            (self.report.cleared_running).take(|p| p.item && std::ptr::eq(p.report.as_ptr(), Rc::as_ptr(&inst)));
-        if cleared.is_empty() || !matches!(flow, Ok(None)) {
+        let cleared = self.take_cleared(&inst, Ends::ItemTrigger);
+        if cleared.is_empty() || !matches!(flow, Ok(None | Some(Flow::Skip | Flow::Quit))) {
             return flow;
         }
         cleared.iter().for_each(|p| self.give_new_instance(p));
+        match flow {
+            Ok(Some(Flow::Quit)) => flow,
+            _ => Err(crate::unopened_refs::record_not_open()),
+        }
+    }
+
+    /// The request page of the run of report `inst` closed: `raises` when the run can fail there. An OnQueryClosePage
+    /// that cleared the report's holder fails the run; without `raises` (RunRequestPage, a handler error) the entry is
+    /// dropped, main's answer.
+    pub(crate) fn cleared_report_request_closed(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        raises: bool,
+    ) -> Result<(), Signal> {
+        if !self.report.cleared_running.any() {
+            return Ok(());
+        }
+        let cleared = self.take_cleared(inst, Ends::QueryClose);
+        if cleared.is_empty() || !raises {
+            return Ok(());
+        }
+        cleared.iter().for_each(|p| self.give_new_instance(p));
         Err(crate::unopened_refs::record_not_open())
+    }
+
+    fn take_cleared(&self, inst: &Rc<RefCell<Instance>>, ends: Ends) -> Vec<Pending> {
+        (self.report.cleared_running).take(|p| p.ends == ends && std::ptr::eq(p.report.as_ptr(), Rc::as_ptr(inst)))
     }
 
     /// A cleared report that runs touches its temporary record `rec`: what follows is not confirmed, so the report keeps
