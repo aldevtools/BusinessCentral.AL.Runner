@@ -641,8 +641,10 @@ impl Session {
     /// with or without triggers takes its data with it and a new company of the name starts empty
     /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212 with triggers, :425-461
     /// DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty without).
+    /// A session in another company does not delete the row of the test's company either: the test goes on in it.
     pub(crate) fn before_company_row_delete(&mut self, name: &str, _run_trigger: bool) -> Result<(), Signal> {
-        if !self.cx.company.is_empty() && name == &*self.cx.company {
+        let of_the_test = self.works_elsewhere() && self.companies.first().is_some_and(|c| c == name);
+        if of_the_test || (!self.cx.company.is_empty() && name == &*self.cx.company) {
             return unsupported("Delete of the session company's row in the Company table (not pinned)");
         }
         Ok(())
