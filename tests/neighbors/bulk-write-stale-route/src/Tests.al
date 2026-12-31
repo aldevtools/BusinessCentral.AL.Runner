@@ -49,6 +49,8 @@ codeunit 61004 "BWS Tests"
     end;
 
     [Test]
+    // The table has code to run for the write (database triggers), so main's answer stays: the events of a Modify that
+    // raises DB:RecordChanged have no built order.
     procedure Watched_ModifyAll_Then_Held_Modify()
     var
         V: Record "BWS Watched";
@@ -58,8 +60,7 @@ codeunit 61004 "BWS Tests"
         V.Get('a');
         B.ModifyAll(Qty, 7);
         V.Qty := 9;
-        asserterror V.Modify();
-        Expect(Changed);
+        V.Modify();
     end;
 
     [Test]

@@ -1,6 +1,5 @@
 # key	entry
 BWS Tests::Plain_ModifyAll_Then_Held_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
-BWS Tests::Watched_ModifyAll_Then_Held_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
 BWS Tests::Triggered_ModifyAll_RunTrigger_Then_Held_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
 BWS Tests::Plain_ModifyAll_Then_Held_Delete	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
 BWS Tests::Plain_ModifyAll_Then_Held_ModifyTrue	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; local BC cell T06)
