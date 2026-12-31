@@ -129,7 +129,6 @@ fn stated_properties_measured(engine: &Engine, target: usize) -> bool {
         .all(|(name, _)| MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p)))
 }
 
-
 /// Whether the target states no `SourceTableView`, or one of the measured forms: `where` clauses only, or
 /// `order(descending)` (the `Card_Sort` and `List_Sort` cells). A `sorting` clause is not measured.
 fn source_view_measured(engine: &Engine, target: usize) -> bool {
