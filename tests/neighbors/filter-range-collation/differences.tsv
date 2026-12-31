@@ -113,3 +113,6 @@ FRC Resp Kept Tests::ModifyInActionThenOtherRecord	ASSUMED latin-accent-order (c
 FRC Queue Tests::Kept_BatchesOfATriggerTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Kept_BatchesOfATimestampTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Kept_AMediaTable	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::New_AnImportedRowQueuedBehind	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::New_GetOfARowReadBefore	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Sent Tests::Main_PlainInsertAutoIncrementTable	ASSUMED latin-accent-order (corpus PR 3114)
