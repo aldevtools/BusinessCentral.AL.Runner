@@ -230,6 +230,7 @@ mod stale_own_modify;
 mod stale_rename;
 mod state_facts;
 mod state_render;
+pub use state_render::held::HeldSingles;
 mod state_stamp;
 mod stream_holder;
 mod table_facts;

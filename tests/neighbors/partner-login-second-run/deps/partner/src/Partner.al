@@ -151,6 +151,7 @@ codeunit 60925 "PL Asks"
         Both: Codeunit "PL Lazy Both";
         ByModify: Codeunit "PL By Modify";
         ByEvent: Codeunit "PL By Event";
+        DeepCounter: Codeunit "PL Deep Counter";
     begin
         // Only for tables asked in the login or by the check of the missing asks (2000000073, 472): a later ask that
         // read a refused holder would stop the whole codeunit.
@@ -160,8 +161,10 @@ codeunit 60925 "PL Asks"
             ByModify.Fill('ask');
             ByEvent.Fill('ask');
         end;
-        if TableId in [154, 2000000073] then
+        if TableId in [154, 2000000073] then begin
             Counter.Add(1);
+            DeepCounter.Bump();
+        end;
         if TableId in [154, 472] then
             PerTable.See(TableId);
     end;

@@ -220,6 +220,80 @@ codeunit 60961 "PL Link"
     end;
 }
 
+codeunit 60968 "PL Seven Deep Read"
+{
+    SingleInstance = true;
+
+    var
+        First: Codeunit "PL Link";
+
+    procedure Set(NewV: Text)
+    begin
+        First.Set(6, NewV);
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(First.Get(6));
+    end;
+}
+
+// Nine deep, and the setup asks that only BC makes change it: it stays refused.
+codeunit 60916 "PL Deep Counter"
+{
+    SingleInstance = true;
+
+    var
+        First: Codeunit "PL Link";
+
+    procedure Bump()
+    begin
+        First.Set(8, First.Get(8) + 'x');
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(First.Get(8));
+    end;
+}
+
+// Two holders that hold each other.
+codeunit 60948 "PL Ring One"
+{
+    SingleInstance = true;
+
+    var
+        Other: Codeunit "PL Ring Two";
+
+    procedure Keep(NewOther: Codeunit "PL Ring Two")
+    begin
+        Other := NewOther;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Other.Value());
+    end;
+}
+
+codeunit 60949 "PL Ring Two"
+{
+    SingleInstance = true;
+
+    var
+        Other: Codeunit "PL Ring One";
+
+    procedure Keep(NewOther: Codeunit "PL Ring One")
+    begin
+        Other := NewOther;
+    end;
+
+    procedure Value(): Text
+    begin
+        exit('A');
+    end;
+}
+
 codeunit 60962 "PL Eight Deep Read"
 {
     SingleInstance = true;
@@ -322,8 +396,14 @@ codeunit 60966 "PL Shared Login"
         NineRead: Codeunit "PL Nine Deep Read";
         NineChanged: Codeunit "PL Nine Deep Changed";
         Gate: Codeunit "PL Gate";
+        SevenRead: Codeunit "PL Seven Deep Read";
+        RingOne: Codeunit "PL Ring One";
+        RingTwo: Codeunit "PL Ring Two";
     begin
         Gate.Open();
+        SevenRead.Set('A');
+        RingOne.Keep(RingTwo);
+        RingTwo.Keep(RingOne);
         FillLists();
         FillOthers();
         EightRead.Set('A');

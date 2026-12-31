@@ -56,7 +56,11 @@ codeunit 60981 "PL Shared Two"
         EightChanged: Codeunit "PL Eight Deep Changed";
         NineRead: Codeunit "PL Nine Deep Read";
         NineChanged: Codeunit "PL Nine Deep Changed";
+        SevenRead: Codeunit "PL Seven Deep Read";
+        RingOne: Codeunit "PL Ring One";
     begin
+        if SevenRead.Get() = '' then;
+        if RingOne.Get() = '' then;
         Kept.ShareLists();
         Kept.ShareOthers();
         GiveAnEqualList();

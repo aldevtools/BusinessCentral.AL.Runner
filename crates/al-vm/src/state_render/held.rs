@@ -10,7 +10,8 @@
 //! gains, loses or swaps an outside holder reads differently, although its content is equal. The form keeps the addresses
 //! it names from being used again.
 //!
-//! Entry point: `Session::held_form`.
+//! Entry points: `Session::held_form`; for all SingleInstance codeunits of a session, `Session::held_singles` and
+//! `Session::singles_changed_since` (al-testrun `runtime/second_login.rs`).
 
 use super::{Out, Render};
 use crate::Session;
@@ -18,7 +19,7 @@ use al_builtins::value::{Instance, TableGlobals, Value};
 use al_ir::ObjKind;
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// The text of an instance of an object that nothing used yet, by object index; empty when it has no comparable form.
@@ -442,6 +443,59 @@ impl Session {
         let engine = self.engine.clone();
         self.slot_defaults(&engine.program.objects[object].globals)
     }
+
+    /// What the codeunit `object` holds now: its single instance's globals, or its declared values without one.
+    pub(crate) fn holder_form(&mut self, object: usize, declared: &mut Declared) -> Option<Rc<HeldForm>> {
+        match self.singletons.get(&object).cloned() {
+            Some(inst) => {
+                let inst = inst.try_borrow().ok()?;
+                self.held_form(&inst.globals, declared)
+            }
+            None => self.declared_form(object, declared),
+        }
+    }
+
+    /// What a new instance of `object` holds.
+    pub(crate) fn declared_form(&mut self, object: usize, declared: &mut Declared) -> Option<Rc<HeldForm>> {
+        let globals = self.declared_globals(object);
+        self.held_form(&globals, declared)
+    }
+
+    /// What every SingleInstance codeunit of this session holds now.
+    pub fn held_singles(&mut self) -> HeldSingles {
+        let mut declared = Declared::new();
+        let forms = (self.single_instances().into_iter())
+            .map(|o| (o, self.holder_form(o, &mut declared)))
+            .collect();
+        HeldSingles { forms, declared }
+    }
+
+    /// The SingleInstance codeunits (object index) that hold other than at `before`, a moment of this same session; one
+    /// with no comparable form counts as changed. `None`: one the session had no instance of then differs from a new one.
+    pub fn singles_changed_since(&mut self, mut before: HeldSingles) -> Option<BTreeSet<usize>> {
+        let mut changed = BTreeSet::new();
+        for o in self.single_instances() {
+            let now = self.holder_form(o, &mut before.declared);
+            let then = match before.forms.get(&o) {
+                Some(then) => then.clone(),
+                None => self.declared_form(o, &mut before.declared),
+            };
+            if now.is_some() && then == now {
+                continue;
+            }
+            if !before.forms.contains_key(&o) {
+                return None;
+            }
+            changed.insert(o);
+        }
+        Some(changed)
+    }
+}
+
+/// What the SingleInstance codeunits of a session held at one moment ([`Session::held_singles`]).
+pub struct HeldSingles {
+    forms: BTreeMap<usize, Option<Rc<HeldForm>>>,
+    declared: Declared,
 }
 
 #[cfg(test)]
@@ -580,6 +634,22 @@ codeunit 50403 Memo
             let (before, after) = forms(&["ReadAll"], then);
             assert!(before.is_some() && after.is_some() && before != after, "{then}");
         }
+    }
+
+    // A holder with no comparable form (here: its instance is in use) counts as changed, although nothing ran in between.
+    #[test]
+    fn a_holder_without_a_form_counts_as_changed() {
+        let l = al_testkit::compile(SRC);
+        let engine = crate::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let memo = l.program.objects.iter().position(|o| o.name == "Memo").unwrap();
+        let mut s = Session::new(engine);
+        let inst = s.codeunit_instance(memo);
+        let held = s.held_singles();
+        assert_eq!(s.singles_changed_since(held), Some(BTreeSet::new()));
+        let held = s.held_singles();
+        let in_use = inst.borrow_mut();
+        assert_eq!(s.singles_changed_since(held), Some([memo].into()));
+        drop(in_use);
     }
 
     // Helper keeps Memo's own empty List: it holds what a new Helper declares, but an Add through either is seen by both.

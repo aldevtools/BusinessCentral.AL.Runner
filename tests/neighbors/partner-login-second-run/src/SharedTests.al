@@ -117,6 +117,31 @@ codeunit 60973"PL Shared Tests"
         Expect(Holder.Get(), 'B');
     end;
 
+    [Test]
+    procedure HolderSevenDeepAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Seven Deep Read";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderInACycleOfTwoAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Ring One";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderNineDeepTheSetupAsksChange()
+    var
+        Holder: Codeunit "PL Deep Counter";
+    begin
+        if Holder.Get() = '' then
+            Error('empty');
+    end;
+
     local procedure Expect(Actual: Text; Expected: Text)
     begin
         if Actual <> Expected then

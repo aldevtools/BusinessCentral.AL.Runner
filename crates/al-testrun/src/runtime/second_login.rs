@@ -36,7 +36,7 @@ pub(super) fn refuse_counted_asks(
     const WHO: &str = "the trigger setup asks of BC's login that the runner does not make";
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let changed = twin().map(|mut twin| -> Result<_, NotOpened> {
-        let (before, held) = (twin.left_stamp(), twin.single_states());
+        let (before, held) = (twin.left_stamp(), twin.held_singles());
         let since = twin.store_mut().change_counter();
         crate::install::call_before_first_test(lowered, &mut twin, WHO, |s| {
             ASKED_ON_BC_ONLY.iter().try_for_each(|&table| s.ask_setup_of(table))
@@ -47,9 +47,8 @@ pub(super) fn refuse_counted_asks(
         change.singles.clear();
         let rows = !twin.store_mut().tables_changed_since(since).is_empty();
         let nothing_else = !rows && change.is_empty() && before.group1_changed(&after).is_empty();
-        let now = twin.single_states();
-        let singles = super::held_login::differing_singles(&held, &now, |o| twin.single_new_state(o));
-        Ok(singles.filter(|_| nothing_else))
+        // Two moments of one session: the comparison of the holder watch, whatever the depth of a value.
+        Ok(twin.singles_changed_since(held).filter(|_| nothing_else))
     });
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);

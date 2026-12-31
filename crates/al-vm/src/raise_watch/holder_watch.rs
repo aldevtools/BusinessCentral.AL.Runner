@@ -134,21 +134,4 @@ impl Session {
             w.noted.changers.entry(o).or_default().insert(who);
         }
     }
-
-    /// What holder `o` holds now: its instance's globals, or its declared values without an instance.
-    fn holder_form(&mut self, o: usize, declared: &mut Declared) -> Form {
-        match self.singletons.get(&o).cloned() {
-            Some(inst) => {
-                let inst = inst.try_borrow().ok()?;
-                self.held_form(&inst.globals, declared)
-            }
-            None => self.declared_form(o, declared),
-        }
-    }
-
-    /// What a new instance of `o` holds.
-    fn declared_form(&mut self, o: usize, declared: &mut Declared) -> Form {
-        let globals = self.declared_globals(o);
-        self.held_form(&globals, declared)
-    }
 }
