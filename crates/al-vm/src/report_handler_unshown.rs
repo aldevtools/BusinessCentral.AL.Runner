@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use al_builtins::value::{Instance, Value};
 
+use crate::clear_shared_codeunit::HandlerOf;
 use crate::reports::Schema;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -54,7 +55,9 @@ impl Session {
         // The handler takes the run over: its Run or RunModal of the instance runs it (corpus:"LT AE Report Handler Calls"/Handler_RunsReport, corpus:"LT AE Report Handler Calls"/Handler_RunsReportModal), so the
         // instance does not count as running while the handler runs.
         let running = std::mem::take(&mut self.report.report_running);
-        let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
+        let called = self.in_handler_of(inst, HandlerOf::Report, |s| {
+            s.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]))
+        });
         self.report.report_running = running;
         called?;
         Ok(true)

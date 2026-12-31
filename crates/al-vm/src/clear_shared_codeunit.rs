@@ -24,7 +24,7 @@ mod temp_rows;
 mod uncalled_tree;
 mod walk;
 
-pub(crate) use report_variable::measured_use;
+pub(crate) use report_variable::{ClearedRunning, HandlerOf, measured_use};
 pub(crate) use uncalled_tree::RunCaller;
 pub(crate) use walk::TestLocals;
 
@@ -1183,6 +1183,10 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
                 let object = rc.borrow().object;
                 *v = Value::default_for(&RtType::Codeunit(object));
+                Ok(())
+            }
+            (RtType::Codeunit(_), Value::Codeunit(rc)) if self.plain_codeunit(rc.borrow().object as usize) => {
+                self.cleared_store_reports(self.clear_place(p, f), rc);
                 Ok(())
             }
             (RtType::Array(_, el), Value::Array(items))

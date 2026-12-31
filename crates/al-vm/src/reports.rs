@@ -1088,7 +1088,7 @@ impl Session {
     }
 
     /// Runs a report trigger and returns what it asked for with Skip, Break or Quit.
-    fn report_trigger_call(
+    pub(crate) fn report_trigger_call(
         &mut self,
         object: usize,
         routine: usize,
@@ -1837,7 +1837,7 @@ impl Session {
         // "for every trigger the base runs first, then the extensions").
         let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
         if let Some(t) = item.on_pre {
-            match self.report_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
+            match self.item_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
                 Some(Flow::Quit) => return Ok(true),
                 Some(Flow::Break) => no_rows = true,
                 _ => {}
@@ -1871,7 +1871,7 @@ impl Session {
             self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforeRow)?;
             let mut flow = None;
             if let Some(t) = item.on_after_get {
-                flow = self.report_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
+                flow = self.item_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
             }
             match flow {
                 Some(Flow::Quit) => return Ok(true),

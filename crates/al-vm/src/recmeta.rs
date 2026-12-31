@@ -172,6 +172,9 @@ impl Session {
     /// (corpus:"Probe Format Record"/FormatRecord_IsTheFieldsJoinedByTab_FlowFieldsLast, corpus:"Probe Format Record"/TabText, corpus:"Probe Format Record"/FormatRecord_ClearedRecord_ShowsInitialValues, corpus:"Probe Format Record"/FormatRecord_DiffersWithAnyOneField_AndNotForCopies). A FlowFilter field is left out: nothing
     /// pins it (docs/probes-needed.md).
     pub(crate) fn format_composite_value(&mut self, v: &Value) -> Option<Result<String, Signal>> {
+        if let Value::Record(r) = v {
+            self.cleared_report_record_used(r);
+        }
         let (rec, only) = match v {
             // Format(Rec) reads every field of the buffer: refused on the marks a field read refuses.
             Value::Record(r) => match crate::records::buffer_read_refused(r, None) {

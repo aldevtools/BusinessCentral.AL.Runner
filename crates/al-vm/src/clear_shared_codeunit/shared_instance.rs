@@ -182,11 +182,11 @@ impl Session {
             let object = rc.borrow().object as usize;
             let slots = &engine.program.objects[object].globals;
             let mut fresh = self.slot_defaults(slots);
-            for ((old, new), slot) in rc.borrow().globals.iter().zip(fresh.iter_mut()).zip(slots) {
+            for (i, ((old, new), slot)) in (rc.borrow().globals.iter().zip(fresh.iter_mut()).zip(slots)).enumerate() {
                 // A report variable, alone or in an array, gets a new instance where that is measured, else keeps the
                 // one it has (`report_variable.rs`). One nothing made reads the same.
                 if is_report(&engine.program, &slot.ty) {
-                    if !self.report_gets_new_instance(old, shared_rows_store)? {
+                    if !self.report_gets_new_instance(old, shared_rows_store, (rc, i)) {
                         *new = old.clone();
                     } else if any_made(old) {
                         assume(Assumption::ClearAllKeepsTempRows);

@@ -1056,9 +1056,8 @@ pub(crate) struct ReportState {
     /// Report variables that had a report method `ClearAll()` over a store is not measured after
     /// (`clear_shared_codeunit/report_variable.rs` `measured_use`): such a variable keeps its instance there.
     pub(crate) unmeasured_use: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Temporary records of a report whose method was running when `ClearAll()` reset the store holding it, each with the
-    /// serial of that call (`clear_shared_codeunit/report_variable.rs` `dropped_record_use`).
-    pub(crate) dropped_temp_records: Vec<(u64, std::rc::Weak<RefCell<al_builtins::value::RecordState>>)>,
+    /// The reports that run and whose store `ClearAll()` or `Clear` reset (`clear_shared_codeunit/report_variable.rs`).
+    pub(crate) cleared_running: crate::clear_shared_codeunit::ClearedRunning,
     /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
     /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
     pub(crate) fresh_receiver: bool,
