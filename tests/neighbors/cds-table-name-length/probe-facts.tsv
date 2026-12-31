@@ -17,3 +17,20 @@ name-characters	non-ASCII	NOT MEASURED the probe holds ASCII names only
 reader-app	same app as the table	corpus-pr3121:"Test Cds Long Table Names"/AllObjObjectNameIsCutTo30
 reader-app	another app	NOT MEASURED one app only
 table-information	CDS row	NOT MEASURED OnPrem scope, no corpus case
+object-kind	enum	corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object-kind	enumextension	corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object-kind	permissionsetextension	corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object-kind	controladdin	corpus-pr3121:"Test Long Object Names"/ControlAddInAndInterfaceHaveNoRow
+object-kind	interface	corpus-pr3121:"Test Long Object Names"/ControlAddInAndInterfaceHaveNoRow
+name-length	30	corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCaptionAreNotCut
+name-length	99	corpus-pr3121:"Test Long Object Names"/NameFilterTakesOnlyTheCutName
+name-length	short-CDS-13	corpus-pr3121:"Test Cds Long Table Names"/ShortNamedCdsTableIsOfTypeCrm
+enum-caption	declared	corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+enum-caption	none	corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+enum-caption	declared-on-a-short-name	NOT MEASURED main answer kept
+same-first-30	two-enums	corpus-pr3121:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames
+table-type-filter	Normal	corpus-pr3121:"Test Cds Long Table Names"/TableTypeFilterSeesACdsTableAsCrmNotNormal
+table-type-filter	CRM	corpus-pr3121:"Test Cds Long Table Names"/TableTypeFilterSeesACdsTableAsCrmNotNormal
+table-type-filter	not-CRM	corpus-pr3121:"Test Cds Long Table Names"/TableTypeFilterSeesACdsTableAsCrmNotNormal
+name-filter	wildcard-head	corpus-pr3121:"Test Long Object Names"/NameFilterTakesOnlyTheCutName
+name-filter	wildcard-past-30	corpus-pr3121:"Test Long Object Names"/NameFilterTakesOnlyTheCutName
