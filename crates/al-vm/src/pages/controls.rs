@@ -53,7 +53,7 @@ impl Session {
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
         let r = match (
-            self.control_set_value_now(st, idx, args),
+            self.control_set_value_or_refuse(st, idx, args),
             self.pages.set_value_insert_error.take(),
         ) {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
@@ -309,8 +309,8 @@ impl Session {
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
-    /// The body of `control_set_value_now` (`shown.rs`), which turns an error into `unread` when that is set.
-    pub(super) fn control_set_value_typed(
+    /// Called through `control_set_value_or_refuse` (`shown.rs`), which turns an error into `unread` when that is set.
+    pub(super) fn control_set_value_now(
         &mut self,
         st: &St,
         idx: usize,

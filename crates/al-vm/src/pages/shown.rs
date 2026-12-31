@@ -474,9 +474,14 @@ impl Session {
     /// so it serves a control whose value a test's own read refuses. The old value reaches the test only when the write
     /// raises (the value put back, the ordinal an error names). What a read gives is not pinned there either: such a
     /// SetValue keeps the refusal of the read.
-    pub(super) fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+    pub(super) fn control_set_value_or_refuse(
+        &mut self,
+        st: &St,
+        idx: usize,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         let mut unread = None;
-        match (self.control_set_value_typed(st, idx, args, &mut unread), unread) {
+        match (self.control_set_value_now(st, idx, args, &mut unread), unread) {
             (Err(Signal::Error(_)), Some(refusal)) => Err(refusal),
             (result, _) => result,
         }
