@@ -104,6 +104,61 @@ page 50834 "HNO Doc"
     }
 }
 
+page 50836 "HNO Find Lines"
+{
+    PageType = ListPart;
+    SourceTable = "HNO Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Act) { ApplicationArea = All; trigger OnAction() begin Log.Add('act'); end; }
+        }
+    }
+
+    var
+        Log: Codeunit "HNO Log";
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N[' + xRec."Head No." + ']');
+    end;
+}
+
+page 50837 "HNO Find Doc"
+{
+    PageType = Document;
+    SourceTable = "HNO Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "HNO Find Lines") { ApplicationArea = All; SubPageLink = "Head No." = field("No."); }
+        }
+    }
+}
+
 codeunit 50835 T
 {
     Subtype = Test;
@@ -147,6 +202,29 @@ codeunit 50835 T
         Log.Reset();
         P."No.".SetValue('N1');
         Expect(6);
+    end;
+
+    // Cell A_FN_E_PA (BC 28.5): a part with OnFindRecord and OnNewRecord that showed a line. New() runs nothing; the part's
+    // action runs one pass before its body and one after it, which looks for the line with => first.
+    [Test]
+    procedure FindPartRunsNothingAtNewAndAPassAroundItsAction()
+    var
+        Line: Record "HNO Line";
+        P: TestPage "HNO Find Doc";
+        Wanted: Text;
+    begin
+        Init();
+        Line."Head No." := 'H1';
+        Line."Line No." := 10000;
+        Line.Insert();
+        P.OpenEdit();
+        Log.Reset();
+        P.New();
+        Expect(0);
+        P.Lines.Act.Invoke();
+        Wanted := 'F=><;N[H1];N[];N[H1];act;F=>;F=><;N[H1];N[];N[H1];';
+        if Log.Take() <> Wanted then
+            Error('wanted %1 got %2', Wanted, Log.Take());
     end;
 
     // A non-key field typed on a view Document: two rounds, and Close runs none.
