@@ -672,7 +672,7 @@ impl Session {
         let on = if procedure && kind != "10" {
             rec.clone()
         } else {
-            Rc::new(RefCell::new(rec.borrow().clone()))
+            Rc::new(RefCell::new(rec.borrow().working_copy()))
         };
         let expr = match self.call_on_record(object, routine, on, None, Vec::new())?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),

@@ -902,7 +902,7 @@ impl Session {
             _ => None,
         };
         let view = Box::new(SavedView {
-            rec: self.page_rec(st).borrow().clone(),
+            rec: self.page_rec(st).borrow().working_copy(),
             writes: self.write_mark(),
             rows,
             extra,

@@ -5,6 +5,7 @@
 
 mod row_source;
 pub use row_source::RowSource;
+mod transfer;
 
 pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
@@ -409,8 +410,8 @@ impl std::fmt::Debug for FilterGeneration {
     }
 }
 
-/// Everything a record variable carries.
-#[derive(Debug, Clone)]
+/// Everything a record variable carries. It has no `Clone`: a copy names its way ([`RecordState::transfer`]).
+#[derive(Debug)]
 pub struct RecordState {
     /// Object index of the table.
     pub table: u32,
@@ -1228,8 +1229,8 @@ impl RecordState {
     /// [`RecordState::security_filtering_unmeasured_copy`] as well, and so does a copy of an element of an array declared with
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
-    pub fn copy_as_new_variable(&self) -> RecordState {
-        let mut st = self.clone();
+    pub fn copy_as_new_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.transfer(transfer);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
@@ -1264,8 +1265,8 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self) -> RecordState {
-        let mut st = self.copy_as_new_variable();
+    pub fn copy_as_unmeasured_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.copy_as_new_variable(transfer);
         st.security_filtering_unmeasured_copy(self);
         st
     }

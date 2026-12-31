@@ -528,7 +528,7 @@ impl Session {
                 return Ok(None);
             }
             let listed = self.has_own_repeater(st);
-            let read = Rc::new(RefCell::new(view.borrow().clone()));
+            let read = Rc::new(RefCell::new(view.borrow().working_copy()));
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &read, &mut [Value::Text("=<>".into())])?;
             let row = read.borrow().fields.clone();
@@ -624,7 +624,7 @@ impl Session {
     /// (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record). The filters that came with the record
     /// of `SetRecord` are not in it (cells VR1 of the matrix `record-after-close`, al-runner issue 12036).
     pub(super) fn view_at_close(&self, st: &St, rec: &Rec) -> Rec {
-        let mut view = rec.borrow().clone();
+        let mut view = rec.borrow().working_copy();
         view.view_assumptions.clear();
         if let Some(given) = Self::given_by_set_record(st) {
             let given = given.borrow();
