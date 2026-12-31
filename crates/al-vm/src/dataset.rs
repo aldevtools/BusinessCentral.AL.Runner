@@ -148,7 +148,12 @@ fn escape_as(text: &str, attribute: bool) -> Result<String, Signal> {
 /// 3166, objects/report/general/W3ReportDataset.al `Column_ControlCharacters`, `Captions_WithATab_StayRaw`): a TAB in every
 /// element; with `value_controls` (a column over a Text value) the other measured characters too.
 fn measured_control(c: char, value_controls: bool) -> bool {
-    c == '\t' || value_controls && matches!(c, '\u{1}' | '\u{8}' | '\u{B}' | '\u{C}' | '\u{1F}' | '\u{7F}' | '\u{85}')
+    c == '\t'
+        || value_controls
+            && matches!(
+                c,
+                '\u{1}' | '\u{8}' | '\u{B}' | '\u{C}' | '\u{1F}' | '\u{7F}' | '\u{85}'
+            )
 }
 
 /// [`escape_xml`] of an element's text. `plain_xml`: a plain Xml stream save, where [`measured_control`] characters are
@@ -164,12 +169,7 @@ fn escape_element(text: &str, column_line_breaks: bool, plain_xml: bool, value: 
     Ok(out)
 }
 
-fn escape_xml(
-    text: &str,
-    attribute: bool,
-    column_line_breaks: bool,
-    controls: Option<bool>,
-) -> Result<String, Signal> {
+fn escape_xml(text: &str, attribute: bool, column_line_breaks: bool, controls: Option<bool>) -> Result<String, Signal> {
     // Rendered content never goes into a dataset or a query file: its characters would be written as known bytes into a
     // buffer without a mark (ADR-040 amendment 2026-11-12, A3b: a use that is not in table A3 refuses).
     if al_builtins::rendered_text::holds(text) {

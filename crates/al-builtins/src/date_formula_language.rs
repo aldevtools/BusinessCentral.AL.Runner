@@ -246,7 +246,7 @@ pub(crate) fn german_unit_missing(f: &str) -> String {
     )
 }
 
-fn language_answer(formula: &str,language: i32, unit_error: bool) -> Option<Result<Value, Signal>> {
+fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Result<Value, Signal>> {
     if !matches!(language, 1030 | 1031 | 1036 | 1044 | 1053) || !formula.chars().any(char::is_alphabetic) {
         return None;
     }
