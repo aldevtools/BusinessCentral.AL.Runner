@@ -12,4 +12,32 @@ InsertAllowed	false	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEdi
 event publisher attribute	IntegrationEvent(false, false)	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
 app of the subscriber and the caller	another app	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnNoneEditEqZero_NoFilter
 subscriber to an event of the trapped page	yes	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestCalledEqZero_NoFilter
-raising procedure called before Run	yes	corpus-pr3048:"XA WFC Tests"/TestFilter_SetFilter_OwnTestCalledEqZero_NoFilter
+call before trapped Run	none	corpus-pr3128:"XA R2 WCM Tests"/Run_None_Bool
+call before trapped Run	procedure raising nothing	corpus-pr3128:"XA R2 WCM Tests"/Run_Noop_Bool
+call before trapped Run	raising procedure	corpus-pr3128:"XA R2 WCM Tests"/Run_Raise_Bool
+call before trapped Run	procedure filling Rec	corpus-pr3128:"XA R2 WCM Tests"/Run_FillRec_Bool
+call before trapped Run	procedure filtering Rec on another field	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterOtherField_Bool
+call before trapped Run	procedure filtering Rec on the filtered field	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterSameField_Bool
+call before trapped Run	procedure setting a page variable	corpus-pr3128:"XA R2 WCM Tests"/Run_SetPageVar_Bool
+filtered field type	Boolean	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Bool
+filtered field type	Enum	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Enum
+filtered field type on a trapped Run	Boolean	corpus-pr3128:"XA R2 WCM Tests"/Run_Raise_Bool
+filtered field type on a trapped Run	Enum	corpus-pr3128:"XA R2 WCM Tests"/Run_Raise_Enum
+filter text	=0	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Enum
+filter text	=1	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Enum
+where the caller chain starts	a test calls	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Enum
+where the caller chain starts	action of another page	corpus-pr3128:"XA R2 WCM Tests"/Caller_Page_Edit_Enum
+where the caller chain starts	nobody calls	corpus-pr3128:"XA R2 WCM Tests"/Caller_None_Edit_Enum
+where the caller chain starts	action a page extension adds to another page	corpus-pr3128:"XA R2 WCM Tests"/Caller_ExtAction_Edit_Bool
+page opened by	OpenEdit	corpus-pr3128:"XA R2 WCM Tests"/Caller_Page_Edit_Enum
+page opened by	OpenView	corpus-pr3128:"XA R2 WCM Tests"/Caller_Page_View_Enum
+page opened by	Page.Run from the invoked action, trapped	corpus-pr3128:"XA R2 WCM Tests"/Invoked_ExtAction_Enum
+OnNewRecord	declared	corpus-pr3128:"XA R2 WCM Tests"/Caller_TestNew_Edit_Enum
+OnNewRecord	not declared	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Enum
+app of the subscriber and the caller	same app	corpus-pr3128:"XA R2 WCM Tests"/Caller_Test_Edit_Bool
+kept filter on the filtered field	SetRange true on Boolean	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterSameField_Bool
+kept filter on the filtered field	SetRange Beta on Enum	corpus-pr3128:"XA R2 WCM Tests"/Run_FilterSameField_Enum
+enum shape	no extension, no empty caption, no CaptionML	corpus-pr3128:"XA R2 WCM Tests"/Run_Raise_Enum
+# Not measured (corpus PR 3128): manual subscriber; event with IncludeSender; List page; table that is not temporary; InsertAllowed true;
+# part or modal page; enum with an empty caption, extensible enum, enumextension, CaptionML; other filter texts and field types;
+# OnNewRecord together with a trapped Run; the 27 and 29 series (the CI of the corpus PR).

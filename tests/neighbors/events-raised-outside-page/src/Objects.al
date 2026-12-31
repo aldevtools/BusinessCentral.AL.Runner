@@ -19,6 +19,7 @@ enum 50000 "NB Kind"
 {
     value(0; Alpha) { }
     value(1; Beta) { }
+    value(2; Gamma) { }
 }
 
 page 50013 "NB New"
@@ -38,6 +39,7 @@ page 50013 "NB New"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -93,6 +95,7 @@ page 50014 "NB Filtered"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -145,7 +148,7 @@ codeunit 50000 "NB Fill"
             Line.Init();
             Line.Id := I;
             Line.IsHist := I mod 3 = 0;
-            Line.Kind := Enum::"NB Kind".FromInteger(I mod 2);
+            Line.Kind := Enum::"NB Kind".FromInteger(I mod 3);
             Line.Insert(true);
         end;
         Line.FindFirst();
@@ -169,6 +172,7 @@ page 50001 "NB Nobody"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -220,6 +224,7 @@ page 50002 "NB Test Calls"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -271,6 +276,7 @@ page 50003 "NB Other Action"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -322,6 +328,7 @@ page 50004 "NB Ext Nobody"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -376,6 +383,7 @@ page 50005 "NB Local"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -427,6 +435,7 @@ page 50006 "NB Internal"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -478,6 +487,7 @@ page 50007 "NB Codeunit Proc"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -539,6 +549,7 @@ page 50008 "NB Row Trigger"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -605,6 +616,7 @@ page 50009 "NB Source Expr"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -673,6 +685,7 @@ page 50010 "NB Attributed"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -776,6 +789,7 @@ page 50011 "NB Ext Action"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }
@@ -827,6 +841,7 @@ page 50012 "NB Silent"
             {
                 field(IdCtl; Rec.Id) { ApplicationArea = All; }
                 field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+                field(KindCtl; Rec.Kind) { ApplicationArea = All; }
             }
         }
     }

@@ -1,11 +1,18 @@
 # gate: al-vm/src/pages/event_raise_sites.rs, called_from_outside
 # gate: al-vm/src/pages/filter_eq_text.rs, eq_text_trapped_run_cell
-where the caller chain starts	cells	nobody calls|a test calls|action of another page
+# gate: al-vm/src/pages/filter_eq_text.rs, trapped_kept_boolean_read
+# gate: al-vm/src/pages/filter_enum_text.rs, enum_trapped_ordinal
+where the caller chain starts	cells	nobody calls|a test calls|action of another page|action a page extension adds to another page
 raising procedure declared in	rule
-filter text	rule
-page opened by	cells	OpenEdit|Page.Run and Trap
+filter text	cells	=0|=1
+filtered field type	cells	Boolean|Enum
+filtered field type on a trapped Run	cells	Boolean|Enum
+call before trapped Run	rule
+page opened by	cells	OpenEdit|OpenView|Page.Run and Trap|Page.Run from the invoked action, trapped
+OnNewRecord	cells	declared|not declared
+kept filter on the filtered field	cells	SetRange true on Boolean|SetRange Beta on Enum
+enum shape	cells	no extension, no empty caption, no CaptionML
 InsertAllowed	cells	false
 event publisher attribute	cells	IntegrationEvent(false, false)
 app of the subscriber and the caller	no-shape	BC does not tell the app apart (CLAUDE.md rule 3)
 subscriber to an event of the trapped page	cells	yes
-raising procedure called before Run	no-shape	a call of the page's own procedure is AL code that ran, not part of how the page was opened (PageRunCall::VariableRunOnly does not count it)
