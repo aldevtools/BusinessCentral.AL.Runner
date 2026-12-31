@@ -238,6 +238,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: Moves in the list after SaveRecord alone. Entry: `list_move`.
 - `pages/filter_new_line/opened_row.rs`: Header filter while the page stands on its opening row. Entry: `opened_row_refresh`.
+- `pages/request_binding.rs`: The variable behind a report request page control. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
