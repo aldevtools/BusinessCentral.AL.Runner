@@ -25,8 +25,9 @@ pub(super) fn applies(r: &ast::Routine, ret: Option<&RtType>) -> bool {
     r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean))
 }
 
-/// `body` with the answer that starts as Yes; `ret` is the local of a named return value.
-pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>) -> Vec<S> {
+/// `body` with the answer that starts as Yes; `ret` is the local of a named return value; `page_extension` for the trigger
+/// of a pageextension.
+pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>, page_extension: bool) -> Vec<S> {
     let Some(ret) = ret else {
         body.push(S::Exit(Some(yes())));
         return body;
@@ -34,20 +35,49 @@ pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::S
     let ret = ir::Place::Local(ret);
     let mut by_ref = false;
     types::for_each_expr_post(&body, &mut |e| types::expr_refs(e, &mut |p| by_ref |= *p == ret));
-    let mut body = if by_ref {
-        let given = ir::Place::Local(locals.len());
-        locals.push(ir::Slot::new("__given", RtType::Boolean));
-        mark_references(body, &ret, &given)
-    } else {
-        body
-    };
+    if by_ref {
+        let mut flag = |name: &str| {
+            locals.push(ir::Slot::new(name, RtType::Boolean));
+            ir::Place::Local(locals.len() - 1)
+        };
+        let (given, handed) = (flag("__given"), flag("__handed"));
+        body = mark_references(body, &ret, &given, &handed);
+        if page_extension {
+            body = refuse_handed_false(body, &ret, &handed);
+        }
+    }
     body.insert(0, S::Assign(ret, yes()));
     body
 }
 
+/// A page extension's trigger without any `exit(value)` that ends with `ret` false after a `:=` gave it a value and a later
+/// statement handed it on by reference (`Result := true; Clear(Result);`) is refused. The close this answer refuses leaves a
+/// card open, and the runner does not ask the card's trigger again when its TestPage goes out of scope (al-runner issue
+/// 11902).
+fn refuse_handed_false(body: Vec<S>, ret: &ir::Place, handed: &ir::Place) -> Vec<S> {
+    let refusal = ir::Expr::Refused(
+        "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
+    );
+    let answers_false = S::If(ir::Expr::Load(ret.clone()), Vec::new(), vec![S::Expr(refusal)]);
+    let guard = S::If(ir::Expr::Load(handed.clone()), vec![answers_false], Vec::new());
+    let mut value_exit = false;
+    let mut guarded = rewrite(body.clone(), &mut |s, out| {
+        value_exit |= matches!(s, S::Exit(Some(_)));
+        if matches!(s, S::Exit(None)) {
+            out.push(guard.clone());
+        }
+        out.push(s);
+    });
+    if value_exit {
+        return body;
+    }
+    guarded.push(guard);
+    guarded
+}
+
 /// `body` with the mark before each statement that hands `ret` on by reference while `given` is false; each `:=` to `ret`
-/// sets `given`.
-fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
+/// sets `given`. `handed` says that such a statement ran after the latest `:=`.
+fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place, handed: &ir::Place) -> Vec<S> {
     rewrite(body, &mut |s, out| {
         let mut hands_on = false;
         types::stmt_roots_nested(&s, &mut |e, nested| {
@@ -58,13 +88,14 @@ fn mark_references(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
             }
         });
         if hands_on {
-            let not_given = ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(given.clone())));
-            out.push(S::If(not_given, vec![MARK], Vec::new()));
+            let after = vec![S::Assign(handed.clone(), yes())];
+            out.push(S::If(ir::Expr::Load(given.clone()), after, vec![MARK]));
         }
         let gives = matches!(&s, S::Assign(p, _) if p == ret);
         out.push(s);
         if gives {
             out.push(S::Assign(given.clone(), yes()));
+            out.push(S::Assign(handed.clone(), ir::Expr::Const(ir::Const::Boolean(false))));
         }
     })
 }
