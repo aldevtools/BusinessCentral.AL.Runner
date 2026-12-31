@@ -63,6 +63,7 @@ table 80601 "NB SR Line"
     keys
     {
         key(PK; "Line No.") { Clustered = true; }
+        key(ByDoc; "Doc No.", "Line No.") { }
     }
 }
 

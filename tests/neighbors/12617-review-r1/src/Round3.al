@@ -1,0 +1,426 @@
+// A host without row triggers, and an action of it without OnAction whose page extension updates the page.
+page 80630 "NB SR Bare Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+            part(Lines; "NB SR Read") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Bare) { ApplicationArea = All; }
+            action(Upd)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+pageextension 80630 "NB SR Bare Doc Ext" extends "NB SR Bare Doc"
+{
+    actions
+    {
+        modify(Bare)
+        {
+            trigger OnBeforeAction()
+            begin
+                Log.Act();
+                CurrPage.Update(false);
+            end;
+        }
+    }
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+// The same action on a host with row triggers.
+page 80631 "NB SR Rows Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB SR Read") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Bare) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+pageextension 80631 "NB SR Rows Doc Ext" extends "NB SR Rows Doc"
+{
+    actions
+    {
+        modify(Bare)
+        {
+            trigger OnBeforeAction()
+            begin
+                Log.Act();
+                CurrPage.Update(false);
+            end;
+        }
+    }
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+// Both part triggers, for the filters a test sets; a second part hangs on it in a descending view.
+page 80632 "NB SR Filtered Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB SR Both") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+page 80633 "NB SR Sorted Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB SR Both")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field("No.");
+                SubPageView = sorting("Doc No.", "Line No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+page 80634 "NB SR Provider Doc"
+{
+    PageType = Document;
+    SourceTable = "NB SR Doc";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB SR Both") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+            part(Sub; "NB SR Read 2")
+            {
+                ApplicationArea = All;
+                Provider = Lines;
+                SubPageLink = "Doc No." = field("Doc No.");
+                SubPageView = order(descending);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Act();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB SR Log";
+}
+
+codeunit 80602 "NB SR Round 3 Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB SR Log";
+
+    // NoRows_NBF
+    [Test]
+    procedure ActionWithoutOnAction_BareHost_ReadsLineBeforeAction()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
+    end;
+
+    // NoRows_NBF_del
+    [Test]
+    procedure ActionWithoutOnAction_BareHost_DeletedLine()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(20, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('r20 A E r10 r10 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // NoRows_CtlF_dirty
+    [Test]
+    procedure DirtyBareHost_ReadsLineOnce()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('x');
+        Log.Take();
+        Host.Upd.Invoke();
+        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
+    end;
+
+    // Rows_NBF: stays refused.
+    [Test]
+    procedure ActionWithoutOnAction_HostWithRowTriggers_AsMain()
+    var
+        Host: TestPage "NB SR Rows Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+    end;
+
+    // kRng_pre_del: the line shown after a delete under a range.
+    [Test]
+    procedure TestFilterRange_Action_DeletedLine_ShowsPrevious()
+    var
+        Host: TestPage "NB SR Filtered Doc";
+    begin
+        Initialize(30, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.Filter.SetFilter("Line No.", '10..30');
+        Host.Lines.GoToKey(30);
+        Host.Act.Invoke();
+        Check('', '', '20', Host.Lines."Line No.".Value());
+    end;
+
+    // kLst_pre_none: a list keeps the line.
+    [Test]
+    procedure TestFilterList_Action_KeepsLine()
+    var
+        Host: TestPage "NB SR Filtered Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.Filter.SetFilter("Line No.", '10|30');
+        Host.Lines.GoToKey(30);
+        Host.Act.Invoke();
+        Check('', '', '30', Host.Lines."Line No.".Value());
+    end;
+
+    // kRng_pre_goto: BC walks the host records; main's answer stays.
+    [Test]
+    procedure TestFilterRange_HostMove_AsMain()
+    var
+        Host: TestPage "NB SR Filtered Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.Filter.SetFilter("Line No.", '15..30');
+        Host.Lines.GoToKey(30);
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+    end;
+
+    [Test]
+    procedure TestFilterNotEqual_HostMove_LandsFromHeldLine()
+    var
+        Host: TestPage "NB SR Filtered Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.Filter.SetFilter("Line No.", '<>20');
+        Host.Lines.GoToKey(30);
+        Host.GoToKey('D2');
+        Check('', '', '35', Host.Lines."Line No.".Value());
+    end;
+
+    // Past one load of lines: main's answer.
+    [Test]
+    procedure LongPart_HostMove_AsMain()
+    var
+        Host: TestPage "NB SR Filtered Doc";
+    begin
+        Initialize(0, 30);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(250);
+        Log.Take();
+        Host.GoToKey('D2');
+        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+    end;
+
+    // VW_a00_b00
+    [Test]
+    procedure SortedViewOneLine_Action()
+    var
+        Host: TestPage "NB SR Sorted Doc";
+    begin
+        Initialize(0, 1);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(10);
+        Log.Take();
+        Host.Act.Invoke();
+        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+    end;
+
+    // P_desc: a Provider part in a descending view keeps main's answer.
+    [Test]
+    procedure DescendingProviderPart_Action_AsMain()
+    var
+        Host: TestPage "NB SR Provider Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Act.Invoke();
+        Check('', Log.Take(), '', Host.Sub."Line No.".Value());
+    end;
+
+    local procedure Check(Trace: Text; ActualTrace: Text; LineNo: Text; ActualLineNo: Text)
+    begin
+        if (Trace <> ActualTrace) or (LineNo <> ActualLineNo) then
+            Error('OBS:%1 => %2;END', ActualTrace, ActualLineNo);
+    end;
+
+    // D1 has 10, 20, .. and D2 has 15, 25, ..
+    local procedure Initialize(LineToDelete: Integer; Lines: Integer)
+    var
+        Doc: Record "NB SR Doc";
+        Line: Record "NB SR Line";
+        I: Integer;
+    begin
+        Doc.DeleteAll();
+        Line.DeleteAll();
+        Doc."No." := 'D1';
+        Doc.Insert();
+        Doc."No." := 'D2';
+        Doc.Insert();
+        for I := 1 to Lines do begin
+            Line."Line No." := I * 10;
+            Line."Doc No." := 'D1';
+            Line.Insert();
+            Line."Line No." := I * 10 + 5;
+            Line."Doc No." := 'D2';
+            Line.Insert();
+        end;
+        Commit();
+        Log.SetDelete(LineToDelete);
+        Log.Take();
+    end;
+}
