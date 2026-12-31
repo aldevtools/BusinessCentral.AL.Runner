@@ -301,7 +301,7 @@ codeunit 77456 "HFN Edge Read Tests"
         Check('|F;R45;V45;v45;R45;|A;R45;A45;R45;R45-55;R45-25;R45;R25-6;R45;R6-1;');
     end;
 
-    // The runner refuses this filter, and the two below that say so.
+    // The runner refuses this filter, and the ones below that say so.
     [Test]
     procedure List_DroppedWithRowsAfter()
     begin
@@ -331,6 +331,14 @@ codeunit 77456 "HFN Edge Read Tests"
     begin
         Prepare(60, 0, '..40', '..34');
         ReadList(35);
+        Check('refused');
+    end;
+
+    [Test]
+    procedure List_OpenedFilteredAtTheBound()
+    begin
+        Prepare(80, 0, '..60', '..29');
+        ReadList(30);
         Check('refused');
     end;
 

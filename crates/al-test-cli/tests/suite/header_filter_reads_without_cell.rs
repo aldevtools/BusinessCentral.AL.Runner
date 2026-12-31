@@ -111,9 +111,10 @@ fn a_list_whose_row_leaves_the_view() {
     expect(&list("..40", 60, 35, "..34", ""), LEFT_ROW, true);
 }
 
-/// Opened with a filter and a full load of rows after the row: the cells are of the List with OnAfterGetRecord alone.
+/// Opened with a filter and a full load of rows after the row, without and with OnNewRecord.
 #[test]
-fn a_list_with_on_new_record_opened_filtered() {
+fn a_list_opened_filtered_with_a_full_load_after_the_row() {
+    expect(&list("..60", 80, 30, "..29", ""), LEFT_ROW, true);
     let new = "    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n";
     let source = with(&reads_only(new), "    InsertAllowed = false;\n", "");
     let source = one_test(&source, 80, &[30], "..29", "");

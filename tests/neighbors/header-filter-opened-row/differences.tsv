@@ -63,3 +63,5 @@ HFN Modal Read Tests::ModalGoToKeyThenKept	ASSUMED list-filter-refresh-long-view
 HFN Modal Read Tests::ModalHeldToTheEnd	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Modal Read Tests::ModalThreeLoadsAbove	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Modal Read Tests::ModalTwentyRowsFirstDropped	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+HFN Edge Read Tests::Modal_CloseAfterEightRows	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,list-validate-filter-get-record-only (corpus PR 3115)
+HFN Edge Read Tests::Modal_CloseAfterThirteenRows	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,list-validate-filter-get-record-only (corpus PR 3115)

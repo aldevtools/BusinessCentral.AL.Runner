@@ -504,11 +504,7 @@ impl Session {
             let row = |l: &FilterLine| l.opened && l.long_view && !l.ran_object && l.on_row() && !l.server_on_cursor();
             s.open && !s.dirty && acted && s.filter_line.as_ref().is_some_and(row)
         };
-        if after_action
-            && self.reads_only_sheet(st)
-            && !close_code("onqueryclosepage")
-            && !close_code("onclosepage")
-        {
+        if after_action && self.reads_only_sheet(st) && !close_code("onqueryclosepage") && !close_code("onclosepage") {
             // The shortest view with a cell (`F3_WI_G15`, the filter `..14`).
             const FEWEST_ROWS: i64 = 14;
             if i64::from(self.view_row_count(st)?) >= FEWEST_ROWS {
@@ -643,7 +639,7 @@ impl Session {
     ///
     /// The one owner of the read rule (corpus PR 3115, "LT ORB Tests"). It holds on the last row of the view, where the place
     /// of the row Rec holds in the view with the filters `before` decides: one load above when a full load of rows followed
-    /// it (`F7_18` to `F7_63`), else two from the first row of that view and three from any other (`F1_25` to `F1_60`).
+    /// it ("LT ORQ Tests": `Last_60_Middle`), else two from the first row of that view and three from any other (`F1_25` to `F1_60`).
     pub(super) fn filter_fill(
         &mut self,
         st: &St,
@@ -682,9 +678,8 @@ impl Session {
         let left = Rc::new(RefCell::new(left));
         // Both counts hold the row itself.
         if self.rows_from(&left, 1, load_size() + 1)?.len() > load_size() {
-            // A view that was filtered has these cells on the List with OnAfterGetRecord alone (`F7_18` to `F7_63`, the vprev
-            // and vskip rows).
-            let measured = !kept && (before.is_empty() || self.reads_only_list(st));
+            // A view that was filtered has fewer rows after the row in every cell.
+            let measured = !kept && before.is_empty();
             return Ok(if measured { Some(one_load) } else { no_cell });
         }
         let on_first = self.rows_from(&left, -1, 2)?.len() == 1;
