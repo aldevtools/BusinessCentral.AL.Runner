@@ -487,8 +487,8 @@ impl Session {
     }
 
     /// The platform closes the modal Worksheet its handler left open: the page reads the row it stands on when the reads after
-    /// an action, the last call but for value reads, ended on another row (corpus PR 3115, "LT ORB Tests": `F2_25`, `F3_WI_G15`). A
-    /// close trigger and a close right after a filter have no cell: no read, as without these rules.
+    /// an action or a filter, the last call but for value reads, ended on another row (corpus PR 3115, "LT ORB Tests": `F2_25`,
+    /// `F3_WI_G15`). A close trigger has no cell: no read, as without these rules.
     pub(in crate::pages) fn opened_row_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let close_code = |name: &str| {
@@ -499,18 +499,17 @@ impl Session {
             let s = st.borrow();
             let last = s.tree_calls.iter().rev().find(|c| c.call != TestCall::Read);
             let acted = last.is_some_and(|c| {
-                c.call == TestCall::Other(PageMethod::Invoke) && c.control.is_some() && c.part.is_none() && !c.failed
+                matches!(c.call, TestCall::Other(PageMethod::Invoke) | TestCall::Write(_))
+                    && c.control.is_some()
+                    && c.part.is_none()
+                    && !c.failed
             });
             let row = |l: &FilterLine| l.opened && l.long_view && !l.ran_object && l.on_row() && !l.server_on_cursor();
             s.open && !s.dirty && acted && s.filter_line.as_ref().is_some_and(row)
         };
         if after_action && self.reads_only_sheet(st) && !close_code("onqueryclosepage") && !close_code("onclosepage") {
-            // The shortest view with a cell (`F3_WI_G15`, the filter `..14`).
-            const FEWEST_ROWS: i64 = 14;
-            if i64::from(self.view_row_count(st)?) >= FEWEST_ROWS {
-                assume(Assumption::ListFilterRefreshOpenedRow);
-                self.long_view_server_to_row(st)?;
-            }
+            assume(Assumption::ListFilterRefreshOpenedRow);
+            self.long_view_server_to_row(st)?;
         }
         Ok(())
     }
