@@ -11,7 +11,7 @@ use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{AlError, unsupported};
+use al_builtins::native::unsupported;
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
 use std::cell::{Cell, RefCell};
@@ -56,6 +56,8 @@ pub(crate) struct RunFacts {
     raised: Cell<bool>,
     /// A subscriber gave a printer name.
     named: Cell<bool>,
+    /// The test sees the subscriber that gave it.
+    name_seen: Cell<bool>,
 }
 
 impl Session {
@@ -89,6 +91,9 @@ impl Session {
         facts.raised.set(true);
         let named = self.raise_printer_name(schema)?;
         facts.named.set(named);
+        // A name from a subscriber the test does not see: what is not measured after it keeps the older answer (no call, no
+        // refusal).
+        facts.name_seen.set(named && self.run_event_seen(schema, &NAME, at)?.is_some());
         let word = schema.report().default_layout_kind == "word";
         let printers = !excel && !facts.page_shown && (named || !(word && facts.execute));
         if named {
@@ -98,7 +103,7 @@ impl Session {
             self.raise_paper_tray(schema)?;
             self.raise_run_printers(schema, printers, at)?;
         }
-        if named && !excel && !facts.execute && has_on_post(run, schema) {
+        if facts.name_seen.get() && !excel && !facts.execute && has_on_post(run, schema) {
             self.refuse_run_events(schema, &[PRINT], "beside an OnPostReport trigger", at)?;
         }
         Ok(())
@@ -124,7 +129,12 @@ impl Session {
         }
         self.refuse_rebound_run_events(schema, at)?;
         if replaced {
-            return self.refuse_run_events(schema, &[PRINT, DOWNLOAD], "after OnDocumentReady with Success", at);
+            let why = "after OnDocumentReady with Success";
+            self.refuse_run_events(schema, &[DOWNLOAD], why, at)?;
+            if prints && run.facts.name_seen.get() {
+                self.refuse_run_events(schema, &[PRINT], why, at)?;
+            }
+            return Ok(());
         }
         if prints {
             let object_type: std::sync::Arc<[String]> = ["Report".to_string(), "Page".to_string()].into();
@@ -132,7 +142,7 @@ impl Session {
             args.extend(self.document_args(schema)?);
             let names = ["ObjectType", "ObjectId", "ObjectPayload", "DocumentStream", "Success"];
             self.raise_reporting(PRINT.platform, &names, &mut args)?;
-            if matches!(args.last(), Some(Value::Boolean(true))) {
+            if run.facts.name_seen.get() && matches!(args.last(), Some(Value::Boolean(true))) {
                 self.refuse_run_events(schema, &[PRINT], "that sets Success", at)?;
             }
         }
@@ -148,12 +158,7 @@ impl Session {
     /// Refuses a run that ends without a document (no dataset row, or a Quit) while the test sees a subscriber: no cell
     /// measures it.
     pub(super) fn refuse_run_events_without_document(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        let why = "in a run without a document";
-        self.refuse_run_events(schema, ALWAYS, why, at)?;
-        if self.forward_listener(&PRINT, at).is_some() {
-            self.refuse_run_events(schema, &[PRINT], why, at)?;
-        }
-        Ok(())
+        self.refuse_run_events(schema, ALWAYS, "in a run without a document", at)
     }
 
     /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
@@ -166,12 +171,11 @@ impl Session {
         self.refuse_run_events(schema, ALWAYS, "and a binding that changed during the run", at)
     }
 
-    /// Whether the events can be raised: somebody listens, and ReportManagement's own subscribers are in the state the
-    /// cells ran in ([`Session::report_management_exempt`]).
+    /// Whether the events can be raised: somebody listens, and ReportManagement is there with its own subscribers in the
+    /// state the cells ran in ([`Session::report_management_exempt`]). No cell ran a program without ReportManagement.
     fn run_events_are_measured(&self, schema: &Schema, at: BoundAt) -> Result<bool, Signal> {
         let listened = ALWAYS.iter().chain([&PRINT]).any(|e| self.run_event_listened(e));
-        Ok(listened
-            && (self.report_management_object().is_none() || self.report_management_exempt(schema, at)?.is_some()))
+        Ok(listened && self.report_management_object().is_some() && self.report_management_exempt(schema, at)?.is_some())
     }
 
     /// Whether a subscriber other than ReportManagement's own runs when the event is raised now, seen by the test or not.
@@ -244,25 +248,13 @@ impl Session {
         self.raise_reporting(TRAY.platform, &names, &mut args)
     }
 
-    /// `SetupPrinters` of a run: one printer with an empty payload is BC's error, any other addition is not measured.
+    /// `SetupPrinters` of a run. What BC does with an added printer is not proven (the text of its error for an empty
+    /// payload is redacted in the raw result), so an addition is refused.
     fn raise_run_printers(&mut self, schema: &Schema, raised: bool, at: BoundAt) -> Result<(), Signal> {
-        if !raised || !self.run_event_listened(&PRINTERS) {
+        if !raised || !self.run_event_listened(&PRINTERS) || self.added_printers()?.is_empty() {
             return Ok(());
         }
-        let added = self.added_printers()?;
-        match added.as_slice() {
-            [] => Ok(()),
-            [(Value::Text(name) | Value::Code(name), payload)] if is_empty_object(payload)? => {
-                Err(Signal::Error(Box::new(AlError {
-                    message: format!(
-                        "The provided payload for printer '{name}' is not formatted correctly. Please update the \
-                         payload and try again."
-                    ),
-                    ..Default::default()
-                })))
-            }
-            _ => self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", at),
-        }
+        self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", at)
     }
 
     /// Raises `SetupPrinters` for a request page. What the subscribers add is not read: a printer they add is refused.
@@ -317,16 +309,4 @@ impl Session {
         self.raise(&call, args)?;
         Ok(())
     }
-}
-
-/// Whether the payload of an added printer is a JsonObject without a key.
-fn is_empty_object(payload: &Value) -> Result<bool, Signal> {
-    let Value::Library(_, cell) = payload else {
-        return Ok(false);
-    };
-    let mut text = String::new();
-    if let LibraryValue::JsonVar(handle) = &*cell.borrow() {
-        al_builtins::json::write_text(handle, &mut text)?;
-    }
-    Ok(text == "{}")
 }

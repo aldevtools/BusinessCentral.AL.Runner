@@ -322,14 +322,12 @@ codeunit 50410 "RE Tests"
                 Error('%1 is not in %2', Part, Got);
     end;
 
+    // What BC does with an added printer is not proven.
     [Test]
-    procedure AddedPrinterWithEmptyPayload()
+    procedure RefusedAddedPrinterWithEmptyPayload()
     begin
         Seed('printer');
-        asserterror Report.Run(Report::"RE Rdlc");
-        if not GetLastErrorText().EndsWith('is not formatted correctly. Please update the payload and try again.') then
-            Error('%1', GetLastErrorText());
-        Check('PN;TR0/0/0;SP0;');
+        Report.Run(Report::"RE Rdlc");
     end;
 
     [Test]
