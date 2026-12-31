@@ -1,0 +1,35 @@
+# axis	value	cell
+page type	List	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+open mode	OpenView	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+source	temporary	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+Editable	false	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+SourceTableView	absent	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+tree repeater	absent	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+parts	none	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+page extensions	none	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+event subscribers	none	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnOpenPage	declared	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnAfterGetRecord	declared	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnAfterGetRecord body	sets no Rec or header value	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnNextRecord	absent	corpus-pr3075:"LT GF GoTo After Filter Tests"/FindOpen_30Rows_RecOnRow25
+OnAfterGetCurrRecord	absent	corpus-pr3075:"LT GF GoTo After Filter Tests"/FindOpen_30Rows_RecOnRow25
+view	primary key order, no filter or mark	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnFindRecord	absent	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+OnFindRecord	declared	corpus-pr3075:"LT GF GoTo After Filter Tests"/FindOpen_30Rows_RecOnRow25
+row count	1	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_1Rows_RecOnRow1
+row count	2	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_2Rows_RecOnRow2
+row count	10	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_10Rows_RecOnRow5
+row count	30	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow25
+Rec row position	1	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow1
+Rec row position	15	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow15
+Rec row position	30	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow30
+move	Previous on the top row held	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_20Above_PreviousAtTheTopRow
+move	Next onto the bottom row held	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_20Below_NextAtTheBottomRow
+unread rows past the edge	1	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_1Above_PreviousAtTheTopRow
+unread rows past the edge	4	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_30Rows_RecOnRow25_PreviousPastTheTopRow
+unread rows past the edge	9	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_60Rows_RecOnRow30_PreviousPastTheTopRow
+unread rows past the edge	10	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_10Above_PreviousAtTheTopRow
+unread rows past the edge	19	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_19Above_PreviousAtTheTopRow
+unread rows past the edge	20	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_20Above_PreviousAtTheTopRow
+unread rows past the edge	21	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_21Above_PreviousAtTheTopRow
+unread rows past the edge	40	corpus-pr3112:"LT TE Temp List Edge Tests"/Find_40Above_PreviousAtTheTopRow

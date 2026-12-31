@@ -478,9 +478,9 @@ impl Checker<'_> {
             V::ReportMetadata | V::ReportDataItems => &[ObjKind::Report, ObjKind::Table],
             V::PageMetadata | V::PageControlField => &[ObjKind::Page, ObjKind::Table],
             V::PageAction => &[ObjKind::Page, ObjKind::Table, ObjKind::Codeunit],
-            // A page's row also reads the events its page extensions declare, and a subscriber does not raise its
-            // publisher page. A table extension comes with its table.
-            V::EventSubscription => &[ObjKind::Codeunit, ObjKind::PageExtension],
+            // A page's or report's row also reads the events its extensions declare, and a subscriber does not raise its
+            // publisher. A table extension comes with its table.
+            V::EventSubscription => &[ObjKind::Codeunit, ObjKind::PageExtension, ObjKind::ReportExtension],
             // The Metadata of a query's row feeds Microsoft's QueryMetadataReader, which reads the query's columns and
             // their tables (corpus:"LT RE Query Metadata Shapes"/RJ_QueryMetadataReader_AggregateMethods, Base Application's query 51 by id).
             V::ApplicationObjectMetadata => &[ObjKind::Query],
