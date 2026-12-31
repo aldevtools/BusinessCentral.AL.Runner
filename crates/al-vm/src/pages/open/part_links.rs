@@ -32,7 +32,8 @@ impl Session {
     /// observation `[N:;C:;]` of every `NewRunsNoPartTrigger` case). The shapes are those the PR varies: a ListPart linked by
     /// one field, const or filter or not linked, on a Card, Document, ListPlus, List or Worksheet host that is no part itself.
     /// `New()` is the whole call: it stores a typed new line first, and that links the part afresh too (`[I:N1;N:;C:;]`). A
-    /// part with OnFindRecord keeps the earlier answer: BC runs that trigger neither, which is not implemented.
+    /// part with OnFindRecord keeps the earlier answer: BC runs that trigger neither, which is not implemented. Every part
+    /// page of the PR declares AutoSplitKey and DelayedInsert and no temporary source, so only such a part is served.
     pub(in crate::pages) fn host_new_skips_part_triggers(&self, st: &St) -> bool {
         let Some((host, control)) = st.borrow().host.clone().and_then(|(h, c)| h.upgrade().map(|h| (h, c))) else {
             return false;
@@ -49,6 +50,9 @@ impl Session {
         host.borrow().host.is_none()
             && !self.declares_or_ext_declares(st, "onfindrecord")
             && self.engine.object_facts[part].page_type_lower() == "listpart"
+            && self.page_property_true(st, "AutoSplitKey")
+            && self.page_property_true(st, "DelayedInsert")
+            && !self.page_property_true(st, "SourceTableTemporary")
             && matches!(
                 self.engine.object_facts[object].page_type_lower(),
                 "card" | "document" | "listplus" | "list" | "worksheet"
