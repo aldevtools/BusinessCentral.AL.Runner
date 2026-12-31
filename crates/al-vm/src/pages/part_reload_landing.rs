@@ -261,11 +261,16 @@ impl Session {
         ended: Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let parts = host.borrow().parts.clone();
-        for (_, child) in &parts {
-            child.borrow_mut().read_before_host_action = false;
-        }
         let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
         let goes_on = quiet || ended.is_ok();
+        for (_, child) in &parts {
+            let mut c = child.borrow_mut();
+            // The read before the action stays the last one of the part: the next host move finds from that line
+            // (corpus PR 3123 cells `BA_m_er_x_3_2_n`, `TA_m_er_x_3_2_n`).
+            if std::mem::take(&mut c.read_before_host_action) && edited && !goes_on {
+                c.last_row_read = LastRowRead::Shown;
+            }
+        }
         // A refusal or the end of the run ends the test.
         if !host.borrow().open || !goes_on && !matches!(ended, Err(Signal::Error(_))) {
             for (_, child) in &parts {
@@ -308,7 +313,12 @@ impl Session {
     }
 
     /// The link filters `child` takes from the host's row now, and whether it stands under them.
-    fn part_link_now(&mut self, host: &St, control: usize, child: &St) -> Result<(Vec<FieldFilter>, bool), Signal> {
+    pub(super) fn part_link_now(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<(Vec<FieldFilter>, bool), Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok((Vec::new(), false));
