@@ -758,6 +758,43 @@ fn a_dependency_subscriber_written_with_a_bare_id_is_reached_or_listed() {
     assert_eq!(listed(&l), [ui("codeunit \"Caption Class Impl.\"")]);
 }
 
+/// corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TwinName_CodeunitWithTheReportIdIsThePublisher, with the subscriber
+/// in a dependency app: raising the event of the codeunit with the report's id reaches it, with nothing else that compiles it.
+/// The codeunit that has only the report's name reaches it too, so that its event is marked with the assumption.
+#[test]
+fn a_dependency_subscriber_with_another_kinds_word_is_reached_or_listed_by_the_id() {
+    let publisher = |id: u32, name: &str| {
+        format!(
+            "codeunit {id} {name} {{ procedure Fire() begin OnX(); end; procedure Other() begin end; \
+             [IntegrationEvent(false, false)] local procedure OnX() begin end; }}"
+        )
+    };
+    let (pub_, rep) = (publisher(10, "Pub"), publisher(20, "Rep"));
+    let dep = [
+        ("p.al", pub_.as_str()),
+        ("r.al", rep.as_str()),
+        ("rep.al", "report 10 Rep { }"),
+        (
+            "s.al",
+            "codeunit 30 Subs { [EventSubscriber(ObjectType::Codeunit, Report::Rep, 'OnX', '', false, false)] \
+             local procedure X() begin end; }",
+        ),
+    ];
+    for name in ["Pub", "Rep"] {
+        let main =
+            |call: &str| format!("codeunit 1 Main {{ procedure Go() var P: Codeunit {name}; begin P.{call}(); end; }}");
+        let (_, l) = compile(&main("Fire"), &dep);
+        assert!(compiled(&l, "Subs", "X"), "{name}");
+        assert!(l.program.uncompiled_subscribers.is_empty(), "{name}");
+        let (_, l) = compile(&main("Other"), &dep);
+        let listed: Vec<_> = (l.program.uncompiled_subscribers.iter())
+            .map(|u| (u.publisher, u.event.as_str(), u.subscriber.as_str()))
+            .collect();
+        let publisher = Some(object(&l, name) as u32);
+        assert_eq!(listed, [(publisher, "onx", "codeunit \"Subs\"")]);
+    }
+}
+
 #[test]
 fn an_event_published_by_an_extension_reaches_the_subscribers_of_its_base_object() {
     let dep = [
