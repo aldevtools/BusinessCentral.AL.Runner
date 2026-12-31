@@ -37,3 +37,12 @@ RV PaperTray Tests::SubscriberToForwardOfPaperTray	REFUSED a run of report "RV R
 RV PrinterName Tests::SubscriberToForwardOfPrinterName	REFUSED a run of report "RV Report" with a subscriber to
 RV Printers Tests::SubscriberToForwardOfSetupPrinters	REFUSED a run of report "RV Report" with a subscriber to
 RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	REFUSED a run of report "RV Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowStaysThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowStaysThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowDocumentReadyErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::NothingSetThenErrorRun	ASSUMED report-run-without-output
+RV Trigger State Tests::NothingSetThenErrorSaveAs	ASSUMED report-run-without-output
+RV Trigger State Tests::NothingSetDocumentReadyErrorSaveAs	ASSUMED report-document-ready-event,report-pdf-placeholder,report-run-without-output

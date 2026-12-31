@@ -77,10 +77,10 @@ impl Session {
 
     /// Records the state at a moment of a render a later trigger may take it away from: after OnPreReport, and where the
     /// document is made, before and after its event and ahead of OnPostReport.
-    pub(crate) fn note_report_management_state(&mut self, schema: &Schema) -> Result<bool, Signal> {
+    pub(crate) fn note_report_management_state(&mut self, schema: &Schema) -> Result<(), Signal> {
         let there = !schema.report().output.is_empty() && self.has_report_management_state(schema)?;
         self.report.management_state_seen += u64::from(there);
-        Ok(there)
+        Ok(())
     }
 
     /// Whether that state was there at any moment BC may read it: before the selection events (`held`), at a moment recorded

@@ -325,12 +325,9 @@ impl Session {
         dataset: &[u8],
         rows: usize,
     ) -> Result<AfterRun, Signal> {
-        // A subscriber bound inside a report trigger (the first check ran before the run), and state a trigger created that
-        // ReportManagement's subscribers read, are seen where BC raises the events.
-        if self.bound_at() != plan.since.at || self.report_management_state_unmeasured(schema, plan.since)? {
-            for events in &plan.events {
-                self.check_render_events(schema, &plan.facts, *events, plan.since)?;
-            }
+        // A subscriber bound inside a report trigger (the first check ran before the run) is seen where BC raises the events.
+        if self.bound_at() != plan.since.at {
+            self.check_plan_events(schema, plan)?;
         }
         let facts = self.after_run_facts(plan, schema, dataset, rows)?;
         let row = lookup::after_run(&cells::CELLS, &facts)
@@ -369,6 +366,34 @@ impl Session {
             Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
             Answer::False(_) | Answer::Dataset | Answer::Discard => unreachable!("rows read no run fact"),
         }
+    }
+
+    /// Keeps the plan of a save that renders (`output`) on the dataset of its run.
+    pub(crate) fn keep_render_plan(&mut self, output: Option<&SaveOutput>) {
+        if let (Some(SaveOutput::Rendered(plan)), Some(dataset)) = (output, &mut self.report.dataset) {
+            dataset.plan = Some(plan.clone());
+        }
+    }
+
+    /// The checks of the events of a save that renders, as [`Session::save_before_run`] made them, against what is there
+    /// now or was since the save started.
+    fn check_plan_events(&self, schema: &Schema, plan: &Plan) -> Result<(), Signal> {
+        for events in &plan.events {
+            self.check_render_events(schema, &plan.facts, *events, plan.since)?;
+        }
+        Ok(())
+    }
+
+    /// The end of a save's render, however it ends: state ReportManagement's subscribers would read and no cell measures,
+    /// there at any moment since the start, refuses the save. A save that makes no document has no plan.
+    pub(crate) fn refuse_state_at_end_of_save(&self, schema: &Schema) -> Result<(), Signal> {
+        let Some(plan) = self.report.dataset.as_ref().and_then(|d| d.plan.as_deref()) else {
+            return Ok(());
+        };
+        if self.report_management_state_unmeasured(schema, plan.since)? {
+            self.check_plan_events(schema, plan)?;
+        }
+        Ok(())
     }
 
     /// [`Session::check_events`] for a save that goes on to its render: the event `document_ready` raises is no reason.

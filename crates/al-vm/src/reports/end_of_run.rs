@@ -15,14 +15,10 @@ impl Session {
         // Neither ReportManagement's event nor the platform's has a subscriber yet.
         let quiet = unheard && !self.document_ready_is_seen(at);
         // BC makes the document here: what OnPostReport removes was there for its subscribers.
-        let since = self.since(at, false);
-        let before = self.note_report_management_state(schema)?;
+        // The end of the render asks what was seen (`Session::report_after_page`).
+        self.note_report_management_state(schema)?;
         self.hand_over_document(run, schema, at)?;
-        let after = self.note_report_management_state(schema)?;
-        // A run has no later check when OnPostReport errors; a save keeps the answer for the row it ends in.
-        if (before || after) && !run.dataset {
-            self.refuse_rebound_run_events(schema, since)?;
-        }
+        self.note_report_management_state(schema)?;
         // A raise still to come calls whoever is bound then, so it leaves nobody out.
         let late = run.dataset && self.report.dataset.as_ref().is_some_and(Dataset::raises_after_run);
         self.save_items_done(run);

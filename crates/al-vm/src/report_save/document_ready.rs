@@ -112,8 +112,8 @@ impl Session {
         matches!(report.default_layout_kind.as_str(), "rdlc" | "word") && report.use_request_page == Some(false)
     }
 
-    /// Puts the document of a save to a stream without a Custom layout (`standard`) on the dataset of its run, for
-    /// [`Session::hand_over_document`].
+    /// Puts the plan of a save on the dataset of its run, and the document of one to a stream without a Custom layout
+    /// (`standard`), for [`Session::hand_over_document`].
     pub(crate) fn attach_document(
         &mut self,
         standard: bool,
@@ -123,6 +123,7 @@ impl Session {
         plain: bool,
         platform_event: bool,
     ) {
+        self.keep_render_plan(Some(output));
         if let (true, Some(dataset), SaveTarget::Stream(blob)) = (standard, &mut self.report.dataset, target) {
             dataset.document = Some(SaveDocument {
                 output: output.clone(),

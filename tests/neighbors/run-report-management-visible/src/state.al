@@ -194,6 +194,32 @@ codeunit 50331 "RV Trigger State Tests"
         Save(ReportFormat::Pdf);
     end;
 
+    // Controls of the error ends; ahead of the refused tests, so no refused step runs before them.
+    [Test]
+    procedure NothingSetThenErrorRun()
+    begin
+        Start(40);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure NothingSetThenErrorSaveAs()
+    begin
+        Start(40);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure NothingSetDocumentReadyErrorSaveAs()
+    var
+        ReadyError: Codeunit "RV Sub Ready Error";
+    begin
+        Start(0);
+        AddRow();
+        BindSubscription(ReadyError);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
     [Test]
     procedure PrinterRowFromTriggerRun()
     begin
@@ -369,36 +395,11 @@ codeunit 50331 "RV Trigger State Tests"
     end;
 
     [Test]
-    procedure NothingSetThenErrorRun()
-    begin
-        Start(40);
-        asserterror Report.RunModal(Report::"RV Trigger Report", false);
-    end;
-
-    [Test]
-    procedure NothingSetThenErrorSaveAs()
-    begin
-        Start(40);
-        asserterror Save(ReportFormat::Pdf);
-    end;
-
-    [Test]
     procedure PrinterRowDocumentReadyErrorSaveAs()
     var
         ReadyError: Codeunit "RV Sub Ready Error";
     begin
         Start(1);
-        AddRow();
-        BindSubscription(ReadyError);
-        asserterror Save(ReportFormat::Pdf);
-    end;
-
-    [Test]
-    procedure NothingSetDocumentReadyErrorSaveAs()
-    var
-        ReadyError: Codeunit "RV Sub Ready Error";
-    begin
-        Start(0);
         AddRow();
         BindSubscription(ReadyError);
         asserterror Save(ReportFormat::Pdf);

@@ -114,16 +114,29 @@ impl Session {
     /// raises around the render before the triggers (`run_without_output`) and again after them, where BC raises them: a
     /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`). The document event is raised before
     /// OnPostReport (`reports/end_of_run.rs`).
+    ///
+    /// Every render of a run and of a save ends here, so here is the one question about the state ReportManagement's
+    /// subscribers would read: asked before any end is answered, an error's included.
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
         let since = self.since(at, false);
         let ran = self.report_triggers_and_items(run, schema);
-        if run.dataset || schema.report().output.is_empty() {
+        if schema.report().output.is_empty() {
+            return ran;
+        }
+        if matches!(ran, Ok(_) | Err(Signal::Error(_))) {
+            if run.dataset {
+                self.refuse_state_at_end_of_save(schema)?;
+            } else if ran.is_ok() || self.report_management_state_unmeasured(schema, since)? {
+                // A run that ends normally asks for a subscriber bound on the way too.
+                self.refuse_rebound_run_events(schema, since)?;
+            }
+        }
+        if run.dataset {
             return ran;
         }
         match ran {
             Ok(done) => {
-                self.refuse_rebound_run_events(schema, since)?;
                 if done && !run.wrote_row.get() {
                     self.run_without_a_row(schema, false, at)?;
                 }
