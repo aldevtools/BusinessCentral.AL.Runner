@@ -1,0 +1,3 @@
+# gate: al-vm/src/report_save/events.rs, report_management_exempt; al-vm/src/report_placeholder/run.rs, refuse_run_event_subscriber
+subscriber owner	cells	ReportManagement
+platform event of the run	cells	GetPrinterName|GetPaperTrayForReport|SetupPrinters|OnDocumentDownload|SelectReportLayoutCode|HasCustomLayout|SelectedBuiltinLayoutType|OnDocumentReady

@@ -1,0 +1,10 @@
+# axis	value	cell
+subscriber owner	ReportManagement	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	GetPrinterName	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	GetPaperTrayForReport	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SetupPrinters	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	OnDocumentDownload	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SelectReportLayoutCode	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	HasCustomLayout	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	SelectedBuiltinLayoutType	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
+platform event of the run	OnDocumentReady	corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal
