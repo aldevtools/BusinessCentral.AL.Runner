@@ -1,0 +1,10 @@
+{
+  "id": "5c1d0a72-3b0e-4f86-9d1a-125970000001",
+  "name": "Neighbors CDS table name length",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "runtime": "14.0",
+  "target": "Cloud",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0"
+}
