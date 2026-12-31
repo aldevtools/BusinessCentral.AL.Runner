@@ -7,3 +7,4 @@ NB RCQ Tests::OwnFilter_FromOtherToExcluded	ASSUMED relation-condition-own-field
 NB RCQ Tests::Plain_Excluded	ASSUMED relation-condition-own-field (corpus PR 3009)
 NB RCQ Tests::Rename_RowHoldingTwoQuotes	ASSUMED relation-condition-quote-value (corpus PR 3009)
 NB RCQ Tests::NotTwo_HeldSixQuotes	ASSUMED relation-condition-quote-value (corpus PR 3009)
+NB RCQ Tests::NotTwo_FieldRefRelation	ASSUMED relation-condition-quote-value (corpus PR 3009)
