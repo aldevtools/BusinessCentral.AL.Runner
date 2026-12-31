@@ -706,7 +706,14 @@ impl Session {
     /// row's variable gets its row version there is unknown, so a Modify through another spelling keeps main's answer.
     pub(crate) fn note_unsure_send(&mut self, table: u32, company: &Option<String>) {
         let of_table = |q: &&InsertQueue| q.table == table && q.company == *company;
-        if let Some((_, last)) = self.tx.open.insert_buffer.iter().find(of_table).and_then(|q| q.versions) {
+        if let Some((_, last)) = self
+            .tx
+            .open
+            .insert_buffer
+            .iter()
+            .find(of_table)
+            .and_then(|q| q.versions)
+        {
             self.pages.spelling.note_unsure(last);
         }
     }
