@@ -1,0 +1,116 @@
+// Holders that another app gave an equal value (deps/partner/src/Shared.al, deps/partner2/src/Shared.al). Where the other app
+// keeps that value too, the holder is changed by it and its test stays not run.
+codeunit 60973"PL Shared Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure HolderWhoseListAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared List";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderGivenAnEqualListNobodyElseKeeps()
+    var
+        Holder: Codeunit "PL Equal List";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseListItsOwnAppKeepsTooAndAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Own Shared List";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseSharedListAnotherAppExchanged()
+    var
+        Holder: Codeunit "PL Exchanged List";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseDictionaryAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared Dictionary";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseJsonObjectAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared Json";
+    begin
+        Expect(Holder.Get(), '{"K":"A"}');
+    end;
+
+    [Test]
+    procedure HolderWhoseMemberInstanceAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared Instance";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseInterfaceAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared Interface";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderWhoseTemporaryTableAnotherAppKeepsToo()
+    var
+        Holder: Codeunit "PL Shared Temp Table";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderEightDeepAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Eight Deep Read";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderEightDeepAnotherAppChanged()
+    var
+        Holder: Codeunit "PL Eight Deep Changed";
+    begin
+        Expect(Holder.Get(), 'B');
+    end;
+
+    [Test]
+    procedure HolderNineDeepAnotherAppOnlyReads()
+    var
+        Holder: Codeunit "PL Nine Deep Read";
+    begin
+        Expect(Holder.Get(), 'A');
+    end;
+
+    [Test]
+    procedure HolderNineDeepAnotherAppChanged()
+    var
+        Holder: Codeunit "PL Nine Deep Changed";
+    begin
+        Expect(Holder.Get(), 'B');
+    end;
+
+    local procedure Expect(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('from %1', Actual);
+    end;
+}

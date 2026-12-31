@@ -1,6 +1,6 @@
 // Neighbors of the second run of a codeunit for tests refused on a partner login holder (assumption
 // partner-login-through-microsoft): which holders the second run serves and which stay refused.
-codeunit 60950 "PL Inst"
+codeunit 60970 "PL Inst"
 {
     Subtype = Install;
 
@@ -9,7 +9,7 @@ codeunit 60950 "PL Inst"
     end;
 }
 
-codeunit 60951 "PL App Subscribers"
+codeunit 60971 "PL App Subscribers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
@@ -36,7 +36,7 @@ codeunit 60951 "PL App Subscribers"
     end;
 }
 
-codeunit 60952 "PL Tests"
+codeunit 60972 "PL Tests"
 {
     Subtype = Test;
 
