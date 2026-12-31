@@ -50,8 +50,8 @@ impl Session {
         ) {
             return Ok(());
         }
-        // A buffer whose Insert failed runs its events before it raises (`refuse_stale_modify`, corpus:"LT Y71 Failed
-        // Insert Modify"): not measured here.
+        // A buffer whose Insert failed runs its events before it raises (`refuse_stale_modify`,
+        // corpus:"LT Y71 Failed Insert Modify"): not measured here.
         if (rec.borrow().failed_insert.as_ref()).is_some_and(|f| f.version == row.mine) {
             return Ok(());
         }
