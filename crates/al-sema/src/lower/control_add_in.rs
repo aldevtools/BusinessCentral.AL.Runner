@@ -160,6 +160,30 @@ page 50100 P {{ PageType = Card; layout {{ area(Content) {{ {decl} }} }}
         assert!(!got.contains("ControlAddInCall"), "{got}");
     }
 
+    /// A spelling a text search finds keeps the declared name and evaluates nothing; every other call evaluates its
+    /// arguments, a procedure with or without parentheses.
+    #[test]
+    fn only_the_calls_a_text_search_finds_keep_the_declared_name() {
+        let got = |call: &str| {
+            lower(&format!(
+                "controladdin A {{ procedure Ping(N: Integer); }}
+page 50100 P {{ PageType = Card; layout {{ area(Content) {{ usercontrol(\"A Ctl\"; A) {{ }} }} }}
+  trigger OnOpenPage() begin {call}; end;
+  local procedure Next(): Integer begin exit(1); end; }}"
+            ))
+        };
+        let found = got(r#"CurrPage."A Ctl".Ping(Next)"#);
+        assert!(found.contains("as_declared: true, args: []"), "{found}");
+        for call in [
+            r#"CurrPage."A Ctl".Ping(Next())"#,
+            r#"currpage."A Ctl".Ping(Next)"#,
+            r#"CurrPage . "A Ctl".Ping(Next)"#,
+        ] {
+            let other = got(call);
+            assert!(other.contains("as_declared: false, args: [Call"), "{call}: {other}");
+        }
+    }
+
     /// A page extension reaches its own usercontrols; a base page's is a compile error on BC (AL0783,
     /// corpus must-not-compile case 2261) and stays no call.
     #[test]

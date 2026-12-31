@@ -5,7 +5,14 @@ character	space	corpus-pr3167:"LT CQN Tests"/CQN_Punctuation
 character	underscore	corpus-pr3167:"LT CQN Tests"/CQN_AsciiPunctuationHigh
 character	ascii-alphanumeric	corpus-pr3167:"LT CQN Tests"/CQN_LeadingDigit
 character	non-ascii-letter	corpus-pr3167:"LT CQN Tests"/CQN_NonAscii
-character	non-ascii-other	NOT MEASURED no corpus cell, a local probe only
+character	non-ascii-mark-or-number	corpus-pr3167:"LT CQN Tests"/CQN_CharacterKinds
+character	non-ascii-symbol-or-punctuation	corpus-pr3167:"LT CQN Tests"/CQN_SymbolsAndNumbers
+character	outside-basic-plane	corpus-pr3167:"LT CQN Tests"/CQN_CharacterKinds
+character	other	NOT MEASURED refused
+argument	procedure	corpus-pr3167:"LT CQN Tests"/CQN_ArgumentProcedureNoParentheses
+argument	procedure with parentheses	corpus-pr3167:"LT CQN Tests"/CQN_ArgumentProcedureWithParentheses
+spelling	converted	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
+spelling	reached by main	corpus:"LT AC ControlAddIn" main's answer, al-runner issue 12773
 leading digit	yes	corpus-pr3167:"LT CQN Tests"/CQN_LeadingDigit
 leading digit	no	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
 reference case	declared	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen

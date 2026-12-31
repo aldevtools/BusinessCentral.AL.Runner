@@ -1,5 +1,7 @@
-# gate: al-vm/src/control_add_in.rs, shown_name
-character	cells	ascii-punctuation|double-quote|space|underscore|ascii-alphanumeric|non-ascii-letter
+# gate: al-vm/src/control_add_in.rs, converted_name
+character	cells	ascii-punctuation|double-quote|space|underscore|ascii-alphanumeric|non-ascii-letter|non-ascii-mark-or-number|non-ascii-symbol-or-punctuation|outside-basic-plane
 leading digit	rule
 reference case	rule
+argument	rule
+spelling	rule
 declaring object	rule

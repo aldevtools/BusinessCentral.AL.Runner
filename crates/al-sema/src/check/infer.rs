@@ -1641,7 +1641,13 @@ impl<'a> Checker<'a> {
                 for (i, a) in args.iter().enumerate() {
                     // On a receiver outside the workspace, a bare name may be one of
                     // its fields: resolve it if we can, but never report it.
-                    if unknown_callee && a.kind() == NameRef {
+                    // A procedure written without parentheses in a call on `CurrPage.<usercontrol>` runs before the
+                    // add-in's error (lower/control_add_in.rs): resolve it like any argument.
+                    if unknown_callee
+                        && a.kind() == NameRef
+                        && !(callee.text_string().trim_start().to_ascii_lowercase().starts_with("currpage")
+                            && self.lookup_callable(sc, node, &name_of(a)).is_some())
+                    {
                         let t = match self.lookup_name(sc, a) {
                             Some(E::Val(t)) => t,
                             _ => Ty::Unknown,

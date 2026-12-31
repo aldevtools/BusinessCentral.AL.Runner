@@ -236,11 +236,11 @@ page 63540 "QN Card"
         usercontrol("QN-Ctl"; "QN Addin") { }
         usercontrol("5N (x) ""q"" é"; "QN Addin") { }
         usercontrol("QN Ctl"; "QN Addin") { }
-        usercontrol("QN-€"; "QN Addin") { } } }
+        usercontrol("QN-©"; "QN Addin") { } } }
     procedure Hyphen() begin CurrPage."qn-ctl".Ping(); end;
     procedure Mixed() begin CurrPage."5N (x) ""q"" é".Ping(); end;
     procedure Spaced() begin CurrPage."QN Ctl".Ping(); end;
-    procedure Unmeasured() begin CurrPage."QN-€".Ping(); end;
+    procedure Unmeasured() begin CurrPage."QN-©".Ping(); end;
 }
 pageextension 63541 "QN Card Ext" extends "QN Card"
 {
