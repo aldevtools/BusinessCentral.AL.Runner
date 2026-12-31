@@ -19,3 +19,12 @@ Find form class	+ - First Last Set	corpus-pr3097:"GFS Bare Find Form Tests"/Bare
 one record fixed or MarkedOnly	neither	corpus-pr3097:"GFS Bare Find Form Tests"/BareFind_ObjectZero
 one record fixed or MarkedOnly	one record fixed	corpus-pr3097:"GFS Bare Find Form Tests"/BareFind_SingleRecordFilter
 one record fixed or MarkedOnly	MarkedOnly	corpus-pr3097:"GFS Bare Find Form Tests"/BareFind_MarkedOnly
+one value written as	SetRange	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+one value written as	one-value filter text	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_CodeKey
+one value written as	V..V	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_SystemId
+one value written as	@V	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_AtSignRefusedBySetFilter
+row meeting the other filters	none	corpus-pr3097:"GFS Key Find Form Tests"/CompositeKey_AllFields
+row meeting the other filters	unmarked, not fixed	corpus-pr3097:"GFS Key Find Form Tests"/NotFixed_MatchingRow
+row meeting the other filters	marked, not fixed	corpus-pr3097:"GFS Key Find Form Tests"/MarkedOnly_MatchingRow
+current key	primary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection
+current key	secondary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection

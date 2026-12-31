@@ -30,6 +30,7 @@ table 77301 "NB FO Head"
     keys
     {
         key(PK; Id) { }
+        key(ByName; Name) { }
     }
 }
 
@@ -291,7 +292,67 @@ codeunit 77302 "NB FO Tests"
         Head.FindFirst();
     end;
 
-    // Not measured: a key filter set by a filter text keeps main's answer. It stands before the two
+    [Test]
+    procedure BareKeyRangeTextFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '55..55');
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareMarkedRowFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.Id := 55;
+        Head.Insert();
+        Head.Mark(true);
+        Head.SetRange(Bare, 1);
+        Head.MarkedOnly(true);
+        Head.FindFirst();
+    end;
+
+    // BC raises a .NET error for the next two: the answer of main stays.
+    [Test]
+    procedure BareMarkedRowFixedFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.Id := 55;
+        Head.Insert();
+        Head.Mark(true);
+        Head.SetRange(Bare, 1);
+        Head.SetRange(Id, 55);
+        Head.MarkedOnly(true);
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareFixedMatchingRowFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.Id := 55;
+        Head.Insert();
+        Head.SetRange(Bare, 1);
+        Head.SetRange(Id, 55);
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareKeyValueCurrentKeyFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetCurrentKey(Name);
+        Head.SetRange(Bare, 1);
+        Head.Find('=');
+    end;
+
+    // Not measured: a comparison text on a key field keeps main's answer. It stands before the two
     // tests that main refuses, so that main's run does not flag it.
     [Test]
     procedure BareKeyTextFilterFindFirst()
