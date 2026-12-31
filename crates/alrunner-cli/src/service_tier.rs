@@ -227,7 +227,7 @@ mod tests {
     }
 
     /// The .NET table of issue 10235: the named build names the .NET major, also with `--dotnet-assembly-dir`; when it
-    /// is not extracted and offline nothing of it is cached, its runtime is missing and no other build's is taken.
+    /// is not extracted and offline nothing of it is cached, it takes the nearest known build's, flagged.
     #[test]
     fn the_named_build_names_the_dotnet_version() {
         for (named, newer) in [(8, Some(8)), (8, Some(10)), (10, Some(8)), (10, None)] {
@@ -244,8 +244,12 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         extract(&t.path().join("sandbox"), NEWER, 10, true);
         let cfg = run_of_named(t.path(), Vec::new());
-        let missing = (cfg.service_runtime.unwrap().0)().unwrap_err();
-        assert!(missing.contains(&format!("BC build {NAMED}")), "{missing}");
+        // No build of 28.4 is known: the oldest known build of the major above it, a measured one (issue 12727).
+        let need = (cfg.service_runtime.unwrap().0)().unwrap();
+        assert_eq!(
+            (need.major, need.inherited),
+            (8, Some((NAMED.into(), "28.5.54151.56267".into())))
+        );
     }
 
     #[test]

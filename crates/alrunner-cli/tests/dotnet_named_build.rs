@@ -37,7 +37,7 @@ fn run(root: &Path, extra: &[&str]) -> String {
     write(
         &app,
         "app.json",
-        r#"{"id":"5d0c1f3a-7b2e-4c1d-9a8e-2f6b3c4d5e61","name":"Probe","publisher":"Repro","version":"1.0.0.0","platform":"29.0.0.0","runtime":"18.0","target":"OnPrem"}"#,
+        r#"{"id":"5d0c1f3a-7b2e-4c1d-9a8e-2f6b3c4d5e61","name":"Probe","publisher":"Repro","version":"1.0.0.0","platform":"29.0.0.0","runtime":"17.0","target":"OnPrem"}"#,
     );
     write(
         &app,
