@@ -1094,7 +1094,9 @@ impl Session {
             top_read_last: true,
             previous_on_top_row: None,
             update_asked: false,
+            block_read: false,
         });
+        s.refill_read_back_to_first = (refill && !full && !stopped).then_some(before.len());
         s.window.set_rows(before);
         Ok(())
     }
@@ -1553,6 +1555,9 @@ impl Session {
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
+        if self.previous_on_the_first_refilled_row(st, how)? {
+            return Ok(Some(false));
+        }
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {

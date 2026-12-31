@@ -606,6 +606,9 @@ pub struct PageState {
     /// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it
     /// (al-runner issues 5887 and 9957; `stages.rs`): the moves on those rows are `Session::move_from_rows_held_above`.
     pub window_held_above: Option<HeldAbove>,
+    /// A part's refill from its host's control stepped back until OnNextRecord(-1) answered 0, after a first window that did
+    /// not fill: how many rows it holds then (`Session::previous_on_the_first_refilled_row`).
+    pub refill_read_back_to_first: Option<usize>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
     /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).

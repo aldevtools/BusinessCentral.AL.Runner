@@ -21,6 +21,9 @@
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).
 
+#[path = "part_open_pins_moves.rs"]
+mod moves;
+
 use super::pinned_body::{Callees, Names, callees_deep_are, page_is, page_lines, table_is};
 use super::*;
 
@@ -45,6 +48,9 @@ pub(super) enum OpenRead {
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
+    /// `Page.RunModal(Id, Rec)`: the part reads once, and its host's close then reads the row it stands on after the part's
+    /// moves (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious` `04_closed` `R98;`).
+    ReadsOnce,
 }
 
 /// The test's own call that opened the host.
@@ -52,6 +58,7 @@ pub(super) enum OpenRead {
 enum Route {
     OpenEdit,
     OpenView,
+    RunModal,
 }
 
 /// One measured open: the route, the part's asks of the host's open read in order (`Update(save)`), and the host's stored
@@ -95,6 +102,26 @@ const OPEN_VIEW: Open = Open {
 /// PR 2118 (pages/parts/PartOpenReadsTwiceAfterCalls.al, codeunit 69929): the ListPlus host by OpenEdit with one
 /// `Update(false)` and one, two or three host rows, then the host's and the part's moves (`SecondHostMoves`).
 const CELLS: &[Cell] = &[
+    Cell {
+        host: moves::HOST,
+        part: moves::PART,
+        own_open_page: false,
+        callees: moves::CALLEES,
+        opens: &[OPEN_EDIT],
+        read: OpenRead::Second,
+    },
+    Cell {
+        host: moves::HOST,
+        part: moves::PART,
+        own_open_page: false,
+        callees: moves::CALLEES,
+        opens: &[Open {
+            route: Route::RunModal,
+            asks: &[false],
+            rows: Some(1),
+        }],
+        read: OpenRead::ReadsOnce,
+    },
     Cell {
         host: RH_HOST,
         part: RH_PART,
@@ -262,6 +289,14 @@ const CELLS: &[Cell] = &[
 impl Cell {
     /// The one cell that measured a part whose OnOpenPage asked its own `Update(false)`, by OpenView with one host row
     /// alone (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
+    fn row_table(&self) -> &'static [&'static str] {
+        if self.part == moves::PART {
+            moves::ROW_TABLE
+        } else {
+            ROW_TABLE
+        }
+    }
+
     fn measured_own_update(&self) -> bool {
         self.host == CARD_HOST && self.part == FIND_PART && self.callees == EMPTY_CALLEES
     }
@@ -378,9 +413,10 @@ impl Session {
         let p = part.borrow();
         let state =
             h.still_as_opened() && h.cursor == Cursor::Row && !h.draft && !h.dirty && p.open && !p.draft && !p.dirty;
-        match (state, h.test_open_edit(), h.test_open_view()) {
-            (true, true, _) => Some(Route::OpenEdit),
-            (true, _, true) => Some(Route::OpenView),
+        match (state, h.test_open_edit(), h.test_open_view(), h.static_run_modal_with_record()) {
+            (true, true, _, _) => Some(Route::OpenEdit),
+            (true, _, true, _) => Some(Route::OpenView),
+            (true, _, _, true) => Some(Route::RunModal),
             _ => None,
         }
     }
@@ -399,7 +435,11 @@ impl Session {
         let Some(route) = Self::cell_route(host, part) else {
             return Ok(None);
         };
-        if !self.rec_view_is(host, 0) {
+        let viewed = match route {
+            Route::RunModal => self.filtered_on_own_key(host)?,
+            _ => self.rec_view_is(host, 0),
+        };
+        if !viewed {
             return Ok(None);
         }
         let shaped = |o: &&Open| o.route == route && o.asks == asks;
@@ -427,6 +467,23 @@ impl Session {
         Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows.is_none_or(|r| r == rows))))
     }
 
+    /// The view of the `RunModal` cell's host: the primary key ascending with one filter, group 0, keeping the key value of
+    /// the row Rec stands on (`HostRow.SetRange(Code, 'A')`).
+    fn filtered_on_own_key(&self, host: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let r = rec.borrow();
+        let plain = r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only;
+        let [f] = &r.filters[..] else {
+            return Ok(false);
+        };
+        let kept = crate::platform::mat::single_value_of(&f.expr);
+        Ok(plain
+            && f.group == 0
+            && table.keys[0][..] == [f.field]
+            && kept.is_some_and(|v| ops::compare(&v, &r.fields[f.field]).is_ok_and(|o| o.is_eq())))
+    }
+
     /// Whether the host's and the part's pages, their tables and the procedures they call read as `cell`'s.
     fn cell_objects_are(&self, host: &St, part: &St, cell: &Cell) -> bool {
         let engine = self.engine();
@@ -441,7 +498,7 @@ impl Session {
             &mut names,
         ) && part_is(&engine, part.borrow().object as usize, cell, &mut callees, &mut names)
             && table_is(&engine, table(host), HOST_TABLE, &mut Vec::new(), &mut names)
-            && table_is(&engine, table(part), ROW_TABLE, &mut Vec::new(), &mut names)
+            && table_is(&engine, table(part), cell.row_table(), &mut Vec::new(), &mut names)
             && callees_deep_are(&engine, &callees, cell.callees, &mut names)
     }
 }

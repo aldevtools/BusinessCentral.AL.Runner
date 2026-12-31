@@ -241,6 +241,10 @@ pub enum RefillFrom {
     ForwardMoveRunning,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
+    /// The one open read of a part run by `Page.RunModal(Id, Rec)` whose host's read asked its `Update(false)`
+    /// (`part_open_pins.rs` `OpenRead::ReadsOnce`): the close reads the row it stands on after the part's Next and Previous
+    /// (`run_modal_calls_measured`).
+    RunModalOpen,
     /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
     /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
     /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
@@ -864,6 +868,7 @@ impl Session {
         {
             let mut p = part.borrow_mut();
             p.window.clear();
+            p.refill_read_back_to_first = None;
             p.stale = false;
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;
@@ -996,6 +1001,27 @@ impl Session {
         self.read_refilled_parts(host, ReadsAt::AfterHandlerError)
     }
 
+    /// The calls of the cell of `RefillFrom::RunModalOpen` (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious`): value
+    /// reads, the part's Next and Previous that landed, and the host's OK; the test's own writes to the store between them
+    /// are no fact here. After any other call the close reads nothing, as on main.
+    fn run_modal_calls_measured(host: &St) -> bool {
+        let h = host.borrow();
+        super::pinned_shape::tree_calls_all_kept(&h)
+            && h.tree_calls.iter().all(|c| {
+                !c.no
+                    && !c.failed
+                    && match (c.part, c.call) {
+                        (_, TestCall::Read) => true,
+                        (Some(_), TestCall::Page(PageMethod::Next | PageMethod::Previous)) => true,
+                        (_, TestCall::Other(m)) if Self::field_read(m) => true,
+                        (None, TestCall::Page(m) | TestCall::Other(m)) => {
+                            c.control.is_none() && matches!(m, PageMethod::OK | PageMethod::Invoke)
+                        }
+                        _ => false,
+                    }
+            })
+    }
+
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
         let mut parts = host.borrow().parts.clone();
         // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
@@ -1066,7 +1092,12 @@ impl Session {
             if from == RefillFrom::OpenPartMoves && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
-            if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
+            if from == RefillFrom::RunModalOpen && !Self::run_modal_calls_measured(host) {
+                continue;
+            }
+            if !matches!(from, RefillFrom::Validate | RefillFrom::RunModalOpen)
+                && !Self::after_open_calls_measured(host, from)
+            {
                 return unsupported(
                     "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",
                 );
@@ -1092,6 +1123,9 @@ impl Session {
                     .is_none_or(|k| Self::same_key(k, &stands_on))
             {
                 continue;
+            }
+            if from == RefillFrom::RunModalOpen {
+                assume(Assumption::OpenEditPartSecondRead);
             }
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);
             if extension_reads {

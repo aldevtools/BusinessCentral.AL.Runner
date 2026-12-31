@@ -175,7 +175,10 @@ impl Session {
         let Some(read) = self.open_cell(st, &part, &saves, host_own)? else {
             return Ok(());
         };
-        assume(Assumption::OpenEditPartSecondRead);
+        // `ReadsOnce` reads nothing here: the close read it arms is what marks the assumption.
+        if read != OpenRead::ReadsOnce {
+            assume(Assumption::OpenEditPartSecondRead);
+        }
         match read {
             // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
@@ -193,6 +196,11 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+            // As after a refill whose part moves and host OK were measured: the close reads the row it stands on.
+            OpenRead::ReadsOnce => {
+                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::RunModalOpen, AsksInHostCall::default());
+                Ok(())
+            }
         }
     }
 
@@ -646,7 +654,7 @@ impl Session {
                 moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
-            RefillFrom::Validate => false,
+            RefillFrom::Validate | RefillFrom::RunModalOpen => false,
         }
     }
 
