@@ -443,12 +443,7 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
-        let first_read = !std::mem::replace(&mut st.borrow_mut().window_was_read, true);
-        st.borrow_mut().filled_part_read = false;
-        let filled_before = first_read && {
-            let s = st.borrow();
-            s.stood_before_first_find == Some(true) && !s.positioned_at_part_open
-        };
+        let filled_before = self.first_read_of_a_filled_part(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
         st.borrow_mut().window.eof = false;
@@ -1053,8 +1048,7 @@ impl Session {
         // (`onopenpage-first-row-other-answers`).
         let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
         // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
-        let filled_part =
-            short_part && first_of_part && self.is_find_and_next_list_part(st) && self.part_host_is_measured(st);
+        let filled_part = short_part && first_of_part && self.filled_part_is_measured(st);
         if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",

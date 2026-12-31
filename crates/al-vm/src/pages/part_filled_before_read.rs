@@ -14,10 +14,25 @@ impl Session {
             && self.declares(st, "onnextrecord")
     }
 
+    /// Notes that a window read starts, and answers whether it is the first of a part whose Rec its host positioned.
+    pub(super) fn first_read_of_a_filled_part(&mut self, st: &St) -> bool {
+        let mut s = st.borrow_mut();
+        s.filled_part_read = false;
+        let first = !std::mem::replace(&mut s.window_was_read, true);
+        first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open
+    }
+
+    /// Whether the part and its host are of the measured kinds. No cell's part declares OnAfterGetCurrRecord.
+    pub(super) fn filled_part_is_measured(&self, st: &St) -> bool {
+        self.is_find_and_next_list_part(st)
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.part_host_is_measured(st)
+    }
+
     /// The host kinds the cells open the part on: Card, Document, ListPlus and List
     /// (Document_/ListPlus_PartFilledOnRowThree_ReadsBackToRowOne,
     /// List_FactBoxPartFilledOnRowThree_FilledTwiceReadsBackToRowOne). No cell opens the host new or in lookup mode.
-    pub(super) fn part_host_is_measured(&self, st: &St) -> bool {
+    fn part_host_is_measured(&self, st: &St) -> bool {
         let Some((host, _)) = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i))) else {
             return false;
         };

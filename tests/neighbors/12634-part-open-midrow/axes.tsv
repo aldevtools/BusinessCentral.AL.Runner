@@ -1,0 +1,17 @@
+# gate: al-vm/src/pages/rows.rs, read_rows_before_the_first
+part page type	cells	ListPart
+find triggers	cells	both
+part OnAfterGetCurrRecord	cells	false
+view order	cells	ascending
+read of the part	cells	first
+host page type	cells	Card|Document|ListPlus|List
+host mode	cells	View|Edit
+host lookup mode	cells	false
+rec filled by	cells	HostGetRecord|HostGetCurrRecord
+rows before	rule	1|2|19
+rows after	rule	0|1|2
+step back fills a window	cells	false
+open route	rule
+temporary source	rule
+SubPageLink	rule
+inserts allowed	rule

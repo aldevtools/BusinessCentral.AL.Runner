@@ -1,0 +1,45 @@
+# axis	value	cell
+part page type	ListPart	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+part page type	CardPart	NOT MEASURED no cell opens a CardPart
+find triggers	both	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+find triggers	one only	NOT MEASURED every cell part declares both
+part OnAfterGetCurrRecord	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+part OnAfterGetCurrRecord	true	NOT MEASURED no cell part declares it
+view order	ascending	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+view order	descending	NOT MEASURED no cell has a descending view
+read of the part	first	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+read of the part	later	NOT MEASURED no cell reads the part a second time
+host page type	Card	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+host page type	Document	corpus-pr3127:"PHF Part Open Tests"/Document_PartFilledOnRowThree_ReadsBackToRowOne
+host page type	ListPlus	corpus-pr3127:"PHF Part Open Tests"/ListPlus_PartFilledOnRowThree_ReadsBackToRowOne
+host page type	List	corpus-pr3127:"PHF Part Open Tests"/List_FactBoxPartFilledOnRowThree_FilledTwiceReadsBackToRowOne
+host page type	Worksheet	NOT MEASURED no cell has a Worksheet host
+host mode	View	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+host mode	Edit	corpus-pr3127:"PHF Part Open Tests"/Card_OpenEditPartFilledOnRowThree_ReadsBackToRowOne
+host mode	New	NOT MEASURED no cell opens the host new
+host lookup mode	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+host lookup mode	true	NOT MEASURED no cell opens the host in lookup mode
+rec filled by	HostGetRecord	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+rec filled by	HostGetCurrRecord	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledInHostOnAfterGetCurrRecord_ReadsBackToRowOne
+rec filled by	HostOpenPage	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledInHostOnOpenPage_AsksFindEqualOrNextThenReadsBack
+rec filled by	PartOpenPage	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledInItsOwnOnOpenPage_AsksFindEqualOrNextThenReadsBack
+rows before	1	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfThree_ReadsForwardThenBack
+rows before	2	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+rows before	18	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowNineteen_ReadsBackEighteenRows
+rows before	19	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwenty_ReadsBackNineteenRows
+rows after	0	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+rows after	1	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwoOfThree_ReadsForwardThenBack
+rows after	2	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTwentyEightOfThirty_StepsBackTwentyRows
+step back fills a window	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+step back fills a window	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThirtyOfThirty_StepsBackTwentyRows
+step back fills a window	20 to 26 rows before	NOT MEASURED no cell has that many rows before
+open route	OpenView	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+open route	OpenEdit	corpus-pr3127:"PHF Part Open Tests"/Card_OpenEditPartFilledOnRowThree_ReadsBackToRowOne
+open route	Trap	corpus-pr3127:"PHF Part Open Tests"/Card_TrappedPartFilledOnRowThree_ReadsBackToRowOne
+open route	RunModal	corpus-pr3127:"PHF Part Open Tests"/Card_ModalPartFilledOnRowThree_ReadsBackToRowOne
+temporary source	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+temporary source	false	corpus-pr3127:"PHF Part Open Tests"/Card_StoredTablePartOnRowThree_ReadsBackToRowOne
+SubPageLink	none	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+SubPageLink	matches every row	corpus-pr3127:"PHF Part Open Tests"/Card_LinkedPartFilledOnRowThree_ReadsBackToRowOne
+inserts allowed	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+inserts allowed	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartWithInsertsFilledOnRowThree_NextReachesTheNewLine
