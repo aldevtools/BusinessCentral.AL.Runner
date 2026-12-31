@@ -3,13 +3,13 @@ character	ascii-letter	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
 first character	ascii-letter	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
 character	ascii-digit	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
 first character	ascii-digit	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
-character	ascii-punctuation	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
+character	ascii-punctuation	corpus-pr3167:"LT CQN Tests"/CQN_AsciiPunctuationLow
 first character	ascii-punctuation	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
-character	double-quote	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
+character	double-quote	corpus-pr3167:"LT CQN Tests"/CQN_DoubledQuote
 first character	double-quote	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
-character	space	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
+character	space	corpus-pr3167:"LT CQN Tests"/CQN_DoubledQuote
 first character	space	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
-character	underscore	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
+character	underscore	corpus-pr3167:"LT CQN Tests"/CQN_AsciiPunctuationHigh
 first character	underscore	corpus-pr3167:"LT CQN Tests"/CQN_KindsStarts
 character	Lu	corpus-pr3167:"LT CQN Tests"/CQN_KindsInside
 first character	Lu	corpus-pr3167:"LT CQN Tests"/CQN_KindsFirst
