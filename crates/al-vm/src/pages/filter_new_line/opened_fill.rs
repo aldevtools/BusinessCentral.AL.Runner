@@ -2,7 +2,7 @@
 //! around that row, asks `read_rule.rs` which rows BC reads, and reads those. Entry points: `opened_filter_reads` (by
 //! `long_view_filtered_again`), `opened_action_reads` (by `long_view_read_again`) and `opened_fill` (by both).
 
-use super::read_rule::{count_above_at_action, Reads, Refresh};
+use super::read_rule::{Reads, Refresh, count_above_at_action};
 use super::*;
 
 impl FilterLine {

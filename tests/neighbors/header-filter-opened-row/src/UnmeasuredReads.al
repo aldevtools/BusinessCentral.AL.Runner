@@ -270,6 +270,17 @@ codeunit 77456 "HFN Edge Read Tests"
         Go.Add(1);
         Prepare(60, 0, '', '<>7');
         Page.RunModal(Page::"HFN Modal All");
+        Check('|F;V1;v1;R1-6;R8-21;R1;R21-41;R1;R1;C1;|A;R1;A1;R1;R1-6;R8-21;R1;R21-41;R1;R1;C1;');
+    end;
+
+    [Test]
+    [HandlerFunctions('AllSheet')]
+    procedure Modal_LoadPastTheLastRowHeld()
+    begin
+        Go.Add(40);
+        Go.Add(1);
+        Prepare(60, 0, '', '<>7');
+        Page.RunModal(Page::"HFN Modal All");
         Check('|F;V1;v1;R1-6;R8-21;R1;R1;C1;|A;R1;A1;R1;R1-6;R8-21;R1;R1;C1;');
     end;
 
@@ -301,13 +312,12 @@ codeunit 77456 "HFN Edge Read Tests"
         Check('|F;R45;V45;v45;R45;|A;R45;A45;R45;R45-55;R45-25;R45;R25-6;R45;R6-1;');
     end;
 
-    // The runner refuses this filter, and the ones below that say so.
     [Test]
     procedure List_DroppedWithRowsAfter()
     begin
         Prepare(60, 0, '', '<>45');
         ReadList(45);
-        Check('refused');
+        Check('|F;R45;V45;v45;R46-60;R46;R44-25;|A;R46;R46;A46;R46;R46-60;R46;R44-25;R46;R25-1;R46;');
     end;
 
     [Test]
@@ -331,7 +341,7 @@ codeunit 77456 "HFN Edge Read Tests"
     begin
         Prepare(60, 0, '..40', '..34');
         ReadList(35);
-        Check('refused');
+        Check('|F;R35;V35;v35;R34-14;|A;R34;R34;A34;R34;R34-14;R34;R14-1;R34;');
     end;
 
     [Test]

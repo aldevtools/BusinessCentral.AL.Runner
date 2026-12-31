@@ -118,21 +118,18 @@ rows in the view	25	corpus-pr3115:"LT ORB Tests"/F2_25
 rows in the view	42	corpus-pr3115:"LT ORB Tests"/F7_42
 rows in the view	63	corpus-pr3115:"LT ORB Tests"/F7_63
 close triggers of a modal sheet	none	corpus-pr3115:"LT ORB Tests"/F2_25_Action
-last call before the platform close	action	corpus-pr3115:"LT ORB Tests"/F3_WI_G15
-held rows of a modal sheet at the filter	to the end of the view	corpus-pr3115:"LT ORB Tests"/F3_W_G30_G1
-held rows of a modal sheet at the filter	not to the end	corpus-pr3115:"LT ORB Tests"/F3_W_G1
-rows after the row, more than one load of rows above	0	corpus-pr3115:"LT ORB Tests"/F7_42
-rows after the row, more than one load of rows above	1 on the modal Worksheet with OnAfterGetRecord alone	corpus-pr3115:"LT ORB Tests"/F2_25
-rows after the row, more than one load of rows above	2 on that Worksheet	corpus-pr3115:"LT ORB Tests"/F2_25
-rows after the row, more than one load of rows above	1 to 19 on another page, 3 to 19 on that Worksheet	NOT MEASURED main's answer stays
-the row and the view before the filter, a full load of rows after the row	dropped, no filter	corpus-pr3115:"LT ORQ Tests"/Last_60_Middle
-the row and the view before the filter, a full load of rows after the row	kept as the last row	NOT MEASURED main's answer stays
-the row and the view before the filter, a full load of rows after the row	dropped, filtered	NOT MEASURED main's answer stays
-the row and the view before the filter, fewer rows after the row	first row, dropped	corpus-pr3115:"LT ORB Tests"/F7_42
-the row and the view before the filter, fewer rows after the row	later row, no filter	corpus-pr3115:"LT ORB Tests"/F1_60_U_R_NR
-the row and the view before the filter, fewer rows after the row	first row, kept	NOT MEASURED main's answer stays
-the row and the view before the filter, fewer rows after the row	later row, filtered	NOT MEASURED main's answer stays
-rows from the row on, sheet held to the end	less than two loads	corpus-pr3115:"LT ORB Tests"/F3_W_G30_G1
-rows from the row on, sheet held to the end	40 or more	NOT MEASURED main's answer stays
-rows of a modal sheet at the platform close	14 or more	corpus-pr3115:"LT ORB Tests"/F3_WI_G15
-rows of a modal sheet at the platform close	fewer than 14	NOT MEASURED main's answer stays
+read showed the page the end of its view	shown	corpus-pr3115:"LT ORX Tests"/Stood16_Above41After0
+read showed the page the end of its view	not shown	corpus-pr3115:"LT ORX Tests"/FirstRowLastNotRead_Above41After0
+GoToKey calls before the filter	one	corpus-pr3115:"LT ORX Tests"/GoTo60_LastNotRead
+GoToKey calls before the filter	two	corpus-pr3115:"LT ORX Tests"/GoTo95Then40_LastNotRead
+GoToKey calls before the filter	three	corpus-pr3115:"LT ORX Tests"/GoTo30Then60Then90_LastNotRead
+rows above the row in the view before	0	corpus-pr3115:"LT ORX Tests"/FirstRow_Above41After3
+rows above the row in the view before	16 or 17	corpus-pr3115:"LT ORX Tests"/Stood17_Above41After0
+rows above the row in the view before	18	corpus-pr3115:"LT ORX Tests"/Stood18_Above41After1
+rows above the row, a full load after it	5	corpus-pr3115:"LT ORX Tests"/Down_Above5After20
+rows above the row, a full load after it	6 or more	corpus-pr3115:"LT ORX Tests"/Down_Above6After20
+last call before the platform close	action	corpus-pr3115:"LT ORX Tests"/Close_Worksheet2AfterAction
+last call before the platform close	SetValue	corpus-pr3115:"LT ORX Tests"/Close_Worksheet2
+rows of a modal sheet at the platform close	2	corpus-pr3115:"LT ORX Tests"/Close_Worksheet2
+rows of a modal sheet at the platform close	14	corpus-pr3115:"LT ORX Tests"/Close_NoInsertWorksheet14
+rows of a modal sheet at the platform close	60	corpus-pr3115:"LT ORX Tests"/Close_Worksheet60

@@ -159,7 +159,9 @@ impl RowBlock {
     /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that
     /// ends with the last row of the view knows the end; a later load does not.
     pub fn last_of_a_full_fill(&self) -> Option<&WindowRow> {
-        self.rows.last().filter(|_| !self.end_was_shown() && !self.end_left_open)
+        self.rows
+            .last()
+            .filter(|_| !self.end_was_shown() && !self.end_left_open)
     }
 
     /// A read showed the end of the view at the last row held, with every row from the first load on held.

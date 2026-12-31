@@ -15,8 +15,9 @@ pub(super) struct Refresh {
     pub(super) after: usize,
     /// Rows above the row the page stood on, in the view before.
     pub(super) above_before: usize,
-    /// The page has read the last row of the view it showed, before this refresh: at its open, at a GoToKey or in a fill. It
-    /// stays so (cells `Rn.Z0.K.41.0`, `Rn.H95-40.K.100`, `Rn.H100-60.K.100`).
+    /// A read has shown the page the end of the view, before this refresh: a load that ends short, or a full load in a fill
+    /// that ends on the last row; never a full load after the fill (a GoToKey), also when its last row is the last. It stays
+    /// so (cells `Rn.Z0.K.41.0`, `Rn.H95-40.K.100`, `Rn.H100-60.K.100`).
     pub(super) held: bool,
     /// `InsertAllowed` of the page.
     pub(super) can_insert: bool,
