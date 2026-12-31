@@ -539,6 +539,85 @@ page 60919 "NB12354 Temp Host"
         CurrPage.Lines.Page.Build(1, 0);
     end;
 }
+page 60920 "NB12354 Rows Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB12354 Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Figure; Rec.Figure) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB12354 Log";
+        Factor: Integer;
+
+    trigger OnAfterGetRecord()
+    begin
+        Rec.Figure := Factor * 100 + Rec."Line No.";
+        Log.Add('R' + Format(Rec.Figure));
+    end;
+
+    procedure Build(NewFactor: Integer; Asks: Integer)
+    var
+        i: Integer;
+    begin
+        Factor := NewFactor;
+        Rec.DeleteAll();
+        for i := 1 to 3 do begin
+            Rec.Init();
+            Rec."Line No." := i;
+            Rec.Insert();
+        end;
+        if Rec.FindFirst() then;
+        for i := 1 to Asks do
+            CurrPage.Update(false);
+    end;
+}
+page 60921 "NB12354 Quiet Host"
+{
+    PageType = Card;
+    SourceTable = "NB12354 Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Shown; Shown)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                begin
+                    CurrPage.Lines.Page.Build(Shown, 1);
+                end;
+            }
+            // No OnValidate.
+            field(Quiet; Quiet) { ApplicationArea = All; }
+            part(Lines; "NB12354 Rows Part") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Shown: Integer;
+        Quiet: Integer;
+
+    trigger OnOpenPage()
+    begin
+        Shown := 1;
+        CurrPage.Lines.Page.Build(1, 0);
+    end;
+}
+
 codeunit 60901 "NB12354 Tests"
 {
     Subtype = Test;
@@ -729,6 +808,26 @@ codeunit 60901 "NB12354 Tests"
         Seen := Log.Take();
         if Card.Lines.First() then
             Seen += Card.Lines.Figure.Value();
+        Card.Close();
+        Error('seen %1 %2', Seen, Log.Take());
+    end;
+
+    [Test]
+    procedure QuietControlSetBeforeClose()
+    var
+        Card: TestPage "NB12354 Quiet Host";
+        Seen: Text;
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Log.Take();
+        Card.Shown.SetValue(2);
+        Seen := Log.Take();
+        if Card.Lines.First() then
+            if Card.Lines.Next() then
+                Seen += Card.Lines.Figure.Value();
+        Card.Quiet.SetValue(5);
+        Log.Take();
         Card.Close();
         Error('seen %1 %2', Seen, Log.Take());
     end;

@@ -282,12 +282,15 @@ impl Session {
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
-            // A further part only asked reads its rows again when it holds one or two rows and stands on the first, unlinked,
-            // unextended and of the measured shape (`Many_TwoRowFurtherPartAsked`); any other keeps main's path.
+            // A further part only asked reads its rows again, up to one read of them, when it has rows and stands on the first,
+            // unlinked, unextended and of the measured shape (`Many_TwentyRowFurtherPartAsked_ReadsTwentyRowsThenTheFirst`,
+            // `Many_TwentyOneRowFurtherPartAsked_*`); any other keeps main's path.
             } else if !*other_written
-                && other.keys.as_ref().is_some_and(|k| {
-                    k.len() <= 2 && k.first().is_some_and(|first| Self::same_key(first, &other.standing))
-                })
+                && other
+                    .keys
+                    .as_ref()
+                    .and_then(|k| k.first())
+                    .is_some_and(|first| Self::same_key(first, &other.standing))
                 && self.plain_part(host, other.index, other_part)
                 && self.rebuild_part_measured(host, other.index, other_part)
                 // The OnValidate left it on that row.
@@ -307,7 +310,7 @@ impl Session {
     /// called into no temporary part and left each part's `Rec` on its row, as the one other control the cells set
     /// (`OpenCard_RebuildThenOtherSet_ReadsNothingMore`, `OpenCard_NextAfterRebuildThenOtherSet_ReadsRowTwoAtClose`); no cell
     /// has another, so the close then keeps main's path.
-    fn keep_rebuild_close_reads(
+    pub(super) fn keep_rebuild_close_reads(
         &mut self,
         host: &St,
         part_updates: &[(usize, bool)],
