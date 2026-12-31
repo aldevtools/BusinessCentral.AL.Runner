@@ -101,6 +101,8 @@ pub struct CloseOutcome {
     save_failed_assumed: bool,
     /// A save of this page raised the year-2 storage error once (`pages/year2_save.rs`).
     year2_save_failed: bool,
+    /// The mode the page last opened in.
+    opened_in: super::PageMode,
     /// The control the failed Close wrote last, and how many corrections of it the page accepted since: the probe measured one
     /// (`take_assumed_correction`).
     assumed_edit: Option<usize>,
@@ -301,6 +303,17 @@ impl CloseOutcome {
         self.retries_save = false;
         self.retries_once_corrected = false;
         self.assumed_corrections = 0;
+    }
+
+    /// The page opens in `mode`: no save of this open raised the year-2 error yet.
+    pub fn opens(&mut self, mode: super::PageMode) {
+        self.year2_save_failed = false;
+        self.opened_in = mode;
+    }
+
+    /// The mode of the last open.
+    pub fn opened_in(&self) -> super::PageMode {
+        self.opened_in
     }
 
     pub fn note_year2_save_failed(&mut self) {

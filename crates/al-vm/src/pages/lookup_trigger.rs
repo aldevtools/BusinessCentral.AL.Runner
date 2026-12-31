@@ -91,7 +91,8 @@ impl Session {
             al_builtins::pagefmt::lookup_entry_name(text)
         );
         let rec_bound = self.control_field(st, idx).is_some();
-        let suffix = self.validation_suffix(st, idx, rec_bound);
+        // No reason and no "Select Refresh" hint, also on a record field of a request page with a row.
+        let suffix = "";
         let mut frame = self.validation_frame(st, idx, &caption);
         let facts = self.entry_validation_facts(st, idx, &ty, rec_bound, false);
         frame.error_kind = super::validation_text::ValidationErrorKind::Entry(facts);

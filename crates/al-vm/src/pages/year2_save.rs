@@ -14,6 +14,10 @@ use al_builtins::assumptions::{Assumption, assume};
 const PAGES: [&str; 6] = ["card", "document", "standarddialog", "list", "listplus", "worksheet"];
 /// The part types, on a Card without a source table (`ListPartRepeater_YearTwo` and the CardPart host).
 const PARTS: [&str; 2] = ["listpart", "cardpart"];
+/// The page types measured with `OpenNew` and a `GoToRecord` to the row: on a list that GoToRecord raises TestRowNotFound.
+const OPENED_NEW: [&str; 3] = ["card", "document", "standarddialog"];
+/// The page types measured with `OpenView` and `Edit()`: BC has no Edit action on the others.
+const OPENED_VIEW: [&str; 4] = ["card", "document", "list", "listplus"];
 
 impl Session {
     /// Whether the test's own step on `st` may raise the year-2 storage error.
@@ -27,6 +31,17 @@ impl Session {
             return false;
         }
         let page_type = |object: usize| self.engine.object_facts[object].page_type_lower();
+        // The mode of the page the test opened, the host of a part.
+        let opened = host.as_ref().unwrap_or(st).borrow().close.opened_in();
+        let kind = page_type(host.as_ref().map_or(object, |h| h.borrow().object as usize));
+        let in_mode = match opened {
+            PageMode::New => OPENED_NEW.contains(&kind),
+            PageMode::View => OPENED_VIEW.contains(&kind),
+            PageMode::Edit => true,
+        };
+        if !in_mode {
+            return false;
+        }
         match host {
             None => PAGES.contains(&page_type(object)),
             Some(host) => {
@@ -62,8 +77,9 @@ impl Session {
         let saved = self.save_parts(st, handler_close);
         match (self.pages.close_save_year2.take(), saved) {
             (Some(true), Err(Signal::Error(mut e))) => {
+                // The second Close succeeds and the row is unchanged: the part drops its change.
                 for part in &dirty {
-                    part.borrow_mut().close.note_year2_save_failed();
+                    self.swallow_year2_save(part);
                 }
                 e.code = "TestWrapped".into();
                 Err(Signal::Error(e))
