@@ -299,6 +299,13 @@ impl Session {
         if exceeds_a_load(at) || exceeds_a_load(rows.len() - at) {
             return Ok(false);
         }
+        // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
+        // (corpus PR 3123 cells: `r10 r10 r30 r10`).
+        if now == LineNow::Deleted && self.declares_only_after_get_record(child) {
+            assume(Assumption::SubformKeepsShownLine);
+            let landed = probe.borrow().fields.to_vec();
+            self.read_refilled_row(child, &rec, &landed)?;
+        }
         // On the first line a part in the primary key reads as a part that opens. In another key it differs after a move of
         // the host, and on a view of one line also after an action that keeps it.
         let first_line_measured = rec.borrow().key != 0
@@ -306,13 +313,6 @@ impl Session {
             && (host_moved || now == LineNow::Kept && rows.len() == 1);
         if at == 0 && !first_line_measured {
             return Ok(false);
-        }
-        // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
-        // (corpus PR 3123 cells: `r10 r10 r30 r10`).
-        if now == LineNow::Deleted && self.declares_only_after_get_record(child) {
-            assume(Assumption::SubformKeepsShownLine);
-            let landed = probe.borrow().fields.to_vec();
-            self.read_refilled_row(child, &rec, &landed)?;
         }
         let pinned = match host_moved {
             // The pins have a link by field() alone, and a part that shows the row it read last.
