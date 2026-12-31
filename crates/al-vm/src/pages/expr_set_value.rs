@@ -28,7 +28,30 @@ use al_builtins::page_op::{PageMethod, PageOp};
 const MEASURED_CALLS: u16 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
 
 /// The page's Rec, its view and the write mark (`action_keeps`).
-pub(super) type ActionKeeps = (String, String, (i64, u64));
+pub(super) struct ActionKeeps {
+    fields: Vec<Value>,
+    view: String,
+    writes: (i64, u64),
+}
+
+impl PartialEq for ActionKeeps {
+    fn eq(&self, other: &Self) -> bool {
+        self.view == other.view
+            && self.writes == other.writes
+            && self.fields.len() == other.fields.len()
+            && self.fields.iter().zip(&other.fields).all(|(a, b)| a.identical(b))
+    }
+}
+
+/// A copy of a field of Rec that a later write in place does not change: a Blob's buffer is its own.
+fn field_as_it_is(v: &Value) -> Value {
+    match v {
+        Value::Blob(b) => Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
+            b.borrow().clone(),
+        ))),
+        v => v.clone(),
+    }
+}
 
 /// What the test typed on the page since its last move, `New()` or action.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -191,8 +214,12 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec).ok()?;
         let view = self.get_view(&rec, &table, false).ok()?;
-        let fields = format!("{:?}", rec.borrow().fields);
-        Some((fields, view, self.write_mark()))
+        let fields = rec.borrow().fields.iter().map(field_as_it_is).collect();
+        Some(ActionKeeps {
+            fields,
+            view,
+            writes: self.write_mark(),
+        })
     }
 
     /// The measured shape of a SetValue on control `idx` after a call whose refresh is not pinned, or `None`. The probe's
