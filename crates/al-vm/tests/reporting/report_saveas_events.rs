@@ -290,6 +290,12 @@ codeunit 50978 "SE Header Tests"
         GlobalLanguage(1031);
         exit(Report.SaveAs(Report::"SE Ml Label", '', ReportFormat::Xml, OutS));
     end;
+
+    procedure NoTextsIn1031(): Boolean
+    begin
+        GlobalLanguage(1031);
+        exit(SaveAs(''));
+    end;
 }
 
 report 50979 "SE Ml Label"
@@ -307,6 +313,16 @@ fn an_unmeasured_text_beside_the_company_block_is_refused_in_1031() {
         al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "CaptionMlLabelIn1031"),
         "with a CaptionML",
     );
+}
+
+/// Such a SaveAs of a report without a dataset text runs under the assumption, so its pass is flagged.
+#[test]
+fn a_saveas_in_1031_beside_the_company_block_is_flagged() {
+    let saved = al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "NoTextsIn1031");
+    assert!(matches!(saved, Ok(Value::Boolean(true))), "{saved:?}");
+    assert!(al_builtins::assumptions::marked(
+        al_builtins::assumptions::Assumption::ReportLanguageEveryStart
+    ));
 }
 
 /// The city line of the header depends on the General Ledger Setup's local address format (reports/dataset/

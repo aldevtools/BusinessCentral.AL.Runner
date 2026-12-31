@@ -38,8 +38,8 @@ N2 Tests::RequestPageVariable1031	ASSUMED report-language-every-start (corpus PR
 N2 Tests::VariableInit1036	ASSUMED report-language-every-start (corpus PR 3103)
 N2 Tests::VariableInit2067	ASSUMED report-language-every-start (corpus PR 3103)
 N2 Tests::VariableLaterAssignment	ASSUMED report-language-every-start (corpus PR 3103)
-L18 VarXml 1031::VarXml_S1033_V1031_I1031	REFUSED Report.SaveAs in language 1031 with the company block in the
-L20 VarXml 2057::VarXml_S1033_V1031_I2057	REFUSED Report.SaveAs in language 1031 with the company block in the
+L18 VarXml 1031::VarXml_S1033_V1031_I1031	ASSUMED report-language-every-start (corpus PR 3103)	29
+L20 VarXml 2057::VarXml_S1033_V1031_I2057	ASSUMED report-language-every-start (corpus PR 3103)	29
 R1 Execute::ReadAfterExecute	ASSUMED report-language-every-start (corpus PR 3103)
 R2 RunModal::ReadAfterRunModal	ASSUMED report-language-every-start (corpus PR 3103)
 R3 Run::ReadAfterRun	ASSUMED report-language-every-start (corpus PR 3103)
@@ -98,3 +98,5 @@ NR Tests::RunModal_NormalEnd	ASSUMED report-language-every-start (corpus PR 3103
 NR Tests::RunModal_Quit	ASSUMED report-language-every-start (corpus PR 3103)
 NR Tests::Run_ByValueParameter	ASSUMED report-language-every-start,report-variable-started-once (corpus PR 3103)
 NR Tests::Run_ErrorInPreReport	ASSUMED report-language-every-start (corpus PR 3103)
+L12 Xml 1031::Xml_S1031_I1033	ASSUMED report-language-every-start (corpus PR 3103)	29
+M1 Tests::VarXml_S1033_V1031_I0	ASSUMED report-language-every-start (corpus PR 3103)	29
