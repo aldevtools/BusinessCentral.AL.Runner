@@ -19,7 +19,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.filled_part_reread |= std::mem::take(&mut s.filled_part_read);
         let first = !std::mem::replace(&mut s.window_was_read, true);
-        first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open
+        first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open && !s.open_reads_above
     }
 
     /// Whether the part and its host are of the measured kinds. No cell's part declares OnAfterGetCurrRecord.

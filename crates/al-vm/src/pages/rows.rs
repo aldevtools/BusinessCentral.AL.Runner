@@ -594,8 +594,7 @@ impl Session {
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = fills_a_load(keys.len());
-                let first_of_part = filled_before && !moved_open && rec.borrow().ascending;
-                return self.read_rows_before_the_first(st, keys, full, first_of_part);
+                return self.read_rows_before_the_first(st, keys, full, filled_before);
             }
             if reread && self.declares(st, "onfindrecord") {
                 self.nav_find(st, "=")?;
@@ -1053,7 +1052,8 @@ impl Session {
         // (`onopenpage-first-row-other-answers`).
         let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
         // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
-        let filled_part = short_part && first_of_part && self.filled_part_is_measured(st);
+        let filled_part =
+            short_part && first_of_part && self.page_rec(st).borrow().ascending && self.filled_part_is_measured(st);
         if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
