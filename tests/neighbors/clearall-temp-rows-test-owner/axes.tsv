@@ -1,0 +1,25 @@
+# gate: al-vm/src/clear_shared_codeunit/report_variable.rs, report_gets_new_instance
+report shape	cells	alone|array of two
+store rows	cells	rows|none
+report use	cells	unused|own procedure|SetTableView|UseRequestPage(false)|Run
+outside record	rule
+bound subscriber	rule
+running report	cells	procedure, temp record not used|procedure a report handler calls|report handler, temp record not used|OnPostReport|OnPreDataItem|OnAfterGetRecord|request page OnQueryClosePage
+end of the item trigger	cells	goes on|exit|Skip|Quit
+data item of OnAfterGetRecord	cells	no column, no child item
+reportextension of the running report	cells	none|one, adds no column or data item
+reportextension trigger of the data item	cells	OnBeforePreDataItem|OnAfterPreDataItem|OnBeforeAfterGetRecord|OnAfterAfterGetRecord
+reportextensions with triggers on the item	no-shape	the gate does not count them; one and two answer alike (Ext_BaseAfterGet, and the standalone probe cells Two_*, not yet corpus cases)
+the base item's own trigger	no-shape	the gate does not read whether the base item declares it (standalone probe cells NoBase_*, not yet corpus cases)
+request page close action	cells	OK|Cancel
+return of OnQueryClosePage	cells	true
+page whose OnQueryClosePage answered false	no-shape	the gate reads only the answer of the report's own request page; the answer of a page closed inside that trigger is not read (neighbor cells OtherVeto_*, not measured on BC by themselves)
+report method that shows the request page	cells	Run|RunModal|RunRequestPage
+columns of other data items	no-shape	the gate reads only the item's own columns and child items; a parent or sibling column answers alike (CARMRunning Close Tests, Item_*)
+route of the running report	no-shape	the gate does not read how the run started; Run, RunModal, Execute, SaveAs, Print and static Report.Run answer alike (CARMRunning Route Tests, L1_* and P1_*)
+data items of the running report	no-shape	the gate does not read the count; zero, one, two nested and two beside each other answer alike (P0_*, P2N_*, P2S_*)
+temporary record of running report	no-shape	the gate reads no declaration, only a later touch of such a record, which keeps main's answer (N1_*, Unused_*)
+holders of the store	cells	one global|two globals
+report kind	no-shape	the gate does not read it, the reset is the same for every report (a report with a data item is in the entry, ClearAllVariableKindTests.al)
+call site	no-shape	the gate does not read where ClearAll runs, it is asked about a report global of a store the reset reaches
+BC version	no-shape	the gate does not read the version, the CI of corpus PR 2845 runs the cells on each

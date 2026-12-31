@@ -7,6 +7,7 @@
 
 use super::column_source_error::{ColumnSave, SaveLayout};
 use super::dataset_limit::is_cancel;
+use super::excel_sheets::note_instance;
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
@@ -435,11 +436,7 @@ impl Session {
             Some(Value::Codeunit(rc)) => rc,
             _ => running.clone(),
         };
-        let list = &mut self.report.report_methods_ran;
-        if !list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst))) {
-            list.retain(|w| w.strong_count() > 0);
-            list.push(Rc::downgrade(&inst));
-        }
+        note_instance(&mut self.report.report_methods_ran, inst);
     }
 
     /// The trigger of the SaveAs report that runs this RunRequestPage, when the call is a shape corpus pull request 1687

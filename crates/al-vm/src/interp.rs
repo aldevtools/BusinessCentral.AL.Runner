@@ -1726,6 +1726,7 @@ impl Session {
         match record {
             Value::Record(rc) => {
                 self.buffer_connection_check(&rc)?;
+                self.cleared_report_record_used(&rc);
                 if let Some(why) = crate::records::buffer_read_refused(&rc, Some(*pos)) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
@@ -1816,6 +1817,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
+        self.cleared_report_record_used(rc);
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,

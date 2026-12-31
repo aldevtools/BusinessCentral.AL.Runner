@@ -1088,7 +1088,7 @@ impl Session {
     }
 
     /// Runs a report trigger and returns what it asked for with Skip, Break or Quit.
-    fn report_trigger_call(
+    pub(crate) fn report_trigger_call(
         &mut self,
         object: usize,
         routine: usize,
@@ -1835,15 +1835,12 @@ impl Session {
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
         // each in object id order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
-        let mut no_rows = self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePre)?;
-        if let Some(t) = item.on_pre {
-            match self.report_trigger_call(object, t, owner.clone(), TrigKind::PreItem)? {
-                Some(Flow::Quit) => return Ok(true),
-                Some(Flow::Break) => no_rows = true,
-                _ => {}
-            }
+        let base = item.on_pre.map(|t| (object, t, owner.clone()));
+        let (flow, broke) = self.pre_item_triggers(run, r, &modifies, owner, base)?;
+        let no_rows = broke || flow == Some(Flow::Break);
+        if flow == Some(Flow::Quit) {
+            return Ok(true);
         }
-        no_rows |= self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterPre)?;
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
@@ -1868,18 +1865,14 @@ impl Session {
             if run.dataset {
                 self.dataset_autocalc(run, r, &rec)?;
             }
-            self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforeRow)?;
-            let mut flow = None;
-            if let Some(t) = item.on_after_get {
-                flow = self.report_trigger_call(object, t, owner.clone(), TrigKind::Row)?;
-            }
+            let base = item.on_after_get.map(|t| (object, t, owner.clone()));
+            let flow = self.item_row_triggers(run, r, &modifies, owner, base)?;
             match flow {
                 Some(Flow::Quit) => return Ok(true),
                 Some(Flow::Break) => break 'rows,
                 _ => {}
             }
             if flow.is_none() {
-                self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
                 }

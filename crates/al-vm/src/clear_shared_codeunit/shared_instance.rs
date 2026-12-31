@@ -9,6 +9,7 @@
 //! Entry point: `Session::clear_all_shared_instance`, called by `Session::clear_all_in_place` where no older pin or
 //! assumption serves the global: those keep their own mark.
 
+use super::report_variable::is_report;
 use super::*;
 use al_builtins::library_kind::LibraryKind as L;
 
@@ -126,12 +127,16 @@ impl Session {
         if !measured_type || !self.shared_instance_owner(owner) {
             return Ok(false);
         }
+        // Before the walk takes its own references: the owner's global and the list of globals `ClearAll()` reads hold the
+        // store, and a third holder is another variable.
+        let shared_rows_store =
+            matches!(v, Value::Codeunit(rc) if Rc::strong_count(rc) > 2 && self.temp_hold(v) == TempHold::Rows);
         let reach = self.reach(v);
         if !self.reset_measured(v, &reach) {
             return Ok(false);
         }
         assume(Assumption::ClearAllSharedInstance);
-        self.reset(&reach)?;
+        self.reset(&reach, shared_rows_store)?;
         Ok(true)
     }
 
@@ -162,7 +167,7 @@ impl Session {
     /// Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance). The caller marks its assumption.
     pub(super) fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
         let reach = self.reach(&Value::Codeunit(rc.clone()));
-        self.reset(&reach)
+        self.reset(&reach, false)
     }
 
     /// Resets each instance of `reach` once. A codeunit or Interface global, or an array of them, keeps the instances it
@@ -170,15 +175,23 @@ impl Session {
     /// 'cyc=0/1': the nested Integer reset, the caller reads the register through the link; assumption
     /// clear-all-tableno-register) and the variable that shares an array element sees the reset
     /// (ClearSharedCodeunitGlobalKinds.al ClearAll_SetterVar_Codeunits :801-802 'arr1' 'arr2' 0, :809 'ha' 0).
-    fn reset(&mut self, reach: &Reach) -> Result<(), Signal> {
+    fn reset(&mut self, reach: &Reach, shared_rows_store: bool) -> Result<(), Signal> {
         let engine = self.engine.clone();
         for rc in &reach.reset {
             self.reset_unwatched(rc)?;
             let object = rc.borrow().object as usize;
             let slots = &engine.program.objects[object].globals;
             let mut fresh = self.slot_defaults(slots);
-            for ((old, new), slot) in rc.borrow().globals.iter().zip(fresh.iter_mut()).zip(slots) {
-                if holds_instances(&slot.ty) && matches!(old, Value::Codeunit(_) | Value::Array(_)) {
+            for (i, ((old, new), slot)) in (rc.borrow().globals.iter().zip(fresh.iter_mut()).zip(slots)).enumerate() {
+                // A report variable, alone or in an array, gets a new instance where that is measured, else keeps the
+                // one it has (`report_variable.rs`). One nothing made reads the same.
+                if is_report(&engine.program, &slot.ty) {
+                    if !self.report_gets_new_instance(old, shared_rows_store, (rc, i)) {
+                        *new = old.clone();
+                    } else if any_made(old) {
+                        assume(Assumption::ClearAllKeepsTempRows);
+                    }
+                } else if holds_instances(&slot.ty) && matches!(old, Value::Codeunit(_) | Value::Array(_)) {
                     *new = old.clone();
                 } else {
                     crate::interp::keep_temp_table(old, new);
@@ -223,6 +236,15 @@ fn holds_instances(t: &RtType) -> bool {
     match t {
         RtType::Codeunit(_) | RtType::Interface(_) => true,
         RtType::Array(_, e) => holds_instances(e),
+        _ => false,
+    }
+}
+
+/// Whether `v` is an instance a call made, or an array that holds one.
+fn any_made(v: &Value) -> bool {
+    match v {
+        Value::Codeunit(n) => n.borrow().initialized,
+        Value::Array(items) => items.borrow().iter().any(any_made),
         _ => false,
     }
 }

@@ -23,6 +23,7 @@ impl Session {
     /// temporary record's copy gets an independent, empty table of its own (corpus
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+        self.cleared_report_record_used(rc);
         self.pull_xrec_view(rc);
         let mut st = rc.borrow().copy_as_new_variable();
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
@@ -191,6 +192,8 @@ impl Session {
     /// filters, key, marks and temporary rows. Callers: `:=` and [`Session::copyarray_elements`].
     pub(crate) fn assign_record_fields(&mut self, dst: &records::Rec, src: &records::Rec) -> Result<(), Signal> {
         self.note_write_after_consistent(dst, crate::consistent_marks::BufferWrite::RecordAssign);
+        self.cleared_report_record_used(dst);
+        self.cleared_report_record_used(src);
         // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
         if let Some(why) = records::copy_refused_mark(src) {
             return Err(Signal::unsupported(format!("an assignment from a record: {why}")));

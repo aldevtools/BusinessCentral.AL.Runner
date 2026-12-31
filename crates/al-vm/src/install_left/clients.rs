@@ -435,6 +435,10 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
         report_methods_ran: _,
+        // Weak references too, read only by a ClearAll over a store that holds that report variable.
+        unmeasured_use: _,
+        // Holds only while the call that was running at the ClearAll, or the handler, still runs.
+        cleared_running: _,
         // Set and restored around each report method call.
         fresh_receiver: _,
         flow_unwind,

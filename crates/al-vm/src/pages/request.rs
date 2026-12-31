@@ -431,7 +431,9 @@ impl Session {
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
         let handled = self.in_request_handler_call(object, want_parameters, |s| {
-            s.call(hobject, hroutine, hinst, vec![page_value(&st)])
+            s.in_handler_of(inst, crate::clear_shared_codeunit::HandlerOf::RequestPage, |s| {
+                s.call(hobject, hroutine, hinst, vec![page_value(&st)])
+            })
         });
         self.ui_state.page_handler_depth -= 1;
         if let Err(refused) = self.page_save_error_caught(&handled) {

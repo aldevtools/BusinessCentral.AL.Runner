@@ -75,6 +75,14 @@ pub(crate) struct Admission {
     claimed: Option<Weak<RefCell<Instance>>>,
 }
 
+/// Adds `inst` to the list of report variables `list` once, dropping the ones gone.
+pub(super) fn note_instance(list: &mut Vec<Weak<RefCell<Instance>>>, inst: Rc<RefCell<Instance>>) {
+    if !list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst))) {
+        list.retain(|w| w.strong_count() > 0);
+        list.push(Rc::downgrade(&inst));
+    }
+}
+
 impl Admission {
     /// Outside every report call.
     pub(crate) fn is_idle(&self) -> bool {
@@ -117,6 +125,9 @@ impl Session {
         // A method on a report variable rests on the assumption also when it reads no schema (`Language`).
         if let Some(Value::Codeunit(on)) = &on {
             self.report_property_uses_assumed(on);
+            if !crate::clear_shared_codeunit::measured_use(id, args) {
+                note_instance(&mut self.report.unmeasured_use, on.clone());
+            }
         }
         self.note_report_method(on, &inst);
         r

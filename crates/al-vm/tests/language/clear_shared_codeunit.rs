@@ -637,13 +637,30 @@ fn clear_all_of_an_unmeasured_store_with_rows_refuses() {
         "{got}"
     );
     // A report that does not state `UseRequestPage = false` (ClearSharedCodeunitOwnerKinds.al:138-141 measures one that
-    // does), a store holding only a store (no Integer, as "CLQ Wrapper" :268 has).
-    for cell in ["ReportOwner", "WrappedStore"] {
-        let got = temp_store(cell).0;
-        assert!(
-            got.starts_with("refused: ClearAll of a global codeunit variable whose instance holds temporary rows"),
-            "{cell}: {got}"
-        );
+    // does).
+    let got = temp_store("ReportOwner").0;
+    assert!(
+        got.starts_with("refused: ClearAll of a global codeunit variable whose instance holds temporary rows"),
+        "{got}"
+    );
+}
+
+// Owners, stores and kinds 1561 and 1564 do not list, each step measured by corpus pull request 2845 (assumption
+// clear-all-keeps-temp-rows): a store holding only a store ("CTW D Tests"), a Label in a test codeunit's store, between
+// the arrays or Locked ("CTW C Tests"), the owners with Subtype = Normal and SingleInstance ("CTW M Normal Tests", "CTW M
+// SI Tests"), a Decimal and a Boolean beside the rows ("CTW M Plain Tests"): the rows stay.
+#[test]
+fn clear_all_of_a_store_with_rows_2845_measures_runs() {
+    for cell in [
+        "WrappedStore",
+        "LabelTestWritten",
+        "LabelBetweenArrays",
+        "LabelLocked",
+        "ArrNormalWritten",
+        "PlusSiWritten",
+        "GenRowsNow",
+    ] {
+        assert_eq!(temp_store(cell), ("done".to_string(), false), "{cell}");
     }
 }
 
@@ -712,25 +729,16 @@ fn clear_all_of_a_temp_store_in_a_pair_1564_measures_runs() {
     }
 }
 
-// The cells no probe measures refuse: the Label store shared under a SingleInstance owner, as a test codeunit global;
-// a Label between the RecordRef array and the Integer array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; "CLB Store" with one more Integer
-// under a SingleInstance owner; an array of stores whose shared element holds no rows.
+// The cells no probe measures refuse: the Label store shared under a SingleInstance owner; an array of stores whose
+// shared element holds no rows.
 #[test]
 fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
-    for (cell, why) in [
-        ("LabelSiShared", "whose instance another variable shares"),
-        ("LabelTestWritten", "whose instance holds temporary rows"),
-        ("LabelBetweenArrays", "whose instance holds temporary rows"),
-        ("LabelLocked", "whose instance holds temporary rows"),
-        ("ArrNormalWritten", "whose instance holds temporary rows"),
-        ("PlusSiWritten", "whose instance holds temporary rows"),
-    ] {
-        let got = temp_store(cell).0;
-        assert!(
-            got.starts_with("refused: ClearAll of a global codeunit variable") && got.contains(why),
-            "{cell}: {got}"
-        );
-    }
+    let got = temp_store("LabelSiShared").0;
+    assert!(
+        got.starts_with("refused: ClearAll of a global codeunit variable")
+            && got.contains("whose instance another variable shares"),
+        "LabelSiShared: {got}"
+    );
     let got = temp_store("ElementSharedNoRows").0;
     assert!(
         got.starts_with("refused: ClearAll of a global array whose codeunit element another variable shares"),

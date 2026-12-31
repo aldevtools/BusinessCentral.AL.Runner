@@ -1053,6 +1053,11 @@ pub(crate) struct ReportState {
     /// Report instances a report method ran on (`reports/excel_sheets.rs` `report_call`, after the call): an instance that is
     /// not listed had only procedure calls since it was made, the one instance fact of the measured RunRequestPage.
     pub(crate) report_methods_ran: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Report variables that had a report method `ClearAll()` over a store is not measured after
+    /// (`clear_shared_codeunit/report_variable.rs` `measured_use`): such a variable keeps its instance there.
+    pub(crate) unmeasured_use: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The reports that run and whose store `ClearAll()` or `Clear` reset (`clear_shared_codeunit/report_variable.rs`).
+    pub(crate) cleared_running: crate::clear_shared_codeunit::ClearedRunning,
     /// The report method running now (`reports/excel_sheets.rs` `report_call`) was called on a report variable that is
     /// fresh (`report_variable_fresh`). Read by the SaveAs gate at the start of its run.
     pub(crate) fresh_receiver: bool,

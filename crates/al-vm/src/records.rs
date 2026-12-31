@@ -2455,9 +2455,11 @@ impl Session {
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
+        self.cleared_report_record_used(rec);
         for a in args.iter() {
             if let Value::Record(r) = a {
                 self.pull_xrec_view(r);
+                self.cleared_report_record_used(r);
             }
         }
         self.appended_key_record_op(method, rec)?;

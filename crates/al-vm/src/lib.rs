@@ -2759,7 +2759,11 @@ impl Session {
             self.add_leaving_frame(e, object, top);
         }
         self.profile_leave();
-        self.call_stack.pop();
+        let left = self.call_stack.pop();
+        if self.report.cleared_running.any() {
+            // `exit` leaves the routine as `Signal::Exit`: it returned.
+            self.cleared_report_call_ends(left, matches!(outcome, Ok(()) | Err(Signal::Exit(_))));
+        }
         if let Some(scope) = test_scope {
             self.coverage_leave(scope);
         }
