@@ -709,7 +709,7 @@ pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, 
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
-    let mut st = rec.clone();
+    let mut st = rec.transfer(crate::marks::Transfer::VariantUnbox);
     st.read_isolation.forget_find_for_update();
     st.crm_opened.into_new_record();
     st.key = 0;
