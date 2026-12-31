@@ -47,6 +47,8 @@ pub(super) enum ExprSetValue {
 pub(super) struct OldValue {
     case: Option<ExprSetValue>,
     refusal: Option<Signal>,
+    /// The page inserted the new row for this write, so Close modifies it.
+    saves_again: bool,
 }
 
 impl OldValue {
@@ -67,10 +69,15 @@ impl Session {
     ) -> Result<Value, Signal> {
         let mut old = OldValue {
             case: self.expr_set_value_case(st, idx)?,
-            refusal: None,
+            ..OldValue::default()
         };
+        self.pages.trigger_inserted_row = false;
         let written = self.control_set_value_now(st, idx, args, &mut old);
         let failed_insert = self.pages.set_value_insert_error.take();
+        // Close saves the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
+        if old.saves_again && written.is_ok() && failed_insert.is_none() {
+            st.borrow_mut().dirty = true;
+        }
         match (written, failed_insert, old.refusal) {
             (Err(Signal::Error(_)), _, Some(refusal)) => Err(refusal),
             (Ok(_), Some(Signal::Error(first)), Some(_)) if old.case == Some(ExprSetValue::InsertsNewRow) => {
@@ -93,6 +100,16 @@ impl Session {
         let insert_ran = !st.borrow().draft || self.pages.set_value_insert_error.is_some();
         if old.case == Some(ExprSetValue::InsertsNewRow) && !insert_ran {
             return Err(refusal);
+        }
+        if old.case == Some(ExprSetValue::InsertsNewRow) && !st.borrow().draft {
+            old.saves_again = !std::mem::take(&mut self.pages.trigger_inserted_row);
+            if !old.saves_again && !self.trigger_insert_measured(st) {
+                return Err(refusal);
+            }
+        }
+        if st.borrow().draft {
+            // OnValidate sees the typed row in Rec and in xRec.
+            self.set_xrec(st);
         }
         // The same read without the measured calls: what it still refuses has another reason.
         let doubts = st.borrow().shown_doubts;
@@ -178,6 +195,17 @@ impl Session {
         }
     }
 
+    /// An OnInsertRecord that inserts the row itself and answers false is measured on one page (the shape of page 6510): a
+    /// Worksheet over a temporary source with DelayedInsert, PopulateAllFields and an OnModifyRecord. Close saves nothing there.
+    fn trigger_insert_measured(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type_lower() == "worksheet"
+            && self.page_rec(st).borrow().temporary
+            && self.page_property_true(st, "DelayedInsert")
+            && self.page_property_true(st, "PopulateAllFields")
+            && self.declares(st, "onmodifyrecord")
+    }
+
     /// The test opened the page with OpenEdit, or it is a ListPart without a link on a Card opened so.
     fn opened_as_probed(&self, st: &St) -> bool {
         let Some((host, control)) = st.borrow().host.clone() else {
@@ -187,7 +215,7 @@ impl Session {
         host.upgrade().is_some_and(|host| {
             host.borrow().test_open_edit()
                 && self.is_card(&host)
-                && page_of(&engine, &host).controls[control].part_link.is_none()
+                && page_of(&engine, &host).controls[control].part_unlinked()
         })
     }
 

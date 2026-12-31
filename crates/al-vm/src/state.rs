@@ -765,6 +765,8 @@ pub(crate) struct PageClients {
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
+    /// OnInsertRecord inserted the new row itself and answered false; taken by `pages/expr_set_value.rs`.
+    pub(crate) trigger_inserted_row: bool,
     /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
     /// (`parts_read_past_waiting_insert`).
     pub(crate) parts_read_past_insert: Option<usize>,

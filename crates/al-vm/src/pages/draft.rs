@@ -1254,6 +1254,7 @@ impl Session {
                     s.dirty = false;
                     s.cursor = Cursor::Row;
                 }
+                self.pages.trigger_inserted_row = true;
                 self.set_xrec(st);
             }
             return Ok(());
