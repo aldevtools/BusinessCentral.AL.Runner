@@ -557,10 +557,11 @@ fn modify_all_goes_on_with_a_set_changed_to_a_flowfield_range() {
     );
 }
 
-/// No cell has a range with equal ends: the set is not taken over, and the next event is refused, as on main.
+/// Cell B3_EqInt_DeleteAll_gain_other: the first event gives the set `Qty = 4` by a range with equal ends. Of the later rows only
+/// row 4 goes.
 #[test]
-fn a_range_with_equal_ends_that_appears_is_not_served() {
-    let args = "'equalends', 'none', 'none', 'DeleteAll'";
-    let why = al_testkit::refusal(al_testkit::run_in(&source(ROUND_B, K2, args), "Run", "Go"));
-    assert!(why.contains("filter group 1 (the global group)"), "{why}");
+fn delete_all_goes_on_with_a_range_with_equal_ends_that_appears() {
+    let text = round_b("equalends", "none", "none", "DeleteAll");
+    assert!(text.contains("| w=") && text.contains("|d4 0[Grp: A] 1[Qty: 4] "), "{text}");
+    assert!(text.contains(" rows=2:2:0 3:3:0 5:5:0 6:6:0 "), "{text}");
 }
