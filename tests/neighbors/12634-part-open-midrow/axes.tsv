@@ -19,10 +19,11 @@ host top-level	cells	true
 # gate: al-vm/src/pages/part_filled_before_read.rs, filled_parts_read_at_close
 close by	cells	Close|handler end|OK
 changed row at close	cells	false
-filled parts	rule
+filled parts	rule	1|2|3
 close triggers	rule
 part Rec moved by AL	cells	false
 part hidden	cells	false
-cursor row at close	rule
+cursor row at close	rule	2|3|20
+cursor on the first row at close	cells	false
 called inside a handler	cells	false
 part read again	cells	false

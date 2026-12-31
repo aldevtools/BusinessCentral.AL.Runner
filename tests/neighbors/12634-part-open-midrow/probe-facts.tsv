@@ -66,7 +66,8 @@ host top-level	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThre
 host top-level	false	NOT MEASURED a Card shown as a part fails in BC before any read
 cursor row at close	2	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 cursor row at close	3	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_CloseReadsRowThree
-cursor row at close	1	NOT MEASURED no cell closes a served part with its cursor on the first row
+cursor on the first row at close	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+cursor on the first row at close	true	NOT MEASURED no cell closes a served part with its cursor on the first row
 called inside a handler	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 called inside a handler	true	NOT MEASURED no cell calls Close() in a Page.Run handler
 part read again	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
