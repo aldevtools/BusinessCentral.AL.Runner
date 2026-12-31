@@ -68,6 +68,7 @@
 //! Modify after a failed Insert of such a row has a rule of its own (`followed_target.rs`).
 
 use super::*;
+use crate::pages::key_spelling::KeySpelling;
 use crate::state::{ImmediateErrors, WriteOfAl};
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -106,8 +107,9 @@ pub(crate) struct InsertQueue {
     /// record/crud/FailedInsertBatchShapes.al). The imported rows are not in `keys`: whether one brings a pending duplicate out is
     /// not measured.
     batched: usize,
-    /// The row version that a send BC may not have made left unsure (`Session::send_queue_unsure`), until a send that BC is
-    /// measured to make settles it (`Session::settle_queue`). A row that joins the queue before that leaves it unsure.
+    /// Set while BC's count is not certain: a read it may not send at sent the queue here (`Session::send_queue_unsure`). Every
+    /// row that joins is unsure until a send that BC is measured to make (`Session::settle_queue`), or a page's row. The value
+    /// is the row version of the row that joined last (0: none), which such a send gives to its variable.
     unsure: Option<i64>,
 }
 
@@ -183,8 +185,11 @@ impl InsertQueue {
     }
 
     /// AL code or an import inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
-    fn al_row(&mut self, version: i64) {
-        self.unsure = None;
+    fn al_row(&mut self, version: i64, spelling: &mut KeySpelling) {
+        if let Some(last) = &mut self.unsure {
+            *last = version.max(*last);
+            spelling.note_unsure(version);
+        }
         self.versions = Some(
             self.versions
                 .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
@@ -198,9 +203,9 @@ impl InsertQueue {
 
     /// The platform inserted the row with the row version `version`. The row of an XmlPort import is one of the batch, also its first
     /// (Q4 to Q6 of corpus PR 2327). The row of a page ends the batch and is none of it (Q7, and P1 of corpus PR 2331).
-    fn platform_row(&mut self, version: i64, import: bool, followed: &mut FollowedRows) {
+    fn platform_row(&mut self, version: i64, import: bool, followed: &mut FollowedRows, spelling: &mut KeySpelling) {
         if import {
-            self.al_row(version);
+            self.al_row(version, spelling);
             self.batched += 1;
             self.end_full_batch(followed);
         } else {
@@ -714,17 +719,18 @@ impl Session {
         }
         q.queue_key(key.clone());
         q.hidden.push(key);
-        q.al_row(version);
+        q.al_row(version, &mut self.pages.spelling);
         self.tx.queue_counted.push(own);
     }
 
     /// Sends the insert queue at `i` at a read that BC may serve without sending it: a `Get`, `LoadFields`, `CalcFields` or
-    /// TableRelation check. While rows wait in an unfinished batch (a full one BC has sent), whether the last row's variable got
-    /// its row version is then unknown, so a Modify through another spelling keeps main's answer. Which of these reads do send
-    /// is al-runner issue 12707.
+    /// TableRelation check. With rows counted in an unfinished batch (a full one BC has sent), BC's count is then unknown: the
+    /// last row and every row that joins ([`InsertQueue::unsure`]) keep main's answer at a Modify through another spelling. Which
+    /// of these reads do send is al-runner issue 12707.
     fn send_queue_unsure(&mut self, i: usize) {
         let q = &mut self.tx.open.insert_buffer[i];
-        if let Some((_, last)) = q.versions.filter(|_| (1..SEND_AT).contains(&q.batched)) {
+        if (1..SEND_AT).contains(&q.batched) {
+            let last = q.versions.map(|v| v.1).or(q.unsure).unwrap_or(0);
             q.unsure = Some(last);
             self.pages.spelling.note_unsure(last);
         }
@@ -737,8 +743,8 @@ impl Session {
         self.settle_queue(i);
     }
 
-    /// BC makes a send of the queue at `i`: the last row's variable has its row version again where an earlier read left it
-    /// unsure and no row joined since (corpus PR 3114, "Write Collation Sends": CountSendsAndOnlyTheLastRowKeeps).
+    /// BC makes a send of the queue at `i`: the count is certain again, and the variable of the row that joined last has its row
+    /// version (corpus PR 3114, "Write Collation Sends": CountSendsAndOnlyTheLastRowKeeps). The rows before it stay unsure.
     fn settle_queue(&mut self, i: usize) {
         if let Some(version) = self.tx.open.insert_buffer[i].unsure.take() {
             self.pages.spelling.settle(version);
@@ -893,7 +899,8 @@ impl Session {
                 let def = self.table(rec)?;
                 let version = crate::version_entry::row_version(&def, &rec.borrow().fields);
                 let i = self.insert_queue_of(table, company);
-                self.tx.open.insert_buffer[i].platform_row(version, import, &mut self.tx.followed);
+                let q = &mut self.tx.open.insert_buffer[i];
+                q.platform_row(version, import, &mut self.tx.followed, &mut self.pages.spelling);
             }
             return r;
         }
@@ -1131,7 +1138,7 @@ impl Session {
 
 #[cfg(test)]
 mod followed_tests {
-    use super::{FollowedBatch, FollowedRows, InsertQueue};
+    use super::{FollowedBatch, FollowedRows, InsertQueue, KeySpelling};
 
     fn batch(first: i64, last: i64) -> FollowedBatch {
         FollowedBatch {
@@ -1161,14 +1168,32 @@ mod followed_tests {
     fn a_page_row_ends_the_batch() {
         let mut rows = FollowedRows::default();
         let mut q = InsertQueue::new(7, None);
-        q.al_row(5);
-        q.al_row(6);
-        q.platform_row(7, false, &mut rows);
-        q.al_row(8);
-        q.al_row(9);
+        let spelling = &mut KeySpelling::default();
+        q.al_row(5, spelling);
+        q.al_row(6, spelling);
+        q.platform_row(7, false, &mut rows, spelling);
+        q.al_row(8, spelling);
+        q.al_row(9, spelling);
         q.send(&mut rows);
         assert_eq!(followed(&rows, 0..20), [5, 8]);
         assert!(certain(&rows, 5) && certain(&rows, 8));
+    }
+
+    /// While the count is unknown, every row that joins is unsure, also the 5th; a page's row ends that for later rows.
+    #[test]
+    fn rows_behind_a_send_bc_may_not_make_are_unsure() {
+        let mut rows = FollowedRows::default();
+        let mut q = InsertQueue::new(7, None);
+        let spelling = &mut KeySpelling::default();
+        q.unsure = Some(0);
+        for version in 1..=5 {
+            q.al_row(version, spelling);
+        }
+        assert!((1..=5).all(|v| spelling.is_unsure(v)));
+        assert_eq!(q.unsure, Some(5));
+        q.platform_row(6, false, &mut rows, spelling);
+        q.al_row(7, spelling);
+        assert!(!spelling.is_unsure(7) && spelling.is_unsure(5));
     }
 
     /// A rewritten row is followed under the version it has now, with the doubt of its batch. The version after it belongs to no batch.

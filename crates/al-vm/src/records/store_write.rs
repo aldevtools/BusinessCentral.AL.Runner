@@ -157,13 +157,13 @@ impl Session {
     /// Whether the plain Insert that gave the row of `table` the version `version` gave it to the variable too. BC queues
     /// such Inserts (`insert_buffer.rs`), and a send gives the version to the last queued row only: the 5th, or the last
     /// one a step sends. A queued row has none (measured for corpus PR 3114). An Insert that is not queued is followed by
-    /// no batch. Where the runner sent the row and BC may not have (`send_queue_unsure`), it is unmeasured.
+    /// no batch. While BC's count of the queue is unknown (`send_queue_unsure`), it is unmeasured, also for a row that waits.
     fn insert_gave_version(&self, table: u32, company: &Option<String>, version: i64) -> Given {
-        if self.queue_holds_version(table, company, version) {
-            return Given::No;
-        }
         if self.pages.spelling.is_unsure(version) {
             return Given::Unmeasured;
+        }
+        if self.queue_holds_version(table, company, version) {
+            return Given::No;
         }
         match self.tx.followed.batch(table, company, version) {
             Some(b) if b.doubt => Given::Unmeasured,
