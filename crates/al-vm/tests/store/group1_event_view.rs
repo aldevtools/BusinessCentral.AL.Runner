@@ -96,7 +96,12 @@ codeunit 50102 "G1V Subs"
                     O.SetRange(Qty);
                     O.SetRange(Name, 't3', 't5');
                 end;
-            'wildcard':
+            'greater':
+                begin
+                    O.FilterGroup(1);
+                    O.SetFilter(Qty, '>3');
+                end;
+            'or':
                 begin
                     O.FilterGroup(1);
                     O.SetRange(Note, 0);
@@ -282,7 +287,18 @@ codeunit 50103 C
         W.DeleteAll();
         exit(Result());
     end;
-    procedure OrFilterAppears(): Text begin exit(DeleteAllAct('wildcard')); end;
+    procedure OrFilterAppears(): Text begin exit(DeleteAllAct('or')); end;
+
+    procedure DeleteAllGreaterSet(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '2..6');
+        Log.Arm('greater');
+        W.DeleteAll();
+        exit(Result());
+    end;
 
     procedure DeleteAllTextSet(): Text
     var S: Record "G1V Item"; W: Record "G1V Item";
@@ -419,11 +435,19 @@ fn delete_all_goes_on_with_a_set_changed_to_a_text_range() {
     assert!(text.ends_with(" rows=1:0 6:0 9:0 "), "{text}");
 }
 
-/// Not measured: an event gives the set an OR filter. The statement keeps the rows of its start, as on main.
+/// Cells Appear2_DeleteAll_Rec and B3_OrInt_DeleteAll_gain_other: the first event gives the set `Note = 0` and `Qty = 3|5`. Row
+/// 1 is gone, the later rows go by the new set.
 #[test]
-fn delete_all_keeps_its_rows_when_an_or_filter_appears() {
+fn delete_all_goes_on_with_a_set_whose_or_filter_appears() {
     let text = run("OrFilterAppears");
-    assert!(text.ends_with(" rows="), "{text}");
+    assert!(text.ends_with(" rows=2:0 4:0 6:0 9:0 "), "{text}");
+}
+
+/// Not measured: the set of another variable changes to `>3` in the first event. Which rows go then is not known.
+#[test]
+fn delete_all_over_a_set_changed_to_an_unmeasured_form_is_refused() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllGreaterSet"));
+    assert!(why.contains("to a filter of a form that is not measured"), "{why}");
 }
 
 /// Not measured: `DeleteAll` with a filter on a FlowField has a route of its own (`records/delete_all_flow.rs`), which refuses
