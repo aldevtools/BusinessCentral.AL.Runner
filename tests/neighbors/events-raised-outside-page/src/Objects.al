@@ -952,6 +952,18 @@ codeunit 50030 "NB Tests"
     Subtype = Test;
 
     [Test]
+    procedure EnumNobodyCallsOpenView()
+    var
+        P: TestPage "NB Nobody";
+    begin
+        P.OpenView();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Kind, '=0');
+        if (P.Filter.GetFilter(Kind) <> '') or (not P.First()) or (P.IdCtl.Value() <> '1') then
+            Error('row');
+    end;
+
+    [Test]
     procedure EnumTestMethodCalls()
     var
         P: TestPage "NB Test Calls";
@@ -973,7 +985,7 @@ codeunit 50030 "NB Tests"
         P.OpenEdit();
         P.Fill.Invoke();
         P.Filter.SetFilter(Kind, '=1');
-        if (not P.First()) or (P.IdCtl.Value() <> '1') then
+        if (P.Filter.GetFilter(Kind) <> '') or (not P.First()) or (P.IdCtl.Value() <> '1') then
             Error('row');
     end;
 
@@ -985,18 +997,6 @@ codeunit 50030 "NB Tests"
         P.OpenEdit();
         P.Fill.Invoke();
         P.Filter.SetFilter(Kind, '=0');
-        if (not P.First()) or (P.IdCtl.Value() <> '1') then
-            Error('row');
-    end;
-
-    [Test]
-    procedure EnumNobodyCallsOpenView()
-    var
-        P: TestPage "NB Nobody";
-    begin
-        P.OpenView();
-        P.Fill.Invoke();
-        P.Filter.SetFilter(Kind, '=1');
         if (not P.First()) or (P.IdCtl.Value() <> '1') then
             Error('row');
     end;
