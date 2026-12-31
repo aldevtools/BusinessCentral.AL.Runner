@@ -114,3 +114,99 @@ fn rec_left_on_another_row_or_more_rows_than_a_window_are_refused() {
         }
     }
 }
+
+#[test]
+fn four_to_nineteen_new_rows_are_read_as_two_are() {
+    // corpus-pr3122:"LT RM Refill Tests" TD_RefillShrink_NoCurrRecord_*; the walk runs no trigger.
+    for (held, to) in [(5, 4), (10, 4), (10, 9), (25, 4), (25, 10), (25, 19)] {
+        let src = src(false).replace(
+            "action(RefillMany)",
+            &format!("action(RefillTo) {{ trigger OnAction() begin Fill(1, {to}); end; }}\n            action(RefillMany)"),
+        ).replace(
+            "s := L.Take() + '|'",
+            "if Which = 3 then Ws.RefillTo.Invoke();\n        s := L.Take() + '|'",
+        ).replace(
+            "procedure Three(): Text",
+            &format!("procedure Shrink(): Text begin exit(Run({held}, 3)); end;\n    procedure Three(): Text"),
+        ).replace("Ws.Close();", "Rows += '|' + L.Take();\n        Ws.Close();");
+        let each: String = (2..=to).map(|i| format!("R:R{i};")).collect();
+        let rows: String = (1..=to).map(|i| format!("R{i} ")).collect();
+        assert_eq!(
+            al_testkit::text(al_testkit::run_in(&src, "C", "Shrink")),
+            format!("R:R1;R:R1;R:R1;{each}R:R1;|R1|{rows}|"),
+            "{held} to {to}"
+        );
+    }
+}
+
+#[test]
+fn four_new_rows_after_current_page_update_or_save_record_are_refused() {
+    // Not measured: the actions of corpus pull request 3122 only refill.
+    for call in [
+        "CurrPage.Update(false);",
+        "CurrPage.Update();",
+        "CurrPage.SaveRecord();",
+    ] {
+        let src = src(false).replace(
+            "action(Refill) { trigger OnAction() begin Fill(1, 2); end; }",
+            &format!("action(Refill) {{ trigger OnAction() begin Fill(1, 4); {call} end; }}"),
+        );
+        assert!(src.contains(call));
+        let r = al_testkit::run_in(&src, "C", "TwentyFive");
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{call}: {r:?}"
+        );
+    }
+}
+
+/// Not measured past three rows: corpus pull request 3122 deletes every row and inserts the new ones with the same values,
+/// and runs the page by its variable's `Run` alone.
+#[test]
+fn four_new_rows_from_another_change_or_run_form_are_refused() {
+    let base = src(false).replace(
+        "action(Refill) { trigger OnAction() begin Fill(1, 2); end; }",
+        "action(Refill) { trigger OnAction() begin Fill(1, 4); end; }",
+    );
+    let fill = "Fill(1, 4); end; }";
+    for (what, from, to) in [
+        (
+            "tail delete",
+            fill,
+            r#"Rec.SetFilter("Entry No.", '>4'); Rec.DeleteAll(); Rec.Reset(); if Rec.FindFirst() then; end; }"#,
+        ),
+        (
+            "tail delete and Modify",
+            fill,
+            r#"Rec.SetFilter("Entry No.", '>4'); Rec.DeleteAll(); Rec.Reset(); if Rec.FindSet() then repeat Rec.Modify(); until Rec.Next() = 0; if Rec.FindFirst() then; end; }"#,
+        ),
+        (
+            "ModifyAll of the held value",
+            fill,
+            r#"Fill(1, 4); Rec.SetRange("Entry No.", 1); Rec.ModifyAll(Name, 'R1'); Rec.Reset(); if Rec.FindFirst() then; end; }"#,
+        ),
+        ("delete, insert and Modify", fill, "Fill(1, 4); Rec.Modify(); end; }"),
+        ("new values", fill, "Fill(1, 4); Rec.Name := 'X'; Rec.Modify(); end; }"),
+        (
+            "SetRecord",
+            "P.SetRows(N); P.Run();",
+            "P.SetRows(N); P.SetRecord(Seed); P.Run();",
+        ),
+        (
+            "SetTableView",
+            "P.SetRows(N); P.Run();",
+            "P.SetRows(N); P.SetTableView(Seed); P.Run();",
+        ),
+    ] {
+        let src = base.replace(from, to).replace(
+            "s: Text; Rows: Text;",
+            r#"s: Text; Rows: Text; Seed: Record "TF Row" temporary;"#,
+        );
+        assert_ne!(src, base);
+        let r = al_testkit::run_in(&src, "C", "TwentyFive");
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{what}: {r:?}"
+        );
+    }
+}

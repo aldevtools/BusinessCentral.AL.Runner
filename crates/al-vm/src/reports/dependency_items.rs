@@ -251,6 +251,34 @@ impl Session {
         base.borrow_mut().exts.push((ext as u32, inst.clone()));
         inst
     }
+
+    /// The extensions, with their instances on `base`, that a save from the report's request page handler runs: every one of
+    /// `extensions`, also one that adds nothing to the page (`on_page`), with its columns, data items and triggers
+    /// (assumption `report-extension-layout-properties`, corpus pull request 3053, codeunit 98366). The id is set only for
+    /// an extension outside the page that changes the run.
+    pub(crate) fn request_page_extensions(
+        &mut self,
+        base: &Inst,
+        extensions: &[usize],
+        on_page: &[usize],
+    ) -> Vec<(Inst, usize)> {
+        use al_builtins::assumptions::{Assumption, assume};
+        let program = &self.engine.program;
+        let changes_the_run = |e: &usize| {
+            program.objects[*e].report_ext.as_ref().is_some_and(|x| {
+                x.on_pre.is_some()
+                    || x.on_post.is_some()
+                    || x.on_pre_rendering.is_some()
+                    || !(x.modifies.is_empty() && x.added.is_empty() && x.adds.is_empty())
+            })
+        };
+        if extensions.iter().any(|e| !on_page.contains(e) && changes_the_run(e)) {
+            assume(Assumption::ReportExtensionLayoutProperties);
+        }
+        (extensions.iter())
+            .map(|&e| (self.report_extension_state(base, e), e))
+            .collect()
+    }
 }
 
 /// The arguments of the SaveAs the cells of `admit_start` call: to XML, into a stream, empty parameters, no RecordRef.
@@ -270,7 +298,7 @@ impl Session {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
-            self.last_error = running::already_run_error();
+            self.replace_last_error(running::already_run_error());
             return Ok(Some(Value::Boolean(false)));
         }
         if tried {

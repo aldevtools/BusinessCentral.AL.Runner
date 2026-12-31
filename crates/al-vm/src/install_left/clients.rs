@@ -69,6 +69,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        page_save,
+        // Read only while the save that sets it is handled; the next save clears it.
+        stopped_before_any_write: _,
+        beside_action,
+        leaving_gone_row,
         card_insert,
         modify_record_xrec,
         curr_field_no,
@@ -82,6 +87,10 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         parts_read_past_insert,
         early_stored_hosts,
         test_open,
+        // A counter only ever compared with itself across one load.
+        opens_started: _,
+        // An error in flight, which no company keeps.
+        read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
         page_events_running,
@@ -105,6 +114,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        rows_beside_action,
+        pages_in_handler,
         // An id count of TestPage.Close() calls, which install code never makes; only compared.
         query_message_deliveries: _,
     } = p;
@@ -125,6 +136,9 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && page_save.is_none()
+        && !beside_action
+        && !leaving_gone_row
         && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
@@ -158,6 +172,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
+        && rows_beside_action.is_empty()
+        && pages_in_handler.is_empty()
 }
 
 /// The first field (`events.<field>`) of the event subscriptions, what the Event Subscription table reports and the
@@ -397,6 +413,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only with a `format_region`, and set again by the setter that writes one.
+        region_after_language: _,
         variable_culture,
         run_language,
         variable_region,
@@ -413,6 +431,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
+        // A counter read only as a difference over one run or save.
+        management_state_seen: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.

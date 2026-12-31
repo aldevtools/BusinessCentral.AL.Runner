@@ -70,7 +70,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::RequestPage)?;
         let call = PageCall {
             seed,
             form: match id {
@@ -139,7 +139,7 @@ impl Session {
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
+            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }

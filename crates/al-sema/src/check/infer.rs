@@ -986,37 +986,6 @@ impl<'a> Checker<'a> {
         self.ty_of_inferred(sc, target, e)
     }
 
-    /// `Caption` on a page variable or `CurrPage` of a page that declares procedures named Caption: the platform method
-    /// where BC names it (`own_named_page_methods::caption_names_platform`). `node` is the member, `recv` its receiver.
-    fn own_named_caption_member(
-        &mut self,
-        sc: &Scope,
-        node: &SyntaxNode,
-        recv: &SyntaxNode,
-        base_ty: &Ty,
-        mname: &str,
-    ) -> Option<E> {
-        use crate::own_named_page_methods::{CaptionReceiver, caption_names_platform, own_captions};
-        let Ty::Object(ObjKind::Page, page) = base_ty else {
-            return None;
-        };
-        if !mname.eq_ignore_ascii_case("Caption") || recv.kind() != SyntaxKind::NameRef {
-            return None;
-        }
-        let page = self.resolve(sc, ObjKind::Page, page)?;
-        let own = own_captions(self.ws, page);
-        let receiver = if is_currpage(sc, recv) {
-            CaptionReceiver::CurrPage
-        } else {
-            CaptionReceiver::PageVariable
-        };
-        let call_args = crate::own_named_page_methods::call_args(node);
-        if own.is_empty() || !caption_names_platform(self.ws, receiver, call_args, &own, sc.oi) {
-            return None;
-        }
-        Some(E::Callable(self.catalog_cands("Page", "Caption", true, base_ty)))
-    }
-
     /// The compile error of the assignment form `X.M := v` of the builtin method `M` (the candidates `visible`), where alc
     /// gives one. alc reads the form as the call `X.M(v)` when exactly one form of `M` takes one argument, and else as
     /// `X.M()` (record/ProbePropertyAssignmentForms.al:375-377, corpus writer Y29, al-runner issue 6526). Only the shapes
@@ -1076,7 +1045,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
+    pub(crate) fn ty_of_inferred(&mut self, sc: &mut Scope, node: &SyntaxNode, e: E) -> Ty {
         let t = match e {
             E::Val(t) => t,
             E::Callable(c) => self.pick(sc, node, &c, &[], &name_of(node)),
@@ -1450,7 +1419,6 @@ impl<'a> Checker<'a> {
 
     /// A call `X.Name()` is the platform's method `Name` even when the object has a member of that name that cannot be
     /// called: a page action or control, a query column, or a table field. The bare `X.Name` stays the member.
-    /// The measured argumentless CurrPage.SaveRecord call also takes precedence over an internal parameterless procedure.
     fn called_builtin_over_member(&mut self, sc: &Scope, node: &SyntaxNode, base_ty: &Ty, mname: &str) -> Option<E> {
         if !(node.parent().is_some_and(|p| p.kind() == SyntaxKind::CallExpr) && node.prev_sibling().is_none()) {
             return None;
@@ -1459,17 +1427,9 @@ impl<'a> Checker<'a> {
             // `CurrPage.Update(true)` is the page's method even when the page has an action or control of
             // that name (System Application's "Schedule Feature Data Update" has an action `Update`): a
             // control is not called. Real BC compiles that code; no corpus test names a control like a method.
-            Ty::Object(ObjKind::Page, page) => self.resolve(sc, ObjKind::Page, page).is_some_and(|oi| {
-                self.named_section(oi, mname).is_some()
-                    || crate::own_named_page_methods::save_record_names_platform(
-                        self.ws,
-                        oi,
-                        sc.oi,
-                        mname,
-                        node,
-                        node.children().next().is_some_and(|r| is_currpage(sc, &r)),
-                    )
-            }),
+            Ty::Object(ObjKind::Page, page) => self
+                .resolve(sc, ObjKind::Page, page)
+                .is_some_and(|oi| self.named_section(oi, mname).is_some()),
             // `Q.Open()` is the query's method even when the query has a column named Open (Base
             // Application's "Summarized Stock By Item Trkg." has one): a column is not called.
             // Compiles in real BC; no corpus test names a column like a method (docs/probes-needed.md).
@@ -1668,7 +1628,8 @@ impl<'a> Checker<'a> {
                     .and_then(|b| {
                         let r = b.text_range();
                         self.types.get(&(sc.file, r.start().into(), r.end().into())).cloned()
-                    });
+                    })
+                    .or_else(|| with_region::with_filter(sc, &target));
                 let cands: Vec<&Cand> = match &target {
                     E::Callable(c) => c.iter().filter(|c| c.hidden.is_none()).collect(),
                     _ => Vec::new(),
@@ -1838,11 +1799,7 @@ impl<'a> Checker<'a> {
                 // `CurrPage.<protected var of the base page>` in a page extension: the base page's variable, as the plain name
                 // is (corpus:pageextension:"LT UP Protected Var Ext"/OnOpenPage with corpus:"LT UP Page Ext Tests"/UP_PageExt_AssignsProtectedVarUnqualified, a read; corpus PR 808 at branch commit 910da83e;
                 // al-runner issue 6219). Lowering refuses it as an assignment target (not pinned).
-                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension
-                    && kids[0].kind() == NameRef
-                    && name_of(&kids[0]).eq_ignore_ascii_case("currpage")
-                    && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
-                {
+                if self.ws.objects[sc.oi].kind == ObjKind::PageExtension && with_region::is_currpage(sc, &kids[0]) {
                     let key = kids.get(1).map(name_of).unwrap_or_default().to_lowercase();
                     if sc.base_vars.contains(&key) {
                         if let Some(t) = sc.globals.get(&key).cloned() {
@@ -1851,6 +1808,9 @@ impl<'a> Checker<'a> {
                             return E::Val(t);
                         }
                     }
+                }
+                if let Some(e) = self.currpage_global(sc, node, &kids) {
+                    return e;
                 }
                 let base = self.member_receiver(sc, node, &kids[0]);
                 let mname = kids.get(1).map(name_of).unwrap_or_default();
@@ -1911,7 +1871,7 @@ impl<'a> Checker<'a> {
                 if let Some(e) = self.called_builtin_over_member(sc, node, &base_ty, &mname) {
                     return e;
                 }
-                if let Some(e) = self.own_named_caption_member(sc, node, &kids[0], &base_ty, &mname) {
+                if let Some(e) = self.own_named_member(sc, node, &kids[0], &base_ty, &mname) {
                     return e;
                 }
                 if let Some(r) = self.field_res(sc, &base_ty, &mname) {

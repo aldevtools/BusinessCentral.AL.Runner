@@ -190,8 +190,12 @@ impl Session {
             })
         };
         let before = generation();
+        st.borrow_mut().editable_left.in_oninit = true;
         let r = self.page_oninit(st);
-        st.borrow_mut().init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
+        s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        drop(s);
         r.map(drop)
     }
 
@@ -258,6 +262,7 @@ impl Session {
         }
         if instance.is_some() {
             self.note_trap_adopted(to);
+            self.move_page_held(from, to);
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -470,6 +475,7 @@ impl Session {
         as_part: bool,
     ) -> Result<Option<Handler>, Signal> {
         let test_open = std::mem::take(&mut self.pages.test_open);
+        self.pages.opens_started += 1;
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
@@ -508,7 +514,7 @@ impl Session {
             s.moving_next = false;
             s.window.clear();
             s.window.from_start = false;
-            s.window.eof = false;
+            s.window.forget_end();
             s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
@@ -760,7 +766,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
-            self.client_xor_open(st, mode, test_open)?;
+            self.client_xor_open(st, mode, test_open, false)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
@@ -769,12 +775,16 @@ impl Session {
             }
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
+            let opens = self.pages.opens_started;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
+            let fed = record.is_some() || handler.is_some() || opens != self.pages.opens_started;
+            let loaded = self.page_open_read_denial(st, (mode, test_open), fed, origin.as_deref(), loaded)?;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
+            self.client_xor_open(st, mode, test_open, true)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
@@ -1179,6 +1189,7 @@ impl Session {
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
+        self.group1_set_at_open(st, with_record)?;
         let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
         if with_record || row_before_open.is_some() {
             // The page opens on the record the caller handed it, when that row exists
@@ -1749,6 +1760,7 @@ impl Session {
     /// and a list reads each row once more (`reads_once_more_in_its_key`). A list's open read goes on above the row (`read_rows_above_the_moved_rec`); its rows then start at the first row of the
     /// view. A view with no row is not pinned.
     pub(super) fn open_on_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
+        self.note_temp_list_open(st)?;
         let rec = self.page_rec(st);
         // A temporary source in a key other than the primary key: a card keeps the read after the find it had.
         let temp_key = rec.borrow().key != 0 && rec.borrow().temporary;

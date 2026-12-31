@@ -670,7 +670,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -1471,6 +1471,7 @@ impl Session {
                 }
             }
         }
+        child.borrow_mut().link_names_no_row = !empty.is_empty();
         if !empty.is_empty() {
             self.note_editable_factbox_provider_without_row(host, control, link);
             // The blank value and "no row" differ only while a row is stored under the blank value.

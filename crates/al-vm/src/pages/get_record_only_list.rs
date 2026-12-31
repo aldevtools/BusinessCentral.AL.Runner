@@ -177,7 +177,7 @@ impl Session {
     ///   repeater shows its own row's value and does not count (WrPages.al:59 and :121).
     /// - A field of Rec that the trigger sets is in no measured cell. The reads of this cell leave it blank after a refresh, for
     ///   a control in the repeater too.
-    fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
+    pub(super) fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
@@ -280,7 +280,13 @@ impl Session {
     ///   (QgGoToKeyNextCall.al:278);
     /// - which row a loading GoToKey reads last: codeunit 68335;
     /// - the real chain: the 28 H5 cells of corpus pull request 2703.
+    ///
+    /// After a header filter that `opened_row.rs` served, `filter_new_line.rs` owns the read of Close, as without a GoToKey
+    /// (corpus PR 3115, "LT ORQ Tests": the cells `3.*.1.*`, `3.*.5.*`, `5.*.1.*` and `5.*.5.*`).
     pub(super) fn read_at_close_after_goto(&mut self, st: &St, quiet: bool) -> Result<(), Signal> {
+        if Self::opened_row_filtered(st) {
+            return Ok(());
+        }
         if quiet {
             return self.read_after_goto_move(st, true);
         }
@@ -370,7 +376,7 @@ impl Session {
     }
 
     /// Rec's view is the primary key ascending, without marks, in filter group 0.
-    fn primary_key_view(r: &RecordState) -> bool {
+    pub(super) fn primary_key_view(r: &RecordState) -> bool {
         r.marks.is_empty()
             && !r.marked_only
             && r.key == 0
@@ -390,7 +396,9 @@ impl Session {
             call,
             Some(TestCall::Write(_) | TestCall::Other(PageMethod::Invoke) | TestCall::Page(PageMethod::Close))
         );
-        if !reads || !st.borrow().open || !self.get_record_only_cell(st)? {
+        let filter_line_reads =
+            call == Some(TestCall::Other(PageMethod::Invoke)) && Self::opened_row_read_at_action(st);
+        if !reads || filter_line_reads || !st.borrow().open || !self.get_record_only_cell(st)? {
             return Ok(());
         }
         if self.read_unread_row(st)? {
