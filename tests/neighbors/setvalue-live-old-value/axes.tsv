@@ -1,0 +1,4 @@
+# gate: al-vm/src/pages/shown.rs, value_before_set and control_set_value_now
+control source	cells	expression
+write raises	cells	no
+why a read of the control is refused	no-shape	a refusal of the runner, BC has no such state; the write does not read the old value (CLAUDE.md rule 3)

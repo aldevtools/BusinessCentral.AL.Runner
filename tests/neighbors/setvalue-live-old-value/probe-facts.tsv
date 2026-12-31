@@ -1,0 +1,3 @@
+# axis	value	cell
+control source	expression	corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable
+write raises	no	corpus:"LT P146 Page Expr SetValue"/P146_SetValue_BufferField_WithSourceTable
