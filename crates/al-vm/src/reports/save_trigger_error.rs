@@ -11,7 +11,7 @@ use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
-use crate::report_save::html_init::{HtmlLayout, html_layout};
+use crate::report_save::html_init::HtmlLayout;
 use crate::report_save::{self as save, DataItems, Extensions, Kind, ReadySeen, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};

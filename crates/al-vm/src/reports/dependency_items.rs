@@ -295,17 +295,14 @@ impl Session {
         result_used: bool,
         (measured, html): (bool, bool),
     ) -> Result<Option<Value>, Signal> {
-        let ran = |list: &Vec<std::rc::Weak<std::cell::RefCell<Instance>>>| {
-            list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-        };
-        let tried = ran(&self.report.report_save_tried);
+        let tried = self.report.save_tried(inst);
         let started = self.report_started_before(inst, running::Started::SaveAs);
-        // A used result after a start main remembers is pinned: it needs no state.
-        let used_after_start = started && result_used;
-        if !used_after_start && self.ran_before(inst, measured) && !result_used {
+        // A used result after a remembered start is pinned: it does not ask the state.
+        let ran = !(started && result_used) && self.ran_before(inst, measured);
+        if ran && !result_used {
             return Err(running::already_run());
         }
-        if started || self.ran_before(inst, measured) {
+        if started || ran {
             if !result_used {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }

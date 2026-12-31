@@ -2366,23 +2366,19 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
-                let silent =
-                    quit && html && crate::report_save::html_init::no_layout_with_page(&self.engine.program, schema.object);
                 let failed =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                let quit = match self.static_save_init(&inst, &failed)? {
+                let static_quit = match self.static_save_init(&inst, &failed)? {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
                 };
-                if quit {
+                if static_quit {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
                 if at == 0 {
                     self.report_mark_started(&inst, Started::SaveAs);
                 }
-                // A statement after a quit raises nothing (corpus-pr3119:"H8 Init State Tests"/Table_Page_QuitFirst).
-                if silent && !result_used {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
+                if quit && html && !result_used && self.silent_without_layout(&schema) {
                     return Ok(Value::Null);
                 }
                 if result_used {

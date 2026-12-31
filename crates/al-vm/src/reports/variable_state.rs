@@ -21,7 +21,7 @@ use al_builtins::native::unsupported;
 use al_builtins::value::Value;
 
 use crate::report_save::html_init::{HtmlLayout, html_layout, no_layout_with_page};
-use crate::reports::Inst;
+use crate::reports::{Inst, Schema};
 use crate::state::ReportState;
 use crate::{Session, Signal};
 
@@ -86,18 +86,24 @@ impl ReportState {
         }
     }
 
-    fn save_tried(&self, inst: &Inst) -> bool {
+    /// Whether a save on this variable started before.
+    pub(crate) fn save_tried(&self, inst: &Inst) -> bool {
         self.report_save_tried.iter().any(|w| w.as_ptr() == Rc::as_ptr(inst))
     }
 }
 
 impl Session {
-    /// Whether the cells measure the states of a variable of this report: an RDLC default layout, or no layout and a
-    /// request page.
+    /// Whether the cells measure the states of a variable of this report: it has an OnInitReport trigger, and an RDLC
+    /// default layout, or no layout and a request page. Every other report keeps main's answer.
     fn states_measured(&self, inst: &Inst) -> bool {
         let object = inst.borrow().object as usize;
         let program = &self.engine.program;
-        html_layout(program, object) == Some(HtmlLayout::Unsupported) || no_layout_with_page(program, object)
+        let has_init = program.objects[object]
+            .report
+            .as_ref()
+            .is_some_and(|r| r.on_init.is_some());
+        has_init
+            && (html_layout(program, object) == Some(HtmlLayout::Unsupported) || no_layout_with_page(program, object))
     }
 
     /// Remembers how OnInitReport on `inst` ended; `quit`: it called `CurrReport.Quit`. A plain return needs an entry only
@@ -172,6 +178,16 @@ impl Session {
         }
         assume(Assumption::ReportHtmlSaveInit);
         Ok(true)
+    }
+
+    /// Whether an Html save statement on a variable of this report without a layout, after a quit, raises nothing
+    /// (corpus-pr3119:"H8 Init State Tests"/Table_Page_QuitFirst).
+    pub(crate) fn silent_without_layout(&self, schema: &Schema) -> bool {
+        let silent = no_layout_with_page(&self.engine.program, schema.object);
+        if silent {
+            assume(Assumption::ReportHtmlSaveInit);
+        }
+        silent
     }
 
     /// Whether a measured use finds that the report ran (corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned).
