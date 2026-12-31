@@ -51,7 +51,7 @@ closed_check! {
     caption_refusals: caption_refusals.is_empty(),
     field_captions: field_captions.is_empty(),
     field_format_texts: field_format_texts.is_empty(),
-    format_procedure_goto: !*format_procedure_goto,
+    goto_record_moving: !*goto_record_moving,
     format_procedure_step: untouched(format_procedure_step),
     field_captions_opened: !*field_captions_opened,
     caption_dialogs_refused: !*caption_dialogs_refused,

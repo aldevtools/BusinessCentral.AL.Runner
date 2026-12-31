@@ -22,6 +22,7 @@ impl Session {
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
     pub(super) fn part_keeps_same_link(
         &mut self,
+        host: &St,
         child: &St,
         fresh: &[FieldFilter],
         fields: &[usize],
@@ -58,7 +59,7 @@ impl Session {
         // A find-records part is the other caller's even when another page's move runs.
         if keeps
             && asked == Some(false)
-            && self.goes_to_record()
+            && self.goes_to_record(host)
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
         {
@@ -76,20 +77,26 @@ impl Session {
         child.borrow_mut().link_host_value = value;
     }
 
-    fn goes_to_record(&self) -> bool {
-        self.host_move_running
-            .is_some_and(|m| m == HostMove::moved(PageMethod::GoToRecord))
+    /// Whether a TestPage GoToRecord moves `host`: the sync at the row it finds, and the syncs at the rows its walk
+    /// passes, which run before the move is recorded.
+    fn goes_to_record(&self, host: &St) -> bool {
+        match self.host_move_running {
+            Some(m) => m == HostMove::moved(PageMethod::GoToRecord),
+            None => host.borrow().goto_record_moving,
+        }
     }
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
-    /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, without a walk, and its
-    /// shown part as they have it, holding the one stored row it read (corpus PR 2765,
+    /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
+    /// walk passes, and its shown part as they have it, holding all the stored rows it read (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
-    /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet: after GoToRecord only the host
-    /// and the page extension log). A Boolean entry runs the part after each host load there (cell
+    /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet, and
+    /// Lnk_Walk1To3_, _Walk2To3_, _Walk3To2_, _Walk1To10_, _TwoLines_, _TenLines_, _SecondLine_, _NextThenGoTo_,
+    /// _GoToKeyThenGoTo_, _Filtered_, _IntZero_, _OptZero_, _EnumS_, _GuidS_, _DecS_, _BigS_, _Group_ and _Capt_Quiet:
+    /// after GoToRecord only the host and the page extension log). A Boolean entry runs the part after each host load there (cell
     /// Lnk_BoolS_Action_Quiet), so it is not this rule.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        if !self.goes_to_record() {
+        if !self.goes_to_record(host) {
             return Ok(false);
         }
         {
@@ -99,7 +106,6 @@ impl Session {
                 || !h.still_as_opened()
                 || h.page_run.is_some()
                 || h.host.is_some()
-                || h.walk_synced_parts
                 // A host that asked for an Update or a save since it opened may rely on the read: no cell has either.
                 || h.updates_asked != 0
                 || h.refresh.asked()
@@ -132,47 +138,60 @@ impl Session {
             return Ok(false);
         }
         // The measured pairs of part and host field types: the same type, or Code and Text either way round (cells
-        // Lnk_CodeName_ and Lnk_NameCode_Action_Quiet).
+        // Lnk_CodeName_ and Lnk_NameCode_Action_Quiet). A Date entry is not one of them: BC reads the part after each host
+        // load there (cell Lnk_DateS_Quiet).
         let host_rec = self.page_rec(host);
         let host_table = self.table(&host_rec)?;
+        let pair = (&table.fields[part_field].ty, &host_table.fields[host_field].ty);
         if !matches!(
-            (&table.fields[part_field].ty, &host_table.fields[host_field].ty),
+            pair,
             (RtType::Integer, RtType::Integer)
+                | (RtType::BigInteger, RtType::BigInteger)
+                | (RtType::Decimal, RtType::Decimal)
+                | (RtType::Guid, RtType::Guid)
                 | (RtType::Option(_), RtType::Option(_))
                 | (RtType::Code(_) | RtType::Text(_), RtType::Code(_) | RtType::Text(_))
-        ) {
+        ) && !matches!(pair, (RtType::Enum(a), RtType::Enum(b)) if a == b)
+        {
             return Ok(false);
         }
         // The host value is the one the link was built from, character for character, and not blank: values that differ
-        // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet).
+        // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet). Zero
+        // is measured for Integer and Option only (cells Lnk_IntZero_ and Lnk_OptZero_Quiet).
         let before = child.borrow().link_host_value.clone();
         let unchanged = match (before, host_rec.borrow().fields.get(host_field)) {
-            (Some(Value::Integer(a)), Some(Value::Integer(b))) => a == *b && a != 0,
-            (Some(Value::Option(a, _)), Some(Value::Option(b, _))) => a == *b && a != 0,
+            (Some(Value::Integer(a)), Some(Value::Integer(b))) => a == *b,
+            (Some(Value::Option(a, _)), Some(Value::Option(b, _))) => a == *b,
+            (Some(Value::BigInteger(a)), Some(Value::BigInteger(b))) => a == *b && a != 0,
+            (Some(Value::Decimal(a)), Some(Value::Decimal(b))) => a == *b && !a.is_zero(),
+            (Some(Value::Guid(a)), Some(Value::Guid(b))) => a == *b && a != [0; 16],
+            (Some(Value::Enum(_, a)), Some(Value::Enum(_, b))) => a == *b && a != 0,
             (Some(Value::Text(a) | Value::Code(a)), Some(Value::Text(b) | Value::Code(b))) => a == *b && !a.is_empty(),
             _ => false,
         };
         if !unchanged {
             return Ok(false);
         }
-        let shown = {
+        let shown: Vec<_> = {
             let c = child.borrow();
-            (c.cursor == Cursor::Row && c.window.len() == 1 && c.test_filters.is_empty()).then(|| c.window[0].clone())
+            match c.cursor == Cursor::Row && c.test_filters.is_empty() {
+                true => (0..c.window.len()).map(|i| c.window[i].clone()).collect(),
+                false => Vec::new(),
+            }
         };
-        let Some(shown) = shown else {
+        if shown.is_empty() {
             return Ok(false);
-        };
-        // The row the part read is still the one row of its source, read without counting a read: BC makes none here.
-        let (filters, pk) = {
-            let r = rec.borrow();
-            let filters: Vec<FieldFilter> = r.filters.iter().cloned().collect();
-            (filters, table.primary_key(&r.fields))
-        };
+        }
+        // The rows the part read are still all the rows of its source, read without counting a read: BC makes none here.
+        let filters: Vec<FieldFilter> = rec.borrow().filters.iter().cloned().collect();
         let cx = self.cx_for(&rec, &table)?;
         let store = self.store_for(&rec)?;
         Ok(store.read_silently(|s| {
-            matches!(s.count(&cx, &table, &filters), Ok(1))
-                && matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &shown.stored))
+            matches!(s.count(&cx, &table, &filters), Ok(n) if n == shown.len())
+                && shown.iter().all(|w| {
+                    let pk = table.primary_key(&w.stored);
+                    matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &w.stored))
+                })
         }))
     }
 
@@ -208,11 +227,18 @@ impl Session {
         };
         if !declares_only(host_object, &PAGE_PROPERTIES)
             || !declares_only(object, &[&PAGE_PROPERTIES[..], &["editable"]].concat())
-            // The part control as the cells have it: in no group, with `ApplicationArea` and `SubPageLink` alone.
-            || control.parent.is_some()
+            // The part control as the cells have it: in no group or one plain group (cell Lnk_Group_Quiet), with
+            // `ApplicationArea`, `SubPageLink` and at most a `Caption` (cell Lnk_Capt_Quiet).
+            || !control.parent.is_none_or(|g| {
+                let group = &page.controls[g];
+                group.kind == ir::ControlKind::Group
+                    && group.parent.is_none()
+                    && group.props.is_empty()
+                    && group.ext_modifies.is_empty()
+            })
             || !control.ext_modifies.is_empty()
             || control.props.iter().any(|(n, _)| {
-                !["applicationarea", "subpagelink"].iter().any(|a| n.eq_ignore_ascii_case(a))
+                !["applicationarea", "subpagelink", "caption"].iter().any(|a| n.eq_ignore_ascii_case(a))
             })
             || ![host, child].into_iter().all(|st| self.on_a_normal_table(st))
         {

@@ -9,6 +9,11 @@ table 79880 "NGL Host"
         field(4; Name; Text[30]) { }
         field(5; Num; Integer) { }
         field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
+        field(7; Ratio; Decimal) { }
+        field(8; Big; BigInteger) { }
+        field(9; Id; Guid) { }
+        field(10; Shape; Enum "NGL Shape") { }
+        field(11; Day; Date) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -24,8 +29,20 @@ table 79881 "NGL Line"
         field(4; Name; Text[30]) { }
         field(5; Num; Integer) { }
         field(6; Kind; Option) { OptionMembers = " ",Draft,Closed; }
+        field(7; Ratio; Decimal) { }
+        field(8; Big; BigInteger) { }
+        field(9; Id; Guid) { }
+        field(10; Shape; Enum "NGL Shape") { }
+        field(11; Day; Date) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
+}
+
+enum 79880 "NGL Shape"
+{
+    value(0; " ") { }
+    value(1; Square) { }
+    value(2; Round) { }
 }
 
 codeunit 79882 "NGL Log"
@@ -138,44 +155,6 @@ page 79884 "NGL Doc Code"
             {
                 ApplicationArea = All;
                 SubPageLink = "Code" = field("Code");
-            }
-        }
-    }
-}
-
-page 79885 "NGL Doc Flag"
-{
-    PageType = Document;
-    SourceTable = "NGL Host";
-    ApplicationArea = All;
-    layout
-    {
-        area(Content)
-        {
-            field("No."; Rec."No.") { ApplicationArea = All; }
-            part(Lines; "NGL Lines")
-            {
-                ApplicationArea = All;
-                SubPageLink = Flag = field(Flag);
-            }
-        }
-    }
-}
-
-page 79886 "NGL Doc Two"
-{
-    PageType = Document;
-    SourceTable = "NGL Host";
-    ApplicationArea = All;
-    layout
-    {
-        area(Content)
-        {
-            field("No."; Rec."No.") { ApplicationArea = All; }
-            part(Lines; "NGL Lines")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Code" = field("Code"), Name = field(Name);
             }
         }
     }
@@ -804,4 +783,168 @@ page 79915 "NGL Doc Saved"
     begin
         CurrPage.SaveRecord();
     end;
+}
+
+page 79885 "NGL Doc Dec"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Ratio = field(Ratio);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Ratio = field(Ratio);
+            }
+        }
+    }
+}
+
+page 79886 "NGL Doc Big"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Big = field(Big);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Big = field(Big);
+            }
+        }
+    }
+}
+
+page 79916 "NGL Doc Guid"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id);
+            }
+        }
+    }
+}
+
+page 79917 "NGL Doc Enum"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Shape = field(Shape);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Shape = field(Shape);
+            }
+        }
+    }
+}
+
+page 79918 "NGL Doc Date"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Day = field(Day);
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = Day = field(Day);
+            }
+        }
+    }
+}
+
+page 79919 "NGL Doc Capt"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                Caption = 'Titled';
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box; "NGL Box")
+            {
+                ApplicationArea = All;
+                Caption = 'Titled';
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
 }
