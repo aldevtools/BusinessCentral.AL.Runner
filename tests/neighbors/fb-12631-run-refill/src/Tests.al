@@ -323,3 +323,121 @@ codeunit 54620 "N31 Sheet_10To4_RunObject"
         Error(Seen);
     end;
 }
+
+codeunit 54621 "N31 Sheet_DeleteTail"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N31 Log";
+
+    [Test]
+    procedure Sheet_DeleteTail()
+    var
+        Ws: TestPage "N31 Sheet";
+        P: Page "N31 Sheet";
+    begin
+        Ws.Trap();
+        P.SetRows(10, 4, false);
+        P.Run();
+        Ws.First();
+        Log.Take();
+        Ws.DeleteTail.Invoke();
+        Error(Log.Take() + '|' + Ws.Name.Value());
+    end;
+}
+
+codeunit 54622 "N31 Sheet_NewValues"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N31 Log";
+
+    [Test]
+    procedure Sheet_NewValues()
+    var
+        Ws: TestPage "N31 Sheet";
+        P: Page "N31 Sheet";
+    begin
+        Ws.Trap();
+        P.SetRows(10, 4, false);
+        P.Run();
+        Ws.First();
+        Log.Take();
+        Ws.NewValues.Invoke();
+        Error(Log.Take() + '|' + Ws.Name.Value());
+    end;
+}
+
+codeunit 54623 "N31 Sheet_10To4_SetRecord"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N31 Log";
+
+    [Test]
+    procedure Sheet_10To4_SetRecord()
+    var
+        Ws: TestPage "N31 Sheet";
+        P: Page "N31 Sheet";
+        Seed: Record "N31 Row" temporary;
+    begin
+        Ws.Trap();
+        P.SetRows(10, 4, false);
+        P.SetRecord(Seed);
+        P.Run();
+        Ws.First();
+        Log.Take();
+        Ws.RefillTo.Invoke();
+        Error(Log.Take() + '|' + Ws.Name.Value());
+    end;
+}
+
+codeunit 54624 "N31 Sheet_10To4_SetTableView"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N31 Log";
+
+    [Test]
+    procedure Sheet_10To4_SetTableView()
+    var
+        Ws: TestPage "N31 Sheet";
+        P: Page "N31 Sheet";
+        Seed: Record "N31 Row" temporary;
+    begin
+        Ws.Trap();
+        P.SetRows(10, 4, false);
+        P.SetTableView(Seed);
+        P.Run();
+        Ws.First();
+        Log.Take();
+        Ws.RefillTo.Invoke();
+        Error(Log.Take() + '|' + Ws.Name.Value());
+    end;
+}
+
+codeunit 54625 "N31 Sheet_10To4_StaticRun"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "N31 Log";
+
+    [Test]
+    procedure Sheet_10To4_StaticRun()
+    var
+        Ws: TestPage "N31 Sheet";
+        P: Page "N31 Sheet";
+    begin
+        Ws.Trap();
+        Page.Run(Page::"N31 Sheet");
+        Ws.First();
+        Log.Take();
+        Ws.RefillTo.Invoke();
+        Error(Log.Take() + '|' + Ws.Name.Value());
+    end;
+}

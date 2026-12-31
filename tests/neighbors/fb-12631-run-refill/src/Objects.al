@@ -29,6 +29,8 @@ page 54602 "N31 Sheet"
     {
         area(Processing)
         {
+            action(DeleteTail) { trigger OnAction() begin Rec.SetFilter("Entry No.", '>%1', NewRows); Rec.DeleteAll(); Rec.Reset(); if Rec.FindFirst() then; end; }
+            action(NewValues) { trigger OnAction() begin Fill(1, NewRows); Rec.Name := 'X'; Rec.Modify(); end; }
             action(RefillTo) { trigger OnAction() begin Fill(1, NewRows); if RecOnLast then Rec.FindLast(); end; }
         }
     }
@@ -72,6 +74,8 @@ page 54603 "N31 Agcr"
     {
         area(Processing)
         {
+            action(DeleteTail) { trigger OnAction() begin Rec.SetFilter("Entry No.", '>%1', NewRows); Rec.DeleteAll(); Rec.Reset(); if Rec.FindFirst() then; end; }
+            action(NewValues) { trigger OnAction() begin Fill(1, NewRows); Rec.Name := 'X'; Rec.Modify(); end; }
             action(RefillTo) { trigger OnAction() begin Fill(1, NewRows); if RecOnLast then Rec.FindLast(); end; }
         }
     }
@@ -116,6 +120,8 @@ page 54604 "N31 Plain"
     {
         area(Processing)
         {
+            action(DeleteTail) { trigger OnAction() begin Rec.SetFilter("Entry No.", '>%1', NewRows); Rec.DeleteAll(); Rec.Reset(); if Rec.FindFirst() then; end; }
+            action(NewValues) { trigger OnAction() begin Fill(1, NewRows); Rec.Name := 'X'; Rec.Modify(); end; }
             action(RefillTo) { trigger OnAction() begin Fill(1, NewRows); if RecOnLast then Rec.FindLast(); end; }
         }
     }

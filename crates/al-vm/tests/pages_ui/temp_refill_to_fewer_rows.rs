@@ -116,7 +116,7 @@ fn rec_left_on_another_row_or_more_rows_than_a_window_are_refused() {
 }
 
 #[test]
-fn four_to_twenty_new_rows_are_read_as_two_are() {
+fn four_to_nineteen_new_rows_are_read_as_two_are() {
     // corpus-pr3122:"LT RM Refill Tests" TD_RefillShrink_NoCurrRecord_*; the walk runs no trigger.
     for (held, to) in [(5, 4), (10, 4), (10, 9), (25, 4), (25, 10), (25, 19)] {
         let src = src(false).replace(
@@ -156,6 +156,46 @@ fn four_new_rows_after_current_page_update_or_save_record_are_refused() {
         assert!(
             matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
             "{call}: {r:?}"
+        );
+    }
+}
+
+/// Not measured past three rows: corpus pull request 3122 deletes every row and inserts the new ones with the same values,
+/// and runs the page by its variable's `Run` alone.
+#[test]
+fn four_new_rows_from_another_change_or_run_form_are_refused() {
+    let base = src(false).replace(
+        "action(Refill) { trigger OnAction() begin Fill(1, 2); end; }",
+        "action(Refill) { trigger OnAction() begin Fill(1, 4); end; }",
+    );
+    let fill = "Fill(1, 4); end; }";
+    for (what, from, to) in [
+        (
+            "tail delete",
+            fill,
+            r#"Rec.SetFilter("Entry No.", '>4'); Rec.DeleteAll(); Rec.Reset(); if Rec.FindFirst() then; end; }"#,
+        ),
+        ("new values", fill, "Fill(1, 4); Rec.Name := 'X'; Rec.Modify(); end; }"),
+        (
+            "SetRecord",
+            "P.SetRows(N); P.Run();",
+            "P.SetRows(N); P.SetRecord(Seed); P.Run();",
+        ),
+        (
+            "SetTableView",
+            "P.SetRows(N); P.Run();",
+            "P.SetRows(N); P.SetTableView(Seed); P.Run();",
+        ),
+    ] {
+        let src = base.replace(from, to).replace(
+            "s: Text; Rows: Text;",
+            r#"s: Text; Rows: Text; Seed: Record "TF Row" temporary;"#,
+        );
+        assert_ne!(src, base);
+        let r = al_testkit::run_in(&src, "C", "TwentyFive");
+        assert!(
+            matches!(r, Err(al_builtins::native::Signal::Unsupported(_))),
+            "{what}: {r:?}"
         );
     }
 }

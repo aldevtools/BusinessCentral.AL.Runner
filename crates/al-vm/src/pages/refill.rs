@@ -2,6 +2,7 @@
 //! shape of page 5530 "Item Availability by Event" (corpus:"LT RM Refill Tests", al-runner issues 5779
 //! and 5780): what the client reads afterwards and which row it shows.
 
+use super::page_run_close::PageRunCall;
 use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
@@ -331,7 +332,7 @@ impl Session {
         };
         if rows.len() > 1 {
             // Page.Run: the pins shrink the view to two or three rows and keep its first ones (the walk after 22 rows differs
-            // from BC's, RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22); four to twenty rows are
+            // from BC's, RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22); four to nineteen rows are
             // corpus-pr3122:"LT RM Refill Tests"/TD_RefillShrink_NoCurrRecord_10To4_ReadsEachNewRowThenTheFirst.
             let kept_first = {
                 let s = st.borrow();
@@ -341,12 +342,9 @@ impl Session {
                         .zip(&rows)
                         .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
             };
-            // Past three rows only a `Page.Run` a `Trap` caught is measured; a PageHandler's, a RunObject's and an action that
-            // calls CurrPage.Update or SaveRecord keep main's refusal.
-            let measured = rows.len() <= 3 || {
-                let s = st.borrow();
-                s.caught_by_trap && s.trapped_run.is_some() && !s.refresh.asked() && !s.save_record_called
-            };
+            let measured = rows.len() <= 3
+                || route != RowRoute::Pinned
+                || self.refill_of_many_rows_is_measured(st, &rows, since)?;
             if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !(kept_first && measured)) {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
@@ -380,6 +378,22 @@ impl Session {
             self.read_refilled_row(st, &rec, &rows[0])?;
         }
         Ok(true)
+    }
+
+    /// Whether a `Page.Run` page's refill to more than three rows is the measured one (corpus pull request 3122): the page a
+    /// `Trap` caught, run by its variable's `Run` alone, and an action without CurrPage.Update or SaveRecord that inserted
+    /// every row again with the values the client holds. Any other keeps main's refusal.
+    fn refill_of_many_rows_is_measured(&mut self, st: &St, rows: &[Vec<Value>], since: i64) -> Result<bool, Signal> {
+        let held = {
+            let s = st.borrow();
+            let run = s.caught_by_trap && s.trapped_run == Some(PageRunCall::VariableRunOnly);
+            if !run || s.refresh.asked() || s.save_record_called {
+                return Ok(false);
+            }
+            s.window.to_vec()
+        };
+        let same = held.iter().zip(rows).all(|(w, r)| Self::same_values(&w.stored, r));
+        Ok(same && self.every_row_written(st, rows, since)?)
     }
 
     /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one

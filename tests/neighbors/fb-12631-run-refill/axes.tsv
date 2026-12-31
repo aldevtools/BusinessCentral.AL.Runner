@@ -1,9 +1,10 @@
 # gate: al-vm/src/pages/refill.rs, reread_after_refill_to_fewer_rows
 # Past three rows; two and three are pinned (corpus:"LT RM Refill Tests" TD_RefillFewer_NoCurrRecord_*).
-new row count	rule	4|10|20
+new row count	rule	4|10|19
 # The client holds one load whatever the page holds past it, so 100 rows are the 25-row state.
 held row count	rule	5|10|25
-open route	cells	Trap
+open route	cells	Page variable Run under Trap
+row change	cells	all deleted and inserted, same values
 client row position	cells	1
 page type	cells	Worksheet
 kept rows	cells	first ones
