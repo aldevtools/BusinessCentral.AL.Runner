@@ -65,27 +65,28 @@ impl Session {
         synced
     }
 
-    /// Where a part with rows in its view is measured: standing on the first row, or on any of three. On no row it is
-    /// measured only as the rows come back after an earlier reread left it so: one row, `Update(false)`, a Card host, a
-    /// temporary part with OnFindRecord.
+    /// Where a part with rows in its view is measured. One row, standing on it: every served shape. More than one row
+    /// (first row, or any of three) and rows coming back (one row, after an earlier reread left the part without): only
+    /// `Update(false)` on a Card host over a temporary part with OnFindRecord.
     fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
         let rec = self.page_rec(part);
-        if part.borrow().cursor != Cursor::Row {
-            let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
-            let emptied = part.borrow().update_reread_no_row;
-            return Ok(rows == 1
-                && emptied
-                && !save
-                && card
-                && rec.borrow().temporary
-                && self.declares(part, "onfindrecord"));
+        let stands = part.borrow().cursor == Cursor::Row;
+        if stands {
+            if rows != 3 {
+                let key = self.row_key(&rec)?;
+                let first = self.first_view_row_key(part)?;
+                if !first.is_some_and(|k| Self::same_key(&k, &key)) {
+                    return Ok(false);
+                }
+            }
+            if rows == 1 {
+                return Ok(true);
+            }
+        } else if rows != 1 || !part.borrow().update_reread_no_row {
+            return Ok(false);
         }
-        if rows == 3 {
-            return Ok(true);
-        }
-        let key = self.row_key(&rec)?;
-        let first = self.first_view_row_key(part)?;
-        Ok(first.is_some_and(|k| Self::same_key(&k, &key)))
+        let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
+        Ok(!save && card && rec.borrow().temporary && self.declares(part, "onfindrecord"))
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {

@@ -37,3 +37,5 @@ row stood on	third of three	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse
 rows come back	one row on a temporary Card part with find after Update(false)	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
 row stood on	another than the first of two or four	NOT MEASURED the probe header says so
 rows come back	other shapes	NOT MEASURED the probe header says so
+more than one row kept	Update(false) on a temporary Card part with find	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProvider_ReadsItsRowsAgainFromTheFirst
+more than one row kept	other shapes	NOT MEASURED the probe header says so
