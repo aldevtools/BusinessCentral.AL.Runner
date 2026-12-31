@@ -69,6 +69,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        spelling,
         page_save,
         // Read only while the save that sets it is handled; the next save clears it.
         stopped_before_any_write: _,
@@ -93,6 +94,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
+        action_open,
         page_events_running,
         test_close,
         measured_close_walk,
@@ -136,6 +138,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && spelling.holds_no_record()
         && page_save.is_none()
         && !beside_action
         && !leaving_gone_row
@@ -154,6 +157,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && action_open.is_none()
         && *page_events_running == 0
         && !test_close
         && !measured_close_walk
@@ -214,6 +218,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         caption_context_revision: _,
         binding_revision: _,
         login_bindings: _,
+        partner_bindings: _,
         page_held,
         pages_with_instance,
         // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
@@ -413,6 +418,10 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only in a run; every run sets its own.
+        language_fixed: _,
+        // Marks a pass and changes no value; every test method starts without it.
+        init_language_set: _,
         // Read only with a `format_region`, and set again by the setter that writes one.
         region_after_language: _,
         variable_culture,

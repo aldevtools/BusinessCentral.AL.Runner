@@ -372,6 +372,15 @@ fn unpinned_address_shapes_are_refused() {
     assert_refused("CustomOtherSeparator", "Custom");
     assert_refused("CustomOnlyCity", "City");
     assert_refused("LocalNoSetup", "General Ledger Setup");
-    // The company captions of the header in German.
-    assert_refused("GermanSession", "company captions");
+}
+
+/// A German session writes the address lines as en-US does, under assumption `report-language-every-start` (corpus PR
+/// 3103; cells H_sess1_row and H_none_row on a local BC of the 29 series). The composition is
+/// corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_BlankCountryPerLocalFormat.
+#[test]
+fn a_german_session_writes_the_same_address_lines() {
+    assert_eq!(lines("GermanSession"), expect(&["Co", "Street 1", "ZIP 12 Town"]));
+    assert!(al_builtins::assumptions::marked(
+        al_builtins::assumptions::Assumption::ReportLanguageEveryStart
+    ));
 }

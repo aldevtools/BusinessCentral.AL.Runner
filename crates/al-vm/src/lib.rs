@@ -147,6 +147,8 @@ mod install_left;
 mod login_image;
 mod option_captions;
 mod page_held_bindings;
+mod partner_bindings;
+pub use partner_bindings::PartnerBindingPlace;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
@@ -1298,9 +1300,9 @@ pub struct Session {
     /// Media objects a Modify or Delete removed from Tenant Media: `.0` since the last commit (a rollback puts them back),
     /// `.1` committed since the test runner's checkpoint (its restore puts them back). See `Session::release_media`.
     pub(crate) media_removed: (Vec<RemovedMedia>, Vec<RemovedMedia>),
-    /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
-    /// does not change (recmeta.rs `modify_all`).
-    pub(crate) bulk_modify: bool,
+    /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
+    /// value does not change (recmeta.rs `modify_all`).
+    pub(crate) bulk_modify: Option<bool>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1727,7 +1729,7 @@ impl Session {
             adhoc_tables: Default::default(),
             media,
             media_removed: Default::default(),
-            bulk_modify: false,
+            bulk_modify: None,
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
@@ -1771,6 +1773,7 @@ impl Session {
         self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.report.init_language_set = false;
         self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's

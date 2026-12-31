@@ -624,7 +624,7 @@ impl Session {
                             self.tx.open.locks.lock_tx = true;
                             self.tx.open.locks.isolation_lock = true;
                             let key = (r.table, r.company.clone());
-                            self.tx.open.locks.note_isolation_lock(key.0, key.1);
+                            self.tx.open.locks.note_isolation_lock(key.0, key.1, rec);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
                         // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
@@ -2197,7 +2197,7 @@ impl Session {
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Without triggers run, modify-event subscribers and database triggers, ModifyAll writes every row, also a row that has the
         // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ,
-        // `row1StampChangedFalse`), while ModifyAll(.., true) leaves such a row as a Modify does (`row1StampChanged`). A declared
+        // `row1StampChangedFalse`), while ModifyAll(.., true) with code to run leaves such a row as a Modify does (`row1StampChanged`). A declared
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
@@ -2214,9 +2214,21 @@ impl Session {
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
-        let outer = std::mem::replace(&mut self.bulk_modify, bulk);
+        // With RunTrigger and no code to run for a row it is one statement too (corpus PR 3137, open, "Test Bulk Write By
+        // Row"). Asked where a row's Modify asks the database trigger setup anyway, so no setup code runs over no rows.
+        let one_statement = (bulk
+            || (run_trigger
+                && !rec.borrow().temporary
+                && !rows.is_empty()
+                && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?))
+        .then_some(run_trigger);
+        let outer = std::mem::replace(&mut self.bulk_modify, one_statement);
+        let before = self.next_row_version;
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
+        if one_statement.is_some() {
+            self.note_set_versions(before);
+        }
         r
     }
 
@@ -2306,7 +2318,7 @@ impl Session {
         let row_of_al = of_al && run_trigger;
         // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
         // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
-        let serve = if of_al && !self.bulk_modify {
+        let serve = if of_al && self.bulk_modify.is_none() {
             let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
         } else {

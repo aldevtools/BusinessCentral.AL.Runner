@@ -412,6 +412,7 @@ impl Session {
         let var_field_ty = self.global_record_field_type(st, idx, no_source_expr)?;
         let ty = var_field_ty
             .or_else(|| self.control_type(st, idx, &current))
+            .or_else(|| self.request_bound_type(st, idx))
             .or(match &current {
                 Value::Decimal(_) if no_source_expr => Some(RtType::Decimal),
                 Value::Text(_) if no_source_expr => Some(RtType::Text(None)),
@@ -822,6 +823,9 @@ impl Session {
         }
         let parsed = match blank_enum {
             Some(v) => Ok(v),
+            None if self.request_refuses_member_name(st, idx, &ty, &text) => {
+                Err(al_builtins::pagefmt::ParseError::Invalid)
+            }
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }
@@ -1402,6 +1406,7 @@ impl Session {
                 method.method()
             ));
         }
+        self.end_reads_of_rolled_back_row(&c.page)?;
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
