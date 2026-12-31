@@ -301,7 +301,7 @@ impl Session {
         let reads = ruled
             .then(|| self.opened_action_reads(st, line, &view, deleted.is_some()))
             .flatten();
-        if ruled && reads.is_none() && !line.value_changes {
+        if ruled && reads.is_none() && !Self::two_loads_without_cell(st, line) {
             return Ok(false);
         }
         line.refilled = true;

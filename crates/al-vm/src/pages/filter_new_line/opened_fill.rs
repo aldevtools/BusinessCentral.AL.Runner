@@ -58,27 +58,25 @@ impl Session {
             can_insert: !self.page_property_is(st, "InsertAllowed", "false"),
             load: load_size(),
         };
-        let reads = rule.reads();
         if !Self::went_to_two_keys(st) {
-            return reads;
+            return rule.reads();
         }
-        // After two GoToKey calls the cells do not follow `held`. Only the modal Worksheet with all three triggers has a
-        // cell there: a page that held more than one load, to the end of its view, loads to that end again (corpus PR 3115,
+        // The rule is not measured after two GoToKey calls. One cell is served there: the modal Worksheet with all three
+        // triggers that held more than one load, to the end of its view, loads to that end again (corpus PR 3115,
         // "LT ORB Tests": `F3_W_G30_G1`).
-        let other = Refresh { held: !held, ..rule }.reads();
-        if reads == other {
-            return reads;
-        }
         let held_to_end = {
             let s = st.borrow();
             s.window.eof && s.window.holds_over_a_load()
         };
-        if !held_to_end {
-            return reads;
-        }
-        (rule.after + 1 < 2 * load_size() && self.is_sheet_with_line(st))
+        (held_to_end && rule.after + 1 < 2 * load_size() && self.is_sheet_with_line(st))
             .then(|| Refresh { held: true, ..rule }.reads())
             .flatten()
+    }
+
+    /// Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099). Not
+    /// after two GoToKey calls, where the page keeps main's answer.
+    pub(super) fn two_loads_without_cell(st: &St, line: &FilterLine) -> bool {
+        line.value_changes && !Self::went_to_two_keys(st)
     }
 
     /// The test called GoToKey more than once on the page.

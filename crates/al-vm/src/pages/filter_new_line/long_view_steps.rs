@@ -142,8 +142,7 @@ impl Session {
             true => self.opened_filter_reads(st, &mut line, before, &view)?,
             false => None,
         };
-        // Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099).
-        if ruled && reads.is_none() && !line.value_changes {
+        if ruled && reads.is_none() && !Self::two_loads_without_cell(st, &line) {
             return Ok(false);
         }
         view.ends = self.loads_end_above(st, &line, &view);
