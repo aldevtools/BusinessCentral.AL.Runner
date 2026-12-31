@@ -706,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.

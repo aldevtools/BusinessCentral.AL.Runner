@@ -39,7 +39,7 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
+pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, RowGoneBy, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use editable_left::{EditableLeft, LeftValue};
 pub use list_view::ListViewSwitch;
@@ -476,6 +476,12 @@ pub struct PageState {
     /// The save of a changed row failed on a page whose ModifyAllowed is false (`SaveAbort`): the change stays shown, nothing is
     /// stored and a Next no longer moves (corpus:"LT Y80 Modify Denied Tests" Y80_MD_List_Set_Next_Next).
     pub save_aborted: bool,
+    /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
+    /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
+    pub save_failed_beside_action: bool,
+    /// A TestField error ended the save before an action of this page: its later actions do not run (`dirty_step.rs`
+    /// `hold_save_error`), until a SetValue.
+    pub test_field_holds_actions: bool,
     /// `Visible` of each control as it was when the page opened (the property is frozen then,
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged).
     pub frozen_visible: Vec<bool>,
@@ -807,6 +813,9 @@ pub struct PageState {
     /// The call depth (`Session::frames`) at which the client's save of this page's row last failed, cleared before each step
     /// the client saves for: tells the save before a step from a save the step's own code made.
     pub save_failure_depth: Option<usize>,
+    /// The call depth of the client's save before an action whose every error is held (`dirty_step.rs` `saves_before_action`);
+    /// set only while that save can run.
+    pub save_before_action_depth: Option<usize>,
     /// The client's save of this page's row before a step failed (pages/actions/Y45SaveBeforeAction.al:1808
     /// Card_ModifyError_Action_PageState): the page keeps the edit and one validation error; see `pages/dirty_step.rs`.
     pub save_failed: bool,

@@ -1276,6 +1276,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
+        empty_request_page_only: _,
         output: _,
         unsupported: _,
         extension_order: _,
