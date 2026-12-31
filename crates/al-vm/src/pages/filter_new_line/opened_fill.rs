@@ -86,9 +86,20 @@ impl Session {
 
     /// The test called GoToKey more than once on the page.
     fn went_to_two_keys(st: &St) -> bool {
+        Self::keys_gone_to(st) > 1
+    }
+
+    fn keys_gone_to(st: &St) -> usize {
         let s = st.borrow();
         let goes = s.tree_calls.iter().map(|c| c.call);
-        goes.filter(|c| *c == TestCall::Page(PageMethod::GoToKey)).count() > 1
+        goes.filter(|c| *c == TestCall::Page(PageMethod::GoToKey)).count()
+    }
+
+    /// A List a GoToKey moved, whose filter drops that row (`!kept`) after the page held its view to the end: BC reads more
+    /// after the filter than the rule names, so the page keeps main's refusal. No pin serves it. On the row the page opened
+    /// on the rule holds (corpus PR 3115, "LT ORS Tests").
+    pub(super) fn left_row_keeps_main(&self, st: &St, line: &FilterLine, kept: bool) -> bool {
+        !kept && line.held_end && self.page_property_is(st, "PageType", "List") && Self::keys_gone_to(st) > 0
     }
 
     /// The page reads those rows, in that order, and holds them.

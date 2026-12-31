@@ -142,7 +142,10 @@ impl Session {
             true => self.opened_filter_reads(st, &mut line, before, &view)?,
             false => None,
         };
-        if ruled && reads.is_none() && !Self::two_loads_without_cell(st, &line) {
+        if ruled
+            && (reads.is_none() && !Self::two_loads_without_cell(st, &line)
+                || self.left_row_keeps_main(st, &line, kept))
+        {
             return Ok(false);
         }
         view.ends = self.loads_end_above(st, &line, &view);
