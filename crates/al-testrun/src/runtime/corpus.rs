@@ -2329,9 +2329,9 @@ fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, 
             ));
         }
     };
-    // A codeunit with handlers runs under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation, and
-    // StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version).
-    if super::carry_after::has_handlers(lowered, oi) {
+    // A codeunit the hub does not run is under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation,
+    // and StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version).
+    if !routed_to_hub(lowered, oi) {
         return Ok(None);
     }
     // An OnRun trigger runs once, before the first test, with no write open; under Function its writes are part of the
@@ -2446,18 +2446,23 @@ fn unit_runner(
     super::al_runner::with_runner(this, opts.test_runner, engine, hub_path)
 }
 
-/// Whether BC runs test codeunit `oi` on the TestRunnerHub: `hub` (its RequiredTestIsolation is Function or Disabled), or
-/// on the hub path (`RunOptions::required_isolation`, no runner codeunit) a codeunit without handlers and with
-/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (the file header of corpus:"LT RQ Codeunit A"). Whether the hub
-/// runs its codeunits before runner 130450 runs the others is not pinned (the file header of corpus:"LT RQ Codeunit A" states it in the header only; corpus issue
-/// #1559; `strict_walk.rs` `Unpinned`).
+/// Whether test codeunit `oi` runs on the TestRunnerHub: `hub` (under its RequiredTestIsolation Function or Disabled,
+/// [`hub_isolation`]), or on the hub path (`RunOptions::required_isolation`, no runner codeunit) under Codeunit isolation.
+/// Whether the hub runs its codeunits before runner 130450 runs the others is not pinned (the file header of
+/// corpus:"LT RQ Codeunit A" states it in the header only; corpus issue #1559; `strict_walk.rs` `Unpinned`).
 fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
-    let o = &lowered.program.objects[oi];
-    hub || (hub_path
-        && !super::carry_after::has_handlers(lowered, oi)
-        && o.properties
+    hub || (hub_path && routed_to_hub(lowered, oi))
+}
+
+/// Which leg of BC's CI runs test codeunit `oi`: the TestRunnerHub one without handlers and with TestPermissions =
+/// Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A", lines 10-16). Its
+/// RequiredTestIsolation has no part in it.
+fn routed_to_hub(lowered: &Lowered, oi: usize) -> bool {
+    !super::carry_after::has_handlers(lowered, oi)
+        && lowered.program.objects[oi]
+            .properties
             .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled")))
+            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
 }
 
 /// AL_CHECK_BASELINE_RULE=1 (`RunOptions::check_baseline_rule`): the verification of `observe.rs`. The baseline runs as
