@@ -226,37 +226,7 @@ codeunit 80602 "NB SR Round 3 Tests"
     var
         Log: Codeunit "NB SR Log";
 
-    // NoRows_NBF
-    [Test]
-    procedure ActionWithoutOnAction_BareHost_ReadsLineBeforeAction()
-    var
-        Host: TestPage "NB SR Bare Doc";
-    begin
-        Initialize(0, 3);
-        Host.OpenEdit();
-        Host.GoToKey('D1');
-        Host.Lines.GoToKey(20);
-        Log.Take();
-        Host.Bare.Invoke();
-        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
-    end;
-
-    // NoRows_NBF_del
-    [Test]
-    procedure ActionWithoutOnAction_BareHost_DeletedLine()
-    var
-        Host: TestPage "NB SR Bare Doc";
-    begin
-        Initialize(20, 3);
-        Host.OpenEdit();
-        Host.GoToKey('D1');
-        Host.Lines.GoToKey(20);
-        Log.Take();
-        Host.Bare.Invoke();
-        Check('r20 A E r10 r10 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
-    end;
-
-    // NoRows_CtlF_dirty: an action on an unsaved edit keeps main's answer.
+    // NoRows_CtlF_dirty: an action on an unsaved edit keeps main's answer. First: main flags every test after a refused one.
     [Test]
     procedure DirtyBareHost_ReadsLineOnce_AsMain()
     var
@@ -287,6 +257,36 @@ codeunit 80602 "NB SR Round 3 Tests"
         Log.Take();
         Host.Bare.Invoke();
         Check('A E', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // NoRows_NBF
+    [Test]
+    procedure ActionWithoutOnAction_BareHost_ReadsLineBeforeAction()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
+    end;
+
+    // NoRows_NBF_del
+    [Test]
+    procedure ActionWithoutOnAction_BareHost_DeletedLine()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(20, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('r20 A E r10 r10 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
     // Once the host has left that row, an action is served again.
