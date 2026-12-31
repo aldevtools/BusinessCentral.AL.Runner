@@ -137,7 +137,11 @@ impl Session {
         };
         let mut view = self.client_view(&row)?;
         let at = view.at;
-        let moved = line.opened && !kept && !self.directly_followed(&rec, before, &row)?;
+        let left = line.opened && !kept;
+        let to_next = left && self.directly_followed(&rec, before, &row)?;
+        let moved = left && !to_next;
+        // On the last row, reached as the direct next one, the third load above runs at once ("LT ORQ Tests": `L7.60.B`).
+        let loads_all = to_next && at + 1 == view.rows.len();
         view.ends = match self.ends_on_last_row(st, &line, &view, moved) {
             true => Some(EndsAbove::LastRow),
             false => Self::loads_end_above(st, &line, &view),
@@ -151,7 +155,7 @@ impl Session {
         if kept {
             self.client_stand(st, &mut line, &mut view, at)?;
         }
-        self.client_fill(st, &mut line, &mut view, false)?;
+        self.client_fill(st, &mut line, &mut view, loads_all)?;
         self.client_current(st, &mut line, &view.rows[at])?;
         line.load_above = false;
         line.long_view = true;

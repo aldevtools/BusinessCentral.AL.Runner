@@ -1022,15 +1022,15 @@ impl Session {
     /// The client fills its rows from row `view.at` (corpus pull request 2914, the F, L, A, N and M cells): a load that begins
     /// with that row; a load before it; when the view has more rows before these, from that row a second load before them; when
     /// it has more rows after the first load, from that row a second load after them. A second load before that is full leaves
-    /// a third one: `after_action` it runs here (not after Next), else `FilterLine::load_above` holds it. `ClientView::ends`
-    /// ends the fill earlier. `false`: the second load after was full too, or left out, so the client does not know the end of
-    /// the view.
+    /// a third one: `loads_all` (after an action, or `long_view_filtered_again` to the direct next row) it runs here (not
+    /// after Next), else `FilterLine::load_above` holds it. `ClientView::ends` ends the fill earlier. `false`: the second load
+    /// after was full too, or left out, so the client does not know the end of the view.
     fn client_fill(
         &mut self,
         st: &St,
         line: &mut FilterLine,
         view: &mut ClientView,
-        after_action: bool,
+        loads_all: bool,
     ) -> Result<bool, Signal> {
         let at = view.at;
         let mut last = view.rows.len().min(at + load_size()) - 1;
@@ -1047,11 +1047,11 @@ impl Session {
             let rows = loads * load_size();
             top = self.client_load(st, line, view, (first, -1), rows)?;
             let full = view.ends.is_none() && first - top == load_size();
-            if full && after_action && !line.moved_next {
+            if full && loads_all && !line.moved_next {
                 self.client_stand(st, line, view, at)?;
                 top = self.client_load(st, line, view, (top, -1), load_size())?;
             } else {
-                line.load_above = full && !after_action;
+                line.load_above = full && !loads_all;
             }
         }
         let mut to_end = true;
