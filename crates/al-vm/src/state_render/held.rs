@@ -47,6 +47,15 @@ pub(super) enum Key {
     TempTable(u64),
 }
 
+impl std::fmt::Display for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Key::At(address) => write!(f, "at {address:#x}"),
+            Key::TempTable(id) => write!(f, "temporary table {id}"),
+        }
+    }
+}
+
 /// How the renderer got the handle it reads the owners of.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reach {
@@ -396,7 +405,7 @@ impl Graph {
             for (which, share) in self.nodes[n].shares.iter().enumerate() {
                 let outside = self.outside(*share);
                 if outside > 0 {
-                    let line = format!(" share {which} held {outside} times outside: {:?}", share.0);
+                    let line = format!(" share {which} held {outside} times outside: {}", share.0);
                     walk.texts[at].push_str(&line);
                 }
             }
