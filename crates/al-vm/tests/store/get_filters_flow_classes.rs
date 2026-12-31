@@ -385,6 +385,7 @@ table 50361 BareKeyed
         field(2; Bare; Integer) {{ FieldClass = FlowField; }}
         field(3; "Day Filter"; Integer) {{ FieldClass = FlowFilter; }}
         field(4; "Stored Code"; Code[10]) {{ }}
+        field(5; Loose; Integer) {{ }}
     }}
     keys {{ key(PK; Id) {{ }} key(Other; "Stored Code") {{ }} }}
 }}
@@ -457,13 +458,12 @@ fn a_key_filter_no_cell_holds_keeps_the_answer() {
 }
 
 /// corpus PR 3097, "GFS Key Find Form Tests": OneValue_IntegerKey, OneValue_CodeKey and OneValue_AtSignRefusedBySetFilter.
-/// One value written as `=V`, `V`, `V|V` or `%1` fixes the record; `V..V` and `@V` do not.
+/// One value written as `=V`, `V` or `%1` fixes the record; `V..V` and `@V` do not.
 #[test]
 fn one_value_fixes_the_record_and_a_range_or_at_sign_does_not() {
     let cases = [
         ("Integer", "Row.SetFilter(Id, '=55');", true),
         ("Integer", "Row.SetFilter(Id, '55');", true),
-        ("Integer", "Row.SetFilter(Id, '55|55');", true),
         ("Integer", "Row.SetFilter(Id, '%1', 55);", true),
         ("Integer", "Row.SetFilter(Id, '55..55');", false),
         ("Code[10]", "Row.SetFilter(Id, 'AB');", true),
@@ -504,6 +504,45 @@ fn the_key_text_lists_the_current_key_before_the_primary_key() {
     );
 }
 
+/// The earlier key text, the primary key alone, and no mark on the pass: filters with alternatives, whatever their count,
+/// and a key type no cell holds fix no answer, and a sort on fields that no declared key starts with gets none.
+#[test]
+fn unmeasured_key_states_keep_the_key_text() {
+    let other = "Row.SetCurrentKey(\"Stored Code\");";
+    let cases = [
+        ("Integer", format!("{other} Row.SetFilter(Id, '55|55');"), "Id='0'"),
+        ("Integer", format!("{other} Row.SetFilter(Id, '55|55|55');"), "Id='0'"),
+        ("Text[10]", format!("{other} Row.SetRange(Id, 'AB');"), "Id=''"),
+        ("Integer", "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);".to_string(), "Id='0'"),
+        (
+            "Integer",
+            "Row.SetCurrentKey(Loose, \"Stored Code\"); Row.SetRange(Id, 55);".to_string(),
+            "Id='0'",
+        ),
+    ];
+    for (key, filters, named) in cases {
+        assumptions::clear_hits();
+        let (_, message) = bare_find_keyed(key, &filters, "=");
+        assert_eq!(
+            message,
+            format!("The BareKeyed does not exist. Identification fields and values: {named}"),
+            "{filters}"
+        );
+        assert!(assumptions::take_hits().is_empty(), "{filters}");
+    }
+    // Fixed or not, no other form of a Find under such a sort gets an answer either.
+    for form in [">=", "<=", ">", "First"] {
+        for filters in [
+            "Row.SetCurrentKey(Loose);",
+            "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);",
+        ] {
+            assumptions::clear_hits();
+            assert_ne!(bare_find(filters, form).0, "AL:MetadataNotFound", "{filters} {form}");
+            assert!(assumptions::take_hits().is_empty(), "{filters} {form}");
+        }
+    }
+}
+
 /// corpus PR 3097, "GFS Key Find Form Tests"/MarkedOnly_MatchingRow: a marked row that meets the stored filters raises the
 /// error with the ID 0 under MarkedOnly. With one record fixed by the key, BC raises a .NET error: the answer stays.
 #[test]
@@ -522,6 +561,8 @@ fn a_marked_row_that_meets_the_filters_is_not_fixed_by_marked_only() {
     // The row is marked, but the stored filters leave it out: not measured, the answer stays.
     let outside = format!("{marked} Row.SetRange(\"Stored Code\", 'S');");
     assert_eq!(bare_find(&outside, "First").0, "DB:NothingInsideFilter");
+    let (_, message) = bare_find(&format!("{outside} Row.SetCurrentKey(\"Stored Code\");"), "=");
+    assert!(message.ends_with("values: Id='0'"), "{message}");
     // Not marked: MarkedOnly answers as a fixed record.
     let unmarked = "Row.Id := 55; Row.Insert(); Row.Id := 0; Row.MarkedOnly(true);";
     assert_eq!(bare_find(unmarked, "First").0, "DB:NothingInsideFilter");

@@ -9,3 +9,4 @@ one record fixed or MarkedOnly	cells	neither|one record fixed|MarkedOnly
 one value written as	cells	SetRange|one-value filter text|V..V|@V
 row meeting the other filters	cells	none|unmarked, not fixed|marked, not fixed
 current key	cells	primary|secondary
+key field type	cells	Integer|Code|Guid

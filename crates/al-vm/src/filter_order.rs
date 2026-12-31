@@ -70,8 +70,8 @@ pub(crate) enum BareFind {
     ClassList,
 }
 
-/// The key field types one value was written on as a filter text (corpus PR 3097, "GFS Key Find Form Tests").
-fn text_forms_measured(f: &ir::Field) -> bool {
+/// The types of a primary key field or SystemId the cells filter (corpus PR 3097, "GFS Key Find Form Tests").
+fn key_type_measured(f: &ir::Field) -> bool {
     matches!(f.ty, RtType::Integer | RtType::Code(_) | RtType::Guid)
 }
 
@@ -80,16 +80,10 @@ fn at_sign_value(f: &ir::Field, e: &FilterExpr) -> bool {
     matches!(f.ty, RtType::Code(_)) && matches!(e, FilterExpr::Like(p, true) if !p.contains(['*', '?']))
 }
 
-/// `V|V`: one value written twice.
-fn value_twice(parts: &[FilterExpr]) -> bool {
-    matches!(parts, [FilterExpr::Eq(a), FilterExpr::Eq(b)]
-        if single_value(&FilterExpr::Range(Some(a.clone()), Some(b.clone()))))
-}
-
 /// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId, whatever
 /// the current key and direction. A filter on another field decides nothing. One value is `SetRange(F, A)`,
-/// `SetRange(F, A, A)`, `=A`, `A`, `A|A` or `%1`; `A..A` and `@A` fix nothing. `None` where a filter on a key field or
-/// SystemId is of a kind no cell holds. Corpus PR 3097: "GFS Key Find Form Tests" CompositeKey_AllFields,
+/// `SetRange(F, A, A)`, `=A`, `A` or `%1`; `A..A` and `@A` fix nothing. `None` where a filter on a key field or SystemId is
+/// on a type or of a kind no cell serves (alternatives, `A|A`, among them). Corpus PR 3097: "GFS Key Find Form Tests" CompositeKey_AllFields,
 /// CompositeKey_NotAllFields, SecondaryKeysAndSystemFields, CurrentKeyAndDirection, OneValue_IntegerKey, OneValue_CodeKey,
 /// OneValue_SystemId, OneValue_AtSignRefusedBySetFilter; "GFS Bare Find Form Tests" BareFind_ObjectZero_OtherFilters (a
 /// range and `<>`).
@@ -101,14 +95,15 @@ fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]
         if !primary && !id {
             continue;
         }
-        let text = text_forms_measured(&fields[f.field]);
+        if !key_type_measured(&fields[f.field]) {
+            return None;
+        }
         let one = match &f.expr {
             FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && single_value(&f.expr) => true,
             FilterExpr::Range(Some(_), Some(_)) if f.equal_ends.is_none() && primary => false,
-            FilterExpr::Range(Some(_), Some(_)) if text && single_value(&f.expr) => false,
-            FilterExpr::RangeSame(_) if text => false,
-            FilterExpr::Eq(_) if text => true,
-            FilterExpr::Or(parts) if text && value_twice(parts) => true,
+            FilterExpr::Range(Some(_), Some(_)) if single_value(&f.expr) => false,
+            FilterExpr::RangeSame(_) => false,
+            FilterExpr::Eq(_) => true,
             FilterExpr::Ne(_) => false,
             e if at_sign_value(&fields[f.field], e) => false,
             _ => return None,
@@ -128,7 +123,8 @@ fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]
 /// `=` never raises the error for the ID 0. The other forms raise it unless one record is fixed; MarkedOnly fixes one
 /// while it has no mark. A marked row that meets the filters undoes that. `None`, the answer the runner gave before,
 /// where no cell holds the form, a filter or the state, and where BC raises a .NET error that AL cannot catch: a fixed
-/// record with such a row (but `=` without MarkedOnly), and `=` under MarkedOnly with a marked one. Corpus PR 3097:
+/// record with such a row (but `=` without MarkedOnly), and `=` or another form under MarkedOnly with a mark on a row the
+/// filters leave out; `=` under MarkedOnly with any mark. Corpus PR 3097:
 /// "GFS Key Find Form Tests" MarkedOnly_MatchingRow, NotFixed_MatchingRow, FindSet_EmptyTable;
 /// "GFS Bare Find Form Tests" BareFind_ObjectZero, BareFind_MarkedOnly, ExtendedTable_BareFlowField; FindLast and
 /// FindSet with "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain.
@@ -156,8 +152,9 @@ pub(crate) fn bare_find<E>(
             let at_sign = filters.iter().any(|f| {
                 (key.contains(&f.field) || fields[f.field].id == SYSTEM_ID) && at_sign_value(&fields[f.field], &f.expr)
             });
-            let crashes = marked.is_some() && row_meets()?;
-            return Ok((!at_sign && !crashes).then_some(BareFind::KeyText));
+            // Under MarkedOnly with a mark, a row that meets the filters raises the .NET error; one they leave out was
+            // not measured.
+            return Ok((!at_sign && marked != Some(true)).then_some(BareFind::KeyText));
         }
         (RecordOp::Find, ">=" | "<=") => BareFind::KeyText,
         (RecordOp::Find, ">" | "<" | "=>" | "=<" | "=><") => BareFind::DirectionText,
@@ -181,9 +178,10 @@ pub(crate) fn bare_find<E>(
     Ok(Some(if fixed { answer } else { BareFind::IdZero }))
 }
 
-/// The fields the key text of such a Find names: the fields of the current key `keys[current]`, then the primary key
-/// (corpus PR 3097, "GFS Key Find Form Tests"/CurrentKeyAndDirection). A current key that shares a field with the primary
-/// key was not measured: the primary key alone, as before.
+/// The fields the key text of such a Find names: the fields of the current key `keys[current]`, a declared one
+/// (`Session::formula_less_find_state`), then the primary key (corpus PR 3097, "GFS Key Find Form
+/// Tests"/CurrentKeyAndDirection). A current key that shares a field with the primary key was not measured: the primary
+/// key alone, as before.
 pub(crate) fn key_text_fields(keys: &[Vec<usize>], current: usize) -> Vec<usize> {
     let primary = &keys[0];
     let shared = |f: &usize| primary.contains(f);

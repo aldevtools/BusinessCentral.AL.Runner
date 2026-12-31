@@ -352,6 +352,44 @@ codeunit 77302 "NB FO Tests"
         Head.Find('=');
     end;
 
+    // Not served, main's answer for the next three: alternatives, a sort on a field without a key, and a mark on a row
+    // the filters leave out.
+    [Test]
+    procedure BareKeyAlternativesCurrentKeyFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetCurrentKey(Name);
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '55|55');
+        Head.Find('=');
+    end;
+
+    [Test]
+    procedure BareKeylessSortFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetCurrentKey(Flag);
+        Head.SetRange(Bare, 1);
+        Head.Find('=');
+    end;
+
+    [Test]
+    procedure BareMarkedOutsideRowFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.Id := 55;
+        Head.Insert();
+        Head.Mark(true);
+        Head.SetCurrentKey(Name);
+        Head.SetRange(Name, 'S');
+        Head.SetRange(Bare, 1);
+        Head.MarkedOnly(true);
+        Head.Find('=');
+    end;
+
     // Not measured: a comparison text on a key field keeps main's answer. It stands before the two
     // tests that main refuses, so that main's run does not flag it.
     [Test]

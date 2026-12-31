@@ -74,12 +74,14 @@ impl FiltersOf {
 
 impl Session {
     /// The record states BC's Find errors on a FlowField without a CalcFormula were measured in: a Record variable of a
-    /// database table with filters in filter group 0 alone (corpus PR 3097).
+    /// database table with filters in filter group 0 alone, sorted by a key the table or a table extension declares, not by
+    /// fields no declared key starts with (corpus PR 3097).
     fn formula_less_find_state(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
         !r.temporary
             && r.filter_group == 0
             && r.filters.iter().all(|f| f.group == 0)
+            && r.adhoc.as_ref().is_none_or(|(index, _)| *index != r.key)
             && crate::records::empty_find_origin::FindVia::of(self, rec)
                 == crate::records::empty_find_origin::FindVia::Record
     }

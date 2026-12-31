@@ -28,3 +28,11 @@ row meeting the other filters	unmarked, not fixed	corpus-pr3097:"GFS Key Find Fo
 row meeting the other filters	marked, not fixed	corpus-pr3097:"GFS Key Find Form Tests"/MarkedOnly_MatchingRow
 current key	primary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection
 current key	secondary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection
+one value written as	V|V	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+one value written as	V|V|V	NOT MEASURED no cell writes three or more alternatives
+key field type	Integer	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+key field type	Code	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_CodeKey
+key field type	Guid	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_SystemId
+key field type	other	NOT MEASURED no cell filters a key field of another type
+current key	sort on fields without a key	NOT MEASURED no cell sorts on fields that no key starts with
+row meeting the other filters	marked, left out	NOT MEASURED no cell marks a row the filters leave out
