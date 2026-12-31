@@ -22,6 +22,7 @@ table 77301 "NB RCQ Source"
         field(12; OtherFilter; Code[20]) { TableRelation = if (Kind = filter(<> 'A')) "NB RCQ Target".Code; }
         field(13; OwnText; Text[20]) { TableRelation = if (OwnText = filter(<> 'A')) "NB RCQ Target".Code; }
         field(14; TwoConds; Code[20]) { TableRelation = if (TwoConds = filter(<> 'A'), Kind = filter(<> 'Z')) "NB RCQ Target".Code; }
+        field(15; OtherQuote; Code[20]) { TableRelation = if (Kind = filter(<> '''''''''''''')) "NB RCQ Target".Code; }
     }
     keys { key(PK; PK) { } }
 }
@@ -182,5 +183,44 @@ codeunit 77302 "NB RCQ Tests"
         Source: Record "NB RCQ Source";
     begin
         Source.Validate(TwoConds, 'A');
+    end;
+
+    [Test]
+    procedure OtherQuote_KindTwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Kind := '''''';
+        Source.Validate(OtherQuote, 'X');
+    end;
+
+    [Test]
+    procedure NotTwo_BlankHoldingTwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.NotTwo := '''''';
+        Source.Validate(NotTwo, '');
+    end;
+
+    [Test]
+    procedure NotTwo_HeldSixQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.NotTwo := '''''''''''''';
+        Source.Validate(NotTwo, 'X');
+    end;
+
+    [Test]
+    procedure OwnFilter_FieldRefValidate()
+    var
+        Source: Record "NB RCQ Source";
+        Ref: RecordRef;
+        FieldOfRef: FieldRef;
+    begin
+        Ref.GetTable(Source);
+        FieldOfRef := Ref.Field(10);
+        FieldOfRef.Validate('A');
     end;
 }

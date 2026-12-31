@@ -25,3 +25,5 @@ quote route	Validate	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuot
 quote route	TestPage SetValue	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_PageSetValueSavesTwoQuotes
 quote route	FieldRef.Relation	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_RelationIsZeroOnlyForTwoQuotes
 quote route	Rename of the target	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameTwoQuotesTargetFollowsWhereConditionHolds
+quote condition field	itself	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote arms	one arm with one condition	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes

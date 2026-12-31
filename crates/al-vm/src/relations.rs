@@ -27,6 +27,37 @@ type Rec = Rc<RefCell<RecordState>>;
 /// The field a Validate checks and its new value, which the record does not hold yet.
 type Entered<'a> = (usize, &'a Value);
 
+/// How the conditions of a relation are read.
+#[derive(Clone, Copy)]
+struct Reading<'a> {
+    /// The value an own-field condition takes instead of the stored one (assumption relation-condition-own-field).
+    entered: Option<Entered<'a>>,
+    /// Off for a blank Validate, which looks nothing up: its conditions are read as written.
+    quotes: bool,
+}
+
+const AS_STORED: Reading<'static> = Reading {
+    entered: None,
+    quotes: true,
+};
+
+/// Whether condition `c` of the relation `arms` of field `pos` has the shape whose quoted value is measured: the one
+/// condition of the one arm, on the field itself (assumption relation-condition-quote-value).
+pub(crate) fn quote_value_shape(arms: &[ir::RelationArm], pos: usize, c: &ir::RelationCond) -> bool {
+    matches!(arms, [a] if a.conditions.len() == 1) && c.field == pos
+}
+
+/// Whether the relation `arms` of field `pos` has the shape whose new-value reading is measured: one arm with one
+/// `filter(...)` condition on the field itself, then at most an else arm (assumption relation-condition-own-field).
+fn own_field_shape(arms: &[ir::RelationArm], pos: usize) -> bool {
+    let first = |a: &ir::RelationArm| matches!(&a.conditions[..], [c] if c.filter && c.field == pos);
+    match arms {
+        [a] => first(a),
+        [a, other] => first(a) && other.conditions.is_empty(),
+        _ => false,
+    }
+}
+
 /// `SystemCreatedBy` relates to the `User` table (corpus:"Test Field Classification VTbl"/RecordRef_SystemCreatedBy_Relation_IsTheUserTable).
 const USER_TABLE: i32 = 2_000_000_120;
 const SYSTEM_CREATED_BY: u32 = 2_000_000_002;
@@ -100,16 +131,16 @@ impl Session {
 
     /// The arm of field `pos`'s relation that applies to the buffer, if any.
     pub(crate) fn relation_arm(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Option<ir::RelationArm>, Signal> {
-        self.arm_of(rec, t, pos, None)
+        self.arm_of(rec, t, pos, AS_STORED)
     }
 
-    /// [`Session::relation_arm`]; `entered` is the value a Validate has not stored yet ([`Entered`]).
+    /// [`Session::relation_arm`] with the conditions read as `reading` says.
     fn arm_of(
         &self,
         rec: &Rec,
         t: &TableDef,
         pos: usize,
-        entered: Option<Entered<'_>>,
+        reading: Reading<'_>,
     ) -> Result<Option<ir::RelationArm>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]
             .table
@@ -131,7 +162,7 @@ impl Session {
                 t.name, field.name
             ));
         }
-        self.first_arm_that_applies(rec, t, &field.name, arms, entered)
+        self.first_arm_that_applies(rec, t, (pos, &field.name), arms, reading)
     }
 
     /// The arm that a Validate of field `pos` checks its value against. A relation whose arms `modify(..)` blocks mix
@@ -154,11 +185,25 @@ impl Session {
             site,
             Some(ValidateSite::AlRecordValidate | ValidateSite::AlRecordValidateVariant | ValidateSite::FieldRef)
         );
+        let blank = crate::recmeta::is_blank(value)?;
+        // Only `Record.Validate` and a TestPage control are measured with the new value.
+        let measured = matches!(
+            site,
+            Some(ValidateSite::AlRecordValidate | ValidateSite::TestPageControl { .. })
+        );
+        let reading = Reading {
+            entered: (measured && !blank).then_some((pos, value)),
+            quotes: !blank,
+        };
         match field {
             Some(f) if from_al && !f.relation_mixed.is_empty() => {
-                self.first_arm_that_applies(rec, t, &f.name, &f.relation_mixed, None)
+                let reading = Reading {
+                    entered: None,
+                    ..reading
+                };
+                self.first_arm_that_applies(rec, t, (pos, &f.name), &f.relation_mixed, reading)
             }
-            _ => self.arm_of(rec, t, pos, Some((pos, value))),
+            _ => self.arm_of(rec, t, pos, reading),
         }
     }
 
@@ -167,9 +212,9 @@ impl Session {
         &self,
         rec: &Rec,
         t: &TableDef,
-        field_name: &str,
+        (pos, field_name): (usize, &str),
         arms: &[ir::RelationArm],
-        entered: Option<Entered<'_>>,
+        reading: Reading<'_>,
     ) -> Result<Option<ir::RelationArm>, Signal> {
         let r = rec.borrow();
         for arm in arms {
@@ -181,25 +226,27 @@ impl Session {
                     continue;
                 }
                 let stored = &r.fields[c.field];
-                let ok = match entered {
-                    // The one `filter(...)` condition of an arm, on the validated Code field itself, takes the value being
-                    // validated (assumption relation-condition-own-field).
-                    Some((pos, value))
-                        if c.filter
-                            && c.field == pos
-                            && arm.conditions.len() == 1
+                let quotes = reading.quotes && quote_value_shape(arms, pos, c);
+                let ok = match reading.entered {
+                    Some((_, value))
+                        if c.field == pos
+                            && own_field_shape(arms, pos)
                             && matches!(t.fields[pos].ty, RtType::Code(_)) =>
                     {
-                        let ok = self.relation_cond_holds(t, field_name, c, value)?;
-                        // Marked only where the stored value would answer otherwise.
-                        if self.relation_cond_answer(t, field_name, c, stored).ok().map(|a| a.0) != Some(ok) {
-                            al_builtins::assumptions::assume(
-                                al_builtins::assumptions::Assumption::RelationConditionOwnField,
-                            );
+                        let ok = self.relation_cond_holds(t, field_name, c, value, quotes)?;
+                        // Marked only where main, which tests the stored value as written, would answer otherwise.
+                        if let Ok((held, reread)) = self.relation_cond_answer(t, field_name, c, stored, quotes) {
+                            use al_builtins::assumptions::Assumption;
+                            if held != ok {
+                                al_builtins::assumptions::assume(Assumption::RelationConditionOwnField);
+                            }
+                            if reread && (held != reread) != ok {
+                                al_builtins::assumptions::assume(Assumption::RelationConditionQuoteValue);
+                            }
                         }
                         ok
                     }
-                    _ => self.relation_cond_holds(t, field_name, c, stored)?,
+                    _ => self.relation_cond_holds(t, field_name, c, stored, quotes)?,
                 };
                 if !ok {
                     holds = false;
@@ -224,8 +271,9 @@ impl Session {
         field_name: &str,
         c: &ir::RelationCond,
         value: &Value,
+        quotes: bool,
     ) -> Result<bool, Signal> {
-        let (holds, reread) = self.relation_cond_answer(t, field_name, c, value)?;
+        let (holds, reread) = self.relation_cond_answer(t, field_name, c, value, quotes)?;
         if reread {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationConditionQuoteValue);
         }
@@ -240,6 +288,7 @@ impl Session {
         field_name: &str,
         c: &ir::RelationCond,
         value: &Value,
+        quotes: bool,
     ) -> Result<(bool, bool), Signal> {
         if let Some(a) = c.assumes {
             al_builtins::assumptions::assume(a);
@@ -272,7 +321,7 @@ impl Session {
             }
             expr.matches(value)
         };
-        if let Some(read) = quoted_not_equal(text, ty) {
+        if let Some(read) = quoted_not_equal(text, ty).filter(|_| quotes) {
             let answer = holds(&read)?;
             return Ok((answer, answer != holds(text)?));
         }
@@ -379,14 +428,6 @@ impl Session {
         let flow_conds = self.flow_field_conditions(t, pos);
         if !flow_conds.is_empty() {
             self.calc_fields(rec, &flow_conds)?;
-        }
-        // A blank value is never looked up, so the arm does not matter: no `filter(...)` condition is evaluated or marked.
-        let filtered = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .is_some_and(|s| !s.fields[pos].relation_runtime.is_empty());
-        if filtered && crate::recmeta::is_blank(&value)? {
-            return Ok(());
         }
         let Some(arm) = self.validated_arm(rec, t, (pos, &value), site)? else {
             return Ok(());

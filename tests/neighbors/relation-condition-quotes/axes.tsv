@@ -3,11 +3,13 @@ own field type	cells	Code
 own condition kind	cells	filter
 own conditions in arm	cells	1
 own relation mixed by table extensions	cells	no
-own route	rule
+own route	cells	Validate|TestPage SetValue
 own held value	rule
 own filter expression	rule
 own else arm	rule
 quote field type	cells	Code
+quote condition field	cells	itself
+quote arms	cells	one arm with one condition
 quote operator	cells	<>
 quote literal content	cells	quote characters only, a quoted value
 quote characters read	rule	0|1|3
