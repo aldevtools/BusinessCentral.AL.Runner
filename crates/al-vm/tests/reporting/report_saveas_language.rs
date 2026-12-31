@@ -357,15 +357,6 @@ codeunit 50993 "SL Tests"
         exit(SaveFmt(Rpt));
     end;
 
-    procedure RunWithRequestPage(): Text
-    var
-        Rpt: Report "SL Fmt";
-    begin
-        Rpt.Language := 1031;
-        Rpt.UseRequestPage(true);
-        Rpt.Run();
-    end;
-
     procedure PrintGerman(): Text
     var
         Rpt: Report "SL Fmt";
