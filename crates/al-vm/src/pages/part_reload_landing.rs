@@ -263,7 +263,8 @@ impl Session {
 
     /// The parts of a host load again after an action whose own refresh does not read them (assumed):
     /// - a host with OnFindRecord or OnNextRecord: `r3 A E r3 r5 r3 r1`, on the first line `A E r1 r3 r5 r1`;
-    /// - an action that ended with `Error('')` (`empty_error`), on every host: `r3 A r3 r5 r3 r1`. No cell has the first line.
+    /// - an action that ended with `Error('')` (`empty_error`), on every host: `r3 A r3 r5 r3 r1`. The first line has cells only
+    ///   where the save before the action changed the link.
     ///
     /// Main's answer, no load, stays for a part the rule does not serve and for a link the action itself changed.
     pub(super) fn load_parts_after_action(&mut self, host: &St, empty_error: bool) -> Result<(), Signal> {
@@ -278,12 +279,13 @@ impl Session {
             let Some(held) = self.part_held_line(host, *control, child)? else {
                 continue;
             };
-            if self.part_needs_a_further_load(child)? || empty_error && self.part_on_later_row(child)?.is_none() {
+            if self.part_needs_a_further_load(child)? {
                 continue;
             }
             let served = match self.link_changed(host, *control, child)? {
                 Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
                     .is_some_and(|saved| same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh)),
+                None if empty_error && self.part_on_later_row(child)?.is_none() => false,
                 None => {
                     let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().clone()));
                     self.line_after_action(host, &probe, held.blank)?.is_some()

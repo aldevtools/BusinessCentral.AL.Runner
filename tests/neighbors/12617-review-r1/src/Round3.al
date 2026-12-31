@@ -226,9 +226,9 @@ codeunit 80602 "NB SR Round 3 Tests"
     var
         Log: Codeunit "NB SR Log";
 
-    // NoRows_CtlF_dirty: an action on an unsaved edit keeps main's answer. First: main flags every test after a refused one.
+    // NoRows_CtlF_dirty: an action on an unsaved edit is served as one on a clean host.
     [Test]
-    procedure DirtyBareHost_ReadsLineOnce_AsMain()
+    procedure DirtyBareHost_ReadsLineOnce()
     var
         Host: TestPage "NB SR Bare Doc";
     begin
@@ -239,12 +239,11 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Descr.SetValue('x');
         Log.Take();
         Host.Upd.Invoke();
-        Check('r10 r20 r30 r10 A E r10 r20 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
+        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
     end;
 
-    // BC has another answer for the second action (round 9 cells RWork_HG_*), so it keeps main's too.
     [Test]
-    procedure DirtyBareHost_SecondAction_AsMain()
+    procedure DirtyBareHost_SecondAction_KeepsLine()
     var
         Host: TestPage "NB SR Bare Doc";
     begin
@@ -256,7 +255,7 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Upd.Invoke();
         Log.Take();
         Host.Bare.Invoke();
-        Check('A E', Log.Take(), '10', Host.Lines."Line No.".Value());
+        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
     end;
 
     // NoRows_NBF

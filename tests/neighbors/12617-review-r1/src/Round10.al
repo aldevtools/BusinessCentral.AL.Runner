@@ -1,5 +1,5 @@
-// A call in the part after an action on an unsaved edit does not bring the host moves back into the served rule: the
-// expected values are main's answer, forward and back.
+// A call in the part after an action on an unsaved edit, then a host move forward and back: served as after an action on a
+// host without an edit.
 page 80660 "NB SR Edit Read Doc"
 {
     PageType = Document;
@@ -78,43 +78,43 @@ codeunit 80604 "NB SR Round 10 Tests"
     [Test]
     procedure Edited_First_Read()
     begin
-        RunRead('first', 'r2 r4 r6 r2 => 2 | r5 r3 r1 => 1');
+        RunRead('first', 'r2 r4 r6 r2 => 2 | r3 r5 r3 r1 => 3');
     end;
 
     [Test]
     procedure Edited_Next_Read()
     begin
-        RunRead('next', 'r2 r4 r6 r2 => 2 | r5 r3 r1 => 1');
+        RunRead('next', 'r2 r4 r6 r2 => 2 | r3 r5 r3 r1 => 3');
     end;
 
     [Test]
     procedure Edited_GoToKey_Read()
     begin
-        RunRead('gotokey', 'r2 r4 r6 r2 => 2 | r5 r3 r1 => 1');
+        RunRead('gotokey', 'r2 r4 r6 r2 => 2 | r3 r5 r3 r1 => 3');
     end;
 
     [Test]
     procedure Edited_SetFilter_Read()
     begin
-        RunRead('setfilter', 'r2 => 2 | r3 r1 => 1');
+        RunRead('setfilter', 'r2 => 2 | r3 r1 => 3');
     end;
 
     [Test]
     procedure Edited_First_Both()
     begin
-        RunBoth('first', 'r2 r4 r6 r2 r2 c2 => 2 | r5 r3 r1 r5 r5 c5 => 5');
+        RunBoth('first', 'r2 r4 r6 r2 r2 c2 => 2 | r3 r5 r3 r1 r3 r3 c3 => 3');
     end;
 
     [Test]
     procedure Edited_Next_Both()
     begin
-        RunBoth('next', 'r2 r4 r6 r2 r2 c2 => 2 | r5 r3 r1 r5 r5 c5 => 5');
+        RunBoth('next', 'r4 r6 r4 r2 r4 r4 c4 => 4 | r5 r3 r1 r5 r5 c5 => 5');
     end;
 
     [Test]
     procedure Edited_GoToKey_Both()
     begin
-        RunBoth('gotokey', 'r2 r4 r6 r2 r2 c2 => 2 | r5 r3 r1 r5 r5 c5 => 5');
+        RunBoth('gotokey', 'r4 r6 r4 r2 r4 r4 c4 => 4 | r5 r3 r1 r5 r5 c5 => 5');
     end;
 
     [Test]
@@ -137,7 +137,7 @@ codeunit 80604 "NB SR Round 10 Tests"
         Host.Lines.GoToKey(4);
         Log.Take();
         Host.Act.Invoke();
-        Check('A E r2 r4 r6 r2 => 2',Log.Take() + ' => ' + Host.Lines."Line No.".Value());
+        Check('r4 A E r4 r6 r4 r2 => 4', Log.Take() + ' => ' + Host.Lines."Line No.".Value());
     end;
 
     local procedure RunRead(Call: Text; Expected: Text)

@@ -194,9 +194,9 @@ codeunit 80601 "NB SR Tests"
         Check('RD1 A E RD1 RD1 CD1 r10 r30 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
-    // Agr_dirty_upd: stays refused. Last: main flags every test after a refused one.
+    // Agr_dirty_upd. Last: main refuses it and flags every test after a refused one.
     [Test]
-    procedure ReadOnlyPart_DirtyHost_ReadsLineBeforeAction_AsMain()
+    procedure ReadOnlyPart_DirtyHost_ReadsLineBeforeAction()
     var
         Host: TestPage "NB SR Read Doc";
     begin
