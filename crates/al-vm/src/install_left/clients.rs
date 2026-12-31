@@ -433,6 +433,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
+        // A counter read only as a difference over one run or save.
+        management_state_seen: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
