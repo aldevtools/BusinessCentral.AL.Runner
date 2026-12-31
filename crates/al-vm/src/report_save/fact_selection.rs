@@ -221,7 +221,8 @@ impl Session {
     /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
     pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
         let id = self.report_id(schema)?;
-        Ok(self.has_layout_row(schema)? || self.has_row_of_report(&[(PRINTER_SELECTION, id), (PRINTER_SELECTION, 0)])?)
+        Ok(self.has_layout_row(schema)?
+            || self.has_row_of_report(&[(PRINTER_SELECTION, id), (PRINTER_SELECTION, 0)])?)
     }
 
     /// Whether "Report Layout Selection" or "Custom Report Layout" holds a row for the report.

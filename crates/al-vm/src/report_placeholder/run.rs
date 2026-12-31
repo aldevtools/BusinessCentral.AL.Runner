@@ -126,7 +126,8 @@ impl Session {
                 self.refuse_rebound_run_events(run, schema, since)?;
             }
             let at_end = matches!(ran, Ok(true)) || ran.is_err() && run.items_done.get();
-            self.refuse_beside_unraised_events(run, schema, at_end && !run.wrote_row.get(), started)?;
+            let ended_early = ran.is_err() && !run.past_pre_report.get();
+            self.refuse_beside_unraised_events(run, schema, at_end && !run.wrote_row.get(), ended_early, since)?;
         }
         if run.dataset {
             return ran;

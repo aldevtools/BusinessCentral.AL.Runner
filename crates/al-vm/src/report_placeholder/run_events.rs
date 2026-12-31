@@ -14,7 +14,7 @@ use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
 use al_builtins::native::unsupported;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 /// An event of "Reporting Triggers", and the one ReportManagement raises from its own subscriber to it.
 struct RunEvent {
@@ -78,6 +78,8 @@ pub(crate) struct RunFacts {
     pub(crate) page_shown: bool,
     /// The bindings after the measured events; `None` while the run raised none.
     raised_at: Cell<Option<BoundAt>>,
+    /// The subscriber to one of [`RAISED`] the test could see when the run raised them, as text for a refusal.
+    seen: RefCell<Option<String>>,
 }
 
 impl RunFacts {
@@ -115,6 +117,10 @@ impl Session {
         if !self.printer_events_measured(run, schema)? {
             return self.refuse_run_events(schema, &[RAISED, REFUSED], self.since(before, false));
         }
+        for event in RAISED {
+            let who = self.run_event_seen(schema, event, self.since(before, false))?;
+            run.facts.seen.replace_with(|seen| seen.take().or(who));
+        }
         let named = self.raise_printer_name(schema)?;
         if named {
             self.refuse_run_events(schema, &[REFUSED], self.since(self.bound_at(), false))?;
@@ -132,8 +138,11 @@ impl Session {
     /// `GetPrinterName(ReportID, var PrinterName)`; answers whether it gave a name. ReportManagement's own subscriber reads
     /// the Printer Selection rows, so without another listener nobody can tell whether it ran.
     fn raise_printer_name(&mut self, schema: &Schema) -> Result<bool, Signal> {
-        let mut args = vec![Value::Integer(self.report_id(schema)?), Value::Text(String::new().into())];
-        self.raise_run_event(&NAME,&["ReportID", "PrinterName"], &mut args)?;
+        let mut args = vec![
+            Value::Integer(self.report_id(schema)?),
+            Value::Text(String::new().into()),
+        ];
+        self.raise_run_event(&NAME, &["ReportID", "PrinterName"], &mut args)?;
         Ok(matches!(&args[1], Value::Text(name) | Value::Code(name) if !name.is_empty()))
     }
 
@@ -141,8 +150,13 @@ impl Session {
     /// leaves the run and its later events as they are.
     fn raise_paper_tray(&mut self, schema: &Schema) -> Result<(), Signal> {
         let tray = Value::Integer(0);
-        let mut args = vec![Value::Integer(self.report_id(schema)?), tray.clone(), tray.clone(), tray];
-        self.raise_run_event(&TRAY,&["ReportID", "FirstPage", "DefaultPage", "LastPage"], &mut args)
+        let mut args = vec![
+            Value::Integer(self.report_id(schema)?),
+            tray.clone(),
+            tray.clone(),
+            tray,
+        ];
+        self.raise_run_event(&TRAY, &["ReportID", "FirstPage", "DefaultPage", "LastPage"], &mut args)
     }
 
     /// Raises `event` to every bound subscriber while one other than ReportManagement's own listens to it or its forward.
@@ -195,11 +209,7 @@ impl Session {
     fn refuse_run_events(&self, schema: &Schema, events: &[&[RunEvent]], since: Since) -> Result<(), Signal> {
         for event in events.iter().copied().flatten() {
             if let Some(who) = self.run_event_seen(schema, event, since)? {
-                return unsupported(format!(
-                    "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this \
-                     runtime renders nothing and does not raise this one here)",
-                    schema.name()
-                ));
+                return self.refuse_run_with(schema, &who);
             }
         }
         Ok(())
@@ -223,12 +233,13 @@ impl Session {
 
     /// The end of a run that raised its printer events to a subscriber the test can see, where BC does something this runtime
     /// leaves out in silence: an event of [`SILENT`] with a listener, or the "report was empty" error of a run without a row
-    /// (`empty`). `since`: from before the events.
+    /// (`empty`). `since`: from after the events.
     pub(super) fn refuse_beside_unraised_events(
         &self,
         run: &Run,
         schema: &Schema,
         empty: bool,
+        ended_early: bool,
         since: Since,
     ) -> Result<(), Signal> {
         if !run.facts.raised() {
@@ -238,9 +249,24 @@ impl Session {
         for event in SILENT {
             silent = silent || self.run_event_seen(schema, event, since)?.is_some();
         }
-        if silent {
-            return self.refuse_run_events(schema, &[RAISED], since);
+        if !silent {
+            return Ok(());
         }
-        Ok(())
+        if let Some(who) = run.facts.seen.borrow().as_ref() {
+            return self.refuse_run_with(schema, who);
+        }
+        // A run that ended before its render reached no event a trigger could bind to.
+        if ended_early {
+            return Ok(());
+        }
+        self.refuse_run_events(schema, &[RAISED], since)
+    }
+
+    fn refuse_run_with<T>(&self, schema: &Schema, who: &str) -> Result<T, Signal> {
+        unsupported(format!(
+            "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this runtime \
+             renders nothing and does not do here what BC does)",
+            schema.name()
+        ))
     }
 }
