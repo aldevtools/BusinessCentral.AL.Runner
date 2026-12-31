@@ -1,7 +1,7 @@
 //! A header control's filter with `CurrPage.Update` while the page stands on the row it opened on (`FilterLine::opened`):
-//! the first of its view, the row a GoToKey of a List went to, or for a page with OnAfterGetRecord alone a later row
-//! (`opened_row_has_cell`). Other pages that opened on a later row keep the answer without these rules. The page takes the
-//! rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
+//! with the pages and filters of `FilterShape::row_rule` any row of its view, also one a GoToKey went to, else the first
+//! (`opened_row_has_cell`). Other pages that opened on a later row keep the answer without these rules, and so does a page
+//! that shows the right rows without them (`current_alone_moves`, `sheet_needs_rules`). The page takes the rules of a filter from the row of a long view (`long_view_filtered_again`): it stays on the row, else goes to the next
 //! one, else to the one before. A view without rows shows the new-row line (a page that can insert), else no row
 //! (`EmptyView`), and the opening view then fills from the row the page stood on (`client_refresh`, `client_after_save`).
 //! Assumption `list-filter-refresh-opened-row`. Entry points: `opened_row_refresh` (by `filter_refresh_from_new_line`),
