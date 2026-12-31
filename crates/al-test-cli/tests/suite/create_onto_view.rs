@@ -118,6 +118,7 @@ table 61211 "COP Doc"
     keys { key(PK; "Doc Type", "No.") { } }
 }
 page 61210 "COP Lines" { PageType = ListPart; SourceTable = "COP Doc"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
+page 61216 "COP Rows" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
 page 61211 "COP Info" { PageType = CardPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
 page 61212 "COP Host"
 {
@@ -176,9 +177,10 @@ page 61215 "COP List"
         area(Content)
         {
             repeater(R) { field(Memo; Rec.Memo) { } }
-            part(Lines; "COP Lines") { SubPageLink = "Sell-to No." = field("Sell-to No."); }
         }
+        area(FactBoxes) { part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); } }
     }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
 }
 "#;
 
@@ -202,6 +204,7 @@ codeunit 61210 T
     begin
         {before}
         H.OpenEdit();
+        if N.Get('H2') then H.GoToRecord(N);
         C.Trap();
         H.{action}.Invoke();
         {step}
@@ -220,8 +223,8 @@ fn a_part_call_that_is_not_measured_on_the_rows_of_the_started_values_works_on_t
     // The lines of the Document link the type Order, those of the List the number H2.
     let order = "D.\"Doc Type\" := D.\"Doc Type\"::Order; D.\"No.\" := 'A'; D.\"Sell-to No.\" := 'H2'; D.Insert(); \
                  N.\"No.\" := 'H2'; N.Insert();";
-    let quote =
-        "D.Init(); D.\"Doc Type\" := D.\"Doc Type\"::Quote; D.\"No.\" := 'Q'; D.\"Sell-to No.\" := ''; D.Insert();";
+    let quote = "D.Init(); D.\"Doc Type\" := D.\"Doc Type\"::Quote; D.\"No.\" := 'Q'; D.\"Sell-to No.\" := ''; D.Insert(); \
+                 N.\"No.\" := ''; N.Insert();";
     let stored = |n: u32| format!("D.Reset(); if D.Count() <> {n} then Error('%1 rows', D.Count());");
     for (page, action) in [("COP Set", "Linked"), ("COP List", "Listed")] {
         // No row of the blank key: the call runs, stores nothing, and the part shows no row.
@@ -240,12 +243,16 @@ fn a_part_call_that_is_not_measured_on_the_rows_of_the_started_values_works_on_t
     }
     // Reads keep the rows of the started values: a List host and a FactBox part store nothing, however many reads run.
     for (page, action, field, value) in [
-        ("COP List", "Listed", "Lines", "A"),
+        ("COP List", "Listed", "Lines", "H2"),
         ("COP Set", "Linked", "Info", "H2"),
     ] {
-        let read = format!("C.{field}.\"No.\".AssertEquals('{value}'); ");
-        let (kept, _) = plain_create(page, action, order, &format!("{read}{read}{}", stored(1)));
-        assert!(matches!(kept, Outcome::Pass), "{page} {field}: {kept:?}");
+        // `Value`: AssertEquals as the first call is not measured there, and works on the blank key.
+        let read = format!("if C.{field}.\"No.\".Value <> '{value}' then Error(C.{field}.\"No.\".Value); ");
+        let (kept, flagged) = plain_create(page, action, order, &format!("{read}{read}{}", stored(1)));
+        assert!(
+            flagged && matches!(kept, Outcome::Pass),
+            "{page} {field}: flagged {flagged}, {kept:?}"
+        );
     }
 }
 
