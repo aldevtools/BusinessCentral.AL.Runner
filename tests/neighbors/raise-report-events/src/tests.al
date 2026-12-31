@@ -322,12 +322,12 @@ codeunit 50410 "RE Tests"
                 Error('%1 is not in %2', Part, Got);
     end;
 
-    // What BC does with an added printer is not proven.
+    // Cell D_Rdlc "add:empty": an error, whose text the raw result redacts.
     [Test]
-    procedure RefusedAddedPrinterWithEmptyPayload()
+    procedure AddedPrinterWithEmptyPayload()
     begin
         Seed('printer');
-        Report.Run(Report::"RE Rdlc");
+        asserterror Report.Run(Report::"RE Rdlc");
     end;
 
     [Test]
@@ -351,17 +351,21 @@ codeunit 50410 "RE Tests"
         Check('pre;row;');
     end;
 
-    // Not measured: each of these ends in a refusal.
+    // Cell B_Rdlc norows.
     [Test]
-    procedure RefusedNoRow()
+    procedure NoRow()
     var
         Row: Record "RE Row";
+        EmptyErr: Label 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.', Locked = true;
     begin
         Seed('');
         Row.DeleteAll();
-        Report.Run(Report::"RE Rdlc");
+        asserterror Report.Run(Report::"RE Rdlc");
+        if GetLastErrorText() <> EmptyErr then
+            Error('got %1', GetLastErrorText());
     end;
 
+    // Not measured: each of these ends in a refusal.
     [Test]
     procedure RefusedQuitInOnPreReport()
     begin

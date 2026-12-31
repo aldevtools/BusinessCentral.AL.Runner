@@ -81,13 +81,13 @@ impl Session {
         }
     }
 
-    /// Runs `run` as a report started by `RunModal` (`modal`), with the SystemPrinter argument `printer`, and by the static
-    /// call with only the report id and no substitution (`bare`), and restores the state of the run around it afterwards (a
-    /// report run from a trigger of another).
+    /// Runs `run` as a report started by `RunModal` (`modal`), with the SystemPrinter and record arguments among `args`, and
+    /// by the static call with only the report id and no substitution (`bare`), and restores the state of the run around it
+    /// afterwards (a report run from a trigger of another).
     pub(crate) fn run_started_as(
         &mut self,
         modal: bool,
-        printer: Option<&Value>,
+        args: &[Value],
         bare: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
@@ -96,9 +96,11 @@ impl Session {
             bare,
             by_variable: false,
         });
-        let printer = matches!(printer, Some(Value::Boolean(true)));
+        let printer = matches!(args.get(2), Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
+        self.report.start_record = super::StartRecord::of(args.get(3), !modal);
         let ran = run(self);
+        self.report.start_record = super::StartRecord::None;
         self.report.end_run(outer);
         self.report.system_printer = outer_printer;
         ran

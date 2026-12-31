@@ -18,9 +18,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// An event of "Reporting Triggers", and the one ReportManagement raises from its own subscriber to it (empty: none).
-struct RunEvent {
-    platform: &'static str,
-    forward: &'static str,
+pub(super) struct RunEvent {
+    pub(super) platform: &'static str,
+    pub(super) forward: &'static str,
 }
 
 const LAYOUT_CODE: RunEvent = RunEvent {
@@ -51,7 +51,7 @@ const PRINTERS: RunEvent = RunEvent {
     platform: "setupprinters",
     forward: "onaftersetupprinters",
 };
-const FILE_NAME: RunEvent = RunEvent {
+pub(super) const FILE_NAME: RunEvent = RunEvent {
     platform: "getfilename",
     forward: "ongetfilename",
 };
@@ -96,6 +96,7 @@ const NOT_SERVED: &[RunEvent] = &[NAME, TRAY, PRINTERS, DOWNLOAD];
 pub(crate) struct RunFacts {
     pub(crate) execute: bool,
     pub(crate) page_shown: bool,
+    pub(crate) record: super::StartRecord,
     /// The run is in the state the cells ran in ([`Session::plan_run_events`]).
     served: Cell<bool>,
     /// Somebody listened to an event of a served run.
@@ -143,12 +144,7 @@ impl Session {
     }
 
     /// The events before OnPreReport, for a run whose layout and printer the caller checked.
-    pub(super) fn raise_run_events_before(
-        &mut self,
-        run: &Run,
-        schema: &Schema,
-        since: Since,
-    ) -> Result<(), Signal> {
+    pub(super) fn raise_run_events_before(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
         let facts = &run.facts;
         if !facts.served.get() {
             return self.refuse_run_events(schema, NOT_SERVED, "in a state no cell measures", since);
@@ -173,7 +169,7 @@ impl Session {
         if !named && !(word && facts.execute) {
             self.raise_run_printers(schema, since)?;
         }
-        self.raise_file_name(schema, since)
+        self.raise_file_name(run, schema, since)
     }
 
     /// The events of a served run after its rows, before OnPostReport. Who is bound now is called, whoever listened before.
@@ -308,7 +304,11 @@ impl Session {
         }
         let object_type: std::sync::Arc<[String]> = ["Report".to_string(), "Page".to_string()].into();
         let mut args = vec![Value::Option(0, object_type), self.report_id_arg(schema)?, none.clone()];
-        self.raise_reporting(CUSTOM_LAYOUT.platform, &["ObjectType", "ObjectID", "LayoutType"], &mut args)?;
+        self.raise_reporting(
+            CUSTOM_LAYOUT.platform,
+            &["ObjectType", "ObjectID", "LayoutType"],
+            &mut args,
+        )?;
         if !matches!(args[2], Value::Option(0, _)) {
             self.refuse_run_events(schema, &[CUSTOM_LAYOUT], "that selects a layout", since)?;
         }
@@ -327,64 +327,15 @@ impl Session {
             Value::Text("".into()),
             Value::Boolean(false),
         ];
-        self.raise_reporting(MERGE_STRATEGY.platform, &["ObjectId", "LayoutCode", "InApplication"], &mut args)?;
+        self.raise_reporting(
+            MERGE_STRATEGY.platform,
+            &["ObjectId", "LayoutCode", "InApplication"],
+            &mut args,
+        )?;
         if !matches!(args[2], Value::Boolean(false)) {
             self.refuse_run_events(schema, &[MERGE_STRATEGY], "that sets InApplication", since)?;
         }
         Ok(())
-    }
-
-    /// `GetFilename(ReportID, Caption, ObjectPayload, FileExtension, ReportRecordRef, var Filename, var Success)`. The cells
-    /// read the payload, the extension and the name; a subscriber that takes one of the other two keeps the older answer.
-    /// What the subscriber answers changes nothing: the run writes no output.
-    fn raise_file_name(&mut self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        // The cells have reports without a Caption of their own, so which of the two names the file is open.
-        let own_caption = self.object_property(schema.object(), "Caption").is_some();
-        let unmeasured: &[&str] = match own_caption {
-            true => &["caption", "reportrecordref", "filename"],
-            false => &["caption", "reportrecordref"],
-        };
-        if self.run_event_reads(&FILE_NAME, unmeasured) {
-            return self.refuse_run_events(schema, &[FILE_NAME], "that takes a value no cell reads", since);
-        }
-        let record = LibraryValue::Empty;
-        let mut args = vec![
-            self.report_id_arg(schema)?,
-            Value::Text(schema.name().into()),
-            crate::report_save::document_ready::object_payload(None),
-            Value::Text(".pdf".into()),
-            Value::Library("RecordRef".into(), Rc::new(RefCell::new(record))),
-            Value::Text(format!("{}.pdf", schema.name()).into()),
-            Value::Boolean(false),
-        ];
-        let names = [
-            "ReportID",
-            "Caption",
-            "ObjectPayload",
-            "FileExtension",
-            "ReportRecordRef",
-            "Filename",
-            "Success",
-        ];
-        self.raise_reporting(FILE_NAME.platform, &names, &mut args)
-    }
-
-    /// Whether a subscriber other than ReportManagement's own, to the event or to its forward, has one of `params` (lower
-    /// case) among its parameters.
-    fn run_event_reads(&self, event: &RunEvent, params: &[&str]) -> bool {
-        let own = self.report_management_object();
-        let platform = (crate::events::REPORTING_TRIGGERS, event.platform.to_string());
-        let forward = own.map(|o| (o, event.forward.to_string()));
-        let registry = &self.engine.events.subscribers;
-        let subs = registry.get(&platform).into_iter().flatten();
-        subs.chain(forward.and_then(|key| registry.get(&key)).into_iter().flatten())
-            .filter(|s| Some(s.object) != own && s.can_run(|o| self.is_bound_object(o)))
-            .any(|s| {
-                let r = &self.engine.program.objects[s.object].routines[s.routine];
-                r.locals[..r.params]
-                    .iter()
-                    .any(|slot| params.iter().any(|p| slot.name.eq_ignore_ascii_case(p)))
-            })
     }
 
     /// `GetPrinterName(ReportID, var PrinterName)`; answers whether it gave a name. ReportManagement's own subscriber reads
@@ -472,7 +423,12 @@ impl Session {
         Ok(Value::Integer(self.object_id_of(schema.object as u32)? as i32))
     }
 
-    fn raise_reporting(&mut self, event: &'static str, names: &[&str], args: &mut [Value]) -> Result<(), Signal> {
+    pub(super) fn raise_reporting(
+        &mut self,
+        event: &'static str,
+        names: &[&str],
+        args: &mut [Value],
+    ) -> Result<(), Signal> {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
         let call = crate::dispatch::EventCall {
             object: crate::events::REPORTING_TRIGGERS,

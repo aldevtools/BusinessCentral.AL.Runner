@@ -586,7 +586,7 @@ impl Session {
                     let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
                     s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
                 };
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args, id_alone, run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
@@ -1547,6 +1547,7 @@ impl Session {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
+        let start_record = std::mem::take(&mut self.report.start_record);
         let given = execute_parameters.is_some() || save_as.is_some_and(|xml| !xml.is_empty());
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         // Without the page the run starts on what the variable took at its first use.
@@ -1556,6 +1557,7 @@ impl Session {
         // Also with empty parameters, which `execute_parameters` does not hold.
         run.facts.execute = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Execute);
         run.facts.page_shown = shows_page;
+        run.facts.record = start_record;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/

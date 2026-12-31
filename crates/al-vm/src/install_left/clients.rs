@@ -466,6 +466,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_bare,
         run_by_variable,
         system_printer,
+        // Set by the call that starts a report and cleared when that call ends.
+        start_record: _,
         set_view_filters,
         // Back to its old value when the call ends, and read only for a date filter text.
         report_calls: _,

@@ -216,6 +216,8 @@ codeunit 50432 "RE Run Driver"
             BindSubscription(Subs);
         if Start(Kind) then
             Got := L.Take()
+        else if Change = 'emptypayload' then
+            Got := L.Take() + ' error'
         else
             Got := L.Take() + ' ' + GetLastErrorText();
     end;
@@ -348,12 +350,8 @@ codeunit 50433 "RE Run Tests"
 
     [Test]
     procedure EmptyPrinterPayload()
-    var
-        Got: Text;
     begin
-        Got := Driver.Go('rdlc', 'emptypayload', 2);
-        if not Got.StartsWith('SUB;SLC;HCL;SBL;GPN;GPT;MS;SP; The provided payload for printer') then
-            Error('got %1', Got);
+        Check(Driver.Go('rdlc', 'emptypayload', 2), 'SUB;SLC;HCL;SBL;GPN;GPT;MS;SP; error');
     end;
 
     // Cells p02 and p18: a Printer Selection row gives the name, a blank one gives none.
