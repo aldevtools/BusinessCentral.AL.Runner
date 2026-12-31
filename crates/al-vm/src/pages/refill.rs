@@ -330,8 +330,9 @@ impl Session {
             (s.client_arrival.action_route, s.client_arrival.long_view)
         };
         if rows.len() > 1 {
-            // Page.Run: the pins shrink the view to two or three rows and keep its first ones; the walk after 22 rows differs
-            // from BC's (RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22).
+            // Page.Run: the pins shrink the view to two or three rows and keep its first ones (the walk after 22 rows differs
+            // from BC's, RmTempRefill.al TD_RefillMany_NoCurrRecord_25To22); four to twenty rows are
+            // corpus-pr3122:"LT RM Refill Tests"/TD_RefillShrink_NoCurrRecord_10To4_ReadsEachNewRowThenTheFirst.
             let kept_first = {
                 let s = st.borrow();
                 rows.len() < s.window.len()
@@ -340,8 +341,13 @@ impl Session {
                         .zip(&rows)
                         .all(|(w, r)| Self::same_key(&table.primary_key(r), &w.key))
             };
-            let pinned_shape = rows.len() <= 3 && kept_first;
-            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !pinned_shape) {
+            // Past three rows only a `Page.Run` a `Trap` caught is measured; a PageHandler's, a RunObject's and an action that
+            // calls CurrPage.Update or SaveRecord keep main's refusal.
+            let measured = rows.len() <= 3 || {
+                let s = st.borrow();
+                s.caught_by_trap && s.trapped_run.is_some() && !s.refresh.asked() && !s.save_record_called
+            };
+            if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !(kept_first && measured)) {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
                 );
@@ -360,6 +366,9 @@ impl Session {
             if rows.len() > 1 {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
             }
+        }
+        if route == RowRoute::Pinned && rows.len() > 3 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TempWorksheetRefillReadOrder);
         }
         self.read_rows_from_first_again(st, &rec, &rows, true)?;
         // From a view longer than a load the client reads the two rows, and the first, once more
