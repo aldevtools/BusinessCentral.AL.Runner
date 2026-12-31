@@ -6,6 +6,6 @@ CAP Cells::Held_1031_PreSame	ASSUMED report-language-every-start,xliff-exact-cul
 CAP Cells::Held_2057_PreSame	ASSUMED report-language-every-start (corpus PR 3103)
 CAP Cells::Held_3079_PreOther	ASSUMED report-language-every-start,xliff-exact-culture-over-sibling (corpus PR 3103): the app has a de-DE and a de-AT file with the unit
 CAP Cells::Held_none	ASSUMED report-language-every-start (corpus PR 3103)
-CAP Cells::Held_1031_CaptionML	ASSUMED report-language-every-start (corpus PR 3103): the CaptionML text is main's, the dataset's language is the held one
+CAP Cells::Held_1031_CaptionML	ASSUMED report-language-every-start (corpus PR 3103): the CaptionML gives its DEU entry in the held language
 CAP Cells::Held_1031_ExtensionLabel	ASSUMED report-language-every-start (corpus PR 3103): the extension label's text is main's, the dataset's language is the held one
 CAP Cells::Held_2057_UnitOfAnotherCulture	ASSUMED report-language-every-start (corpus PR 3103): the label's text is main's, the dataset's language is the held one
