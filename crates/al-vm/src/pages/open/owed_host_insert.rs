@@ -20,7 +20,6 @@ impl Session {
         m: PageMethod,
         parts: &[(usize, St)],
     ) -> Result<(), Signal> {
-        assume(Assumption::HostNewEmptyPart);
         let dirty = host.borrow().dirty;
         let goes_on = |c: &St| matches!(c.borrow().owed_round.unmeasured(), Some(Unmeasured::GoesOn { .. }));
         let go_on = parts.iter().all(|(_, c)| goes_on(c));
@@ -38,6 +37,7 @@ impl Session {
             }
             return self.leave_line_unmeasured(host, parts);
         }
+        assume(Assumption::HostNewEmptyPart);
         let stored = if dirty {
             self.save_row(host)
         } else {

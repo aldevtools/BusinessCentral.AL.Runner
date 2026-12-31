@@ -89,33 +89,6 @@ page 54726 "NHE List Move"
 
 codeunit 54704 "NHE Shape Tests"
 {
-    [Test]
-    procedure StoredHostThenNext()
-    var
-        P: TestPage "NHE Doc Move";
-    begin
-        Init();
-        P.OpenEdit();
-        P.New();
-        P.Lines.Look.Invoke();
-        Log.Add('|');
-        P.Next();
-        Stop();
-    end;
-
-    [Test]
-    procedure ListHostPartAction()
-    var
-        P: TestPage "NHE List Move";
-    begin
-        Init();
-        P.OpenEdit();
-        P.New();
-        Log.Add('|');
-        P.Lines.Look.Invoke();
-        Stop();
-    end;
-
     Subtype = Test;
     TestPermissions = Disabled;
 
@@ -180,6 +153,33 @@ codeunit 54704 "NHE Shape Tests"
         P."No.".SetValue('D1');
         Log.Add('|');
         P.Next();
+        Log.Add('|');
+        P.Lines.Look.Invoke();
+        Stop();
+    end;
+
+    [Test]
+    procedure StoredHostThenNext()
+    var
+        P: TestPage "NHE Doc Move";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Look.Invoke();
+        Log.Add('|');
+        P.Next();
+        Stop();
+    end;
+
+    [Test]
+    procedure ListHostPartAction()
+    var
+        P: TestPage "NHE List Move";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
         Log.Add('|');
         P.Lines.Look.Invoke();
         Stop();
