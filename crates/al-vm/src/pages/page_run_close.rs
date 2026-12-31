@@ -147,7 +147,12 @@ impl Session {
     /// and keeps how AL code ran it and what `SetRecord` gave.
     pub(crate) fn catch_by_trap(&mut self, trap: &St, from: &St) {
         let built = from.borrow().instance.is_some();
-        let rec_set = built && self.has_source(from) && !self.is_blank_row(&self.page_rec(from));
+        let rec_set = built && self.has_source(from) && {
+            let rec = self.page_rec(from);
+            // As `handed_by_set_record`, not `is_blank_row`: it calls no record of a table with a Blob field blank.
+            let initial = self.initial_fields(rec.borrow().table as usize);
+            !Self::same_stored_images(&rec.borrow().fields, &initial)
+        };
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
         let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));

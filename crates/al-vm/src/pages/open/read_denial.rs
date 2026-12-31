@@ -95,8 +95,8 @@ impl Session {
         let (route, variable_run) = {
             let s = st.borrow();
             // Procedures of the page may have run on the variable before (`code_calls` does not count them): they change
-            // neither answer (ListProcedureAfterNothing, ListProcedureAfterNarrow, CardProcedureAfterNothing, ...). Both leave
-            // Rec's fields blank: a procedure that sets them is not measured.
+            // neither answer (ListProcedureAfterNothing, ListProcedureAfterNarrow, CardProcedureAfterNothing, ...). The measured
+            // ones, empty and SetFilter on Rec, leave Rec's fields blank: a procedure that sets them is not measured.
             let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.unmeasured_before_run;
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
             let route = matches!(mode, PageMode::View | PageMode::Edit)
