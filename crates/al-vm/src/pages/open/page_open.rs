@@ -172,7 +172,7 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
-            rec.take_buffer(&given);
+            rec.take_buffer(&given, al_builtins::marks::Transfer::PageRun);
         }
     }
 
@@ -288,9 +288,7 @@ impl Session {
         st.borrow_mut().open_changes = self.store.change_counter();
         st.borrow_mut().open_stamp = self.last_stamp;
         let handed = self.data_caption_handed(st, record.as_ref());
-        let handed_record = record
-            .as_ref()
-            .map(|r| r.borrow().transfer(al_builtins::marks::Transfer::PageRun));
+        let handed_record = record.as_ref().map(|r| r.borrow().working_copy());
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
         self.note_open_new_line_landings(st);
@@ -610,7 +608,7 @@ impl Session {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.take_buffer(&src);
+            dst.take_buffer(&src, al_builtins::marks::Transfer::PageRun);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();

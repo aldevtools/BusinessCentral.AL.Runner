@@ -412,7 +412,8 @@ impl Session {
             }
             if found {
                 assume(Assumption::PlainPartGetLaterRow);
-                let last = probe.borrow().working_copy();
+                // The row the part's `Rec` stands on when it opens.
+                let last = probe.borrow().transfer(al_builtins::marks::Transfer::PageRun);
                 *rec.borrow_mut() = last;
             }
         }

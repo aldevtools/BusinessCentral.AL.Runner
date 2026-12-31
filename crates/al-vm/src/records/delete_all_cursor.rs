@@ -57,7 +57,9 @@ impl Session {
     ) -> Result<(), Signal> {
         let shared = al_builtins::value::TableGlobals::new_shared();
         let cursor = {
-            let mut st = state_with_fields(rec, rec.borrow().fields.clone());
+            // The `Rec` the delete triggers and events get.
+            let as_rec = al_builtins::marks::Transfer::EventArgument;
+            let mut st = state_with_fields(rec, rec.borrow().fields.clone(), as_rec);
             st.globals = shared.share();
             if !st.filters.is_empty() && st.view_assumptions.is_empty() {
                 st.view_assumptions.insert(Assumption::DeleteAllLiveCursor);

@@ -1734,7 +1734,7 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             self.set_table_key_mark(rec, &s, &mut d)?;
-            d.take_buffer_marks(&s);
+            d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only

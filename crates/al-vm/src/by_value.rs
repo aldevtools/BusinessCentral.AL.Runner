@@ -263,7 +263,7 @@ impl Session {
         d.row_source = row_source;
         d.version_entry = entry;
         d.failed_insert_id = failed_insert_id;
-        d.take_buffer_marks(&src.borrow());
+        d.take_buffer_marks(&src.borrow(), al_builtins::marks::Transfer::Assign);
         d.own_read = Default::default();
         d.rolled_read = Default::default();
         d.flow_key_read = None;

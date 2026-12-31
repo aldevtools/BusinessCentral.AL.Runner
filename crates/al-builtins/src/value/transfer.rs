@@ -90,3 +90,26 @@ impl RecordState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::describe::tests::record;
+    use crate::marks::Mark;
+    use crate::value::Value;
+
+    /// A buffer copied into another record follows the transfer table, as a new copy of the state does.
+    #[test]
+    fn a_buffer_copy_follows_the_transfer_table() {
+        let (Value::Record(src), Value::Record(dst)) = (record(1, false), record(1, false)) else {
+            unreachable!("record values")
+        };
+        src.borrow_mut().value_marks.set(Mark::TestLost);
+        for copy in [RecordState::copy_buffer, RecordState::copy_buffer_marks] {
+            copy(&dst, &src, Transfer::Assign);
+            assert!(!dst.borrow().value_marks.is_empty());
+            copy(&dst, &src, Transfer::PageSetRecord);
+            assert!(dst.borrow().value_marks.is_empty());
+        }
+    }
+}

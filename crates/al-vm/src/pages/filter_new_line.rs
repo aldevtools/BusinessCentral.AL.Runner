@@ -139,7 +139,7 @@ impl RowStand {
     /// `own_read` and `rolled_read` and marks `version_entry` as a clone's, so they are copied one by one.
     fn give_row(&self, to: &mut RecordState) {
         let row = self.rec.borrow();
-        to.take_buffer(&row);
+        to.take_buffer(&row, al_builtins::marks::Transfer::PageRun);
         to.position = row.position.clone();
         to.load.buffer = row.load.buffer.clone();
         to.load.partial = row.load.partial;

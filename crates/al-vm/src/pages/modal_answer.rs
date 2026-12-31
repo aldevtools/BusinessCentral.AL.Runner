@@ -759,7 +759,8 @@ impl Session {
                 Some(earlier) => crate::records::handed_back::mark_differing(&mut r.borrow_mut(), &fields, &earlier),
             }
             r.borrow_mut().fields = fields.into();
-            al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st), as_read);
         }
     }
 }

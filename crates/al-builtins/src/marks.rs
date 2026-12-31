@@ -237,6 +237,13 @@ impl Marks {
         self.0.is_none()
     }
 
+    /// The heap behind the set.
+    pub fn heap_bytes(&self) -> usize {
+        self.0.as_ref().map_or(0, |held| {
+            std::mem::size_of::<Held>() + held.0.len() * std::mem::size_of::<Mark>()
+        })
+    }
+
     /// The state has `mark` from now on.
     pub fn set(&mut self, mark: Mark) {
         match &mut self.0 {
