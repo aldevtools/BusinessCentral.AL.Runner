@@ -1102,18 +1102,19 @@ impl Session {
             let r = &engine.program.objects[obj].routines[routine];
             // A named return value the page's own trigger assigned and did not `exit` with is its answer: `Result := false`
             // and the end of the trigger refuse the close (corpus:page:"LT QCR Named FalseFall"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed; the lowering
-            // makes an unassigned one Yes). In a page extension's trigger that is not pinned.
-            let named = r.ret_local.is_some();
-            let states = has_value_exit(&r.body) || (named && owner.is_none());
+            // starts it as Yes). A page extension's does the same; only its false without any `exit(value)` is assumed.
+            let exits = has_value_exit(&r.body);
+            let states = exits || r.ret_local.is_some();
             let inst = self.owner_instance(st, owner);
             match self.page_call(st, obj, routine, inst, args.clone()) {
-                Ok((Value::Boolean(false), _)) if named && !states => {
-                    failure = Some(Signal::Unsupported(
-                        "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
-                    ));
-                    break;
+                Ok((Value::Boolean(b), _)) if states => {
+                    if !b && !exits && owner.is_some() {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::QueryCloseAnswerStartsYes,
+                        );
+                    }
+                    answers.push(b);
                 }
-                Ok((Value::Boolean(b), _)) if states => answers.push(b),
                 Ok(_) => {}
                 Err(e) => {
                     failure = Some(e);

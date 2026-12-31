@@ -1371,17 +1371,6 @@ impl Lowerer<'_> {
                 }
                 _ => {
                     let place = self.place(n)?;
-                    if let Some((l, flag)) = self.qcp_ret {
-                        if place == ir::Place::Local(l) {
-                            // The named return value of an OnQueryClosePage read before it has one reads as Yes, in a Format
-                            // and as a condition (corpus:page:"LT QCR Named ReadFirst"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed `read=Yes;branch=true`).
-                            return Ok(ir::Expr::Ternary(
-                                Box::new(ir::Expr::Load(ir::Place::Local(flag))),
-                                Box::new(ir::Expr::Load(place)),
-                                Box::new(ir::Expr::Const(ir::Const::Boolean(true))),
-                            ));
-                        }
-                    }
                     Ok(ir::Expr::Load(place))
                 }
             },
