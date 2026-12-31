@@ -78,9 +78,33 @@ struct FailedQuery {
     unhandled: Option<NonZeroU64>,
 }
 
+/// What made the platform find that the page's row is gone (`Session::close_without_row`): it decides what an error of the
+/// close triggers shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowGoneBy {
+    /// Code of another page: its action or its OnValidate.
+    OtherPage,
+    /// The page's own built-in View or Edit.
+    View,
+}
+
+/// The close of a page whose row is gone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum RowGone {
+    /// No such close, or the page read a row since.
+    #[default]
+    No,
+    /// It runs now.
+    Closing(RowGoneBy),
+    /// OnQueryClosePage refused it, or failed with an error that does not close: the page is open without a row.
+    LeftOpen(RowGoneBy),
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
+    /// The platform's close of the page because its row is gone.
+    row_gone: RowGone,
     /// A request page's handler returned without closing it (`handler_left_it_open`).
     left_open: bool,
     /// The last close was refused because OnQueryClosePage raised an error (shown as a message).
@@ -103,6 +127,8 @@ pub struct CloseOutcome {
     /// (`take_assumed_correction`).
     assumed_edit: Option<usize>,
     assumed_corrections: u8,
+    /// A SetValue of any control came after the save failed at `TestPage.Close()`.
+    set_since_close_failed: bool,
     /// A second Close runs the save once more (a TestField failure).
     retries_save: bool,
     /// A second Close runs the save once more only after the correction (a new row whose insert is still pending).
@@ -162,6 +188,50 @@ impl CloseOutcome {
     /// Whether `handler_left_it_open` was called: the page is never opened again.
     pub fn left_open(&self) -> bool {
         self.left_open
+    }
+
+    /// The platform closes the page because its row is gone; what an earlier close left no longer counts.
+    pub fn row_gone(&mut self, by: RowGoneBy) {
+        self.failed_query = None;
+        self.row_gone = RowGone::Closing(by);
+    }
+
+    /// That close ended.
+    pub fn row_gone_close_ended(&mut self) {
+        self.row_gone = RowGone::No;
+    }
+
+    /// What started that close, while it runs.
+    pub fn row_gone_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::Closing(by) => Some(by),
+            RowGone::No | RowGone::LeftOpen(_) => None,
+        }
+    }
+
+    /// That close did not close the page: it stays open without a row, until it reads one (`row_read`).
+    pub fn left_open_without_row(&mut self, by: RowGoneBy) {
+        self.row_gone = RowGone::LeftOpen(by);
+    }
+
+    /// What started the close that left the page open without a row.
+    pub fn left_without_row_by(&self) -> Option<RowGoneBy> {
+        match self.row_gone {
+            RowGone::LeftOpen(by) => Some(by),
+            RowGone::No | RowGone::Closing(_) => None,
+        }
+    }
+
+    /// Whether the page is open without a row after such a close.
+    pub fn is_left_open_without_row(&self) -> bool {
+        self.left_without_row_by().is_some()
+    }
+
+    /// The page reads a row.
+    pub fn row_read(&mut self) {
+        if self.is_left_open_without_row() {
+            self.row_gone = RowGone::No;
+        }
     }
 
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again. Answers
@@ -269,6 +339,7 @@ impl CloseOutcome {
     /// (corpus PR 2066, `<Type>_TableModifyError_CorrectedThenClose`). `false` for a second correction or another control.
     pub fn take_assumed_correction(&mut self, idx: usize) -> bool {
         let allowed = self.assumed_edit == Some(idx) && self.assumed_corrections == 0;
+        self.set_since_close_failed = true;
         if allowed {
             self.assumed_corrections = 1;
             self.retries_save |= self.retries_once_corrected;
@@ -276,10 +347,16 @@ impl CloseOutcome {
         allowed
     }
 
+    /// The save failed at `TestPage.Close()`, and no SetValue came after it.
+    pub fn save_failed_and_uncorrected(&self) -> bool {
+        self.save_failed && !self.save_failed_at_set_value && !self.set_since_close_failed
+    }
+
     /// The save of the row failed at `TestPage.Close()`; `assumed` when only the open probe measured the page's type.
     pub fn save_failed_at_close(&mut self, assumed: bool) {
         self.save_failed = true;
         self.save_failed_assumed = assumed;
+        self.set_since_close_failed = false;
     }
 
     /// The insert of the new row failed at a SetValue, and the page holds it as a failed save at Close
@@ -368,7 +445,27 @@ impl CloseOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::CloseOutcome;
+    use super::{CloseOutcome, RowGoneBy};
+
+    #[test]
+    fn a_page_left_open_without_a_row_stays_so_until_it_reads_one() {
+        let mut c = CloseOutcome::default();
+        c.refused_by_error("Dialog");
+        c.row_gone(RowGoneBy::View);
+        assert!(!c.error() && c.row_gone_by() == Some(RowGoneBy::View) && !c.is_left_open_without_row());
+        // A read of the row while the close runs does not end it.
+        c.row_read();
+        assert_eq!(c.row_gone_by(), Some(RowGoneBy::View));
+        c.row_gone_close_ended();
+        assert_eq!((c.row_gone_by(), c.left_without_row_by()), (None, None));
+        c.left_open_without_row(RowGoneBy::OtherPage);
+        assert_eq!(
+            (c.row_gone_by(), c.left_without_row_by()),
+            (None, Some(RowGoneBy::OtherPage))
+        );
+        c.row_read();
+        assert!(!c.is_left_open_without_row());
+    }
 
     #[test]
     fn a_new_outcome_answers_nothing() {
