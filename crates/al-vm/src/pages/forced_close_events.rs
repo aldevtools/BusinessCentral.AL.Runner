@@ -139,7 +139,9 @@ impl Session {
     pub(super) fn note_gone_rec(&self, st: &St) {
         let handed_back = {
             let s = st.borrow();
-            s.modal && !s.statement_run
+            // A static `Page.RunModal` without a record, its return value not used, hands nothing back.
+            let nothing = s.modal_run == ModalRun::Static && !s.lookup && !s.static_run_record;
+            s.modal && !s.statement_run && !nothing
         };
         if handed_back || self.runs_close_code(st) {
             assume(Assumption::ForcedCloseEvents);
