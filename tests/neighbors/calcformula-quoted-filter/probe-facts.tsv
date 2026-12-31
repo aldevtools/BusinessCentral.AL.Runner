@@ -26,3 +26,25 @@ session language of the error texts	1033	corpus-pr3151:"QCF Content Tests"/Conte
 session language of the error texts	1031	corpus-pr3151:"QCF Language Tests"/ErrorTextsAreGermanUnder1031
 Validate	no	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
 Validate	yes	corpus-pr3151:"QCF Validate Tests"/TextSourceWritesAValue
+# axis	value	cell
+Validate Text content	value and alternatives	corpus-pr3191:"QCG Quoted Filter Tests"/TextSourceWritesAValue
+Validate Text content	value or exclusion, raises	corpus-pr3191:"QCG Quoted Filter Tests"/TextSourceRefuses
+Validate Text content	'!' as text	corpus-pr3191:"QCG Quoted Filter Tests"/TextSourceWritesAValue
+Validate Text content	range and exclusion	corpus-pr3191:"QCG Quoted Filter Tests"/TextSourceWritesAValue
+Validate Text content	union of three parts	corpus-pr3191:"QCG Quoted Filter Tests"/TextSourceWritesAValue
+Validate Date content	plain date and range	corpus-pr3191:"QCG Quoted Filter Tests"/DateSourceWritesTheLowestDate
+Validate Date content	range in parentheses	corpus-pr3191:"QCG Quoted Filter Tests"/DateSourceWritesTheLowestDate
+Validate Date content	=D and (D)	corpus-pr3151:"QCF Validate Tests"/IntegerAndDateSources
+empty content, Validate	blank written	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateWrites
+empty content, Validate	raises	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateRaises
+empty content, SetAutoCalcFields	rows	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentAutoCalcReads
+empty content, SetAutoCalcFields	raises	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentAutoCalcRaises
+empty content, CalcFields	Boolean and Guid raise	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentCalcFieldsRaises
+session language of the rows	1033	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateRaises
+session language of the rows	other	NOT MEASURED only 1033 was run for these cells
+source field type	BigInteger, DateTime, Time	NOT MEASURED no field of the probe has these types
+record	temporary	NOT MEASURED
+source table at Validate	holds rows	NOT MEASURED
+value at Validate	unchanged	NOT MEASURED
+formula method at Validate	sum	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateWrites
+formula method at Validate	other than sum	NOT MEASURED

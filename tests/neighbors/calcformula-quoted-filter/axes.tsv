@@ -8,3 +8,14 @@ empty side of an operator	cells	no|yes
 session language of the rows	cells	1033|1031
 session language of the error texts	cells	1033
 Validate	cells	no|yes
+# gate: al-vm/src/flowfield_validate.rs, permitted_by_quoted and the Date arm above it
+Validate Text content	cells	value and alternatives|value or exclusion, raises|'!' as text|range and exclusion|union of three parts
+Validate Date content	cells	plain date and range|range in parentheses|=D and (D)
+empty content, Validate	cells	blank written|raises
+# gate: al-vm/src/flowfield_quoted_filter.rs, quoted_calc_filter
+empty content, SetAutoCalcFields	cells	rows|raises
+empty content, CalcFields	cells	Boolean and Guid raise
+record	no-shape	the gate does not read it; the row's value comes from the filter, and the temporary row path is pinned by corpus PR 2715
+source table at Validate	no-shape	the gate does not read it; the new row's key is pinned by corpus PR 2715
+value at Validate	no-shape	the gate does not read the value given to Validate
+formula method at Validate	cells	sum
