@@ -373,7 +373,11 @@ fn measured_company_name(rec: &Rec, t: &al_data::TableDef, found: bool) -> Optio
     }
     let text = |name: &str| {
         let i = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name))?;
-        Some(al_builtins::native::text_of(&rec.borrow().fields[i]).unwrap_or_default().to_string())
+        Some(
+            al_builtins::native::text_of(&rec.borrow().fields[i])
+                .unwrap_or_default()
+                .to_string(),
+        )
     };
     let country = text("Country/Region Code")?;
     text("Name").filter(|_| country.is_empty())
