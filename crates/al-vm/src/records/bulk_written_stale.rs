@@ -46,19 +46,14 @@ impl IsolationHolders {
                     *holder = None;
                 }
             }
-            None => self
-                .0
-                .push((table, company.clone(), Some(std::rc::Rc::downgrade(rec)))),
+            None => self.0.push((table, company.clone(), Some(std::rc::Rc::downgrade(rec)))),
         }
     }
 
     /// Whether no variable but `rec` holds a ReadIsolation lock of the table.
     fn none_but(&self, table: u32, company: &Option<String>, rec: &Rec) -> bool {
         let of_table = self.0.iter().find(|(t, c, _)| *t == table && c == company);
-        of_table.is_none_or(|(_, _, h)| {
-            h.as_ref()
-                .is_some_and(|h| h.as_ptr() == std::rc::Rc::as_ptr(rec))
-        })
+        of_table.is_none_or(|(_, _, h)| h.as_ref().is_some_and(|h| h.as_ptr() == std::rc::Rc::as_ptr(rec)))
     }
 }
 

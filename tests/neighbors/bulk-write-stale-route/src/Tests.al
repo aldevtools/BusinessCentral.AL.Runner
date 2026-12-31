@@ -48,9 +48,9 @@ codeunit 61004 "BWS Tests"
         Expect(Stale);
     end;
 
+    // Business Central's measured answer (28 series, cell L01, watched table). The table has code to run for the write,
+    // and the order of its events before this error is not built, so the runner writes, as main does: al-runner issue 12686.
     [Test]
-    // The table has code to run for the write (database triggers), so main's answer stays: the events of a Modify that
-    // raises DB:RecordChanged have no built order.
     procedure Watched_ModifyAll_Then_Held_Modify()
     var
         V: Record "BWS Watched";
@@ -60,7 +60,8 @@ codeunit 61004 "BWS Tests"
         V.Get('a');
         B.ModifyAll(Qty, 7);
         V.Qty := 9;
-        V.Modify();
+        asserterror V.Modify();
+        Expect(Changed);
     end;
 
     [Test]
