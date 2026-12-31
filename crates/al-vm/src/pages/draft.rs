@@ -1357,6 +1357,9 @@ impl Session {
         if prev == Some(idx) {
             return Ok(());
         }
+        // An expression control is outside the key as well, in the shapes measured for it (decided on the focus before this).
+        let expression_inserts = setting_value
+            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow);
         {
             let mut s = st.borrow_mut();
             s.focus = Some(idx);
@@ -1380,11 +1383,7 @@ impl Session {
                         .as_ref()
                         .is_some_and(|t| t.keys[0].contains(&pos))
             }
-            // An expression control is outside the key as well, in the shapes measured for it.
-            ir::Binding::Expr(_) if setting_value => {
-                self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow)
-            }
-            _ => false,
+            _ => expression_inserts,
         };
         if st.borrow().draft
             && leaves_for_non_key

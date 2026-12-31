@@ -89,6 +89,11 @@ impl Session {
             Err(refusal @ Signal::Unsupported(_)) if old.case.is_some() => refusal,
             read => return read,
         };
+        // Another rule kept the insert of `activate` from running: not measured.
+        let insert_ran = !st.borrow().draft || self.pages.set_value_insert_error.is_some();
+        if old.case == Some(ExprSetValue::InsertsNewRow) && !insert_ran {
+            return Err(refusal);
+        }
         // The same read without the measured calls: what it still refuses has another reason.
         let doubts = st.borrow().shown_doubts;
         st.borrow_mut().shown_doubts = doubts & !(DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION);
