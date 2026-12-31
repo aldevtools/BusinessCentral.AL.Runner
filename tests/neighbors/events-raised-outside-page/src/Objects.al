@@ -1169,6 +1169,8 @@ codeunit 50031 "NB Row Tests"
         Line: Record "NB Stored";
         I: Integer;
     begin
+        // A trapped Run() of an earlier test keeps its rows.
+        Line.DeleteAll();
         for I := 1 to 6 do begin
             Line.Id := I;
             Line.IsHist := true;
