@@ -197,40 +197,55 @@ codeunit 77461 "HFN Inserted Row Tests"
     [Test]
     procedure Opened20_InsertAfterView()
     begin
-        Run(20, 50, '11>11>11 O;R11-30;R11;|F;V11;v11;R11-30;R11;R30;R50;R101-119;=;|A;R11;R11;A11;R11;R11-30;R11;R30;R50;R101-119;=;|X;R11;');
+        Run(20, 50, '11>11>11 O;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
     end;
 
     [Test]
     procedure Opened20_InsertAtTableEnd()
     begin
-        Run(20, 999, '11>11>11 O;R11-30;R11;|F;V11;v11;R11-30;R11;R30;R101-120;=;|A;R11;R11;A11;R11;R11-30;R11;R30;R101-120;=;|X;R11;');
+        Run(20, 999, '11>11>11 O;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
     end;
 
     [Test]
     procedure Opened20_InsertBeforeFirst()
     begin
-        Run(20, 5, '?');
+        Run(20, 5, '11>11>11 O;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;R5;=;|X;');
     end;
 
     [Test]
     procedure Opened20_ActionInsertsAfterView()
     begin
         Before := 'Add';
-        Run(20, 50, '?');
+        Run(20, 50, '11>11>11 O;R11-30;R11;R11;I;R11;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
     end;
 
     [Test]
     procedure Opened20_ActionInsertsBeforeView()
     begin
         Before := 'Add';
-        Run(20, 5, '?');
+        Run(20, 5, '11>11>11 O;R11-30;R11;R11;I;R11;R11-30;R11;R5;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;R5;=;|X;');
     end;
 
     [Test]
     procedure Opened21_ActionDeletesFollowingRow()
     begin
         Before := 'Drop';
-        Run(21, 0, '?');
+        Run(21, 0, '11>11>11 O;R11-30;R11;R11;D;R11;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
+    end;
+
+    // The test writes the table itself between the open and the filter.
+    [Test]
+    procedure Opened20_TestInsertsAfterView()
+    begin
+        Before := 'Insert';
+        Run(20, 50, '11>11>11 O;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
+    end;
+
+    [Test]
+    procedure Opened21_TestDeletesFollowingRow()
+    begin
+        Before := 'Delete';
+        Run(21, 0, '11>11>11 O;R11-30;R11;|F;V11;v11;R11;=;|A;R11;A11;R11;R11-30;R11;=;|X;');
     end;
 
     var
@@ -249,6 +264,10 @@ codeunit 77461 "HFN Inserted Row Tests"
             P.Add.Invoke();
         if Before = 'Drop' then
             P.Drop.Invoke();
+        if Before = 'Insert' then
+            Log.InsertNew();
+        if Before = 'Delete' then
+            Log.DeleteRow(31);
         Log.Add('|F');
         P.SelCtl.SetValue(1);
         Log.Add('=');

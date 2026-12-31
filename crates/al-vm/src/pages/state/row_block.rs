@@ -89,8 +89,6 @@ pub struct RowBlock {
     /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
     /// also when that row is the last of it.
     end_left_open: bool,
-    /// Whether a row followed the last row of the newest full fill when that fill ended (`note_followed_at_fill`).
-    followed_at_fill: Option<bool>,
 }
 
 impl Deref for RowBlock {
@@ -131,16 +129,6 @@ impl RowBlock {
         self.end_shown |= self.eof;
         self.eof = false;
         self.end_left_open = false;
-        self.followed_at_fill = None;
-    }
-
-    /// A fill of one full load ended, and `followed` says whether a row came after its last one then.
-    pub fn note_followed_at_fill(&mut self, followed: bool) {
-        self.followed_at_fill = Some(followed);
-    }
-
-    pub fn followed_at_fill(&self) -> Option<bool> {
-        self.followed_at_fill
     }
 
     /// The page opens, also once more on the same page variable: no read has shown an end yet (corpus PR 3115, "LT ORF
@@ -149,7 +137,6 @@ impl RowBlock {
         self.eof = false;
         self.end_shown = false;
         self.end_left_open = false;
-        self.followed_at_fill = None;
     }
 
     /// Some read of this page showed the end of the view it had then.
@@ -162,11 +149,12 @@ impl RowBlock {
         self.end_shown = true;
     }
 
-    /// A load past the rows held, after the fill (a GoToKey, a move onto the last row held): a short one shows the end of
-    /// the view, a full one does not.
-    pub fn note_later_load(&mut self, full: bool) {
-        self.end_shown |= !full;
-        self.end_left_open = full;
+    /// A load ends. `open`: the view's end is not shown by it. A load past the rows held, after the fill (a GoToKey, a
+    /// move onto the last row held) leaves the end open when it is full. The fill of the open leaves it open when a row
+    /// follows its last one.
+    pub fn note_later_load(&mut self, open: bool) {
+        self.end_shown |= !open;
+        self.end_left_open = open;
     }
 
     /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that

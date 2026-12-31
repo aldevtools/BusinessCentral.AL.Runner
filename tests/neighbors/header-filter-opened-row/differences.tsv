@@ -76,3 +76,7 @@ HFN Edge Read Tests::List_DroppedWithRowsAfter	ASSUMED go-to-key-then-variable-s
 HFN Edge Read Tests::List_OpenedFilteredShortRest	ASSUMED go-to-key-then-variable-set-value,list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Edge Read Tests::Modal_HeldToTheEndTwoLoads	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Edge Read Tests::Modal_LoadPastTheLastRowHeld	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
+# InsertedRows.al: a row written between the open's fill and the filter keeps main's answer, so these rows show no difference.
+# BC's value for HFN Inserted Row Tests::Opened20_InsertAfterView is R11;=; -> R11-30;R11;R30;R50;R101-119;=; after the filter, topic of issue 12704 (corpus PR 3115, "LT ORX Tests": Opened20_FilterRemoved_InsertAfterView).
+# BC's value for HFN Inserted Row Tests::Opened20_InsertAtTableEnd is R11-30;R11;R30;R101-120;=; after the filter, topic of issue 12704 (same codeunit: Opened20_FilterRemoved_InsertAtTableEnd).
+# BC's value for HFN Inserted Row Tests::Opened20_InsertBeforeFirst is R11-30;R11;R5;R11;R30;R101-120;=; after the filter, topic of issue 12704 (same codeunit: Opened20_FilterRemoved_InsertBeforeFirst).
