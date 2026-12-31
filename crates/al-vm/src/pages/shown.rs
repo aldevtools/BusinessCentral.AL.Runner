@@ -292,7 +292,9 @@ impl Session {
                         && notes
                             .iter()
                             .all(|n| matches!(n, ShownNote::UpdateFalse(x) if *x == Rc::as_ptr(&root)))
-                        && kept_by_action.as_ref().is_some_and(|k| k.still_holds(self.write_mark())) =>
+                        && kept_by_action
+                            .as_ref()
+                            .is_some_and(|k| k.still_holds(self.write_mark())) =>
                 {
                     DOUBT_ACTION
                 }
