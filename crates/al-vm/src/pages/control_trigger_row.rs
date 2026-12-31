@@ -85,16 +85,21 @@ fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
         .collect()
 }
 
+/// The methods that only read the page.
+fn reads_row(m: PageMethod) -> bool {
+    use PageMethod::*;
+    matches!(m, Value | Caption | AssertEquals | Visible | Editable | Enabled)
+        || matches!(m, AsBoolean | AsDate | AsDateTime | AsDecimal | AsInteger | AsTime)
+}
+
 /// The moves, GoToKey, Close, the control triggers and the reads.
 fn keeps_changed_row(m: PageMethod) -> bool {
     use PageMethod::*;
-    matches!(
-        m,
-        First | Last | Next | Previous | GoToKey | Close | DrillDown | AssistEdit | Lookup | Value | Caption
-    ) || matches!(
-        m,
-        AsBoolean | AsDate | AsDateTime | AsDecimal | AsInteger | AsTime | AssertEquals | Visible | Editable | Enabled
-    )
+    reads_row(m)
+        || matches!(
+            m,
+            First | Last | Next | Previous | GoToKey | Close | DrillDown | AssistEdit | Lookup
+        )
 }
 
 fn same_beside_blobs(a: &[Value], b: &[Value]) -> bool {
@@ -349,10 +354,16 @@ impl Session {
             Some(Value::TestControl(c)) => control_of(c).page.clone(),
             _ => return Ok(()),
         };
-        if keeps_changed_row(op.method()) || !matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::Shown) {
-            return Ok(());
+        let held = (st.borrow().changed_row.as_ref()).map(|h| (h.phase, h.refuses_other_steps));
+        match held {
+            Some((Phase::Shown, _)) if !keeps_changed_row(op.method()) => self.let_go_of_changed_row(&st),
+            // The cells end with reads and Close after the move that dropped an unstored change
+            // (corpus-pr3164:"LT CR Control Row Tests"/Q09_Assign_Next_Close).
+            Some((Phase::Left, true)) if op.method() != PageMethod::Close && !reads_row(op.method()) => {
+                unsupported(modify_denied::DRILL_DOWN_UNSAVED)
+            }
+            _ => Ok(()),
         }
-        self.let_go_of_changed_row(&st)
     }
 
     /// Whether the page is a List that stands on its first row.
