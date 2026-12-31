@@ -25,8 +25,16 @@ codeunit 151 "System Initialization Impl."
     var
         S: Codeunit "System Initialization";
         L: Record "Sys Log";
+        U: Record "Sys User Login";
     begin
         if L.Insert() then;
+        if U.Insert() then;
         S.Raise();
     end;
+}
+
+// The table Microsoft's login code writes also without the Base Application.
+table 9008 "Sys User Login"
+{
+    fields { field(1; No; Integer) { } }
 }
