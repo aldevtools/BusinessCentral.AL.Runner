@@ -95,6 +95,12 @@ const CELLS: &[Cell] = &[
         FAILED,
     ),
     cell(
+        "Commit Run Range Fail",
+        "Commit(); Codeunit.Run(Codeunit::\"SF Writes\"); RANGE FAIL",
+        103,
+        RUN,
+    ),
+    cell(
         "Range Run Fail",
         "RANGE Codeunit.Run(Codeunit::\"SF Writes\"); FAIL",
         103,
@@ -491,7 +497,13 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
     );
     write(&dir, "src/Tests.al", &source());
     let junit = dir.join("out.xml");
-    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+    // BC 30 has no cell: every form is refused there, at the read or at a draw before it.
+    for (bc, measured) in [
+        ("27.5.0.0", true),
+        ("28.5.0.0", true),
+        ("29.0.0.0", true),
+        ("30.0.0.0", false),
+    ] {
         let o = alrunner(&[
             "test",
             dir.to_str().unwrap(),
@@ -511,7 +523,7 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let of = |test: &str| row(&doc, &format!("Codeunit{}.{test}", 50620 + i));
             for (test, steps) in [("A_Before", c.before), ("B_Draws", c.draws), ("C_Between", c.between)] {
                 let expected = if steps.contains("FAIL") { "fail" } else { "pass" };
-                if of(test)["status"] != expected {
+                if measured && of(test)["status"] != expected {
                     wrong.push(format!("{}: {test} {}", c.name, of(test)));
                 }
             }
@@ -520,7 +532,9 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
             let refused = read["status"] == "error" && read.to_string().contains("not measured");
             let right = match c.read_is {
-                Ok(id) => read["status"] == "pass" && ids.contains(id),
+                Ok(id) if measured => read["status"] == "pass" && ids.contains(id),
+                Ok(_) => refused,
+                Err(_) if !measured => refused,
                 Err(text) => refused && read.to_string().contains(text),
             };
             if !right {
