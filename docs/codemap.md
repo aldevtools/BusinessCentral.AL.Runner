@@ -201,6 +201,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `flowfield_validate.rs`: `Validate`.
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
+- `group1_sessions/every_call.rs`: Every call under a table's group 1 set, and the calls that write it. Entry: `Session::every_call`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Other record reads a group 1 Code key entry. Entry: `Session::key_entry_use`.
 - `group1_sessions/main_rows.rs`: Rows without group 1, beside a refusal. Entry: `Session::keep_main_rows`.

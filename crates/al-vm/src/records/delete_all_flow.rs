@@ -8,8 +8,9 @@
 //!   reaches it, after the earlier deletes: the same Exist deletes the whole chain (DeleteAll_SelfReferenceExist_RunTrigger),
 //!   Exist = true deletes heads 2 and 4 (DeleteAll_SelfReferenceExistTrue_RunTrigger).
 //!
-//! Only a table with an OnDelete trigger is measured for `DeleteAll(true)`, and none of the probes has delete events, database
-//! triggers, table extension delete triggers or MarkedOnly: those are refused.
+//! `DeleteAll(true)` is measured on a table with an OnDelete trigger, and without one only under a filter group 1 set of
+//! another record (`Session::group1_set_reads_other_tables`). None of the probes has delete events, database triggers, table
+//! extension delete triggers or MarkedOnly: those are refused.
 
 use super::*;
 
@@ -28,7 +29,7 @@ impl Session {
             || ext_trigger
             || rec.borrow().marked_only
             || self.is_user_row(t, temporary)
-            || (run && !trigger)
+            || (run && !trigger && !self.group1_set_reads_other_tables(t, rec))
             || (!temporary && self.engine.platform_unseeded.contains(&(t.object as usize)))
         {
             return Err(Signal::Unsupported(

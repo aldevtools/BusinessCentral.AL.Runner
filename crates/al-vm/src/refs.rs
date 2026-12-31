@@ -1189,22 +1189,29 @@ impl Session {
         if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
             self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
         }
-        // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
+        // A RecordRef that writes filter group 1, or one on a table whose group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
-        if self.global_group1.has_tables()
-            && let LibraryValue::RecordRef(rec) = &*lib.borrow()
-        {
-            let table = rec.borrow().table;
-            let op = crate::group1_sessions::Group1Op::RecordRef(method);
-            // Only a shared read holds the record for the call: GetTable counts the handles of a row (recordref_variant.rs).
-            if let use_ @ crate::group1_sessions::Group1Use::Shared { .. } = self.group1_use(rec, table, op, args)? {
-                group1 = Some((rec.clone(), use_));
+        if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+            use crate::group1_sessions::{Group1Op, Group1Use};
+            let op = Group1Op::RecordRef(method);
+            let mut use_ = Group1Use::Own;
+            if self.global_group1.has_tables() {
+                let table = rec.borrow().table;
+                use_ = self.group1_use(rec, table, op, args)?;
+            }
+            let write = self.group1_write(rec, op, args);
+            // Only a shared read or a write holds the record for the call: GetTable counts the handles of a row
+            // (recordref_variant.rs).
+            if write.is_some() || matches!(use_, Group1Use::Shared { .. }) {
+                group1 = Some((rec.clone(), use_, write));
             }
         }
         let unopened_tried = crate::unopened_refs::open_attempt_on_unopened_ref(method, &lib.borrow());
         let trace = self.relation_field_no_trace_step(method, &lib.borrow(), args);
         let r = match group1 {
-            Some((rec, use_)) => self.with_group1(&rec, use_, |s| s.recordref_op_inner(method, lib, args)),
+            Some((rec, use_, write)) => {
+                self.with_group1(&rec, use_, write, |s| s.recordref_op_inner(method, lib, args))
+            }
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);

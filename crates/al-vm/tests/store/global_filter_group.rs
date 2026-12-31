@@ -5,7 +5,6 @@
 //! corpus:"REC FG1 Other Variable" measured (al-vm `group1_sessions.rs`); every other shape keeps main's
 //! refusal (hard rule 4).
 
-use al_testkit::refusal as unsupported;
 use al_testkit::{Built, int};
 
 const SRC: &str = r#"
@@ -300,7 +299,7 @@ fn setfilter_in_group_1_on_a_temporary_record_is_served() {
 }
 
 /// The other-variable shapes of al-runner issue 7586 item 3 that corpus:"REC FG1 Other Variable" did not measure: each flips one
-/// fact of a measured shape and keeps main's refusal.
+/// fact of a measured shape. The cells of issue 12500 measured them.
 const OTHER: &str = r#"
 table 70960 "LT G1 Plain"
 {
@@ -519,6 +518,151 @@ codeunit 70963 G
     begin
         Seed(); B.FindSet(); SetTag(); B.Next(); exit(B.Id);
     end;
+
+    local procedure Ids(): Integer
+    var B: Record "LT G1 Plain"; N: Integer;
+    begin
+        if B.FindSet() then
+            repeat N := N * 10 + B.Id; until B.Next() = 0;
+        exit(N);
+    end;
+
+    procedure HolderSetView(): Integer
+    var A: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(Tag, 1); A.SetView('where(Id=filter(2..4))'); A.FilterGroup(0);
+        exit(Ids() * 10 + A.Count());
+    end;
+
+    procedure HolderEmptyView(): Integer
+    var A: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(Tag, 1); A.SetView(''); A.FilterGroup(0); exit(Ids() * 10 + A.Count());
+    end;
+
+    procedure HolderSetRecFilter(): Integer
+    var A: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(Tag, 1); A.Get(3); A.SetRecFilter(); A.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure ReaderSetView(): Integer
+    var R: Record "LT G1 Plain";
+    begin
+        Seed(); SetTag(); R.FilterGroup(1); R.SetView('where(Id=filter(2..4))'); R.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure NoSetSetView(): Integer
+    var A: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Id=filter(2..4))'); A.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure NoSetSetRecFilter(): Integer
+    var A: Record "LT G1 Plain";
+    begin
+        Seed(); A.Get(2); A.FilterGroup(1); A.SetRecFilter(); A.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure NoSetRefSetView(): Integer
+    var RR: RecordRef;
+    begin
+        Seed(); RR.Open(Database::"LT G1 Plain"); RR.FilterGroup(1); RR.SetView('where(Id=filter(2..4))');
+        RR.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure NoSetCopyFilter(): Integer
+    var O: Record "LT G1 Subscribed"; A: Record "LT G1 Plain";
+    begin
+        Seed(); O.SetRange(Id, 2, 4); A.FilterGroup(1); O.CopyFilter(Id, A.Id); A.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure HolderCopyFilter(): Integer
+    var O: Record "LT G1 Subscribed"; A: Record "LT G1 Plain";
+    begin
+        Seed(); O.SetRange(Id, 2, 4); A.FilterGroup(1); A.SetRange(Tag, 1); O.CopyFilter(Id, A.Id); A.FilterGroup(0);
+        exit(Ids());
+    end;
+
+    procedure ReaderCopyFilter(): Integer
+    var O: Record "LT G1 Subscribed"; R: Record "LT G1 Plain";
+    begin
+        Seed(); SetTag(); O.SetRange(Id, 2, 4); R.FilterGroup(1); O.CopyFilter(Id, R.Id); R.FilterGroup(0); exit(Ids());
+    end;
+
+    procedure UnfilteredCopyFilter(): Integer
+    var O: Record "LT G1 Subscribed"; R: Record "LT G1 Plain";
+    begin
+        Seed(); SetTag(); R.FilterGroup(1); O.CopyFilter(Tag, R.Tag); R.FilterGroup(0); exit(Ids());
+    end;
+
+    local procedure View(var A: Record "LT G1 Plain")
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Id=filter(2..4))'); A.FilterGroup(0);
+    end;
+
+    procedure ViewThenOtherSetRange(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure ViewThenOtherSetFilter(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetFilter(Tag, '%1', 1); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure ViewThenOtherTakesBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        View(A); B.FilterGroup(1); B.SetRange(Id); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
+    end;
+
+    procedure ViewThenOtherRefSetRange(): Integer
+    var A: Record "LT G1 Plain"; RR: RecordRef; F: FieldRef;
+    begin
+        View(A); RR.Open(Database::"LT G1 Plain"); RR.FilterGroup(1); F := RR.Field(2); F.SetRange(1); RR.FilterGroup(0);
+        exit(Ids() * 10 + RR.Count());
+    end;
+
+    procedure ViewCopiedThenTakenBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain"; C: Record "LT G1 Plain";
+    begin
+        View(A); C.Copy(A); A.FilterGroup(1); A.SetRange(Id); A.FilterGroup(0);
+        B.FilterGroup(1); B.SetRange(Tag, 1); B.FilterGroup(0); exit(Ids() * 10 + A.Count());
+    end;
+
+    procedure ViewOfTwoThenOtherTakesOneBack(): Integer
+    var A: Record "LT G1 Plain"; B: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Id=filter(2..4),Tag=const(1))'); A.FilterGroup(0);
+        B.FilterGroup(1); B.SetRange(Tag); B.FilterGroup(0); exit(Ids() * 10 + B.Count());
+    end;
+
+    procedure TruncateUnderOneInteger(): Integer
+    var R: Record "LT G1 Plain";
+    begin
+        Seed(); SetTag(); R.Truncate(); exit(Left());
+    end;
+
+    procedure TruncateUnderOneIntegerView(): Integer
+    var A: Record "LT G1 Plain"; R: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetView('where(Tag=filter(1))'); A.FilterGroup(0); R.Truncate(); exit(Left());
+    end;
+
+    procedure TruncateUnderAnIntegerList(): Integer
+    var A: Record "LT G1 Plain"; R: Record "LT G1 Plain";
+    begin
+        Seed(); A.FilterGroup(1); A.SetFilter(Tag, '1|5'); A.FilterGroup(0); R.Truncate(); exit(Left());
+    end;
+
+    local procedure Left() N: Integer
+    var R: Record "LT G1 Plain"; I: Integer;
+    begin
+        for I := 1 to 4 do if R.Get(I) then N := N * 10 + I;
+    end;
 }
 "#;
 
@@ -527,10 +671,66 @@ fn in_other(proc_name: &str) -> i32 {
     int(b.run_in("G", proc_name))
 }
 
-fn refused_in_other(proc_name: &str) {
-    let mut b = Built::from_source(OTHER);
-    let why = unsupported(b.run_in("G", proc_name));
-    assert!(why.contains("filter group 1"), "{proc_name}: {why}");
+/// `proc_name` answers `want`, and the run is flagged (assumption `group-one-set-every-call` or one of the older rules).
+fn flagged_in_other(proc_name: &str, want: i32) {
+    al_builtins::assumptions::clear_hits();
+    assert_eq!(in_other(proc_name), want, "{proc_name}");
+    assert!(!al_builtins::assumptions::take_hits().is_empty(), "{proc_name}");
+}
+
+// The view leaves rows 2 to 4 (field Id); the other variable filters Tag = 1, which leaves rows 1 and 3 on its own.
+#[test]
+fn a_filter_of_another_variable_joins_a_set_of_views() {
+    for (p, want) in [
+        ("ViewThenOtherSetRange", 31),    // cells O_View_SRother_*
+        ("ViewThenOtherSetFilter", 31),   // cells O_View_SFother_*
+        ("ViewThenOtherRefSetRange", 31), // cell T_RefSRother
+        // The view has a filter on Id and on Tag; SetRange(Tag) takes back that one only.
+        ("ViewOfTwoThenOtherTakesOneBack", 2343), // cell T_RecRemove
+    ] {
+        flagged_in_other(p, want);
+    }
+}
+
+// Truncate deletes the rows of a set on a stored Integer field, rows 1 and 3, whatever the filter's form (cells T_Range_B,
+// T_View_B, X_IntList_B).
+#[test]
+fn truncate_of_another_variable_deletes_the_rows_of_an_integer_set() {
+    flagged_in_other("TruncateUnderOneInteger", 24);
+    flagged_in_other("TruncateUnderOneIntegerView", 24);
+    flagged_in_other("TruncateUnderAnIntegerList", 24);
+}
+
+// SetRange(Field) that takes back the last filter of a set only views made keeps the runner's old answer: every variable
+// has its own filters again, and the run has no mark.
+#[test]
+fn a_filter_taken_back_ends_a_set_of_views() {
+    for (p, want) in [("ViewThenOtherTakesBack", 12343), ("ViewCopiedThenTakenBack", 132)] {
+        al_builtins::assumptions::clear_hits();
+        assert_eq!(in_other(p), want, "{p}");
+        assert_eq!(al_builtins::assumptions::take_hits(), [], "{p}");
+    }
+}
+
+// Issue 12500, second cells: every call that sets a filter in filter group 1 writes the table's one set, whichever variable
+// it is. Rows 1 to 4; the set Tag = 1 leaves 1 and 3; a third variable reads.
+#[test]
+fn a_view_or_a_copied_filter_in_group_1_writes_the_table_s_set() {
+    for (p, want) in [
+        ("HolderSetView", 31),          // cell C6HolderSetView; the holder counts one row too
+        ("HolderEmptyView", 132),       // SetView('') changes nothing
+        ("HolderSetRecFilter", 3),      // cell C6HolderSetRecFilter
+        ("ReaderSetView", 3),           // the same by a variable that does not hold the set
+        ("NoSetSetView", 234),          // cell C6NoSetSetView
+        ("NoSetSetRecFilter", 2),       // cell C6NoSetSetRecFilter
+        ("NoSetRefSetView", 234),       // cell C6NoSetRefSetView
+        ("NoSetCopyFilter", 234),       // cell C5NoSetSame
+        ("HolderCopyFilter", 3),        // cell C5HolderTarget
+        ("ReaderCopyFilter", 3),        // cell C5SameTable
+        ("UnfilteredCopyFilter", 1234), // cell C5SetFieldFromUnfiltered
+    ] {
+        flagged_in_other(p, want);
+    }
 }
 
 #[test]
@@ -541,15 +741,22 @@ fn a_reader_with_no_filter_of_its_own_reads_the_shared_filter_for_the_measured_c
 }
 
 #[test]
-fn a_reader_with_a_filter_or_view_of_its_own_keeps_main_s_refusal() {
-    for p in ["GroupTwoFilter", "MarkedOnly", "Descending", "OtherKey"] {
-        refused_in_other(p);
+fn a_reader_with_a_filter_or_view_of_its_own_reads_the_set_too() {
+    // Issue 12500, cells Group2, Marks (no row is marked), Ascending and SetCurrentKey.
+    for (p, want) in [
+        ("GroupTwoFilter", 2),
+        ("MarkedOnly", 0),
+        ("Descending", 3),
+        ("OtherKey", 2),
+    ] {
+        flagged_in_other(p, want);
     }
 }
 
 #[test]
-fn a_reader_in_another_current_filter_group_keeps_main_s_refusal() {
-    refused_in_other("ReadInGroupTwo");
+fn a_reader_in_another_current_filter_group_reads_the_set() {
+    // Issue 12500, cell Group2.
+    flagged_in_other("ReadInGroupTwo", 2);
 }
 
 #[test]
@@ -579,10 +786,10 @@ fn a_shared_write_on_a_table_with_an_event_subscriber_is_served() {
 }
 
 #[test]
-fn a_shared_read_with_other_arguments_keeps_main_s_refusal() {
-    for p in ["NextTwo", "FindSetForUpdate"] {
-        refused_in_other(p);
-    }
+fn a_shared_read_with_other_arguments_reads_the_set() {
+    // Issue 12500, cells NextStep and FindSetUpdate: one step is left in the set after its first row.
+    flagged_in_other("NextTwo", 1);
+    flagged_in_other("FindSetForUpdate", 1);
 }
 
 #[test]
@@ -603,40 +810,39 @@ fn every_setter_and_reader_kind_shares_the_set() {
     }
 }
 
-// No cell inserts a row into a temporary record while the table holds a set.
 #[test]
-fn an_insert_on_a_temporary_record_keeps_main_s_refusal() {
-    refused_in_other("RecordRefSetterTemporaryCount");
+fn an_insert_on_a_temporary_record_is_served() {
+    // Issue 12500, cell T_Insert.
+    flagged_in_other("RecordRefSetterTemporaryCount", 1);
 }
 
 #[test]
-fn next_on_a_reader_whose_find_set_ran_before_the_filter_keeps_main_s_refusal() {
-    refused_in_other("SetInsideFindSetLoop");
+fn next_reads_the_set_made_after_the_find_set() {
+    // Issue 12500, cell C4BeforeFindSet: from row 1 to row 3, the next one of the set.
+    flagged_in_other("SetInsideFindSetLoop", 3);
 }
 
-// A RecordRef metadata call on a table whose filter group 1 was set with SetFilter('>=3'): the probe measured only SetRange of
-// one Integer value on an Integer field outside the primary key (the entry form `group1_sessions.rs` pins), so another filter
-// form keeps main's refusal for every call.
+// Issue 12500, cells RRMeta and RRMisc: a RecordRef metadata call answers the same under a set of another filter form
+// (SetFilter('>=3')).
 #[test]
-fn a_record_ref_metadata_call_under_an_unmeasured_filter_form_keeps_main_s_refusal() {
+fn a_record_ref_metadata_call_answers_under_another_filter_form() {
     // One fresh session per call: each call is the first RecordRef call after the filter is set.
-    for (proc_name, call) in [
-        ("RefNumber", "RecordRef.Number"),
-        ("RefName", "RecordRef.Name"),
-        ("RefCaption", "RecordRef.Caption"),
-        ("RefFieldCount", "RecordRef.FieldCount"),
-        ("RefFieldExist", "RecordRef.FieldExist"),
-        ("RefKeyCount", "RecordRef.KeyCount"),
-        ("RefIsTemporary", "RecordRef.IsTemporary"),
+    for proc_name in [
+        "RefNumber",
+        "RefName",
+        "RefCaption",
+        "RefFieldCount",
+        "RefFieldExist",
+        "RefKeyCount",
+        "RefIsTemporary",
     ] {
+        let mut plain = Built::from_source(SRC);
+        plain.run_in("C", "Seed").unwrap();
+        let want = al_testkit::text(plain.run_in("C", proc_name));
         let mut b = Built::from_source(SRC);
         b.run_in("C", "Seed").unwrap();
         b.run_in("C", "SetGlobal").unwrap();
-        let why = unsupported(b.run_in("C", proc_name));
-        assert!(
-            why.contains(call) && why.contains("filter group 1"),
-            "{proc_name}: {why}"
-        );
+        assert_eq!(al_testkit::text(b.run_in("C", proc_name)), want, "{proc_name}");
     }
 }
 
@@ -651,30 +857,205 @@ fn a_record_ref_answers_the_measured_metadata_calls_flagged_while_a_record_s_glo
     assert!(!al_builtins::assumptions::take_hits().is_empty());
 }
 
-// The calls and the setters the probe did not measure keep main's refusal: FieldExist of a number it did not pass, another
-// RecordRef method, a temporary or RecordRef setter, a RecordRef in another filter group.
+// Issue 12500, cells RRMeta, RRMisc and Group2: whichever variable set the filter, and in whichever group the RecordRef stands.
 #[test]
-fn a_record_ref_call_the_probe_did_not_measure_keeps_main_s_refusal() {
-    for (p, call) in [
-        ("RefFieldExistOtherNumber", "RecordRef.FieldExist"),
-        ("RefCurrentCompany", "RecordRef.CurrentCompany"),
-        ("RefMetadataTemporarySetter", "RecordRef.Name"),
-        ("RefMetadataRecordRefSetter", "RecordRef.Name"),
-        ("RefMetadataInGroupTwo", "RecordRef.Name"),
+fn a_record_ref_metadata_call_answers_for_every_setter_and_group() {
+    for (p, want) in [
+        ("RefFieldExistOtherNumber", "Yes"),
+        ("RefMetadataTemporarySetter", "LT G1 Plain"),
+        ("RefMetadataRecordRefSetter", "LT G1 Plain"),
+        ("RefMetadataInGroupTwo", "LT G1 Plain"),
     ] {
         let mut b = Built::from_source(OTHER);
-        let why = unsupported(b.run_in("G", p));
-        assert!(why.contains(call) && why.contains("filter group 1"), "{p}: {why}");
+        assert_eq!(al_testkit::text(b.run_in("G", p)), want, "{p}");
+    }
+    Built::from_source(OTHER).run_in("G", "RefCurrentCompany").unwrap();
+}
+
+/// A record that set a filter in group 1 on a FlowField, handed by value. Rows 1 to 4; the parent of rows 1 and 3 has Tag 1.
+const FLOW_SET: &str = r#"
+table 70970 "LT G1 Parent"
+{
+    fields { field(1; Id; Integer) { } field(2; Tag; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+table 70971 "LT G1 Child"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Par; Integer) { }
+        field(3; ParTag; Integer) { FieldClass = FlowField; CalcFormula = lookup("LT G1 Parent".Tag where(Id = field(Par))); }
+        field(4; HasPar; Boolean) { FieldClass = FlowField; CalcFormula = exist("LT G1 Parent" where(Id = field(Par), Tag = const(1))); }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 70972 G
+{
+    local procedure Seed()
+    var P: Record "LT G1 Parent"; C: Record "LT G1 Child"; I: Integer;
+    begin
+        for I := 1 to 4 do begin
+            P.Id := I; P.Tag := I mod 2; P.Insert();
+            C.Id := I; C.Par := I; C.Insert();
+        end;
+    end;
+
+    local procedure Rows(): Integer
+    var C: Record "LT G1 Child";
+    begin
+        exit(C.Count());
+    end;
+
+    local procedure Reads(X: Record "LT G1 Child"): Integer
+    begin
+        exit(X.Count());
+    end;
+
+    local procedure Adds(X: Record "LT G1 Child"): Integer
+    begin
+        X.FilterGroup(1); X.SetRange(Id, 2, 4); X.FilterGroup(0);
+        exit(X.Count());
+    end;
+
+    local procedure TakesBack(X: Record "LT G1 Child"): Integer
+    begin
+        X.FilterGroup(1); X.SetRange(ParTag); X.FilterGroup(0);
+        exit(X.Count());
+    end;
+
+    local procedure RefReads(X: Record "LT G1 Child"): Integer
+    var RR: RecordRef;
+    begin
+        RR.GetTable(X);
+        exit(RR.Count());
+    end;
+
+    procedure LookupReads(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := Reads(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupAdds(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := Adds(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupTakesBack(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := TakesBack(A); exit(N * 10 + Rows());
+    end;
+
+    procedure LookupRefReads(): Integer
+    var A: Record "LT G1 Child"; N: Integer;
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(ParTag, 1); A.FilterGroup(0);
+        N := RefReads(A); exit(N * 10 + Rows());
+    end;
+
+    procedure ExistReads(): Integer
+    var A: Record "LT G1 Child";
+    begin
+        Seed(); A.FilterGroup(1); A.SetRange(HasPar, true); A.FilterGroup(0);
+        exit(Reads(A));
+    end;
+}
+"#;
+
+// Issue 12500, cells C8Callee, C8CalleeGroup1Add, C8CalleeTakeBack and C8GetTable under the lookup set: the callee's record
+// and a third variable read the table's one set. Cell W_V_FExist: the holder of a set on an Exist FlowField, by value.
+#[test]
+fn the_holder_of_a_lookup_set_handed_by_value_keeps_the_table_s_set() {
+    for (p, want) in [
+        ("LookupReads", 22),
+        ("LookupAdds", 11),
+        ("LookupTakesBack", 44),
+        ("LookupRefReads", 22),
+        ("ExistReads", 2),
+    ] {
+        al_builtins::assumptions::clear_hits();
+        let mut b = Built::from_source(FLOW_SET);
+        assert_eq!(int(b.run_in("G", p)), want, "{p}");
+        assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
     }
 }
 
-// RecordId is measured on a RecordRef that has read no row; after a FindFirst the probe did not measure it.
+const TRIGGERED_VIEW: &str = r#"
+table 50190 "LT G1 Triggered" { fields { field(1; Id; Integer) { } field(2; Tag; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50191 "LT G1 Trigger Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId <> Database::"LT G1 Triggered" then exit;
+        OnDatabaseModify := true;
+        OnDatabaseDelete := true;
+    end;
+}
+codeunit 50192 G
+{
+    local procedure View()
+    var A: Record "LT G1 Triggered"; I: Integer;
+    begin
+        for I := 1 to 4 do begin A.Id := I; A.Insert(); end;
+        A.FilterGroup(1); A.SetView('where(Id=filter(2..3))'); A.FilterGroup(0);
+    end;
+
+    procedure Deletes() N: Integer
+    var B: Record "LT G1 Triggered"; I: Integer;
+    begin
+        View(); B.DeleteAll(); B.DeleteAll();
+        for I := 1 to 4 do if B.Get(I) then N := N * 10 + I;
+    end;
+
+    procedure NoRows(): Integer
+    var A: Record "LT G1 Triggered"; B: Record "LT G1 Triggered";
+    begin
+        A.FilterGroup(1); A.SetView('where(Id=filter(2..3))'); A.FilterGroup(0);
+        B.DeleteAll(); B.ModifyAll(Tag, 1);
+        exit(1);
+    end;
+
+    procedure Modifies() N: Integer
+    var B: Record "LT G1 Triggered"; I: Integer;
+    begin
+        View(); B.ModifyAll(Tag, 1); B.ModifyAll(Tag, 2);
+        for I := 1 to 4 do begin B.Get(I); N := N * 10 + B.Tag; end;
+    end;
+}
+"#;
+
+// A set only views made: the first and every later DeleteAll and ModifyAll of another variable write its rows only, with the
+// table's global database trigger on too.
 #[test]
-fn a_record_ref_record_id_after_a_read_keeps_main_s_refusal() {
+fn delete_all_and_modify_all_read_a_set_of_views_with_the_database_trigger_on() {
+    for (p, want) in [("Deletes", 14), ("Modifies", 220)] {
+        al_builtins::assumptions::clear_hits();
+        let mut b = Built::from_source(TRIGGERED_VIEW);
+        assert_eq!(int(b.run_in("G", p)), want, "{p}");
+        assert!(!al_builtins::assumptions::take_hits().is_empty(), "{p}");
+    }
+}
+
+// A table with no row has nothing for the set to filter: the delete and the modify are not marked.
+#[test]
+fn delete_all_under_a_set_of_views_on_a_table_with_no_row_is_not_marked() {
+    al_builtins::assumptions::clear_hits();
+    let mut b = Built::from_source(TRIGGERED_VIEW);
+    assert_eq!(int(b.run_in("G", "NoRows")), 1);
+    assert!(al_builtins::assumptions::take_hits().is_empty());
+}
+
+// Issue 12500, cell C9RefRecordId.
+#[test]
+fn a_record_ref_record_id_after_a_read_is_the_first_row_of_the_set() {
     let mut b = Built::from_source(OTHER);
-    let why = unsupported(b.run_in("G", "RefRecordIdAfterFindFirst"));
-    assert!(
-        why.contains("RecordRef.RecordId") && why.contains("filter group 1"),
-        "{why}"
-    );
+    let id = al_testkit::text(b.run_in("G", "RefRecordIdAfterFindFirst"));
+    assert_eq!(id, "LT G1 Plain: 1");
 }

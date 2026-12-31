@@ -2846,7 +2846,8 @@ impl Session {
         if self.permission_checks() {
             self.permission_from_al = true;
         }
-        let r = self.with_group1(rec, group1, |s| s.record_op_of_al(method, rec, args));
+        let write = self.group1_write(rec, crate::group1_sessions::Group1Op::Record(method), args);
+        let r = self.with_group1(rec, group1, write, |s| s.record_op_of_al(method, rec, args));
         if !self.pages.onvalidate_pages.is_empty() {
             self.note_page_rec_call(method, rec, args);
         }

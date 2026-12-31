@@ -40,7 +40,7 @@ impl Session {
 
     /// SetRange of one value or of a range from one to another on a stored Decimal field, and of one text that is not empty on
     /// a stored Text field, both outside the primary key (`SetRange(Dec, 3)`, `SetRange(Dec, 1, 3)`, `SetRange(Name, 'N3')`).
-    fn value_filter_measured(&self, rec: &Rec, field: usize, expr: &FilterExpr) -> bool {
+    pub(super) fn value_filter_measured(&self, rec: &Rec, field: usize, expr: &FilterExpr) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
@@ -66,7 +66,7 @@ impl Session {
     /// A field the cells filter in group 1 (table 67487 of RECFG1OtherVariable.Codeunit.al and corpus PR 2583), stored or a
     /// FlowFilter: outside the primary key of type Integer, Boolean, Option, Enum, Code or Date; in it of type Integer,
     /// Option or Date (Integer, AllObj, Date; a Code key field is `key_entry`'s).
-    fn filter_field_measured(&self, rec: &Rec, field: usize) -> bool {
+    pub(super) fn filter_field_measured(&self, rec: &Rec, field: usize) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
@@ -145,14 +145,17 @@ impl Session {
         call && primary_order(&r) && forms && !self.database_trigger_on(rec, op)
     }
 
-    /// The write `op` runs a database trigger (global triggers are not measured over a group 1 set).
-    fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
-        Self::write_trigger(op).is_some_and(|global| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
+    /// The write `op` runs a database trigger. Over a group 1 set with a global one on, DeleteAll and ModifyAll are measured
+    /// (cells G_* of issue 12500); Insert, Modify, Delete and Rename of one row are not.
+    pub(super) fn database_trigger_on(&self, rec: &Rec, op: Group1Op) -> bool {
+        Self::write_trigger(op)
+            .is_some_and(|(global, _)| self.table(rec).is_ok_and(|t| self.global_asked_on(&t, global)))
     }
 
-    /// The global database trigger the write `op` can raise; `None` for a call that writes no row.
-    pub(super) fn write_trigger(op: Group1Op) -> Option<GlobalOp> {
-        Some(match op {
+    /// The global database trigger the write `op` can raise, and whether it writes the rows it finds
+    /// ([`every_call::writes_found_rows`]); `None` for a call that writes no row.
+    pub(super) fn write_trigger(op: Group1Op) -> Option<(GlobalOp, bool)> {
+        let global = match op {
             Group1Op::Record(RecordOp::Delete | RecordOp::DeleteAll) | Group1Op::RecordRef("DeleteAll") => {
                 GlobalOp::Delete
             }
@@ -160,7 +163,8 @@ impl Session {
             Group1Op::Record(RecordOp::Modify | RecordOp::ModifyAll) => GlobalOp::Modify,
             Group1Op::Record(RecordOp::Rename) => GlobalOp::Rename,
             _ => return None,
-        })
+        };
+        Some((global, every_call::writes_found_rows(op)))
     }
 }
 

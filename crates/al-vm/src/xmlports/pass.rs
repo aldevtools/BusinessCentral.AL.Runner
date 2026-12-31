@@ -293,6 +293,9 @@ impl Session {
         }
         let mut rows = rows.into_iter();
         loop {
+            if n.max_unbounded != Some(false) && self.xp_set_rewritten(inst, n, &rec, &mut more)? {
+                rows = Vec::new().into_iter();
+            }
             let row = match rows.next() {
                 Some(row) => row,
                 None => match more.take() {
@@ -686,7 +689,12 @@ impl Session {
     }
 
     /// The position (key values) of `row` in the record of table element `n`, where the next row is read from.
-    fn xp_row_position(&mut self, inst: &Inst, n: &ir::XmlNode, row: &[Value]) -> Result<Vec<Value>, Signal> {
+    pub(super) fn xp_row_position(
+        &mut self,
+        inst: &Inst,
+        n: &ir::XmlNode,
+        row: &[Value],
+    ) -> Result<Vec<Value>, Signal> {
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
         let key = rec.borrow().key;
@@ -729,6 +737,7 @@ impl Session {
             None
         };
         self.group1_export_view(&rec)?;
+        self.take_export_reread(); // these reads see every write made until now
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)

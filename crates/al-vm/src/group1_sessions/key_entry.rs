@@ -12,7 +12,6 @@
 //! Entry: [`Session::key_entry_use`] (by `group1_use`), [`Session::key_entry_page_over_empty`] (by the page's row read).
 
 use super::*;
-use al_data::Store;
 
 impl Session {
     /// The entry form the probes set: one filter, a Record's SetRange of one Code value on a Code field of the primary key.
@@ -88,19 +87,7 @@ impl Session {
             }
             None => false,
         };
-        if !holds_entry || rec.borrow().temporary {
-            return false;
-        }
-        let Ok(t) = self.table(rec) else {
-            return false;
-        };
-        let Ok(cx) = self.cx_for(rec, &t) else {
-            return false;
-        };
-        let Ok(store) = self.store_for(rec) else {
-            return false;
-        };
-        store.count(&cx, &t, &[]).ok() == Some(0)
+        holds_entry && self.database_table_is_empty(rec)
     }
 }
 

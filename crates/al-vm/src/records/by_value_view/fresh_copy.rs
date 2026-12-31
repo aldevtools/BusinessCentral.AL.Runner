@@ -9,6 +9,7 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_ir::ObjKind;
+use std::collections::BTreeSet;
 
 /// What the copy drops and keeps of `st`: no filters outside filter group 1, filter group 0, the primary key ascending, no
 /// marks, MarkedOnly off, ReadIsolation Default, no SetAutoCalcFields and no SetLoadFields request. Filters in group 1
@@ -128,8 +129,15 @@ impl Session {
     /// group 0, 1, 2 or 10, the caller standing in group 0, 2 or 10, no ad hoc key, no SetLoadFields, no SetAutoCalcFields
     /// outside the measured shape (`measured_auto_calc`), and ascending, or with no filter Ascending(false) as well
     /// (`S_NF_AscLevel`). Any declared key, field sorted descending by SetAscending, mark, MarkedOnly or ReadIsolation. BC
-    /// gives the parameter [`fresh_copy`] (assumption `by-value-session-company`).
-    pub(super) fn session_caller_fresh(&self, callee: usize, direct: bool, s: &RecordState) -> bool {
+    /// gives the parameter [`fresh_copy`] (assumption `by-value-session-company`). `holder`: the caller's stored record, whose
+    /// group 1 filter may also be on a FlowField ([`Session::holds_flow_filter`]).
+    pub(super) fn session_caller_fresh(
+        &self,
+        callee: usize,
+        direct: bool,
+        s: &RecordState,
+        holder: Option<&Rec>,
+    ) -> bool {
         let objects = &self.engine.program.objects;
         let table = objects[s.table as usize].table.as_ref();
         direct
@@ -138,14 +146,25 @@ impl Session {
                 .frames
                 .last()
                 .is_some_and(|&o| objects[o].kind == ObjKind::Codeunit)
-            && s.filters
-                .iter()
-                .all(|f| matches!(f.group, 0 | 1 | 2 | 10) && normal_field(table, f.field))
+            && s.filters.iter().all(|f| {
+                matches!(f.group, 0 | 1 | 2 | 10)
+                    && (normal_field(table, f.field) || holder.is_some_and(|h| self.holds_flow_filter(h, f)))
+            })
             && matches!(s.filter_group, 0 | 2 | 10)
             && s.adhoc.is_none()
             && (s.ascending || s.filters.is_empty())
             && s.load.list.request().is_none()
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
+    }
+
+    /// The assumptions of the copy [`Session::session_caller_fresh`] names, for the caller's state `s`.
+    pub(super) fn session_caller_assumptions(&self, s: &RecordState) -> BTreeSet<Assumption> {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        let flow_set = s.filters.iter().any(|f| !normal_field(table, f.field));
+        [Assumption::ByValueSessionCompany]
+            .into_iter()
+            .chain(flow_set.then_some(Assumption::GroupOneSetEveryCall))
+            .collect()
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell
@@ -158,6 +177,6 @@ impl Session {
             && st.field_descending != 0
             && st.company.is_none()
             && st.run_page_link.is_none()
-            && self.session_caller_fresh(callee, direct, st)
+            && self.session_caller_fresh(callee, direct, st, None)
     }
 }

@@ -20,20 +20,25 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
+//! `write_group1` is the one write of a set: SetRange and SetFilter reach it by `set_global_group_filter`, every other call
+//! that sets a filter in group 1 by `group1_write` in `every_call.rs`.
+//!
+//! Modules: `every_call` (every other call of a variable that does not hold the set), `forms`(the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
 //! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
 //! entry on a Code key field), `main_rows` (rows read without the set, beside a call only the assumption runs), `running_export` (the set changes while an XmlPort reads the table),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
-//! measured for the pinned one-Integer entry; a call that neither it nor a module allows is refused.
+//! measured for the pinned one-Integer entry.
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
 //! cache's key of a worker's own group 1 filters).
 
+mod every_call;
 mod forms;
 mod key_entry;
 mod main_rows;
 mod running_export;
 mod worker;
 
+pub(crate) use every_call::Group1Write;
 pub(crate) use main_rows::MovedGroup1;
 pub use main_rows::Part;
 
@@ -69,6 +74,9 @@ struct Entry {
     worker: WorkerReads,
     /// What a call that reads the entry marks ([`Filters::mark`]).
     marks: HitBits,
+    /// The set holds filters of more than one write, or one a view replaced: a call that reads it is marked
+    /// ([`Session::mark_merged_set`]), the write is not.
+    merged: bool,
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
@@ -90,6 +98,11 @@ enum MadeIn {
     PinnedInstall,
     /// Elsewhere in an app's install session: it ends too, through the assumption.
     Install,
+    /// By SetView, SetRecFilter or CopyFilter on a table with no set ([`Session::group1_written`]): a call no rule serves
+    /// reads its variable's own filters and is not refused ([`Session::truncate_refused`] has the one exception). A
+    /// SetRange or SetFilter of another variable merges into the set
+    /// ([`Session::field_written_over_views`]).
+    View,
 }
 
 /// The group 1 entries a session image of the login carries (`login_image/session_parts.rs`, [`Group1Filters::image`]),
@@ -212,6 +225,11 @@ impl Entry {
         self.signature.is_empty() && !self.by_rule
     }
 
+    /// See [`MadeIn::View`].
+    fn by_view(&self) -> bool {
+        self.made_in == MadeIn::View
+    }
+
     /// The set lost its last filter, with no clear of the `<>@` sequence left.
     fn taken_back(&self) -> bool {
         self.signature.is_empty() && self.temporary_not_at_clears.is_none()
@@ -273,6 +291,7 @@ impl Group1Filters {
         let entry = |(&t, e): (&u32, &Entry)| {
             let unread = e.find_set_readers.iter().all(|w| w.strong_count() == 0)
                 && e.temporary_not_at_clears.is_none()
+                && !e.merged
                 && e.marks == HitBits::EMPTY;
             unread.then(|| {
                 let (signature, filters) = (e.signature.clone(), e.filters.clone());
@@ -307,6 +326,7 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     marks: HitBits::EMPTY,
+                    merged: false,
                     by_rule: e.by_rule,
                     field_written: e.field_written,
                     cleared_by_another: e.cleared_by_another,
@@ -330,10 +350,10 @@ impl Group1Filters {
     /// record took back holds none, and the worker runs there as on a table with no entry, as main does.
     pub(crate) fn enter_worker(&mut self) -> Filters {
         let parked = std::mem::take(&mut self.filters);
-        let held = parked.by_table.iter().filter(|(_, e)| !e.filters.is_empty());
+        let held = (parked.by_table.iter()).filter(|(_, e)| !e.filters.is_empty() && !e.by_view());
         self.worker_parked = Some(held.map(|(&t, _)| t).collect());
         self.worker_kept_aside = (parked.by_table.iter())
-            .filter(|(_, e)| !e.signature.is_empty())
+            .filter(|(_, e)| !e.signature.is_empty() && !e.by_view())
             .map(|(&t, e)| (t, e.worker))
             .collect();
         parked
@@ -347,7 +367,7 @@ impl Group1Filters {
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
-        let worker = worker.by_table.into_iter().filter(|(_, e)| !e.idle());
+        let worker = (worker.by_table.into_iter()).filter(|(_, e)| !e.idle() && !e.by_view());
         for table in worker.map(|(t, _)| t).chain(filtered) {
             if !self.worker_ended.contains(&table) {
                 self.worker_ended.push(table);
@@ -398,9 +418,37 @@ impl Group1Filters {
 }
 
 impl Session {
-    /// Notes what group 1 of table `table` holds after `rec` ran the set `set`; `by_record`: a Record variable of AL code
-    /// ran it.
-    fn note_group1(&mut self, table: u32, rec: &Rec, by_record: bool, set: Group1Set) -> Result<(), Signal> {
+    /// The one write of the group 1 set of table `table`: `rec` ran `method`, which changes the set as `set` says.
+    /// `by_record`: a Record variable of AL code ran it. `by_another`: `rec` did not hold the set. Whether the set changed.
+    fn write_group1(
+        &mut self,
+        (table, rec): (u32, &Rec),
+        method: RecordOp,
+        (by_record, by_another): (bool, bool),
+        set: Group1Set,
+    ) -> Result<bool, Signal> {
+        let held =
+            |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
+        let before = held(self);
+        let views = (self.global_group1.filters.by_table.get(&table)).is_some_and(|e| e.by_view() && !e.taken_back());
+        self.note_group1((table, rec), (by_record, by_another), set)?;
+        let changed = held(self) != before;
+        let read_on = (self.global_group1.filters).exports_read_on(table, method, !before.is_empty());
+        if changed && (views || read_on) {
+            self.views_changed_in_export(table);
+        } else if changed {
+            self.group1_changed_in_export(table, method)?;
+        }
+        Ok(changed)
+    }
+
+    /// Notes what group 1 of the table holds after the set `set` of [`Self::write_group1`], its only caller.
+    fn note_group1(
+        &mut self,
+        (table, rec): (u32, &Rec),
+        (by_record, by_another): (bool, bool),
+        set: Group1Set,
+    ) -> Result<(), Signal> {
         let old = self.global_group1.filters.by_table.get(&table);
         let temporary_not_at_clears = match set {
             Group1Set::TemporaryNotAtSet => Some((Rc::downgrade(rec), 2)),
@@ -410,25 +458,22 @@ impl Session {
                 .and_then(|(owner, left)| (*left > 1).then(|| (owner.clone(), left - 1))),
             _ => None,
         };
-        let own = rec.borrow();
-        let own = own.filters.iter().filter(|f| f.group == 1);
-        let filters: Vec<FieldFilter> = match set {
-            Group1Set::Field(field) => (old.iter().flat_map(|e| &e.filters))
-                .filter(|f| f.field != field)
-                .chain(own.filter(|f| f.field == field))
-                .cloned()
-                .collect(),
-            _ => own.cloned().collect(),
-        };
-        let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
-        let field_written = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.field_written);
+        let filters = set_after(old, &rec.borrow(), set);
+        // A set of views hands no mark to the set that follows it.
+        let real = old.filter(|e| !e.by_view());
+        let by_rule = by_another || real.is_some_and(|e| e.by_rule);
+        let field_written = by_another || real.is_some_and(|e| e.field_written);
         // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
         // included, reads it and not its own (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
         if filters.is_empty() && old.is_none() {
             return Ok(());
         }
         let setter = VarKind::of(by_record, rec.borrow().temporary);
+        // A filter call that empties a set of views leaves what a table without a set has, for all but an old holder.
+        let views = filters.is_empty() && old.is_some_and(Entry::by_view);
+        let marks = real.filter(|_| !filters.is_empty()).map_or(HitBits::EMPTY, |e| e.marks);
         let made_in = match self.install_without_client {
+            _ if views => MadeIn::View,
             false => MadeIn::Session,
             true if setter == Some(VarKind::Record) && self.pinned_install_set() => MadeIn::PinnedInstall,
             true => MadeIn::Install,
@@ -440,12 +485,13 @@ impl Session {
             } else {
                 self.worker_reads(rec, &filters, setter)
             },
+            merged: !filters.is_empty() && old.is_some_and(|e| e.merged),
             signature: signature_of(&filters, 1),
             filters,
             setter,
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
-            marks: HitBits::EMPTY,
+            marks,
             by_rule,
             field_written,
             cleared_by_another: matches!(set, Group1Set::ClearByAnother),
@@ -478,7 +524,7 @@ impl Session {
             if e.made_in == MadeIn::Session {
                 return true;
             }
-            if e.filters.is_empty() || e.made_in == MadeIn::PinnedInstall && !e.by_rule {
+            if e.filters.is_empty() || e.by_view() || e.made_in == MadeIn::PinnedInstall && !e.by_rule {
                 return false;
             }
             *e = Entry {
@@ -493,6 +539,7 @@ impl Session {
                 cleared_by_another: false,
                 made_in: MadeIn::Session,
                 marks: e.marks,
+                merged: false,
             };
             true
         });
@@ -537,9 +584,36 @@ pub(crate) enum RowReader {
     ItemOrElement,
 }
 
+/// Refuses `method`, which sets a filter of a temporary record in group 1 in a way no test measured.
+fn temporary_refusal<T>(method: RecordOp) -> Result<T, Signal> {
+    unsupported(format!(
+        "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
+        method.name()
+    ))
+}
+
 /// The filters of a record in filter group 1, as text to compare.
 pub(crate) fn group1_signature(r: &RecordState) -> String {
     signature_of(&r.filters, 1)
+}
+
+/// The filters of the table's set after `set` of `rec` over the entry `old`.
+fn set_after(old: Option<&Entry>, rec: &RecordState, set: Group1Set) -> Vec<FieldFilter> {
+    let own = rec.filters.iter().filter(|f| f.group == 1);
+    let old = old.iter().flat_map(|e| &e.filters);
+    match set {
+        Group1Set::Field(field) => old
+            .filter(|f| f.field != field)
+            .chain(own.filter(|f| f.field == field))
+            .cloned()
+            .collect(),
+        Group1Set::View => {
+            let own: Vec<FieldFilter> = own.cloned().collect();
+            let kept = old.filter(|f| own.iter().all(|o| o.field != f.field));
+            kept.cloned().chain(own.iter().cloned()).collect()
+        }
+        _ => own.cloned().collect(),
+    }
 }
 
 /// The filters of `group` in `filters`, as text to compare.
@@ -720,9 +794,9 @@ pub(crate) enum Group1Use {
         table: u32,
         filters: Vec<FieldFilter>,
         step: LoopStep,
-        /// The global database trigger of a write whose setup no write asked for yet: the write asks, and is refused when the
-        /// answer turns the trigger on ([`Session::write_trigger`]).
-        asks: Option<GlobalOp>,
+        /// The global database trigger of a write whose setup no write asked for yet: the write asks. When the answer turns the
+        /// trigger on, a write by key is refused and one of the rows found (`true`) is marked ([`Session::write_trigger`]).
+        asks: Option<(GlobalOp, bool)>,
     },
 }
 
@@ -738,6 +812,8 @@ enum Group1Set {
     ClearByAnother,
     /// Another variable changes the filter of the field at this position ([`Session::field_set_measured`]).
     Field(usize),
+    /// Each field the record filters in group 1 replaces that field's filter in the set ([`Session::group1_write`]).
+    View,
     /// The temporary Record set `<>@` in the measured sequence (AtSignAloneMethods.al:507).
     TemporaryNotAtSet,
     /// One of that sequence's two clears of a stored Code or Text field (`ClearKinds` in the cell).
@@ -761,21 +837,29 @@ impl Session {
         self.worker_set_measured(rec, table, method, args)?;
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
-        let set = self.group1_set(rec, table, method, args)?;
+        let over_views = self.writes_over_views(rec, table);
+        let mut set = self.group1_set(rec, table, method, args)?;
         let by_record = self.is_al_record_call(method, rec);
+        // What a temporary record may do where the table has no set (`group1_set`).
+        let alone = !rec.borrow().temporary || method == RecordOp::SetRange && self.integer_value(rec, args);
         let r = self.record_op(method, rec, args)?;
-        if matches!(set, Group1Set::Field(_)) {
+        if let (true, Group1Set::Field(field)) = (over_views, &set) {
+            let Some(over) = self.set_over_views(rec, table, *field, alone) else {
+                return temporary_refusal(method);
+            };
+            set = over;
+        }
+        let by_another = matches!(set, Group1Set::Field(_)) && !over_views;
+        if by_another {
             self.serve_refused_call(Group1Op::Record(method))?;
         }
         if matches!(set, Group1Set::TemporaryNotAtSet) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
         }
-        let held =
-            |s: &Self| (s.global_group1.filters.by_table.get(&table)).map_or(String::new(), |e| e.signature.clone());
-        let before = held(self);
-        self.note_group1(table, rec, by_record, set)?;
-        if held(self) != before {
-            self.group1_changed_in_export(table, method)?;
+        let merges = matches!(set, Group1Set::Field(_));
+        self.write_group1((table, rec), method, (by_record, by_another), set)?;
+        if over_views && merges {
+            self.field_written_over_views(rec, table);
         }
         Ok(r)
     }
@@ -823,7 +907,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(());
         }
-        if from_set {
+        if from_set && !entry.by_view() {
             let op = match reader {
                 RowReader::Page => Group1Op::Page,
                 RowReader::ItemOrElement => Group1Op::RowRead,
@@ -838,7 +922,7 @@ impl Session {
     pub(crate) fn group1_refuse_field_written(&self, rec: &Rec) -> Result<(), Signal> {
         let table = rec.borrow().table;
         match self.global_group1.filters.read(table) {
-            Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::Page),
+            Some(e) if e.field_written && !e.by_view() => self.group1_refusal(e.taken_back(), Group1Op::Page),
             _ => Ok(()),
         }
     }
@@ -854,8 +938,27 @@ impl Session {
         Ok(!matches!(row, Value::Boolean(false) | Value::Integer(0)))
     }
 
+    /// Only views made the set of `rec`'s table ([`MadeIn::View`]), and `rec` does not hold it or is temporary.
+    fn writes_over_views(&self, rec: &Rec, table: u32) -> bool {
+        let r = rec.borrow();
+        let entry = self.global_group1.filters.by_table.get(&table);
+        entry.is_some_and(|e| {
+            e.by_view()
+                && match r.temporary {
+                    true => !e.taken_back(),
+                    false => e.signature != group1_signature(&r),
+                }
+        })
+    }
+
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.
     fn group1_set(&self, rec: &Rec, table: u32, method: RecordOp, args: &[Value]) -> Result<Group1Set, Signal> {
+        if self.writes_over_views(rec, table)
+            && let Some(Value::Integer(p)) = args.first()
+            && let Ok(field) = usize::try_from(*p)
+        {
+            return Ok(Group1Set::Field(field));
+        }
         let entry = self.global_group1.filters.read(table);
         let in_export = self.global_group1.filters.export_runs(table);
         if let Some(e) = entry.filter(|e| e.taken_back() && !(in_export && e.cleared_by_another)) {
@@ -871,7 +974,7 @@ impl Session {
             // clears. No other temporary shape enters this path.
             let entry_empty = match entry {
                 None => true,
-                Some(e) => e.signature.is_empty(),
+                Some(e) => e.signature.is_empty() || e.by_view(),
             };
             if entry_empty && own.is_empty() && self.not_at_sign_set(rec, method, args) {
                 return Ok(Group1Set::TemporaryNotAtSet);
@@ -880,10 +983,7 @@ impl Session {
                 if self.temporary_not_at_clear(rec, method, args, e) {
                     return Ok(Group1Set::TemporaryNotAtClear);
                 }
-                return unsupported(format!(
-                    "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
-                    method.name()
-                ));
+                return temporary_refusal(method);
             }
         }
         let starts_set = || !temporary || set_range && self.integer_value(rec, args);
@@ -913,14 +1013,12 @@ impl Session {
         }
         let measured = match in_export {
             true => None,
-            false => self.field_set_measured(rec, method, args, entry),
+            false => (self.field_set_measured(rec, method, args, entry))
+                .or_else(|| self.field_set_by_any(rec, method, args, entry)),
         };
         match measured {
             Some(field) => Ok(Group1Set::Field(field)),
-            None if temporary => unsupported(format!(
-                "{} in filter group 1 (the global group) on a temporary record (how BC scopes it is not pinned)",
-                method.name()
-            )),
+            None if temporary => temporary_refusal(method),
             None => self.group1_refusal(entry.is_some_and(|e| e.signature.is_empty()), Group1Op::Record(method)),
         }
     }
@@ -1046,6 +1144,16 @@ impl Session {
         let Some(entry) = self.global_group1.filters.read(table) else {
             return Ok(Group1Use::Own);
         };
+        if matches!(
+            op,
+            Group1Op::Record(RecordOp::Truncate) | Group1Op::RecordRef("Truncate")
+        ) {
+            self.truncate_refused(rec, entry)?;
+        }
+        self.mark_merged_set(rec, entry, op);
+        if entry.by_view() {
+            return Ok(self.view_set_use(rec, (table, entry), op, args));
+        }
         if entry.by_rule {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }
@@ -1133,7 +1241,7 @@ impl Session {
             self.drop_old_group1_for_call(rec, entry, op)?;
             return Ok(Group1Use::Own);
         }
-        self.group1_refusal(taken_back, op)
+        self.every_call(rec, (table, entry), op, args, step)
     }
 
     /// The filters the cells of corpus PRs 2363 and 2378 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
@@ -1184,13 +1292,21 @@ impl Session {
 
     /// Runs `f` with `use_` applied to `rec`: the entry's group 1 filters of a [`Group1Use::Shared`] are on the record
     /// only for the call, in place of any it holds. The reader stays in its FindSet loop while FindSet
-    /// and Next find a row ([`Entry::find_set_readers`]).
+    /// and Next find a row ([`Entry::find_set_readers`]). `write`: what `f` writes to group 1 ([`Self::group1_write`]).
     pub(crate) fn with_group1(
         &mut self,
         rec: &Rec,
         use_: Group1Use,
+        write: Option<Group1Write>,
         f: impl FnOnce(&mut Self) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
+        let f = |s: &mut Self| {
+            let r = f(s)?;
+            if let Some(w) = write {
+                s.group1_written(w)?;
+            }
+            Ok(r)
+        };
         let Group1Use::Shared {
             table,
             filters,
@@ -1207,10 +1323,14 @@ impl Session {
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
-        if let Some(op) = asks
+        if let Some((op, found_rows)) = asks
             && let Ok(t) = self.table(rec)
             && self.global_asked_on(&t, op)
         {
+            if found_rows {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneSetEveryCall);
+                return r;
+            }
             return unsupported(format!(
                 "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
                  trigger on (not pinned)",
