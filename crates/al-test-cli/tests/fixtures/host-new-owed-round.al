@@ -245,10 +245,11 @@ codeunit 50835 T
         Expect(6);
     end;
 
-    // Cell A_FN_E_PA (BC 28.5): a part with OnFindRecord and OnNewRecord that showed a line. New() runs nothing; the part's
-    // action runs one pass before its body and one after it, which looks for the line with => first.
+    // Cell A_FN_E_PA (BC 28.5): a part with OnFindRecord and OnNewRecord that showed a line. New() runs nothing. At the part's
+    // action BC stores the host and runs a pass before and after the body. That is not served beside a part whose New() the
+    // runner did not refuse (runner issue 12803): the part is refilled before the action, as the runner did at New() before.
     [Test]
-    procedure FindPartRunsNothingAtNewAndAPassAroundItsAction()
+    procedure FindPartRunsNothingAtNewAndIsRefilledBeforeItsAction()
     var
         Line: Record "HNO Line";
         P: TestPage "HNO Find Doc";
@@ -263,7 +264,7 @@ codeunit 50835 T
         P.New();
         Expect(0);
         P.Lines.Act.Invoke();
-        Wanted := 'F=><;N[H1];N[];N[H1];act;F=>;F=><;N[H1];N[];N[H1];';
+        Wanted := 'F=><;act;';
         if Log.Take() <> Wanted then
             Error('wanted %1 got %2', Wanted, Log.Take());
     end;

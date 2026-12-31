@@ -25,6 +25,21 @@ fn a_part_without_a_link_keeps_the_refusal_at_new() {
     );
 }
 
+/// What BC runs for the part when the host moves off the row of `New()` is measured and not implemented (runner issue 12803): a
+/// move after a typed key keeps the refusal the part had without this module.
+#[test]
+fn a_move_after_a_typed_key_refuses() {
+    let what = "        P.\"No.\".SetValue('N1');\n        Expect(6);\n";
+    assert_eq!(FIXTURE.matches(what).count(), 1);
+    let src = FIXTURE.replace(what, "        P.\"No.\".SetValue('N1');\n        P.Next();\n");
+    let outcomes = run_with_deps(&[], &src);
+    assert!(
+        outcomes.iter().any(|(name, o)| name.contains("EditRowNewKey")
+            && matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+        "{outcomes:?}"
+    );
+}
+
 /// Only host reads and Close are measured after the two rounds of a typed name: an action of the host refuses.
 #[test]
 fn a_call_after_the_rounds_of_a_typed_name_refuses() {
