@@ -144,45 +144,33 @@ fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
     run_apps(&sys, &partner, &lazy_tests(&tests.concat()))
 }
 
-// A holder that depends on the number of setup asks before the login keeps the first refusal, although the second run opens:
-// BC asks for more tables than the runner (`second_login::refuse_unmade_asks`; 17 on BC 28.5 where the runner counts 8,
-// `login_enum_list_cache_tests.rs` an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused). So does
-// every test when an ask writes a row or first makes a holder. A holder an ask fills for a table both ask is served.
+// The second run asks the setup of the tables BC asks before the login, each once and in BC's order, whether the program
+// holds the table (154 below, which this login code writes) or not (corpus PR 3102,
+// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
 #[test]
-fn a_holder_that_counts_the_setup_asks_keeps_the_first_refusal() {
+fn a_holder_sees_every_setup_ask_before_the_login_once_and_in_order() {
     let [sys, partner] = lazy_apps("");
-    let log = "table 60922 \"Ask Log\" { fields { field(1; No; Integer) { AutoIncrement = true; } } }
-        codeunit 60923 Late { SingleInstance = true; var On: Boolean; procedure Set() begin On := true; end; }";
-    let run = |ask: &str| {
+    let run = |ask: &str, want: &str| {
         let partner = partner
             .replace(
                 "From := Who; end;",
-                "From := Who; end; procedure Add() begin From += 'x'; end;",
+                "From := Who; end; procedure Add(Id: Integer) begin From += Format(Id, 0, 9) + ' '; end;",
             )
-            .replace(
-                "var L: Codeunit Lazy; begin L.Fill('ask'); end; }",
-                &format!("var L: Codeunit Lazy; G: Record \"Ask Log\"; T: Codeunit Late; begin {ask} end; }} {log}"),
-            );
-        run_apps(&sys, &partner, &lazy_tests(READS_LAZY)).0
+            .replace("begin L.Fill('ask'); end; }", &format!("begin {ask} end; }}"));
+        let reads = READS_LAZY.replace("'ask'", want);
+        run_apps(&sys, &partner, &lazy_tests(&reads)).0
     };
-    for ask in [
-        "L.Fill('ask'); L.Add();",
-        "L.Fill('ask'); if TableId <> 60922 then G.Insert();",
-        "L.Fill('ask'); if TableId = 472 then T.Set();",
-    ] {
-        let o = run(ask);
-        assert!(not_run_for(&o[0].1, "changed it before the first test"), "{ask}: {o:?}");
-    }
-    let o = run("if TableId = 154 then L.Fill('ask');");
+    let o = run("L.Add(TableId);", "'2000000073 9008 154 '");
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    let o = run("if TableId = 154 then L.Fill('ask');", "'ask'");
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// A holder that fills on the ask for a table only the Base Application's login code writes (9150; BC gives "ask" where that
-// app is installed): a program that does not load the app makes no such ask, so the login fills it here, and the read stays
-// refused. One that the short list of the System Application fills too (2000000073) is served. A program that loads the Base
-// Application gets no second check: here nothing writes 9150, so the second run's value stands.
+// A holder that fills on the ask for a table BC asks only with the Base Application (9150) holds "ask" in a program that
+// loads that app and "login" in one that does not (corpus PR 3102, "LFH T First Session"/T03_HolderTheAskForTable9150Fills
+// and "LFS T First Session"/T03_HolderTheAskForTable9150Fills). BC asks for 2000000073 in both.
 #[test]
-fn a_holder_only_a_base_application_ask_fills_stays_refused_without_that_app() {
+fn a_holder_only_a_base_application_ask_fills_depends_on_that_app() {
     let run = |asked: &str, base: &[(&str, &[&str], &str)]| {
         let [sys, partner] = lazy_apps("");
         let partner = partner.replace(
@@ -204,51 +192,15 @@ fn a_holder_only_a_base_application_ask_fills_stays_refused_without_that_app() {
         let mut o = outcomes_and_hits_with(&apps, &publishers, "T", TestIsolation::Codeunit).0;
         o.remove(0).1
     };
-    let refused = run("9150", &[]);
-    assert!(not_run_for(&refused, "changed it before the first test"), "{refused:?}");
-    assert_eq!(run("2000000073, 154, 9150", &[]), Outcome::Pass);
-    let with_base = run("9150", &[(al_ir::BASE_APPLICATION_APP_ID, &[], "")]);
+    let base: &[(&str, &[&str], &str)] = &[(al_ir::BASE_APPLICATION_APP_ID, &[], "")];
+    let alone = run("9150", &[]);
     assert!(
-        matches!(&with_base, Outcome::Fail(why) if why.contains("from login")),
-        "{with_base:?}"
+        matches!(&alone, Outcome::Fail(why) if why.contains("from login")),
+        "{alone:?}"
     );
-}
-
-// The check compares what a holder holds by value, whatever the type of the global: one that every ask changes stays refused,
-// the same one that only the first ask fills is served. A type with no form to compare (an HttpClient) stays refused.
-#[test]
-fn a_holder_is_compared_by_value_for_every_type_of_global() {
-    let [sys, partner] = lazy_apps("");
-    let run = |global: &str, change: &str, guard: &str| {
-        let partner = partner
-            .replace("O: Record Other;", &format!("O: Record Other; {global}; N: Integer;"))
-            .replace(
-                "From := Who; end;",
-                &format!("From := Who; end; procedure Next() begin if {guard} then exit; N := 1; {change} end;"),
-            )
-            .replace("begin L.Fill('ask'); end; }", "begin L.Fill('ask'); L.Next(); end; }")
-            + " enum 60924 Step { value(0; Zero) { } value(1; One) { } }
-                codeunit 60925 Inner { var I: Integer; procedure Up() begin I += 1; end; }";
-        run_apps(&sys, &partner, &lazy_tests(READS_LAZY)).0
-    };
-    for (global, change) in [
-        ("G: List of [Enum Step]", "G.Add(Step::One);"),
-        ("G: Dictionary of [Integer, Text]", "G.Add(G.Count(), 'x');"),
-        ("G: Record Other", "G.SetFilter(No, G.GetFilter(No) + 'X');"),
-        ("G: Record Other temporary", "G.No := G.No + 'X'; G.Insert();"),
-        ("G: Codeunit Inner", "G.Up();"),
-        ("G: array[2] of Integer", "G[2] += 1;"),
-    ] {
-        let o = run(global, change, "false");
-        assert!(
-            not_run_for(&o[0].1, "changed it before the first test"),
-            "{global}: {o:?}"
-        );
-        let o = run(global, change, "N = 1");
-        assert_eq!(o[0].1, Outcome::Pass, "{global}: {o:?}");
-    }
-    let o = run("G: HttpClient", "G.Timeout(1000);", "N = 1");
-    assert!(not_run_for(&o[0].1, "changed it before the first test"), "{o:?}");
+    assert_eq!(run("9150", base), Outcome::Pass);
+    assert_eq!(run("2000000073", &[]), Outcome::Pass);
+    assert_eq!(run("2000000073", base), Outcome::Pass);
 }
 
 /// Test codeunit `T` of `tests` with Microsoft's app `sys` and the partner app `partner`.

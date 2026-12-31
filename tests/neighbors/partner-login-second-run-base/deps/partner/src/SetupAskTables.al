@@ -101,7 +101,9 @@ codeunit 60906 "PL Table Asks"
         JobQueue: Codeunit "PL Job Queue Table Fill";
         Log: Codeunit "PL Ask Log";
     begin
-        Log.Add(TableId);
+        // The test runner writes its own tables after the login.
+        if not (TableId in [130400 .. 130499]) then
+            Log.Add(TableId);
         if TableId = 9150 then
             Base.Fill('ask');
         if TableId = 2000000073 then

@@ -62,12 +62,20 @@ fn tests(state: &str) -> String {
 const ENTRY: &str = "partner-login-enum-list-cache";
 
 fn run(partner_app: &str, state: &str) -> OutcomesAndHits {
+    run_beside(&[], partner_app, state)
+}
+
+/// [`run`] in a program that also has the apps `more`.
+fn run_beside(more: &[(&str, &[&str], &str)], partner_app: &str, state: &str) -> OutcomesAndHits {
+    let tests = tests(state);
+    let mut apps = more.to_vec();
+    apps.extend([
+        ("dep", &[][..], SYS),
+        ("dep2", &["dep"], partner_app),
+        ("main", &["dep2"], &tests),
+    ]);
     outcomes_and_hits_with(
-        &[
-            ("dep", &[], SYS),
-            ("dep2", &["dep"], partner_app),
-            ("main", &["dep2"], &tests(state)),
-        ],
+        &apps,
         &[("dep", "Microsoft"), ("dep2", "Probe")],
         "T",
         TestIsolation::Codeunit,
@@ -225,30 +233,30 @@ const DECIDED: &str = "No,No,Yes,0";
 
 // Review round 1 of PR 9727, H1: login subscriber S1 writes a row, the cache's own setup-ask subscriber fills the list in
 // that ask, then login subscriber S2 sets Decided outside any raise. The gate's probe measured no change before the
-// subscriber's: main's refusal. The second run does not lift it: every ask adds to the list, and BC asks for more tables than
-// the runner (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`; `second_login::refuse_unmade_asks`).
+// subscriber's: main's refusal. The second run serves it: every ask adds to the list, the 16 before the login with the Base
+// Application (`second_login::asked_before`) and the one of S1's row (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`).
 #[test]
-fn an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused() {
+fn an_enum_list_every_setup_ask_adds_to_holds_bcs_count() {
     let partner_app = format!(
         "{} codeunit 60946 ULogin2 {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L() var C: Codeunit \"U Cache\"; begin C.Decide(); end; }}",
         partner("U Module", "", "C.Fill();", "G.K := 'L'; if G.Insert() then;")
     );
-    let o = run(&partner_app, "No,No,Yes,1");
-    refused(&o, "its global Modules is of a type other than");
+    let base = (al_ir::BASE_APPLICATION_APP_ID, &[][..], "");
+    from_the_second_run(&run_beside(&[base], &partner_app, "No,No,Yes,17"));
 }
 
-// The same count when no code of the run writes a row: BC's login asks all the same, so the setup-ask subscribers are
-// compiled for the login (al-sema `reach_install_events`) and the check sees the list grow. The sixth Boolean keeps the
-// first run's gate out.
+// The count when no code of the run writes a row: BC's login asks all the same (the two tables of corpus PR 3102,
+// "LFS T First Session"/T01_TablesAskedBeforeTheLogin), so the setup-ask subscribers are compiled for the login (al-sema
+// `reach_install_events`). The sixth Boolean keeps the first run's gate out.
 #[test]
-fn an_enum_list_a_setup_ask_adds_to_keeps_the_read_refused_when_nothing_writes() {
+fn an_enum_list_a_setup_ask_adds_to_grows_when_nothing_writes() {
     let o = run(
         &partner("U Module", "Sixth: Boolean;", "C.Fill();", "C.Decide();"),
-        "No,No,Yes,0",
+        "No,No,Yes,2",
     );
-    refused(&o, "its global Modules is of a type other than");
+    from_the_second_run(&o);
 }
 
 // H3: the measured global sets by equality. A sixth Boolean, a second and a third list of the closed enum, and a list of

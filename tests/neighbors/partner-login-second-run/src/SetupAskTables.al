@@ -27,15 +27,6 @@ codeunit 60974 "PL Table Tests"
         Expect(Holder.Get(), 'ask');
     end;
 
-    // The stand-in for Microsoft's login code also writes its own table 154.
-    [Test]
-    procedure TablesAskedBeforeTheLogin()
-    var
-        Holder: Codeunit "PL Ask Log";
-    begin
-        Expect(Holder.Get(), 'asked 2000000073 9008 154 ');
-    end;
-
     local procedure Expect(Got: Text; Want: Text)
     begin
         if Got <> Want then
