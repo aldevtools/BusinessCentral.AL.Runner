@@ -43,6 +43,10 @@ pub(super) enum MoreCalls {
     /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
     /// `filter_new_line.rs`.
     OtherTableDeleted,
+    /// Those gaps, and GoToKeys that found their row, before or after value reads (corpus PR 3115, "LT ORQ Tests").
+    GoToKey,
+    /// The calls of `GoToKey`, and SetValues of controls bound to page variables ("LT ORZ Tests": `J_*_same_none`).
+    VarWrites,
 }
 
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
@@ -559,10 +563,17 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
+        let go_to_key = TestCall::Page(al_builtins::page_op::PageMethod::GoToKey);
+        let answered = |c: TestCall| match more {
+            MoreCalls::GoToKey => c == go_to_key,
+            MoreCalls::VarWrites => c == go_to_key || var_write(c),
+            MoreCalls::None | MoreCalls::OtherTableDeleted => false,
+        };
+        // `no`: the call answered no, a GoToKey found no row.
         let reads = earlier
             .iter()
             .filter(|c| !c.failed)
-            .all(|c| c.call == TestCall::Read && !c.no);
+            .all(|c| (c.call == TestCall::Read && !c.no) || (answered(c.call) && (var_write(c.call) || !c.no)));
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

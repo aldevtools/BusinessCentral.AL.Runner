@@ -51,8 +51,14 @@ impl Session {
             return Ok(false);
         }
         line.cursor = Some(self.row_key(&self.page_rec(st))?);
+        // On an opened line the move has read that row, so no read of it comes before the next SetValue (corpus PR 3115,
+        // "LT ORS Tests": `M_K_N_K`).
+        if line.opened {
+            line.server.clone_from(&line.cursor);
+        }
         if let Some(l) = &mut st.borrow_mut().filter_line {
             l.cursor.clone_from(&line.cursor);
+            l.server.clone_from(&line.server);
         }
         Ok(true)
     }
@@ -216,10 +222,10 @@ impl Session {
     /// Whether a fill from the row the page returns to ends above it. Read it before the page leaves its rows
     /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
     /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
-    pub(super) fn loads_end_above(st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
-        if line.opened && line.on_row() && !line.back_from_line {
-            let more_after = view.at + load_size() < view.rows.len();
-            return more_after.then_some(EndsAbove::FirstLoad);
+    pub(super) fn loads_end_above(&self, st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
+        // `opened_fill.rs` owns those fills; this is the answer for the counts without a cell there.
+        if line.fills_by_read_rule() {
+            return (view.at + load_size() < view.rows.len()).then_some(EndsAbove::FirstLoad);
         }
         let first = st.borrow().window.first().map(|w| w.key.clone());
         let on_first_held = matches!((&line.cursor, &first), (Some(c), Some(f)) if Self::same_key(c, f));
@@ -292,11 +298,14 @@ impl Session {
         deleted: Option<usize>,
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
-        view.ends = Self::loads_end_above(st, line, &view);
+        view.ends = self.loads_end_above(st, line, &view);
         let at = view.at;
         if deleted.is_some() && at > 0 {
             return Ok(false);
         }
+        let reads = line
+            .fills_by_read_rule()
+            .then(|| self.opened_action_reads(st, line, &view, deleted.is_some()));
         line.refilled = true;
         Self::off_the_line(st);
         if let Some(goes) = deleted {
@@ -310,7 +319,12 @@ impl Session {
             }
             view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
         }
-        self.client_fill(st, line, &mut view, true)?;
+        match &reads {
+            Some(reads) => self.opened_fill(st, line, &mut view, reads)?,
+            None => {
+                self.client_fill(st, line, &mut view, true)?;
+            }
+        }
         line.long_view = true;
         self.client_current(st, line, &view.rows[at])?;
         st.borrow_mut().refresh.cancel();

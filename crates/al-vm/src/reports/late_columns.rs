@@ -34,7 +34,7 @@ fn nested_items_measured(run: &Run, r: ItemRef) -> bool {
 }
 
 /// The one gate of the late read and of the measured column errors, for a dataset that lets columns wait
-/// (`Dataset::columns_late`): a report without extensions whose whole tree around `r` (its top-level item and all
+/// (`Dataset::xml`): a report without extensions whose whole tree around `r` (its top-level item and all
 /// below) is measured. In such a tree a row with nested items waits (the shapes of report "P75 Tree"), and every
 /// column error is measured, also of a source that calls no procedure (corpus-pr3142:"PColE Tests",
 /// corpus-pr3142:"PColN Tests", corpus-pr3142:"PColS Tests"). One unmeasured item keeps the whole tree on the early
@@ -51,9 +51,8 @@ impl Session {
     /// Opens the `DataItem` element of the current row of item `r`, after `OnAfterGetRecord` and before the nested items.
     pub(super) fn dataset_begin(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
         // The row above a written row is written first.
-        let late = self.report.dataset.as_ref().is_some_and(|d| d.columns_late)
-            && !run.children(r).is_empty()
-            && tree_measured(run, r);
+        let late =
+            self.report.dataset.as_ref().is_some_and(|d| d.xml) && !run.children(r).is_empty() && tree_measured(run, r);
         if !late {
             self.write_late_rows(run)?;
         }
@@ -145,7 +144,7 @@ impl Session {
         let mut early = row.early.into_iter();
         // A row that did not wait has no early read.
         let once = early.as_slice().iter().any(Option::is_none);
-        let measured = self.report.dataset.as_ref().is_some_and(|d| d.columns_late) && tree_measured(run, r);
+        let measured = self.report.dataset.as_ref().is_some_and(|d| d.xml) && tree_measured(run, r);
         let mut columns = Vec::new();
         for c in &item.columns {
             let late = self.dataset_column(c, &owner, object, table, rec, measured);

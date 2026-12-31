@@ -110,6 +110,7 @@ mod gone_only_row_y80;
 mod gone_row_key_filter_relation;
 mod gone_row_rec_on_unheld_key;
 mod journal_batch_switch;
+mod key_spelling_rename;
 mod listpart_table_validate_empty_error;
 mod load_lines_first_read;
 mod lookup_empty_error;

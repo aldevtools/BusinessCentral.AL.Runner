@@ -313,7 +313,7 @@ fn open_company(
         }
         LoginPlan::Run => login(session)?,
     };
-    session.note_login_end();
+    session.note_login_end(wrote.partner_login.bound());
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
