@@ -297,6 +297,7 @@ mod card_insert_xrec;
 mod part_held_row;
 mod part_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
+pub(crate) use control_trigger_row::TriggerRow;
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;

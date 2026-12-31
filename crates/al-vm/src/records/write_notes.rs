@@ -55,6 +55,7 @@ impl Session {
         (run, changed): (bool, Vec<u32>),
         failed_insert_source_version: Option<i64>,
     ) {
+        self.pages.trigger_row.note_modify(rec);
         if rec.borrow().temporary {
             return;
         }

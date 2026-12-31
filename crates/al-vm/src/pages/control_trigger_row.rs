@@ -5,6 +5,7 @@
 //! `go_to_key_on_changed_row`, `close_on_changed_row`, `changed_row_step`.
 
 use super::*;
+use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -14,6 +15,26 @@ pub(super) struct RowBefore {
     /// Per field the count of content edits of its Blob: the snapshot shares the Blob with Rec, and a Modify in the trigger
     /// takes the written mark away again.
     blob_edits: Vec<Option<u32>>,
+    /// The page's count of CurrPage.SaveRecord calls.
+    saves_asked: u32,
+    /// The watch of the trigger this one runs in.
+    outer: TriggerRow,
+}
+
+/// Watches the page's Rec while a control trigger runs.
+#[derive(Default)]
+pub(crate) struct TriggerRow {
+    rec: Option<std::rc::Weak<RefCell<RecordState>>>,
+    modified: bool,
+}
+
+impl TriggerRow {
+    /// `rec` stored its row with a Modify.
+    pub(crate) fn note_modify(&mut self, rec: &Rec) {
+        if self.rec.as_ref().is_some_and(|r| r.as_ptr() == Rc::as_ptr(rec)) {
+            self.modified = true;
+        }
+    }
 }
 
 /// What the page does with the changed row when it leaves it or closes on it.
@@ -50,6 +71,8 @@ pub struct ChangedRow {
     phase: Phase,
     /// An OnDrillDown left a change unstored on a list whose ModifyAllowed is false: a step nobody measured is refused.
     refuses_other_steps: bool,
+    /// The trigger stored the row itself.
+    is_stored: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -84,7 +107,7 @@ fn same_beside_blobs(a: &[Value], b: &[Value]) -> bool {
 
 impl Session {
     /// The row a control trigger is about to see; `None` on a page that stands on no stored row.
-    pub(super) fn row_before_trigger(&self, st: &St) -> Option<RowBefore> {
+    pub(super) fn row_before_trigger(&mut self, st: &St) -> Option<RowBefore> {
         let on_row = {
             let s = st.borrow();
             s.open && s.cursor == Cursor::Row && !s.draft
@@ -92,10 +115,17 @@ impl Session {
         if !on_row || !self.has_source(st) {
             return None;
         }
-        let fields = self.page_rec(st).borrow().fields.to_vec();
+        let rec = self.page_rec(st);
+        let fields = rec.borrow().fields.to_vec();
+        let watch = TriggerRow {
+            rec: Some(Rc::downgrade(&rec)),
+            modified: false,
+        };
         Some(RowBefore {
             blob_edits: blob_edits(&fields),
             fields,
+            saves_asked: st.borrow().saves_asked,
+            outer: std::mem::replace(&mut self.pages.trigger_row, watch),
         })
     }
 
@@ -109,36 +139,104 @@ impl Session {
 
     /// The page holds the row the trigger of `m` changed; true when it holds one
     /// (corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First, P01_AE_Modify_First, P01_LU_Modify_First).
-    pub(super) fn hold_changed_row(&mut self, st: &St, before: &RowBefore, m: PageMethod) -> Result<bool, Signal> {
-        if !self.trigger_changed_row(st, before) {
+    pub(super) fn hold_changed_row(&mut self, st: &St, before: &mut RowBefore, m: PageMethod) -> Result<bool, Signal> {
+        let watch = std::mem::replace(&mut self.pages.trigger_row, std::mem::take(&mut before.outer));
+        // No cell calls CurrPage.SaveRecord in the trigger: main's answer.
+        let page_saved = st.borrow().saves_asked != before.saves_asked;
+        if !page_saved && !self.trigger_changed_row(st, before) {
             return Ok(self.shown_changed_row(st)?.is_some());
         }
-        st.borrow_mut().changed_row = None;
+        let next = match page_saved {
+            true => None,
+            false => self.row_after_trigger(st, before, watch.modified, m)?,
+        };
+        if next.is_none() {
+            self.let_go_of_changed_row(st)?;
+        }
+        let held = next.is_some();
+        st.borrow_mut().changed_row = next;
+        Ok(held)
+    }
+
+    /// The row a trigger left, on a page of the cells: assigned with its stored row as it was, or stored by one Modify of Rec
+    /// itself (`own_modify`). A row that another variable, a Delete or a RecordRef wrote is main's.
+    fn row_after_trigger(
+        &mut self,
+        st: &St,
+        before: &RowBefore,
+        own_modify: bool,
+        m: PageMethod,
+    ) -> Result<Option<ChangedRow>, Signal> {
         let Some(rule) = self.changed_row_rule(st)? else {
-            return Ok(false);
+            return Ok(None);
         };
         let rec = self.page_rec(st);
         let fields = rec.borrow().fields.to_vec();
         let table = self.table(&rec)?;
         if !Self::same_key(&table.primary_key(&before.fields), &table.primary_key(&fields)) {
-            return Ok(false);
+            return Ok(None);
         }
         let stored = self.stored_row(&rec)?;
-        if stored.is_none() {
-            return Ok(false);
+        let is_stored = own_modify
+            && stored
+                .as_ref()
+                .is_some_and(|row| Self::same_but_unwritten_blobs(&fields, row));
+        let as_read = !own_modify
+            && stored
+                .as_ref()
+                .is_some_and(|row| same_beside_blobs(&before.fields, row));
+        if !is_stored && !as_read {
+            return Ok(None);
         }
-        let is_stored = stored
-            .as_ref()
-            .is_some_and(|row| Self::same_but_unwritten_blobs(&fields, row));
-        st.borrow_mut().changed_row = Some(ChangedRow {
+        Ok(Some(ChangedRow {
             blob_edits: blob_edits(&fields),
             fields,
             stored,
             rule,
             phase: Phase::Shown,
             refuses_other_steps: m == PageMethod::DrillDown && rule != Rule::Saves && !is_stored,
-        });
-        Ok(true)
+            is_stored,
+        }))
+    }
+
+    /// Whether a read of the page's own rows shows the held row too: the rows of the page took the stored change
+    /// (`row_stored_as_shown`), and the page only records at Close (Y61ModifyDeniedSave.al:164
+    /// G617a_Temp_NotEditable_DrillDownModify_ThenFirst `first shown` = `A/9`). The step then needs no assumption.
+    fn rows_show_held(&self, st: &St, held: &ChangedRow) -> Result<bool, Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        let s = st.borrow();
+        Ok(held.is_stored
+            && held.rule == Rule::RecordsAtClose
+            && (s.window.iter())
+                .find(|w| Self::same_key(&w.key, &key))
+                .is_some_and(|w| Self::same_values(&w.shown, &held.fields)))
+    }
+
+    /// Whether the page's second save of a row the trigger stored runs no AL code: it then writes the same values again, and
+    /// closing without it gives the same result.
+    fn second_save_runs_no_code(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.declares_record_trigger(st, &["onbeforemodify", "onmodify", "onaftermodify"]) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let temporary = rec.borrow().temporary;
+        Ok(!self.listened(&table, "onbeforemodifyevent", None)?
+            && !self.listened(&table, "onaftermodifyevent", None)?
+            && (temporary || !self.global_enabled(&table, GlobalOp::Modify)?))
+    }
+
+    /// Whether `how` moves a list off its row, seen from the rows it has read. A move that finds no row there is in no cell.
+    fn leaves_list_row(&self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        let s = st.borrow();
+        let Some(at) = s.window.iter().position(|w| Self::same_key(&w.key, &key)) else {
+            return Ok(false);
+        };
+        Ok(match how {
+            PageMethod::First | PageMethod::Previous => at > 0,
+            _ => at + 1 < s.window.len(),
+        })
     }
 
     /// The pages of the cells: a List or Card the test opened with OpenView, without parts, whose only row trigger is
@@ -295,9 +393,26 @@ impl Session {
         let Some(held) = self.shown_changed_row(st)? else {
             return Ok(None);
         };
-        assume(Assumption::PageKeepsRowOfControlTrigger);
         if how == PageMethod::First && self.on_first_list_row(st)? {
+            if self.rows_show_held(st, &held)? {
+                return Ok(None);
+            }
+            assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(Some(Value::Boolean(true)));
+        }
+        if self.page_type(st) == Some(&al_ir::PageType::List) {
+            if !self.leaves_list_row(st, how)? {
+                self.let_go_of_changed_row(st)?;
+                return Ok(None);
+            }
+        } else if held.is_stored && self.second_save_runs_no_code(st)? {
+            // A card reads the stored row at every move: nothing differs without the held row.
+            st.borrow_mut().changed_row = None;
+            return Ok(None);
+        }
+        // Without the held row a RecordsAtClose page moves on just the same, unless it refuses the drill-down.
+        if held.rule != Rule::RecordsAtClose || held.refuses_other_steps {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
         }
         match held.rule {
             Rule::Saves => Self::save_changed_row_now(st),
@@ -321,6 +436,13 @@ impl Session {
         if refused || held.is_some() {
             let own = Self::same_key(&self.row_key(&self.page_rec(st))?, key);
             let first = self.on_first_list_row(st)?;
+            let shows = match &held {
+                Some(h) => self.rows_show_held(st, h)?,
+                None => false,
+            };
+            if own && first && shows {
+                return self.page_go_to_key_captions(st, key);
+            }
             if own && (refused || first) {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
                 return Ok(Value::Boolean(true));
@@ -340,6 +462,10 @@ impl Session {
     /// TestPage.Close while the page holds a changed row (see [`Rule`]).
     pub(super) fn close_on_changed_row(&mut self, st: &St) -> Result<Value, Signal> {
         let records = match self.shown_changed_row(st)? {
+            Some(held) if held.rule == Rule::Saves && held.is_stored && self.second_save_runs_no_code(st)? => {
+                st.borrow_mut().changed_row = None;
+                false
+            }
             Some(held) => {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
                 match held.rule {

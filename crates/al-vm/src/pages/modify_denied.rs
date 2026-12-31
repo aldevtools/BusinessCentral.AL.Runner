@@ -20,13 +20,13 @@ impl Session {
     ///
     /// What the pages of the cells do with the changed row at the next step is in `control_trigger_row.rs`.
     pub(super) fn navigate_settled(&mut self, st: &St, idx: usize, m: PageMethod) -> Result<Value, Signal> {
-        let before = self.row_before_trigger(st);
+        let mut before = self.row_before_trigger(st);
         let r = self.control_navigate(st, idx, m)?;
-        let held = match &before {
+        let held = match &mut before {
             Some(before) => self.hold_changed_row(st, before, m)?,
             None => false,
         };
-        if held || m != PageMethod::DrillDown {
+        if m != PageMethod::DrillDown {
             return Ok(r);
         }
         let shape = {
@@ -47,6 +47,7 @@ impl Session {
         };
         if Self::same_values(&st.borrow().window[at].stored, &rec.borrow().fields)
             || self.row_stored_as_shown(st, &rec, false)?
+            || held
         {
             return Ok(r);
         }
