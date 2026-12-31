@@ -149,7 +149,7 @@ impl Session {
             self.set_view_in(&copy, &table, view, Some(parts::LINK_GROUP), false, true, false)?;
         }
         if let Some(raw) = source_view {
-            let view = crate::views::page_source_view(&table, &raw)?.view;
+            let view = crate::views::page_source_view(&table, &crate::views::property_view(&raw))?.view;
             self.set_view_in(&copy, &table, &view, Some(2), sub_view.is_some(), false, false)?;
         }
         let c = copy.borrow();
