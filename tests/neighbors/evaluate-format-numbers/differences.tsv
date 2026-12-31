@@ -26,3 +26,11 @@ EFN Cells::RecordIdNameFormat0	ASSUMED ran-after-refused-step (false on main and
 EFN Cells::RecordIdNameFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
 EFN Cells::StatementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::VarParameterFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
+EFN Cells::DurationCodeSevenWithOneFormat2	REFUSED Evaluate of `1 7 1 0` into Duration with format 2
+EFN Cells::DurationCodeTenFormat2	REFUSED Evaluate of `1 0 2 10` into Duration with format 2
+EFN Cells::DurationExponentFormat2	REFUSED Evaluate of `1e3` into Duration with format 2
+EFN Cells::DurationFiveNumbersFormat2	REFUSED Evaluate of `1 0 2 3 4` into Duration with format 2
+EFN Cells::DurationFractionOfDaysFormat2	REFUSED Evaluate of `1.5 0 1 2` into Duration with format 2
+EFN Cells::DurationHourReachesDayFormat2	REFUSED Evaluate of `1 0 25 2` into Duration with format 2
+EFN Cells::DurationLeadingZeroFormat2	REFUSED Evaluate of `1 0 05 2` into Duration with format 2
+EFN Cells::DurationQuestionMarkFormat2	REFUSED Evaluate of `?` into Duration with format 2
