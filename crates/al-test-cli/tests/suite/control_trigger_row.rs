@@ -230,10 +230,7 @@ fn observed(procedures: &str, body: &str) -> (String, bool) {
     let Outcome::Fail(text) = outcome else {
         panic!("{outcome:?}")
     };
-    (
-        text.clone(),
-        marks.contains(&Assumption::PageKeepsRowOfControlTrigger),
-    )
+    (text.clone(), marks.contains(&Assumption::PageKeepsRowOfControlTrigger))
 }
 
 fn drill(mode: &str, step: &str) -> (String, bool) {
@@ -289,10 +286,7 @@ fn a_list_that_allows_no_modify_records_the_error_at_close_or_raises_it() {
     );
     let denied = "var P: TestPage \"SV Denied\"; begin Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); \
         asserterror P.Close(); Error('OBS<%1>', GetLastErrorText()); end;";
-    assert_eq!(
-        observed("", denied),
-        ("OBS<Page cannot be saved.>".into(), true)
-    );
+    assert_eq!(observed("", denied), ("OBS<Page cannot be saved.>".into(), true));
 }
 
 /// Y61ModifyDeniedSave.al:164 (G617a) is main's clean pass; a second save that runs no AL code changes nothing.
