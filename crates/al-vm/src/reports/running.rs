@@ -13,9 +13,59 @@ pub(crate) enum Started {
     RequestPage,
     /// A Run or RunModal that was refused because the variable ran before: the variable is fresh and runs again.
     Refused,
+    /// A RunModal that raised: the variable holds a new instance, which nothing has used yet.
+    Raised,
 }
 
 impl Session {
+    /// The variable in `place` held `old` when its RunModal ended with `r`. A RunModal that raises leaves a new instance there,
+    /// as Run does after every end: OnInitReport runs again at the next use, and no value, table view, Language or
+    /// UseRequestPage of `old` is left (assumption `report-run-modal-raised`). Another variable that was assigned `old` keeps
+    /// it, and a parameter by value shares the new instance with its caller. Not the bare `RunModal()` in a procedure of `old`
+    /// and not a RunModal of the report that runs now, which keep it, nor a refused one, which cleared `old` already.
+    pub(crate) fn report_after_run_modal(
+        &mut self,
+        r: Result<Value, Signal>,
+        old: &Inst,
+        place: &ir::Place,
+        f: &mut crate::Frame,
+    ) -> Result<Value, Signal> {
+        let kept = old.borrow().rerun || Rc::ptr_eq(&f.instance, old) || self.runs_by_run(old);
+        if kept || !matches!(r, Err(Signal::Error(_))) {
+            return r;
+        }
+        let engine = self.engine.clone();
+        let routine = &engine.program.objects[f.object].routines[f.routine];
+        if matches!(place, ir::Place::Local(i) if routine.by_var.get(*i) == Some(&false)) {
+            self.report_clear(old)?;
+            self.report_mark_started(old, Started::Raised);
+        } else {
+            let fresh = self.report_fresh_instance(old);
+            self.report_mark_started(&fresh, Started::Raised);
+            self.write(place, Value::Codeunit(fresh), f)?;
+        }
+        r
+    }
+
+    /// The next use of a report variable whose instance was replaced: OnInitReport is to run again.
+    pub(super) fn start_again(&mut self, inst: &Inst) {
+        if !std::mem::take(&mut inst.borrow_mut().rerun) {
+            return;
+        }
+        inst.borrow_mut().initialized = false;
+        let of = Rc::as_ptr(inst);
+        let started = &mut self.report.report_started;
+        if let Some(at) = (started.iter()).position(|(w, how)| *how == Started::Raised && w.as_ptr() == of) {
+            started.swap_remove(at);
+            assume(Assumption::ReportRunModalRaised);
+        }
+    }
+
+    /// Whether a Run or RunModal of `inst` runs now.
+    fn runs_by_run(&self, inst: &Inst) -> bool {
+        (self.report.report_running.iter()).any(|r| r.by_run && r.inst.as_ptr() == Rc::as_ptr(inst))
+    }
+
     /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
     /// already ran. The refused call leaves the variable fresh (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain,
     /// corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused `ran=No parent=[] child=[]`), except the bare
@@ -70,12 +120,7 @@ impl Session {
     /// error and runs nothing; the run goes on (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption,
     /// Y40_BareRunModal_InsidePreReport, corpus master ac3499d6). A Run there is not pinned.
     pub(super) fn run_of_running_instance(&self, id: al_ir::BuiltinId, inst: &Inst) -> Result<(), Signal> {
-        if !self
-            .report
-            .report_running
-            .iter()
-            .any(|r| r.by_run && r.inst.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-        {
+        if !self.runs_by_run(inst) {
             return Ok(());
         }
         if id == ids::REPORT_RUN_1 {

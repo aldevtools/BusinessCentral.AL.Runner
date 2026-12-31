@@ -465,15 +465,6 @@ impl Session {
                             let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
                             self.report.end_run(outer);
-                            // A RunModal whose trigger raises leaves the Language of a new instance, which the probe of corpus
-                            // PR 3103 measures; nothing else of the variable is measured there, so it stays. The bare
-                            // `RunModal()` in a procedure of the instance keeps the Language too.
-                            if id == ids::REPORT_RUNMODAL_1
-                                && matches!(ran, Err(Signal::Error(_)))
-                                && !Rc::ptr_eq(&running, &inst)
-                            {
-                                self.language_of_new_instance(&inst);
-                            }
                             ran
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
@@ -857,9 +848,7 @@ impl Session {
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
         // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
         // `init`; corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset for the builtins).
-        if std::mem::take(&mut inst.borrow_mut().rerun) {
-            inst.borrow_mut().initialized = false;
-        }
+        self.start_again(inst);
         if inst.borrow().initialized {
             return Ok(());
         }
@@ -931,7 +920,6 @@ impl Session {
         let caller_language = self.report.curr_report_language;
         let r = self.call(object, on_init, inst.clone(), Vec::new());
         self.report.curr_report_language = caller_language;
-        self.note_language_of_init(inst);
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;

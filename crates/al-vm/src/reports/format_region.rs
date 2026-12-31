@@ -44,7 +44,6 @@ impl Session {
             all.push(crate::state::VariableCulture {
                 inst: Rc::downgrade(inst),
                 language: None,
-                from_init: None,
                 by_caller: false,
                 region: None,
                 spent: false,
@@ -53,26 +52,6 @@ impl Session {
             all.len() - 1
         });
         &mut all[at]
-    }
-
-    /// The entry of `inst`, if it has one.
-    fn culture_of_mut(&mut self, inst: &Inst) -> Option<&mut crate::state::VariableCulture> {
-        let mut all = self.report.variable_culture.iter_mut();
-        all.find(|c| c.inst.as_ptr() == Rc::as_ptr(inst))
-    }
-
-    /// OnInitReport of `inst` ended: what it left as `Language` is what a new instance has.
-    pub(super) fn note_language_of_init(&mut self, inst: &Inst) {
-        if let Some(c) = self.culture_of_mut(inst) {
-            c.from_init = c.language;
-        }
-    }
-
-    /// `inst` gets the `Language` of a new instance; every other value of the variable stays.
-    pub(super) fn language_of_new_instance(&mut self, inst: &Inst) {
-        if let Some(c) = self.culture_of_mut(inst) {
-            (c.language, c.by_caller) = (c.from_init, false);
-        }
     }
 
     /// The `FormatRegion` of `inst` outside a run, refused once a run or SaveAs used what the caller set.

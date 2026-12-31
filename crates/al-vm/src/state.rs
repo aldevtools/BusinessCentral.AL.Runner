@@ -998,8 +998,6 @@ pub(crate) struct VariableCulture {
     pub(crate) inst: std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>,
     /// The last language the caller or a trigger assigned; `None` reads as -1.
     pub(crate) language: Option<i32>,
-    /// What OnInitReport left in `language`.
-    pub(crate) from_init: Option<i32>,
     /// The caller assigned `language`, no trigger.
     pub(crate) by_caller: bool,
     pub(crate) region: Option<String>,
