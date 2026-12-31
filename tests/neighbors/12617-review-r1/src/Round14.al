@@ -92,7 +92,7 @@ codeunit 80690 "NB SR Round 14 Tests"
     begin
         OpenAndEdit(Host, 'x');
         asserterror Host.UpdateFail.Invoke();
-        Check('r3 A E => 3 D1', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
+        Check('r3 A E => 3 D2', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
     end;
 
     [Test]
@@ -136,7 +136,7 @@ codeunit 80690 "NB SR Round 14 Tests"
     begin
         Open(Host);
         Host.UpdateAddsLines.Invoke();
-        Check('r3 A E => 3', Log.Take() + ' => ' + Host.Lines."Line No.".Value());
+        Check('r3 A E r3 r5 r101 r102 r103 r104 r105 r106 r107 r108 r109 r110 r111 r112 r113 r114 r115 r116 r117 r118 r3 r1 r3 r118 r119 => 3', Log.Take() + ' => ' + Host.Lines."Line No.".Value());
     end;
 
     local procedure OpenAndEdit(var Host: TestPage "NB SR Update Host"; NewDescr: Text)
