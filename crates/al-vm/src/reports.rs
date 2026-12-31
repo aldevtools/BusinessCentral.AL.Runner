@@ -2392,7 +2392,7 @@ impl Session {
                     self.report_mark_started(&inst, Started::SaveAs);
                 }
                 if result_used {
-                    self.last_error = e;
+                    self.replace_last_error(e);
                     return Ok(Value::Boolean(false));
                 }
                 return Err(Signal::Error(Box::new(e)));
@@ -2407,7 +2407,7 @@ impl Session {
             match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
                 Ok(o) => output = o,
                 Err(e) => {
-                    self.last_error = e;
+                    self.replace_last_error(e);
                     return Ok(Value::Boolean(false));
                 }
             }

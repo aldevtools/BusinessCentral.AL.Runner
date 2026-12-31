@@ -119,7 +119,7 @@ impl Session {
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e;
+        self.replace_last_error(e);
         Ok(())
     }
 
@@ -135,7 +135,7 @@ impl Session {
     fn note_caught(&mut self, e: AlError) {
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e;
+        self.replace_last_error(e);
         self.caught_errors += 1;
         self.effect_log.caught();
     }
@@ -144,7 +144,7 @@ impl Session {
     /// builtin that calls it caught `e` because its result is used.
     pub(crate) fn set_last_error_of_builtin(&mut self, e: AlError) {
         if e.exception == ExceptionKind::Cleared {
-            self.last_error = e;
+            self.replace_last_error(e);
         } else {
             self.note_caught(e);
         }
