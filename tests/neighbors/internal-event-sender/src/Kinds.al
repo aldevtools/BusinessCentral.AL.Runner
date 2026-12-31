@@ -51,6 +51,9 @@ codeunit 53822 "NB Kind Manual Sub"
 
     [EventSubscriber(ObjectType::Report, Report::"NB Processing Report", 'OnKind', '', false, false)]
     local procedure ProcessingReport(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Document", 'OnKind', '', true, true)]
+    local procedure DocumentSkip(Txt: Text) begin end;
 }
 
 // Shapes no cell measures, or that the object head cannot tell apart.
@@ -64,6 +67,9 @@ codeunit 53823 "NB Kind Refused Sub"
 
     [EventSubscriber(ObjectType::Page, Page::"NB Document", 'OnKindBusiness', '', false, false)]
     local procedure PageBusiness(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB Document", 'OnKindProtectedBusiness', '', false, false)]
+    local procedure PageProtectedBusiness(Txt: Text) begin end;
 }
 
 codeunit 53824 "NB Kind Manual Single Sub"
@@ -175,7 +181,7 @@ codeunit 53825 "NB Kind Tests"
                 if EventSubscription.Active and (EventSubscription."Error Information" = '') then
                     ActiveRows += 1;
             until EventSubscription.Next() = 0;
-        if (ActiveRows <> 14) or (EventSubscription.Count() <> 14) then
+        if (ActiveRows <> 15) or (EventSubscription.Count() <> 15) then
             Error('active %1 count %2', ActiveRows, EventSubscription.Count());
     end;
 
@@ -192,15 +198,27 @@ codeunit 53825 "NB Kind Tests"
     end;
 
     [Test]
-    procedure Kind_PageBusinessEvent_Refused()
+    procedure Kind_PageBusinessEvent()
     begin
         Row(53823, 'PageBusiness', 'Business;Page;53855;OnKindBusiness;Yes;;Static-Automatic');
     end;
 
     [Test]
-    procedure Kind_ManualSingleInstance_Refused()
+    procedure Kind_ManualSingleInstance()
     begin
         Row(53824, 'DocumentPage', 'Integration;Page;53855;OnKind;Yes;;Manual');
+    end;
+
+    [Test]
+    procedure Kind_ManualSkipFlags()
+    begin
+        Row(53822, 'DocumentSkip', 'Integration;Page;53855;OnKind;Yes;;Manual');
+    end;
+
+    [Test]
+    procedure Kind_PageProtectedBusinessEvent_Refused()
+    begin
+        Row(53823, 'PageProtectedBusiness', 'Business;Page;53855;OnKindProtectedBusiness;Yes;;Static-Automatic');
     end;
 
     local procedure Row(SubscriberId: Integer; SubscriberFunction: Text; Expected: Text)

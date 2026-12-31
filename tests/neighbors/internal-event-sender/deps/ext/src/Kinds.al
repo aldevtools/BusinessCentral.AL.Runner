@@ -5,6 +5,9 @@ pageextension 53875 "NB Document Ext" extends "NB Document"
 
     [BusinessEvent(false)]
     local procedure OnKindBusiness(Txt: Text) begin end;
+
+    [BusinessEvent(false)]
+    protected procedure OnKindProtectedBusiness(Txt: Text) begin end;
 }
 
 pageextension 53876 "NB Worksheet Ext" extends "NB Worksheet"

@@ -50,6 +50,11 @@ ProcessingOnly of a base report	not stated	NOT MEASURED in the corpus; a local B
 # subscriber app	the extension's app, an internalsVisibleTo friend, a third app
 # base object app	the extension's app, another app
 # Pairwise, not the full cross product.
-# Standalone cells next to corpus PR 3117, alike:
-# base page type	RoleCenter, ConfirmationDialog, HeadlinePart
-# skip flags	mixed
+base page type	RoleCenter	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_RoleCenter
+base page type	ConfirmationDialog	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_ConfirmationDialog
+base page type	HeadlinePart	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_HeadlinePart
+skip flags	mixed	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_RoleCenter
+subscriber codeunit	manual and SingleInstance	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_Card
+base of a business event	Page	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_Document
+access of a page's business event	public	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_RoleCenter
+access of a page's business event	internal or protected	NOT MEASURED no cell

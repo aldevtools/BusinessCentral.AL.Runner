@@ -5,11 +5,10 @@ IncludeSender	rule
 subscriber app	rule
 base object app	rule
 event type	cells	Integration|Business
-skip flags	cells	both false|both true
-# skip flags mixed: served, measured by a standalone app on a local BC (probe-facts.tsv, last lines)
-subscriber codeunit	cells	plain|manual|SingleInstance
-base of a business event	cells	Table
+skip flags	cells	both false|both true|mixed
+subscriber codeunit	cells	plain|manual|SingleInstance|manual and SingleInstance
+base of a business event	cells	Table|Page
+access of a page's business event	cells	public
 GlobalVarAccess	cells	false
-base page type	cells	Card|List|ListPart|Document|Worksheet|ListPlus|CardPart|StandardDialog|NavigatePage
-# base page type RoleCenter, ConfirmationDialog, HeadlinePart: served, measured by a standalone app on a local BC (probe-facts.tsv, last lines)
+base page type	cells	Card|List|ListPart|Document|Worksheet|ListPlus|CardPart|StandardDialog|NavigatePage|RoleCenter|ConfirmationDialog|HeadlinePart
 ProcessingOnly of a base report	cells	true
