@@ -89,8 +89,9 @@ impl Lowerer<'_> {
 
     /// `I in [J, ...]` of interface values: BC reads `I` and the first element, and two assigned ones cannot be
     /// compared, so no later element is read (corpus-pr3163:"LT UNI Uses Tests"; assumption `assigned-interface-value`).
-    /// A first element converted to the left side's base interface is named by its handle type in the error. Later
-    /// elements are measured as variables only; `None` for every other `in`.
+    /// A first element of an interface that extends the left one's is converted to it and named by its handle type in
+    /// the error. Later elements are measured as variables only. `None` for every other `in`, also for a first element
+    /// of any other interface, which the AL compiler rejects (AL0122).
     pub(crate) fn interface_in(
         &self,
         left_node: &SyntaxNode,
@@ -113,11 +114,19 @@ impl Lowerer<'_> {
         if !is_read(left) || !is_read(first) || !later.iter().all(variable) {
             return Ok(None);
         }
-        // Both are interfaces here: another interface on the right is one that extends the left one's.
-        let converted = set_node
-            .children()
-            .next()
-            .is_some_and(|e| self.ty_ref(&e) != self.ty_ref(left_node));
+        // The declared objects, not the written names: AL names ignore case and may be namespace qualified.
+        let object = |node: &SyntaxNode| match self.ty_ref(node) {
+            Ty::Object(ObjKind::Interface, name) => self.resolve_obj(ObjKind::Interface, name).ok(),
+            _ => None,
+        };
+        let element = set_node.children().next();
+        let (Some(left_of), Some(first_of)) = (object(left_node), element.as_ref().and_then(object)) else {
+            return Ok(None);
+        };
+        let converted = left_of != first_of;
+        if converted && !self.ws.interface_bases(first_of).contains(&left_of) {
+            return Ok(None);
+        }
         Ok(Some(ir::Expr::Builtin {
             id: super::call::builtin_id(COMPARE)?,
             receiver: None,

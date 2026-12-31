@@ -212,6 +212,14 @@ fn format_with_places(
         let bare = format_codes(v, 0, template, places, ctx)?;
         return crate::format::length::number_in_length(v, length, template, &bare, ctx);
     }
+    // A codeunit under one `<Standard Format,N>` code in a positive length is `Format(v, length, N)`: padded or cut
+    // (corpus-pr3163:"LT UNI Format Tests"; assumption `assigned-interface-value`, which that call records).
+    if length > 0
+        && matches!(v, Value::Codeunit(_))
+        && let Some(standard) = crate::format::length::lone_standard_code(template)
+    {
+        return format_value(v, length, standard, ctx).map_err(fail);
+    }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {
         // Whether the text may take the length (owner: `format::length`): a lone `<Standard Format,N>` by `Format(v, length, N)`,

@@ -1,3 +1,5 @@
+using NB.Ns;
+
 interface "NB IShape"
 {
     procedure Name(): Text;
@@ -226,6 +228,89 @@ codeunit 78622 "NB Neighbors"
         W := Impl;
         asserterror if S in [W] then;
         Check(StrPos(GetLastErrorText(), 'with NavInterfaceHandle.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InOtherCaseOfTheInterface()
+    var
+        S: Interface "NB IShape";
+        T: Interface "nb ishape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        T := Impl;
+        asserterror if S in [T] then;
+        Check(StrPos(GetLastErrorText(), 'with Codeunit78620.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InQualifiedInterface()
+    var
+        S: Interface "NB INs";
+        T: Interface NB.Ns."NB INs";
+        Impl: Codeunit "NB Ns Shape";
+    begin
+        S := Impl;
+        T := Impl;
+        asserterror if S in [T] then;
+        Check(StrPos(GetLastErrorText(), 'with Codeunit78628.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InFunctionResultOfOtherCase()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        asserterror if S in [OtherCase()] then;
+        Check(StrPos(GetLastErrorText(), 'with Codeunit78620.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InExtendedFunctionResult()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        asserterror if S in [Wide()] then;
+        Check(StrPos(GetLastErrorText(), 'with NavInterfaceHandle.') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_FormatString()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Check(Format(S, 0, '<Standard Format,0>') = '78620', 'format string');
+    end;
+
+    [Test]
+    procedure Assigned_FormatStringInLength()
+    var
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        Check(Format(S, 8, '<Standard Format,0>') = '78620   ', 'padded');
+        Check(Format(S, 2, '<Standard Format,9>') = '78', 'cut');
+    end;
+
+    local procedure OtherCase(): Interface "NB ISHAPE"
+    var
+        Impl: Codeunit "NB Shape";
+    begin
+        exit(Impl);
+    end;
+
+    local procedure Wide(): Interface "NB IWide"
+    var
+        Impl: Codeunit "NB Shape";
+    begin
+        exit(Impl);
     end;
 
     local procedure NoShape(): Interface "NB IShape"

@@ -614,6 +614,15 @@ fn string_length_cell(
     })
 }
 
+/// The `N` of a template that is one `<Standard Format,N>` code.
+pub(crate) fn lone_standard_code(template: &str) -> Option<i32> {
+    template
+        .strip_prefix("<Standard Format,")?
+        .strip_suffix('>')?
+        .parse()
+        .ok()
+}
+
 /// `Format(v, length, '<Standard Format,N>')`, a template of that one code, gave `out`: `None` for any other template. The
 /// string takes the gate of `Format(v, length, N)` and runs only where that call gives the same text: pinned for a Decimal
 /// shorter than a positive length in formats 0, 1 and 9 (corpus:"LT P86 Format Decimal"/Len_WithFormatString), and for the
@@ -628,11 +637,7 @@ pub(crate) fn lone_standard_format(
     out: &str,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<(), String>> {
-    let standard: i32 = template
-        .strip_prefix("<Standard Format,")?
-        .strip_suffix('>')?
-        .parse()
-        .ok()?;
+    let standard = lone_standard_code(template)?;
     let refused = || {
         format!(
             "Format of {} with length {length} and the format string {template} (not pinned)",
