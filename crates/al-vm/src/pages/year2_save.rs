@@ -16,8 +16,6 @@ const PAGES: [&str; 6] = ["card", "document", "standarddialog", "list", "listplu
 const PARTS: [&str; 2] = ["listpart", "cardpart"];
 /// The page types measured with `OpenNew` and a `GoToRecord` to the row: on a list that GoToRecord raises TestRowNotFound.
 const OPENED_NEW: [&str; 3] = ["card", "document", "standarddialog"];
-/// The page types measured with `OpenView` and `Edit()`: BC has no Edit action on the others.
-const OPENED_VIEW: [&str; 4] = ["card", "document", "list", "listplus"];
 
 impl Session {
     /// Whether the test's own step on `st` may raise the year-2 storage error.
@@ -36,7 +34,8 @@ impl Session {
         let kind = page_type(host.as_ref().map_or(object, |h| h.borrow().object as usize));
         let in_mode = match opened {
             PageMode::New => OPENED_NEW.contains(&kind),
-            PageMode::View => OPENED_VIEW.contains(&kind),
+            // `OpenView` with `Edit()` has no corpus cell.
+            PageMode::View => false,
             PageMode::Edit => true,
         };
         if !in_mode {
