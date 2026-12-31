@@ -88,7 +88,24 @@ report 50303 "RV Trigger Report"
             3:
                 DesignTimeReportSelection.SetSelectedLayout('RV1');
         end;
+        // Mode 6x: the run ends before anything renders.
+        if Mode.GetMode() div 10 = 6 then
+            Error('RV pre');
     end;
+}
+
+// No layout at all: the run raises BC's error before it renders anything.
+report 50305 "RV No Layout Report"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+        }
+    }
 }
 
 // The report shape of the temporary-selection rows: two legacy layouts, one data item, no trigger.
@@ -403,6 +420,51 @@ codeunit 50331 "RV Trigger State Tests"
         AddRow();
         BindSubscription(ReadyError);
         asserterror Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowPreErrorRun()
+    begin
+        Start(61);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowPreErrorSaveAs()
+    begin
+        Start(61);
+        asserterror Save(ReportFormat::Pdf);
+    end;
+
+    local procedure PrinterRowForNoLayout()
+    var
+        PrinterSelection: Record "Printer Selection";
+    begin
+        Start(0);
+        PrinterSelection."Report ID" := Report::"RV No Layout Report";
+        PrinterSelection."Printer Name" := 'RV';
+        PrinterSelection.Insert(false);
+    end;
+
+    [Test]
+    procedure PrinterRowNoLayoutRun()
+    begin
+        PrinterRowForNoLayout();
+        asserterror Report.Run(Report::"RV No Layout Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowNoLayoutRunModal()
+    begin
+        PrinterRowForNoLayout();
+        asserterror Report.RunModal(Report::"RV No Layout Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowNoLayoutExecute()
+    begin
+        PrinterRowForNoLayout();
+        asserterror Report.Execute(Report::"RV No Layout Report", '');
     end;
 
     local procedure AddRow()

@@ -38,6 +38,8 @@ RV PrinterName Tests::SubscriberToForwardOfPrinterName	REFUSED a run of report "
 RV Printers Tests::SubscriberToForwardOfSetupPrinters	REFUSED a run of report "RV Report" with a subscriber to
 RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	REFUSED a run of report "RV Report" with a subscriber to
 RV Trigger State Tests::PrinterRowRemovedThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowPreErrorRun	ASSUMED ran-after-refused-step,report-run-without-output
+RV Trigger State Tests::PrinterRowPreErrorSaveAs	ASSUMED ran-after-refused-step,report-run-without-output
 RV Trigger State Tests::PrinterRowStaysThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
 RV Trigger State Tests::PrinterRowStaysThenErrorSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
 RV Trigger State Tests::PrinterRowRemovedByDataItemThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to

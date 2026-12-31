@@ -1436,6 +1436,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            past_pre_report: Default::default(),
         }
     }
 
@@ -1488,6 +1489,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            past_pre_report: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1719,6 +1721,7 @@ impl Session {
             }
         }
         self.note_report_management_state(schema)?;
+        run.past_pre_report.set(true);
         for (rec, view, whole) in kept {
             self.after_pre_report(&run.base, &rec, view, whole)?;
         }
@@ -1967,6 +1970,9 @@ pub(crate) struct Run {
     pub(crate) wrote_row: std::cell::Cell<bool>,
     /// The document is handed over: what still runs is OnPostReport (`end_of_run`).
     pub(crate) items_done: std::cell::Cell<bool>,
+    /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
+    /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
+    pub(crate) past_pre_report: std::cell::Cell<bool>,
 }
 
 impl Run {

@@ -116,7 +116,8 @@ impl Session {
     /// OnPostReport (`reports/end_of_run.rs`).
     ///
     /// Every render of a run and of a save ends here, so here is the one question about the state ReportManagement's
-    /// subscribers would read: asked before any end is answered, an error's included.
+    /// subscribers would read: asked before any end of a render is answered, an error's included. A run or save that ended
+    /// before its render (`Run::past_pre_report`) is not asked.
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
         let since = self.since(at, false);
@@ -125,9 +126,12 @@ impl Session {
             return ran;
         }
         if matches!(ran, Ok(_) | Err(Signal::Error(_))) {
+            let rendered = run.past_pre_report.get();
             if run.dataset {
-                self.refuse_state_at_end_of_save(schema)?;
-            } else if ran.is_ok() || self.report_management_state_unmeasured(schema, since)? {
+                if rendered {
+                    self.refuse_state_at_end_of_save(schema)?;
+                }
+            } else if ran.is_ok() || rendered && self.report_management_state_unmeasured(schema, since)? {
                 // A run that ends normally asks for a subscriber bound on the way too.
                 self.refuse_rebound_run_events(schema, since)?;
             }
