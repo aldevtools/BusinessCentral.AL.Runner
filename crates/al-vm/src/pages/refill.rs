@@ -268,7 +268,11 @@ impl Session {
     /// the view, more rows than a window, and without OnAfterGetCurrRecord a client on a row reached another way than by the
     /// open, `First` or `Next`, are refused.
     /// Returns whether it handled the action.
-    pub(super) fn reread_after_refill_to_fewer_rows(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
+    pub(super) fn reread_after_refill_to_fewer_rows(
+        &mut self,
+        st: &St,
+        (since, changes): (i64, u64),
+    ) -> Result<bool, Signal> {
         if !self.temp_refill_shape_any_current(st) {
             return Ok(false);
         }
@@ -344,7 +348,7 @@ impl Session {
             };
             let measured = rows.len() <= 3
                 || route != RowRoute::Pinned
-                || self.refill_of_many_rows_is_measured(st, &rows, since)?;
+                || self.refill_of_many_rows_is_measured(st, &rows, (since, changes))?;
             if list || route == RowRoute::Unbuilt || (route == RowRoute::Pinned && !(kept_first && measured)) {
                 return unsupported(
                     "an action on a temporary Worksheet without OnAfterGetCurrRecord that refilled it to two rows or more, a row the client held being gone (its reads are not built)",
@@ -383,7 +387,12 @@ impl Session {
     /// Whether a `Page.Run` page's refill to more than three rows is the measured one (corpus pull request 3122): the page a
     /// `Trap` caught, run by its variable's `Run` alone, and an action without CurrPage.Update or SaveRecord that inserted
     /// every row again with the values the client holds. Any other keeps main's refusal.
-    fn refill_of_many_rows_is_measured(&mut self, st: &St, rows: &[Vec<Value>], since: i64) -> Result<bool, Signal> {
+    fn refill_of_many_rows_is_measured(
+        &mut self,
+        st: &St,
+        rows: &[Vec<Value>],
+        (since, changes): (i64, u64),
+    ) -> Result<bool, Signal> {
         let held = {
             let s = st.borrow();
             let run = s.caught_by_trap && s.trapped_run == Some(PageRunCall::VariableRunOnly);
@@ -393,7 +402,8 @@ impl Session {
             s.window.to_vec()
         };
         let same = held.iter().zip(rows).all(|(w, r)| Self::same_values(&w.stored, r));
-        Ok(same && self.every_row_written(st, rows, since)?)
+        // A Modify or Rename writes a row as an Insert does, so none may have run.
+        Ok(same && changes == self.xrec_operation.changes() && self.every_row_written(st, rows, since)?)
     }
 
     /// Without OnAfterGetCurrRecord: with two rows or more the first, then each row once and the first once more (with one
