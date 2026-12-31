@@ -21,3 +21,16 @@ NQB Tests::ValidateRangeGivesTheLowestValue	ASSUMED calc-formula-quoted-filter-t
 NQB Tests::ValidateTwoValuesRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3151)
 NQB Tests::BooleanOperatorUnder1031	REFUSED CalcFormula filter '=Yes' in the session language 1031
 NQB Tests::OperatorWithoutValueUnder1031	REFUSED CalcFormula filter '>=': the German error text is not served
+NQV Tests::DateBlanksWriteNoDate	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::DateEquals	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3151)
+NQV Tests::DateRangeInParentheses	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::EmptyOnBooleanRaisesAtCalcFields	ASSUMED calc-formula-quoted-filter-text (corpus PR 3191)
+NQV Tests::EmptyOnEnumWithoutBlankRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::EmptyOnGuidRaisesAtAutoCalc	ASSUMED calc-formula-quoted-filter-text (corpus PR 3191)
+NQV Tests::EmptyOnIntegerRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::EmptyOnOptionWithBlankWritesIt	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextExclamationIsText	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextExcludedLowerBoundGivesTheUpper	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextExclusionRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextUnionGivesTheLowest	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::EmptyOnDateWritesNoDate	ASSUMED flowfield-sum-validate-rules (corpus PR 3191)
