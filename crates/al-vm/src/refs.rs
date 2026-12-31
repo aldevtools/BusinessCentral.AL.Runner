@@ -559,7 +559,7 @@ impl Session {
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
-            self.record_id_tables_by_prefix(name)?
+            self.record_id_tables_by_prefix(name)
         } else {
             tables
         };
