@@ -46,16 +46,26 @@ impl Lowerer<'_> {
         if matches!(self.ty_of(a), Ty::Date | Ty::DateTime) && matches!(self.res(a), Some(Res::Local(_))) {
             return "System.EvaluateDateVariable#1";
         }
-        // An Enum variable of the routine's `var` section, and an Enum record field named directly: the blank-text readers of
-        // al-builtins `evaluate::enum_text` were measured on these targets only (corpus:"LT NB Evaluate",
-        // corpus:"LT OBC Evaluate"/OBC_Enum_Last; al-runner issue 8356). A global, a parameter, a return value and
-        // an array element keep the plain id.
+        // An Enum target: the blank-text readers of al-builtins `evaluate::enum_text` tell a variable of the routine's `var`
+        // section, a record field named directly and another variable apart (corpus:"LT NB Evaluate",
+        // corpus:"LT OBC Evaluate"/OBC_Enum_Last; al-runner issue 8356). Another variable is a global, a parameter, the named
+        // return value or an element of an array variable (corpus PR 2936, LTNBEvaluate.Codeunit.al). Anything else, and
+        // every caller that is no `Evaluate` of AL code, keeps the plain id.
         if matches!(self.ty_of(a), Ty::Enum(_)) {
             if self.declared_local(a) {
                 return "System.EvaluateEnumVariable#1";
             }
             if matches!(self.res(a), Some(Res::Field { .. })) {
                 return "System.EvaluateEnumField#1";
+            }
+            let variable = |v: &SyntaxNode| matches!(self.res(v), Some(Res::Local(_))) || self.declared_global(v);
+            let element = |v: &SyntaxNode| v.children().next().is_some_and(|array| variable(&array));
+            if match a.kind() {
+                SyntaxKind::NameRef => variable(a),
+                SyntaxKind::IndexExpr => element(a),
+                _ => false,
+            } {
+                return "System.EvaluateEnumTarget#1";
             }
         }
         // A Guid or a RecordId variable of the routine's `var` section or `var` parameter: the hex-group text of a Guid and the

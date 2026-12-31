@@ -1176,6 +1176,7 @@ pub(crate) static NAMES: [&str; 1837] = [
     "System.EvaluateBounded#1",
     "System.EvaluateDateVariable#1",
     "System.EvaluateEnumField#1",
+    "System.EvaluateEnumTarget#1",
     "System.EvaluateEnumVariable#1",
     "System.EvaluateIsolationLevelVariable#1",
     "System.EvaluateLocalVariable#1",

@@ -260,7 +260,7 @@ fn named_blank_caption(
         if blank_measured(&call) {
             return Ok(Some(members[first].0));
         }
-        if blank_assumed(&call) {
+        if blank_assumed(&call) || blank_any_target(&call) {
             assume(Assumption::EnumBlankTextNamedBlankCaption);
             return Ok(Some(members[first].0));
         }
@@ -268,7 +268,8 @@ fn named_blank_caption(
     unsupported("Evaluate of a blank text into an Enum whose member has a name and a blank caption (not pinned)")
 }
 
-/// The facts of an `Evaluate` of a blank text into an Enum that [`blank_measured`] and [`blank_assumed`] read.
+/// The facts of an `Evaluate` of a blank text into an Enum that [`blank_measured`], [`blank_assumed`] and
+/// [`blank_any_target`] read.
 struct BlankCall<'a> {
     place: Place,
     /// The format number.
@@ -306,7 +307,8 @@ fn blank_measured(call: &BlankCall) -> bool {
         ["", " "] => call.ascending,
         _ => false,
     };
-    let any_place = one_or_two && call.place != Place::Other && call.language == 1033 && blank_text_measured(call);
+    let variable_or_field = matches!(call.place, Place::Variable | Place::Field);
+    let any_place = one_or_two && variable_or_field && call.language == 1033 && blank_text_measured(call);
     let first_only = call.place == Place::Variable
         && call.captions.len() == 1
         && call.first_member
@@ -337,4 +339,23 @@ fn blank_assumed(call: &BlankCall) -> bool {
         && matches!(call.text, "" | " " | "  ")
         && (call.ret_used || call.captions == [" "]);
     (place && call.language == 1033 && blank_text_measured(call)) || first_only
+}
+
+/// The shapes of corpus PR 2936 (LTNBEvaluate.Codeunit.al, `NB_BlankInto_*`), served on the assumption
+/// [`Assumption::EnumBlankTextNamedBlankCaption`]: the kind of target decides nothing. Into an Enum variable of any kind or a
+/// record field, without a format number, under GlobalLanguage 1033, for the texts `''`, `' '`, `'  '` and a TAB, with the result
+/// used or as a statement, one member with a name and a blank Caption of an enum that no enumextension extends is named. As a
+/// statement, the Caption `''` on a later member is measured for the text `''` only.
+fn blank_any_target(call: &BlankCall) -> bool {
+    let caption = match call.captions[..] {
+        [" "] => true,
+        [""] => call.ret_used || call.first_member || call.text.is_empty(),
+        _ => false,
+    };
+    matches!(call.place, Place::Variable | Place::Field | Place::Target)
+        && !call.extended
+        && call.language == 1033
+        && call.number == 0
+        && matches!(call.text, "" | " " | "  " | "\t")
+        && caption
 }
