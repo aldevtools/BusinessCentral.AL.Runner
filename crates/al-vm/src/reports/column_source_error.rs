@@ -5,8 +5,8 @@
 //! ColumnSourceErrorsMore.al, ColumnSourceErrorsArgs.al, ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, and pull
 //! request 2404, ColumnSourceErrors.al, on BC 27.5, 28.5 and 29.0); this file is the one place that decides it, in two steps.
 //!
-//! 1. The wrap ([`Session::column_source_error`], [`SourceError`]): the source of a column of a top-level data item whose
-//!    late read is measured calls no procedure (assumption `report-parent-columns-read-late`, every error kind), or it is a
+//! 1. The wrap ([`Session::column_source_error`], [`SourceError`]): the source of a column of a data item whose late read
+//!    is measured calls no procedure of its own (assumption `report-parent-columns-read-late`, the measured codes), or it is a
 //!    call of a procedure of the report or of a global Record or Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
 //!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
 //!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The exceptions are [`column_error_wrapped`]'s
@@ -82,6 +82,11 @@ const WRAPPED_CODES: &[&str] = &[
     "DB:NothingInsideFilter", // FindFirst and FindSet of a missing row
 ];
 
+/// The codes a source that calls no procedure of its own raised wrapped in the cells, beyond [`WRAPPED_CODES`]
+/// (corpus-pr3142:"PColE Tests"): a JsonValue conversion, an unknown FieldRef number, a SelectStr index, and the Modify of a
+/// stale record inside `1 + Fn()` or `Row.Method()`.
+const EXPRESSION_CODES: &[&str] = &["Conversion", "FieldNotFound", "InvalidStringFormat", "DB:RecordChanged"];
+
 /// Whether the cells measure an error that leaves a column's source call as wrapped: its code is one of [`WRAPPED_CODES`], read
 /// by equality, and the facts the cells keep fixed hold: no error of a handler function (no cell runs one, and a `StrMenu` or
 /// page handler's error keeps a listed code), no TableRelation check, no record in another company, no error that left
@@ -106,9 +111,9 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
     record.is_none_or(|r| !r.other_company)
         && match source {
             SourceError::ProcedureOrFormat => WRAPPED_CODES.contains(&e.code.as_str()),
-            // Every kind (corpus-pr3142:"PColE Tests"). The test framework's missing handler and the queued insert's
-            // duplicate key are not errors of the column itself, and no cell raises them.
-            SourceError::Expression => !matches!(e.code.as_str(), "MissingUIHandler" | "DB:RecordExists"),
+            SourceError::Expression => {
+                WRAPPED_CODES.contains(&e.code.as_str()) || EXPRESSION_CODES.contains(&e.code.as_str())
+            }
             SourceError::Unmeasured => false,
         }
 }
@@ -118,7 +123,7 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
 pub(super) enum SourceError {
     /// Of a source that is a call of a procedure, or of a format expression.
     ProcedureOrFormat,
-    /// Of another source, at a top-level data item whose late read is measured (`late_columns.rs`).
+    /// Of another source, at a data item whose late read is measured (`late_columns.rs`).
     Expression,
     /// Of another source anywhere else: only a conversion error is pinned.
     Unmeasured,
@@ -375,7 +380,7 @@ impl Session {
         if source == SourceError::Unmeasured {
             return Signal::unsupported(format!(
                 "report column {}: an error in its source expression ({}): only a conversion error, the error of a source that \
-                 calls a procedure and the errors of a top-level data item's columns in an Xml dataset are pinned",
+                 calls a procedure and the errors of a data item's columns in an Xml dataset are pinned",
                 c.name, e.code
             ));
         }

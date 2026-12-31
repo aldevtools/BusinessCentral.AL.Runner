@@ -40,9 +40,14 @@ fn waits(run: &Run, r: ItemRef) -> bool {
 }
 
 /// Whether every error of a column of item `r` is measured, also of a source that calls no procedure: the dataset that
-/// reads late, a report without extensions, a top-level item, with or without nested items (corpus-pr3142:"PColE Tests").
+/// reads late, a report without extensions, every item of a measured tree: top-level or nested, with or without nested
+/// items (corpus-pr3142:"PColE Tests").
 fn errors_measured(run: &Run, r: ItemRef) -> bool {
-    run.exts.is_empty() && run.item(r).parent.is_none() && nested_items_measured(run, r)
+    let mut top = r;
+    while let Some(parent) = run.item(top).parent {
+        top = ItemRef::Base(parent);
+    }
+    run.exts.is_empty() && nested_items_measured(run, top)
 }
 
 impl Session {
