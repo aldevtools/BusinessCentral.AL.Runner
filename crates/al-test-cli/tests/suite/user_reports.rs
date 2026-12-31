@@ -3564,13 +3564,18 @@ fn set_table_view_of_another_table_on_a_new_row_carries_no_mark() {
 }
 
 /// al-runner issue 12339: the raise in an action is served on a Card still in the mode it opened in (corpus PR 3022), so a
-/// Card switched to View mode keeps the view it is handed and marks nothing (BC raises there too, issue 12566).
+/// Card switched to View mode keeps the view it is handed and marks nothing of its own (BC raises there too, issue 12566).
+/// A switch on a stored row reads that row again and carries `testpage-row-reread` (corpus PR 3043 "RR Reread Tests").
 #[test]
 fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
-    for open in [
-        "P.OpenEdit(); P.View().Invoke();",
-        "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();",
-        "P.OpenNew(); P.View().Invoke();",
+    use al_builtins::assumptions::Assumption::TestPageRowReread;
+    for (open, switch_marks) in [
+        ("P.OpenEdit(); P.View().Invoke();", &[TestPageRowReread][..]),
+        (
+            "P.OpenView(); P.Edit().Invoke(); P.View().Invoke();",
+            &[TestPageRowReread],
+        ),
+        ("P.OpenNew(); P.View().Invoke();", &[]),
     ] {
         let (outcome, marks) = own_method_outcome(
             "trigger OnAction() var R: Record \"Own Other\"; begin CurrPage.SetTableView(R); end;",
@@ -3578,7 +3583,7 @@ fn set_table_view_of_another_table_after_a_mode_switch_carries_no_mark() {
             &format!("P.Close(); Src.PK := 1; Src.Insert(); {open} P.Check.Invoke();"),
         );
         assert!(matches!(outcome, Outcome::Pass), "{open}: {outcome:?}");
-        assert!(marks.is_empty(), "{open}: {marks:?}");
+        assert_eq!(marks, switch_marks, "{open}");
     }
 }
 
