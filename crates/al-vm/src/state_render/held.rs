@@ -427,12 +427,12 @@ impl Session {
         };
         let graph = Render::graph(self, root).ok()?;
         for judged in graph.nodes.iter().filter_map(|n| n.judged.as_ref()) {
-            if !declared.contains_key(&judged.object) {
+            declared.entry(judged.object).or_insert_with(|| {
                 let values = self.declared_globals(judged.object);
                 let made = Render::graph(self, |s| s.object_globals(judged.object, &values));
                 let texts = made.map(|g| g.own_part(&g.nodes[0].text).texts);
-                declared.insert(judged.object, texts.unwrap_or_default());
-            }
+                texts.unwrap_or_default()
+            });
         }
         Some(Rc::new(graph.form(declared)))
     }
