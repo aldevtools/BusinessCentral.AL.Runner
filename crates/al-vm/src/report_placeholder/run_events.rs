@@ -305,7 +305,7 @@ impl Session {
         Ok(Value::Integer(self.object_id_of(schema.object as u32)? as i32))
     }
 
-    fn raise_reporting(&mut self, event: &'static str, names: &[&str], args: &mut Vec<Value>) -> Result<(), Signal> {
+    fn raise_reporting(&mut self, event: &'static str, names: &[&str], args: &mut [Value]) -> Result<(), Signal> {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
         let call = crate::dispatch::EventCall {
             object: crate::events::REPORTING_TRIGGERS,
