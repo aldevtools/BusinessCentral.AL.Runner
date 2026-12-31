@@ -80,4 +80,4 @@ action effect	Error with empty text, link changed	corpus-pr3123:"LT SL Action Te
 action effect	next step after a failed action	corpus-pr3123:"LT SL Action Tests"/BB_m_er_x_3_2_n
 action effect	action commits, then fails	corpus-pr3123:"LT SL Action Tests"/BA_m_er_cx_3_2_w
 action effect	action writes the link field, then Error with empty text	NOT MEASURED in the corpus: local probe cell BA_m_rl_x_3_2_w, host field not served: main answer (issue 12700)
-action effect	two actions with Error with empty text	NOT MEASURED in the corpus: local probe cell BA_m_ee_x_3_2_t
+action effect	second action after a failed action	corpus-pr3123:"LT SL Action Tests"/BB_m_er_x_3_2_a
