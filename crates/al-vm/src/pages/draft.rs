@@ -1352,7 +1352,7 @@ impl Session {
                     c.borrow_mut().chain_refill = ChainRefill::Skipped;
                 }
             }
-            let r = self.sync_parts(st);
+            let r = self.sync_parts_of_stored_row(st);
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = false;
                 if c.borrow().chain_refill == ChainRefill::Skipped {

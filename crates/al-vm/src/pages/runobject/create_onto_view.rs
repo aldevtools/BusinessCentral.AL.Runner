@@ -35,14 +35,6 @@ pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
     }
 }
 
-/// Whether a part's link reads field `field` of page `p` as blank, because the row of `p` is new and not stored yet. The new row of
-/// a measured Create action passes the values its view gave it (corpus-pr3173 T02_Lines: `lines:OnAfterGetCurrRecord [Order,]`
-/// at the open, the view's `Doc Type` and the blank key).
-pub(in crate::pages) fn unsaved_row_links_blank(p: &crate::pages::PageState, field: usize) -> bool {
-    let from_view = |filters: &Vec<al_builtins::filter::FieldFilter>| filters.iter().any(|f| f.field == field);
-    p.host.is_none() && p.draft && !p.draft_stored && !p.create_action_filters.as_ref().is_some_and(from_view)
-}
-
 /// The page as the insert of a SetValue outside its filters left it, before the control's own OnValidate runs.
 pub(crate) struct OutsideValidate {
     fields: Vec<Value>,

@@ -27,6 +27,10 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
+    /// The host's new row was stored: as `Plain`, except a part that stands on a row of the values the new row started with, on a
+    /// page a measured Create action opened: its link did not change and it reads nothing (corpus-pr3173 "Obs Cell"
+    /// R01_RealActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
+    Stored,
     /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
     /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
     /// inside the move.
@@ -442,6 +446,11 @@ impl Session {
         self.sync_parts_with(st, Sync::Plain)
     }
 
+    /// [`Self::sync_parts`] after the new row of `st` was stored: see `Sync::Stored`.
+    pub(super) fn sync_parts_of_stored_row(&mut self, st: &St) -> Result<(), Signal> {
+        self.sync_parts_with(st, Sync::Stored)
+    }
+
     /// [`Self::sync_parts`] for the parts of a host that moves (`Sync::HostRows`).
     pub(super) fn sync_parts_of_host_rows(&mut self, st: &St) -> Result<(), Signal> {
         self.sync_parts_with(st, Sync::HostRows)
@@ -631,12 +640,12 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::Stored | Sync::HostRows | Sync::GoToKeyMoved)
                         && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::Stored | Sync::HostRows | Sync::GoToKeyMoved)
                         && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
@@ -645,7 +654,8 @@ impl Session {
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord"))
+                        || how == Sync::Stored && self.links_started_values(st, *i))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
@@ -1411,7 +1421,8 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let unsaved_host = super::runobject::unsaved_row_links_blank(&src_page.borrow(), *hf);
+                    let started = super::new_row_links::started_value(&src_page.borrow(), *hf);
+                    let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
@@ -1429,6 +1440,8 @@ impl Session {
                             .map(|t| t.fields[*hf].ty.clone())
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
+                    } else if let Some(value) = started {
+                        value
                     } else {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };

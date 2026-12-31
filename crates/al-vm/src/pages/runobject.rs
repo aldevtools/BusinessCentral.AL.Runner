@@ -8,7 +8,6 @@ use al_builtins::record_op::RecordOp;
 
 mod create_onto_view;
 pub(crate) use create_onto_view::OutsideValidate;
-pub(super) use create_onto_view::unsaved_row_links_blank;
 pub(super) use create_onto_view::{ACTIVATED_OUTSIDE_VIEW_OF_CREATE, OUTSIDE_VIEW_OF_CREATE, reads_outside_view};
 
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
