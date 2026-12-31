@@ -1,0 +1,238 @@
+// State that the subscribers of ReportManagement read, set after the check before the run, or cleared by the
+// selection events of a SaveAs. All of these keep main's answer.
+codeunit 50330 "RV Mode"
+{
+    SingleInstance = true;
+
+    var
+        Mode: Integer;
+
+    procedure SetMode(NewMode: Integer)
+    begin
+        Mode := NewMode;
+    end;
+
+    procedure GetMode(): Integer
+    begin
+        exit(Mode);
+    end;
+}
+
+report 50303 "RV Trigger Report"
+{
+    UsageCategory = None;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l.rdlc';
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        PrinterSelection: Record "Printer Selection";
+        ReportLayoutSelection: Record "Report Layout Selection";
+        DesignTimeReportSelection: Codeunit "Design-time Report Selection";
+        Mode: Codeunit "RV Mode";
+    begin
+        case Mode.GetMode() of
+            1:
+                begin
+                    PrinterSelection."Report ID" := Report::"RV Trigger Report";
+                    PrinterSelection."Printer Name" := 'RV';
+                    PrinterSelection.Insert(false);
+                end;
+            2:
+                begin
+                    ReportLayoutSelection."Report ID" := Report::"RV Trigger Report";
+                    ReportLayoutSelection."Company Name" := CopyStr(CompanyName(), 1, MaxStrLen(ReportLayoutSelection."Company Name"));
+                    ReportLayoutSelection.Type := ReportLayoutSelection.Type::"RDLC (built-in)";
+                    ReportLayoutSelection.Insert(false);
+                end;
+            3:
+                DesignTimeReportSelection.SetSelectedLayout('RV1');
+        end;
+    end;
+}
+
+// The report shape of the temporary-selection rows: two legacy layouts, one data item, no trigger.
+report 50304 "RV Legacy Report"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'src/w.docx';
+    RDLCLayout = 'src/l.rdlc';
+
+    dataset
+    {
+        dataitem(Row; "RV Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+}
+
+codeunit 50331 "RV Trigger State Tests"
+{
+    Subtype = Test;
+
+    local procedure Start(NewMode: Integer)
+    var
+        PrinterSelection: Record "Printer Selection";
+        ReportLayoutSelection: Record "Report Layout Selection";
+        TenantReportLayout: Record "Tenant Report Layout";
+        DesignTimeReportSelection: Codeunit "Design-time Report Selection";
+        ReportManagement: Codeunit ReportManagement;
+        Mode: Codeunit "RV Mode";
+    begin
+        PrinterSelection.DeleteAll();
+        ReportLayoutSelection.DeleteAll();
+        TenantReportLayout.SetFilter("Report ID", '%1|%2', Report::"RV Trigger Report", Report::"RV Legacy Report");
+        TenantReportLayout.DeleteAll();
+        DesignTimeReportSelection.ClearLayoutSelection();
+        Mode.SetMode(NewMode);
+    end;
+
+    local procedure Save(Format: ReportFormat)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"RV Trigger Report", '', Format, OutStr);
+    end;
+
+    local procedure HoldWordLayout()
+    var
+        TenantReportLayout: Record "Tenant Report Layout";
+        DesignTimeReportSelection: Codeunit "Design-time Report Selection";
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+        InStr: InStream;
+        Parts: Codeunit "Temp Blob";
+        DataCompression: Codeunit "Data Compression";
+        PartOut: OutStream;
+        PartIn: InStream;
+        Row: Record "RV Row";
+    begin
+        Parts.CreateOutStream(PartOut);
+        PartOut.WriteText('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
+        Parts.CreateInStream(PartIn);
+        DataCompression.CreateZipArchive();
+        DataCompression.AddEntry(PartIn, 'word/document.xml');
+        TempBlob.CreateOutStream(OutStr);
+        DataCompression.SaveZipArchive(OutStr);
+        DataCompression.CloseZipArchive();
+        TempBlob.CreateInStream(InStr);
+        TenantReportLayout."Report ID" := Report::"RV Legacy Report";
+        TenantReportLayout.Name := 'RVUSER';
+        TenantReportLayout."Layout Format" := TenantReportLayout."Layout Format"::Word;
+        TenantReportLayout.Layout.ImportStream(InStr, 'RVUSER');
+        TenantReportLayout.Insert(false);
+        DesignTimeReportSelection.SetSelectedLayout('RVUSER');
+        Row."No." := 1;
+        if Row.Insert() then;
+    end;
+
+    local procedure SaveLegacy(Format: ReportFormat)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"RV Legacy Report", '', Format, OutStr);
+    end;
+
+    // The control: nothing set, the run and the save go on.
+    [Test]
+    procedure NothingSetRun()
+    begin
+        Start(0);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure NothingSetSaveAsPdf()
+    begin
+        Start(0);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure PrinterRowFromTriggerRun()
+    begin
+        Start(1);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowFromTriggerSaveAs()
+    begin
+        Start(1);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure LayoutRowFromTriggerRun()
+    begin
+        Start(2);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure LayoutRowFromTriggerSaveAs()
+    begin
+        Start(2);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure SelectionFromTriggerRun()
+    begin
+        Start(3);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure SelectionFromTriggerSaveAs()
+    begin
+        Start(3);
+        Save(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure HeldWordSelectionSaveAsPdf()
+    begin
+        Start(0);
+        HoldWordLayout();
+        SaveLegacy(ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure HeldWordSelectionSaveAsWord()
+    begin
+        Start(0);
+        HoldWordLayout();
+        SaveLegacy(ReportFormat::Word);
+    end;
+
+    [Test]
+    procedure HeldWordSelectionSaveAsExcel()
+    begin
+        Start(0);
+        HoldWordLayout();
+        SaveLegacy(ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure HeldWordSelectionSaveAsHtml()
+    begin
+        Start(0);
+        HoldWordLayout();
+        SaveLegacy(ReportFormat::Html);
+    end;
+}

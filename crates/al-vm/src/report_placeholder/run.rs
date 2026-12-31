@@ -147,7 +147,7 @@ impl Session {
                 continue;
             }
             who = self
-                .render_event_subscriber(schema, e, None, at)?
+                .render_event_subscriber(schema, e, None, crate::report_save::Since::run(at))?
                 .map(|sub| format!("a subscriber to {e} ({sub})"))
                 .or_else(|| {
                     self.unraised_subscriber_since("reportmanagement", Some(forward), None, at)
@@ -168,9 +168,10 @@ impl Session {
     }
 
     /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
-    /// bound inside a trigger of the report (maybe unbound again since) is seen here.
+    /// bound inside a trigger of the report (maybe unbound again since) is seen here, and so is state a trigger created that
+    /// ReportManagement's subscribers read.
     pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        if self.bound_at() == at {
+        if self.bound_at() == at && !self.report_management_state_unmeasured(schema, false)? {
             return Ok(());
         }
         self.refuse_run_layout_subscribers(schema, at)?;

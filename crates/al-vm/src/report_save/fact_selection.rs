@@ -109,6 +109,8 @@ pub(crate) struct SelectionFacts {
     pub stored: Stored,
     /// The layout a selected name resolved to.
     pub selected: Option<Arc<str>>,
+    /// A design-time layout selection was held before SelectReportLayoutCode, which clears it.
+    pub held: bool,
 }
 
 impl Session {
@@ -133,6 +135,7 @@ impl Session {
             stored: Stored::None,
             selected: None,
             row_kind: None,
+            held,
         };
         match select {
             Select::Named(_) if tenant.is_some() => Ok(unknown),
@@ -186,17 +189,17 @@ impl Session {
                     _ => None,
                 };
                 let class = class.max(tenant);
-                let held = held && matches!(select, Select::NotRaised);
+                let still_held = held && matches!(select, Select::NotRaised);
                 let selection = match class {
                     Some(RowClass::Unknown) => Selection::Unknown,
-                    _ if held => Selection::DesignTimeHeld,
+                    _ if still_held => Selection::DesignTimeHeld,
                     None => Selection::None,
                     Some(RowClass::SameKind) => Selection::SameKind,
                     Some(RowClass::OtherKind) => Selection::OtherKind,
                 };
                 let report = schema.report();
                 let declares_rdlc = report.rendering_layouts.iter().any(|l| l.kind == "rdlc") || property_rdlc;
-                let stored = if builtin == RDLC && tenant.is_none() && !held && declares_rdlc {
+                let stored = if builtin == RDLC && tenant.is_none() && !still_held && declares_rdlc {
                     Stored::RdlcBuiltin
                 } else {
                     Stored::None
@@ -206,6 +209,7 @@ impl Session {
                     stored,
                     selected: None,
                     row_kind,
+                    held,
                 })
             }
         }

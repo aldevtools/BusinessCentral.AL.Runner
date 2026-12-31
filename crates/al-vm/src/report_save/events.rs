@@ -51,20 +51,43 @@ pub(crate) enum ReadySeen {
     BoundOnly,
 }
 
+/// What a check of the events of a render knows from when the run or save started.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Since {
+    /// The manual bindings the first check read.
+    pub at: BoundAt,
+    /// A save held a design-time layout selection before its selection events, which clear it. A run raises none before its
+    /// checks and passes `false`.
+    pub held: bool,
+}
+
+impl Since {
+    pub(crate) fn run(at: BoundAt) -> Self {
+        Since { at, held: false }
+    }
+}
+
 impl Session {
+    /// Whether ReportManagement's own subscribers would read a state no cell measures: a design-time layout selection held
+    /// (now, or `held` before the selection events of a save cleared it), or a layout or printer selection row for the
+    /// report. Read before the report runs and again after its triggers, which can create either.
+    pub(crate) fn report_management_state_unmeasured(&self, schema: &Schema, held: bool) -> Result<bool, Signal> {
+        Ok(held || self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?)
+    }
+
     /// Base Application's ReportManagement, while its own subscribers to a platform event of a render refuse neither a save
     /// nor a run of `schema`: in the 27, 28 and 29 series none of them writes to the database or errors on an empty table
     /// for a report, and each one only reads and calls integration events of ReportManagement, which have their own check
     /// (assumption `report-run-without-output`; SelectReportLayoutCode also clears "Design-time Report Selection").
     ///
-    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard, a
-    /// design-time layout selection held, or a layout or printer selection row for the report.
-    pub(crate) fn report_management_exempt(&self, schema: &Schema, at: BoundAt) -> Result<Option<usize>, Signal> {
+    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard, or
+    /// [`Session::report_management_state_unmeasured`].
+    pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
-            self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
+            self.unraised_subscriber_since("reportmanagement", Some(e), None, since.at)
                 .is_some()
         });
-        if heard || self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)? {
+        if heard || self.report_management_state_unmeasured(schema, since.held)? {
             return Ok(None);
         }
         Ok(self.report_management_object())
@@ -78,17 +101,17 @@ impl Session {
         schema: &Schema,
         key: &str,
         raised_to: Option<usize>,
-        at: BoundAt,
+        since: Since,
     ) -> Result<Option<&str>, Signal> {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let heard = |but| {
-            self.unraised_subscriber_since(&reporting, Some(key), but, at)
+            self.unraised_subscriber_since(&reporting, Some(key), but, since.at)
                 .map(|(_, sub)| sub)
         };
         let Some(sub) = heard(raised_to) else {
             return Ok(None);
         };
-        let Some(exempt) = self.report_management_exempt(schema, at)? else {
+        let Some(exempt) = self.report_management_exempt(schema, since)? else {
             return Ok(Some(sub));
         };
         let other = heard(Some(exempt));
@@ -107,9 +130,9 @@ impl Session {
         what: &str,
         except: &[&str],
         report_management: Option<usize>,
-        at: BoundAt,
+        since: Since,
     ) -> Result<(), Signal> {
-        if let Some(who) = self.layout_event_subscriber(schema, except, report_management, at)? {
+        if let Some(who) = self.layout_event_subscriber(schema, except, report_management, since)? {
             return Err(Signal::unsupported(format!(
                 "{what} of report \"{}\" with {who} (BC raises the layout events around a render; this runtime \
                  writes a placeholder or answers without a render and raises none of them)",
@@ -157,7 +180,7 @@ impl Session {
         schema: &Schema,
         except: &[&str],
         report_management: Option<usize>,
-        at: BoundAt,
+        since: Since,
     ) -> Result<Option<String>, Signal> {
         let events = &self.engine.events;
         // A subscriber the test cannot see (it names neither the subscriber's codeunit nor a SingleInstance codeunit the
@@ -167,7 +190,7 @@ impl Session {
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(key));
             let raised_to = report_management.filter(|_| raised);
-            if let Some(sub) = self.render_event_subscriber(schema, key, raised_to, at)? {
+            if let Some(sub) = self.render_event_subscriber(schema, key, raised_to, since)? {
                 return Ok(Some(format!("a subscriber to {name} ({sub})")));
             }
             let key = (crate::events::REPORTING_TRIGGERS, key.to_string());
@@ -182,7 +205,7 @@ impl Session {
             .iter()
             .filter(|e| !except.contains(e))
             .find_map(|e| {
-                self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
+                self.unraised_subscriber_since("reportmanagement", Some(e), None, since.at)
                     .map(|(_, sub)| format!("a subscriber to ReportManagement's {e} ({sub})"))
             }))
     }
