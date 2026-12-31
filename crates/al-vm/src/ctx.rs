@@ -318,7 +318,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn last_error(&self) -> AlError {
         self.bg_note_last_error_read();
-        self.last_error.clone()
+        (*self.last_error).clone()
     }
     fn session_without_error(&self) -> bool {
         self.bg_worker_without_error()
@@ -327,7 +327,7 @@ impl al_builtins::native::Ctx for Session {
         self.set_last_error_of_builtin(e);
     }
     fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
-        self.last_error.read_hits = self.last_error.read_hits.with(a);
+        self.mark_last_error_read(a);
     }
     fn field_error_with_form(
         &mut self,
