@@ -452,21 +452,12 @@ impl Session {
     /// Refuses a Run, RunModal or Execute of a report that renders while a subscriber the test can see listens to a layout
     /// event other than SubstituteReport.
     pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        self.refuse_later_layout_subscribers(schema, &["substitutereport"], since)
-    }
-
-    /// [`Session::refuse_run_layout_subscribers`] past the events in `raised`, which BC raised before.
-    pub(crate) fn refuse_later_layout_subscribers(
-        &self,
-        schema: &Schema,
-        raised: &[&str],
-        since: Since,
-    ) -> Result<(), Signal> {
-        let mut except = raised.to_vec();
-        if self.run_makes_a_document(schema) {
-            except.push(document_ready::SERVED);
-        }
-        self.refuse_layout_event_subscribers(schema, "a run", &except, None, since)
+        let except: &[&str] = if self.run_makes_a_document(schema) {
+            &["substitutereport", document_ready::SERVED]
+        } else {
+            &["substitutereport"]
+        };
+        self.refuse_layout_event_subscribers(schema, "a run", except, None, since)
     }
 
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word

@@ -61,17 +61,6 @@ const SILENT: &[RunEvent] = &[
     },
 ];
 
-/// The layout events BC raises before GetPrinterName: a subscriber bound by then is too late for them.
-const BEFORE_THE_NAME: &[&str] = &[
-    "substitutereport",
-    "onaftersubstitutereport",
-    "selectreportlayoutcode",
-    "onselectreportlayoutcode",
-    "hascustomlayout",
-    "onafterhascustomlayout",
-    "selectedbuiltinlayouttype",
-];
-
 /// What the events of a run need to know about it.
 #[derive(Default)]
 pub(crate) struct RunFacts {
@@ -110,40 +99,32 @@ impl Session {
     }
 
     /// The printer events before OnPreReport, where a caller checked the layout events: raised when measured, else a
-    /// subscriber the test can see refuses the run. SetupPrinters follows the name when there is one, else the paper trays
-    /// (corpus-pr3144:"Test Report Events").
+    /// subscriber the test can see refuses the run. One to a later event ([`REFUSED`]) refuses either way, by the bindings
+    /// before the events. Known gap: one a subscriber binds during them to a later or a layout event is not called.
     pub(super) fn raise_printer_events(&mut self, run: &Run, schema: &Schema) -> Result<(), Signal> {
-        let before = self.bound_at();
+        let since = self.since(self.bound_at(), false);
         if !self.printer_events_measured(run, schema)? {
-            return self.refuse_run_events(schema, &[RAISED, REFUSED], self.since(before, false));
+            return self.refuse_run_events(schema, &[RAISED, REFUSED], since);
         }
+        self.refuse_run_events(schema, &[REFUSED], since)?;
         for event in RAISED {
-            let who = self.run_event_seen(schema, event, self.since(before, false))?;
+            let who = self.run_event_seen(schema, event, since)?;
             run.facts.seen.replace_with(|seen| seen.take().or(who));
         }
-        let named = self.raise_printer_name(schema)?;
-        if named {
-            self.refuse_run_events(schema, &[REFUSED], self.since(self.bound_at(), false))?;
-        }
+        self.raise_printer_name(schema)?;
         self.raise_paper_tray(schema)?;
-        let now = self.bound_at();
-        run.facts.raised_at.set(Some(now));
-        let since = self.since(now, false);
-        if now != before {
-            self.refuse_later_layout_subscribers(schema, BEFORE_THE_NAME, since)?;
-        }
-        self.refuse_run_events(schema, &[REFUSED], since)
+        run.facts.raised_at.set(Some(self.bound_at()));
+        Ok(())
     }
 
-    /// `GetPrinterName(ReportID, var PrinterName)`; answers whether it gave a name. ReportManagement's own subscriber reads
-    /// the Printer Selection rows, so without another listener nobody can tell whether it ran.
-    fn raise_printer_name(&mut self, schema: &Schema) -> Result<bool, Signal> {
+    /// `GetPrinterName(ReportID, var PrinterName)`. ReportManagement's own subscriber reads the Printer Selection rows, so
+    /// without another listener nobody can tell whether it ran.
+    fn raise_printer_name(&mut self, schema: &Schema) -> Result<(), Signal> {
         let mut args = vec![
             Value::Integer(self.report_id(schema)?),
             Value::Text(String::new().into()),
         ];
-        self.raise_run_event(&NAME, &["ReportID", "PrinterName"], &mut args)?;
-        Ok(matches!(&args[1], Value::Text(name) | Value::Code(name) if !name.is_empty()))
+        self.raise_run_event(&NAME, &["ReportID", "PrinterName"], &mut args)
     }
 
     /// `GetPaperTrayForReport(ReportID, var FirstPage, var DefaultPage, var LastPage)`. Any tray, also a negative one,
