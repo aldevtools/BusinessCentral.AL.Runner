@@ -31,7 +31,7 @@ impl Session {
             // `Page.RunModal(Id, Rec)` used as a function, or by a static `Page.Run(Id, Rec)` the test trapped.
             let opened = Self::opened_by_test_for_edit_or_view(&s) && !s.caught_by_trap
                 || s.static_run_modal_with_record() && !s.statement_run && s.lookup_kind == LookupKind::StaticRunModal
-                || s.caught_by_trap && !s.modal && s.static_run_record_only;
+                || s.caught_by_trap && !s.modal && s.trapped_static_record;
             (s.object as usize, s.settling_on_action && opened)
         };
         let engine = self.engine();
