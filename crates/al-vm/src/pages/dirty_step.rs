@@ -435,7 +435,7 @@ impl Session {
         // (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
         if name == PageMethod::Close && (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
             let trigger_errors = st.borrow().trigger_errors.clone();
-            self.last_error = match trigger_errors.as_slice() {
+            let error = match trigger_errors.as_slice() {
                 [(_, message)] if !self.is_list(st) => al_builtins::native::AlError {
                     message: message.clone(),
                     code: "ClientValidateField:NSValidateField".into(),
@@ -443,6 +443,7 @@ impl Session {
                 },
                 _ => al_builtins::native::unpinned_error(),
             };
+            self.replace_last_error(error);
             self.mark_closed(st);
             return Ok(Value::Null);
         }

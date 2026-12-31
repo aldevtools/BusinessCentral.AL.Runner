@@ -99,6 +99,7 @@ impl Index {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            errors_before_failure: Vec::new(),
             refusal: None,
         }
     }
