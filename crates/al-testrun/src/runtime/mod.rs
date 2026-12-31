@@ -446,6 +446,9 @@ pub struct TestResult {
     /// (`ran after refused <what> (<reason>); the missing state may cause this`). A failure also carries it as the last
     /// line of its message; the JSON and JUnit writers name it for a pass only.
     pub ran_after_refused: Option<String>,
+    /// For a failure on a UI call no handler took: the errors caught and collected before it, one report line each
+    /// (`Session::errors_before_failure`, al-runner issue 12632). Empty otherwise. No part of the failure's message.
+    pub errors_before_failure: Vec<String>,
     /// For a not-run test: where the refusal was raised, the routines innermost first, or the routine a refusal decided
     /// before the run belongs to (al-runner issue 9971; the `raisedIn` and `refusedIn` of the JSON row). Tests refused at
     /// the same place share it.
@@ -486,6 +489,7 @@ impl TestResult {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            errors_before_failure: Vec::new(),
             refusal: None,
         }
     }
@@ -938,6 +942,9 @@ pub(crate) struct Scratch {
     pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
     /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
+    /// The report lines of the errors before a failure (`keep_failure`), moved onto
+    /// `TestResult::errors_before_failure`.
+    pub(crate) errors_before: Vec<(String, Vec<String>)>,
     /// Which run of the codeunit this is (`login::decide`).
     login_run: crate::login::LoginRun,
     /// The tests refused because they read a SingleInstance codeunit a partner login subscriber changed.
@@ -969,6 +976,7 @@ impl Scratch {
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
+            errors_before: Default::default(),
             captured: Default::default(),
             frames: Default::default(),
             trace: Default::default(),
@@ -1184,6 +1192,7 @@ fn run_unit(
             assumptions,
             ran_after_refused: None,
             refusal: None,
+            errors_before_failure: Vec::new(),
         };
         match &result {
             Ok((done, _, _, hits, _, _)) => {

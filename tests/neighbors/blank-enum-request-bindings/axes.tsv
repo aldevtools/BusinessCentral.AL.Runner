@@ -1,0 +1,9 @@
+# gate: al-vm/src/pages/choice_entry.rs, variable_takes_spaces
+declared by	cells	reportextension
+bound to	cells	its own variable|its requestpage section variable
+placement	cells	group|content area
+OnValidate	cells	yes|no
+blank caption	cells	one space
+number of spaces	rule	1|2|10
+blank member ordinal	no-shape	the gate reads no ordinal
+app of the extended report	no-shape	the control and its variable are the extension's own; the gate reads nothing of the extended report

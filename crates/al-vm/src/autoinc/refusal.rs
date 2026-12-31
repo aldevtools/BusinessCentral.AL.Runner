@@ -149,7 +149,7 @@ impl Session {
             assume(Assumption::TruncateRefusalAnswersFalse);
         }
         if self.ret_used {
-            self.last_error = refusal.error();
+            self.replace_last_error(refusal.error());
             return Ok(Value::Boolean(false));
         }
         Err(Signal::Error(Box::new(refusal.error())))

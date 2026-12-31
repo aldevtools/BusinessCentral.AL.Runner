@@ -2143,7 +2143,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     session.enable_impact_trace();
     let called = session.call(object, routine, instance.clone(), Vec::new());
@@ -2155,7 +2155,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     let recorded = match &called {
         Ok((Value::Date(day, false), _)) if before == after => {

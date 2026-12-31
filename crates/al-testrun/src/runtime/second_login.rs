@@ -228,6 +228,7 @@ impl Second {
         swap_rows(&mut first.captured, &mut own.captured, |r| r.0 == name);
         swap_rows(&mut first.slept, &mut own.slept, |r| r.0 == name);
         swap_rows(&mut first.after_refused, &mut own.after_refused, |r| r.0 == name);
+        swap_rows(&mut first.errors_before, &mut own.errors_before, |r| r.0 == name);
         first.refusal_sites.exchange(&mut own.refusal_sites, name);
     }
 }
