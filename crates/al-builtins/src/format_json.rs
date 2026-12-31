@@ -17,6 +17,7 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32, language: i32) 
         if let Some(why) = c.unpinned {
             return Err(FormatFail::Unsupported(why.to_string()));
         }
+        c.assumed.into_iter().for_each(assume);
     }
     match standard {
         0 | 1 | 2 | 9 => {}

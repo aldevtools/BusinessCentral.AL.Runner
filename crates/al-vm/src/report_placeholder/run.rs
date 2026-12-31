@@ -4,7 +4,8 @@
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
 //!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
-//!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
+//!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`. One exception:
+//!   `ReportManagement.OnAfterDocumentReady` (`report_save::document_ready`).
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). That pins a report
 //!   without OnInitReport, request page or reportextension. With an Excel rendering default, the three are served too
@@ -109,14 +110,29 @@ impl Session {
 
     /// Everything of a run after its request page: the triggers and the data items. A run that renders checks the events BC
     /// raises around the render before the triggers (`run_without_output`) and again after them, where BC raises them: a
-    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
+    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`). The document event is raised before
+    /// OnPostReport (`reports/end_of_run.rs`).
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
-        let done = self.report_triggers_and_items(run, schema)?;
-        if !run.dataset && !schema.report().output.is_empty() {
-            self.refuse_rebound_run_events(schema, at)?;
+        let ran = self.report_triggers_and_items(run, schema);
+        if run.dataset || schema.report().output.is_empty() {
+            return ran;
         }
-        Ok(done)
+        match ran {
+            Ok(done) => {
+                self.refuse_rebound_run_events(schema, at)?;
+                if done && !run.wrote_row.get() {
+                    self.run_without_a_row(schema, false, at)?;
+                }
+                Ok(done)
+            }
+            // Past the items only OnPostReport is left.
+            Err(Signal::Error(e)) if run.items_done.get() && !run.wrote_row.get() => {
+                self.run_without_a_row(schema, true, at)?;
+                Err(Signal::Error(e))
+            }
+            failed => failed,
+        }
     }
 
     /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
