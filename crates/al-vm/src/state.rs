@@ -49,6 +49,9 @@ pub(crate) struct TxState {
     pub(crate) lock_timeout_duration: i64,
     /// The highest rowversion handed out when the last `Commit` ran: rows at or below it are durable.
     pub(crate) committed_row_version: i64,
+    /// The row versions (first, last) each one-statement ModifyAll handed out (`Session::note_set_versions`). A Commit keeps
+    /// them; after a rollback no row has the undone ones.
+    pub(crate) set_versions: Vec<(i64, i64)>,
     /// The database store's change counter when the last Commit or rollback ran: with `writes` it tells whether every write
     /// since was a Record Insert, Modify or Delete (`Session::stale_verdict`, al-runner issue 6028).
     pub(crate) commit_counter: u64,
@@ -207,6 +210,8 @@ pub(crate) struct TxLocks {
     /// The tables (object index, company) a locking ReadIsolation locked since the last Commit: UpdLock set on a database
     /// table, or a read under RepeatableRead or UpdLock.
     pub(crate) isolation_lock_tables: Vec<(u32, Option<String>)>,
+    /// Who holds each of those locks (`records/bulk_written_stale.rs`).
+    pub(crate) isolation_holders: crate::records::bulk_written_stale::IsolationHolders,
     /// The database reads under a locking ReadIsolation since the last Commit or rollback (`records/locking_reads.rs`).
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// The database `FindSet(true)` reads without a locking ReadIsolation since the last Commit or rollback, each kind once.
@@ -229,11 +234,6 @@ pub(crate) struct TxLocks {
 pub(crate) struct RecordRefLock {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
-    /// No Wait argument and no filter on the RecordRef: corpus PR 2335 opens or GetTables and locks at once.
-    pub(crate) plain: bool,
-    /// The RecordRef held a current row when it locked (`RecordState::position`): no cell reads a row before the lock (review of
-    /// PR 10898, round 3, MED 1).
-    pub(crate) positioned: bool,
     /// Its place in `OpenTx::locked_tables`, which holds the Record and the RecordRef locks in order.
     pub(crate) at: usize,
 }
@@ -618,6 +618,7 @@ impl TxState {
             lock_timeout: true,
             lock_timeout_duration: 10,
             committed_row_version: 0,
+            set_versions: Vec::new(),
             commit_counter: 0,
             write_counts: WriteCounts::default(),
             followed: Default::default(),
@@ -730,6 +731,8 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<crate::pages::modify_record_xrec::SavedRowXRec>,
+    /// Which spelling of an equal key the saves of a page leave (`pages/key_spelling.rs`).
+    pub(crate) spelling: crate::pages::key_spelling::KeySpelling,
     /// The page save that runs now, where a write of its Rec has a rule of its own.
     pub(crate) page_save: Option<crate::pages::modify_record_xrec::PageSave>,
     /// The page save that runs now, or ran last, was stopped at a request page with no row written before it
@@ -1468,6 +1471,8 @@ impl OpenTx {
                     recref_lock_tx,
                     isolation_lock,
                     isolation_lock_tables,
+                    // One entry per locked table of the line above.
+                    isolation_holders: _,
                     locking_reads,
                     find_for_updates,
                     db_reads,
@@ -1518,8 +1523,9 @@ impl TxLocks {
         self.lock_tx || self.lock_unpinned.is_some()
     }
 
-    /// Notes a table a locking ReadIsolation locked (`isolation_lock_tables`).
-    pub(crate) fn note_isolation_lock(&mut self, table: u32, company: Option<String>) {
+    /// Notes a table that a locking ReadIsolation of `rec` locked (`isolation_lock_tables`).
+    pub(crate) fn note_isolation_lock(&mut self, table: u32, company: Option<String>, rec: &crate::records::Rec) {
+        self.isolation_holders.note(table, &company, rec);
         let key = (table, company);
         if !self.isolation_lock_tables.contains(&key) {
             self.isolation_lock_tables.push(key);
