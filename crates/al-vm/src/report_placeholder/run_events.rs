@@ -12,6 +12,7 @@ use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
 use al_builtins::native::unsupported;
+use al_builtins::placeholder_output::EVENT_PDF_KIND;
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
 use std::cell::{Cell, RefCell};
@@ -199,7 +200,7 @@ impl Session {
         if facts.named.get() && !facts.execute {
             let object_type: std::sync::Arc<[String]> = ["Report".to_string(), "Page".to_string()].into();
             let mut args = vec![Value::Option(0, object_type)];
-            args.extend(self.document_args(schema)?);
+            args.extend(self.document_args(schema, EVENT_PDF_KIND)?);
             let names = ["ObjectType", "ObjectId", "ObjectPayload", "DocumentStream", "Success"];
             self.raise_reporting(PRINT.platform, &names, &mut args)?;
             // Success there: no download event (cell F_Rdlc "name succ").
@@ -208,7 +209,7 @@ impl Session {
             }
         }
         // Success changes nothing: the run writes no output.
-        let mut args = self.document_args(schema)?;
+        let mut args = self.document_args(schema, EVENT_PDF_KIND)?;
         let names = ["ObjectId", "ObjectPayload", "DocumentStream", "Success"];
         self.raise_reporting(DOWNLOAD.platform, &names, &mut args)
     }
@@ -395,9 +396,9 @@ impl Session {
     }
 
     /// `OnIntermediateDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)`, twice in a run
-    /// of a Word layout. A replaced document has no cell.
+    /// of a Word layout. A replaced document has no cell, nor has a read of the document.
     fn raise_intermediate(&mut self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        let mut args = self.document_args(schema)?;
+        let mut args = self.document_args(schema, "intermediate document")?;
         let target = LibraryValue::report_event_stream(al_builtins::stream::new_blob());
         args.insert(3, Value::Library("OutStream".into(), Rc::new(RefCell::new(target))));
         let names = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"];
@@ -408,10 +409,10 @@ impl Session {
         Ok(())
     }
 
-    /// ObjectId, ObjectPayload, DocumentStream and Success of the events with a document. A read of the payload or of the
-    /// stream is refused.
-    fn document_args(&self, schema: &Schema) -> Result<Vec<Value>, Signal> {
-        let document = crate::report_save::document_ready::run_document(schema)?;
+    /// ObjectId, ObjectPayload, DocumentStream and Success of the events with a document. A read of the payload is refused;
+    /// what a read of the stream answers is a matter of its placeholder `kind`.
+    fn document_args(&self, schema: &Schema, kind: &str) -> Result<Vec<Value>, Signal> {
+        let document = crate::report_save::document_ready::run_document(schema, kind)?;
         let stream = LibraryValue::InStream(InState::live(document, Encoding::Utf8));
         Ok(vec![
             self.report_id_arg(schema)?,

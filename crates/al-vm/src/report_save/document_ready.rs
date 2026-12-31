@@ -71,11 +71,12 @@ pub(crate) fn empty_run() -> Signal {
     Signal::Error(Box::new(empty))
 }
 
-/// The document of a run that renders: a PDF placeholder whose content is refused.
-pub(crate) fn run_document(schema: &Schema) -> Result<BlobRef, Signal> {
+/// The document of a run that renders: a PDF placeholder whose content is refused. `kind`: the placeholder kind of the
+/// event it is handed to, which says what a read answers (`placeholder_output::pdf_read`).
+pub(crate) fn run_document(schema: &Schema, kind: &str) -> Result<BlobRef, Signal> {
     let document = al_builtins::stream::new_blob();
     write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
-    let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
+    let mark = al_builtins::placeholder_output::mark(kind, schema.name());
     document.borrow_mut().put_mark(mark.clone());
     document.borrow_mut().saved_output = Some(mark);
     Ok(document)
@@ -349,7 +350,7 @@ impl Session {
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
     /// output, so a subscriber's Success (the answer) changes nothing here. The caller names the assumption.
     pub(crate) fn raise_run_document(&mut self, schema: &Schema) -> Result<bool, Signal> {
-        let document = run_document(schema)?;
+        let document = run_document(schema, Format::Pdf.name())?;
         let made = Document {
             blob: &document,
             documenttype: (schema.report().default_layout_kind == "rdlc").then(|| Format::Pdf.content_type()),

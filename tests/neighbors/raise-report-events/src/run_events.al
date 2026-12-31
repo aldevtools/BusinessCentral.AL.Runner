@@ -65,7 +65,7 @@ codeunit 50431 "RE Run Subs"
     local procedure S5(ReportID: Integer; var PrinterName: Text[250])
     begin
         L.Add('GPN');
-        if L.Is('name') then
+        if L.Is('name') or L.Is('nameread') or L.Is('namecopy') then
             PrinterName := 'PROBE PRINTER';
     end;
 
@@ -98,23 +98,68 @@ codeunit 50431 "RE Run Subs"
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'OnIntermediateDocumentReady', '', false, false)]
-    local procedure S10()
+    local procedure S10(DocumentStream: InStream)
+    var
+        B: Byte;
     begin
         L.Add('INT');
+        if L.Is('intbyte') then
+            DocumentStream.Read(B);
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'OnDocumentDownload', '', false, false)]
-    local procedure S11(var Success: Boolean)
+    local procedure S11(DocumentStream: InStream; var Success: Boolean)
     begin
         L.Add('DL');
+        Look(DocumentStream);
         if L.Is('success') then
             Success := true;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'OnDocumentPrintReady', '', false, false)]
-    local procedure S12()
+    local procedure S12(DocumentStream: InStream)
     begin
         L.Add('PRDY');
+        Look(DocumentStream);
+    end;
+
+    // The first four bytes of the document, read as it is or from a copy; 'fifth' and 'text' read what no cell reads.
+    local procedure Look(DocumentStream: InStream)
+    var
+        Copy: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        T: Text;
+    begin
+        if L.Is('read') or L.Is('nameread') then
+            Bytes(DocumentStream, 4);
+        if L.Is('fifth') then
+            Bytes(DocumentStream, 5);
+        if L.Is('text') then
+            DocumentStream.ReadText(T, 5);
+        if L.Is('copy') or L.Is('namecopy') or L.Is('copyfifth') then begin
+            Copy.CreateOutStream(O);
+            CopyStream(O, DocumentStream);
+            Copy.CreateInStream(I);
+            if L.Is('copyfifth') then
+                Bytes(I, 5)
+            else
+                Bytes(I, 4);
+        end;
+    end;
+
+    local procedure Bytes(S: InStream; Count: Integer)
+    var
+        B: Byte;
+        N: Integer;
+    begin
+        L.Add(Format(S.EOS()));
+        for N := 1 to Count do begin
+            S.Read(B);
+            L.Add(Format(B));
+        end;
+        if Count = 4 then
+            L.Add(Format(S.EOS()));
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'ApplicationReportMergeStrategy', '', false, false)]
@@ -264,8 +309,6 @@ codeunit 50432 "RE Run Driver"
         S: Record "Report Layout Selection";
         C: Record "Custom Report Layout";
         O: OutStream;
-        I: InStream;
-        Ok: Boolean;
     begin
         S.Init();
         S."Report ID" := R;
@@ -283,9 +326,8 @@ codeunit 50432 "RE Run Driver"
         else
             C.Type := C.Type::RDLC;
         if Layout = 2 then begin
-            Ok := Report.RdlcLayout(R, I);
             C.Layout.CreateOutStream(O);
-            CopyStream(O, I);
+            O.WriteText('<Report />');
         end;
         C.Insert(false);
     end;
@@ -299,6 +341,7 @@ codeunit 50433 "RE Run Tests"
         Driver: Codeunit "RE Run Driver";
         BeforeTok: Label 'SUB;SLC;HCL;SBL;GPN;GPT;MS;SP;FN;', Locked = true;
         NamedTok: Label 'SUB;SLC;HCL;SBL;GPN;SP;GPT;MS;FN;', Locked = true;
+        PdfTok: Label 'No;%;P;D;F;No;', Locked = true;
         EmptyErr: Label 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.', Locked = true;
 
     local procedure Check(Got: Text; Want: Text)
@@ -409,6 +452,60 @@ codeunit 50433 "RE Run Tests"
     procedure DownloadSuccess()
     begin
         Check(Driver.Go('rdlc', 'success', 2), BeforeTok + 'pre;row;row;RDY;DL;post;');
+    end;
+
+    // Cells S_Rdlc and S_Word read, copy, name read, name copy: the document starts with the bytes of '%PDF'.
+    [Test]
+    procedure DownloadBytesRdlc()
+    begin
+        Check(Driver.Go('rdlc', 'read', 2), BeforeTok + 'pre;row;row;RDY;DL;' + PdfTok + 'post;');
+        Check(Driver.Go('rdlc', 'copy', 2), BeforeTok + 'pre;row;row;RDY;DL;' + PdfTok + 'post;');
+    end;
+
+    [Test]
+    procedure DownloadBytesWord()
+    begin
+        Check(Driver.Go('word', 'read', 2), BeforeTok + 'pre;row;row;INT;INT;RDY;DL;' + PdfTok + 'post;');
+        Check(Driver.Go('word', 'copy', 2), BeforeTok + 'pre;row;row;INT;INT;RDY;DL;' + PdfTok + 'post;');
+    end;
+
+    [Test]
+    procedure PrintBytesRdlc()
+    begin
+        Check(Driver.Go('rdlc', 'nameread', 2), NamedTok + 'pre;row;row;RDY;PRDY;' + PdfTok + 'DL;' + PdfTok + 'post;');
+        Check(Driver.Go('rdlc', 'namecopy', 2), NamedTok + 'pre;row;row;RDY;PRDY;' + PdfTok + 'DL;' + PdfTok + 'post;');
+    end;
+
+    [Test]
+    procedure PrintBytesWord()
+    begin
+        Check(Driver.Go('word', 'nameread', 2), NamedTok + 'pre;row;row;INT;INT;RDY;PRDY;' + PdfTok + 'DL;' + PdfTok + 'post;');
+        Check(Driver.Go('word', 'namecopy', 2), NamedTok + 'pre;row;row;INT;INT;RDY;PRDY;' + PdfTok + 'DL;' + PdfTok + 'post;');
+    end;
+
+    // No cell reads these, so the test is not run.
+    [Test]
+    procedure RefusedDownloadFifthByte()
+    begin
+        Driver.Go('rdlc', 'fifth', 2);
+    end;
+
+    [Test]
+    procedure RefusedDownloadCopyFifthByte()
+    begin
+        Driver.Go('rdlc', 'copyfifth', 2);
+    end;
+
+    [Test]
+    procedure RefusedDownloadReadText()
+    begin
+        Driver.Go('rdlc', 'text', 2);
+    end;
+
+    [Test]
+    procedure RefusedIntermediateByte()
+    begin
+        Driver.Go('word', 'intbyte', 2);
     end;
 
     // Cells r3k1 r5k1 w3k1 w5k1: a selected custom layout without a usable layout fails; r4k1: a filled one runs.
