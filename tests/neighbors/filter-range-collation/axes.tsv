@@ -38,15 +38,15 @@ page key difference	rule
 write error text of a failed Modify/Delete after a read and a key change to another key	no-shape	the gate runs only when the key finds a row
 write Windows, BC 27.5 and 29.0 (corpus CI)	no-shape	the runner does not read a server platform, and the gate has no version condition
 write: the variable read another row, then assigns the other spelling	no-shape	the gate takes it as no read of this row, the rule of a Modify without a read
-# gate: al-vm/src/records/insert_buffer.rs (note_insert_buffer, note_unsure_send), records/store_write.rs (insert_gave_version)
+# gate: al-vm/src/records/insert_buffer.rs (note_insert_buffer, send_queue_unsure, settle_queue), records/store_write.rs (insert_gave_version)
 queued rows at the send	cells	1|2|3|4|5|6|7|9|10|11
 queued row that is modified	cells	last queued at the send|earlier queued at the send|fifth
 send step of queued rows	cells	fifth Insert|Count|FindFirst|Next|Commit|ModifyAll of no row|Rename of another row
-Get as a step	cells	row never read|missing key|first queued row|after SelectLatestVersion
-Get that sends nothing	cells	row read before the Inserts|row read before the Inserts, after LockTable
+Get as a step	no-shape	the gate keeps main's answer at every Get; which Gets send is al-runner issue 12707
+Get that sends nothing	no-shape	the gate keeps main's answer at every Get (al-runner issue 12707)
 table kind of queued rows	cells	plain|OnInsert|SQLTimestamp|Media
 bulk write as a send	cells	set based|row by row
-step over other rows that sends nothing	cells	CalcFields of a FlowField over another table|Validate with a TableRelation to a stored row
+step over other rows that sends nothing	no-shape	the gate keeps main's answer at every CalcFields and TableRelation check (al-runner issue 12707)
 page kind after SaveRecord	cells	Card|List|Worksheet
 later step after SaveRecord	cells	setval|modify|save2|close|nav
 table event subscriber on the queued table	no-shape	the gate does not read subscribers
