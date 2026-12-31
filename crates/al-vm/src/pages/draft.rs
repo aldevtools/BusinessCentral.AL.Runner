@@ -255,7 +255,9 @@ impl Session {
         }
         // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
         // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
-        let by_create = setting_value && st.borrow().create_action_open;
+        // Only while the filters are those the action and `SourceTableView` gave: no cell has one from OnOpenPage or the test.
+        let own_filters = |f: &Vec<_>| crate::records::same_filters(&rec.borrow().filters, f);
+        let by_create = setting_value && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
         let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];

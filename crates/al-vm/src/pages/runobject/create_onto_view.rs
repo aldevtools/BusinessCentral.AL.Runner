@@ -8,10 +8,12 @@ use std::rc::Rc;
 
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 use al_builtins::value::Value;
 use al_ir as ir;
 
 use crate::pages::St;
+use crate::pages::pinned_body::page_table;
 use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
@@ -65,9 +67,56 @@ pub(super) fn page_type_measured(engine: &Engine, target: usize) -> bool {
     page_type.is_none_or(|t| matches!(t.lower(), "card" | "document" | "list"))
 }
 
-/// A `RunPageView` of a `where` clause only, the one the actions of the probe have.
-fn where_only(view: &str) -> bool {
-    view.trim_start().to_ascii_lowercase().starts_with("where")
+/// The inside of a view that is one `where(...)` clause and nothing else.
+fn where_only(view: &str) -> Option<&str> {
+    let view = view.trim();
+    let keyword = view.get(..5)?;
+    let inner = view[5..].trim_start().strip_prefix('(')?.strip_suffix(')')?;
+    let spaceless = inner.split_whitespace().collect::<String>().to_ascii_lowercase();
+    let more_clauses = spaceless.contains(")order(") || spaceless.contains(")sorting(");
+    (keyword.eq_ignore_ascii_case("where") && !more_clauses).then_some(inner)
+}
+
+/// Whether field `pos` of `table` is a Normal field outside the primary key, as the linked `Cust` and the viewed `Name` of
+/// the probe's table are.
+fn plain_field(engine: &Engine, table: usize, pos: usize) -> bool {
+    let keys = engine.program.objects[table].table.as_ref().map(|t| &t.keys);
+    engine.field_facts[table][pos].class == ir::FieldClass::Normal
+        && keys.is_some_and(|k| k.first().is_none_or(|primary| !primary.contains(&pos)))
+}
+
+/// The `RunPageView` of the probe's actions: `where(Name = const('view'))`, one `const` literal on one plain Text field.
+fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
+    let condition = || {
+        let (name, value) = where_only(view)?.split_once('=')?;
+        let value = value.trim();
+        let literal = value
+            .get(..5)?
+            .eq_ignore_ascii_case("const")
+            .then(|| value[5..].trim_start())?;
+        let quoted = literal.strip_prefix('(')?.strip_suffix(')')?.trim();
+        let text = quoted.strip_prefix('\'')?.strip_suffix('\'')?;
+        (!text.contains('\'')).then_some(name.trim().trim_matches('"'))
+    };
+    let Some(name) = condition() else { return false };
+    let fields = engine.program.objects[table].table.as_ref().map(|t| &t.fields);
+    fields.is_some_and(|fields| {
+        fields.iter().enumerate().any(|(pos, f)| {
+            f.name.eq_ignore_ascii_case(name) && matches!(f.ty, RtType::Text(_)) && plain_field(engine, table, pos)
+        })
+    })
+}
+
+/// Whether the target states none of the page properties that change how a new row is made or stored; the pages of the
+/// probe state none of them.
+fn new_row_properties_measured(engine: &Engine, target: usize) -> bool {
+    engine.program.objects[target].properties.iter().all(|(name, value)| {
+        let is = |property: &str| name.eq_ignore_ascii_case(property);
+        let value = value.trim();
+        !(is("InsertAllowed") && value.eq_ignore_ascii_case("false"))
+            && !((is("PopulateAllFields") || is("SourceTableTemporary") || is("DelayedInsert") || is("AutoSplitKey"))
+                && value.eq_ignore_ascii_case("true"))
+    })
 }
 
 /// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create with a `where` view
@@ -76,10 +125,10 @@ fn where_only(view: &str) -> bool {
 /// fills Rec there as well (the cells RunPageModeCreate_CardNone_View and _ListNone_View): the fill would put the assumption on
 /// tests that pass without one, so it waits for the pin of corpus PR 3140.
 pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
-    let measured_view = |l: &ir::PartLink| l.entries.is_empty() && l.view.as_deref().is_some_and(where_only);
+    let view_alone = |l: &ir::PartLink| l.entries.is_empty() && l.view.is_some();
     ro.mode == ir::RunMode::Create
         && !ro.on_rec
-        && ro.link.as_ref().is_some_and(measured_view)
+        && ro.link.as_ref().is_some_and(view_alone)
         && measured(engine, target, ro)
         && engine.object_facts[target].has_source_table_view
 }
@@ -89,7 +138,7 @@ pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject)
 fn source_view_measured(engine: &Engine, target: usize) -> bool {
     engine.program.objects[target].properties.iter().all(|(name, value)| {
         !name.eq_ignore_ascii_case("SourceTableView")
-            || where_only(value)
+            || where_only(value).is_some()
             || value
                 .split_whitespace()
                 .collect::<String>()
@@ -110,12 +159,28 @@ pub(super) fn open_reads_measured(engine: &Engine, target: usize, ro: &ir::RunOb
     mode_measured && !ro.on_rec && measured(engine, target, ro)
 }
 
-/// The measured shapes: a measured page type with a measured `SourceTableView` or none; a `RunPageLink` of `field()`
-/// entries only; a `RunPageView` of a `where` clause only.
+/// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view: a measured
+/// page type with a measured `SourceTableView` or none and no property of [`new_row_properties_measured`]; `RunPageOnRec`
+/// alone; a `RunPageLink` of one `field()` entry on a plain Code field; a `RunPageView` of [`view_measured`].
 pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
-        link.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-            && link.view.as_deref().is_none_or(where_only)
+        let Some(table) = page_table(&engine.program, target) else {
+            return false;
+        };
+        let code_field = |pos: usize| {
+            let fields = engine.program.objects[table].table.as_ref().map(|t| &t.fields);
+            fields.is_some_and(|f| matches!(f[pos].ty, RtType::Code(_))) && plain_field(engine, table, pos)
+        };
+        let entries = match link.entries.as_slice() {
+            [] => true,
+            [ir::LinkEntry::Field(pos, _)] => code_field(*pos),
+            _ => false,
+        };
+        entries && link.view.as_deref().is_none_or(|v| view_measured(engine, table, v))
     });
-    page_type_measured(engine, target) && source_view_measured(engine, target) && link_measured
+    !(ro.on_rec && ro.link.is_some())
+        && page_type_measured(engine, target)
+        && source_view_measured(engine, target)
+        && new_row_properties_measured(engine, target)
+        && link_measured
 }

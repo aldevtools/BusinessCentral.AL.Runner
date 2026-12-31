@@ -46,8 +46,13 @@ impl Session {
         // In OnOpenPage the filters of the RunPageView and of the target's SourceTableView are not handed either
         // (`run_page_link_open/action_open.rs`).
         if let Some(link) = st.run_page_link.take() {
-            if crate::records::same_filters(&st.filters, &link) || self.action_open_rec_unchanged(rc) {
+            if crate::records::same_filters(&st.filters, &link) {
                 st.filters.clear();
+            } else if self.action_open_rec_unchanged(rc) {
+                st.filters.clear();
+                // A read of the copy's view, `GetFilters` say, is then flagged (corpus PR 3140).
+                st.view_assumptions
+                    .insert(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
             }
             if st
                 .unpinned_buffer

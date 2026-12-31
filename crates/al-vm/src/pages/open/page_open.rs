@@ -479,7 +479,7 @@ impl Session {
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
-        st.borrow_mut().create_action_open = false;
+        st.borrow_mut().create_action_filters = None;
         let rec_fill = st.borrow_mut().open_rec_fill.take();
         let mut handler = None;
         let engine = self.engine();
@@ -729,6 +729,10 @@ impl Session {
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
+            if std::mem::take(&mut st.borrow_mut().open_create_measured) && has_source {
+                let filters = self.page_rec(st).borrow().filters.to_vec();
+                st.borrow_mut().create_action_filters = Some(filters);
+            }
             let filled = (has_source && rec_fill.is_some()).then(|| self.page_rec(st));
             let opened = self.on_open_page_by_action(st, filled, rec_unpinned.is_some());
             st.borrow_mut().opening = false;
