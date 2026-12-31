@@ -240,6 +240,7 @@ pub(crate) fn answered_without_store(id: BuiltinId, ret: &Value) -> bool {
                 | ids::SYSTEM_EVALUATEBOUNDED_1
                 | ids::SYSTEM_EVALUATEDATEVARIABLE_1
                 | ids::SYSTEM_EVALUATEENUMFIELD_1
+                | ids::SYSTEM_EVALUATEENUMTARGET_1
                 | ids::SYSTEM_EVALUATEENUMVARIABLE_1
                 | ids::SYSTEM_EVALUATEISOLATIONLEVELVARIABLE_1
                 | ids::SYSTEM_EVALUATELOCALVARIABLE_1
@@ -592,5 +593,22 @@ impl Session {
             return Ok(&[]);
         }
         Ok(args)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The id lowering picks for an Enum target of another kind stores nothing when it answers false, as `Evaluate` does:
+    /// the target may be a `var` parameter bound to a record field.
+    #[test]
+    fn an_enum_target_evaluate_that_answers_false_stored_nothing() {
+        use al_builtins::builtin_id::ids;
+        let answered_false = Value::Boolean(false);
+        assert!(answered_without_store(
+            ids::SYSTEM_EVALUATEENUMTARGET_1,
+            &answered_false
+        ));
     }
 }

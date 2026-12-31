@@ -223,8 +223,8 @@ fn ordinal_of_no_value_assumed(c: &dyn Ctx, file: Option<EnumCaptionFile>, place
 /// A blank text that matched no member name: the member with a name and a blank Caption it names, if any. With no such member it
 /// names none (corpus:"BEI Blank Enum Init Tests": EvaluateMatchesBlankMemberAndRejectsNonMember). With such members, no
 /// member with a blank name, no translation file and every such Caption `' '` or `''`, it names the first of them:
-/// on the shapes of [`blank_measured`], and on the wider ones of [`blank_assumed`] on the assumption
-/// [`Assumption::EnumBlankTextNamedBlankCaption`]. Every other shape refuses.
+/// on the shapes of [`blank_measured`], and on the wider ones of [`blank_assumed`] and [`blank_any_target`] on the
+/// assumption [`Assumption::EnumBlankTextNamedBlankCaption`]. Every other shape refuses.
 fn named_blank_caption(
     c: &dyn Ctx,
     id: u32,
