@@ -8,8 +8,10 @@ mod date_forms;
 mod datetime_forms;
 mod document_date;
 mod duration;
+mod duration_forms;
 mod enum_text;
 mod filter_text;
+mod format_number;
 mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
@@ -1121,6 +1123,15 @@ fn time(text: &str, number: i64) -> Result<Parsed, Signal> {
     time_reading(text, number, number == 0)
 }
 
+/// The `Value::Time` that Evaluate with format number 0 reads `text` as, for a TestPage entry. `None`: a text Evaluate
+/// rejects, refuses or leaves empty, and the entry keeps its own answer.
+pub(crate) fn time_of_clock_text(text: &str) -> Option<i64> {
+    match time(text, 0) {
+        Ok(Parsed::Value(Value::Time(ms))) if ms > 0 => Some(ms),
+        _ => None,
+    }
+}
+
 /// [`time`], with `separated` whether the forms of `separated_time` may be read.
 fn time_reading(text: &str, number: i64, separated: bool) -> Result<Parsed, Signal> {
     let t = text.trim_matches(' ');
@@ -2212,32 +2223,6 @@ pub fn evaluate_key_part(c: &mut dyn Ctx, ty: &crate::value::RtType, text: &str,
     }
 }
 
-/// The format number `Evaluate` reads `target` with, for the number given, or `None` where that number is not pinned for it.
-fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i64> {
-    let pinned = number == 0
-        || number == 9
-        // Number 2 is read for a DateFormula only, as number 0 (docs/probes-needed.md).
-        || (number == 2 && matches!(target, Value::DateFormula(_)))
-        || (matches!(number, 1 | 2) && matches!(target, Value::Text(_) | Value::Code(_)))
-        || (matches!(number, 1..=3) && matches!(target, Value::Duration(_)))
-        || matches!(target, Value::Date(..))
-        // An Option variable reads number 2 as 0 (corpus:"LT Option Evaluate Captions"/FormatNumber
-        // `var 2 lower`).
-        || (number == 2 && variable_option && matches!(target, Value::Option(..)))
-        // An Enum reads number 2 as 0 (corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat#'evf2_empty' `evf2_empty`, corpus:"LT OB Enum"/EnumBlank_FS_EvaluateFormat).
-        || (number == 2 && matches!(target, Value::Enum(..)))
-        // So do the platform's option types (corpus:"LT SO Eval ObjectType"/Format9 `f2 1`).
-        || (number == 2 && matches!(target, Value::Option(_, m) if crate::system_option_eval::reads(m)))
-        // Number 10 is the bookmark of a RecordId (`into_record_id`).
-        || (number == 10 && matches!(target, Value::Library(crate::library_kind::LibraryKind::RecordId, _)));
-    // A Text, an Integer and a Guid read number 10 as the default (corpus:"LT Y49 RecordId Format10"/Evaluate10_OtherTargets, corpus:"LT Y49 RecordId Format10"/ObsStmtRecId
-    // `text` `Yes [x]`, `integer` `Yes 12`, `guid`, also as a statement).
-    if number == 10 && matches!(target, Value::Text(_) | Value::Integer(_) | Value::Guid(_)) {
-        return Some(0);
-    }
-    pinned.then_some(number)
-}
-
 /// `false` from an `Evaluate` with a used result that leaves a last error of `code` whose text is not measured.
 fn false_with_unpinned_text(c: &mut dyn Ctx, code: &'static str) -> Result<Value, Signal> {
     c.set_last_error(crate::native::unpinned_text_error(
@@ -2281,11 +2266,7 @@ fn evaluate_with_max(
         a[0] = Value::Guid(g);
         return Ok(Value::Boolean(true));
     }
-    let Some(number) = pinned_number(number, &a[0], variable_option) else {
-        return unsupported(format!(
-            "Evaluate with format number {number} (not pinned by the corpus)"
-        ));
-    };
+    let number = format_number::reading_number(c, number, &a[0], &text, variable_option, place)?;
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
         return into_field_ref(c, a, number, place);
     }
@@ -2319,8 +2300,7 @@ fn evaluate_with_max(
     let parsed = match &a[0] {
         Value::Date(..) | Value::DateTime(_)
             if place == Place::Variable
-                && matches!(a.get(2), None | Some(Value::Integer(0)))
-                && short_us_date::measured(c, matches!(a[0], Value::DateTime(_)), &text) =>
+                && short_us_date::takes(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text) =>
         {
             short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
         }
@@ -2331,7 +2311,7 @@ fn evaluate_with_max(
             let read = document_date::decimal(c, &text, number);
             filter_text::or_rejected(c, place, &text, read)?
         }
-        Value::Duration(_) => duration(&text, number, c.language())?,
+        Value::Duration(_) => duration(&text, number, c.language(), crate::format::en_us_session(c))?,
         Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
@@ -2391,6 +2371,9 @@ fn evaluate_with_max(
             }
         }
         Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number)?,
+        Value::Option(_, members) if platform_options::reads_blank_or_past_end(members, &text) => {
+            platform_options::blank_or_past_end(c, members, &text)?
+        }
         Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
@@ -2848,7 +2831,7 @@ mod tests {
     // corpus:"LT DtT Evaluate"/Duration_Evaluate, corpus:"LT DtT Evaluate"/BT_Duration_UnitAbbreviations, corpus:"LT DtT Evaluate"/BT_Duration_BeyondTimeSpan.
     #[test]
     fn evaluate_into_a_duration() {
-        let ms = |t: &str, n: i64| match duration(t, n, 1033) {
+        let ms = |t: &str, n: i64| match duration(t, n, 1033, true) {
             Ok(Parsed::Value(Value::Duration(ms))) => Some(ms),
             Ok(Parsed::Rejected) => None,
             other => panic!("{t}: {}", other.is_err()),
@@ -2882,23 +2865,30 @@ mod tests {
         assert_eq!(ms("1 millisecond", 0), Some(1));
         assert_eq!(ms("-1 second", 0), Some(-1000));
         assert_eq!(ms("1 day 1 hour 1 minute 1 second 1 millisecond", 0), Some(90_061_001));
+        // Format 1 reads a word text as 0 does and format 2 rejects it (`evaluate-format-one-two`; BC cells
+        // `duration` `1 hour` 1 = true, 3600000, and 2 = false).
+        assert_eq!(ms("1 hour", 1), Some(3_600_000));
+        assert_eq!(ms("1 hour", 2), None);
+        assert_eq!(ms("1.5 days", 0), Some(129_600_000));
+        assert_eq!(ms("-1.5", 0), Some(-5_400_000));
         // Forms no corpus test pins are refused.
         for (t, n) in [
             ("1 Hour", 0),
-            ("1.5 days", 0),
             ("1.5 minutes", 0),
             ("+5 hours", 0),
             ("1;5", 0),
-            ("-1.5", 0),
             ("1 h 1 hour", 0),
             ("5 ms 1 foo", 0),
             ("hour 1", 0),
             ("Abc", 0),
-            ("1 hour", 1),
+            ("1 hour", 3),
             ("-P0DT1H0M0.0S", 9),
             ("Abc", 9),
         ] {
-            assert!(matches!(duration(t, n, 1033), Err(Signal::Unsupported(_))), "{t} {n}");
+            assert!(
+                matches!(duration(t, n, 1033, true), Err(Signal::Unsupported(_))),
+                "{t} {n}"
+            );
         }
     }
 }

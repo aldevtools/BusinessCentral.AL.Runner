@@ -110,9 +110,11 @@ mod dispatch;
 pub mod dotnet;
 mod effect_log;
 mod effects;
+mod trapped_errors;
 pub use effect_log::{
     Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
 };
+pub use trapped_errors::LastError;
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -130,6 +132,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_readers;
 mod flowfield_validate;
 mod flowfields;
 mod geturl;
@@ -379,6 +382,7 @@ pub struct Engine {
     pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
+    pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -625,6 +629,7 @@ impl Engine {
             trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
@@ -680,6 +685,7 @@ impl Engine {
             trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
@@ -765,6 +771,7 @@ impl Engine {
             private_test_rows: _,
             delete_subscribed: _,
             lasting_effects: _,
+            modify_code: _,
             caption_open_risks: _,
             positions_by_object: _,
             enumerable_fields: _,
@@ -890,9 +897,11 @@ impl CarriedState {
 
 pub struct Session {
     pub engine: Arc<Engine>,
-    pub last_error: AlError,
+    pub last_error: LastError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
+    /// What a failure report shows of the errors before it (trapped_errors.rs). AL code never reads it.
+    trapped: trapped_errors::TrappedErrors,
     depth: usize,
     /// Emptied vectors of call values (arguments, a frame's slots, a builtin's operands), taken again by the next call
     /// (`spare_vec`, `return_vec`): a call of a procedure or a builtin allocates nothing once there are some.
@@ -1409,6 +1418,9 @@ pub struct Session {
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
     pub(crate) ui_state: UiState,
+    /// Calls of `SelectLatestVersion` without and with a table: they close the set of rows of a loop in the order of a FlowField
+    /// (`records/flowfield_place.rs`).
+    pub(crate) latest_selects: (u64, u64),
     /// What the TestPage client keeps between calls.
     pub(crate) pages: PageClients,
     /// Event subscriptions and what the Event Subscription table reports.
@@ -1507,7 +1519,6 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1529,7 +1540,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
-            backed_companies,
+            backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
@@ -1549,8 +1560,9 @@ impl Session {
             clock_draws: 0,
             work_date: None,
             engine,
-            last_error: AlError::default(),
+            last_error: LastError::of_new_session(),
             caught_errors: 0,
+            trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
@@ -1733,6 +1745,7 @@ impl Session {
                 ..TxState::fresh()
             },
             ui_state: UiState::default(),
+            latest_selects: (0, 0),
             pages: PageClients::default(),
             events: EventState {
                 event_stats,
@@ -1755,6 +1768,7 @@ impl Session {
     /// tests that write setup rows put the demo values back afterwards (corpus:"LT QK Setup Rows"), which leaves the
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
         self.pages.read_denial = None;

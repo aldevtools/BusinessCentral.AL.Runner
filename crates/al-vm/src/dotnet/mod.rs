@@ -29,7 +29,7 @@ mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
-use al_builtins::stream_borrowed::{Route, write_routed};
+use al_builtins::stream_borrowed::{Route, to_mains_place, write_routed};
 use pure::CONSTRUCT;
 mod business_chart_data;
 mod image_handler;
@@ -153,13 +153,14 @@ impl Bridge {
 
     /// Bytes .NET appended through the bridge, written into the Blob. The stamp follows them only when AL did not change the
     /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
-    fn append(&mut self, bytes: &[u8]) {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), Signal> {
         let unchanged = self.blob.borrow().content_edits == self.edits;
         al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
-        write_routed(&self.blob, bytes, Route::Unmeasured);
+        write_routed(&self.blob, bytes, Route::Unmeasured)?;
         if unchanged {
             self.edits = self.blob.borrow().content_edits;
         }
+        Ok(())
     }
 
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
@@ -1449,7 +1450,7 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Read")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
-                al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                 let blob = match &*h.borrow() {
                     LibraryValue::OutStream(blob, ..) => blob.clone(),
                     other => {
@@ -1462,8 +1463,9 @@ impl Session {
                 let max = count.map(|n| n as usize);
                 let bytes = stream_failure(&clr_type, session.stream_read(handle, max))?;
                 if count.is_some() {
-                    write_routed(&blob, &bytes, Route::Unmeasured);
+                    write_routed(&blob, &bytes, Route::Unmeasured)?;
                 } else {
+                    to_mains_place(&blob)?;
                     let end = al_builtins::stream_copy_cut::end_from_dotnet(&blob, &clr_type);
                     al_builtins::stream::write_bytes(&blob, &bytes);
                     al_builtins::stream_copy_cut::cut(&blob, out, end);
@@ -1638,7 +1640,7 @@ impl Session {
                 return unsupported(format!("DotNet {shown}: bytes for an unknown stream bridge {id}"));
             };
             let write = zip_blob_writes::NetWrite::before(bridge, false);
-            bridge.append(bytes);
+            bridge.append(bytes)?;
             self.note_net_write(write);
         }
         // Which rewrite the Blob takes, and which keeps main's answer: `zip_blob_writes`.
@@ -1819,6 +1821,7 @@ impl Session {
                     // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`). So is one a `GZipStream.CopyTo` left
                     // in front of its bytes (`BlobBuf::dotnet_ahead`).
                     al_builtins::stream_after_stop::before_other_writer(blob);
+                    to_mains_place(blob)?;
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten

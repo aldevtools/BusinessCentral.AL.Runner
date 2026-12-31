@@ -300,6 +300,7 @@ pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;
+mod close_without_row;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
@@ -379,6 +380,7 @@ mod marked_only_action;
 mod marked_refill_goto;
 mod modal_after_action;
 mod modal_answer;
+mod modify_code_reports;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
@@ -449,6 +451,7 @@ mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
+mod part_reread_after_host_rebuild;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
@@ -457,6 +460,8 @@ pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
+pub(crate) use modify_code_reports::ModifyCode;
+pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -506,7 +511,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }

@@ -134,8 +134,12 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             }
         }
         None => {
+            let measured = crate::stream_borrowed::measured_next(&out.borrow());
             write_bytes(&out, &bytes);
             crate::stream_copy_cut::cut(&out, &a[0], end);
+            // BC ends the Blob behind the copied bytes; a copy that kept older bytes there is not the measured one.
+            let ends_here = out.borrow().write_pos == out.borrow().bytes.len();
+            crate::stream_borrowed::note_measured(&mut out.borrow_mut(), measured && ends_here);
             crate::stream_call_stack::carry(&out, call_stack, &bytes);
         }
     }

@@ -1153,7 +1153,11 @@ impl Session {
             let row_start = self.filter_line_row_start(st)?;
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
-            let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
+            let (stored_before, writes_before, changes_before) = (
+                !st.borrow().never_stored,
+                self.write_mark().0,
+                self.xrec_operation.changes(),
+            );
             st.borrow_mut().save_record_called = false;
             st.borrow_mut().refresh.action_starts();
             let empty_tree_part = self.empty_tree_part_in_key(st);
@@ -1236,7 +1240,7 @@ impl Session {
             if gone_row_read && self.refresh_from_gone_row(st)? {
                 return Ok(Value::Null);
             }
-            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, writes_before)? {
+            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, (writes_before, changes_before))? {
                 return Ok(Value::Null);
             }
             // A temporary Worksheet whose action left Rec on another row (a refill: RmTempRefill.al:323-:420) is read again from the
@@ -1550,6 +1554,10 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
+        // `find_row_after_action` reads for such a page (corpus PR 3047, NoFind_ViewDel_No).
+        if st.borrow().close.is_left_open_without_row() {
+            return Ok(None);
+        }
         if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
@@ -2758,7 +2766,8 @@ impl Session {
     /// action inserted; a row the action deleted closes a card, and moves a list to the next row,
     /// else the previous one, else none (corpus the file header of corpus:"ALT Page Update Gone Test").
     pub(super) fn settle_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_source(st) {
+        // `find_row_after_action` reads the row of a page left open without one.
+        if !self.has_source(st) || st.borrow().close.is_left_open_without_row() {
             return Ok(());
         }
         if st.borrow().gone_view_list && st.borrow().open && st.borrow().cursor == Cursor::None {
@@ -3038,7 +3047,7 @@ impl Session {
             .collect();
         rec.borrow_mut().fields = unknown.clone().into();
         self.set_xrec_fields(st, unknown);
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         let mut s = st.borrow_mut();
         s.refresh.cancel();
         s.cursor = Cursor::None;

@@ -83,6 +83,9 @@ const DOUBT_FIND_FIELD: u16 = 512;
 /// `TestPage.Last` on a page without parts: whether it refreshes the page is not pinned, except for a control whose source is a Record
 /// method (`Control::rec_method_source`: corpus pages/controls/RecCountControl.al, open PR 1525, assumption `page-control-rec-method-source`).
 const DOUBT_LAST: u16 = 1024;
+/// The built-in View or Edit that read the page's row again (`Session::switch_mode_and_read`): the page computed its expressions
+/// then, under assumption `testpage-row-reread`.
+const DOUBT_MODE_READ: u16 = 2048;
 /// The kinds after which a control of an expression the page does not keep is read as it is now (module comment).
 const DOUBT_KEPT: u16 = DOUBT_SET_VALUE
     | DOUBT_HOST_SET_VALUE
@@ -171,6 +174,7 @@ impl Session {
                 {
                     0
                 }
+                PageMethod::Invoke if p.borrow_mut().mode_actions.take_row_read() && r.is_ok() => DOUBT_MODE_READ,
                 PageMethod::SetValue if is_p && on_control => DOUBT_SET_VALUE,
                 PageMethod::SetValue if on_root && on_control => DOUBT_HOST_SET_VALUE,
                 // GoToKey of the host as GoToRecord: on the row shown it runs the host's OnAfterGetCurrRecord only and the part's
@@ -490,7 +494,11 @@ impl Session {
             if rec_method {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageControlRecMethodSource);
             }
-            let allowed = DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | if rec_method { DOUBT_LAST } else { 0 };
+            if !internal && doubts & DOUBT_MODE_READ != 0 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageRowReread);
+            }
+            let allowed =
+                DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | DOUBT_MODE_READ | if rec_method { DOUBT_LAST } else { 0 };
             if !internal && doubts & !allowed != 0 {
                 return unsupported(format!(
                     "control {} shows an expression computed when it is read, after {}, whose refresh of the page is not pinned",
