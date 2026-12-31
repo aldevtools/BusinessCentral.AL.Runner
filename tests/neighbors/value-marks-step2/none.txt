@@ -1,0 +1,1 @@
+ADR-088 step 2 names the transfer of every copy of a RecordState: no kind of mark exists, every other field is copied as Clone copied it, so no AL code sees the change.
