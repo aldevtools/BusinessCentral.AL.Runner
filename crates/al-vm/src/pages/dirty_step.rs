@@ -357,7 +357,9 @@ impl Session {
     /// scenario knows what the test did since the page opened.
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         self.end_test_filter_steps_elsewhere(st, method);
-        self.load_part_after_failed_action(st, method)?;
+        if let Some(answer) = self.load_part_after_failed_action(st, method)? {
+            return Ok(answer);
+        }
         let call = self.note_test_call(st, method, None, args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
