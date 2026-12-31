@@ -231,6 +231,8 @@ pub(crate) struct ReachIndex {
     own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
     /// Per table object: the tables a Rename of its rows rewrites (al-vm `tables_a_rename_rewrites`), asked once.
     rewritten: Vec<OnceLock<BTreeSet<u32>>>,
+    /// Per table object: the events a Rename of its rows raises (al-vm `events_a_rename_raises`), asked once.
+    raised: Vec<OnceLock<BTreeSet<(u32, &'static str)>>>,
     /// Per codeunit: the tables whose records its own code can leave naming another company ([`also_written`]).
     left_naming: Vec<OnceLock<OtherCompany>>,
 }
@@ -314,6 +316,7 @@ impl ReachIndex {
             first_routine,
             own_entries_taken: OnceLock::new(),
             rewritten: objs.iter().map(|_| OnceLock::new()).collect(),
+            raised: objs.iter().map(|_| OnceLock::new()).collect(),
             left_naming: objs.iter().map(|_| OnceLock::new()).collect(),
         }
     }

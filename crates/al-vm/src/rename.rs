@@ -217,17 +217,20 @@ fn relations_to(program: &ir::Program, table: u32, name: &str) -> References {
     refs
 }
 
+/// The schema of the related table of `r`, when a Rename follows that relation: its field validates it.
+fn followed_schema<'a>(program: &'a ir::Program, r: &RenameRef) -> Option<&'a ir::Table> {
+    let schema = program.objects.heads()[r.table].table.as_ref()?;
+    let follows = ir::FieldFacts::of(&schema.fields[r.pos]).validate_relation;
+    follows.then_some(schema)
+}
+
 /// The tables whose rows the Rename of a row of table object `table` can rewrite ([`relations_to`], the fields that
 /// [`Session::propagate_rename`] follows, and those whose relation the runner cannot read): for a static reach.
 pub fn tables_a_rename_rewrites(program: &ir::Program, table: usize) -> BTreeSet<u32> {
     let objects = program.objects.heads();
     let refs = relations_to(program, table as u32, &objects[table].name);
-    let followed = |r: &&RenameRef| {
-        let schema = objects[r.table].table.as_ref();
-        schema.is_some_and(|s| ir::FieldFacts::of(&s.fields[r.pos]).validate_relation)
-    };
     (refs.read.iter().chain(refs.earlier.iter().map(|e| &e.arm)))
-        .filter(followed)
+        .filter(|r| followed_schema(program, r).is_some())
         .map(|r| r.table as u32)
         .chain(refs.unread.iter().map(|u| u.table))
         .collect()
@@ -259,10 +262,9 @@ pub fn events_a_rename_raises(program: &ir::Program, table: usize) -> BTreeSet<(
     let refs = relations_to(program, table as u32, &objects[table].name);
     (refs.read.iter())
         .filter_map(|r| {
-            let schema = objects[r.table].table.as_ref()?;
-            let follows = ir::FieldFacts::of(&schema.fields[r.pos]).validate_relation;
+            let schema = followed_schema(program, r)?;
             let in_key = schema.keys.first().is_some_and(|k| k.contains(&r.pos));
-            follows.then(|| (r.table as u32, related_row_events(in_key).1))
+            Some((r.table as u32, related_row_events(in_key).1))
         })
         .collect()
 }

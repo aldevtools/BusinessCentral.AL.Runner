@@ -89,9 +89,8 @@ impl Walk<'_> {
             })
             .collect();
         for t in renamed {
-            let raised = al_vm::events_a_rename_raises(&lowered.program, t as usize);
-            let listened: Vec<_> = (raised.into_iter())
-                .filter_map(|(child, event)| Some((child, events.subscribers.get(&(child as usize, event.into()))?)))
+            let listened: Vec<_> = (self.index.raised_by(lowered, t).iter())
+                .filter_map(|&(child, event)| Some((child, events.subscribers.get(&(child as usize, event.into()))?)))
                 .collect();
             if listened.is_empty() || !self.can_name_other_company(t) {
                 continue;
@@ -156,6 +155,12 @@ impl ReachIndex {
     fn rewritten_by(&self, lowered: &Lowered, t: u32) -> &BTreeSet<u32> {
         let t = t as usize;
         self.rewritten[t].get_or_init(|| al_vm::tables_a_rename_rewrites(&lowered.program, t))
+    }
+
+    /// al-vm `events_a_rename_raises`, asked once per table.
+    fn raised_by(&self, lowered: &Lowered, t: u32) -> &BTreeSet<(u32, &'static str)> {
+        let t = t as usize;
+        self.raised[t].get_or_init(|| al_vm::events_a_rename_raises(&lowered.program, t))
     }
 
     /// The tables reach `f` can change as far as it names them: those it writes, and those the runtime writes itself along
