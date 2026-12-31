@@ -167,6 +167,117 @@ codeunit 78941 "EFN Cells"
         Check(Evaluate(D, '10/16/26', 2), Format(D, 0, 9), '2026-10-16');
     end;
 
+    [Test]
+    procedure GermanRegionIntegerFormat1()
+    var
+        Rep: Report "EFN Region";
+    begin
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Check(true, Rep.Read(), 'true 18');
+    end;
+
+    [Test]
+    procedure EmptyTextEncodingFormat1()
+    var
+        V: TextEncoding;
+    begin
+        Check(Evaluate(V, '', 1), 'x', 'x');
+    end;
+
+    [Test]
+    procedure EmptyTableConnectionTypeFormat1()
+    var
+        V: TableConnectionType;
+    begin
+        Check(Evaluate(V, '', 1), 'x', 'x');
+    end;
+
+    [Test]
+    procedure EmptyExecutionModeFormat1()
+    var
+        V: ExecutionMode;
+    begin
+        Check(Evaluate(V, '', 1), 'x', 'x');
+    end;
+
+    [Test]
+    procedure EmptyIsolationLevelFormat1()
+    var
+        V: IsolationLevel;
+    begin
+        Check(Evaluate(V, '', 1), 'x', 'x');
+    end;
+
+    [Test]
+    procedure EmptyClientTypeFormat0()
+    var
+        V: ClientType;
+    begin
+        Check(Evaluate(V, ''), Format(V), 'Current');
+    end;
+
+    [Test]
+    procedure RecordIdNameFormat0()
+    var
+        Id: RecordId;
+    begin
+        Check(Evaluate(Id, 'Name', 0), Format(Id), 'x');
+    end;
+
+    [Test]
+    procedure DurationHourThenBlankFormat0()
+    var
+        D: Duration;
+    begin
+        Check(not Evaluate(D, '2h ', 0), 'x', 'x');
+    end;
+
+    [Test]
+    procedure DurationSignedWordsFormat0()
+    begin
+        CheckDuration('- 2 hours', 0, '-7200000');
+    end;
+
+    [Test]
+    procedure DurationPointDaysFormat0()
+    begin
+        CheckDuration('1.5 days', 0, '129600000');
+    end;
+
+    [Test]
+    procedure DurationTwoNumbersFormat0()
+    begin
+        CheckDuration('1 4', 0, '100800000');
+    end;
+
+    [Test]
+    procedure DurationTwoNumbersFormat2()
+    begin
+        CheckDuration('1 4', 2, '60000');
+    end;
+
+    [Test]
+    procedure DurationThreeNumbersFormat0()
+    var
+        D: Duration;
+    begin
+        Check(not Evaluate(D, '1 0 2', 0), 'x', 'x');
+    end;
+
+    [Test]
+    procedure DurationThreeNumbersFormat2()
+    begin
+        CheckDuration('1 0 2', 2, '93600000');
+    end;
+
+    local procedure CheckDuration(Input: Text; FormatNo: Integer; Expected: Text)
+    var
+        D: Duration;
+    begin
+        Check(Evaluate(D, Input, FormatNo), Format(D / 1, 0, 9), Expected);
+    end;
+
     local procedure Into(var V: Integer; F: Integer)
     begin
         Evaluate(V, '18', F);
