@@ -143,8 +143,8 @@ impl Session {
             false => None,
         };
         if ruled
-            && (reads.is_none() && !Self::two_loads_without_cell(st, &line)
-                || self.left_row_keeps_main(st, &line, kept))
+            // Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099).
+            && (reads.is_none() && !line.value_changes || self.left_row_keeps_main(st, &line, kept))
         {
             return Ok(false);
         }

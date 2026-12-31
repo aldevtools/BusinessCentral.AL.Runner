@@ -303,13 +303,9 @@ impl Session {
         if deleted.is_some() && at > 0 {
             return Ok(false);
         }
-        let ruled = line.fills_by_read_rule();
-        let reads = ruled
-            .then(|| self.opened_action_reads(st, line, &view, deleted.is_some()))
-            .flatten();
-        if ruled && reads.is_none() && !Self::two_loads_without_cell(st, line) {
-            return Ok(false);
-        }
+        let reads = line
+            .fills_by_read_rule()
+            .then(|| self.opened_action_reads(st, line, &view, deleted.is_some()));
         line.refilled = true;
         Self::off_the_line(st);
         if let Some(goes) = deleted {

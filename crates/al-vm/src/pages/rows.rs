@@ -445,7 +445,7 @@ impl Session {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
+        st.borrow_mut().window.forget_eof();
         st.borrow_mut().window.whole = false;
         st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;

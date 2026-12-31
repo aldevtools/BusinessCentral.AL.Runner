@@ -64,7 +64,7 @@ pub struct FilterLine {
     opening_filters: Vec<FieldFilter>,
     /// `Refresh::held` and `Refresh::above_before` of the last fill of `opened_fill.rs`.
     held_end: bool,
-    above_before: usize,
+    above_before: Option<usize>,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -160,7 +160,7 @@ impl FilterLine {
             opened: false,
             opening_filters: Vec::new(),
             held_end: false,
-            above_before: 0,
+            above_before: None,
             cursor: None,
             server: None,
             bookmark: None,

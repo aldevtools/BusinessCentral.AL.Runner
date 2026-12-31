@@ -2,7 +2,7 @@
 //! around that row, asks `read_rule.rs` which rows BC reads, and reads those. Entry points: `opened_filter_reads` (by
 //! `long_view_filtered_again`), `opened_action_reads` (by `long_view_read_again`) and `opened_fill` (by both).
 
-use super::read_rule::{Reads, Refresh};
+use super::read_rule::{count_above_at_action, Reads, Refresh};
 use super::*;
 
 impl FilterLine {
@@ -30,69 +30,40 @@ impl Session {
         if view.rows.len() - view.at > load_size() && self.view_rows(&left, 1)?.is_empty() {
             return Ok(None);
         }
-        // Both counts hold the row itself.
-        let after = self.rows_from(&left, 1, load_size() + 1)?.len();
-        line.held_end |= after <= load_size();
-        line.above_before = self.rows_from(&left, -1, load_size() + 1)?.len().saturating_sub(1);
-        Ok(self.reads_around(st, line, view, line.held_end))
+        // What the page read before this fill: the rows of its open, of each GoToKey and of earlier fills.
+        line.held_end |= st.borrow().window.has_read_end();
+        // The count holds the row itself.
+        let above_before = self.rows_from(&left, -1, load_size() + 1)?.len().saturating_sub(1);
+        line.above_before = Some(above_before);
+        Ok(Some(self.reads_around(st, view, above_before, line.held_end)))
     }
 
-    /// The same for the refresh after an action, which repeats the count above of the filter before it. `deleted`: the action
-    /// deleted the row the page stood on; no cell has more than one load above or below then.
+    /// The same for the refresh after an action, which repeats the count above of the filter before it
+    /// (`count_above_at_action`). `deleted`: the action deleted the row the page stood on; no cell has more than one load above
+    /// or below then.
     pub(super) fn opened_action_reads(
         &self,
         st: &St,
         line: &mut FilterLine,
         view: &ClientView,
         deleted: bool,
-    ) -> Option<Reads> {
-        line.held_end |= view.rows.len() - view.at <= load_size();
-        if line.above_before == 0 {
-            line.above_before = load_size();
-        }
-        self.reads_around(st, line, view, line.held_end && !deleted)
+    ) -> Reads {
+        line.held_end |= st.borrow().window.has_read_end();
+        let above_before = count_above_at_action(line.above_before, load_size());
+        self.reads_around(st, view, above_before, line.held_end && !deleted)
     }
 
-    fn reads_around(&self, st: &St, line: &FilterLine, view: &ClientView, held: bool) -> Option<Reads> {
+    fn reads_around(&self, st: &St, view: &ClientView, above_before: usize, held: bool) -> Reads {
         // `view` holds enough rows on both sides for every answer of the rule.
-        let rule = Refresh {
+        Refresh {
             above: view.at,
             after: view.rows.len() - view.at - 1,
-            above_before: line.above_before,
+            above_before,
             held,
             can_insert: !self.page_property_is(st, "InsertAllowed", "false"),
             load: load_size(),
-        };
-        if !Self::went_to_two_keys(st) {
-            return rule.reads();
         }
-        // The rule is not measured after two GoToKey calls. One cell is served there: the modal Worksheet with all three
-        // triggers that held more than one load, to the end of its view, loads to that end again (corpus PR 3115,
-        // "LT ORB Tests": `F3_W_G30_G1`).
-        let held_to_end = {
-            let s = st.borrow();
-            s.window.eof && s.window.holds_over_a_load()
-        };
-        (held_to_end && rule.after + 1 < 2 * load_size() && self.is_sheet_with_line(st))
-            .then(|| Refresh { held: true, ..rule }.reads())
-            .flatten()
-    }
-
-    /// Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099). Not
-    /// after two GoToKey calls, where the page keeps main's answer.
-    pub(super) fn two_loads_without_cell(st: &St, line: &FilterLine) -> bool {
-        line.value_changes && !Self::went_to_two_keys(st)
-    }
-
-    /// The test called GoToKey more than once on the page.
-    fn went_to_two_keys(st: &St) -> bool {
-        Self::keys_gone_to(st) > 1
-    }
-
-    fn keys_gone_to(st: &St) -> usize {
-        let s = st.borrow();
-        let goes = s.tree_calls.iter().map(|c| c.call);
-        goes.filter(|c| *c == TestCall::Page(PageMethod::GoToKey)).count()
+        .reads()
     }
 
     /// A List a GoToKey moved to a row with a full load above it, whose filter drops that row (`!kept`) after the page held
@@ -101,9 +72,9 @@ impl Session {
     pub(super) fn left_row_keeps_main(&self, st: &St, line: &FilterLine, kept: bool) -> bool {
         !kept
             && line.held_end
-            && line.above_before >= load_size()
+            && line.above_before.is_some_and(|n| n >= load_size())
             && self.page_property_is(st, "PageType", "List")
-            && Self::keys_gone_to(st) > 0
+            && st.borrow().tree_calls.iter().any(|c| c.call == TestCall::Page(PageMethod::GoToKey))
     }
 
     /// The page reads those rows, in that order, and holds them.
@@ -126,6 +97,7 @@ impl Session {
         line.load_above = false;
         // `view` holds at most two loads from the row on.
         let to_end = last + 1 == view.rows.len() && last + 1 - at < 2 * load_size();
+        line.held_end |= to_end;
         Self::client_holds(st, line, view, (top, last), to_end);
         Ok(())
     }

@@ -488,7 +488,8 @@ impl Session {
 
     /// The platform closes the modal Worksheet its handler left open: the page reads the row it stands on when the reads after
     /// an action or a filter, the last call but for value reads, ended on another row (corpus PR 3115, "LT ORB Tests": `F2_25`,
-    /// `F3_WI_G15`). A close trigger has no cell: no read, as without these rules.
+    /// `F3_WI_G15`; after a filter with no action, the probe cells `WIm.U.K.1.0.F` and `WIm.U.K.0.1.F` (no read)). A close
+    /// trigger has no cell: no read, as without these rules.
     pub(in crate::pages) fn opened_row_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let close_code = |name: &str| {

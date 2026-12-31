@@ -84,6 +84,8 @@ pub struct RowBlock {
     /// A part read a full load upward from the row it stands on (`read_part_from_its_row`): the rows above the top row held are
     /// unread. Every new set of rows clears it.
     pub above_unread: bool,
+    /// `eof` held before a later set of rows was read (`forget_eof`).
+    ended_before: bool,
 }
 
 impl Deref for RowBlock {
@@ -117,6 +119,17 @@ impl RowBlock {
     /// Whether no row is held and no read showed anything about the view.
     pub(super) fn is_untouched(&self) -> bool {
         self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end && !self.above_unread
+    }
+
+    /// New rows are read: `eof` no longer says anything about them.
+    pub fn forget_eof(&mut self) {
+        self.ended_before |= self.eof;
+        self.eof = false;
+    }
+
+    /// Some read of this page has run to the end of the view it showed then.
+    pub fn has_read_end(&self) -> bool {
+        self.eof || self.ended_before
     }
 
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
