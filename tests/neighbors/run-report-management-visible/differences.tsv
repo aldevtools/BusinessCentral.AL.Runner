@@ -20,6 +20,15 @@ RV Trigger State Tests::LayoutRowFromTriggerRun	REFUSED a run of report "RV Trig
 RV Trigger State Tests::LayoutRowFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
 RV Trigger State Tests::SelectionFromTriggerRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
 RV Trigger State Tests::SelectionFromTriggerSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::LayoutRowRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::LayoutRowRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::SelectionRemovedAfterRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::SelectionRemovedAfterSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedByDataItemRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedByDataItemSaveAs	REFUSED Report.SaveAs as Pdf of report "RV Trigger Report" with a subscriber to
+RV Trigger State Tests::PrinterRowRemovedThenErrorRun	REFUSED a run of report "RV Trigger Report" with a subscriber to
 RV Download Tests::SubscriberToForwardOfDownload	REFUSED a run of report "RV Report" with a subscriber to
 RV HasCustom Tests::SubscriberToForwardOfHasCustomLayout	REFUSED a run of report "RV Report" with a subscriber to
 RV Own Layout Tests::OwnSubscriberToLayoutEvent	REFUSED a run of report "RV Report" with a subscriber to
