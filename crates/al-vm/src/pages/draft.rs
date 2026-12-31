@@ -256,8 +256,7 @@ impl Session {
         // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
         // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
         let by_create = setting_value && st.borrow().create_action_open;
-        let shape =
-            (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
+        let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let plain_field = ctl.trigger("onvalidate").is_none()

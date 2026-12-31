@@ -449,7 +449,7 @@ impl Session {
         }
         self.end_reads_of_rolled_back_row(st)?;
         let read_outside_view = method.recv() != PageRecv::Page && super::runobject::reads_outside_view(st, name);
-        if(name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
+        if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {

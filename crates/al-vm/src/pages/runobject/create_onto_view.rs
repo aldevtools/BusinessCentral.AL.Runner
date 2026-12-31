@@ -36,7 +36,11 @@ impl Session {
         let mut row = self.page_rec(st).borrow().clone();
         row.filters.clear();
         self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &Rc::new(RefCell::new(row)), &mut [Value::Text("=".into())])?;
+        let found = self.record_op(
+            RecordOp::Find,
+            &Rc::new(RefCell::new(row)),
+            &mut [Value::Text("=".into())],
+        )?;
         if !matches!(found, Value::Boolean(true)) {
             let mut s = st.borrow_mut();
             s.unpinned_state = Some(
@@ -78,9 +82,7 @@ pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject)
 /// `where` clause only.
 pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
-        link.entries
-            .iter()
-            .all(|e| matches!(e, ir::LinkEntry::Field(..)))
+        link.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
             && link.view.as_deref().is_none_or(where_only)
     });
     page_type_measured(engine, target) && link_measured
