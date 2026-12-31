@@ -669,7 +669,9 @@ fn build_reach(ws: &Workspace, checked: &CheckResult) -> Reach {
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); reach.routines.len()];
     for (key, res) in checked.resolutions.iter() {
         let (file, start, _) = &key;
-        let Res::Proc { object, offset } = res else { continue };
+        let Res::Proc { object, offset } = res.inner() else {
+            continue;
+        };
         let Some(&to) = ids.get(&(*object, *offset)) else {
             continue;
         };
@@ -1699,6 +1701,31 @@ codeunit 50101 Tests
         assert_eq!((delete.ms_uses, delete.site.clone()), (1, None));
         let validate = items.iter().find(|i| i.name == "OnValidate").unwrap();
         assert_eq!(validate.group, "table/field");
+    }
+
+    /// An assignment of a table extension's try function keeps its call under an assumption mark.
+    #[test]
+    fn a_call_under_a_mark_reaches_its_routine() {
+        let text = "table 50100 T { fields { field(1; K; Integer) { } } }
+tableextension 50101 E extends T
+{
+    procedure Run1() var Ok: Boolean; begin Ok := TryIt(); end;
+    [TryFunction]
+    local procedure TryIt()
+    begin while false do ; end;
+}
+codeunit 50102 C
+{
+    Subtype = Test;
+    [Test]
+    procedure Reaches() var R: Record T; begin R.Run1(); end;
+}
+";
+        let ws = Workspace::load(vec![app("w", "w", &[], "w.al", text)], &Default::default());
+        let members = al_sema::members::build(&ws);
+        let checked = al_sema::check::check(&ws, &members, &al_builtins::catalog::Catalog::load());
+        let items = classify(&collect(&ws, &checked), &Known::default());
+        assert_eq!(item(&items, Dim::Syntax, "WhileStmt").site, Some(("w.al".into(), 7)));
     }
 
     #[test]

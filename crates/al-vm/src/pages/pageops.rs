@@ -450,7 +450,8 @@ impl Session {
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
-        if name != PageMethod::Close || st.borrow().unpinned_close {
+        let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
+        if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {
@@ -464,8 +465,7 @@ impl Session {
         {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
-            // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
             ));

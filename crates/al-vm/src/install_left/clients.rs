@@ -87,6 +87,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        // Reset before each use, so what a run leaves here is never read.
+        trigger_inserted_row: _,
         parts_read_past_insert,
         early_stored_hosts,
         test_open,
@@ -96,6 +98,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
+        action_open,
         page_events_running,
         test_close,
         measured_close_walk,
@@ -158,6 +161,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && action_open.is_none()
         && *page_events_running == 0
         && !test_close
         && !measured_close_walk

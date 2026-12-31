@@ -1,0 +1,18 @@
+# key	entry
+SVO Insert Tests::Action_ModifiesInsertedRow	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::Card_KeyTyped_InsertsBeforeValidate	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::Close_ModifiesInsertedRow	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::PartCall_ModifiesInsertedRow	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::RunModalStatic_InsertsBeforeValidate	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::RunModalVariable_InsertsBeforeValidate	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Insert Tests::Sheet_SameControlTwice	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::New_OnValidateRaises	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::New_ReadBack	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::New_TwoExpressionControls	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::New_UnconvertibleEntry	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::Part_New_OnValidateRaises	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Refused Tests::Part_New_TwoExpressionControls	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Served Tests::New_Boolean	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Served Tests::New_OnValidateRuns	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Served Tests::New_Text	ASSUMED page-expression-control-set-value-after-unpinned-call (corpus PR 3154)
+SVO Served Tests::Previous_AfterNext	ASSUMED page-expression-control-live-read-after-next-filter-activate,page-expression-control-set-value-after-unpinned-call

@@ -1688,6 +1688,14 @@ impl Session {
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
             }
+            // Rec in the OnOpenPage of a page an action opened with a RunPageView, whose filters stand in group 3
+            // (`run_page_link_open/action_open.rs`).
+            None if measured.is_some() && measured_state(&s) && self.action_open_rec_unchanged(source) => {
+                fresh_copy(&mut c);
+                c.view_assumptions = std::iter::once(Assumption::RunPageActionOpenReads)
+                    .chain(measured.and_then(Evidence::assumption))
+                    .collect();
+            }
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
             // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
