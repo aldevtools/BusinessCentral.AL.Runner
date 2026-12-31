@@ -111,12 +111,25 @@ impl Session {
         } else if let Some(reason) = e.strip_prefix(filter::FILTER_SYNTAX) {
             let reason = reason.strip_prefix(filter::AS_WRITTEN).unwrap_or(reason);
             (reason.to_string(), SYNTAX)
+        } else if let Some(reason) = (e == filter::EMPTY_TERM).then(|| empty_right_side(text)).flatten() {
+            (reason.to_string(), SYNTAX)
         } else {
             return refused();
         };
         assume(Assumption::CalcFormulaQuotedFilterText);
         al_error_code(&message, code)
     }
+}
+
+/// One value with nothing after its `|` or `&`, the measured shapes of an empty filter term.
+fn empty_right_side(text: &str) -> Option<&'static str> {
+    let text = text.trim();
+    let (value, reason) = match text.strip_suffix('|') {
+        Some(value) => (value, filter::RIGHT_OF_OR_EMPTY),
+        None => (text.strip_suffix('&')?, "The right side of '&' operators cannot be empty."),
+    };
+    let one_value = !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    one_value.then_some(reason)
 }
 
 fn not_evaluated(value: &str, type_name: &str) -> String {
