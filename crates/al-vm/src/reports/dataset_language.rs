@@ -148,7 +148,11 @@ impl Session {
         });
         // Noted only where main writes something else: main writes `session`, or refused the dataset (`refuses`).
         if refuses || text != session {
-            self.report.dataset.as_mut().expect("a SaveAs run has a dataset").texts_differ = true;
+            self.report
+                .dataset
+                .as_mut()
+                .expect("a SaveAs run has a dataset")
+                .texts_differ = true;
         }
         text
     }
