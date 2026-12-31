@@ -173,8 +173,11 @@ impl Session {
     /// `save_row` of the edit an action saves before it runs. The page notes that it is stored, for an action whose code fails
     /// after it (`load_parts_the_save_left`).
     pub(super) fn save_row_before_action(&mut self, st: &St) -> Result<(), Signal> {
+        let typed = self.typed_on_host(st)?;
         self.save_row(st)?;
-        st.borrow_mut().host_action_stage = HostActionStage::EditSaved;
+        let mut s = st.borrow_mut();
+        s.host_action_stage = HostActionStage::EditSaved;
+        s.typed_before_action = typed;
         Ok(())
     }
 

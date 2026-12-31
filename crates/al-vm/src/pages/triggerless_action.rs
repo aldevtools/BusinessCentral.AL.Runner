@@ -102,7 +102,7 @@ impl Session {
             .and_then(|()| self.run_ext_after_action(st, before_ext))
             .and_then(|()| self.run_ext_after_action(st, after_ext))
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
-        st.borrow_mut().host_action_stage = stage.after_code(run.is_err());
+        self.note_action_code_ended(st, stage, run.is_err());
         match run {
             Err(Signal::Error(mut e)) => {
                 st.borrow_mut().refresh.cancel();

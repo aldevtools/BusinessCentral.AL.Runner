@@ -559,6 +559,9 @@ pub struct PageState {
     pub action_save: crate::pages::ActionSave,
     /// How far the action the test invoked on the page came (`part_reload_landing.rs`); cleared as the action ends.
     pub host_action_stage: crate::pages::HostActionStage,
+    /// The fields the row held other than stored when the save before a host action began, with their values: what the test
+    /// typed. The page still shows them after that action failed (`part_reload_landing.rs`).
+    pub typed_before_action: Vec<(usize, Value)>,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

@@ -774,8 +774,9 @@ impl Session {
                     answer = Some(v)
                 }
                 Err(e) => {
-                    if matches!(e, Signal::Error(_)) {
+                    if let Signal::Error(error) = &e {
                         self.pages.failed_trigger = Some((object as u32, name.to_string()));
+                        self.pages.failed_in_action = Some((object as u32, name.to_string(), error.clone()));
                     }
                     result = Err(e)
                 }
@@ -792,7 +793,7 @@ impl Session {
                         }
                         Ok(_) => {}
                         Err(err) => {
-                            self.pages.failed_trigger = None;
+                            (self.pages.failed_trigger, self.pages.failed_in_action) = (None, None);
                             result = Err(err);
                             break;
                         }

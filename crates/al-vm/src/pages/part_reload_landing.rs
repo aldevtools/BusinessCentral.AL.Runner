@@ -306,6 +306,16 @@ impl Session {
                 c.last_row_read = LastRowRead::Shown;
             }
         }
+        if stage == HostActionStage::CodeRan
+            && matches!(&ended, Ok(_) | Err(Signal::Error(_)))
+            && let Some(closed) = self.action_page_has_to_close(host)?
+        {
+            for (_, child) in &parts {
+                child.borrow_mut().action_save = ActionSave::None;
+            }
+            self.mark_closed(host);
+            return Err(closed);
+        }
         // A refusal or the end of the run ends the test, and a page that closed loads nothing.
         let over = !matches!(&ended, Ok(_) | Err(Signal::Error(_))) || !host.borrow().open;
         if over {
@@ -317,11 +327,13 @@ impl Session {
         // The hosts and parts of the cells for an action that saved nothing or ended without a reload.
         let bare = self.top_level_document_host(host) && !self.declares_row_or_find_trigger(host);
         let mut failed_save = false;
+        let mut kept_back = false;
         for (control, child) in &parts {
             let save = std::mem::take(&mut child.borrow_mut().action_save);
             if !child.borrow().open {
                 continue;
             }
+            kept_back |= matches!(save, ActionSave::Saved(_));
             match save {
                 ActionSave::Saved(link) if goes_on => self.load_part_of_action(host, *control, child, link)?,
                 // The page holds a validation error and never loads the part (corpus PR 3123 round 9 cell `Change_M_P_N`).
@@ -344,10 +356,87 @@ impl Session {
                 _ => {}
             }
         }
+        // A save that raised `Error('')` leaves the row dirty; the action still succeeds, the page shows the stored row and
+        // does not save again (corpus PR 3123 round 9 cells `Change_M_Q_N_d`, `ChangeUpd_M_Q_N`).
+        let save_may_have_raised = matches!(
+            stage,
+            HostActionStage::SaveAfterFailed | HostActionStage::CodeFailed { edit_saved: true }
+        );
         if failed_save {
             host.borrow_mut().action_save = ActionSave::HostActionFailed;
+        } else if quiet && save_may_have_raised && kept_back && host.borrow().dirty {
+            self.host_back_to_stored_row(host)?;
         }
         ended
+    }
+
+    /// The code of the action on `st` ended: `stage` is the one before it ran.
+    pub(super) fn note_action_code_ended(&mut self, st: &St, stage: HostActionStage, failed: bool) {
+        st.borrow_mut().host_action_stage = stage.after_code(failed);
+        self.pages.failed_in_action = None;
+    }
+
+    /// "Page has to close" for the error the reads after a host action raised, the host's edit saved and its code run
+    /// (corpus PR 3123 round 9 cells): a part's OnAfterGetRecord (`Work_G_P_N`, `Bare_G_Q_N`), and, with a load of a part
+    /// waiting, the host's OnAfterGetCurrRecord (`RWork_HC_P_N`, `RWork_HC_Q_N_d`) or its OnAfterGetRecord raising
+    /// `Error('')` (`RWork_HG_Q_N`). `None`, the runner's other answer: every other trigger, an error that is not `Error`,
+    /// and a page with a caption of its own, whose text is not pinned.
+    fn action_page_has_to_close(&mut self, host: &St) -> Result<Option<Signal>, Signal> {
+        let Some((object, name, error)) = self.pages.failed_in_action.take() else {
+            return Ok(None);
+        };
+        let host_object = host.borrow().object;
+        let named = self.page_caption(host) == self.engine.program.objects[host_object as usize].name;
+        if !self.top_level_document_host(host) || error.code != "Dialog" || !named {
+            return Ok(None);
+        }
+        // An OnAfterGetCurrRecord error has torn the page down already.
+        let parts = {
+            let h = host.borrow();
+            let parts = if h.open { &h.parts } else { &h.closed_parts };
+            parts.clone()
+        };
+        let of_part = object != host_object;
+        let raised = match name.as_str() {
+            "onaftergetrecord" if of_part => parts.iter().any(|(_, c)| c.borrow().object == object),
+            "onaftergetcurrrecord" => !of_part,
+            "onaftergetrecord" => error.message.is_empty(),
+            _ => false,
+        };
+        let mut waiting = of_part;
+        for (control, child) in &parts {
+            if raised && !waiting {
+                waiting = !self.part_link_now(host, *control, child)?.1;
+            }
+        }
+        if !raised || !waiting {
+            return Ok(None);
+        }
+        assume(Assumption::SubformKeepsShownLine);
+        // The part's text names the host's record (`Work_G_P_N`), a host trigger's does not (`RWork_HC_P_N`).
+        let caption = if of_part {
+            self.test_page_caption_from(host, false)?
+        } else {
+            self.page_caption(host)
+        };
+        Ok(Some(self.has_to_close(host, &error, caption)))
+    }
+
+    /// The fields of the row on `st` that hold another value than the stored row, on a page with parts.
+    pub(super) fn typed_on_host(&mut self, st: &St) -> Result<Vec<(usize, Value)>, Signal> {
+        if st.borrow().parts.is_empty() || !st.borrow().dirty || !self.has_source(st) {
+            return Ok(Vec::new());
+        }
+        let rec = self.page_rec(st);
+        let Some(stored) = self.gate_read(|s| s.stored_row(&rec))? else {
+            return Ok(Vec::new());
+        };
+        let r = rec.borrow();
+        let held = r.fields.iter().zip(&stored).enumerate();
+        Ok(held
+            .filter(|(_, (a, b))| !Self::same_values(std::slice::from_ref(*a), std::slice::from_ref(*b)))
+            .map(|(at, (a, _))| (at, a.clone()))
+            .collect())
     }
 
     /// The link filters `child` takes from the host's row now, and whether it stands under them.
@@ -433,15 +522,32 @@ impl Session {
     fn host_back_to_stored_row(&mut self, host: &St) -> Result<(), Signal> {
         let rec = self.page_rec(host);
         // A row the rollback took away is not measured: the page keeps it, as main does.
-        let Some(row) = self.stored_row(&rec)? else {
+        let Some(mut row) = self.stored_row(&rec)? else {
             return Ok(());
         };
+        let engine = self.engine();
+        let parts = host.borrow().parts.clone();
+        // What the test typed stays shown (round 9 cells `Work_O_P_S`, `Work_A_P_N`), but for a field a part links to, which
+        // reads the stored value (cell `BB_l_er_x_3_2_w`). The page does not save it again.
+        let linked: Vec<usize> = (parts.iter())
+            .filter_map(|(control, _)| page_of(&engine, host).controls[*control].part_link.as_ref())
+            .filter(|link| link.provider.is_none())
+            .flat_map(|link| &link.entries)
+            .filter_map(|entry| match entry {
+                ir::LinkEntry::Field(_, host_field) | ir::LinkEntry::FieldFilter(_, host_field) => Some(*host_field),
+                ir::LinkEntry::Filter(..) => None,
+            })
+            .collect();
+        for (at, value) in std::mem::take(&mut host.borrow_mut().typed_before_action) {
+            if !linked.contains(&at) && at < row.len() {
+                row[at] = value;
+            }
+        }
+        host.borrow_mut().dirty = false;
         if !Self::same_values(&row, &rec.borrow().fields) {
             assume(Assumption::SubformKeepsShownLine);
             rec.borrow_mut().fields = row.into();
         }
-        let engine = self.engine();
-        let parts = host.borrow().parts.clone();
         for (control, child) in &parts {
             if !matches!(child.borrow().action_save, ActionSave::LeftByFailedAction) {
                 continue;

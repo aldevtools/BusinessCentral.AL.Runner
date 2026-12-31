@@ -80,7 +80,7 @@ impl Session {
         }
         st.borrow_mut().action_shown_row = shown_outer;
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v));
-        st.borrow_mut().host_action_stage = stage.after_code(v.is_err());
+        self.note_action_code_ended(st, stage, v.is_err());
         let v = v?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
         self.card_lands_after_action(st, card_start)?;

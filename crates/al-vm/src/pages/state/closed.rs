@@ -68,6 +68,7 @@ closed_check! {
     read_before_host_action: !*read_before_host_action,
     action_save: matches!(action_save, crate::pages::ActionSave::None),
     host_action_stage: matches!(host_action_stage, crate::pages::HostActionStage::Before),
+    typed_before_action: typed_before_action.is_empty(),
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,
