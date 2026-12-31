@@ -531,8 +531,9 @@ impl<'a> Checker<'a> {
     /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, or one that
     /// another extension of the same table in the same app declares and that is not `local` (a `local` procedure is not
     /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). Public ones, and the
-    /// caller's own `internal` one: corpus-pr2910:"ERR TryExt Tests". The `protected` ones and a sibling's `internal` one:
-    /// measured on a local BC (assumption `table-extension-try-result-assigned`). A function of the table itself compiled
+    /// caller's own `internal` one: corpus-pr2910:"ERR TryExt Tests". The `protected` ones and a sibling's `internal` one,
+    /// also in a `with` statement: corpus-pr3160:"ERR TryExt Tests" (assumption `table-extension-try-result-assigned`
+    /// until both are in the pin). A function of the table itself compiled
     /// before, so it needs no answer here. Not measured, so AL0122 from None stays: an extension of another app (issue
     /// 12318), the code of the table itself, and in a `with` statement the record of another table or a `local` procedure.
     fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
@@ -560,7 +561,9 @@ impl<'a> Checker<'a> {
     }
 
     /// AL0122 (corpus pull request 2910, must-not-compile 6223-tryfunction-result-assigned-to-other-type): the result of a
-    /// TryFunction is a Boolean, and a scalar target of another type does not take it.
+    /// TryFunction is a Boolean, and a scalar target of another type does not take it. The case was compiled by hand with
+    /// the compilers of the three supported majors: each rejects it with AL0122 (the 27 series without the second
+    /// sentence of the message), so there is no version gate.
     fn al_try_result_into_other_type(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty) {
         self.diag(
             sc,

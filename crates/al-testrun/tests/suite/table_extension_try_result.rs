@@ -246,7 +246,7 @@ codeunit 50103 "TFE Tests"
 /// corpus-pr2910:"ERR TryExt Tests" measures the callers and the write; the array element and the call as a statement
 /// beside an assigned one are shapes of other pins (corpus:"LT ErT Try Basics"/TryReturnValues), and so is the record a
 /// `with` statement supplies (corpus:"LT WithAmb"/P195_With_ProcedureSameNameAsTableProcedure). The `protected` and the
-/// sibling's `internal` functions are measured too, and are not in the merged pull request yet.
+/// sibling's `internal` functions: corpus-pr3160:"ERR TryExt Tests".
 #[test]
 fn issue_11244_a_table_extension_assigns_the_result_of_its_try_function() {
     let rt = CorpusRuntime::run_suites_with(
