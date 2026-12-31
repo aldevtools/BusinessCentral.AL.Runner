@@ -126,4 +126,37 @@ codeunit 54040 "NB34 Tests"
         Card.P.First();
         Card.Close();
     end;
+
+    [Test]
+    procedure TypedThenClose()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenEdit();
+        Card.P.Qty.SetValue(7);
+        Card.Close();
+    end;
+
+    [Test]
+    procedure ClosedByOk()
+    var
+        Card: TestPage "NB34 Lines Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.OK().Invoke();
+    end;
+
+    [Test]
+    procedure WorksheetHostOnRowThree()
+    var
+        Card: TestPage "NB34 Sheet Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.Close();
+    end;
 }

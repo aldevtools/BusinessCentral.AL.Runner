@@ -7,11 +7,28 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// The only kind of part served (corpus PR 3127): a ListPart with both OnFindRecord and OnNextRecord.
+    pub(super) fn is_find_and_next_list_part(&self, st: &St) -> bool {
+        self.page_type(st) == Some(&al_ir::PageType::Other("listpart".into()))
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+    }
+
+    /// The host kinds the cells open the part on: Card, Document, ListPlus and List
+    /// (Document_/ListPlus_/ListFactBox_PartFilledOnRowThree_ReadsBackToRowOne).
+    pub(super) fn part_host_is_measured(&self, st: &St) -> bool {
+        let Some((host, _)) = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i))) else {
+            return false;
+        };
+        use al_ir::PageType::{Card, Document, List, ListPlus};
+        matches!(self.page_type(&host), Some(Card | Document | List | ListPlus))
+    }
+
     /// Notes, as `child` has run its OnOpenPage (the host's OnOpenPage ran before), whether Rec already stands on a row: a part
     /// positioned by then is not the measured shape (BC asks `=>` for it, not `=><`;
     /// Card_PartFilledInHostOnOpenPage_AsksFindEqualOrNextThenReadsBack).
     pub(super) fn note_part_positioned_at_open(&mut self, child: &St) -> Result<(), Signal> {
-        if !child.borrow().open || !self.has_source(child) {
+        if !child.borrow().open || !self.has_source(child) || !self.is_find_and_next_list_part(child) {
             return Ok(());
         }
         let rec = self.page_rec(child);
@@ -45,18 +62,37 @@ impl Session {
 
     /// The close of a host reads the cursor row of each part served as filled: the test's `Close()`, and the end of a modal
     /// handler (Card_PartFilledOnRowThree_CloseReadsRowThree `close` `R3;`, Card_ModalPartFilledOnRowThree_ReadsBackToRowOne).
+    /// A close by an action or another route, and a close with a changed row in the part, are not measured.
     pub(super) fn filled_parts_read_at_close(
         &mut self,
         st: &St,
         test_close: bool,
         via_action: bool,
     ) -> Result<(), Signal> {
-        if !test_close && (via_action || !st.borrow().modal) {
-            return Ok(());
-        }
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
-            if child.borrow().filled_part_read && child.borrow().cursor == Cursor::Row {
+            let (served, changed, on_row) = {
+                let c = child.borrow();
+                (
+                    c.filled_part_read,
+                    c.dirty || c.draft || c.stale,
+                    c.cursor == Cursor::Row,
+                )
+            };
+            if !served {
+                continue;
+            }
+            if via_action || !(test_close || st.borrow().modal) {
+                return unsupported(
+                    "closing a page whose part was filled before its first read, other than by Close() or the end of a modal handler (not pinned)",
+                );
+            }
+            if changed {
+                return unsupported(
+                    "closing a page with a changed row in a part that was filled before its first read (not pinned)",
+                );
+            }
+            if on_row {
                 assume(Assumption::PartOpenRowsBeforeFirst);
                 self.populate_current(&child)?;
             }

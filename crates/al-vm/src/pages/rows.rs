@@ -1052,12 +1052,9 @@ impl Session {
         // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
         // (`onopenpage-first-row-other-answers`).
         let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
-        // corpus PR 3127 PartHostFilledOpenTests.al Card_ThreeRowsOnThird_FirstAndNext and the cells beside it.
-        let filled_part = short_part
-            && first_of_part
-            && self.declares(st, "onfindrecord")
-            && self.declares(st, "onnextrecord")
-            && self.page_type(st) == Some(&al_ir::PageType::Other("listpart".into()));
+        // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
+        let filled_part =
+            short_part && first_of_part && self.is_find_and_next_list_part(st) && self.part_host_is_measured(st);
         if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",

@@ -1,5 +1,5 @@
 table 54000 "NB34 Head" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
-table 54001 "NB34 Row" { fields { field(1; "Line No."; Integer) { } } keys { key(PK; "Line No.") { } } }
+table 54001 "NB34 Row" { fields { field(1; "Line No."; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; "Line No.") { } } }
 
 codeunit 54000 "NB34 Setup"
 {
@@ -38,7 +38,7 @@ page 54001 "NB34 Lines"
     SourceTable = "NB34 Row";
     SourceTableTemporary = true;
 
-    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } } } }
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
     trigger OnFindRecord(Which: Text): Boolean
     begin
         exit(Rec.Find(Which));
@@ -346,4 +346,15 @@ page 54027 "NB34 Self Host"
     PageType = Card;
     SourceTable = "NB34 Head";
     layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Self") { } } }
+}
+
+page 54028 "NB34 Sheet Host"
+{
+    PageType = Worksheet;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Lines") { } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P.Page.Fill();
+    end;
 }
