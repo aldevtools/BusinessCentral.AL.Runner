@@ -252,17 +252,26 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
-    /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked.
-    pub(super) fn action_reads_later_part_rows(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
+    /// `st` is a Document, Card or ListPlus page that is no part itself.
+    pub(super) fn top_level_document_host(&self, st: &St) -> bool {
         let s = st.borrow();
         s.host.is_none()
             && matches!(
                 self.engine.object_facts[s.object as usize].page_type,
                 Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
             )
+    }
+
+    /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
+    /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked, one
+    /// of them with OnAfterGetRecord alone. Two such parts are not measured.
+    pub(super) fn action_reads_later_part_rows(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let s = st.borrow();
+        let read_only = (s.parts.iter()).filter(|(_, c)| self.declares_only_after_get_record(c));
+        self.top_level_document_host(st)
+            && read_only.count() <= 1
             && s.parts.iter().all(|(i, _)| {
                 page.controls[*i]
                     .part_link
@@ -289,6 +298,7 @@ impl Session {
     /// Reads the row `child` stands on when it is a later row of its view.
     pub(super) fn read_later_part_row(&mut self, child: &St) -> Result<(), Signal> {
         if let Some((rows, at)) = self.part_on_later_row(child)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
             let rec = self.page_rec(child);
             self.read_refilled_row(child, &rec, &rows[at])?;
         }

@@ -7,7 +7,9 @@
 //! `Find('=<>')`. A part on the blank line of an empty view holds the key of that blank line.
 //! The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 
+use super::parts::LINK_GROUP;
 use super::*;
+use al_builtins::assumptions::{assume, Assumption};
 use al_builtins::record_op::RecordOp;
 
 /// The fields of the line a part holds before a reload; Find reads the key fields among them.
@@ -26,15 +28,42 @@ impl Session {
         let linked = page_of(&engine, host).controls[control]
             .part_link
             .as_ref()
-            .is_some_and(|l| !l.entries.is_empty());
+            .is_some_and(|l| {
+                l.provider.is_none()
+                    && !l.entries.is_empty()
+                    && (l.entries.iter()).all(|e| matches!(e, ir::LinkEntry::Field(..) | ir::LinkEntry::Filter(..)))
+            });
+        // Not measured: a temporary source, another key or direction, and a filter beside the link (a view, a test's filter).
+        let plain_view = self.has_source(child) && {
+            let rec = self.page_rec(child);
+            let r = rec.borrow();
+            !r.temporary
+                && r.key == 0
+                && r.adhoc.is_none()
+                && r.ascending
+                && !r.marked_only
+                && r.filters.iter().all(|f| {
+                    // One value each: a `field()` or `const()` link (corpus PR 3086), not a `filter()` of a range or a list.
+                    let one_value = match &f.expr {
+                        al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
+                            Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
+                        }
+                        al_builtins::filter::FilterExpr::Eq(_) => true,
+                        _ => false,
+                    };
+                    f.group == LINK_GROUP && one_value
+                })
+        };
         let stands = {
             let c = child.borrow();
             (c.cursor == Cursor::Row && !c.draft && !c.dirty) || Self::on_untouched_blank_line(&c)
         };
         if !linked
             || !stands
-            || !self.has_source(child)
+            || !plain_view
+            || !self.top_level_document_host(host)
             || !self.is_list(child)
+            || self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord")
             || self.declares(child, "onfindrecord")
             || self.declares(child, "onnextrecord")
             || self.moved_rec_part_kept(child)?
@@ -42,6 +71,14 @@ impl Session {
             return Ok(None);
         }
         Ok(Some(HeldLine(self.page_rec(child).borrow().fields.to_vec())))
+    }
+
+    /// The reload is one the cells hold: the host moved to another record, or it stayed and runs an action.
+    pub(super) fn part_landing_measured(&self, host: &St, host_moved: bool) -> bool {
+        match host_moved {
+            true => self.host_move_running.is_some(),
+            false => host.borrow().running_action.is_some(),
+        }
     }
 
     /// After an action the host reads its row twice; between the two reads a linked part reads
@@ -70,6 +107,7 @@ impl Session {
                 if !matches!(found, Value::Boolean(true)) {
                     continue;
                 }
+                assume(Assumption::SubformKeepsShownLine);
                 let before = self.xrec_before_move(child);
                 let landed = probe.borrow().fields.to_vec();
                 self.read_refilled_row(child, &rec, &landed)?;
@@ -92,19 +130,25 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         probe.borrow_mut().fields = held.0.into();
         let gone = self.stored_row(&probe)?.is_none();
+        let held_key = self.row_key(&probe)?;
         let which = if host_moved { "=><" } else { "=<>" };
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
         if !matches!(found, Value::Boolean(true)) {
             return Ok(false);
         }
-        // The landed line, then the lines above it from the nearest up.
+        // A line the action changed so that it left the part's view is not measured.
+        if !host_moved && !gone && !Self::same_key(&self.row_key(&probe)?, &held_key) {
+            return Ok(false);
+        }
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
-        // (corpus PR 3086 cells: `r10 r10 r30 r10`).
+        // (corpus PR 3123 cells: `r10 r10 r30 r10`).
         if !host_moved && gone && self.declares_only_after_get_record(child) {
+            assume(Assumption::SubformKeepsShownLine);
             let landed = probe.borrow().fields.to_vec();
             self.read_refilled_row(child, &rec, &landed)?;
         }
+        // The landed line, then the lines above it from the nearest up.
         let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
         let at = rows.len() - 1;
         rows.reverse();
@@ -112,6 +156,7 @@ impl Session {
         if at == 0 && (host_moved || !exceeds_a_load(rows.len())) {
             return Ok(false);
         }
+        assume(Assumption::SubformKeepsShownLine);
         self.read_reloaded_part_rows_around(child, &rows, at)?;
         Ok(true)
     }

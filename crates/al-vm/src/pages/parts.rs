@@ -475,7 +475,9 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+        // Of a host with only hidden parts the move is not measured: its parts read as after any other move.
+        let shown_parts = !st.borrow().parts.is_empty();
+        let how = if name == PageMethod::GoToKey && left_row && shown_parts && !st.borrow().walk_synced_parts {
             Sync::GoToKeyMoved
         } else {
             Sync::HostRows
@@ -1344,8 +1346,10 @@ impl Session {
             Some(rows) => self.load_moved_rec_linked_return(child, rows).map(|()| false),
             None => {
                 let landed = match held_line {
-                    Some(held) => self.land_part_from_held_line(child, held, !same_link),
-                    None => Ok(false),
+                    Some(held) if self.part_landing_measured(host, !same_link) => {
+                        self.land_part_from_held_line(child, held, !same_link)
+                    }
+                    _ => Ok(false),
                 };
                 match landed {
                     Ok(false) => self.load_first_row(child, mode, from_row).map(|()| false),
