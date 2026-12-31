@@ -1,0 +1,9 @@
+# key	entry
+NB SR Tests::ReadOnlyPart_HostMove_LandsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ReadOnlyPart_TestMovesAfterAction_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ReadOnlyPart_DirtyHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::TwoReadOnlyParts_BothReadBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::BesideFactBox_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithoutRowTriggers_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithOnFindRecord_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ConstLink_HostMove_PartStays	ASSUMED subform-keeps-shown-line (corpus PR 3123)

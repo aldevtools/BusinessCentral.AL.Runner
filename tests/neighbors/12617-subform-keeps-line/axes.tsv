@@ -15,3 +15,4 @@ line key	cells	without header field|without header field, past the end
 target header	cells	no lines|no lines, Provider part
 sequence	cells	delete, then move host
 part link	cells	field() or const() without a Provider
+test move before a host move	cells	part with OnAfterGetCurrRecord
