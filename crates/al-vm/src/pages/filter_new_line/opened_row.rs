@@ -611,14 +611,6 @@ impl Session {
         Ok(self.view_rows(&Rc::new(RefCell::new(table)), 1)?.is_empty())
     }
 
-    /// The modal Worksheet with OnAfterGetRecord alone reads one load above its row at every refresh: on the last row of the
-    /// view (corpus PR 3115, "LT ORZ Tests": `G_W60_prev`) and with one or two rows after it ("LT ORB Tests": `F2_25`,
-    /// `F2_60`, the next and skip rows).
-    pub(super) fn reads_one_load_above(&self, st: &St, line: &FilterLine, view: &ClientView) -> bool {
-        const MOST_AFTER: usize = 2;
-        line.opened && !line.back_from_line && view.rows.len() - view.at - 1 <= MOST_AFTER && self.reads_only_sheet(st)
-    }
-
     fn reads_only_sheet(&self, st: &St) -> bool {
         self.is_modal_sheet(st) && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
     }
@@ -632,65 +624,6 @@ impl Session {
                 Some(al_ir::PageType::List)
             )
             && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
-    }
-
-    /// What a filter reads around the row it leaves the page on, `view.at`. `None`: the shape has no cell, and the page
-    /// answers as without these rules. A filter that `FilterLine::value_changes` covers then reads two loads above.
-    ///
-    /// The one owner of the read rule (corpus PR 3115, "LT ORB Tests"). It holds on the last row of the view, where the place
-    /// of the row Rec holds in the view with the filters `before` decides: one load above when a full load of rows followed
-    /// it ("LT ORQ Tests": `Last_60_Middle`), else two from the first row of that view and three from any other (`F1_25` to `F1_60`).
-    pub(super) fn filter_fill(
-        &mut self,
-        st: &St,
-        line: &FilterLine,
-        before: &[FieldFilter],
-        kept: bool,
-        view: &ClientView,
-    ) -> Result<Option<FilterFill>, Signal> {
-        let two_loads = FilterFill {
-            ends: self.loads_end_above(st, line, view),
-            loads_all: false,
-        };
-        if !line.opened || line.back_from_line {
-            return Ok(Some(two_loads));
-        }
-        let no_cell = line.value_changes.then_some(two_loads);
-        if self.held_to_end_without_cell(st, view) {
-            return Ok(None);
-        }
-        // Up to one load of rows above, every number of loads reads the same rows.
-        if two_loads.ends.is_some() || view.at <= load_size() {
-            return Ok(Some(two_loads));
-        }
-        let one_load = FilterFill {
-            ends: Some(EndsAbove::FirstWithLastRow),
-            loads_all: false,
-        };
-        if self.reads_one_load_above(st, line, view) {
-            return Ok(Some(one_load));
-        }
-        if view.at + 1 != view.rows.len() || self.reads_only_sheet(st) {
-            return Ok(no_cell);
-        }
-        let mut left = self.page_rec(st).borrow().clone();
-        left.filters = before.to_vec().into();
-        let left = Rc::new(RefCell::new(left));
-        // Both counts hold the row itself.
-        if self.rows_from(&left, 1, load_size() + 1)?.len() > load_size() {
-            // A view that was filtered has fewer rows after the row in every cell.
-            let measured = !kept && before.is_empty();
-            return Ok(if measured { Some(one_load) } else { no_cell });
-        }
-        let on_first = self.rows_from(&left, -1, 2)?.len() == 1;
-        Ok(match (on_first, kept, before.is_empty()) {
-            (true, false, _) => Some(two_loads),
-            (false, _, true) => Some(FilterFill {
-                loads_all: true,
-                ..two_loads
-            }),
-            _ => no_cell,
-        })
     }
 
     /// After an action on that line whose code left Rec, its filters and the page's table alone: the line shows again, and a

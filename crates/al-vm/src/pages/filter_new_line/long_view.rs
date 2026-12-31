@@ -14,18 +14,8 @@ use super::*;
 pub(super) enum EndsAbove {
     /// With the first load above.
     FirstLoad,
-    /// With the first load above, and the fill holds the last row of the view (`filter_fill`).
-    FirstWithLastRow,
     /// With a second load above, of up to two loads of rows.
     SecondLoad,
-}
-
-/// What a filter reads above the row it leaves the page on (`filter_fill`).
-#[derive(Clone, Copy, Debug)]
-pub(super) struct FilterFill {
-    pub(super) ends: Option<EndsAbove>,
-    /// A third load above runs at once, not at the next step.
-    pub(super) loads_all: bool,
 }
 
 impl FilterLine {
@@ -223,29 +213,13 @@ impl Session {
             && self.same_stored_fields(&rec, &r.fields, &start.fields)?)
     }
 
-    /// The modal Worksheet with all three triggers held more than one load, to the end of its view: it loads to that end again
-    /// (corpus PR 3115, "LT ORB Tests": `F3_W_G30_G1`, GoToKey row 30 of 30, then row 1).
-    fn held_to_end(&self, st: &St) -> bool {
-        let held = {
-            let s = st.borrow();
-            s.window.eof && s.window.holds_over_a_load()
-        };
-        held && self.is_sheet_with_line(st)
-    }
-
-    /// That page, with two loads of rows or more from its row in the new view: no cell (`F3_W_G30_G1` has 29 rows).
-    pub(super) fn held_to_end_without_cell(&self, st: &St, view: &ClientView) -> bool {
-        // `view` holds at most two loads from the row on.
-        view.rows.len() - view.at >= 2 * load_size() && self.held_to_end(st)
-    }
-
     /// Whether a fill from the row the page returns to ends above it. Read it before the page leaves its rows
     /// (`off_the_line`). A page that stood on the first row it held needs 5 rows above and ends with the first load; any other
     /// page needs 6. After Next every load runs (corpus PR 3080, the inserts before the first row and the second filters).
     pub(super) fn loads_end_above(&self, st: &St, line: &FilterLine, view: &ClientView) -> Option<EndsAbove> {
-        if line.opened && line.on_row() && !line.back_from_line {
-            let more_after = view.at + load_size() < view.rows.len();
-            return (more_after && !self.held_to_end(st)).then_some(EndsAbove::FirstLoad);
+        // `opened_fill.rs` owns those fills; this is the answer for the counts without a cell there.
+        if line.fills_by_read_rule() {
+            return (view.at + load_size() < view.rows.len()).then_some(EndsAbove::FirstLoad);
         }
         let first = st.borrow().window.first().map(|w| w.key.clone());
         let on_first_held = matches!((&line.cursor, &first), (Some(c), Some(f)) if Self::same_key(c, f));
@@ -318,12 +292,16 @@ impl Session {
         deleted: Option<usize>,
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
-        let one_load = self.reads_one_load_above(st, line, &view);
-        view.ends = self
-            .loads_end_above(st, line, &view)
-            .or(one_load.then_some(EndsAbove::FirstWithLastRow));
+        view.ends = self.loads_end_above(st, line, &view);
         let at = view.at;
-        if deleted.is_some() && at > 0 || line.opened && self.held_to_end_without_cell(st, &view) {
+        if deleted.is_some() && at > 0 {
+            return Ok(false);
+        }
+        let ruled = line.fills_by_read_rule();
+        let reads = ruled
+            .then(|| self.opened_action_reads(st, line, &view, deleted.is_some()))
+            .flatten();
+        if ruled && reads.is_none() && !line.value_changes {
             return Ok(false);
         }
         line.refilled = true;
@@ -339,7 +317,12 @@ impl Session {
             }
             view.held[at] = Some(self.client_read(st, line, &view.rows[at])?);
         }
-        self.client_fill(st, line, &mut view, true)?;
+        match &reads {
+            Some(reads) => self.opened_fill(st, line, &mut view, reads)?,
+            None => {
+                self.client_fill(st, line, &mut view, true)?;
+            }
+        }
         line.long_view = true;
         self.client_current(st, line, &view.rows[at])?;
         st.borrow_mut().refresh.cancel();

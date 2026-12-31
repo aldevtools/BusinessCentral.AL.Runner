@@ -41,16 +41,13 @@ mod left_rows;
 mod long_view;
 mod long_view_steps;
 mod moves;
+mod opened_fill;
 mod opened_row;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the filter and the action ask it in the next commits")
-)]
 mod read_rule;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
-use long_view::{EndsAbove, FilterFill};
+use long_view::EndsAbove;
 
 type Key = Vec<Value>;
 
@@ -65,6 +62,9 @@ pub struct FilterLine {
     back_from_line: bool,
     /// The filters of the view it opened with then.
     opening_filters: Vec<FieldFilter>,
+    /// `Refresh::held` and `Refresh::above_before` of the last fill of `opened_fill.rs`.
+    held_end: bool,
+    above_before: usize,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -159,6 +159,8 @@ impl FilterLine {
         Self {
             opened: false,
             opening_filters: Vec::new(),
+            held_end: false,
+            above_before: 0,
             cursor: None,
             server: None,
             bookmark: None,
@@ -1073,7 +1075,13 @@ impl Session {
             last = self.client_load(st, line, view, (first, 1), load_size())?;
             to_end = last - first < load_size();
         }
-        line.bookmark = Some(view.keys[at].clone());
+        Self::client_holds(st, line, view, (top, last), to_end);
+        Ok(to_end)
+    }
+
+    /// The end of a fill from row `view.at`: the client holds the rows it read of `top` to `last`.
+    fn client_holds(st: &St, line: &mut FilterLine, view: &ClientView, (top, last): (usize, usize), to_end: bool) {
+        line.bookmark = Some(view.keys[view.at].clone());
         line.list = None;
         let from_start = view.from_start && top == 0;
         let held = view.held[top..=last].iter().flatten().cloned().collect();
@@ -1081,7 +1089,6 @@ impl Session {
         super::refill::hold_refilled_rows(&mut s, held, from_start && to_end);
         s.window.from_start = from_start;
         s.window.eof = to_end;
-        Ok(to_end)
     }
 
     /// The load above the top row held that the last fill left (`FilterLine::load_above`). Rec and xRec stay as they are.

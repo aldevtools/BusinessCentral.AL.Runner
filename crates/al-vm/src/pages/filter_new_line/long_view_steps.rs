@@ -137,10 +137,16 @@ impl Session {
         };
         let mut view = self.client_view(&row)?;
         let at = view.at;
-        let Some(FilterFill { ends, loads_all }) = self.filter_fill(st, &line, before, kept, &view)? else {
-            return Ok(false);
+        let ruled = line.fills_by_read_rule();
+        let reads = match ruled {
+            true => self.opened_filter_reads(st, &mut line, before, &view)?,
+            false => None,
         };
-        view.ends = ends;
+        // Without a cell only a page of `value_changes` has an answer for every view: two loads above (corpus PR 3099).
+        if ruled && reads.is_none() && !line.value_changes {
+            return Ok(false);
+        }
+        view.ends = self.loads_end_above(st, &line, &view);
         // No cell: a page that held rows above its row, not after Next.
         if view.ends == Some(EndsAbove::SecondLoad) {
             return Ok(false);
@@ -150,7 +156,12 @@ impl Session {
         if kept {
             self.client_stand(st, &mut line, &mut view, at)?;
         }
-        self.client_fill(st, &mut line, &mut view, loads_all)?;
+        match &reads {
+            Some(reads) => self.opened_fill(st, &mut line, &mut view, reads)?,
+            None => {
+                self.client_fill(st, &mut line, &mut view, false)?;
+            }
+        }
         self.client_current(st, &mut line, &view.rows[at])?;
         line.load_above = false;
         line.long_view = true;
