@@ -52,7 +52,7 @@ impl Session {
     }
 
     /// The OnValidate of control `idx` of `st` starts. Only a base-page control on a page variable is measured
-    /// (corpus:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromValidate_UpdateFalse_Direct).
+    /// (corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenEdit_FromValidate_UpdateFalse_Direct).
     pub(super) fn hidden_ask_validate_starts(&self, st: &St, idx: usize) {
         if st.borrow().running_action.is_some() {
             return;
@@ -152,7 +152,7 @@ impl Session {
             return Ok(false);
         };
         // Beside a part linked through `Provider`: no equal cell on a trapped host. From a control's OnValidate: cells only
-        // beside such a part (corpus:"HPB Tests"/Hidden_BaseProvider_OpenView_FromValidate_UpdateFalse_Direct).
+        // beside such a part (corpus-pr3132:"HPB Tests"/Hidden_BaseProvider_OpenView_FromValidate_UpdateFalse_Direct).
         let provider = self.page_has_provider_link(host);
         if (provider && trapped) || (validating && !provider) {
             return Ok(false);
