@@ -1273,6 +1273,7 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
+            let mut const_entry = false;
             same_link = {
                 let r = rec.borrow();
                 let old: Vec<&FieldFilter> = r
@@ -1290,12 +1291,17 @@ impl Session {
                                 }
                                 // Both name no row: the Provider still passes none.
                                 (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                                (FilterExpr::Eq(x), FilterExpr::Eq(y)) => {
+                                    const_entry = true;
+                                    Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
+                                }
                                 _ => false,
                             }
                     })
             };
             if keeps_link.is_some() && !child.borrow().dirty {
-                if same_link && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
+                // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
+                if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
                     return Ok(false);
                 }
             }
