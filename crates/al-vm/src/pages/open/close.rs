@@ -464,7 +464,9 @@ impl Session {
             refuse_raising_query(st)?;
         }
         let allowed = match allowed {
-            Err(Signal::Error(e)) if !via_action && self.keeps_vetoed_forced_close(st) && is_kept_page_error(&e.code) => {
+            Err(Signal::Error(e))
+                if !via_action && self.keeps_vetoed_forced_close(st) && is_kept_page_error(&e.code) =>
+            {
                 return self.kept_page_query_error(st, e, page_run);
             }
             other => other,
