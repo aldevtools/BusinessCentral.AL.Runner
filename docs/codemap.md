@@ -186,7 +186,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
-- `pages/open/owed_round.rs`, `owed_host_insert.rs`: `New()`'s owed rounds. Entry: `pay_owed_rounds`.
+- `pages/open/owed_round.rs`, `owed_host_insert.rs`, `leave_typed_line.rs`: `New()`'s owed rounds and the move off its line. Entry: `pay_owed_rounds`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold. Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.

@@ -3,6 +3,7 @@
 //!
 //! The move stores the host first, and that insert runs no part trigger. Then the parts follow the host to the row it lands on
 //! as after any other move, and nothing is owed any more. A Document or ListPlus host lands by key order from the stored row.
+//! Cells: corpus PR 3175, codeunit 97964. Its cases for a part with only OnFindRecord are not served (`owed_round_shape`).
 //!
 //! Entry points: `leave_typed_line` (by `pay_owed_rounds`, before the call) and `typed_line_left` (by `pageops.rs`, after it).
 //! A part the call did not refill (the host found no row, stayed, or was not stored) is not measured.

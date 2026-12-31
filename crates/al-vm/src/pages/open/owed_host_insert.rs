@@ -1,7 +1,7 @@
 //! The insert of a host on the line `TestPage.New()` started, which an action of its part makes before it runs (assumption
 //! `host-new-empty-part`; what the part owes then: `owed_round.rs`).
 //!
-//! What BC does after a failed insert is not measured. Parts whose `New()` is not refused without this rule go on beside the
+//! What BC does after a failed insert is not served. Parts whose `New()` is not refused without this rule go on beside the
 //! line that is not stored, as they do there:
 //! - A first call on the part after a typed key has its own rule for the failed insert (`part_call_stores_pending.rs`).
 //! - Without a typed key no insert is tried there. So what the insert's code left is put back (`BeforeInsert`), and code that
