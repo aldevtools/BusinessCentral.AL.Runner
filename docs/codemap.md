@@ -42,7 +42,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `catalog.rs`: Generating the signature catalog from the docs scrape.
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
-- `describe.rs`: A value or type in a refusal reason. Entry: `Describe`.
+- `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
 - `datatransfer.rs`: DataTransfer (install, upgrade). Entry: `native_for`.
 - `datefns.rs`: Date, Time and DateTime builtins. Entry: `formula_text`.
@@ -50,7 +50,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `datefns/numbers.rs`: Bare number formula above 9999. Entry: `too_large`.
 - `datefns/range.rs`: CalcDate at date range ends. Entry: `low_base`.
 - `autoformat11.rs`: AutoFormatType 11 `Format`. Entry: `format`.
-- `errorinfo.rs`: ErrorInfo, collected errors. Entry: `raise`.
+- `errorinfo.rs`: ErrorInfo, collection. Entry: `raise`.
 - `errorinfo/add_action.rs`: AddAction (`add_action/types.rs`). Entry: `check`.
 - `features.rs`: `catalog/alc-features.txt`. Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
@@ -111,17 +111,17 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_column_filter.rs`: Query column filter state. Entry: `ColumnFilterState`.
 - `query_run.rs`: Open query state. Entry: `QueryRun::opened`.
-- `querybuiltins.rs`: `Query` variable methods.
+- `querybuiltins.rs`: `Query` methods.
 - `refs.rs`: `RecordRef`, `FieldRef`, `KeyRef` methods; FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: Never opened or closed RecordRef. Entry: `not_open`.
-- `sessionfns.rs`: Builtins that act on session state.
+- `sessionfns.rs`: Session-state builtins.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Blob field streams. Entry: `BlobBuf`.
-- `stream_bigtext.rs`: BigText Read/Write. Entry: `read_all_text`, `write_bigtext`.
+- `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: .NET Blob position. Entry: `open`, `write_routed`.
-- `stream_copy.rs`: CopyStream, also same-Blob. Entry: `copy_stream`.
+- `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_position.rs`: Offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
@@ -176,7 +176,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `report_render_pieces.rs`: `PrepareFn` of a run. Entry: `prepare`.
 - `explain.rs`: `--explain` failure site. Entry: `describe`.
 - `runtime/refusal_sites.rs`: not-run refusal site. Entry: `RefusalSites::note`.
-- `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
+- `host.rs`: CLI host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: Impact index keys, numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
 - `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
@@ -204,7 +204,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `stability.rs`: Stability mode config. Entry: `parse_config`.
 - `started_open.rs`: `StartSession` company-open subscribers. Entry: `plan`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
-- `test_suites.rs`: `--test-suites` file.
+- `test_suites.rs`: `--test-suites`.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
 - `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: app.json version fields. Entry: `build_query`.
@@ -215,7 +215,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `field_error_flag.rs`: `FieldError` in `GetLastErrorText(true)`. Entry: `Shape`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `option_captions.rs`: captions.
-- `autoinc.rs`: AutoIncrement: next value, explicit keys. Entry: `auto_increment_field`.
+- `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `autoinc/refusal.rs`: refusals of `Truncate`. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
@@ -279,7 +279,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `isolated_commit.rs`: Undo on isolated subscriber error. Entry: `isolated_subscriber_failed`.
 - `isolated_storage_reads.rs`: `IsolatedStorage` read answers.
 - `bg_readisolation_lock.rs`: Page background task ReadIsolation. Entry: `Session::row_locks_read`.
-- `by_value.rs`: By-value record and array copies (ADR-010). Entry: `Session::record_by_value`.
+- `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
 - `returned_array.rs`: returned arrays' elements.
 - `json_vars.rs`: Json arrays; unnamed Json handles (`var` args). Entry: `ReceiverHandles`.
 - `exec/mod.rs`: Bytecode. `compile.rs`, `run.rs`, `open_branch.rs`, `types.rs`. Entry: `ExecProgram::chunk`.
@@ -309,7 +309,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `query_captions.rs`: Query column captions. Entry: `column_caption`.
 - `query_group_key.rs`: Aggregated query group key at scan. Entry: `ScanKeys::of`.
 - `platform/` (36 files): Platform system table rows. Entry: `Providers`.
-- `queries.rs`: Query objects. Entry: `query_op`.
+- `queries.rs`: Queries. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Query SaveAsXml, SaveAsJson bytes. Entry: `render`.
 - `query_join.rs`: Query joins and joined-row filters. Entry: `Session::joined_rows`.
@@ -317,7 +317,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
-- `records.rs`: Store Record.*: Insert, Modify, Delete, Get. Entry: `record_op`.
+- `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
 - `records/` (68 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
@@ -332,7 +332,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `rename.rs`: Rename of related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: Rename with a blank key field.
 - `row_writes.rs`: Rows written since a mark. Entry: `row_written_at`.
-- `stale_rename.rs`: Rename through a stale record.
+- `stale_rename.rs`: Stale Rename.
 - `stale_own_modify.rs`: Stale Modify; Modify after failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: Buffer row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report run: dataset walk, triggers. Entry: `report_builtin`.
@@ -371,11 +371,11 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
 - `transactions.rs`: AL-visible transactions. Entry: `TxModel`.
 - `used_try_name.rs`: TryFunctionWrite name. Entry: `used_try_scope`.
-- `missing_object.rs`: Missing-object error text.
+- `missing_object.rs`: Missing-object error.
 - `consistent_marks.rs` (+ folder): Consistent marks at run end and Commit. Entry: `set_consistent`.
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
-- `clientless.rs`: Dialogs in a clientless session.
+- `clientless.rs`: Clientless dialogs.
 - `typed_boolean.rs`: Boolean into a non-Boolean FieldRef. Entry: `typed_boolean_write`.
 - `variant_copy.rs`: Temporary record, Variant to Variant. Entry: `source_of`.
 - `views.rs`: SetView, GetFilters texts. Entry: `parse_filter_text`.
