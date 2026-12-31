@@ -1,11 +1,12 @@
-//! A temporary Worksheet without OnOpenPage whose rows a procedure of the page variable inserted before `Run()` or
-//! `RunModal()`, in the key of its SourceTableView (al-runner issue 7420; corpus:"PNL Page Var Open Row").
+//! A Worksheet without OnOpenPage that opens on the row its Page variable's Rec was left on.
 //!
-//! A temporary Worksheet without OnOpenPage whose rows a page procedure inserted before Run or
-//! RunModal, in its SourceTableView key: the open on Rec's row and, for the pinned edit, the refill
-//! of `CurrPage.Update(false)` (al-runner issue 7420, corpus:"PNL Page Var Open Row"). Entry points:
+//! Temporary rows that a page procedure inserted before `Run()` or `RunModal()`, in the key of its SourceTableView: the
+//! open on Rec's row and, for the pinned edit, the refill of `CurrPage.Update(false)` (al-runner issue 7420,
+//! corpus:"PNL Page Var Open Row"). A trapped `Run()` of a temporary or stored Worksheet: the same open row, by the
+//! assumption testfilter-eq-text-extended-worksheet (corpus PR 3128; al-runner issue 12646). Entry points:
 //! `temp_ws_preloaded_without_onopenpage` (the entry predicate), `open_temp_ws_preloaded`,
-//! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`).
+//! `temp_ws_edit_begin` (by `validate_step_begin`), `refresh_temp_ws_preloaded` (by `run_refresh`),
+//! `trapped_worksheet_opens_on_rec` and `view_leaves_rec_on_its_row` (by the page open).
 
 use super::*;
 use crate::pages::pinned_shape::{PinnedCode, TestCall};
