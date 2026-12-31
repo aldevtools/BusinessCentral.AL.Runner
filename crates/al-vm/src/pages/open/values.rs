@@ -111,7 +111,7 @@ fn same_kept(a: &Value, b: &Value) -> bool {
 fn detached(v: &Value) -> Value {
     match v {
         Value::Record(r) => {
-            let mut copy = r.borrow().clone();
+            let mut copy = r.borrow().transfer(al_builtins::marks::Transfer::Assign);
             copy.crm_opened = Default::default();
             Value::Record(Rc::new(RefCell::new(copy)))
         }

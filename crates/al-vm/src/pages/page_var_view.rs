@@ -75,7 +75,7 @@ impl Session {
         self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let copy = Rc::new(RefCell::new(r.borrow().working_copy()));
         // The view is no read of the buffer, and the buffer of the copy is replaced below.
         crate::records::handed_back::end(&mut copy.borrow_mut());
         copy.borrow_mut().crm_opened.into_new_record();
@@ -190,7 +190,7 @@ impl Session {
             crate::records::handed_back::mark(&mut view.borrow_mut());
             return;
         }
-        let mut copy = src.borrow().clone();
+        let mut copy = src.borrow().working_copy();
         copy.filters.clear();
         st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
         st.borrow_mut().variable_runs.record_of_lookup_ok = true;
@@ -404,7 +404,7 @@ impl Session {
             al_builtins::value::RecordState::copy_buffer(&view, r);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let copy = Rc::new(RefCell::new(r.borrow().transfer(al_builtins::marks::Transfer::PageSetRecord)));
         copy.borrow_mut().crm_opened.into_new_record();
         // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
         // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
@@ -545,7 +545,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(src.borrow().clone()));
+        let probe = Rc::new(RefCell::new(src.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         self.ret_used = true;
         Ok(matches!(
