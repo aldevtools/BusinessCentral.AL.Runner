@@ -1,13 +1,14 @@
 //! What the apps of the corpus CI database hold in "My Company", its company other than the session company (ADR-046
 //! amendment 4, al-runner issue 12177): the one owner of which of their per-company tables a run without test data
 //! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). Every other normal
-//! table of the measured apps is empty too, unless it is one of the tables a sweep of that database found with rows
-//! ([`HOLDS_ROWS`]): assumption `other-company-empty-tables`. The rest stays refused (decision 5).
+//! table of the measured apps is empty too, unless it is one of the tables a sweep of that database found with rows on the
+//! version of the run (`al_version::other_company_tables_with_rows`): assumption `other-company-empty-tables`. The rest
+//! stays refused (decision 5).
 //!
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume, measured_in};
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
 
@@ -48,12 +49,6 @@ const MEASURED_APPS: [&str; 5] = [
     "23de40a6-dfe8-4f80-80db-d70f83ce8caf",
 ];
 
-/// The tables of [`MEASURED_APPS`] that hold rows in [`CORPUS_OTHER_COMPANY`]: all the sweep found among 1,394.
-const HOLDS_ROWS: [u32; 22] = [
-    61, 77, 308, 309, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901, 3903, 3905, 9701,
-    130452, 130454,
-];
-
 impl Session {
     /// Whether the per-company table `t` of a dependency app holds no row in `company` of the corpus CI database, which a
     /// run without test data models. An answer the sweep alone gives marks its assumption.
@@ -74,14 +69,18 @@ impl Session {
         let looked_at = MEASURED_APPS.into_iter().any(of)
             && matches!(facts.table_type, None | Some(TableType::Normal))
             && !(facts.moved || facts.removed);
-        if !looked_at || HOLDS_ROWS.contains(&id) {
+        if !looked_at {
             return false;
         }
         let target = self.engine.target.as_ref();
-        let served = measured_in(target, al_version::other_company_tables_measured(target));
-        if served {
-            assume(Assumption::OtherCompanyEmptyTables);
+        let Some(with_rows) = al_version::other_company_tables_with_rows(target) else {
+            return false;
+        };
+        if with_rows.value.contains(&id) {
+            return false;
         }
-        served
+        inherited_in(target, with_rows);
+        assume(Assumption::OtherCompanyEmptyTables);
+        true
     }
 }

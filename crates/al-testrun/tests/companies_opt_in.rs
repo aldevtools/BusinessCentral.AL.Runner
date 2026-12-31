@@ -511,34 +511,49 @@ fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec
     (o.remove(0).1, marks.map(|a| a.info().id).collect())
 }
 
-// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows is empty there, and
-// the pass is marked; a version nobody measured takes the nearest measured one and says so. A table a corpus test pins
-// carries no mark.
+/// A table of the app under the id of Base Application that has nothing but a key.
+fn base_table(id: u32, properties: &str) -> String {
+    format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
+}
+
+// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows on the version of
+// the run is empty there, and the pass is marked. Each measured major has its own sweep: table 61 has rows there from 28
+// on only, table 244 on 29 only. A table a corpus test pins carries no mark.
 #[test]
 fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
-    let table = "table 402 \"Change Log Setup\" { fields { field(1; \"Primary Key\"; Code[10]) { } } }";
-    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("28.5"));
-    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
-    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("29.0"));
-    assert_eq!(o, Outcome::Pass);
-    assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
-    assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
+    for (bc, id) in [("27.5", 402), ("28.5", 402), ("29.0", 402), ("29.1", 402), ("27.5", 61), ("28.5", 244)] {
+        let (o, marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]), "{id} on {bc}");
+    }
     let pinned = "table 5330 \"CRM Connection Setup\" { fields { field(1; \"Primary Key\"; Code[20]) { } } }";
     let (o, marks) = read_in_my_company(pinned, "CRM Connection Setup", Some("29.0"));
     assert_eq!((o, marks), (Outcome::Pass, vec![]));
+}
+
+// A version nobody measured takes the sweep of the nearest measured one and says so.
+#[test]
+fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one() {
+    let (o, marks) = read_in_my_company(&base_table(402, ""), "Some Table", Some("30.0"));
+    assert_eq!(o, Outcome::Pass);
+    assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
+    assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
+    let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some("30.0"));
+    assert!(matches!(&o, Outcome::NotRun(_)), "244 has rows on the nearest one: {o:?}");
 }
 
 // What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
 // without a version.
 #[test]
 fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
-    let with = |id: u32, properties: &str| {
-        format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
-    };
     for (case, base, bc) in [
-        ("rows there", with(1222, ""), Some("28.5")),
-        ("removed", with(402, "ObsoleteState = Removed;"), Some("28.5")),
-        ("no version", with(402, ""), None),
+        ("rows there", base_table(1222, ""), Some("28.5")),
+        ("61 on 28", base_table(61, ""), Some("28.5")),
+        ("1222 on 27", base_table(1222, ""), Some("27.5")),
+        ("244 on 29", base_table(244, ""), Some("29.0")),
+        ("245 on 29", base_table(245, ""), Some("29.0")),
+        ("99000765 on 29", base_table(99000765, ""), Some("29.0")),
+        ("removed", base_table(402, "ObsoleteState = Removed;"), Some("28.5")),
+        ("no version", base_table(402, ""), None),
     ] {
         let (o, _) = read_in_my_company(&base, "Some Table", bc);
         assert!(
