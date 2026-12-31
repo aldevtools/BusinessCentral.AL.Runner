@@ -1888,8 +1888,8 @@ const XAPP_E_JPEG: [u8; 307] = [
 /// al-runner issue 8061: the Published Application Logo of an app whose manifest declares a baseline JPEG logo is a media with a
 /// value and the same id on every read; its Media row holds the file's bytes unchanged, the picture's size, every other column
 /// empty, and Mime Type image/png on BC 27.5 and 28.5, image/jpeg on BC 29.0 (onprem corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE,
-/// pinned). A pass without an assumption. A JPEG built otherwise stays refused; a JPEG of another size stays refused on BC 28
-/// (on 27 and 29 the sizes corpus PR 1594 measured run through an assumption: `issue_9111_jpeg_logos_of_the_measured_sizes`).
+/// pinned). A pass without an assumption. A JPEG built otherwise or of another size runs through `app-logo-picture-formats`
+/// (on 27 and 29 the sizes corpus PR 1594 measured run through their own: `issue_9111_jpeg_logos_of_the_measured_sizes`).
 #[test]
 fn issue_8061_extension_logo_of_an_app_with_a_jpeg_logo() {
     let main = |mime: &str| {
@@ -1925,25 +1925,36 @@ codeunit 50000 T {{ Subtype = Test;
         assert_eq!(o[0].1, Outcome::Pass, "{target:?}: {o:?}");
         assert!(o[0].2.is_empty(), "{target:?}: pinned, no assumption");
     }
-    // A JPEG built otherwise than the measured one: not measured, refused as on main. One built so in another size than 8 x 8:
-    // refused on BC 28, which corpus PR 1594 did not measure on Windows.
+    // A JPEG built otherwise than the measured one, and one built so in another size on BC 28: a complete file is served by
+    // `app-logo-picture-formats`; a cut-off one, precision 12, no coded data, width 0 or height 0 stays refused.
+    let has_logo = format!(
+        r#"
+codeunit 50000 T {{ Subtype = Test;
+  [Test] procedure JpegLogo() var App: Record "Published Application"; begin
+    App.SetRange(ID, '{MAIN_ID}');
+    App.SetRange("Tenant Visible", true);
+    App.FindFirst();
+    if not App.Logo.HasValue() then Error('no logo'); end; }}"#
+    );
+    let damaged = [1, 5, 8, 9, 10];
     let sized = [
         include_bytes!("../fixtures/jpeg/wide16x8.jpg").to_vec(),
         include_bytes!("../fixtures/jpeg/big400x300.jpg").to_vec(),
     ];
     let runs = unmeasured_jpegs()
         .into_iter()
-        .map(|b| (None, b))
-        .chain(sized.into_iter().map(|b| (Some("28.5"), b)));
-    for (target, other) in runs {
-        let o = run_over_system_as(
-            target,
-            MAIN_ID,
-            Some(al_ir::AppLogo::File(other)),
-            None,
-            &main("image/jpeg"),
-        );
-        assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
+        .enumerate()
+        .map(|(i, b)| (None, b, !damaged.contains(&i)))
+        .chain(sized.into_iter().map(|b| (Some("28.5"), b, true)));
+    for (target, other, served) in runs {
+        let logo = Some(al_ir::AppLogo::File(other));
+        let o = run_over_system_as(target, MAIN_ID, logo, None, &has_logo);
+        if served {
+            let formats = [al_builtins::assumptions::Assumption::AppLogoPictureFormats];
+            assert_eq!((&o[0].1, &o[0].2[..]), (&Outcome::Pass, &formats[..]), "{o:?}");
+        } else {
+            assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
+        }
     }
 }
 
