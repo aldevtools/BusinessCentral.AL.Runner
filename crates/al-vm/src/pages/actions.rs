@@ -851,6 +851,9 @@ impl Session {
         let held = {
             let mut s = st.borrow_mut();
             s.running_action = was_running;
+            for (_, part) in &s.parts {
+                part.borrow_mut().read_before_host_action = false;
+            }
             s.editable_set_later = None;
             s.marking_action = false;
             s.unmarking_action = false;

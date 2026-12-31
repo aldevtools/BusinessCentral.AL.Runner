@@ -269,28 +269,35 @@ impl Session {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
+            child.borrow_mut().read_before_host_action = false;
             // Only a part whose line the rule serves: another part keeps main's reads.
-            if self.declares_only_after_get_record(child) && self.part_held_line(st, *control, child)?.is_some() {
+            if self.declares_only_after_get_record(child)
+                && self.part_held_line(st, *control, child)?.is_some()
+                && !self.part_needs_a_further_load(child)?
+            {
                 // WF3_*_Action pins it for the one part of its clean host, linked by field() alone. The read comes before OnAction,
                 // so what the action does later cannot change it.
                 let pinned =
                     clean_host && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
-                self.read_later_part_row(child, pinned)?;
+                let read = self.read_later_part_row(child, pinned)?;
+                child.borrow_mut().read_before_host_action = read;
             }
         }
         Ok(())
     }
 
-    /// Reads the row `child` stands on when it is a later row of its view; `pinned`: the corpus holds this read.
-    pub(super) fn read_later_part_row(&mut self, child: &St, pinned: bool) -> Result<(), Signal> {
-        if let Some((rows, at)) = self.part_on_later_row(child)? {
-            if !pinned {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
-            }
-            let rec = self.page_rec(child);
-            self.read_refilled_row(child, &rec, &rows[at])?;
+    /// Reads the row `child` stands on when it is a later row of its view, and says whether it did; `pinned`: the corpus holds
+    /// this read, on a view of at most three lines.
+    pub(super) fn read_later_part_row(&mut self, child: &St, pinned: bool) -> Result<bool, Signal> {
+        let Some((rows, at)) = self.part_on_later_row(child)? else {
+            return Ok(false);
+        };
+        if !pinned || rows.len() > 3 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
         }
-        Ok(())
+        let rec = self.page_rec(child);
+        self.read_refilled_row(child, &rec, &rows[at])?;
+        Ok(true)
     }
 
     /// `CurrPage.Update` inside a host action while a part stands on a later row that the action did not read first
@@ -300,13 +307,13 @@ impl Session {
             return Ok(());
         }
         let parts = st.borrow().parts.clone();
-        for (control, child) in &parts {
+        for (_, child) in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child)
                 && self.part_on_later_row(child)?.is_some()
-                && self.part_held_line(st, *control, child)?.is_none()
+                && !child.borrow().read_before_host_action
             {
                 return unsupported(
                     "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",

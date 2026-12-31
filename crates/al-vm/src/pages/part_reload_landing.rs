@@ -67,8 +67,9 @@ impl Session {
                     && (l.entries.iter().enumerate())
                         .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
-        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
-        // of the part's own that names more than one value.
+        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, a filter
+        // of the part's own that names more than one value, and a test filter other than `<>X` or without OnAfterGetCurrRecord.
+        let current_record = self.declares(child, "onaftergetcurrrecord");
         let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
@@ -78,15 +79,17 @@ impl Session {
                 && (r.key == 0 || !self.declares_only_after_get_record(child))
                 && r.filters.iter().all(|f| {
                     // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
-                    // range or a list. The test's own filter may name any.
-                    let one_value = match &f.expr {
+                    // range or a list. The test's own filter is measured as `<>X` (corpus PR 3123 cells).
+                    if f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field) {
+                        return current_record && matches!(f.expr, al_builtins::filter::FilterExpr::Ne(_));
+                    }
+                    match &f.expr {
                         al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
                             Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
                         }
                         al_builtins::filter::FilterExpr::Eq(_) => true,
                         _ => false,
-                    };
-                    one_value || f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field)
+                    }
                 })
         };
         let stands = {
@@ -162,7 +165,7 @@ impl Session {
             let rec = self.page_rec(child);
             if self.declares_only_after_get_record(child) {
                 if child.borrow().refresh.asked() {
-                    self.read_later_part_row(child, false)?;
+                    let _read = self.read_later_part_row(child, false)?;
                 }
             } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -286,27 +289,30 @@ impl Session {
         let Some(now) = now else {
             return Ok(false);
         };
+        // The landed line, then the lines above it from the nearest up.
+        let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
+        let at = rows.len() - 1;
+        rows.reverse();
+        rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
+        // A reload that needs a further load, of the lines above or of the line and those below it, is not served: main's
+        // answer stays. How many loads such a part reads depends on the lines it held before.
+        if exceeds_a_load(at) || exceeds_a_load(rows.len() - at) {
+            return Ok(false);
+        }
+        // On the first line a part in the primary key reads as a part that opens. In another key it differs after a move of
+        // the host, and on a view of one line also after an action that keeps it.
+        let first_line_measured = rec.borrow().key != 0
+            && self.declares(child, "onaftergetcurrrecord")
+            && (host_moved || now == LineNow::Kept && rows.len() == 1);
+        if at == 0 && !first_line_measured {
+            return Ok(false);
+        }
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
         // (corpus PR 3123 cells: `r10 r10 r30 r10`).
         if now == LineNow::Deleted && self.declares_only_after_get_record(child) {
             assume(Assumption::SubformKeepsShownLine);
             let landed = probe.borrow().fields.to_vec();
             self.read_refilled_row(child, &rec, &landed)?;
-        }
-        // The landed line, then the lines above it from the nearest up.
-        let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
-        let at = rows.len() - 1;
-        rows.reverse();
-        rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
-        // On the first line only two shapes differ from a part that opens: an action on a view longer than a load, and a move of the
-        // host with a part in another key than the primary key.
-        let long = exceeds_a_load(rows.len());
-        let first_line_measured = match rec.borrow().key {
-            0 => !host_moved && long,
-            _ => host_moved && !long && rows.len() > 1 && self.declares(child, "onaftergetcurrrecord"),
-        };
-        if at == 0 && !first_line_measured {
-            return Ok(false);
         }
         let pinned = match host_moved {
             // The pins have a link by field() alone, and a part that shows the row it read last.
@@ -316,13 +322,21 @@ impl Session {
                     && self.shown_by_link_alone(child)
                     && Self::moved_back_to_last_line(child, rows.len(), at)
             }
-            false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
+            false => now == LineNow::Kept && rows.len() <= 3 && self.kept_line_reads_pinned(host, child),
         };
         if !pinned {
             assume(Assumption::SubformKeepsShownLine);
         }
         self.read_reloaded_part_rows_around(child, &rows, at, now == LineNow::Kept)?;
         Ok(true)
+    }
+
+    /// Whether a reload around the line `child` stands on would need a further load (`land_part_from_held_line`).
+    pub(super) fn part_needs_a_further_load(&mut self, child: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        let above = self.rows_from(&rec, -1, load_size() + 2)?.len() - 1;
+        let from_line = self.rows_from(&rec, 1, load_size() + 1)?.len();
+        Ok(exceeds_a_load(above) || exceeds_a_load(from_line))
     }
 
     /// [`Self::shown_by_link_alone`] of a part without a SubPageView.

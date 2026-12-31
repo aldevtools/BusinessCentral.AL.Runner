@@ -552,6 +552,9 @@ pub struct PageState {
     pub chain_refill: ChainRefill,
     /// The part does not read again when Close inserts its new host row (`draft.rs` `quiet_parts_at_new_host_close`).
     pub quiet_at_close: bool,
+    /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
+    /// (`part_host_update.rs`); cleared as the action ends.
+    pub read_before_host_action: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

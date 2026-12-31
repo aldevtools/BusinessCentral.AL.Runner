@@ -65,6 +65,7 @@ closed_check! {
     field_captions_link_refill: !*field_captions_link_refill,
     chain_refill: untouched(chain_refill),
     quiet_at_close: !*quiet_at_close,
+    read_before_host_action: !*read_before_host_action,
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,

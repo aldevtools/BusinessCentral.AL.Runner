@@ -662,6 +662,7 @@ impl Session {
                         (has_provider(*i) && !provider_landed && self.link_by_fields_only(st, *i)).then_some(true)
                     });
                     if provider_landed {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
                         child.borrow_mut().read_backwards = None;
                     }
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
@@ -670,7 +671,8 @@ impl Session {
                     let r = self.sync_part_landing(st, *i, child);
                     self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
-                    if r? {
+                    // Served for a Provider in its ascending primary key, without a view, on its first row (corpus PR 3123 cells).
+                    if r? && self.part_without_view(child) && self.part_on_later_row(child)?.is_none() {
                         landed.push(*i);
                     }
                     if kept_view_back {
