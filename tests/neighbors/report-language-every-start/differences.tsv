@@ -40,3 +40,10 @@ L6 Pdf 1033::Pdf_S1033_I1031	REFUSED Format of a value after CurrReport.Language
 L7 Word 1033::Word_S1033_I1031	REFUSED Format of a value after CurrReport.Language := 1031 in a rep
 L8 Excel 1033::Excel_S1033_I1031	REFUSED Format of a value after CurrReport.Language := 1031 in a rep
 L9 WordHtml 1033::WordHtml_S1033_I1031	REFUSED Format of a value after CurrReport.Language := 1031 in a rep
+R1 Execute::ReadAfterExecute	ASSUMED report-language-every-start (corpus PR 3103)
+R2 RunModal::ReadAfterRunModal	ASSUMED report-language-every-start (corpus PR 3103)
+R3 Run::ReadAfterRun	ASSUMED report-language-every-start (corpus PR 3103)
+R4 Run Init::ReadAfterRunOfInitReport	ASSUMED report-language-every-start (corpus PR 3103)
+R5 Trigger Assigns::ReadAfterExecuteOfAssigningReport	ASSUMED report-language-every-start (corpus PR 3103)
+R6 Set After::AssignAfterRunModal	ASSUMED report-language-every-start (corpus PR 3103)
+R7 Two Variables::TwoInitializedBeforeEitherRuns	ASSUMED report-language-every-start (corpus PR 3103)

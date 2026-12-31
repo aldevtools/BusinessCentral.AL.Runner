@@ -45,7 +45,7 @@ impl Session {
         {
             if self.report.variable_culture[i].spent {
                 return unsupported(
-                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
+                    "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)",
                 );
             }
             return Ok(i);
@@ -381,24 +381,16 @@ impl Session {
         Ok((language, region))
     }
 
-    /// A run that used the own Language of `inst` ended without error. After an Execute the variable reads the last value a
-    /// trigger or the caller set (corpus PR 3151 "Test Report Language After"); Run and RunModal say so themselves
-    /// ([`Session::variable_culture_ran`], [`Session::variable_language_kept`]).
-    pub(super) fn variable_language_ran(&mut self, inst: &Inst, by_execute: bool) {
+    /// A run that used the own Language of `inst` ended without error. `keeps_instance` for Execute and RunModal: the variable
+    /// then reads the last value a trigger or the caller set (corpus PR 3103 "Test Report Two Variables" C202, C209, C302).
+    /// A Run says so in [`Session::variable_culture_ran`], for the instance it leaves.
+    pub(super) fn variable_language_ran(&mut self, inst: &Inst, keeps_instance: bool) {
         if let Some((i, language, _)) = self.variable_culture_of(inst) {
             let culture = &mut self.report.variable_culture[i];
             culture.assigned = culture.assigned.or(language);
-            if by_execute {
+            if keeps_instance {
                 culture.read_after = culture.assigned;
             }
-        }
-    }
-
-    /// `RunModal` of the variable ended: it keeps its instance, and reads as after an Execute (ibid.).
-    pub(super) fn variable_language_kept(&mut self, inst: &Inst) {
-        if let Some((i, ..)) = self.variable_culture_of(inst) {
-            let culture = &mut self.report.variable_culture[i];
-            culture.read_after = culture.assigned;
         }
     }
 
@@ -409,7 +401,7 @@ impl Session {
         self.report.variable_culture[i].read_after
     }
 
-    /// After its Run the variable holds `fresh` instead of `old`, and reads -1 (ibid.). Business Central runs OnInitReport again
+    /// After its Run the variable holds `fresh` instead of `old`, and reads -1 (ibid. C102). Business Central runs OnInitReport again
     /// on the new instance, which is measured with a constant language only and is not done here: such a report is refused.
     /// `fresh` counts as run too, and what `old` reads is not measured.
     pub(super) fn variable_culture_ran(&mut self, old: &Inst, fresh: &Inst) {

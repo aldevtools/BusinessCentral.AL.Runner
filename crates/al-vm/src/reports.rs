@@ -528,7 +528,7 @@ impl Session {
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report_mark_started(&inst, Started::RunModal);
-                    self.variable_language_kept(&inst);
+                    self.variable_language_ran(&inst, true);
                 }
                 result.map(|()| Value::Null)
             }

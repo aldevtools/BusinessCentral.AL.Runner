@@ -45,3 +45,12 @@ labels	block	corpus-pr3103:"Test Report Language Shapes"/SaveAsVariable1031_Labe
 layout	RDLC	corpus-pr3103:"Test Report Language Start"/SaveAsPdf_Init1033_Session1031_NoRegion
 layout	Word	corpus-pr3103:"Test Report Language Start"/SaveAsWordWordLayout_Init1031_Session1033_NoRegion
 layout	Custom	NOT MEASURED no cell merges a Custom layout
+read after the run	Execute	corpus-pr3103:"Test Report Two Variables"/C202_Execute_CallerLanguage
+read after the run	RunModal	corpus-pr3103:"Test Report Two Variables"/C302_RunModal_CallerLanguage
+read after the run	Run	corpus-pr3103:"Test Report Two Variables"/C102_Run_ReadAfter_CallerLanguage
+read after the run	Print	NOT MEASURED for a served variable: a Print of a variable is refused
+read after the run	SaveAs	NOT MEASURED in the runner: kept refused as on main (measured corpus-pr3103:"Test Report Two Variables"/C502_SaveAs_CallerLanguage, not served)
+OnInitReport assigns a language, at a read after Run	none	corpus-pr3103:"Test Report Two Variables"/C102_Run_ReadAfter_CallerLanguage
+OnInitReport assigns a language, at a read after Run	assigns	NOT MEASURED in the runner: OnInitReport does not run again at the read; refused
+variables initialized before either runs	one	corpus-pr3103:"Test Report Two Variables"/A12_FirstNeverRun_SecondRun
+variables initialized before either runs	two	corpus-pr3103:"Test Report Two Variables"/A01_Two_1031_1031

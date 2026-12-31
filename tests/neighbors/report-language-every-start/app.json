@@ -7,6 +7,6 @@
   "application": "28.0.0.0",
   "runtime": "16.0",
   "target": "OnPrem",
-  "idRanges": [ { "from": 50100, "to": 50149 } ],
+  "idRanges": [ { "from": 50100, "to": 50249 } ],
   "dependencies": []
 }

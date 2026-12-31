@@ -13,3 +13,6 @@ nesting	cells	outermost|inside another report
 layout	cells	RDLC|Word
 column code	cells	none
 labels	cells	none
+read after the run	cells	Execute|RunModal|Run
+OnInitReport assigns a language, at a read after Run	cells	none
+variables initialized before either runs	cells	one|two
