@@ -71,8 +71,18 @@ impl Session {
 
     /// The state ReportManagement's own subscribers would read and no cell measures, as it is now: a design-time layout
     /// selection held, or a layout or printer selection row for the report.
+    ///
+    /// Read only where it decides something: it ends the exemption of ReportManagement's own subscribers, which count only
+    /// for a test that sees one of them.
     fn has_report_management_state(&self, schema: &Schema) -> Result<bool, Signal> {
-        Ok(self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?)
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let own = self.report_management_object();
+        let seen = (self.engine.events)
+            .unraised_subscriber(&reporting, None, None, &|u| {
+                Some(u.object) == own && self.unraised_seen(u)
+            })
+            .is_some();
+        Ok(seen && (self.design_time_selection().is_some() || self.has_layout_or_printer_row(schema)?))
     }
 
     /// Records the state at a moment of a render a later trigger may take it away from: after OnPreReport, and where the

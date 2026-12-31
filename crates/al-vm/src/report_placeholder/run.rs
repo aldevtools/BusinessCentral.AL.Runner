@@ -121,7 +121,7 @@ impl Session {
     pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
         let at = self.bound_at();
         let since = self.since(at, false);
-        let ran = self.report_triggers_and_items(run, schema);
+        let ran = self.report_triggers_and_items(run, schema, since);
         if schema.report().output.is_empty() {
             return ran;
         }

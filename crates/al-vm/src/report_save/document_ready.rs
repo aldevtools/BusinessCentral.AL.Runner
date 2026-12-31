@@ -8,6 +8,7 @@ use super::Format;
 use super::facts::{Facts, Kind, Target};
 use crate::dispatch::BoundAt;
 use crate::report_placeholder::SaveOutput;
+use crate::report_save::Since;
 use crate::reports::end_of_run::has_on_post;
 use crate::reports::{Run, SaveTarget, Schema};
 use crate::{Session, Signal};
@@ -210,8 +211,9 @@ impl Session {
     /// (corpus-pr3091:"Test Report Ready Matrix"/BoundInOnPostReport_IsNotCalled). The exception is an Xml save whose
     /// platform raise waits for the end of the run (`SaveDocument::after_run`): it calls who is bound then, as main does;
     /// issue 12627 tracks the difference from BC. A run that renders without a dataset row makes no document
-    /// ([`Session::run_without_a_row`]). `at`: the bindings when the run started.
-    pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+    /// ([`Session::run_without_a_row`]). `since`: the start of the run, for its bindings and for the state seen since then.
+    pub(crate) fn hand_over_document(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let at = since.at;
         if run.dataset {
             let Some(mut save) = self.report.dataset.as_mut().and_then(|d| d.document.take()) else {
                 return Ok(());
@@ -238,7 +240,7 @@ impl Session {
         if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, self.since(at, false))?;
+        self.refuse_rebound_run_events(schema, since)?;
         self.raise_run_document(schema)
     }
 

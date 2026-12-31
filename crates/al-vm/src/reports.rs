@@ -9,6 +9,7 @@ use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::option_captions::CaptionRead;
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::report_save::Since;
 use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
@@ -1670,8 +1671,7 @@ impl Session {
     }
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
-    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
-        let at = self.bound_at();
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema, at: Since) -> Result<bool, Signal> {
         self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no

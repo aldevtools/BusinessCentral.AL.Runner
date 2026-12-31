@@ -436,6 +436,29 @@ codeunit 50331 "RV Trigger State Tests"
         asserterror Save(ReportFormat::Pdf);
     end;
 
+    // The row is gone when the document is made, and the document's subscriber returns or errors.
+    [Test]
+    procedure PrinterRowRemovedThenDocumentReadyRun()
+    var
+        Ready: Codeunit "RV Sub Ready";
+    begin
+        Start(21);
+        AddRow();
+        BindSubscription(Ready);
+        Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
+    [Test]
+    procedure PrinterRowRemovedThenDocumentReadyErrorRun()
+    var
+        ReadyError: Codeunit "RV Sub Ready Error";
+    begin
+        Start(21);
+        AddRow();
+        BindSubscription(ReadyError);
+        asserterror Report.RunModal(Report::"RV Trigger Report", false);
+    end;
+
     local procedure PrinterRowForNoLayout()
     var
         PrinterSelection: Record "Printer Selection";
@@ -484,5 +507,70 @@ codeunit 50332 "RV Sub Ready Error"
     local procedure Heard()
     begin
         Error('RV ready');
+    end;
+}
+
+codeunit 50333 "RV Sub Ready"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentReady', '', false, false)]
+    local procedure Heard()
+    begin
+    end;
+}
+
+// Layout rows of another report, with keys whose order no cell measures (the letter AE ligature): a run asks only
+// whether there is a row of its own report. A codeunit of its own per case, as the rows stay.
+codeunit 50334 "RV Other Rows Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OtherReportsLayoutRowsRun()
+    var
+        Rows: Codeunit "RV Other Rows";
+    begin
+        Rows.Insert();
+        Report.RunModal(Report::"RV Report", false);
+    end;
+}
+
+codeunit 50335 "RV Other Rows Var Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OtherReportsLayoutRowsRunVisible()
+    var
+        ReportManagement: Codeunit ReportManagement;
+        Rows: Codeunit "RV Other Rows";
+    begin
+        Rows.Insert();
+        Report.RunModal(Report::"RV Report", false);
+    end;
+}
+
+codeunit 50336 "RV Other Rows"
+{
+    procedure Insert()
+    var
+        CustomReportLayout: Record "Custom Report Layout";
+        Code: Code[20];
+    begin
+        CustomReportLayout.DeleteAll();
+        foreach Code in OtherCodes() do begin
+            CustomReportLayout.Init();
+            CustomReportLayout.Code := Code;
+            CustomReportLayout."Report ID" := Report::"RV Legacy Report";
+            CustomReportLayout.Insert(false);
+        end;
+    end;
+
+    local procedure OtherCodes() Codes: List of [Code[20]]
+    begin
+        Codes.Add('RVÆ');
+        Codes.Add('RVAF');
+        Codes.Add('RVZ');
     end;
 }

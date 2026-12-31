@@ -40,7 +40,9 @@ use super::Schema;
 use super::facts::{Declares, Selection, Stored};
 use crate::tenant_layouts::{TENANT_REPORT_LAYOUT, WORD};
 use crate::{Session, Signal};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::Value;
+use al_data::Store;
 
 /// Base Application's codeunit "Design-time Report Selection" and table "Report Layout Selection" (only whether the program
 /// holds it).
@@ -229,11 +231,19 @@ impl Session {
             let Some(t) = self.table_def(table) else {
                 continue;
             };
-            if self
-                .all_rows(&self.cx, &t)?
-                .iter()
-                .any(|row| of_report(&t, row, report))
-            {
+            let Some(column) = field(&t, "Report ID") else {
+                continue;
+            };
+            // A count asks for no order of the rows: the keys of another report's rows stay unread.
+            let filters = [FieldFilter {
+                equal_ends: None,
+                lang: al_builtins::filter::filter_language(),
+                field: column,
+                expr: FilterExpr::Eq(Value::Integer(report)),
+                group: 0,
+            }];
+            let rows = self.store.count(&self.cx, &t, &filters);
+            if rows.map_err(|e| Signal::unsupported(format!("{e}")))? > 0 {
                 return Ok(true);
             }
         }
