@@ -15,7 +15,7 @@ a "" entry	rule
 uris	rule
 NamespacePrefix of a node	rule
 why the port takes the rules	cells	a '' node|a "" entry and a prefix on the root|used default, equal uris, a prefix named
-rows of a table element	rule	
-text in a table element	rule	
-repeated element	rule	
-a "" entry order	rule	
+rows of a table element	cells	1, 2, 3|0|wrong element after a row|follower in another namespace
+text in a table element	cells	between fields|after the last row
+repeated element	cells	text element|table in table
+a "" entry order	cells	after a named entry
