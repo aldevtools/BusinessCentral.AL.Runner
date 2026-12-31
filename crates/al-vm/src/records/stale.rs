@@ -155,18 +155,6 @@ impl Session {
                 {
                     self.send_pending_insert(at, false);
                 }
-                // A Modify sends for the key spelling too, one inside a running ModifyAll or DeleteAll does not (`store_write.rs`).
-                let open = &self.tx.open;
-                if !open.by_row_bulk_over_inserts.is_empty()
-                    && !open.writes.iter().any(|w| {
-                        matches!(w.kind, TxWriteKind::ModifyAll | TxWriteKind::DeleteAll)
-                            && w.bulk.is_none()
-                            && w.table == table
-                            && w.company == *company
-                    })
-                {
-                    self.note_table_inserts_sent(table, company);
-                }
                 let rv = &mut self.tx.open.row_versions;
                 rv.accounted = rv.handed_out;
                 rv.sent = rv.sent.max(rv.last);
@@ -292,9 +280,6 @@ impl Session {
         sends: bool,
         measured: bool,
     ) {
-        if sends && !self.tx.open.by_row_bulk_over_inserts.is_empty() {
-            self.note_table_inserts_sent(table, company);
-        }
         let rv = &mut self.tx.open.row_versions;
         if rv.pending_inserts.is_empty() {
             return;

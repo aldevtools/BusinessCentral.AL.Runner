@@ -204,7 +204,7 @@ impl InsertQueue {
     }
 
     /// Whether a waiting row can have the row version `version`.
-    fn holds(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+    pub(super) fn holds(&self, table: u32, company: &Option<String>, version: i64) -> bool {
         (self.table, &self.company) == (table, company)
             && (self.versions).is_some_and(|(first, last)| first <= version && version <= last)
     }

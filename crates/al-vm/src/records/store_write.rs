@@ -22,6 +22,21 @@ fn other_letters(a: &Value, b: &Value) -> bool {
     a.trim_end().to_lowercase() != b.trim_end().to_lowercase()
 }
 
+/// Whether a variable holds the row version the stored row has now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Given {
+    Yes,
+    No,
+    /// The rows that waited may not be one batch on BC ([`insert_buffer::FollowedBatch::doubt`]).
+    Unmeasured,
+}
+
+impl Given {
+    fn when(yes: bool) -> Given {
+        if yes { Given::Yes } else { Given::No }
+    }
+}
+
 fn refused(e: StoreError) -> Signal {
     Signal::unsupported(format!("{e}"))
 }
@@ -45,9 +60,6 @@ impl Session {
         self.bg_write_done();
         if matches!(done.0, InsertOutcome::Inserted) {
             self.cap_row_stored(t, None, after);
-            if self.ret_used {
-                self.note_inserts_sent(rec, t);
-            }
         } else {
             crate::variant_copy::note_row_shown(rec);
         }
@@ -59,9 +71,9 @@ impl Session {
     /// the row (`holds_current_version`). Every other Modify writes the buffer's spelling, and so does a temporary table
     /// (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByArrival, KeptSpellingTrailingBlank).
     ///
-    /// Of a row whose Insert only a row-by-row ModifyAll or DeleteAll may have sent (`sent_by_row_bulk_alone`), a Modify through another spelling
-    /// keeps main's answer: `false`, no such row, where the letters differ, and the buffer's spelling where only case or
-    /// trailing blanks do.
+    /// Where no cell says whether `rec` holds that version (`Given::Unmeasured`), a Modify through another spelling keeps
+    /// main's answer: `false`, no such row, where the letters differ, and the buffer's spelling where only case or trailing
+    /// blanks do.
     pub(super) fn keep_stored_parts(
         &mut self,
         rec: &Rec,
@@ -73,10 +85,11 @@ impl Session {
     ) -> Result<bool, Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
         if !self.pages.spelling.writes_new(rec) && t.keys[0].iter().any(|&i| respelled(&old[i], &stored[i])) {
-            if self.sent_by_row_bulk_alone(rec, t, old) {
+            let given = self.holds_current_version(rec, t, old, stamped_over);
+            if given == Given::Unmeasured {
                 return Ok(!t.keys[0].iter().any(|&i| other_letters(&old[i], &stored[i])));
             }
-            if self.holds_current_version(rec, t, old, stamped_over) {
+            if given == Given::Yes {
                 assume(Assumption::LatinAccentOrder);
                 let key = t.keys[0].iter().map(|&i| stored[i].clone()).collect();
                 self.pages.spelling.note_kept(rec, key);
@@ -91,7 +104,7 @@ impl Session {
     /// Whether the variable `rec` got the version the stored row `old` has now from a read or from its own write
     /// ([`al_builtins::value::RecordState::row_id`]): filters, Reset, Init and a failed Get leave it, Clear and a write by
     /// another variable end it (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByStepAfterGet). The version of an Insert,
-    /// in the variable and in every copy of it, counts once the row is sent (`insert_unsent`). A version a RecordRef read
+    /// in the variable and in every copy of it, counts as `insert_gave_version` says. A version a RecordRef read
     /// counts, also at a Modify through the RecordRef (corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead), and
     /// one that went through a temporary table (ModifyAfterATemporaryVariable, `note_temporary_write`). A version that came
     /// with TransferFields counts only when LockTable is all the variable ran after it (KeptSpellingByArrival).
@@ -103,11 +116,11 @@ impl Session {
         t: &TableDef,
         old: &[Value],
         stamped_over: Option<&(usize, Value)>,
-    ) -> bool {
+    ) -> Given {
         let r = rec.borrow();
         let version = crate::version_entry::row_version(t, old);
         if version == 0 {
-            return false;
+            return Given::No;
         }
         if r.row_id != crate::version_entry::held_row(t, old) {
             let ran = |ops: &[RecordOp]| r.methods.others_are(ops);
@@ -115,36 +128,41 @@ impl Session {
                 Some((_, Value::BigInteger(v))) => *v,
                 _ => crate::version_entry::row_version(t, &r.fields),
             };
-            return buffer == version
-                && (ran(&[RecordOp::TransferFields, RecordOp::LockTable])
-                    || ran(&[RecordOp::Clear, RecordOp::TransferFields, RecordOp::LockTable]));
+            return Given::when(
+                buffer == version
+                    && (ran(&[RecordOp::TransferFields, RecordOp::LockTable])
+                        || ran(&[RecordOp::Clear, RecordOp::TransferFields, RecordOp::LockTable])),
+            );
         }
         self.entry_counts(t, &r, version)
-            .unwrap_or_else(|| self.pages.spelling.went_through_temporary(version))
+            .unwrap_or_else(|| Given::when(self.pages.spelling.went_through_temporary(version)))
     }
 
     /// Whether the read or write that gave the buffer `r` the row version `version` gave it to BC's variable too: every one
-    /// but an Insert BC has not sent yet. `None`: the buffer has no entry of that version.
-    fn entry_counts(&self, t: &TableDef, r: &RecordState, version: i64) -> Option<bool> {
+    /// but an Insert, which `insert_gave_version` answers. `None`: the buffer has no entry of that version.
+    fn entry_counts(&self, t: &TableDef, r: &RecordState, version: i64) -> Option<Given> {
         let entry = (r.version_entry.0.as_ref()).filter(|e| e.source.version == version)?;
         let inserted = matches!(entry.source.how, VersionHow::OwnInsert | VersionHow::OtherInsert);
-        Some(!inserted || !self.insert_unsent(t, &r.company, version))
+        Some(if inserted {
+            self.insert_gave_version(t.object, &r.company, version)
+        } else {
+            Given::Yes
+        })
     }
 
-    /// Whether BC still buffers the row the open transaction inserted into `t` at the row version `version`. A Commit and the
-    /// reads and writes of the same table that take its rows out of `pending_inserts` (`note_row_versions`,
-    /// `note_read_for_row_versions`) send it, and so do those of `note_inserts_sent`. Another plain Insert, an operation on
-    /// another table and a Codeunit.Run do not (measured for corpus PR 3114). The Insert into a table with a Blob or an
-    /// AutoIncrement field is sent at once (`TableFacts::insert_unqueued`).
-    fn insert_unsent(&self, t: &TableDef, company: &Option<String>, version: i64) -> bool {
-        if self.engine.table_facts[t.object as usize].insert_unqueued {
-            return false;
+    /// Whether the plain Insert that gave the row of `table` the version `version` gave it to the variable too. BC queues
+    /// such Inserts (`insert_buffer.rs`), and a send gives the version to the last queued row only: the 5th, or the last
+    /// one a step sends. A queued row has none (measured for corpus PR 3114). An Insert that is not queued is followed by
+    /// no batch.
+    fn insert_gave_version(&self, table: u32, company: &Option<String>, version: i64) -> Given {
+        if (self.tx.open.insert_buffer.iter()).any(|q| q.holds(table, company, version)) {
+            return Given::No;
         }
-        let open = &self.tx.open;
-        let pending = (open.row_versions.pending_inserts.iter())
-            .any(|(o, c, first, last)| *o == t.object && c == company && (*first..=*last).contains(&version));
-        let sent = open.inserts_sent.get(t.object, company).copied();
-        pending && version > sent.unwrap_or(0)
+        match self.tx.followed.batch(table, company, version) {
+            Some(b) if b.doubt => Given::Unmeasured,
+            Some(b) if version != b.last => Given::No,
+            _ => Given::Yes,
+        }
     }
 
     /// The temporary record `rec` is about to be written: the row keeps the row version of `rec`, but no entry says how `rec`
@@ -154,67 +172,9 @@ impl Session {
         let r = rec.borrow();
         let version = crate::version_entry::row_version(t, &r.fields);
         let respellable = |i: &usize| matches!(r.fields[*i], Value::Text(_) | Value::Code(_));
-        if version != 0 && t.keys[0].iter().any(respellable) && self.entry_counts(t, &r, version) == Some(true) {
+        if version != 0 && t.keys[0].iter().any(respellable) && self.entry_counts(t, &r, version) == Some(Given::Yes) {
             self.pages.spelling.note_through_temporary(version);
         }
-    }
-
-    /// An Insert whose result the code uses, or a set-based ModifyAll or DeleteAll (`note_bulk_over_inserts`), also one that
-    /// finds no row, sent every row inserted so far into the table `t` of `rec` (`insert_unsent`). Kept apart from
-    /// `pending_inserts`, which also decides `Database.LastUsedRowVersion`: what these do to that value is not measured.
-    pub(super) fn note_inserts_sent(&mut self, rec: &Rec, t: &TableDef) {
-        let r = rec.borrow();
-        if !r.temporary {
-            self.note_table_inserts_sent(t.object, &r.company);
-        }
-    }
-
-    /// `note_inserts_sent` by table and company, also for a read and a Modify of the table (`note_read_for_row_versions`,
-    /// `note_row_versions`): they end what `note_bulk_over_inserts` kept.
-    pub(super) fn note_table_inserts_sent(&mut self, table: u32, company: &Option<String>) {
-        *self.tx.open.inserts_sent.entry(table, company) = self.next_row_version;
-    }
-
-    /// A ModifyAll or DeleteAll of `t` runs, also one that finds no row. Set based, it sends the rows inserted into `t` that
-    /// are unsent: measured for a table without global trigger subscribers (corpus PR 3114). Row by row
-    /// (`bulk_goes_by_row`) no cell says whether it does, so their versions are kept here (`sent_by_row_bulk_alone`).
-    pub(super) fn note_bulk_over_inserts(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        method: RecordOp,
-        args: &[Value],
-    ) -> Result<(), Signal> {
-        let (temporary, company) = {
-            let r = rec.borrow();
-            (r.temporary, r.company.clone())
-        };
-        let of_table = |(o, c, _, _): &&(u32, Option<String>, i64, i64)| *o == t.object && *c == company;
-        // The route is asked only where it decides something: the question can run a setup subscriber.
-        if temporary || !self.tx.open.row_versions.pending_inserts.iter().any(|p| of_table(&p)) {
-            return Ok(());
-        }
-        if self.bulk_goes_by_row(rec, method, args)? {
-            let open = &mut self.tx.open;
-            let pending = open.row_versions.pending_inserts.iter();
-            open.by_row_bulk_over_inserts
-                .extend(pending.filter(of_table).cloned());
-        } else {
-            self.note_table_inserts_sent(t.object, &company);
-        }
-        Ok(())
-    }
-
-    /// Whether only a row-by-row ModifyAll or DeleteAll may have sent the Insert that gave the stored row `old` its version:
-    /// one ran over it while it was unsent, and no other send of the table followed.
-    fn sent_by_row_bulk_alone(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
-        let version = crate::version_entry::row_version(t, old);
-        let company = &rec.borrow().company;
-        let open = &self.tx.open;
-        !self.engine.table_facts[t.object as usize].insert_unqueued
-            && (open.by_row_bulk_over_inserts.iter())
-            .any(|(o, c, first, last)| *o == t.object && c == company && (*first..=*last).contains(&version))
-            && version > open.inserts_sent.get(t.object, company).copied().unwrap_or(0)
     }
 
     /// Writes `row` over the stored row with its primary key.
