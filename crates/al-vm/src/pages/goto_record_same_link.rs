@@ -9,6 +9,7 @@ use al_builtins::value::RtType;
 use al_ir::{self as ir, LinkEntry};
 
 use super::parts::LINK_GROUP;
+use super::state::row_block::fills_a_load;
 use super::*;
 
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
@@ -178,22 +179,28 @@ impl Session {
         if !unchanged {
             return Ok(false);
         }
-        let shown: Vec<_> = {
+        let (shown, more_unread): (Vec<_>, bool) = {
             let c = child.borrow();
-            match c.cursor == Cursor::Row && c.test_filters.is_empty() {
+            let shown: Vec<_> = match c.cursor == Cursor::Row && c.test_filters.is_empty() {
                 true => (0..c.window.len()).map(|i| c.window[i].clone()).collect(),
                 false => Vec::new(),
-            }
+            };
+            // The part has read one load from the first row and may hold more rows it has not read.
+            let w = &c.window;
+            let more_unread = w.from_start && !w.eof && !w.whole && !w.above_unread && fills_a_load(shown.len());
+            (shown, more_unread)
         };
         if shown.is_empty() {
             return Ok(false);
         }
-        // The rows the part read are still all the rows of its source, read without counting a read: BC makes none here.
+        // The rows the part read are still the rows of its source, read without counting a read: BC makes none here. Past
+        // one load the rows it has not read are read when it reaches them (cells Lnk_Lines21_, Lnk_Lines50_ and
+        // Lnk_Lines50Wrote_Quiet: no part trigger on GoToRecord with 21 or 50 rows, also after a write and an insert).
         let filters: Vec<FieldFilter> = rec.borrow().filters.iter().cloned().collect();
         let cx = self.cx_for(&rec, &table)?;
         let store = self.store_for(&rec)?;
         Ok(store.read_silently(|s| {
-            matches!(s.count(&cx, &table, &filters), Ok(n) if n == shown.len())
+            matches!(s.count(&cx, &table, &filters), Ok(n) if n == shown.len() || more_unread && n > shown.len())
                 && shown.iter().all(|w| {
                     let pk = table.primary_key(&w.stored);
                     matches!(s.get(&cx, &table, &pk), Ok(Some(row)) if Self::same_values(&row, &w.stored))
