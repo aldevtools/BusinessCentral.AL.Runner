@@ -106,6 +106,12 @@ pub(crate) struct Document<'a> {
     pub(crate) documenttype: Option<&'a str>,
 }
 
+/// BC's error for a run whose report gave no dataset row.
+pub(crate) fn empty_run() -> Signal {
+    let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
+    Signal::Error(Box::new(empty))
+}
+
 impl Session {
     /// Whether a Run, RunModal or Execute of the report raises the event for its PDF.
     pub(super) fn run_makes_a_document(&self, schema: &Schema) -> bool {
@@ -322,8 +328,7 @@ impl Session {
             ));
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
-        Err(Signal::Error(Box::new(empty)))
+        Err(empty_run())
     }
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no

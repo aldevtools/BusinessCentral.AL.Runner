@@ -12,8 +12,8 @@
 //!   without OnInitReport, request page or reportextension. With an Excel rendering default, the three are served too
 //!   (assumption `report-extension-layout-properties`); another Excel default with one of them is refused.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
-//! - Before any of these: a subscriber the test can see to a layout or printer event, a layout selection, and a run that would
-//!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
+//! - Before any of these: a subscriber the test can see to a layout event or to a printer event the run does not raise
+//!   (`run_events`), a layout selection, and a run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
 //!   the amendment ("What stays refused"), and BC may run an Excel layout report a selection points at a Word layout.
 
 use crate::reports::{Run, Schema};

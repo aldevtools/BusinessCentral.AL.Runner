@@ -61,6 +61,18 @@ const SILENT: &[RunEvent] = &[
     },
 ];
 
+/// The layout events BC raises before GetPrinterName, with their forwards, and the two that are refused or raised elsewhere.
+const BEFORE_THE_NAME: &[&str] = &[
+    "substitutereport",
+    "selectreportlayoutcode",
+    "hascustomlayout",
+    "selectedbuiltinlayouttype",
+    "onaftersubstitutereport",
+    "onselectreportlayoutcode",
+    "onafterhascustomlayout",
+    "onafterdocumentready",
+];
+
 /// What the events of a run need to know about it.
 #[derive(Default)]
 pub(crate) struct RunFacts {
@@ -69,6 +81,8 @@ pub(crate) struct RunFacts {
     raised_at: Cell<Option<BoundAt>>,
     /// The subscriber to one of [`RAISED`] the test could see when the run raised them, as text for a refusal.
     seen: RefCell<Option<String>>,
+    /// The test sees a subscriber to a forward of one of [`RAISED`], and none that fills `seen`.
+    forward_only: Cell<bool>,
 }
 
 impl RunFacts {
@@ -99,8 +113,8 @@ impl Session {
     }
 
     /// The printer events before OnPreReport, where a caller checked the layout events: raised when measured, else a
-    /// subscriber the test can see refuses the run. One to a later event ([`REFUSED`]) refuses either way, by the bindings
-    /// before the events. Known gap: one a subscriber binds during them to a later or a layout event is not called.
+    /// subscriber the test can see refuses the run. One to a later event ([`REFUSED`]) refuses either way, and so does
+    /// one bound during the events ([`Session::refuse_bound_during`]).
     pub(super) fn raise_printer_events(&mut self, run: &Run, schema: &Schema) -> Result<(), Signal> {
         let since = self.since(self.bound_at(), false);
         if !self.printer_events_measured(run, schema)? {
@@ -111,10 +125,73 @@ impl Session {
             let who = self.run_event_seen(schema, event, since)?;
             run.facts.seen.replace_with(|seen| seen.take().or(who));
         }
+        let forward = |s: &Self| {
+            RAISED.iter().any(|e| {
+                s.unraised_subscriber_since("reportmanagement", Some(e.forward), None, since.at)
+                    .is_some()
+            })
+        };
+        run.facts
+            .forward_only
+            .set(run.facts.seen.borrow().is_none() && forward(self));
+        let left = self.events.late_targets_left;
         self.raise_printer_name(schema)?;
+        self.refuse_bound_during(run, schema, since, left)?;
         self.raise_paper_tray(schema)?;
+        self.refuse_bound_during(run, schema, since, left)?;
         run.facts.raised_at.set(Some(self.bound_at()));
         Ok(())
+    }
+
+    /// After a printer event the test saw raised: BC calls a subscriber bound during it for every later event, which this
+    /// path does not raise, so it refuses the run, as main's refusal of the event did. SelectReportLayoutCode, HasCustomLayout
+    /// and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not called for them. `since`: before the events;
+    /// `left`: `late_targets_left` then. A run whose raise the test does not see goes on, and the later event stays silent.
+    fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since, left: u64) -> Result<(), Signal> {
+        let Some(who) = run.facts.seen.borrow().clone() else {
+            return Ok(());
+        };
+        if self.bound_at() == since.at {
+            return Ok(());
+        }
+        if self.events.late_targets_left != left {
+            return self.refuse_run_with(schema, &who);
+        }
+        let now = Since {
+            at: self.bound_at(),
+            ..since
+        };
+        self.refuse_run_events(schema, &[REFUSED], now)?;
+        self.refuse_layout_event_subscribers(schema, "a run", BEFORE_THE_NAME, None, now)
+    }
+
+    /// The error BC gives a run without a dataset row, after the data items and in place of OnPostReport: "The report
+    /// couldn't be generated, because it was empty." Measured for `Report.Run` and `RunModal` by number of a report with one
+    /// data item, while only ReportManagement's forwards listen. Beside a subscriber to GetFilename, which BC calls and this
+    /// path does not, the run keeps ending without the error.
+    pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Option<Signal> {
+        let by_number = !self.report.run_by_variable && self.report.report_running.last().is_some_and(|r| r.by_run);
+        if run.dataset
+            || run.wrote_row.get()
+            || !run.facts.forward_only.get()
+            || !by_number
+            || run.all_items().len() != 1
+        {
+            return None;
+        }
+        let (at, own) = (self.bound_at(), self.report_management_object());
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let file_name = &SILENT[0];
+        let named = self.unraised_subscriber_since(&reporting, Some(file_name.platform), own, at);
+        // A subscriber to the document event has its own answer (`Session::run_without_a_row`).
+        if named.is_some()
+            || self.document_ready_is_seen(at)
+            || (self.unraised_subscriber_since("reportmanagement", Some(file_name.forward), None, at)).is_some()
+        {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
+        Some(crate::report_save::document_ready::empty_run())
     }
 
     /// `GetPrinterName(ReportID, var PrinterName)`. ReportManagement's own subscriber reads the Printer Selection rows, so
@@ -241,8 +318,10 @@ impl Session {
         if let Some(who) = run.facts.seen.borrow().as_ref() {
             return self.refuse_run_with(schema, who);
         }
-        // A run that ended before its render reached no event a trigger could bind to.
-        if ended_early {
+        // A run that ended before its render reached no event a trigger could bind to. With the bindings as the events left
+        // them, a subscriber seen now was bound by one the test does not see: main ran that, so it goes on.
+        let changed = self.bound_at() != since.at || self.report_management_state_unmeasured(schema, since)?;
+        if ended_early || !changed {
             return Ok(());
         }
         self.refuse_run_events(schema, &[RAISED], since)

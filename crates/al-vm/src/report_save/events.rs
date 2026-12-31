@@ -24,7 +24,7 @@ const LAYOUT_EVENTS: &[(&str, &str)] = &[
 
 /// The integration events Base Application's ReportManagement raises from its subscribers to [`LAYOUT_EVENTS`]: a
 /// subscriber to one of them would see the call. The forwards of the printer and download events of a run are with those
-/// events (`report_placeholder::run`).
+/// events (`report_placeholder::run_events`).
 const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
     "onaftersubstitutereport",
     "onselectreportlayoutcode",
