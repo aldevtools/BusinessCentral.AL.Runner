@@ -286,10 +286,12 @@ codeunit 60948 "PL Ring One"
 
     var
         Other: Codeunit "PL Ring Two";
+        Marker: Dictionary of [Text, Text];
 
     procedure Keep(NewOther: Codeunit "PL Ring Two")
     begin
         Other := NewOther;
+        Marker.Add('K', 'A');
     end;
 
     procedure Get(): Text
