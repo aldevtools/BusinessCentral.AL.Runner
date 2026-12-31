@@ -481,6 +481,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            protected: false,
             signature: Default::default(),
         }
     }
