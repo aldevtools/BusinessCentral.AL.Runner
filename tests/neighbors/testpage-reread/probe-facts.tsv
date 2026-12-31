@@ -1,0 +1,143 @@
+# axis	value	cell
+row lost by	deleted	corpus-pr3047:"RC Close Tests"/Del_Yes
+row lost by	left the view	corpus-pr3047:"RC Close Tests"/Out_Yes
+row lost by	left the test filter	corpus-pr3047:"RC Close Tests"/Filter_Yes
+row lost by	OnFindRecord answers another row	corpus-pr3047:"RC Close Tests"/Jump_Yes
+row lost by	deleted and inserted again	corpus-pr3047:"RC Close Tests"/Reinsert_SameKey
+event	another page	corpus-pr3047:"RC Close Tests"/Del_Yes
+event	built-in View	corpus-pr3047:"RC Close Tests"/ViewDel_Yes
+event	PageHandler page writes	corpus-pr3047:"RC Close Tests"/PageHandlerWrites_HeldCard
+parts	none	corpus-pr3047:"RC Close Tests"/Del_Yes
+parts	shown	corpus-pr3047:"RC Close Tests"/Doc_Del_Yes
+parts	hidden by expression	corpus-pr3047:"RC Close Tests"/HLast_Del_Yes
+parts	Visible false	corpus-pr3047:"RC Close Tests"/QuietNever_ViewOut
+query answer	true	corpus-pr3047:"RC Close Tests"/Del_Yes
+query answer	false	corpus-pr3047:"RC Close Tests"/Del_No
+query answer	error	corpus-pr3047:"RC Close Tests"/Del_QueryErr
+query answer	error without text	corpus-pr3047:"RC Close Tests"/Host_Del_PartQEmpty
+query answer	error taken by MessageHandler	corpus-pr3047:"RC Close Tests"/Host_Del_PartQErr_Msg
+close code	ok	corpus-pr3047:"RC Close Tests"/Del_Yes
+close code	error	corpus-pr3047:"RC Close Tests"/Del_CloseErr
+close answered by	extension	corpus-pr3047:"RC Close Tests"/Ext_No
+close answered by	subscriber	corpus-pr3047:"RC Close Tests"/Sub_No
+list view: what sees the read	trigger	corpus-pr3047:"RV List View Tests"/Agr_View
+list view: what sees the read	extension trigger	corpus-pr3047:"RV List View Tests"/Ext_View
+list view: what sees the read	subscriber	corpus-pr3047:"RV List View Tests"/Sub_View
+list view: what sees the read	expression control	corpus-pr3047:"RV List View Tests"/Expr_View
+list view: what sees the read	FlowField	corpus-pr3047:"RV List View Tests"/ProbeFlow_Write_View
+list view: what sees the read	platform FlowField	corpus-pr3047:"RV List View Tests"/User_View
+list view: what sees the read	filtered view	corpus-pr3047:"RV List View Tests"/FilterNo_View
+list view: what sees the read	changed row	corpus-pr3047:"RV List View Tests"/Plain_Write_View
+list view: row	in view	corpus-pr3047:"RV List View Tests"/Agr_View
+list view: row	left the view	corpus-pr3047:"RV List View Tests"/FilterDesc_Leave_View
+typed value save: modify code	none	corpus-pr3047:"RVQ Modify Tests"/A0_Plain
+typed value save: modify code	table OnModify	corpus-pr3047:"RVQ Modify Tests"/A1_OnModify
+typed value save: modify code	OnBeforeModifyEvent subscriber	corpus-pr3047:"RVQ Modify Tests"/A2_SubBefore
+typed value save: modify code	OnAfterModifyEvent subscriber	corpus-pr3047:"RVQ Modify Tests"/A3_SubAfter
+typed value save: modify code	table extension triggers	corpus-pr3047:"RVQ Modify Tests"/A4_TableExt
+typed value save: modify code	database trigger subscriber	corpus-pr3047:"RVQ Modify Tests"/A5_Database
+typed value save: modify code	all together	corpus-pr3047:"RVQ Modify Tests"/A7_All
+list view: part	ListPart	corpus-pr3047:"RVQ Parts Tests"/B1_ListPart_Rows
+list view: part	CardPart	corpus-pr3047:"RVQ Parts Tests"/B3_CardPart_Rows
+list view: part	both	corpus-pr3047:"RVQ Parts Tests"/B5_Both_Rows
+list view: source	temporary	corpus-pr3047:"RVQ Parts Tests"/B7_TempList
+list view: run	modal	corpus-pr3047:"RVQ Modal Tests"/C_List_View_Same
+list view: run	modal in LookupMode	corpus-pr3047:"RVQ Modal Tests"/C_ListLookup_View_Same
+list view: row	changed	corpus-pr3047:"RVQ Modal Tests"/C_List_View_Changed
+list view: row	deleted, modal	corpus-pr3047:"RVQ Modal Tests"/C_List_View_Deleted
+list view: row	out of the view, modal	corpus-pr3047:"RVQ Modal Tests"/C_List_View_OutOfView
+list edit after view: page	with parts	corpus-pr3047:"RVQ Parts Tests"/B5_Both_Rows
+list edit after view: page	temporary	corpus-pr3047:"RVQ Parts Tests"/B7_TempList
+list edit after view: page	modal	corpus-pr3047:"RVQ Modal Tests"/C_List_Edit_Same
+list edit after view: page	modal in LookupMode, row same	corpus-pr3047:"RVQ Modal Tests"/C_ListLookup_Edit_Same
+list edit after view: page	modal in LookupMode, row deleted	corpus-pr3047:"RVQ Modal Tests"/C_ListLookup_Edit_Deleted
+mode switch: row in memory only	OnFindRecord true	corpus-pr3047:"RVQ Source Tests"/D_CardFind_View
+mode switch: page type	Card	corpus-pr3047:"RVQ Modal Tests"/C_Card_View_Same
+mode switch: page type	StandardDialog	corpus-pr3047:"RVQ Source Tests"/D_DialogFind_View
+mode switch: part without rows	ListPart, trigger on the page	corpus-pr3047:"RVQ Parts Tests"/E_PageOnly_Empty
+mode switch: part without rows	ListPart, trigger on an extension	corpus-pr3047:"RVQ Parts Tests"/E_ExtOnly_Empty
+mode switch: part without rows	ListPart, both	corpus-pr3047:"RVQ Parts Tests"/E_Both_Empty
+mode switch: part without rows	CardPart	corpus-pr3047:"RVQ Parts Tests"/F7_PageCardPart_Empty
+save error before the action	Error text in table OnModify	corpus-pr3047:"RVQ Hook Tests"/H_TableModify_Card
+save error before the action	Error text in page OnModifyRecord	corpus-pr3047:"RVQ Hook Tests"/H_PageModify_Card
+save error before the action	failed Validate in table OnModify	corpus-pr3047:"RVQ Hook Tests"/H_TableValidate_Card
+save error before the action	failed Validate in page OnModifyRecord	corpus-pr3047:"RVQ Hook Tests"/H_PageValidate_Card
+save error before the action	Error text in a table subscriber	corpus-pr3047:"RVQ Hook Tests"/H_SubBefore_Card
+save error before the action	Error text in a table extension	corpus-pr3047:"RVQ Hook Tests"/H_ExtAfter_Card
+save error before the action	TestField error	corpus-pr3047:"RVQ Hook Tests"/H_TestField_Card
+save error before the action	Error('')	corpus-pr3047:"RVQ Hook Tests"/H_EmptyError_Card
+save error before the action: page	Card	corpus-pr3047:"RVQ Hook Tests"/H_TableModify_Card
+save error before the action: page	List	corpus-pr3047:"RVQ Hook Tests"/H_TableModify_List
+gone list row: how the list was opened	OpenEdit	corpus-pr3074:"RVQ Row Tests"/A_Open_Deleted
+gone list row: how the list was opened	modal	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: how the list was opened	modal in LookupMode	corpus-pr3074:"RVQ Row Tests"/A_Lookup_Deleted
+gone list row: how the list was opened	OpenView	corpus-pr3074:"RVQ Row Tests"/A_Plain_Deleted
+gone list row: content parts	none	corpus-pr3047:"RVQ Modal Tests"/C_List_View_Deleted
+gone list row: content parts	one	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: place of the row	middle	corpus-pr3074:"RVQ Row Tests"/A_Middle_Deleted
+gone list row: place of the row	first	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+deleted row under View: OnFindRecord	answers true	corpus-pr3074:"RVQ Row Tests"/B_Fill_View
+deleted row under View: OnFindRecord	none	corpus-pr3074:"RVQ Row Tests"/B_None_View
+save before the action: UI handler	StrMenu without handler	corpus-pr3047:"RD Dialog Save Tests"/StrMenuNoHandlerOnModifyOtherPage
+save before the action: UI handler	StrMenu handler raises	corpus-pr3047:"RD Dialog Save Tests"/StrMenuHandlerRaisesOnModifyOtherPage
+save before the action: UI handler	RunModal without handler	corpus-pr3047:"RD Dialog Save Tests"/RunModalNoHandlerOnModifyOtherPage
+save before the action: UI handler	request page without handler	corpus-pr3047:"RD Dialog Save Tests"/RunRequestPageNoHandlerOnModifyOtherPage
+save before the action: page subscriber	passes	corpus-pr3074:"RVQ Row Tests"/D_Card_Subscriber
+gone list row: content parts	two	corpus-pr3074:"RVQ G Tests"/G01MiddleGone2PartsView
+gone list row: content parts	three	corpus-pr3074:"RVQ G Tests"/G03MiddleGone3PartsView
+gone list row: place of the row	last	corpus-pr3074:"RVQ G Tests"/G06LastDeleted0Parts
+gone list row: rows the parts stand on	another row, one part	corpus-pr3074:"RVQ Row Tests"/A_Modal_Deleted
+gone list row: rows the parts stand on	the list's gone row	corpus-pr3074:"RVQ G Tests"/G01MiddleGone2PartsView
+list edit after view: page	modal in LookupMode	corpus-pr3074:"RVQ G Tests"/L01StoredSame_ChangedInView
+save before the action: page subscriber	Error	corpus-pr3074:"RVQ S Tests"/M01CardError
+save before the action: page subscriber	TestField	corpus-pr3074:"RVQ S Tests"/M02CardTestField
+save before the action: page subscriber	Error('')	corpus-pr3074:"RVQ S Tests"/M03CardErrorEmpty
+save error before the action: page opened by	OpenEdit	corpus-pr3074:"RVQ S Tests"/E09OpenedCardFieldError
+save error before the action: page opened by	Trap	corpus-pr3074:"RVQ S Tests"/E01TrapCardFieldError
+save error before the action: page opened by	PageHandler	corpus-pr3074:"RVQ S Tests"/E05HandlerCardFieldError
+content parts on another table	0	corpus-pr3074:"local BC cells, test not yet in the pull request"/V0Mid
+content parts on another table	1	corpus-pr3074:"local BC cells, test not yet in the pull request"/V1Mid
+content parts on another table	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+content parts on another table	3	corpus-pr3074:"local BC cells, test not yet in the pull request"/V3Mid
+content parts on another table	4	corpus-pr3074:"local BC cells, test not yet in the pull request"/V4Mid
+switch	View	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+switch	Edit after View	corpus-pr3074:"local BC cells, test not yet in the pull request"/E2Mid
+gone row position	middle	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+gone row position	last	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Last
+row lost by	deleted	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+row lost by	left the view	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Out
+part's old link	row exists	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2Mid
+part's old link	no row	corpus-pr3074:"local BC cells, test not yet in the pull request"/NoLines2V
+part's new link	no row	corpus-pr3074:"local BC cells, test not yet in the pull request"/V2MidTargetWithoutLines
+parts mixed	lines then own-linked	corpus-pr3074:"local BC cells, test not yet in the pull request"/MixV
+parts mixed	own-linked then lines	corpus-pr3074:"local BC cells, test not yet in the pull request"/MixRevV
+part link on the List's table	No.=field(No.)	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinkNoV
+part link on the List's table	other field	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinkGrpE
+part link on the List's table	none, part on the gone row	corpus-pr3074:"local BC cells, test not yet in the pull request"/UnlinkedOnRowV
+part link on the List's table	none, part on another row	corpus-pr3074:"local BC cells, test not yet in the pull request"/UnlinkedOtherRowV
+unlinked own parts	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/TwoUnlinkedFirstV
+unlinked lines part	its row stays	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinesFreeOtherRowV
+unlinked lines part	its row deleted	corpus-pr3074:"local BC cells, test not yet in the pull request"/LinesFreeOnRowNoLinesV
+report in modify code	RunModal	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report in modify code	RunRequestPage	corpus-pr3074:"local BC cells, test not yet in the pull request"/RequestPageStateCleared
+report call at the Close	would still run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalAlways
+report call at the Close	would not run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report call at the first save	not run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalNever
+state kept in	SingleInstance variable	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+state kept in	table row	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalDbStateCleared
+other page actions	2	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedTwoActions
+page closed by	OK action	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateClearedOk
+modify code in	page OnModifyRecord	corpus-pr3074:"local BC cells, test not yet in the pull request"/PageTriggerStateCleared
+report in modify code	Run(Id) behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuCleared
+report in modify code	Run(Id, true) behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunArgsInCuCleared
+report in modify code	report variable behind a Codeunit.Run	corpus-pr3074:"local BC cells, test not yet in the pull request"/VarRunInCuCleared
+report in modify code	Report.Run or a report variable in the modify code itself	NOT MEASURED no cell; main answers
+report in modify code	RunModal(Id) behind a Codeunit.Run with a request page handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalInCuRequestHandled
+report in modify code	Run(Id) behind a Codeunit.Run with a request page handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuRequestHandled
+report in modify code	RunModal(Id) behind a Codeunit.Run with a report handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalInCuReportHandled
+report in modify code	Run(Id) behind a Codeunit.Run with a report handler	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunInCuReportHandled
+report in modify code	bound handler, report call in the modify code itself	NOT MEASURED no cell; main answers
+unlinked own parts	3 or more	NOT MEASURED no cell; refused
+SetValue after the held save	shown only, nothing saved	corpus-pr3074:"local BC cells, test not yet in the pull request"/SetRunModalCleared
+report shape in modify code	ProcessingOnly with an empty request page	corpus-pr3074:"local BC cells, test not yet in the pull request"/RunModalStateCleared
+report shape in modify code	any other shape (testpage-reread-cut Shapes.al)	NOT MEASURED no cell; main answers
