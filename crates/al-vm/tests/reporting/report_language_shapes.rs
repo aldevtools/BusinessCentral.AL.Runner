@@ -1,5 +1,5 @@
 //! The words of `Format` follow the report's language and its patterns the FormatRegion in force, for every start (corpus PR 3103
-//! "Test Report Language Shapes"). `K0` to `K4` are the texts of 25 March 2026 (formats 0 and 4), true and 1234.5.
+//! "Test Report Language Shapes"). `K0` to `K3` are the texts of 25 March 2026 (formats 0 and 4), true and 1234.5.
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -8,7 +8,6 @@ const K0: &str = "03/25/26 March 25, 2026 Yes 1,234.5";
 const K1: &str = "03/25/26 M\u{E4}rz 25, 2026 Ja 1,234.5";
 const K2: &str = "25.03.26 25. M\u{E4}rz 2026 Ja 1.234,5";
 const K3: &str = "25.03.26 25. March 2026 Yes 1.234,5";
-const K4: &str = "03/25/26 mars 25, 2026 Oui 1,234.5";
 
 const FIXTURE: &str = r#"
 table 50980 "RS Row"
