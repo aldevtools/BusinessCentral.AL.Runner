@@ -34,6 +34,9 @@ pub enum OwedRound {
     OnlyQuiet(Unmeasured),
     /// The test is moving the host off the line, and no refill reached the part yet (`leave_typed_line.rs`).
     LeftBehind(Unmeasured),
+    /// The host left the typed line and the part was refilled for the row it stands on: nothing is owed, and an action of the
+    /// part is followed by a pass (`leave_typed_line.rs`).
+    Left,
 }
 
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
@@ -48,13 +51,18 @@ pub enum Unmeasured {
 impl OwedRound {
     pub(super) fn unmeasured(self) -> Option<Unmeasured> {
         match self {
-            OwedRound::Nothing => None,
+            OwedRound::Nothing | OwedRound::Left => None,
             OwedRound::Owed(u)
             | OwedRound::Ran(u)
             | OwedRound::RanInAction(u)
             | OwedRound::OnlyQuiet(u)
             | OwedRound::LeftBehind(u) => Some(u),
         }
+    }
+
+    /// Whether the part is still the one of that `New()`.
+    pub(super) fn since_new(self) -> bool {
+        self.unmeasured().is_some()
     }
 }
 
@@ -100,13 +108,13 @@ pub(super) fn refuse_unmeasured_call() -> Result<(), Signal> {
 }
 
 impl Session {
-    fn host_control_of(st: &St) -> Option<(St, usize)> {
+    pub(super) fn host_control_of(st: &St) -> Option<(St, usize)> {
         let s = st.borrow();
         let (host, control) = s.host.as_ref()?;
         Some((host.upgrade()?, *control))
     }
 
-    fn host_page_type(&self, host: &St) -> &str {
+    pub(super) fn host_page_type(&self, host: &St) -> &str {
         self.engine.object_facts[host.borrow().object as usize].page_type_lower()
     }
 
@@ -196,8 +204,7 @@ impl Session {
     /// The rounds of one pass of part `st` on an editable landing: three; since the `New()` of its host two under a control or
     /// group whose Editable is false now, and one on a List host.
     pub(super) fn rounds_of_pass(&mut self, st: &St) -> Result<usize, Signal> {
-        let Some((host, control)) = Self::host_control_of(st).filter(|_| st.borrow().owed_round != OwedRound::Nothing)
-        else {
+        let Some((host, control)) = Self::host_control_of(st).filter(|_| st.borrow().owed_round.since_new()) else {
             return Ok(3);
         };
         // One on a List host whose part showed a line before `New()` (HostNewTiming_List_Edit_PartRead); a part that showed none
@@ -218,7 +225,7 @@ impl Session {
 
     /// Whether the host of part `st` stands on the line its `New()` started, and the part owes, or ran, its pass there.
     pub(in crate::pages) fn on_line_of_host_new(&self, st: &St) -> bool {
-        st.borrow().owed_round != OwedRound::Nothing
+        st.borrow().owed_round.since_new()
             && Self::host_control_of(st).is_some_and(|(h, _)| {
                 let h = h.borrow();
                 h.draft && h.new_by_call && !h.new_saving
@@ -228,7 +235,7 @@ impl Session {
     /// `line_before_new` as xRec of the first and third round: the line the part held before `New()`, blank when it showed
     /// none and on a List host. `None` for a part that is not in that state.
     pub(super) fn line_before_new(&mut self, st: &St) -> Option<HeldXRec> {
-        if st.borrow().owed_round == OwedRound::Nothing {
+        if !st.borrow().owed_round.since_new() {
             return None;
         }
         let list = Self::host_control_of(st).is_some_and(|(h, _)| self.host_page_type(&h) == "list");
@@ -261,6 +268,9 @@ impl Session {
     ) -> Result<bool, Signal> {
         if !host.borrow().new_saving || !self.has_source(child) || !self.owed_round_shape(child) {
             return Ok(false);
+        }
+        if child.borrow().owed_round == OwedRound::Left {
+            child.borrow_mut().owed_round = OwedRound::Nothing;
         }
         self.save_row(child)?;
         let rec = self.page_rec(child);
@@ -392,7 +402,7 @@ impl Session {
     /// The parts of `host`, hidden ones too, that owe or ran their pass since its `New()`.
     pub(super) fn parts_since_new(host: &St) -> Vec<(usize, St)> {
         let mut parts = Self::open_parts_with_hidden(host);
-        parts.retain(|(_, c)| c.borrow().owed_round != OwedRound::Nothing);
+        parts.retain(|(_, c)| c.borrow().owed_round.since_new());
         parts
     }
 
@@ -429,7 +439,7 @@ impl Session {
                 }
             }
         } else if step == Step::Other && !on_part && Self::moves_host(method) {
-            if Self::leaves_typed_line(&host, &parts) {
+            if self.leaves_typed_line(method, &host, &parts) {
                 self.leave_typed_line(&host, &parts);
             } else {
                 self.leave_line_unmeasured(&host, &parts)?;
@@ -478,7 +488,7 @@ impl Session {
         let owed = child.borrow().owed_round;
         match owed {
             OwedRound::Owed(u) => child.borrow_mut().owed_round = OwedRound::Ran(u),
-            OwedRound::LeftBehind(_) => child.borrow_mut().owed_round = OwedRound::Nothing,
+            OwedRound::LeftBehind(_) => child.borrow_mut().owed_round = OwedRound::Left,
             OwedRound::RanInAction(_)
                 if child.borrow().cursor != Cursor::Row && self.declares(child, "onfindrecord") =>
             {

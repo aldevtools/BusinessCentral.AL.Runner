@@ -27,11 +27,22 @@ impl Session {
     }
 
     /// Whether `host`, about to be moved, is in the measured state: opened for edit, a key typed, every part of `parts` ran its
-    /// pass.
-    pub(super) fn leaves_typed_line(host: &St, parts: &[(usize, St)]) -> bool {
+    /// pass. GoToKey passes rows on the way, and a part's rounds for a passed row are only right on a Document host. First reads
+    /// the line of a part that shows one once too few (cell Doc_FI_T_PA_L).
+    pub(super) fn leaves_typed_line(&self, method: PageOp, host: &St, parts: &[(usize, St)]) -> bool {
+        let measured_type = match method.method() {
+            PageMethod::GoToKey | PageMethod::GoToRecord => self.host_page_type(host) == "document",
+            _ => matches!(
+                self.host_page_type(host),
+                "document" | "listplus" | "list" | "worksheet"
+            ),
+        };
+        let showed_line = parts.iter().any(|(_, c)| c.borrow().line_before_new.is_some());
         let h = host.borrow();
-        h.mode == PageMode::Edit
+        measured_type
+            && h.mode == PageMode::Edit
             && h.dirty
+            && !(showed_line && method.method() == PageMethod::First)
             && parts
                 .iter()
                 .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::Ran(_) | OwedRound::RanInAction(_)))
@@ -53,9 +64,22 @@ impl Session {
         }
     }
 
-    /// The end of a test call on page `st`; `moved` is its result.
-    pub(in crate::pages) fn typed_line_left(&mut self, st: &St, moved: &Result<Value, Signal>) -> Result<(), Signal> {
+    /// The end of test call `method` on page `st` or a control of it; `moved` is its result. An action of a part that such a
+    /// move left empty is followed by one pass (cells Doc_*_T_PA).
+    pub(in crate::pages) fn typed_line_left(
+        &mut self,
+        method: PageOp,
+        st: &St,
+        moved: &Result<Value, Signal>,
+    ) -> Result<(), Signal> {
         self.pages.insert_keeps_parts = false;
+        let empty_part = st.borrow().owed_round == OwedRound::Left && st.borrow().cursor != Cursor::Row;
+        if let (true, PageOp::TestActionInvoke, Ok(_), Some((host, control))) =
+            (empty_part, method, moved, Self::host_control_of(st))
+        {
+            assume(Assumption::HostNewEmptyPart);
+            return self.sync_part(&host, control, st);
+        }
         for (control, part) in Self::parts_since_new(st) {
             let OwedRound::LeftBehind(u) = part.borrow().owed_round else {
                 continue;

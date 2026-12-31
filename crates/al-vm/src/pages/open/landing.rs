@@ -523,7 +523,7 @@ impl Session {
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
                 // Since the host's `New()` the round sees a blank xRec on a host opened for view.
-                if st.borrow().owed_round != OwedRound::Nothing {
+                if st.borrow().owed_round.since_new() {
                     self.set_xrec(st);
                 }
                 self.stamp_from_filters(st, false)?;
