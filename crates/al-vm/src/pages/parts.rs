@@ -448,6 +448,7 @@ impl Session {
 
     /// [`Self::sync_parts`] after the new row of `st` was stored: see `Sync::Stored`.
     pub(super) fn sync_parts_of_stored_row(&mut self, st: &St) -> Result<(), Signal> {
+        self.note_created_row(st);
         self.sync_parts_with(st, Sync::Stored)
     }
 
@@ -507,6 +508,9 @@ impl Session {
     fn read_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
+        if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
+            st.borrow_mut().created_row_key = None;
+        }
         Self::clear_write_marks(st);
         let engine = self.engine();
         let page = page_of(&engine, st);

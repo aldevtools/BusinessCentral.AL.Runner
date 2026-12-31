@@ -301,6 +301,7 @@ closed_check! {
     settled_first_row: !*settled_first_row,
     caption_assigned_closed: !*caption_assigned_closed,
     draft_stored: !*draft_stored,
+    created_row_key: created_row_key.is_none(),
     insert_vetoed_by_ext: insert_vetoed_by_ext.is_none(),
     new_row_inserted_by_trigger: !*new_row_inserted_by_trigger,
     test_opened_new: !*test_opened_new,

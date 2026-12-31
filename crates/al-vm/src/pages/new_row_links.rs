@@ -13,10 +13,13 @@ use al_ir as ir;
 
 use super::{PageState, St, page_of};
 use crate::Session;
+use crate::records::same_key;
 
-/// The new row of the measured Create action that opened `p`, as it started, also after it was stored.
+/// The new row of the measured Create action that opened `p`, as it started, also after it was stored and while the page
+/// stands on it (`Session::on_started_row`). A row the page moved to and a row `New()` started are not measured (al-runner
+/// issue 12791).
 fn started_row(p: &PageState) -> Option<&Vec<Value>> {
-    let measured = p.host.is_none() && p.create_action_filters.is_some();
+    let measured = p.host.is_none() && !p.draft_from_new && p.create_action_filters.is_some();
     p.draft_start.as_ref().filter(|_| measured)
 }
 
@@ -59,6 +62,22 @@ impl Session {
         )
     }
 
+    /// Notes the key of the new row of `st` once it is stored (`PageState::created_row_key`).
+    pub(super) fn note_created_row(&mut self, st: &St) {
+        if started_row(&st.borrow()).is_some() && st.borrow().created_row_key.is_none() {
+            let key = self.row_key(&self.page_rec(st)).ok();
+            st.borrow_mut().created_row_key = key;
+        }
+    }
+
+    /// Whether the stored row the page shows is the one its Create action started.
+    fn on_started_row(&self, st: &St, p: &PageState) -> bool {
+        p.created_row_key
+            .as_ref()
+            .zip(self.row_key(&self.page_rec(st)).ok())
+            .is_some_and(|(noted, shown)| same_key(noted, &shown))
+    }
+
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
     /// `started` false and the row stored, in the row the page shows. `None`: a part that links no host field, one linked through
     /// a Provider, or a page no measured Create action opened.
@@ -67,6 +86,9 @@ impl Session {
         let p = host.borrow();
         let started_row = started_row(&p)?;
         let link = page_of(&engine, host).controls[control].part_link.as_ref()?;
+        if !p.draft && !self.on_started_row(host, &p) {
+            return None;
+        }
         let rec = self.page_rec(host);
         let rec = rec.borrow();
         let table = engine.program.objects[rec.table as usize].table.as_ref()?;

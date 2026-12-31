@@ -1209,6 +1209,8 @@ pub struct PageState {
     pub caption_assigned_closed: bool,
     /// A row with the new record's starting key was already stored when the draft started.
     pub draft_stored: bool,
+    /// The key of the row a measured Create action started, once stored and until the page moves (`new_row_links.rs`).
+    pub created_row_key: Option<Vec<Value>>,
     /// A page extension's OnInsertRecord answered false for the new row: the page goes on as if the row were stored, and the
     /// save of its next edit fails as the modify of a row that is not there (corpus:"LT UE Trigger Tests"
     /// NewRow_FirstExtensionAnswersFalse).

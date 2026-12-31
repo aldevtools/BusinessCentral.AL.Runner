@@ -160,7 +160,7 @@ codeunit 61210 T
 {{
     Subtype = Test;
     [Test] procedure P()
-    var H: TestPage \"COP Host\"; C: TestPage \"{page}\";
+    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\";
     begin
         H.OpenEdit();
         C.Trap();
@@ -183,6 +183,10 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
     // Every part links the blank value: the open answers as before, a SetValue reads the part again.
     assert!(!plain_create_flagged("COP Blank", "Unlinked", ""));
     assert!(plain_create_flagged("COP Blank", "Unlinked", "C.Memo.SetValue('M1');"));
+    // The rules belong to the row the open started: a stored row the page moved to, and a row New() started, link as before.
+    let moved = "D.\"No.\" := 'A'; D.Insert(); C.GoToRecord(D); C.Memo.SetValue('M1');";
+    assert!(!plain_create_flagged("COP Blank", "Unlinked", moved));
+    assert!(!plain_create_flagged("COP Blank", "Unlinked", "C.New(); C.Memo.SetValue('M1');"));
 }
 
 #[test]
