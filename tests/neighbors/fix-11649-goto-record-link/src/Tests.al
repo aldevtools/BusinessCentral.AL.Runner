@@ -971,6 +971,54 @@ codeunit 79890 "NGL Tests"
         Host.Close();
     end;
 
+    [Test]
+    procedure GoToRecord_ManyRowsOneWritten()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 30 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Line.Get(1);
+        Line.Name := 'new';
+        Line.Modify();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_ManyRowsOneInsertedAmongShown()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 3 to 30 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        AddLine(2, 'A');
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
     local procedure NameLines(Value: Text)
     var
         Line: Record "NGL Line";
