@@ -4,7 +4,7 @@
 //!
 //! The host moved to another record (the link filters changed): `Find('=><')`, so the line itself, else the next, else the
 //! previous one. That Find starts from the row the part read last (`PageState::last_row_read`): the shown line, but after a walk
-//! of a part with OnAfterGetRecord alone the top row it read. The host stayed (an action, `CurrPage.Update`): the shown line
+//! of a part with OnAfterGetRecord alone the top row it read, after its test filter the last row of the view. The host stayed (an action, `CurrPage.Update`): the shown line
 //! itself, else a line beside it ([`Session::line_after_action`]). A part on the blank line of an empty view holds the key of that
 //! blank line. The part then reads the rows around the landed line (`refill.rs`, `read_reloaded_part_rows_around`).
 //!
@@ -61,6 +61,15 @@ pub(super) fn same_link_filters(old: &[&FieldFilter], fresh: &[FieldFilter]) -> 
         })
 }
 
+/// Whether `f` lets one value through, as a `field()` or `const()` condition does.
+fn names_one_value(f: &FieldFilter) -> bool {
+    match &f.expr {
+        FilterExpr::Range(Some(a), Some(b)) => Session::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+        FilterExpr::Eq(_) => true,
+        _ => false,
+    }
+}
+
 /// The line a part holds before a reload.
 pub(super) struct HeldLine {
     /// Its fields; Find reads the key fields among them.
@@ -69,8 +78,6 @@ pub(super) struct HeldLine {
     blank: bool,
     /// The row it read last (`PageState::last_row_read`).
     last_read: LastRowRead,
-    /// Its test filter is served at a host action, not over a move of the host.
-    action_only: bool,
 }
 
 /// What became of the line a part held.
@@ -102,13 +109,19 @@ impl Session {
                         .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
         // Not measured: a temporary source, marks, and the reads of a part in another key with OnAfterGetRecord alone. A
-        // filter outside the link group, the test's or the page's own, keeps the line of a part with OnAfterGetRecord at a
-        // host action; over a move of the host it does so on a `const()` link and on a part with OnAfterGetCurrRecord too
-        // (assumed, corpus PR 3123 cells). A link or SubPageView condition naming more than one value has no cell.
+        // filter outside the link group, the test's or the page's own, keeps the line of a part with OnAfterGetRecord, and so
+        // does a filter the page's code put into the link group on a field the link does not name (assumed, corpus PR 3123
+        // cells). A link or SubPageView condition naming more than one value has no cell.
         let after_get_record = self.declares(child, "onaftergetrecord");
-        let link_keeps_on_move =
-            self.declares(child, "onaftergetcurrrecord") || self.link_by_consts_only(host, control);
-        let mut own_filter = false;
+        let link_fields: Vec<usize> = page_of(&engine, host).controls[control]
+            .part_link
+            .iter()
+            .flat_map(|l| l.entries.iter())
+            .map(|e| match e {
+                ir::LinkEntry::Field(f, _) | ir::LinkEntry::Filter(f, _) | ir::LinkEntry::FieldFilter(f, _) => *f,
+            })
+            .collect();
+        let viewless = self.sub_page_view(child).is_none();
         let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
@@ -119,16 +132,10 @@ impl Session {
                 && r.filters.iter().all(|f| {
                     // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
                     // range or a list.
-                    let one_value = match &f.expr {
-                        al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
-                            Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
-                        }
-                        al_builtins::filter::FilterExpr::Eq(_) => true,
-                        _ => false,
-                    };
-                    let outside_link = f.group != LINK_GROUP;
-                    own_filter |= outside_link && (!one_value || c.test_filters.iter().any(|t| t.field == f.field));
-                    one_value || outside_link && (after_get_record || c.test_filters.iter().any(|t| t.field == f.field))
+                    let page_code = viewless && !link_fields.contains(&f.field);
+                    names_one_value(f)
+                        || after_get_record && (f.group != LINK_GROUP || page_code)
+                        || f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field)
                 })
         };
         let stands = {
@@ -152,7 +159,6 @@ impl Session {
             fields: self.page_rec(child).borrow().fields.to_vec(),
             blank: child.borrow().cursor != Cursor::Row,
             last_read: child.borrow().last_row_read.clone(),
-            action_only: own_filter && !link_keeps_on_move,
         }))
     }
 
@@ -356,17 +362,15 @@ impl Session {
         // A part without OnAfterGetCurrRecord in which the test moved does not land from the shown line: BC 28 lands from the
         // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
         // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
-        if host_moved
-            && (held.action_only
-                || matches!(held.last_read, LastRowRead::TestMoved) && !self.declares(child, "onaftergetcurrrecord"))
-        {
+        let curr_record = self.declares(child, "onaftergetcurrrecord");
+        if host_moved && matches!(held.last_read, LastRowRead::TestMoved) && !curr_record {
             return Ok(false);
         }
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         // A move of the host finds from the row the part read last, an action keeps the shown line.
         let (from, from_shown) = match held.last_read {
-            LastRowRead::Row(row) if host_moved => {
+            LastRowRead::Row(row) if host_moved && !curr_record => {
                 let shown = Self::same_values(&row, &held.fields);
                 (row, shown)
             }
@@ -440,7 +444,10 @@ impl Session {
     fn shown_by_link_alone(&self, child: &St) -> bool {
         let rec = self.page_rec(child);
         let r = rec.borrow();
-        r.key == 0 && r.ascending && r.adhoc.is_none() && r.filters.iter().all(|f| f.group == LINK_GROUP)
+        r.key == 0
+            && r.ascending
+            && r.adhoc.is_none()
+            && r.filters.iter().all(|f| f.group == LINK_GROUP && names_one_value(f))
     }
 
     /// The reads of a line kept over an action that asked for `CurrPage.Update` of the host, with one part that has OnAfterGetRecord
