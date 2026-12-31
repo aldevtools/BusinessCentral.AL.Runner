@@ -1858,7 +1858,12 @@ fn open_test_session_company(
         // code it did not run (a routine refused at lowering, a run by an id known only at run time, behind a branch that
         // is not taken) wrote nothing (al-runner issue 5641). Code it ran that is not supported raises `Unsupported`.
         let since = session.store_mut().change_counter();
-        call_before_first_test(lowered, session, &who, |s| s.call_parameterless_subscriber(o, r))
+        let asked = crate::runtime::second_login::asked_before(lowered, &engine.events, login_run, (o, r));
+        let call = |s: &mut Session| {
+            asked.iter().try_for_each(|&table| s.ask_setup_of(table))?;
+            s.call_parameterless_subscriber(o, r)
+        };
+        call_before_first_test(lowered, session, &who, call)
             .map_err(|not| not.after_microsofts_login(lowered, fallback))?;
         let store = session.store_mut();
         // A change to a computed (platform) table is not a stored row the watch can follow.

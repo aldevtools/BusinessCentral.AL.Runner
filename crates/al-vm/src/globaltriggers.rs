@@ -284,9 +284,12 @@ impl Session {
         Ok([1, 2, 3, 4].map(|i| matches!(args[i], Value::Boolean(true))))
     }
 
-    /// Raises both asks of a table's first write for table id `id`, which need not be a table of the program, and keeps no
-    /// answer: al-testrun `second_login.rs` compares what the subscribers hold before and after.
+    /// Asks the subscribers for the setup of table id `id`, as a first write to it does: that write does not ask again. A
+    /// table the program does not hold is asked about too (al-testrun `second_login.rs`).
     pub fn ask_setup_of(&mut self, id: i32) -> Result<(), Signal> {
+        if let Some(t) = u32::try_from(id).ok().and_then(|id| self.table_def(id)) {
+            return self.global_setup_asked(&t);
+        }
         let subscribed = |s: &Self, event| s.engine.events.is_subscribed(s.engine.events.global_key, event);
         if subscribed(self, "getglobaltabletriggermask") {
             self.raise_mask_ask(id)?;

@@ -4,101 +4,45 @@
 //! holder (`partner_login::watched_login`). Only the refused tests take their result from it. Nothing
 //! a later codeunit starts from comes from the second run, and its reads are never added to the first run's: a check made
 //! after the codeunit asks [`keep_first`], which puts the first run's result back for a test whose second run fails it.
-//! Entry points: [`run_codeunit`], [`keep_first`].
+//! Before the login it asks the setup of the tables BC asks there ([`asked_before`]).
+//! Entry points: [`run_codeunit`], [`asked_before`], [`keep_first`].
 
 use super::run::{LANE_SINGLES, Observer, not_run_reason, run_codeunit_inner};
 use super::{Outcome, Scratch, UnitOutcomes, test_reads::Reads};
-use crate::install::NotOpened;
 use crate::isolation::TestIsolation;
-use crate::login::LoginRun;
+use crate::login::{LoginRun, login_raisers};
 use al_builtins::assumptions::Assumption;
 use al_builtins::refusal::{Refusal, keys::CODEUNIT_SINGLE_INSTANCE_PARTNER_LOGIN};
 use al_sema::lower::Lowered;
-use al_vm::{Engine, Session};
+use al_vm::Engine;
+use al_vm::events::Registry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The tables BC asks the trigger setup of before a dependency app's login subscriber runs, on the first login of a
-/// database, and the runner does not (assumption `partner-login-through-microsoft`).
-const ASKED_ON_BC_ONLY: [i32; 5] = [2000000073, 472, 2000000175, 2000000184, 2000000185];
+/// The tables BC asks the trigger setup of, in this order, before a dependency app's login subscriber runs on the first
+/// login of a database with the System Application and the Base Application (assumption `partner-login-through-microsoft`,
+/// corpus PR 3102, "LFH T First Session"/T01_TablesAskedBeforeTheLogin).
+const ASKED_WITH_BASE_APPLICATION: [i32; 16] = [
+    2000000073, 9008, 9150, 9152, 9151, 9153, 472, 2000000175, 2000000184, 2000000185, 1990, 3712, 1997, 1991, 1992,
+    1996,
+];
 
-/// The tables BC asks before that login with the System Application alone.
-const ASKED_WITH_SYSTEM_APPLICATION: [i32; 2] = [2000000073, 9008];
+/// How many of them, from the first, it asks with the System Application alone (corpus PR 3102,
+/// "LFS T First Session"/T01_TablesAskedBeforeTheLogin).
+const ASKED_WITHOUT_BASE_APPLICATION: usize = 2;
 
-/// The tables BC asks there besides [`ASKED_WITH_SYSTEM_APPLICATION`] and [`ASKED_ON_BC_ONLY`] once the Base Application
-/// is installed. A BC test container has it also for a program that does not load it.
-const ASKED_WITH_BASE_APPLICATION: [i32; 10] = [9150, 9151, 9152, 9153, 1990, 3712, 1997, 1991, 1992, 1996];
-
-/// Refuses in `session`, a second run's after its login, the reads of every SingleInstance codeunit whose value depends on
-/// the trigger setup asks of BC's login that `session` did not make: those [`ASKED_ON_BC_ONLY`] (a holder that counts its
-/// asks: 17 on BC, 8 here), made in a session `after_login`; and for a program without the Base Application those
-/// [`ASKED_WITH_BASE_APPLICATION`], made in a session `before_login`, since a holder that keeps its first value does not
-/// change any more after it. One that any ask fills holds the same with both lists, so the short list is asked first.
-pub(super) fn refuse_unmade_asks(
-    lowered: &Lowered,
-    session: &mut Session,
-    after_login: impl FnOnce() -> Option<Session>,
-    before_login: impl FnOnce() -> Option<Session>,
-) -> Result<(), NotOpened> {
-    refuse_changed_by(lowered, session, after_login, &[], &ASKED_ON_BC_ONLY)?;
-    let base = |app: &al_ir::AppInfo| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID);
-    if lowered.program.apps.iter().any(base) {
-        return Ok(());
+/// The tables whose trigger setup the test session of `run` asks before it calls the company-open subscriber `at` (object,
+/// routine): in a second run those of BC's login before the subscriber that raises the login, else none. BC asks for the
+/// first one before the OnCompanyOpen subscribers; what that changes is not measured.
+pub(crate) fn asked_before(lowered: &Lowered, events: &Registry, run: LoginRun, at: (usize, usize)) -> &'static [i32] {
+    if run != LoginRun::MicrosoftAfterHolderRefused || login_raisers(lowered, events).next() != Some(at) {
+        return &[];
     }
-    refuse_changed_by(
-        lowered,
-        session,
-        before_login,
-        &ASKED_WITH_SYSTEM_APPLICATION,
-        &ASKED_WITH_BASE_APPLICATION,
-    )
-}
-
-/// Refuses in `session` the reads of every SingleInstance codeunit that the asks of `counted` change after those of
-/// `first`. They are made in `twin`, another session from the same start, so `session` keeps its state. `Err` when they
-/// leave anything else behind, or change a codeunit `session` has no instance of: no result of the second run counts then.
-fn refuse_changed_by(
-    lowered: &Lowered,
-    session: &mut Session,
-    twin: impl FnOnce() -> Option<Session>,
-    first: &[i32],
-    counted: &[i32],
-) -> Result<(), NotOpened> {
-    const WHO: &str = "the trigger setup asks of BC's login that the runner does not make";
-    let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
-    let changed = twin().map(|mut twin| -> Result<_, NotOpened> {
-        let ask = |twin: &mut Session, tables: &[i32]| {
-            crate::install::call_before_first_test(lowered, twin, WHO, |s| {
-                tables.iter().try_for_each(|&table| s.ask_setup_of(table))
-            })
-        };
-        ask(&mut twin, first)?;
-        let (before, held) = (twin.left_stamp(), twin.held_singles());
-        let since = twin.store_mut().change_counter();
-        ask(&mut twin, counted)?;
-        let after = twin.left_stamp();
-        let mut change = before.changed(&after);
-        // The stamp holds a record's filters by their number only: the codeunits are compared by all they hold.
-        change.singles.clear();
-        let rows = !twin.store_mut().tables_changed_since(since).is_empty();
-        let nothing_else = !rows && change.is_empty() && before.group1_changed(&after).is_empty();
-        // Two moments of one session: the comparison of the holder watch, whatever the depth of a value.
-        Ok(nothing_else.then(|| twin.singles_changed_since(held)))
-    });
-    al_builtins::assumptions::clear_hits();
-    al_builtins::assumptions::add_hit_bits(marks);
-    follows.put_back();
-    let singles = changed.unwrap_or_else(|| Err(format!("{WHO}: no session to make them in").into()))?;
-    let marked = singles.is_some_and(|singles| {
-        singles.into_iter().all(|o| {
-            let name = &lowered.program.objects[o].name;
-            session.mark_single_unmeasured(o, format!("{WHO} change SingleInstance codeunit {name}").into())
-        })
-    });
-    match marked {
-        true => Ok(()),
-        false => Err(format!("{WHO} change more than the SingleInstance codeunits of this session").into()),
+    let base = |app: &al_ir::AppInfo| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID);
+    match lowered.program.apps.iter().any(base) {
+        true => &ASKED_WITH_BASE_APPLICATION,
+        false => &ASKED_WITH_BASE_APPLICATION[..ASKED_WITHOUT_BASE_APPLICATION],
     }
 }
 

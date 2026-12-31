@@ -1469,7 +1469,7 @@ mod run_on_client_reach_tests;
 #[cfg(test)]
 mod runner_frames_tests;
 mod runner_reset;
-mod second_login;
+pub(crate) mod second_login;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;

@@ -516,7 +516,10 @@ pub(crate) fn decide(
 }
 
 /// The Company Triggers subscribers of System Application's [`LOGIN_RAISER`] that raise the login.
-fn login_raisers<'a>(lowered: &'a Lowered, events: &'a Registry) -> impl Iterator<Item = (usize, usize)> + 'a {
+pub(crate) fn login_raisers<'a>(
+    lowered: &'a Lowered,
+    events: &'a Registry,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
     let objects = lowered.program.objects.heads();
     (events.subscribers)
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".to_string()))

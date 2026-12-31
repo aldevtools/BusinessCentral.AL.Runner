@@ -1982,8 +1982,8 @@ impl Start<'_> {
         Ok((skipped, opened))
     }
 
-    /// [`Start::open`] of the codeunit's run. A second run's session then gets the marks of the holders that depend on
-    /// the setup asks only BC makes (`second_login.rs` `refuse_unmade_asks`).
+    /// [`Start::open`] of the codeunit's run. A second run keeps the first login's refusals that still hold
+    /// (`partner_login.rs` `refuse_again`).
     fn open_run(
         &self,
         session: &mut Session,
@@ -1992,13 +1992,6 @@ impl Start<'_> {
     ) -> Result<Opened, crate::install::NotOpened> {
         let mut opened = self.open(session, scratch, perturb, scratch.login_run)?;
         if scratch.is_second() {
-            let after_login = || self.scratch(scratch, perturb).map(|(twin, _)| twin);
-            let before_login = || {
-                let mut twin = self.unopened(scratch)?;
-                self.steps.before_login(&mut twin, scratch);
-                Some(twin)
-            };
-            super::second_login::refuse_unmade_asks(self.steps.lowered, session, after_login, before_login)?;
             let login = &mut opened.1.0.partner_login;
             *login = (scratch.first_login).refuse_again(self.steps.lowered, session, login)?;
         }
@@ -2020,20 +2013,15 @@ impl Start<'_> {
     /// could not run). `None` when single instances of an earlier codeunit moved into the codeunit's session, or the open
     /// did not end. What the open relied on marks every later codeunit's tests through its own open.
     fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<(Session, BTreeSet<u32>)> {
-        let mut session = self.unopened(scratch)?;
+        let s = &self.steps;
+        if s.moved_in {
+            return None;
+        }
+        let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
+        scratch.flags.apply(&mut session);
         let (skipped, (company_open, _)) = (self.open(&mut session, scratch, perturb, self.login_run.get())).ok()?;
         let watched = with_skipped(company_open.watched().iter(), &skipped);
         Some((session, watched))
-    }
-
-    /// The session of [`Start::scratch`] before any step. `None` when single instances moved in.
-    fn unopened(&self, scratch: &Scratch) -> Option<Session> {
-        let s = &self.steps;
-        (!s.moved_in).then(|| {
-            let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
-            scratch.flags.apply(&mut session);
-            session
-        })
     }
 
     /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that
