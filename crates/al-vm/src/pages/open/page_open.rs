@@ -352,7 +352,7 @@ impl Session {
 
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
-    fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
+    pub(crate) fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_before_open(st)?;
         self.note_set_record_filters(st);
@@ -479,6 +479,7 @@ impl Session {
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
+        st.borrow_mut().create_action_filters = None;
         let rec_fill = st.borrow_mut().open_rec_fill.take();
         let mut handler = None;
         let engine = self.engine();
@@ -723,12 +724,17 @@ impl Session {
                     for (pos, value) in fill {
                         r.fields[*pos] = value.clone();
                     }
-                    r.run_page_link = Some(link.clone());
+                    r.run_page_link = rec_unpinned.map(|_| link.clone());
                 }
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
-            let opened = self.on_open_page(st, has_source && rec_fill.is_some());
+            if std::mem::take(&mut st.borrow_mut().open_create_measured) && has_source {
+                let filters = self.page_rec(st).borrow().filters.to_vec();
+                st.borrow_mut().create_action_filters = Some(filters);
+            }
+            let filled = (has_source && rec_fill.is_some()).then(|| self.page_rec(st));
+            let opened = self.on_open_page_by_action(st, filled, rec_unpinned.is_some());
             st.borrow_mut().opening = false;
             st.borrow_mut().run_page_link_open_moved = std::mem::take(&mut self.pages.run_page_link_open_moved);
             if rec_unpinned.is_some() && has_source {
