@@ -151,7 +151,9 @@ impl Session {
     ///   whatever its type, also when the save wrote the Object Options row (BC keeps the values as database rows, so
     ///   TestIsolation alone decides: corpus PR 3134, "LT SD SVR Types Tests" (every variable type, Report.Run and
     ///   Report.RunModal) and "LT SD SVR Shapes Tests" (record fields, array element, report variable), local BC of the
-    ///   28 series; assumption `page-save-values-function-isolation`); the report held nothing at the checkpoint. After a failed
+    ///   28 series); so are the stored data item views ("LT SD SVR View Tests", "LT SD SVR Sort Tests") and the values of
+    ///   a reportextension that changes the run ("LT SD SVR Ext Tests"; assumption
+    ///   `page-save-values-function-isolation`); the report held nothing at the checkpoint. After a failed
     ///   test too ("LT SD SV Failed Request" FQ0..FQ6, `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289). Under the hub
     ///   FQR0..FQR6 the values survive, so `runner == Own` only.
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Saved>, runner: FunctionRunner) -> bool {

@@ -1,0 +1,5 @@
+# key	entry
+# The end of a test under TestIsolation = Function removes stored data item views and the values of an extension that changes the run.
+NB R5 Tests::T2_ViewWithoutRequestPage	ASSUMED page-save-values-function-isolation (corpus PR 3134)
+NB R5 Tests::T4_TwoDataItemsRunModal	ASSUMED page-save-values-function-isolation (corpus PR 3134)
+NB R5 Tests::T6_ExtensionTrigger	ASSUMED page-save-values-function-isolation (corpus PR 3134)

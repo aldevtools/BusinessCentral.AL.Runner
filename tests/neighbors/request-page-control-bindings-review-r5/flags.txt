@@ -1,0 +1,2 @@
+# The review's two findings are about what the end of a test leaves of stored request page values.
+--isolation test
