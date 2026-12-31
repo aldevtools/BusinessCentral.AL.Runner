@@ -101,3 +101,14 @@ filter value	range	corpus-pr3115:"LT ORS Tests"/TwoEndsKept
 filter change	changed	corpus-pr3115:"LT ORS Tests"/SecondFilterAfterAMove
 move after the filter	test moves	corpus-pr3115:"LT ORS Tests"/M_K_L_K
 opened on	GoToKey	corpus-pr3115:"LT ORS Tests"/H_G_2
+row triggers	OnNewRecord+OnAfterGetRecord	corpus-pr3115:"LT ORQ Tests"/NR_3_5_Next
+row triggers	OnAfterGetRecord+OnAfterGetCurrRecord	corpus-pr3115:"LT ORQ Tests"/RC_3_5_Next
+row triggers	OnNewRecord+OnAfterGetRecord+OnAfterGetCurrRecord	corpus-pr3115:"LT ORQ Tests"/All_3_5_Next
+row triggers	OnNewRecord	corpus-pr3115:"LT ORQ Tests"/N_3_0_Empty
+row triggers	none	corpus-pr3115:"LT ORQ Tests"/None_3_0_Empty
+opened on	later row	corpus-pr3115:"LT ORQ Tests"/All_3_1_Next
+opened on	GoToKey	corpus-pr3115:"LT ORQ Tests"/NR_3_5_Next
+rows in the view	31	corpus-pr3115:"LT ORQ Tests"/Last_31_Middle
+rows in the view	60	corpus-pr3115:"LT ORQ Tests"/Last_60_BeforeLast
+Editable	CurrPage.Editable := true	corpus-pr3115:"LT ORQ Tests"/EditableTrue_N_Empty
+Editable	CurrPage.Editable := false	corpus-pr3115:"LT ORQ Tests"/EditableFalse_All_Empty

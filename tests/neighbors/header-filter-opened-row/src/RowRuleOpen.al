@@ -42,6 +42,11 @@ codeunit 77449 "HFN Open Setup"
         View := NewView;
     end;
 
+    procedure NextView(NewView: Text)
+    begin
+        View := NewView;
+    end;
+
     procedure Open(var R: Record "HFN Number")
     begin
         if OpenOn > 0 then
@@ -416,6 +421,22 @@ codeunit 77450 "HFN Row Rule Open Tests"
         Note(P.NoCtl.Value());
         P.AllCtl.SetValue(1);
         Note(P.NoCtl.Value());
+    end;
+
+    // The same way back on a List.
+    [Test]
+    procedure All_EditableFalse_NoRowThenRows()
+    var
+        P: TestPage "HFN Open All";
+    begin
+        Setup.Start(8, 0, 'false', '0');
+        P.OpenEdit();
+        P.SelCtl.SetValue(1);
+        Note(P.NoCtl.Value());
+        Setup.NextView('3..');
+        P.SelCtl.SetValue(2);
+        Note(P.NoCtl.Value());
+        Done();
     end;
 
     local procedure Note(Value: Text)

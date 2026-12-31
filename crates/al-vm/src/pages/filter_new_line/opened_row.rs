@@ -180,8 +180,10 @@ impl Session {
             None => return Ok(false),
         };
         let rows = self.view_row_count(st)?;
-        // No cell: back from the view without rows after `CurrPage.Editable := false`.
-        if rows > 0 && !line.on_row() && st.borrow().open_editable == OpenEditable::InOpenPage(false) {
+        // No cell: back from the view without rows after `CurrPage.Editable := false`. Main answers it on the modal Worksheet
+        // with all three triggers, with the calls of the way back below, so that page keeps running.
+        let read_only = st.borrow().open_editable == OpenEditable::InOpenPage(false);
+        if rows > 0 && !line.on_row() && read_only && !shape.sheet_with_line {
             return Ok(false);
         }
         // From a view without rows: back to the opening view, and with the cells of `row_rule` to any other one (corpus PR

@@ -1,6 +1,6 @@
 # gate: al-vm/src/pages/filter_new_line/opened_row.rs, opened_row_filter and opened_row_served
 move	rule
-rows in the view	cells	1|2|3|5|21|22|30|40|41|55|60
+rows in the view	cells	1|2|3|5|21|22|30|31|40|41|55|60
 same value set first	rule
 SaveValues	rule
 DelayedInsert	rule
