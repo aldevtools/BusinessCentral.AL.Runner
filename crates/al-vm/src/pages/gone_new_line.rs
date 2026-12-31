@@ -140,18 +140,15 @@ impl Session {
 
     /// The row after `rec` in its view, else the one before it.
     fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
-        match self.row_beside_gone(rec, ">")? {
-            Some(found) => Ok(Some(found)),
-            None => self.row_beside_gone(rec, "<"),
+        for which in [">", "<"] {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            self.ret_used = true;
+            let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
+            if matches!(found, Value::Boolean(true)) {
+                return Ok(Some(probe));
+            }
         }
-    }
-
-    /// The row on the `which` side (`>` after, `<` before) of `rec` in its view.
-    pub(super) fn row_beside_gone(&mut self, rec: &Rec, which: &str) -> Result<Option<Rec>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
-        Ok(matches!(found, Value::Boolean(true)).then_some(probe))
+        Ok(None)
     }
 
     /// Whether the client reads the row once more after an action closed a card: a stored row, unless the card was closed by

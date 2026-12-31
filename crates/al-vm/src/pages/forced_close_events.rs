@@ -71,7 +71,7 @@ impl Session {
     /// The rule for the forced close of page `st` after the action it settles. How the page was opened is no fact: 48 openings
     /// by the test, `Page.Run`, `Page.RunModal`, a Page variable, a RunObject action, a card of a list and a lookup all close
     /// the same way (standalone probes R6 and R7 of the entry).
-    pub(super) fn gone_row_rule(&mut self, st: &St, still_stored: bool) -> Result<GoneRowRule, Signal> {
+    pub(super) fn gone_row_rule(&self, st: &St, still_stored: bool) -> GoneRowRule {
         let (object, route) = {
             let s = st.borrow();
             (s.object as usize, s.action_route)
@@ -82,28 +82,19 @@ impl Session {
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord");
         if still_stored || !measured_page || !self.close_code_served(st, object) {
-            return Ok(GoneRowRule::Before);
+            return GoneRowRule::Before;
         }
         let temporary = self.page_rec(st).borrow().temporary;
-        Ok(match (route, temporary) {
+        match (route, temporary) {
             (ActionRoute::OnAction, false) => GoneRowRule::MovesOn,
+            // Whichever row of the view was deleted: corpus-pr3193:"LT GPO Tests", 1, 2, 3 and 20 rows.
             (ActionRoute::OnAction, true) | (ActionRoute::PassedRec, _)
-                if !self.has_own_repeater(st) && self.kept_row_parts(st) && !self.gone_last_of_several(st)? =>
+                if !self.has_own_repeater(st) && self.kept_row_parts(st) =>
             {
                 GoneRowRule::KeepsRow
             }
             _ => GoneRowRule::Before,
-        })
-    }
-
-    /// Whether the deleted row of Rec had a row before it and none after it: a kept row is measured for the only row and for
-    /// the first of two. A view the action changed is measured with that first row (cells B4_Desc_T2, B4_Desc_R2).
-    fn gone_last_of_several(&mut self, st: &St) -> Result<bool, Signal> {
-        if self.view_changed_by_action(st) {
-            return Ok(false);
         }
-        let rec = self.page_rec(st);
-        Ok(self.row_beside_gone(&rec, ">")?.is_none() && self.row_beside_gone(&rec, "<")?.is_some())
     }
 
     /// The parts a kept row, and the OK of a close without events, are measured with: none, or on a Card one shown ListPart or

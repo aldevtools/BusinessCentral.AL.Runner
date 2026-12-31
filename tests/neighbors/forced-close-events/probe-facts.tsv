@@ -10,9 +10,12 @@ open mode	RunModal	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_M
 row deleted	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 RowCount	1	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 RowCount	2	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete_RaisesBothEvents
+RowCount	3	corpus-pr3193:"LT GPO Tests"/To_none
+RowCount	20	corpus-pr3193:"LT GPO Tests"/To_none
 deleted row	first	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_First_Delete_RaisesBothEvents
 deleted row	last	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Last_Delete_RaisesBothEvents
 deleted row	only	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+deleted row	middle	corpus-pr3193:"LT GPO Tests"/To_none
 CurrPage.Update	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_DeleteUpdate_RaisesBothEvents
 CurrPage.Update	no	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 AllowClose	true	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
@@ -148,3 +151,14 @@ passed key	same	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_B_DelR_2
 passed key	other	NOT MEASURED no cell has a codeunit or an OnAction of a temporary source that leaves another key in Rec and deletes the row
 repeater on the page	none	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_B_DelR_2
 repeater on the page	yes	NOT MEASURED no cell of this close has a repeater of its own
+view change	none	corpus-pr3193:"LT GPO Tests"/To_none
+view change	SetRange over all rows	corpus-pr3193:"LT GPO Tests"/To_all
+view change	SetRange to the deleted row	corpus-pr3193:"LT GPO Tests"/To_rin
+view change	SetRange to no row	corpus-pr3193:"LT GPO Tests"/To_rout
+view change	Reset	corpus-pr3193:"LT GPO Tests"/To_reset
+view change	SetCurrentKey	corpus-pr3193:"LT GPO Tests"/To_key
+view change	Ascending false	corpus-pr3193:"LT GPO Tests"/To_desc
+view change	Mark deleted row and MarkedOnly	corpus-pr3193:"LT GPO Tests"/To_mdel
+view change	Mark neighbor row and MarkedOnly	corpus-pr3193:"LT GPO Tests"/To_moth
+row reached by	opened on it	corpus-pr3193:"LT GPO Tests"/To_none
+row reached by	TestPage GoToKey	corpus-pr3193:"LT GPO Tests"/Tnav_none

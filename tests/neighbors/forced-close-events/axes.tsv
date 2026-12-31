@@ -3,13 +3,15 @@ page type	cells	Card|Document
 own close triggers	rule
 open mode	rule
 row deleted	cells	true
-RowCount	cells	1|2
+RowCount	rule	1|3|20
 deleted row	rule
 CurrPage.Update	rule
 AllowClose	rule
 subscriber	cells	listens
 source record	cells	database|temporary
 extension close triggers	cells	none|beside the page's own
+view change	rule
+row reached by	rule
 parts	cells	none|without close code|one with both close triggers
 action route	cells	OnAction|RunObject codeunit with TableNo
 passed key	cells	same
