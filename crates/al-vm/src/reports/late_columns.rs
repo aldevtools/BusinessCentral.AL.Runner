@@ -33,13 +33,19 @@ fn read_twice(e: &ir::Expr) -> bool {
         E::Load(p) => place_read_twice(p),
         E::Unary(_, a) | E::Convert(_, a) | E::FieldOf(a, _) => read_twice(a),
         E::Binary(_, a, b) => read_twice(a) && read_twice(b),
-        E::Builtin {
-            id,
-            receiver: None,
-            args,
-            ..
-        } if [ids::SYSTEM_FORMAT_1, ids::SYSTEM_FORMAT_2, ids::TEXT_STRSUBSTNO_1].contains(id) => {
-            args.iter().all(|a| match a {
+        // The builtins that only read. Base report columns use them (a caption, a filter text, the company's name).
+        E::Builtin { id, receiver, args, .. }
+            if [
+                ids::SYSTEM_FORMAT_1,
+                ids::SYSTEM_FORMAT_2,
+                ids::TEXT_STRSUBSTNO_1,
+                ids::RECORD_FIELDCAPTION_1,
+                ids::RECORD_GETFILTERS_1,
+                ids::COMPANYPROPERTY_DISPLAYNAME_1,
+            ]
+            .contains(id) =>
+        {
+            receiver.iter().map(|r| &**r).chain(args).all(|a| match a {
                 ir::Arg::Value(e) => read_twice(e),
                 ir::Arg::Ref(p) => place_read_twice(p),
             })
