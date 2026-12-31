@@ -596,7 +596,8 @@ impl Session {
             above.extend(held);
             held = above;
         }
-        if !(part && at == 0 && window_end == 1) && !ends_unread {
+        // On its first row such a reload has one read less (corpus PR 3123: `r60 r20 r40 r10 r50 r30 r60 r60 r60 c60`).
+        if !(part && at == 0 && (window_end == 1 || reload && by_order_key)) && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if by_order_key {

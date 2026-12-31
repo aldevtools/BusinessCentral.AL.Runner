@@ -28,6 +28,13 @@ pub struct HiddenAsk {
     served: bool,
 }
 
+impl HiddenAsk {
+    /// The host asked for its own `CurrPage.Update` since the running action started; `updates_asked`: its count now.
+    pub(super) fn host_asked_update(&self, updates_asked: u32) -> bool {
+        self.asks_at_start.0 != updates_asked
+    }
+}
+
 impl Session {
     /// An action of page `st` starts.
     pub(super) fn hidden_ask_action_starts(&self, st: &St) {

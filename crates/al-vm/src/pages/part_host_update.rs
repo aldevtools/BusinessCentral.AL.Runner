@@ -294,6 +294,7 @@ impl Session {
                 // what the action does later cannot change it.
                 let pinned = only_part
                     && self.link_by_fields_only(st, *control)
+                    && self.part_without_view(child)
                     && self.part_held_line(st, *control, child)?.is_some();
                 self.read_later_part_row(child, pinned)?;
             }

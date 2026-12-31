@@ -235,14 +235,51 @@ impl Session {
         let at = rows.len() - 1;
         rows.reverse();
         rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
-        if at == 0 && (host_moved || !exceeds_a_load(rows.len())) {
+        // On the first line only two shapes differ from a part that opens: an action on a view longer than a load, and a move of the
+        // host with a part in another key than the primary key.
+        let long = exceeds_a_load(rows.len());
+        let first_line_measured = match rec.borrow().key {
+            0 => !host_moved && long,
+            _ => host_moved && !long && rows.len() > 1 && self.declares(child, "onaftergetcurrrecord"),
+        };
+        if at == 0 && !first_line_measured {
             return Ok(false);
         }
-        if !(host_moved && Self::moved_back_to_last_line(child, rows.len(), at)) {
+        let pinned = self.part_without_view(child)
+            && match host_moved {
+                true => Self::moved_back_to_last_line(child, rows.len(), at),
+                false => now == LineNow::Kept && !long && self.kept_line_reads_pinned(host, child),
+            };
+        if !pinned {
             assume(Assumption::SubformKeepsShownLine);
         }
         self.read_reloaded_part_rows_around(child, &rows, at, now == LineNow::Kept)?;
         Ok(true)
+    }
+
+    /// Whether part `child` shows its rows by its link alone, in the primary key ascending: no SubPageView, no SourceTableView, and
+    /// no filter its code or the test set.
+    pub(super) fn part_without_view(&self, child: &St) -> bool {
+        let rec = self.page_rec(child);
+        let r = rec.borrow();
+        self.sub_page_view(child).is_none()
+            && r.key == 0
+            && r.ascending
+            && r.adhoc.is_none()
+            && r.filters.iter().all(|f| f.group == LINK_GROUP)
+    }
+
+    /// The reads of a line kept over an action that asked for `CurrPage.Update` of the host, with one part that has OnAfterGetRecord
+    /// alone and a link by field() (corpus:"LT WF3 Host Update"/WF3_Doc_Line2_Action and the other seven `_Action` tests there).
+    fn kept_line_reads_pinned(&self, host: &St, child: &St) -> bool {
+        let h = host.borrow();
+        let [(control, _)] = h.parts.as_slice() else {
+            return false;
+        };
+        h.hidden_parts.is_empty()
+            && h.hidden_ask.host_asked_update(h.updates_asked)
+            && self.link_by_fields_only(host, *control)
+            && self.declares_only_after_get_record(child)
     }
 
     /// The host moved back (Previous or First) and the part landed on the last of at most three lines. The corpus pins the reads
