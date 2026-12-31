@@ -76,6 +76,8 @@ pub(crate) struct SaveDocument {
     pub(crate) platform_event: bool,
     /// The event had the document, so the save writes nothing after the run.
     pub(crate) handed: bool,
+    /// `OnDocumentReady` is still to raise, after the run.
+    pub(crate) after_run: bool,
     /// What `target` held before the run.
     before: al_builtins::stream::BlobBuf,
 }
@@ -122,13 +124,14 @@ impl Session {
                 plain,
                 platform_event,
                 handed: false,
+                after_run: platform_event && !plain,
                 before: blob.borrow().clone(),
             });
         }
     }
 
-    /// The `OnDocumentReady` of an Xml save with parameters or a record: no cell measures its place against OnPostReport,
-    /// so it is raised after the run. `true`: a subscriber set Success, and what it wrote is the output.
+    /// The `OnDocumentReady` of an Xml save that was not raised in the run (`SaveDocument::after_run`): no cell measures its
+    /// place. `true`: a subscriber set Success, and what it wrote is the output.
     pub(crate) fn raise_document_ready_after_run(
         &mut self,
         schema: &Schema,
@@ -145,16 +148,10 @@ impl Session {
     }
 
     /// The `OnDocumentReady` of an Xml save whose document no subscriber of ReportManagement gets: what a subscriber that set
-    /// Success wrote goes to the stream instead of the dataset. `ordered`: OnPostReport follows, so a subscriber the test can
-    /// see shows the order, which only the assumption measures; so is the false answer of its error.
-    fn raise_platform_event(
-        &mut self,
-        schema: &Schema,
-        save: &mut SaveDocument,
-        ordered: bool,
-        at: BoundAt,
-    ) -> Result<(), Signal> {
-        if ordered && self.document_ready_is_seen(at) {
+    /// Success wrote goes to the stream instead of the dataset. Only in the run when OnPostReport follows: a subscriber the
+    /// test can see shows the order, which only the assumption measures; so is the false answer of its error.
+    fn raise_platform_event(&mut self, schema: &Schema, save: &mut SaveDocument, at: BoundAt) -> Result<(), Signal> {
+        if self.document_ready_is_seen(at) {
             assume(Assumption::ReportDocumentReadyEvent);
         }
         let replaced = self.raise_document_ready(schema, None);
@@ -207,7 +204,14 @@ impl Session {
             let handed = match self.save_goes_to_subscriber(schema, &save, at) {
                 Ok(true) => self.hand_over_save(schema, &mut save),
                 Ok(false) if save.platform_event && save.plain => {
-                    self.raise_platform_event(schema, &mut save, has_on_post(run, schema), at)
+                    // In the run only where the order can show and the subscriber can Format in the report's language
+                    // (`region_unpinned`); else after the run.
+                    if has_on_post(run, schema) && al_builtins::format::FormatCtx::region_unpinned(self).is_none() {
+                        self.raise_platform_event(schema, &mut save, at)
+                    } else {
+                        save.after_run = true;
+                        Ok(())
+                    }
                 }
                 other => other.map(drop),
             };

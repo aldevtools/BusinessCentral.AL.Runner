@@ -129,6 +129,28 @@ report 50132 "P St Word"
     dataset { dataitem(Row; Integer) { DataItemTableView = sorting(Number) where(Number = const(1)); column(TextC; 'v') { } } }
 }
 
+report 50134 "P St Language"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l1.rdlc';
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+            column(TextC; 'v') { }
+            trigger OnAfterGetRecord() begin CurrReport.Language := 1031; end;
+        }
+    }
+
+    var
+        Log: Codeunit "P St Log";
+
+    trigger OnPostReport() begin if Log.OnPost('Post') then CurrReport.Quit(); end;
+}
+
 report 50133 "P St Word Zero"
 {
     UsageCategory = None;
@@ -245,6 +267,8 @@ codeunit 50133 "P St Tests"
 
     [Test] procedure Platform_Xml() begin Start(0, false, false, true); Save(1, 50130, ReportFormat::Xml, 'Platform,Post,|Yes|Yes|'); end;
     [Test] procedure Platform_Error_Used() begin Start(0, true, false, true); Save(1, 50130, ReportFormat::Xml, 'Platform,|No|No|SUBERR'); end;
+    // A language whose formats are not built in the run: main's place, after OnPostReport.
+    [Test] procedure Platform_Language() begin Start(0, false, false, true); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
     [Test] procedure Platform_Parameters() begin Start(0, false, false, true); Save(3, 50130, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
     [Test] procedure Platform_Record() begin Start(0, false, false, true); Save(4, 50130, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
     [Test] procedure Platform_Parameters_PostError() begin Start(2, false, false, true); Save(3, 50130, ReportFormat::Xml, 'Post,|No|No|POSTERR'); end;

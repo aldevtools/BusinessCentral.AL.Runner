@@ -88,7 +88,7 @@ P St Tests::Language_Xml	REFUSED Report.SaveAs with the session language 1030, t
 P St Tests::Platform_Error_Used	ASSUMED ran-after-refused-step,report-document-ready-event
 P St Tests::Platform_Xml	ASSUMED ran-after-refused-step,report-document-ready-event
 # same answer as main, only the order flag of the runner differs
-P St Tests::Platform_Parameters	ASSUMED ran-after-refused-step
+P St Tests::Platform_Language	ASSUMED ran-after-refused-step
 # save with an error in OnPostReport, rendered output of an RDLC layout
 P St Tests::PostError_Excel	ASSUMED ran-after-refused-step,report-document-ready-event,report-excel-placeholder
 P St Tests::PostError_Word_Rdlc	ASSUMED ran-after-refused-step,report-document-ready-event,report-word-placeholder

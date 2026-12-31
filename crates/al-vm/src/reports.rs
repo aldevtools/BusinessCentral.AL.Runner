@@ -2535,11 +2535,15 @@ impl Session {
             }
             Ok(true) => {
                 let header = self.dataset_header(&schema)?;
+                let after_run = written
+                    .as_ref()
+                    .and_then(|d| d.document.as_ref())
+                    .is_some_and(|d| d.after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {
                     return self.render_custom_layout(&schema, &format, layout, bytes, (id, &target), filter_views);
                 }
-                if document_ready && !plain && self.raise_document_ready_after_run(&schema, &target)? {
+                if after_run && self.raise_document_ready_after_run(&schema, &target)? {
                     return Ok(Value::Boolean(true));
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
