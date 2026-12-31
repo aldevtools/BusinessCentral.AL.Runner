@@ -1,0 +1,5 @@
+{ "id": "8d1a2b3c-0000-4000-8000-000000310625", "name": "LMB Main", "publisher": "LMB Main Co", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "15.0", "idRanges": [ { "from": 60970, "to": 60979 } ],
+  "dependencies": [ { "id": "8d1a2b3c-0000-4000-8000-000000210625", "name": "LMB Partner", "publisher": "LMB Partner Co", "version": "1.0.0.0" },
+    { "id": "8d1a2b3c-0000-4000-8000-000000410625", "name": "LMB Other", "publisher": "LMB Other Co", "version": "1.0.0.0" },
+    { "id": "8d1a2b3c-0000-4000-8000-000000110625", "name": "LMB Stand-in Platform", "publisher": "Microsoft", "version": "1.0.0.0" } ] }

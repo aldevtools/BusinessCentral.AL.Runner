@@ -7,7 +7,7 @@ Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 
 Other crates: `docs/codemap/<crate>.md` for
 `al-bcdb`, `al-bcdb-cli`, `al-bcdb-std`, `al-cache`, `al-data`, `al-deps`, `al-host`, `al-ir`,
-`al-link`, `al-sema`, `al-syntax`, `al-test-cli`, `alrunner-cli`, `al-version`.
+`al-link`, `al-sema`, `al-syntax`, `al-test-cli`, `al-testrun`, `alrunner-cli`, `al-version`.
 
 A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
 exists, when a crate has a section in two files, when this file passes 32,000 bytes and when a file in
@@ -156,92 +156,40 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `xmlport.rs`: Document side of XmlPort import and export. Entry: `Elem`.
 - `xport_view.rs`: The view each pass of a linked export element starts with. Entry: `ViewStart`.
 
-### al-testrun
-
-- `affected.rs`: `--affected` selection. Entry: `Stored`.
-- `baseline.rs`: Runs the install baseline. Entry: `BaselineRun`.
-- `baseline_roots.rs`: One root of the dependency baseline. Entry: `RootRun`.
-- `company_data.rs`: Company built by a dependency codeunit…
-- `compile_cache.rs`: OS side of the compile cache: the key of a run.
-- `cache_gc.rs`: Cleanup of the compile cache folder. Entry: `prune`.
-- `workspace_cache.rs`: Compile cache's workspace layer. Entry: `WorkspaceKey`.
-- `crash.rs`: Names the test a crashed process was running. Entry: `install`.
-- `effect_check.rs`: Effect log check. Entry: `checked`.
-- `deps.rs`: Dependency apps for a corpus run (ADR-013). Entry: `Dependencies`.
-- `discover.rs`: Finds test codeunits. Entry: `test_codeunits`.
-- `discover/objects.rs`: Objects of an AL text, members.
-- `dotnet.rs`: .NET sidecar host: one process per session. Entry: `SidecarConfig`.
-- `dotnet_runtime.rs`: Which `Microsoft.NETCore.App` the sidecar runs on. Entry: `ServiceRuntime`.
-- `emit_version.rs`: Emit version of the run's build for al-vm… Entry: `of_build`.
-- `report_render.rs`: Report render process. Entry: `RenderHost`.
-- `report_render_pieces.rs`: `PrepareFn` of a run. Entry: `prepare`.
-- `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
-- `runtime/refusal_sites.rs`: where a not-run test was refused. Entry: `RefusalSites::note`.
-- `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
-- `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
-- `install.rs`: Each app's install code. Entry: `plan`.
-- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
-- `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
-- `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
-- `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.
-- `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
-- `login.rs`: The test session's login. Entry: `decide`.
-- `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
-- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
-- `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
-- `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
-- `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
-- `partner_login.rs`: Partner dependency apps' "System… Entry: `subscribers`.
-- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
-- `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
-- `isolation.rs`: TestIsolation of the runner codeunit. Entry: `TestIsolation`.
-- `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.
-- `lib.rs`: Running test codeunits and reading the result. Entry: `Outcome`.
-- `install_reach.rs`: Whether an incremental compile of `al-runner serve`… Entry: `before`.
-- `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
-- `profiling/mod.rs`: `alcpuprofile.rs`, `record_ops.rs`, `summary.rs`, `write.rs`. Entry: `start`.
-- `reach.rs`: The reach report. Entry: `report`.
-- `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
-- `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
-- `started_open.rs`: Company-open subscribers of a `StartSession` session. Entry: `plan`.
-- `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
-- `test_suites.rs`: `--test-suites` file.
-- `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
-- `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
-- `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
-
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
 - `field_error_flag.rs`: `GetLastErrorText(true)` of a `FieldError`. Entry: `Shape`.
-- `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
+- `module_dependencies.rs`: `ModuleInfo.Dependencies` of an app. Entry: `module_dependencies`.
 - `option_captions.rs`: captions.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `autoinc/refusal.rs`: why a `Truncate` cannot run, and what AL sees of it. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
-- `setup_ask_left.rs`: Whether an ask of the database event setup left anything. Entry: `BeforeAsk::left_nothing`.
-- `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
+- `setup_ask_left.rs`: Whether a database event setup ask left anything. Entry: `BeforeAsk::left_nothing`.
+- `callstack.rs`: AL call stacks. Entry: `add_frame`.
 - `caption_in_force.rs`: The caption every reader gets under GlobalLanguage 1031.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `effect_log.rs`: Effect log (ADR-087). Entry: `EffectLog`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (6 files): by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs`
+- `clear_shared_codeunit/`: by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
-- `pages/` (191 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
-- `pages/action_save.rs`: Client save around a page action. Entry: `client_saves_after_action`.
+- `pages/` (191 files): Page test client (ADR-012). Entry: `page_call`.
+- `pages/action_save.rs`: Client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/control_trigger_row.rs`: Row a control trigger changed. Entry: `hold_changed_row`.
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
+- `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
+- `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
@@ -300,7 +248,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page helpers; `pages/key_spelling.rs`.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.
-- `permissions/` (4 files): Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs`
+- `permissions/`: Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs`
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
 - `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
@@ -339,10 +287,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (8 files): `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
+- `reports/`: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
-- `report_save/`: Save answers; `document_ready.rs`: its event.
+- `report_save/`: Save answers; `document_ready.rs` event.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
