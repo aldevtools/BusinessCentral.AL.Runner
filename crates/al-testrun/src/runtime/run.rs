@@ -803,13 +803,7 @@ pub(super) fn run_codeunit_inner(
         baseline,
         login_run: Default::default(),
     };
-    let mut opened = start.open_run(&mut session, scratch, &perturb);
-    // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
-    // codeunit starts again from a new session, with the apps under test's own login.
-    if opened.as_ref().is_err_and(|not| not.retry_own_login) {
-        session = start.again(scratch, moved.as_ref());
-        opened = start.open(&mut session, scratch, &perturb, LoginRun::OwnAfterMicrosoftRefused);
-    }
+    let opened = start.open_run(&mut session, scratch, &perturb, moved.as_ref());
     let (skipped_installs, (company_open, company_open_marks)) = match opened {
         Ok(opened) => opened,
         Err(not) => return observed_not_run(observe.as_deref_mut(), &session, &not, all),
@@ -1988,19 +1982,30 @@ impl Start<'_> {
     }
 
     /// [`Start::open`] of the codeunit's run. A second run keeps the first login's refusals that still hold
-    /// (`partner_login.rs` `refuse_again`).
+    /// (`partner_login.rs` `refuse_again`). Where Microsoft's login code refused only because System Application's login
+    /// memos made it decide (`login::decide`), the codeunit starts again from a new session, with the single instances
+    /// `moved` and the apps under test's own login.
     fn open_run(
         &self,
         session: &mut Session,
         scratch: &Scratch,
         perturb: &crate::stability::Perturb,
+        moved: Option<&al_vm::single_track::MovedSingles>,
     ) -> Result<Opened, crate::install::NotOpened> {
-        let mut opened = self.open(session, scratch, perturb, scratch.login_run)?;
-        if scratch.is_second() {
-            let login = &mut opened.1.0.partner_login;
-            *login = (scratch.first_login).refuse_again(self.steps.lowered, session, login)?;
+        let opened = self
+            .open(session, scratch, perturb, scratch.login_run)
+            .and_then(|mut opened| {
+                if scratch.is_second() {
+                    let login = &mut opened.1.0.partner_login;
+                    *login = (scratch.first_login).refuse_again(self.steps.lowered, session, login)?;
+                }
+                Ok(opened)
+            });
+        if !opened.as_ref().is_err_and(|not| not.retry_own_login) {
+            return opened;
         }
-        Ok(opened)
+        *session = self.again(scratch, moved);
+        self.open(session, scratch, perturb, LoginRun::OwnAfterMicrosoftRefused)
     }
 
     /// The baseline the check's twin runs the install code on ([`Steps::twin`]): only where the session ran it on its
