@@ -1,0 +1,5 @@
+# The run declares "My Company", the other company of the corpus database: the rule reaches only that name.
+--companies
+CRONUS International Ltd.,My Company
+--isolation
+required

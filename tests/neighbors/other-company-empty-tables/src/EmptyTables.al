@@ -1,0 +1,91 @@
+// Issue 12177: which per-company tables of a dependency app a run without test data answers as empty in "My Company".
+table 50160 "NB ET Row"
+{
+    fields { field(1; PK; Integer) { } }
+    keys { key(PK; PK) { } }
+}
+
+codeunit 50161 "NB ET Reads Setup"
+{
+    trigger OnRun()
+    var
+        Setup: Record "Change Log Setup";
+    begin
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+}
+
+codeunit 50160 "NB ET Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    local procedure Other(): Text[30]
+    begin
+        exit('My Company');
+    end;
+
+    [Test]
+    procedure Swept_Empty_Table()
+    var
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany(Other());
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+
+    [Test]
+    procedure Swept_Empty_Table_Written_First()
+    var
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany(Other());
+        Setup.Insert();
+        if Setup.Count() <> 1 then
+            Error('rows %1', Setup.Count());
+        Setup.Delete();
+    end;
+
+    [Test]
+    procedure Pinned_Empty_Table()
+    var
+        Setup: Record "General Ledger Setup";
+    begin
+        Setup.ChangeCompany(Other());
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+
+    [Test]
+    procedure Table_With_Rows()
+    var
+        Def: Record "Data Exch. Def";
+    begin
+        Def.ChangeCompany(Other());
+        if Def.Count() <> 0 then
+            Error('rows %1', Def.Count());
+    end;
+
+    [Test]
+    procedure Table_Of_This_App()
+    var
+        Row: Record "NB ET Row";
+    begin
+        Row.ChangeCompany(Other());
+        if Row.Count() <> 0 then
+            Error('rows %1', Row.Count());
+    end;
+
+    [Test]
+    procedure Swept_Empty_Table_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Commit();
+        if not StartSession(Id, Codeunit::"NB ET Reads Setup", Other()) then
+            Error('%1', GetLastErrorText());
+    end;
+}
