@@ -5,18 +5,36 @@ codeunit 50130 "P St Log"
 
     var
         Steps: Text;
-        PostMode: Option None,Quit,Fail,Bind;
+        PostMode: Option None,Quit,Fail,Bind,BindPlatform,Unbind,BindShared;
         SubFails: Boolean;
         LateSub: Codeunit "P St Sub";
         LatePlatform: Codeunit "P St Platform Sub";
+        Kept: Codeunit "P St Platform Sub";
 
-    procedure Reset(NewMode: Option None,Quit,Fail,Bind; NewSubFails: Boolean)
+    procedure Reset(NewMode: Option None,Quit,Fail,Bind,BindPlatform,Unbind,BindShared; NewSubFails: Boolean)
     begin
         Steps := '';
         PostMode := NewMode;
         SubFails := NewSubFails;
         Clear(LateSub);
         Clear(LatePlatform);
+        Clear(Kept);
+    end;
+
+    // A platform subscriber bound before the run that OnPostReport can unbind.
+    procedure BindKept()
+    begin
+        BindSubscription(Kept);
+    end;
+
+    // The platform subscriber binds the instance OnPostReport binds, and logs whether that added a binding.
+    procedure PlatformReady()
+    begin
+        OnReady('Platform');
+        if PostMode = PostMode::BindShared then begin
+            Add('Added ' + Format(BindSubscription(LatePlatform)));
+            ClearLastError();
+        end;
     end;
 
     procedure Add(Step: Text)
@@ -50,6 +68,10 @@ codeunit 50130 "P St Log"
                     BindSubscription(LateSub);
                     BindSubscription(LatePlatform);
                 end;
+            4, 6:
+                BindSubscription(LatePlatform);
+            5:
+                UnbindSubscription(Kept);
         end;
     end;
 }
@@ -78,7 +100,7 @@ codeunit 50132 "P St Platform Sub"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'OnDocumentReady', '', false, false)]
     local procedure Ready(ObjectId: Integer; ObjectPayload: JsonObject; DocumentStream: InStream; var TargetStream: OutStream; var Success: Boolean)
     begin
-        Log.OnReady('Platform');
+        Log.PlatformReady();
     end;
 }
 
@@ -244,10 +266,16 @@ codeunit 50133 "P St Tests"
     [Test] procedure Bound_Xml_Static() begin Start(3, false, false, false); Save(1, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
     [Test] procedure Bound_Xml_Variable() begin Start(3, false, false, false); Save(2, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
     [Test] procedure Bound_Xml_Parameters() begin Start(3, false, false, false); Save(3, 50130, ReportFormat::Xml, 'Post,Ready 1033 1.5,Platform,|Yes|Yes|'); end;
-    // A language whose formats are not built: the raise after the run sees who was bound at the event's place.
-    [Test] procedure Bound_Language_Static() begin Start(3, false, false, false); Save(1, 50134, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
-    [Test] procedure Bound_Language_Variable() begin Start(3, false, false, false); Save(5, 50134, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
-    [Test] procedure Bound_Language_AfterPlatform() begin Start(3, false, false, true); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
+    // A language whose formats are not built: the raise comes after the run, as before this change, with what is bound then.
+    [Test] procedure Bound_Language_Static() begin Start(3, false, false, false); Save(1, 50134, ReportFormat::Xml, 'Post,Ready 1033 1.5,Platform,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_Variable() begin Start(3, false, false, false); Save(5, 50134, ReportFormat::Xml, 'Post,Ready 1033 1.5,Platform,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_AfterPlatform() begin Start(3, false, false, true); Save(1, 50134, ReportFormat::Xml, 'Post,Ready 1033 1.5,Platform,Platform,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_PlatformOnly() begin Start(4, false, false, false); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,|Yes|Yes|'); end;
+    [Test] procedure Bound_Language_PlatformBoth() begin Start(4, false, false, true); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,Platform,|Yes|Yes|'); end;
+    [Test] procedure Unbound_Language() begin Start(5, false, false, false); Log.BindKept(); Save(1, 50134, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
+    [Test] procedure Rebound_Language() begin Start(6, false, false, false); Log.BindKept(); Save(1, 50134, ReportFormat::Xml, 'Post,Platform,Added No,Platform,Added No,|Yes|Yes|'); end;
+    // The same report in the run's own place (formats built): a binding made in OnPostReport is not called, and is marked.
+    [Test] procedure Bound_Xml_PlatformOnly() begin Start(4, false, false, false); Save(1, 50130, ReportFormat::Xml, 'Post,|Yes|Yes|'); end;
 
     [Test] procedure SubError_Ext_Run() begin Start(0, true, true, false); Run(1, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;
     [Test] procedure SubError_Ext_RunModal() begin Start(0, true, true, false); Run(2, 50131, 'Ready 1033 1.5,|No|No|SUBERR'); end;
