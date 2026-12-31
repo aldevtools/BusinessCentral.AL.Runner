@@ -182,18 +182,20 @@ codeunit 79719 "FRC Sent Tests"
         V.Insert();
     end;
 
-    local procedure NotFound(var V: Record "FRC TW Trig")
+    local procedure KeptTrig(var V: Record "FRC TW Trig")
+    var
+        W: Record "FRC TW Trig";
     begin
         V.Name := 'Strasse';
-        V.F := 2;
-        asserterror V.Modify();
-        if GetLastErrorCode() <> 'DB:RecordNotFound' then
-            Error('got [%1]', GetLastErrorText());
+        V.Modify();
+        W.FindFirst();
+        if W.Name <> 'Straße' then
+            Error('got [%1]', W.Name);
     end;
 
-    // Row by row no cell says whether ModifyAll or DeleteAll sends, so the other spelling keeps main's answer: no row.
+    // Row by row they send as they do set based.
     [Test]
-    procedure Main_ModifyAllRowByRow()
+    procedure Kept_ModifyAllRowByRow()
     var
         V: Record "FRC TW Trig";
         W: Record "FRC TW Trig";
@@ -201,11 +203,11 @@ codeunit 79719 "FRC Sent Tests"
         BufferedTrig(V);
         W.SetRange(F, 99);
         W.ModifyAll(S, 5);
-        NotFound(V);
+        KeptTrig(V);
     end;
 
     [Test]
-    procedure Main_DeleteAllRowByRow()
+    procedure Kept_DeleteAllRowByRow()
     var
         V: Record "FRC TW Trig";
         W: Record "FRC TW Trig";
@@ -213,25 +215,7 @@ codeunit 79719 "FRC Sent Tests"
         BufferedTrig(V);
         W.SetRange(F, 99);
         W.DeleteAll();
-        NotFound(V);
-    end;
-
-    [Test]
-    procedure Kept_SentByAReadAfterModifyAllRowByRow()
-    var
-        V: Record "FRC TW Trig";
-        W: Record "FRC TW Trig";
-    begin
-        BufferedTrig(V);
-        W.SetRange(F, 99);
-        W.ModifyAll(S, 5);
-        if W.IsEmpty() then;
-        V.Name := 'Strasse';
-        V.Modify();
-        W.Reset();
-        W.FindFirst();
-        if W.Name <> 'Straße' then
-            Error('got [%1]', W.Name);
+        KeptTrig(V);
     end;
 
     [Test]
