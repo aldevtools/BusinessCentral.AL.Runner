@@ -426,7 +426,88 @@ report 50999 "SL Init Pdf"
         CurrReport.Language := 1033;
     end;
 }
+
+report 51000 "SL Trigger Pdf"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
+    dataset { dataitem(T; "SL Row") { column(TId; Id) { } } }
+    var L: Codeunit "SL Log";
+    trigger OnPreReport()
+    begin
+        case L.GetMode() of
+            'global': GlobalLanguage(L.GetLang());
+            'lang': CurrReport.Language := L.GetLang();
+            'region': CurrReport.FormatRegion := 'de-DE';
+            'session region': CurrReport.FormatRegion := 'en-US';
+        end;
+    end;
+}
+
+codeunit 51001 "SL Trigger Save"
+{
+    procedure Save(Id: Integer; Session: Integer; Mode: Text; Lang: Integer)
+    var
+        B: Record "SL Row";
+        L: Codeunit "SL Log";
+        O: OutStream;
+    begin
+        B.Data.CreateOutStream(O);
+        GlobalLanguage(Session);
+        L.SetMode(Mode, Lang);
+        if Id = 51000 then
+            Report.SaveAs(Id, '', ReportFormat::Pdf, O)
+        else
+            Report.SaveAs(Id, '', ReportFormat::Xml, O);
+    end;
+}
 "#;
+
+/// A start served over a refusal (Pdf in session 1031, Xml in session 3079) keeps that refusal when a trigger changes a
+/// language or the region: its measured cells change neither (assumption `report-language-every-start`; corpus PR 3091
+/// "Test Report Language Scope").
+#[test]
+fn a_trigger_that_changes_the_language_or_region_keeps_the_refusal_of_a_served_start() {
+    use al_builtins::value::Value;
+    let save = |id: i32, session: i32, mode: &str, lang: i32| {
+        al_testkit::run_with(
+            FIXTURE,
+            "SL Trigger Save",
+            "Save",
+            vec![
+                Value::Integer(id),
+                Value::Integer(session),
+                Value::Text(mode.into()),
+                Value::Integer(lang),
+            ],
+        )
+        .map(|_| ())
+    };
+    let mut wrong = Vec::new();
+    // "SL Report" (50992) has no `global` mode.
+    for (id, session) in [(51000, 1031), (50992, 3079)] {
+        for mode in ["", "session region"] {
+            if let Err(e) = save(id, session, mode, 0) {
+                wrong.push(format!("{id} in {session}, mode {mode:?}: {e:?}"));
+            }
+        }
+    }
+    for (id, session, mode, lang) in [
+        (51000, 1031, "region", 0),
+        (51000, 1031, "lang", 1033),
+        (51000, 1031, "global", 1033),
+        (50992, 3079, "region", 0),
+        (50992, 3079, "lang", 1033),
+    ] {
+        match save(id, session, mode, lang) {
+            Err(Signal::Unsupported(m)) if m.contains("SaveAs that started in language") => {}
+            other => wrong.push(format!(
+                "{id} in {session}, {mode} {lang}: expected the refusal, got {other:?}"
+            )),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
 
 fn assert_refused(routine: &str, needle: &str) {
     match al_testkit::run_in(FIXTURE, "SL Tests", routine) {
