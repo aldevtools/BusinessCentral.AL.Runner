@@ -463,7 +463,7 @@ pub(crate) enum DataFileText {
 
 pub(crate) mod word_global;
 
-/// The SaveAs call shapes a dataset rule asks for.
+/// The two SaveAs call shapes that admit line breaks in dataset columns.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum SaveKind {
     #[default]
@@ -473,8 +473,6 @@ pub(crate) enum SaveKind {
     /// corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
     /// The column side of the rule is in `escape_column_text`.
     PlainXml,
-    /// The same save of a report variable. Only the columns that wait read it (`Dataset::columns_late`).
-    VariableXml,
     WordPdfRecordRef,
 }
 
@@ -487,14 +485,11 @@ impl SaveKind {
         parameters: &str,
         record_ref: bool,
     ) -> Self {
-        if !parameters.is_empty() || !matches!(target, crate::reports::SaveTarget::Stream(_)) {
+        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2
+            || !parameters.is_empty()
+            || !matches!(target, crate::reports::SaveTarget::Stream(_))
+        {
             return Self::Other;
-        }
-        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2 {
-            return match (format, record_ref) {
-                ("Xml", false) => Self::VariableXml,
-                _ => Self::Other,
-            };
         }
         match (format, record_ref) {
             ("Xml", false) => Self::PlainXml,
@@ -557,6 +552,9 @@ pub(crate) struct Dataset {
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
     marks: Vec<Mark>,
+    /// Whether rows may wait: the dataset of a `SaveAs(.., ReportFormat::Xml, ..)`, in every call form
+    /// (`reports/late_columns.rs`). A request page save builds its own dataset and never waits.
+    pub(crate) columns_late: bool,
     /// The open rows whose `DataItem` element is not written yet (`reports/late_columns.rs`).
     pub(crate) late: Vec<crate::reports::late_columns::Waiting>,
 }
@@ -579,6 +577,7 @@ impl Dataset {
         Self {
             save_kind,
             pdf: format == "Pdf",
+            columns_late: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()
@@ -773,13 +772,12 @@ impl Dataset {
     /// Where the rows of a data item about to run will start (`item_done`).
     /// Whether no data item has been opened yet, so that a region set now is the region of every item and column.
     pub(crate) fn nothing_written(&self) -> bool {
-        self.body.is_empty() && self.rows == 0 && self.open.is_empty() && self.late.is_empty()
+        self.body.is_empty() && self.open.is_empty() && !self.item_opened()
     }
 
-    /// Whether rows may wait (`reports/late_columns.rs`): the measured saves, `SaveAs(.., ReportFormat::Xml, ..)` to a
-    /// stream with empty parameters and no RecordRef.
-    pub(crate) fn columns_late(&self) -> bool {
-        matches!(self.save_kind, SaveKind::PlainXml | SaveKind::VariableXml)
+    /// Whether a `DataItem` element was opened, written or still waiting (`reports/late_columns.rs`).
+    pub(crate) fn item_opened(&self) -> bool {
+        self.rows > 0 || !self.late.is_empty()
     }
 
     pub(crate) fn mark(&self) -> usize {

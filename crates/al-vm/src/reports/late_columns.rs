@@ -4,8 +4,8 @@
 //!
 //! The element is written at the first record written below it, else at the end of its first child data item: before that
 //! child's `OnPostDataItem` when the child found no record, after it when the child's records wrote nothing. Measured on
-//! report "P75 Tree" (assumption `report-parent-columns-read-late`). Every other consumer of the dataset keeps the read
-//! right after `OnAfterGetRecord`.
+//! report "P75 Tree" (assumption `report-parent-columns-read-late`); the call form of the `SaveAs` does not change it.
+//! Every other consumer of the dataset keeps the read right after `OnAfterGetRecord`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -56,8 +56,9 @@ fn place_read_twice(p: &ir::Place) -> bool {
     }
 }
 
-/// Whether the columns of a row of `r` wait: a served save (`Dataset::columns_late`) of a report without extensions, an item with nested items
-/// that all have columns and none `PrintOnlyIfDetail` (the shapes of report "P75 Tree").
+/// Whether the columns of a row of `r` wait in a dataset that lets them (`Dataset::columns_late`): a report without
+/// extensions, an item with nested items that all have columns and none `PrintOnlyIfDetail` (the shapes of report
+/// "P75 Tree").
 fn waits(run: &Run, r: ItemRef) -> bool {
     fn below(run: &Run, r: ItemRef) -> bool {
         run.children(r).into_iter().all(|c| {
@@ -72,7 +73,7 @@ impl Session {
     /// Opens the `DataItem` element of the current row of item `r`, after `OnAfterGetRecord` and before the nested items.
     pub(super) fn dataset_begin(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
         // The row above a written row is written first.
-        let late = self.report.dataset.as_ref().is_some_and(Dataset::columns_late) && waits(run, r);
+        let late = self.report.dataset.as_ref().is_some_and(|d| d.columns_late) && waits(run, r);
         if !late {
             self.write_late_rows(run)?;
         }

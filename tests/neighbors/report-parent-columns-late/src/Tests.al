@@ -194,6 +194,117 @@ codeunit 61001 "NB Tree Tests"
         Check(Helper.Dump(InS), 'Header{CompanyPicture=U1JDQQ==;Line{LineNo=1;LinePicture=U1JDQQ==;}Line{LineNo=2;LinePicture=;}}');
     end;
 
+    // The call forms. Form: 1 RecordRef of the first data item, 2 the same with a filter, 3 request parameters, 4 both,
+    // 5 SetTableView, 6 RecordRef of a table only nested data items use, with a filter.
+    local procedure RunAs(Form: Integer; ParRows: Integer): Text
+    var
+        Temp: Record "NB Src" temporary;
+        Par: Record "NB Par";
+        Tree: Report "NB Tree";
+        RecRef: RecordRef;
+        OutS: OutStream;
+        InS: InStream;
+        Parameters: Text;
+    begin
+        Helper.Seed(ParRows);
+        Tree.Setup(2, 0, 0, 0, 0, 0, false);
+        Parameters := '<?xml version="1.0" standalone="yes"?><ReportParameters name="NB Tree" id="61000"><DataItems><DataItem name="P">VERSION(1) SORTING(Field1)</DataItem></DataItems></ReportParameters>';
+        Temp.B.CreateOutStream(OutS);
+        case Form of
+            1, 2:
+                begin
+                    RecRef.Open(Database::"NB Par");
+                    if Form = 2 then
+                        RecRef.Field(1).SetRange(2);
+                    Tree.SaveAs('', ReportFormat::Xml, OutS, RecRef);
+                end;
+            3:
+                Tree.SaveAs(Parameters, ReportFormat::Xml, OutS);
+            4:
+                begin
+                    RecRef.Open(Database::"NB Par");
+                    Tree.SaveAs(Parameters, ReportFormat::Xml, OutS, RecRef);
+                end;
+            5:
+                begin
+                    Par.SetRange(PK, 2);
+                    Tree.SetTableView(Par);
+                    Tree.SaveAs('', ReportFormat::Xml, OutS);
+                end;
+            6:
+                begin
+                    RecRef.Open(Database::Integer);
+                    RecRef.Field(1).SetRange(7);
+                    Tree.SaveAs('', ReportFormat::Xml, OutS, RecRef);
+                end;
+        end;
+        Temp.B.CreateInStream(InS);
+        exit(Helper.Dump(InS));
+    end;
+
+    local procedure FirstParent(): Text
+    begin
+        exit('P{cInt=5;cText=GPre;cBlob=R1ByZQ==;cOwn=GPre;cFn=1@GPre;C{cNo=1;cAtC=GPre;}C{cNo=2;cAtC=GPre;}}');
+    end;
+
+    local procedure BothParents(): Text
+    begin
+        exit(FirstParent() + 'P{cInt=16;cText=GPre;cBlob=R1ByZQ==;cOwn=GPre;cFn=2@GPre;C{cNo=1;cAtC=GPre;}C{cNo=2;cAtC=GPre;}}');
+    end;
+
+    [Test]
+    procedure V1RecordRef()
+    begin
+        Check(RunAs(1, 2), BothParents());
+    end;
+
+    [Test]
+    procedure V2RecordRefFiltered()
+    begin
+        Check(RunAs(2, 2), FirstParent());
+    end;
+
+    [Test]
+    procedure V3Parameters()
+    begin
+        Check(RunAs(3, 2), BothParents());
+    end;
+
+    [Test]
+    procedure V4ParametersAndRecordRef()
+    begin
+        Check(RunAs(4, 2), BothParents());
+    end;
+
+    [Test]
+    procedure V5SetTableView()
+    begin
+        Check(RunAs(5, 2), FirstParent());
+    end;
+
+    [Test]
+    procedure V6RecordRefOfNestedItemTable()
+    begin
+        Check(RunAs(6, 2), BothParents());
+    end;
+
+    // The call `Library - Report Dataset`.RunReportAndLoad makes, with the issue's report shape.
+    [Test]
+    procedure V7IssueReproThroughRecordRef()
+    var
+        Temp: Record "NB Src" temporary;
+        RecRef: RecordRef;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Helper.Seed(1);
+        RecRef.Open(Database::Integer);
+        Temp.B.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB Repro", '', ReportFormat::Xml, OutS, RecRef);
+        Temp.B.CreateInStream(InS);
+        Check(Helper.Dump(InS), 'Header{CompanyPicture=U1JDQQ==;Line{LineNo=1;LinePicture=U1JDQQ==;}Line{LineNo=2;LinePicture=;}}');
+    end;
+
     [Test]
     procedure N1QuitInChild()
     var

@@ -212,7 +212,7 @@ impl Session {
                 }
             },
         };
-        let why = if ds.rows > 0 {
+        let why = if ds.item_opened() {
             // The same language again, row after row (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack sets 1031 in every
             // OnAfterGetRecord), changes nothing.
             (ds.language.as_deref() != target)
