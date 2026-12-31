@@ -256,9 +256,9 @@ codeunit 80602 "NB SR Round 3 Tests"
         Check('r20 A E r10 r10 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
-    // NoRows_CtlF_dirty
+    // NoRows_CtlF_dirty: an action on an unsaved edit keeps main's answer.
     [Test]
-    procedure DirtyBareHost_ReadsLineOnce()
+    procedure DirtyBareHost_ReadsLineOnce_AsMain()
     var
         Host: TestPage "NB SR Bare Doc";
     begin
@@ -269,7 +269,42 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Descr.SetValue('x');
         Log.Take();
         Host.Upd.Invoke();
-        Check('r20 A E r20 r30 r20 r10', Log.Take(), '20', Host.Lines."Line No.".Value());
+        Check('r10 r20 r30 r10 A E r10 r20 r30 r10', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // BC has another answer for the second action (round 9 cells RWork_HG_*), so it keeps main's too.
+    [Test]
+    procedure DirtyBareHost_SecondAction_AsMain()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('x');
+        Host.Upd.Invoke();
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('A E', Log.Take(), '10', Host.Lines."Line No.".Value());
+    end;
+
+    // Once the host has left that row, an action is served again.
+    [Test]
+    procedure DirtyBareHost_ActionAfterHostLeftRow()
+    var
+        Host: TestPage "NB SR Bare Doc";
+    begin
+        Initialize(0, 3);
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Descr.SetValue('x');
+        Host.Bare.Invoke();
+        Host.GoToKey('D2');
+        Host.Lines.GoToKey(25);
+        Log.Take();
+        Host.Bare.Invoke();
+        Check('r25 A E r25 r35 r25 r15', Log.Take(), '25', Host.Lines."Line No.".Value());
     end;
 
     // Rows_NBF: stays refused.
