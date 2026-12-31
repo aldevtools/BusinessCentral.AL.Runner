@@ -61,7 +61,9 @@ impl Lowerer<'_> {
 
     /// The name of the method of a List of interfaces whose argument `n` is, of those `list_method_of` knows.
     fn list_search_of(&self, n: &SyntaxNode) -> Option<String> {
-        let args = unparenthesized(n).parent().filter(|p| p.kind() == SyntaxKind::ArgList)?;
+        let args = unparenthesized(n)
+            .parent()
+            .filter(|p| p.kind() == SyntaxKind::ArgList)?;
         self.list_method_of(&args.parent()?)
     }
 
@@ -169,19 +171,22 @@ impl Lowerer<'_> {
 
     /// The arguments of an event publisher's interface parameters are not read at the call: a publisher without a
     /// subscriber raises nothing. A Variant parameter is read there, subscribed or not (corpus-pr3163:"LT UNI Uses Tests";
-    /// assumption `unassigned-interface-read`). `interface[i]` says that parameter i is an interface.
-    pub(crate) fn unread_publisher_args(
+    /// assumption `unassigned-interface-read`). `types` are the parameter types, in order.
+    pub(crate) fn unread_publisher_args<'t>(
         &self,
         object: usize,
         routine: usize,
-        interface: &[bool],
+        types: impl Iterator<Item = &'t Ty>,
         args: &mut [ir::Arg],
     ) -> L<()> {
         if !self.is_event_publisher(object, routine) {
             return Ok(());
         }
         let read = super::call::builtin_id(READ)?;
-        for (a, _) in args.iter_mut().zip(interface).filter(|(_, itf)| **itf) {
+        for (a, ty) in args.iter_mut().zip(types) {
+            if !matches!(ty, Ty::Object(ObjKind::Interface, _)) {
+                continue;
+            }
             if let ir::Arg::Value(e) = a {
                 unread(e, read);
             }
