@@ -81,7 +81,7 @@ impl Session {
         if !self.tx.open.locks.recordref_locks.is_empty() && !(by_set && o.locked == Some(true)) {
             return Ok(None);
         }
-        let Some((bulk, written))= self.bulk_and_written(t, row.company) else {
+        let Some((bulk, written)) = self.bulk_and_written(t, row.company) else {
             return Ok(None);
         };
         if !by_set && !bulk {
