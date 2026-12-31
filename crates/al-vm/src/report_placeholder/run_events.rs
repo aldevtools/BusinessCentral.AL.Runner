@@ -169,14 +169,9 @@ impl Session {
     /// couldn't be generated, because it was empty." Measured for `Report.Run` and `RunModal` by number of a report with one
     /// data item, while only ReportManagement's forwards listen. Beside a subscriber to GetFilename, which BC calls and this
     /// path does not, the run keeps ending without the error.
-    pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Option<Signal> {
+    pub(crate) fn empty_run_error(&self, run: &Run) -> Option<Signal> {
         let by_number = !self.report.run_by_variable && self.report.report_running.last().is_some_and(|r| r.by_run);
-        if run.dataset
-            || run.wrote_row.get()
-            || !run.facts.forward_only.get()
-            || !by_number
-            || run.all_items().len() != 1
-        {
+        if run.dataset || run.wrote_row.get() || !run.facts.forward_only.get() || !by_number || run.item_count() != 1 {
             return None;
         }
         let (at, own) = (self.bound_at(), self.report_management_object());

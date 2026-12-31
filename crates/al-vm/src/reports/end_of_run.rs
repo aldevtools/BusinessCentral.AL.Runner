@@ -20,7 +20,7 @@ impl Session {
         self.note_report_management_state(schema)?;
         self.hand_over_document(run, schema, since)?;
         self.note_report_management_state(schema)?;
-        if let Some(empty) = self.empty_run_error(run, schema) {
+        if let Some(empty) = self.empty_run_error(run) {
             return Err(empty);
         }
         // A raise still to come calls whoever is bound then, so it leaves nobody out.

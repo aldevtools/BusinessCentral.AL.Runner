@@ -2009,7 +2009,12 @@ impl Run {
         }
     }
 
-    pub(crate) fn all_items(&self) -> Vec<ItemRef> {
+    /// How many data items the report has, those of its extensions included.
+    pub(crate) fn item_count(&self) -> usize {
+        self.all_items().len()
+    }
+
+    fn all_items(&self) -> Vec<ItemRef> {
         let mut out: Vec<ItemRef> = (0..self.report().items.len()).map(ItemRef::Base).collect();
         for k in 0..self.exts.len() {
             let added = self.ext_ir(k).map_or(0, |x| x.added.len());
