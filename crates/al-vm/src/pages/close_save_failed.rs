@@ -41,7 +41,7 @@ pub(super) enum Route {
     /// `TestPage.Close()`.
     TestClose,
     /// A built-in action the test invokes: OK, Cancel, Yes, No.
-    Builtin,
+    Builtin { ok: bool },
     /// Every other close: `CurrPage.Close()`, the platform's close after a handler, a page run.
     Other,
 }
@@ -131,7 +131,10 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
-        self.pages.close_save_year2 = (route == Route::TestClose && self.top_level(st)).then_some(false);
+        let year2 = matches!(route, Route::TestClose | Route::Builtin { ok: true })
+            && self.top_level(st)
+            && self.year2_save_measured(st);
+        self.pages.close_save_year2 = year2.then_some(false);
         let r = self.save_row(st);
         self.pages.close_save_year2 = self.pages.close_save_year2.filter(|&raised| raised && r.is_err());
         st.borrow_mut().close.saving = false;
@@ -140,24 +143,6 @@ impl Session {
             self.pages.close_save_raised_in = self.error_raised_in;
         }
         r
-    }
-
-    /// `save_parts` of a close; the SQL range error of year 2 of a part's row at the test's Close is wrapped too.
-    pub(super) fn save_parts_at_close(
-        &mut self,
-        st: &St,
-        handler_close: Option<bool>,
-        test_close: bool,
-    ) -> Result<(), Signal> {
-        self.pages.close_save_year2 = (test_close && self.test_opened(st)).then_some(false);
-        let saved = self.save_parts(st, handler_close);
-        match (self.pages.close_save_year2.take(), saved) {
-            (Some(true), Err(Signal::Error(mut e))) => {
-                e.code = "TestWrapped".into();
-                Err(Signal::Error(e))
-            }
-            (_, saved) => saved,
-        }
     }
 
     /// After the close of `page_close`: the error of a failed save of a page the test opened becomes TestWrapped, and the page
@@ -203,6 +188,9 @@ impl Session {
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
+        if year2 {
+            st.borrow_mut().close.note_year2_save_failed();
+        }
         // The pinned Card's row is a stored one. A pending new row is inserted once corrected (`note_failed_edit`), under
         // the assumption when the next Close inserts it (corpus PR 2507 TC_Card_N_I_DLG_SET_E).
         if !pinned || st.borrow().draft {
@@ -392,12 +380,12 @@ impl Session {
         let top = pending && self.top_level(st);
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
             ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
-            ("api", Route::TestClose | Route::Builtin)
+            ("api", Route::TestClose | Route::Builtin { .. })
                 if top && by_edit && self.page_property_true(st, "DelayedInsert") =>
             {
                 "OK"
             }
-            ("api", Route::Builtin) if run_modal && self.page_property_true(st, "DelayedInsert") => "OK",
+            ("api", Route::Builtin { .. }) if run_modal && self.page_property_true(st, "DelayedInsert") => "OK",
             _ => return None,
         };
         assume(Assumption::CloseSaveErrorPageTypes);

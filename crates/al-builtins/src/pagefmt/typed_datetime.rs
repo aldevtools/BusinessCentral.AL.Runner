@@ -173,7 +173,11 @@ fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outco
     // A tab may follow the first blank.
     let time = rest.trim_start_matches([' ', '\t']);
     // A date with a `:` is not measured before a clock text.
-    let after_date = if time.is_empty() || date.contains([':', '\t']) { None } else { date_day(date, f) };
+    let after_date = if time.is_empty() || date.contains([':', '\t']) {
+        None
+    } else {
+        date_day(date, f)
+    };
     let read = match after_date {
         // The refusal wins over the outcome `not valid` that a longer spelling has. With four decimals it is that one.
         // Before `A` the refusal is another reader's (`02/04/27 13:00 A`).
@@ -284,7 +288,11 @@ fn without_date(t: &str, f: &ControlFormat) -> Option<Typed> {
     Some(match shape(t).as_str() {
         "9" | "99" => {
             let (y, m, _) = civil_from_day(f.work_date?);
-            match t.parse().ok().filter(|d| (1..=crate::iso::days_in_month(y, m)).contains(d)) {
+            match t
+                .parse()
+                .ok()
+                .filter(|d| (1..=crate::iso::days_in_month(y, m)).contains(d))
+            {
                 Some(d) => Typed::Value(moment(day_from_civil(y, m, d), 0)),
                 None => Typed::NotEvaluated,
             }
@@ -316,7 +324,11 @@ fn colon_without_date(t: &str, f: &ControlFormat) -> Option<Typed> {
         return Some(Typed::NotEvaluated);
     }
     let zeros = parts.iter().filter(|p| p.bytes().all(|b| b == b'0')).count();
-    let date = if zeros == 0 { month_day(&parts, f).map(|day| moment(day, 0)) } else { None };
+    let date = if zeros == 0 {
+        month_day(&parts, f).map(|day| moment(day, 0))
+    } else {
+        None
+    };
     Some(match (suffix, date) {
         (Some(_), _) if parts.len() != 2 => return None,
         // `AM` and `PM` spelled out are not valid; the one letter after a date is not evaluated.
@@ -815,13 +827,20 @@ mod tests {
         let at = |t: &str| stored(t);
         for date in ["03/05/25", "3/5/25", "03/05/2025", "2025-03-05"] {
             for blanks in [" ", "  ", "    ", "          ", " \t"] {
-                assert_eq!(at(&format!("{date}{blanks}12.34")), "2025-03-05 12:34:00.000", "{date}{blanks:?}");
+                assert_eq!(
+                    at(&format!("{date}{blanks}12.34")),
+                    "2025-03-05 12:34:00.000",
+                    "{date}{blanks:?}"
+                );
                 assert_eq!(at(&format!("{date}{blanks}25:00")), "NotEvaluated", "{date}{blanks:?}");
                 assert_eq!(at(&format!("{date}{blanks}12.34.")), "NotEvaluated", "{date}{blanks:?}");
             }
         }
         for (want, texts) in [
-            ("2025-03-05 00:00:00.000", &["03/05/25\t12.34", "03/05/25\t25:00", "03/05/2025\t12:34"][..]),
+            (
+                "2025-03-05 00:00:00.000",
+                &["03/05/25\t12.34", "03/05/25\t25:00", "03/05/2025\t12:34"][..],
+            ),
             ("2512-03-05 00:00:00.000", &["03/05/2512.34", "03/05/2512:34"]),
             ("2525-03-05 00:00:00.000", &["03/05/2525:00"]),
             (
@@ -869,7 +888,10 @@ mod tests {
             ("2026-05-06 00:00:00.000", &["5:06"]),
             ("2027-02-04 17:06:00.000", &["020427 1706"]),
             ("2027-01-28 17:00:00.000", &["workdate 5 PM"]),
-            ("2025-03-05 12:34:00.000", &["030525 12.34", "3-5-25 12.34", "3.5.25 12.34"]),
+            (
+                "2025-03-05 12:34:00.000",
+                &["030525 12.34", "3-5-25 12.34", "3.5.25 12.34"],
+            ),
             ("2026-03-05 12:34:00.000", &["3/5 12.34"]),
             ("2026-12-24 12:34:00.000", &["t 12.34"]),
             ("2027-01-28 12:34:00.000", &["w 12.34"]),
@@ -878,7 +900,16 @@ mod tests {
                 assert_eq!(at(text), want, "{text:?}");
             }
         }
-        for text in ["0:00", "9:05", "1:2:3", "123", "0030", "23:59:59.999", "12:00 AM", "0:30 A"] {
+        for text in [
+            "0:00",
+            "9:05",
+            "1:2:3",
+            "123",
+            "0030",
+            "23:59:59.999",
+            "12:00 AM",
+            "0:30 A",
+        ] {
             assert!(!refused_time_text(text), "{text}");
         }
         for text in

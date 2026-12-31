@@ -338,7 +338,7 @@ impl Session {
         let quiet = self.quiet_parts_at_new_host_close(st)?;
         let route = match (test_close, swallow_save_errors && via_action) {
             (true, _) => Route::TestClose,
-            (false, true) => Route::Builtin,
+            (false, true) => Route::Builtin { ok: action == "OK" },
             (false, false) => Route::Other,
         };
         let keep_save_error = handler_close == Some(true)
@@ -350,6 +350,11 @@ impl Session {
             c.borrow_mut().quiet_at_close = false;
         }
         match save {
+            Err(Signal::Error(_)) if self.pages.close_save_year2 == Some(true) && route != Route::TestClose => {
+                self.pages.close_save_year2 = None;
+                self.swallow_year2_save(st);
+                return Ok(Value::Null);
+            }
             Err(Signal::Error(e)) if swallow_save_errors && self.closes_despite_failed_save(st, action, &e) => {}
             Err(Signal::Error(e)) if swallow_save_errors => {
                 self.refuse_page_run_save_error_at_action(page_run, st, &e)?;
