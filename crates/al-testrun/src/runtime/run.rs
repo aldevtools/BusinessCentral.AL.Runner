@@ -1152,7 +1152,7 @@ fn run_codeunit_inner(
                         session
                             .store_mut()
                             .watch_appends(company_open.partner_login.tables.clone());
-                        session.last_error = Default::default();
+                        session.reset_test_errors();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         al_builtins::assumptions::add_hit_bits(session.later_marks());
@@ -1501,7 +1501,7 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                scratch.keep_stack(&name, e, &lowered.program, stacks);
+                scratch.keep_failure(&name, e, session, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
@@ -1555,6 +1555,7 @@ fn run_codeunit_inner(
                     assumptions: marks,
                     ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
                     refusal: scratch.refusal_sites.of(&name),
+                    errors_before_failure: scratch.errors_before_of(&name),
                 });
             }
             if covering {
@@ -1697,6 +1698,7 @@ fn not_run_after_panic(
                 entry: None,
                 assumptions: Vec::new(),
                 ran_after_refused: None,
+                errors_before_failure: Vec::new(),
                 refusal: None,
             });
         }

@@ -79,6 +79,8 @@ impl Session {
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
+            // Report text only, emptied when a test starts.
+            trapped: _,
             // What ran between two marks (ADR-087): no mark outlives a call.
             effect_log: _,
             depth: _,

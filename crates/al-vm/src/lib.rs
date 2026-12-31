@@ -110,6 +110,7 @@ mod dispatch;
 pub mod dotnet;
 mod effect_log;
 mod effects;
+mod trapped_errors;
 pub use effect_log::{
     Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
 };
@@ -897,6 +898,8 @@ pub struct Session {
     pub last_error: AlError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
+    /// What a failure report shows of the errors before it (trapped_errors.rs). AL code never reads it.
+    trapped: trapped_errors::TrappedErrors,
     depth: usize,
     /// Emptied vectors of call values (arguments, a frame's slots, a builtin's operands), taken again by the next call
     /// (`spare_vec`, `return_vec`): a call of a procedure or a builtin allocates nothing once there are some.
@@ -1555,6 +1558,7 @@ impl Session {
             engine,
             last_error: AlError::default(),
             caught_errors: 0,
+            trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),

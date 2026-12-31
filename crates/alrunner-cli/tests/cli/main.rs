@@ -22,6 +22,7 @@ mod run;
 mod seed;
 mod sequence_beside_steps;
 mod timings;
+mod unhandled_page;
 
 fn alrunner(args: &[&str]) -> Output {
     alrunner_with(args, &[])

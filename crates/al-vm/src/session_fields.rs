@@ -204,6 +204,8 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // Report text only, never read by AL code (`trapped_errors.rs`); emptied when a test starts.
+                trapped,
                 // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
                 // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
                 effect_log,
