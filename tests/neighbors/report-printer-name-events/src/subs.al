@@ -164,3 +164,82 @@ codeunit 50407 "PN Download Sub"
     begin
     end;
 }
+
+report 50401 "PN Word"
+{
+    DefaultLayout = Word;
+    WordLayout = 'src/w.docx';
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "PN Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Codeunit "PN Log";
+    begin
+        Log.Add('PRE');
+    end;
+}
+
+report 50402 "PN Late Binder"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = 'src/l.rdlc';
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "PN Row")
+        {
+            column(No; "No.") { }
+        }
+    }
+
+    var
+        Second: Codeunit "PN Second Name Sub";
+
+    trigger OnPreReport()
+    var
+        Log: Codeunit "PN Log";
+    begin
+        BindSubscription(Second);
+        Log.Add('PRE');
+    end;
+}
+codeunit 50408 "PN Answer Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Answer: Text;
+
+    procedure Use(Name: Text)
+    begin
+        Answer := Name;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'GetPrinterName', '', false, false)]
+    local procedure OnName(ReportID: Integer; var PrinterName: Text[250])
+    begin
+        PrinterName := CopyStr(Answer, 1, 250);
+    end;
+}
+
+codeunit 50409 "PN Last Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'GetPrinterName', '', false, false)]
+    local procedure OnName(ReportID: Integer; var PrinterName: Text[250])
+    var
+        Log: Codeunit "PN Log";
+    begin
+        Log.Add('last [' + PrinterName + ']');
+    end;
+}
