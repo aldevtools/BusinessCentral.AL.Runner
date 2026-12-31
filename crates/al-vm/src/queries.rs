@@ -842,11 +842,11 @@ impl Session {
         {
             let mut buf = blob.borrow_mut();
             let len = buf.bytes.len();
-            // In a Blob a write since the first file moved the position or changed bytes; a File keeps the length test, as
-            // its writers and `File.Seek` write where they always did.
+            // The length test is main's. A Blob whose position a rule of `xml-write-declared-encoding` set (`xml_position`)
+            // takes a write since the first file over that file, so there the position and the bytes must be as saved too.
             let after_csv = out.len() >= len
                 && matches!(&self.report.csv_written, Some((b, saved)) if std::sync::Arc::ptr_eq(b, &blob)
-                    && saved.len() == len && (buf.file || (buf.write_pos == 0 && *saved == buf.bytes)));
+                    && saved.len() == len && (buf.file || !buf.xml_position || (buf.write_pos == 0 && *saved == buf.bytes)));
             if after_csv {
                 buf.write_pos = 0;
                 buf.xml_position = false;

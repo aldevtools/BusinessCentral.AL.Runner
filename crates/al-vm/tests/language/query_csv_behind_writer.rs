@@ -89,6 +89,97 @@ codeunit 50100 "CW Probe"
 }
 "#;
 
+/// Served or refused per row as main answers it (the neighbor rows `WDE Two Saves`, run on main's binary).
+/// `S<n>` saves and `W<n>` writes through OutStream `n`, `N<n>` creates it anew; `1:` has one OutStream, `2:` two.
+const MAIN_SERVES: &[&str] = &[
+    "1:S1",
+    "1:S1,S1",
+    "1:S1,S1,S1",
+    "1:S1,N1,S1",
+    "1:S1,N1,W1,S1",
+    "1:S1,W1,N1,S1",
+    "2:S1",
+    "2:S2",
+    "2:S1,S1",
+    "2:S1,S2",
+    "2:S2,S1",
+    "2:S2,S2",
+    "2:S1,S1,S1",
+    "2:S1,S2,S1",
+    "2:S2,S1,S2",
+    "2:S2,S2,S1",
+    "2:S1,S1,S2",
+    "2:S2,S1,S1",
+    "2:S1,N2,S2",
+    "2:S1,N2,S1",
+    "2:S1,N2,W2,S2",
+    "2:S1,N2,W2,S1",
+    "2:S1,W1,N2,S2",
+];
+
+const MAIN_REFUSES: &[&str] = &[
+    "1:W1,S1",
+    "1:S1,W1,S1",
+    "1:S1,S1,W1,S1",
+    "2:W1,S2",
+    "2:W2,S1",
+    "2:S1,W1,S1",
+    "2:S1,W1,S2",
+    "2:S1,W2,S1",
+    "2:S1,W2,S2",
+    "2:S2,W1,S1",
+    "2:S2,W1,S2",
+    "2:S2,W2,S1",
+    "2:S2,W2,S2",
+    "2:S1,S2,W1,S2",
+    "2:S2,S1,W2,S1",
+    "2:S1,S2,W2,S2",
+];
+
+#[test]
+fn a_second_csv_answers_as_on_main() {
+    let mut source = SRC.to_string() + "codeunit 50101 \"CW Table\"\n{\n";
+    let rows: Vec<(&str, bool)> = MAIN_SERVES
+        .iter()
+        .map(|row| (*row, true))
+        .chain(MAIN_REFUSES.iter().map(|row| (*row, false)))
+        .collect();
+    for (at, (row, _)) in rows.iter().enumerate() {
+        let (streams, steps) = row.split_once(':').unwrap();
+        source += &format!(
+            "procedure R{at}()\nvar Q: Query \"CW Query\"; TempBlob: Record \"CW Blob\" temporary; \
+             S1: OutStream; S2: OutStream;\nbegin\nTempBlob.Content.CreateOutStream(S1);\n"
+        );
+        if streams == "2" {
+            source += "TempBlob.Content.CreateOutStream(S2);\n";
+        }
+        for step in steps.split(',') {
+            let (op, stream) = step.split_at(1);
+            source += &match op {
+                "S" => format!("Q.SaveAsCsv(S{stream});\n"),
+                "W" => format!("S{stream}.WriteText('Z');\n"),
+                _ => format!("TempBlob.Content.CreateOutStream(S{stream});\n"),
+            };
+        }
+        source += "end;\n";
+    }
+    source += "}\n";
+    let other: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (row, served))| {
+            let answer = Built::from_source(&source).run_in("CW Table", &format!("R{at}"));
+            let as_main = match &answer {
+                Ok(_) => *served,
+                Err(Signal::Unsupported(_)) => !*served,
+                Err(_) => false,
+            };
+            (!as_main).then(|| format!("{row} (main serves: {served}): {:?}", answer.err()))
+        })
+        .collect();
+    assert!(other.is_empty(), "{}", other.join("\n"));
+}
+
 #[test]
 fn a_csv_behind_a_writer_is_refused() {
     let run = |routine: &str| Built::from_source(SRC).run_in("CW Probe", routine);
