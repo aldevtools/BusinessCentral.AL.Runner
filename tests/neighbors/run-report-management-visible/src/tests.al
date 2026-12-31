@@ -246,6 +246,42 @@ codeunit 50325 "RV State Tests"
     end;
 }
 
+// The platform event GetFilename is not raised: a subscriber the test sees ends the exemption. A codeunit of its own,
+// so that no row an earlier test inserts ends it first.
+codeunit 50328 "RV Platform Name Var Tests"
+{
+    Subtype = Test;
+
+    var
+        ReportManagement: Codeunit ReportManagement;
+
+    [Test]
+    procedure PlatformGetFilenameSubscriber()
+    var
+        Sub: Codeunit "RV Sub Own Filename";
+    begin
+        Report.RunModal(Report::"RV Report", false);
+        if Sub.Count() <> 0 then
+            Error('GetFilename calls: %1', Sub.Count());
+    end;
+}
+
+// A test that does not see ReportManagement: the run goes on and GetFilename is not raised, as on main.
+codeunit 50327 "RV Platform Name Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PlatformGetFilenameSubscriber()
+    var
+        Sub: Codeunit "RV Sub Own Filename";
+    begin
+        Report.RunModal(Report::"RV Report", false);
+        if Sub.Count() <> 0 then
+            Error('GetFilename calls: %1', Sub.Count());
+    end;
+}
+
 report 50301 "RV Word Report"
 {
     UsageCategory = None;

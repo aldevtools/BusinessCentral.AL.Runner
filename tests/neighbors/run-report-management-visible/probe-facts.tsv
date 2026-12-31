@@ -23,6 +23,8 @@ design-time layout selection	none	corpus:"Test Report Events"/PlatformEvents_Rdl
 design-time layout selection	held	NOT MEASURED no cell holds one
 forward to GetFilename, the merger or print-ready	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
 forward to GetFilename, the merger or print-ready	heard	NOT MEASURED no cell of the exemption with one
+own subscriber to the platform event GetFilename	not heard	corpus:"Test Report Events"/Forwards_Rdlc_CalledPerRoute
+own subscriber to the platform event GetFilename	heard	NOT MEASURED no corpus cell subscribes to GetFilename
 call	Run	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
 call	SaveAs Pdf	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute
 call	SaveAs Word	corpus:"Test Report Events"/PlatformEvents_Rdlc_PerRoute

@@ -95,17 +95,21 @@ impl Session {
     /// for a report, and each one only reads and calls integration events of ReportManagement, which have their own check
     /// (assumption `report-run-without-output`; SelectReportLayoutCode also clears "Design-time Report Selection").
     ///
-    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard, or
-    /// [`Session::report_management_state_unmeasured`].
+    /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard,
+    /// another subscriber to the platform event GetFilename, or [`Session::report_management_state_unmeasured`].
+    /// GetFilename is not raised and no list of refused events has it, so a run that goes on would skip it silently.
     pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
+        let own = self.report_management_object();
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
             self.unraised_subscriber_since("reportmanagement", Some(e), None, since.at)
                 .is_some()
         });
-        if heard || self.report_management_state_unmeasured(schema, since)? {
+        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let named = (self.unraised_subscriber_since(&reporting, Some("getfilename"), own, since.at)).is_some();
+        if heard || named || self.report_management_state_unmeasured(schema, since)? {
             return Ok(None);
         }
-        Ok(self.report_management_object())
+        Ok(own)
     }
 
     /// Whether a subscriber the test can see listens to platform event `key` and refuses it, ReportManagement's own aside

@@ -79,6 +79,25 @@ codeunit 50319 "RV Sub Merger"
     end;
 }
 
+codeunit 50326 "RV Sub Own Filename"
+{
+    SingleInstance = true;
+
+    var
+        Calls: Integer;
+
+    procedure Count(): Integer
+    begin
+        exit(Calls);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'GetFilename', '', false, false)]
+    local procedure Heard()
+    begin
+        Calls += 1;
+    end;
+}
+
 codeunit 50320 "RV Sub PrintReady"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentPrintReady', '', false, false)]
