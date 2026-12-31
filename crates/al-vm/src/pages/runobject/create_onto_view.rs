@@ -13,8 +13,8 @@ use al_builtins::value::Value;
 use al_ir as ir;
 
 use crate::pages::pinned_body::page_table;
-use crate::pages::{Cursor, St, page_of};
-use crate::{Engine, Session, Signal, unsupported};
+use crate::pages::{Cursor, St, page_of, unsupported};
+use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
 /// new row outside its filters: every call but those of [`reads_outside_view`] refuses.
