@@ -83,21 +83,28 @@ impl Session {
         }
         let held = o.own_write || o.locked;
         let locked_now = self.tx.open.table_lock_is_contact(t.object, row.company);
-        let delete = matches!(write, StaleWrite::Delete { .. });
+        // Without a later version from the last Commit the caller writes, so a write needs no answer from here.
+        let left_behind = row.committed.is_some_and(|c| row.mine < c);
+        let (delete, method, run_trigger) = match write {
+            StaleWrite::Modify { run_trigger } => (false, RecordOp::ModifyAll, run_trigger),
+            StaleWrite::Delete { run_trigger } => (true, RecordOp::DeleteAll, run_trigger),
+        };
+        // The events and triggers of the write run before either error. `refuse_stale_modify` does that for the Modify that
+        // raises DB:RecordChanged; for the others, where there is code to run, the caller's answer stays.
+        let runs_code = self.bulk_route_known(t, method, run_trigger) != Some(false);
         if by_set && !(held && (delete || locked_now)) {
-            // The code of the write runs before this error; where there is some, the caller's answer stays.
-            let run_trigger = matches!(
-                write,
-                StaleWrite::Modify { run_trigger: true } | StaleWrite::Delete { run_trigger: true }
-            );
-            if run_trigger || self.write_heard_beyond_the_table(t, write) {
+            if runs_code {
                 return Ok(None);
             }
             assume(Assumption::BulkWriteRouteStaleBuffer);
             return Err(Self::row_just_updated());
         }
+        let writes = held && (written || locked_now);
+        if !left_behind && (writes || (delete && runs_code)) {
+            return Ok(None);
+        }
         assume(Assumption::BulkWriteRouteStaleBuffer);
-        Ok(Some(if held && (written || locked_now) {
+        Ok(Some(if writes {
             StaleVerdict::Written
         } else {
             StaleVerdict::Refused

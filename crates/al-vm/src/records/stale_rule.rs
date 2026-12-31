@@ -323,7 +323,7 @@ impl Session {
     /// Whether `write` runs a table extension's trigger of `t`, or an event subscriber of `t` hears it (the table events fire
     /// whether or not the trigger runs). A Delete counts its extension triggers either way: `StaleWrite` does not say whether
     /// it runs them.
-    pub(super) fn write_heard_beyond_the_table(&self, t: &TableDef, write: StaleWrite) -> bool {
+    fn write_heard_beyond_the_table(&self, t: &TableDef, write: StaleWrite) -> bool {
         let (triggers, events, runs): ([&str; 3], [&str; 2], bool) = match write {
             StaleWrite::Modify { run_trigger } => (
                 ["OnBeforeModify", "OnModify", "OnAfterModify"],
