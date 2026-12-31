@@ -289,6 +289,16 @@ codeunit 50890 T
         Same(Kept, 7);
     end;
 
+    // `Clear` gives a new instance that no raised run stands behind.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Global_ClearedThenGetter()
+    begin
+        Store();
+        Clear(Kept);
+        Same(Kept, 7);
+    end;
+
     local procedure Store()
     var
         Saved: Report "SVT Saved";

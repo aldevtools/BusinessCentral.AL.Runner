@@ -152,6 +152,8 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
             "{test}"
         );
     }
+    // `Clear` drops what the raised run left.
+    assert_eq!(ids("Global_ClearedThenGetter"), [Assumption::ReportExtSaveValues]);
     // Controls: a variable that never held a stored value.
     assert_eq!(ids("NothingStored_RunWithoutPage"), []);
     assert_eq!(ids("NothingStored_LaterGetter"), []);
