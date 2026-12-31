@@ -10,7 +10,8 @@
 //!
 //! The save of a host edit that an action makes first keeps the load of the part back ([`ActionSave`]). The reload of the
 //! action makes it, after `Error('')` the end of the action ([`Session::load_parts_the_save_left`]). A failed action makes no
-//! load: the part keeps its row and the next step loads it ([`Session::settle_failed_action`]).
+//! load: the part keeps its row and the next step loads it ([`Session::settle_failed_action`]). After a save that raised a
+//! text error behind the action the page never loads it, and a read that raises after the action can close the page.
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
@@ -284,7 +285,7 @@ impl Session {
     /// The end of a host action. One that succeeds or ends with `Error('')` loads its parts once, by the link the save left,
     /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
     /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
-    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`; round 9 cells `Bare_A_Q_N_d`, `Work_SB_Q_N_d`, `ChangeUpd_M_P_N`). `edited`: the test
+    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`; round 9 local BC cells `Bare_A_Q_N_d`, `Work_SB_Q_N_d`, `ChangeUpd_M_P_N`). `edited`: the test
     /// had changed the host's row. Where the error was raised decides ([`HostActionStage`]).
     pub(super) fn load_parts_the_save_left(
         &mut self,
@@ -336,7 +337,7 @@ impl Session {
             kept_back |= matches!(save, ActionSave::Saved(_));
             match save {
                 ActionSave::Saved(link) if goes_on => self.load_part_of_action(host, *control, child, link)?,
-                // The page holds a validation error and never loads the part (corpus PR 3123 round 9 cell `Change_M_P_N`).
+                // The page holds a validation error and never loads the part (round 9 local BC cell `Change_M_P_N`).
                 ActionSave::Saved(_) if stage == HostActionStage::SaveAfterFailed => {}
                 ActionSave::Saved(_) => {
                     child.borrow_mut().action_save = ActionSave::LeftByFailedAction;
@@ -357,7 +358,7 @@ impl Session {
             }
         }
         // A save that raised `Error('')` leaves the row dirty; the action still succeeds, the page shows the stored row and
-        // does not save again (corpus PR 3123 round 9 cells `Change_M_Q_N_d`, `ChangeUpd_M_Q_N`).
+        // does not save again (round 9 local BC cells `Change_M_Q_N_d`, `ChangeUpd_M_Q_N`).
         let save_may_have_raised = matches!(
             stage,
             HostActionStage::SaveAfterFailed | HostActionStage::CodeFailed { edit_saved: true }
@@ -377,7 +378,7 @@ impl Session {
     }
 
     /// "Page has to close" for the error the reads after a host action raised, the host's edit saved and its code run
-    /// (corpus PR 3123 round 9 cells): a part's OnAfterGetRecord (`Work_G_P_N`, `Bare_G_Q_N`), and, with a load of a part
+    /// (round 9 local BC cells): a part's OnAfterGetRecord (`Work_G_P_N`, `Bare_G_Q_N`), and, with a load of a part
     /// waiting, the host's OnAfterGetCurrRecord (`RWork_HC_P_N`, `RWork_HC_Q_N_d`) or its OnAfterGetRecord raising
     /// `Error('')` (`RWork_HG_Q_N`). `None`, the runner's other answer: every other trigger, an error that is not `Error`,
     /// and a page with a caption of its own, whose text is not pinned.
@@ -527,7 +528,7 @@ impl Session {
         };
         let engine = self.engine();
         let parts = host.borrow().parts.clone();
-        // What the test typed stays shown (round 9 cells `Work_O_P_S`, `Work_A_P_N`), but for a field a part links to, which
+        // What the test typed stays shown (round 9 local BC cells `Work_O_P_S`, `Work_A_P_N`), but for a field a part links to, which
         // reads the stored value (cell `BB_l_er_x_3_2_w`). The page does not save it again.
         let linked: Vec<usize> = (parts.iter())
             .filter_map(|(control, _)| page_of(&engine, host).controls[*control].part_link.as_ref())

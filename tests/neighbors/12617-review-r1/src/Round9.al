@@ -49,8 +49,23 @@ codeunit 80611 "NB SR Nine"
         end;
     end;
 
+    // Mode 'HG'/'HC' plus P or Q arms at the action; the named host trigger raises on its next run.
+    procedure HostRead(Which: Text)
+    begin
+        if Mode = 'ARMH' + Which + 'P' then begin
+            Mode := '';
+            Error('nine');
+        end;
+        if Mode = 'ARMH' + Which + 'Q' then begin
+            Mode := '';
+            Error('');
+        end;
+    end;
+
     procedure Reload()
     begin
+        if Mode in ['HGP', 'HGQ', 'HCP', 'HCQ'] then
+            Mode := 'ARM' + Mode;
         if Mode = 'RELOAD' then
             Mode := 'ARMED';
         if Mode = 'RELOADQ' then
@@ -216,6 +231,57 @@ page 80692 "NB SR Nine Titled"
         Nine: Codeunit "NB SR Nine";
 }
 
+// Host row triggers that raise after the action ran: "page has to close" (cells `RWork_HC_P_N`, `RWork_HG_Q_N`).
+page 80693 "NB SR Nine Triggers"
+{
+    PageType = Document;
+    SourceTable = "NB SR Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+            part(Lines; "NB SR Nine Part") { ApplicationArea = All; SubPageLink = "Doc No." = field("Lines Of"); }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Work)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Nine.Reload();
+                end;
+            }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        if Rec.Descr = 'D2' then
+            Rec."Lines Of" := 'D2';
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Nine.HostRead('G');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Nine.HostRead('C');
+    end;
+
+    var
+        Nine: Codeunit "NB SR Nine";
+}
+
 codeunit 80612 "NB SR Round 9 Tests"
 {
     Subtype = Test;
@@ -353,6 +419,51 @@ codeunit 80612 "NB SR Round 9 Tests"
         Host.Lines.GoToKey(20);
         Host.Descr.SetValue('S');
         Nine.Arm('RELOAD');
+        asserterror
+        begin
+            Host.Work.Invoke();
+            Error('no error');
+        end;
+        Got := GetLastErrorText();
+        Nine.Arm('');
+        Error('got [%1] then [%2]', Got, Host.Lines."Line No.".Value());
+    end;
+
+    [Test]
+    procedure HostGet_Error_NewLink()
+    begin
+        RunTriggers('HGP');
+    end;
+
+    [Test]
+    procedure HostGet_EmptyError_NewLink()
+    begin
+        RunTriggers('HGQ');
+    end;
+
+    [Test]
+    procedure HostCurr_Error_NewLink()
+    begin
+        RunTriggers('HCP');
+    end;
+
+    [Test]
+    procedure HostCurr_EmptyError_NewLink()
+    begin
+        RunTriggers('HCQ');
+    end;
+
+    local procedure RunTriggers(Mode: Text)
+    var
+        Host: TestPage "NB SR Nine Triggers";
+        Got: Text;
+    begin
+        Data();
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Host.Lines.GoToKey(20);
+        Host.Descr.SetValue('D2');
+        Nine.Arm(Mode);
         asserterror
         begin
             Host.Work.Invoke();

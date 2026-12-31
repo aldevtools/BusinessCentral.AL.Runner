@@ -18,3 +18,4 @@ part link	cells	field() or const() without a Provider
 test move before a host move	cells	part with OnAfterGetCurrRecord
 action trigger	cells	no OnAction, page extension calls CurrPage.Update
 host dirty	cells	before an action, host without row triggers|save changes the link
+action error place	cells	in OnAction

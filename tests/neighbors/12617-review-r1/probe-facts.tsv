@@ -81,3 +81,11 @@ action effect	next step after a failed action	corpus-pr3123:"LT SL Action Tests"
 action effect	action commits, then fails	corpus-pr3123:"LT SL Action Tests"/BA_m_er_cx_3_2_w
 action effect	action writes the link field, then Error with empty text	NOT MEASURED in the corpus: local probe cell BA_m_rl_x_3_2_w, host field not served: main answer (issue 12700)
 action effect	second action after a failed action	corpus-pr3123:"LT SL Action Tests"/BB_m_er_x_3_2_a
+action error place	in OnAction	corpus-pr3123:"LT SL Action Tests"/BB_m_er_x_3_2_w
+action error place	extension trigger of an action without OnAction	NOT MEASURED in the corpus: local BC probe, round 9 cell Bare_B_P_N
+action error place	action event subscriber	NOT MEASURED in the corpus: local BC probe, round 9 cell Bare_SB_P_N
+action error place	save after the action with a text	NOT MEASURED in the corpus: local BC probe, round 9 cell Change_M_P_N
+action error place	save after the action with empty text	NOT MEASURED in the corpus: local BC probe, round 9 cell Change_M_Q_N_d
+action error place	part OnAfterGetRecord after the action	NOT MEASURED in the corpus: local BC probe, round 9 cell Work_G_P_N
+action error place	host OnAfterGetCurrRecord with a load waiting	NOT MEASURED in the corpus: local BC probe, round 9 cell RWork_HC_P_N
+action error place	host OnAfterGetRecord, empty text	NOT MEASURED in the corpus: local BC probe, round 9 cell RWork_HG_Q_N
