@@ -226,7 +226,7 @@ const DECIDED: &str = "No,No,Yes,0";
 // Review round 1 of PR 9727, H1: login subscriber S1 writes a row, the cache's own setup-ask subscriber fills the list in
 // that ask, then login subscriber S2 sets Decided outside any raise. The gate's probe measured no change before the
 // subscriber's: main's refusal. The second run does not lift it: every ask adds to the list, and BC asks for more tables than
-// the runner (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`; `second_login::refuse_counted_asks`).
+// the runner (cell "earlier setup ask fill", BC 28.5: `No,No,Yes,17`; `second_login::refuse_unmade_asks`).
 #[test]
 fn an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused() {
     let partner_app = format!(

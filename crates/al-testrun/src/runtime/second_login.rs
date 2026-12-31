@@ -23,24 +23,60 @@ use std::time::Duration;
 /// database, and the runner does not (assumption `partner-login-through-microsoft`).
 const ASKED_ON_BC_ONLY: [i32; 5] = [2000000073, 472, 2000000175, 2000000184, 2000000185];
 
-/// Refuses in `session`, a second run's after its login, the reads of every SingleInstance codeunit that the asks of
-/// [`ASKED_ON_BC_ONLY`] would still change: BC made those asks, so what it holds there is not BC's value (a holder that
-/// counts its asks: 17 on BC, 8 here). They are made in `twin`, another session at the same start, so `session` keeps its
-/// state. `Err` when they leave anything else behind, or change a codeunit `session` has no instance of: no result of the
-/// second run counts then.
-pub(super) fn refuse_counted_asks(
+/// The tables BC asks before that login with the System Application alone.
+const ASKED_WITH_SYSTEM_APPLICATION: [i32; 2] = [2000000073, 9008];
+
+/// The tables BC asks there besides [`ASKED_WITH_SYSTEM_APPLICATION`] and [`ASKED_ON_BC_ONLY`] once the Base Application
+/// is installed. A BC test container has it also for a program that does not load it.
+const ASKED_WITH_BASE_APPLICATION: [i32; 10] = [9150, 9151, 9152, 9153, 1990, 3712, 1997, 1991, 1992, 1996];
+
+/// Refuses in `session`, a second run's after its login, the reads of every SingleInstance codeunit whose value depends on
+/// the trigger setup asks of BC's login that `session` did not make: those [`ASKED_ON_BC_ONLY`] (a holder that counts its
+/// asks: 17 on BC, 8 here), made in a session `after_login`; and for a program without the Base Application those
+/// [`ASKED_WITH_BASE_APPLICATION`], made in a session `before_login`, since a holder that keeps its first value does not
+/// change any more after it. One that any ask fills holds the same with both lists, so the short list is asked first.
+pub(super) fn refuse_unmade_asks(
+    lowered: &Lowered,
+    session: &mut Session,
+    after_login: impl FnOnce() -> Option<Session>,
+    before_login: impl FnOnce() -> Option<Session>,
+) -> Result<(), NotOpened> {
+    refuse_changed_by(lowered, session, after_login, &[], &ASKED_ON_BC_ONLY)?;
+    let base = |app: &al_ir::AppInfo| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID);
+    if lowered.program.apps.iter().any(base) {
+        return Ok(());
+    }
+    refuse_changed_by(
+        lowered,
+        session,
+        before_login,
+        &ASKED_WITH_SYSTEM_APPLICATION,
+        &ASKED_WITH_BASE_APPLICATION,
+    )
+}
+
+/// Refuses in `session` the reads of every SingleInstance codeunit that the asks of `counted` change after those of
+/// `first`. They are made in `twin`, another session from the same start, so `session` keeps its state. `Err` when they
+/// leave anything else behind, or change a codeunit `session` has no instance of: no result of the second run counts then.
+fn refuse_changed_by(
     lowered: &Lowered,
     session: &mut Session,
     twin: impl FnOnce() -> Option<Session>,
+    first: &[i32],
+    counted: &[i32],
 ) -> Result<(), NotOpened> {
     const WHO: &str = "the trigger setup asks of BC's login that the runner does not make";
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let changed = twin().map(|mut twin| -> Result<_, NotOpened> {
+        let ask = |twin: &mut Session, tables: &[i32]| {
+            crate::install::call_before_first_test(lowered, twin, WHO, |s| {
+                tables.iter().try_for_each(|&table| s.ask_setup_of(table))
+            })
+        };
+        ask(&mut twin, first)?;
         let (before, held) = (twin.left_stamp(), twin.held_singles());
         let since = twin.store_mut().change_counter();
-        crate::install::call_before_first_test(lowered, &mut twin, WHO, |s| {
-            ASKED_ON_BC_ONLY.iter().try_for_each(|&table| s.ask_setup_of(table))
-        })?;
+        ask(&mut twin, counted)?;
         let after = twin.left_stamp();
         let mut change = before.changed(&after);
         // The stamp holds a record's filters by their number only: the codeunits are compared by all they hold.
@@ -48,7 +84,7 @@ pub(super) fn refuse_counted_asks(
         let rows = !twin.store_mut().tables_changed_since(since).is_empty();
         let nothing_else = !rows && change.is_empty() && before.group1_changed(&after).is_empty();
         // Two moments of one session: the comparison of the holder watch, whatever the depth of a value.
-        Ok(twin.singles_changed_since(held).filter(|_| nothing_else))
+        Ok(nothing_else.then(|| twin.singles_changed_since(held)))
     });
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);

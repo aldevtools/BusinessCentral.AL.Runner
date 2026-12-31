@@ -471,8 +471,9 @@ impl Session {
     }
 
     /// The SingleInstance codeunits (object index) that hold other than at `before`, a moment of this same session; one
-    /// with no comparable form counts as changed. `None`: one the session had no instance of then differs from a new one.
-    pub fn singles_changed_since(&mut self, mut before: HeldSingles) -> Option<BTreeSet<usize>> {
+    /// with no comparable form counts as changed, and so does one the session had no instance of then that differs from a
+    /// new one.
+    pub fn singles_changed_since(&mut self, mut before: HeldSingles) -> BTreeSet<usize> {
         let mut changed = BTreeSet::new();
         for o in self.single_instances() {
             let now = self.holder_form(o, &mut before.declared);
@@ -480,15 +481,11 @@ impl Session {
                 Some(then) => then.clone(),
                 None => self.declared_form(o, &mut before.declared),
             };
-            if now.is_some() && then == now {
-                continue;
+            if now.is_none() || then != now {
+                changed.insert(o);
             }
-            if !before.forms.contains_key(&o) {
-                return None;
-            }
-            changed.insert(o);
         }
-        Some(changed)
+        changed
     }
 }
 
@@ -645,10 +642,10 @@ codeunit 50403 Memo
         let mut s = Session::new(engine);
         let inst = s.codeunit_instance(memo);
         let held = s.held_singles();
-        assert_eq!(s.singles_changed_since(held), Some(BTreeSet::new()));
+        assert_eq!(s.singles_changed_since(held), BTreeSet::new());
         let held = s.held_singles();
         let in_use = inst.borrow_mut();
-        assert_eq!(s.singles_changed_since(held), Some([memo].into()));
+        assert_eq!(s.singles_changed_since(held), [memo].into());
         drop(in_use);
     }
 

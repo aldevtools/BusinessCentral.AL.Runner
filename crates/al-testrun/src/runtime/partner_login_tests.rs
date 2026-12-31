@@ -145,7 +145,7 @@ fn run_lazy(stop: &str, tests: &[&str]) -> OutcomesAndHits {
 }
 
 // A holder that depends on the number of setup asks before the login keeps the first refusal, although the second run opens:
-// BC asks for more tables than the runner (`second_login::refuse_counted_asks`; 17 on BC 28.5 where the runner counts 8,
+// BC asks for more tables than the runner (`second_login::refuse_unmade_asks`; 17 on BC 28.5 where the runner counts 8,
 // `login_enum_list_cache_tests.rs` an_enum_list_cache_changed_by_an_earlier_setup_ask_fill_keeps_the_read_refused). So does
 // every test when an ask writes a row or first makes a holder. A holder an ask fills for a table both ask is served.
 #[test]
@@ -175,6 +175,43 @@ fn a_holder_that_counts_the_setup_asks_keeps_the_first_refusal() {
     }
     let o = run("if TableId = 154 then L.Fill('ask');");
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+// A holder that fills on the ask for a table only the Base Application's login code writes (9150; BC gives "ask" where that
+// app is installed): a program that does not load the app makes no such ask, so the login fills it here, and the read stays
+// refused. One that the short list of the System Application fills too (2000000073) is served. A program that loads the Base
+// Application gets no second check: here nothing writes 9150, so the second run's value stands.
+#[test]
+fn a_holder_only_a_base_application_ask_fills_stays_refused_without_that_app() {
+    let run = |asked: &str, base: &[(&str, &[&str], &str)]| {
+        let [sys, partner] = lazy_apps("");
+        let partner = partner.replace(
+            "begin L.Fill('ask');",
+            &format!("begin if TableId in [{asked}] then L.Fill('ask');"),
+        );
+        let tests = lazy_tests(READS_LAZY);
+        let mut apps = base.to_vec();
+        apps.extend([
+            ("dep", &[][..], &*sys),
+            ("dep2", &["dep"], &partner),
+            ("main", &["dep2"], &tests),
+        ]);
+        let publishers = [
+            ("dep", "Microsoft"),
+            ("dep2", "Probe"),
+            (al_ir::BASE_APPLICATION_APP_ID, "Microsoft"),
+        ];
+        let mut o = outcomes_and_hits_with(&apps, &publishers, "T", TestIsolation::Codeunit).0;
+        o.remove(0).1
+    };
+    let refused = run("9150", &[]);
+    assert!(not_run_for(&refused, "changed it before the first test"), "{refused:?}");
+    assert_eq!(run("2000000073, 154, 9150", &[]), Outcome::Pass);
+    let with_base = run("9150", &[(al_ir::BASE_APPLICATION_APP_ID, &[], "")]);
+    assert!(
+        matches!(&with_base, Outcome::Fail(why) if why.contains("from login")),
+        "{with_base:?}"
+    );
 }
 
 // The check compares what a holder holds by value, whatever the type of the global: one that every ask changes stays refused,

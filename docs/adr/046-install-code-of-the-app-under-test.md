@@ -1464,14 +1464,14 @@ the event to the partner subscribers alone, and refuses a test that reads such a
    those codeunits, the second run does not open.
    After the login of the second run, a separate session at the same start asks the trigger setup of the five tables that
    BC asks and the runner does not: 2000000073, 472, 2000000175, 2000000184 and 2000000185
-   (`second_login::refuse_counted_asks`). The state before and after these asks is compared by value, for every global of
+   (`second_login::refuse_unmade_asks`). The state before and after these asks is compared by value, for every global of
    every SingleInstance codeunit; a global without a value to compare counts as changed. A test that reads a SingleInstance
    codeunit they change is refused again. When they change rows or other session state, or make a SingleInstance codeunit
    that does not hold its start values, or one of them is refused or fails, no result of the second run counts.
    A program that loads no app with the Base Application's app id gets a second check. A BC test container has every
    Microsoft app, also for apps that depend on the System Application alone, and there BC asks ten more tables: 9150 to
    9153, 1990, 3712, 1997, 1991, 1992 and 1996. A session at the same start, before the login, asks 2000000073 and 9008
-   (the list of the System Application alone) and then these ten (`second_login::refuse_counted_asks`). A SingleInstance
+   (the list of the System Application alone) and then these ten (`second_login::refuse_unmade_asks`). A SingleInstance
    codeunit that the ten change is refused again. When the second run's login made no instance of it, no result of the
    second run counts. A program with the Base Application gets no such check.
 3. Only the tests refused for that reason take their result from the second run. Every one of them carries the assumption
