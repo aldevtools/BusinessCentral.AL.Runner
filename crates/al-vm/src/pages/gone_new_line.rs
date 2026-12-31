@@ -14,6 +14,7 @@
 //! pages/deleted-rows). Entry points: `gone_blank_line_move`, `gone_blank_line_second_action`,
 //! `card_query_close_before_forced_close`.
 
+use super::forced_close_events::GoneRowRule;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -101,35 +102,33 @@ impl Session {
     /// `D:30/Q:OK:20;X:20`). OnAfterGetRecord runs for the row the card moves to, before OnQueryClosePage, whether it lies
     /// after or before the deleted one (:4372 Y89_CA_Get_OpenEdit_3Row_delcur_last `D:30/G:30;G:20;Q:OK:20;X:20`, :4378
     /// _delcur_first `D:10/G:10;G:20;Q:OK:20;X:20`, :4420 Y89_CA_Modal_Get_3Row_DeleteCurrentLast; OnAfterGetCurrRecord does
-    /// not run for it). A page that finds its own rows is not pinned and is refused.
-    pub(super) fn rec_after_forced_close(&mut self, st: &St) -> Result<(), Signal> {
+    /// not run for it). By `GoneRowRule::KeepsRow` Rec stays as it is. A page that finds its own rows is not pinned and is refused.
+    pub(super) fn rec_after_forced_close(&mut self, st: &St, rule: GoneRowRule) -> Result<(), Signal> {
         if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return unsupported("a card that finds its own rows, closed by its deleted row (not pinned)");
         }
         let rec = self.page_rec(st);
-        for which in [">", "<"] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if matches!(
-                self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?,
-                Value::Boolean(true)
-            ) {
-                let found = probe.borrow().clone();
-                *rec.borrow_mut() = found;
-                st.borrow_mut().gone_closed_on_row = true;
-                return self.populate_current(st);
+        if rule == GoneRowRule::KeepsRow {
+            // Before the rule the page moved on, and OnAfterGetRecord ran for the row it moved to.
+            if self.declares_or_ext_declares(st, "onaftergetrecord") && self.neighbor_of_gone_row(&rec)?.is_some() {
+                assume(Assumption::ForcedCloseEvents);
             }
+            self.note_gone_rec(st);
+            return Ok(());
+        }
+        if let Some(found) = self.neighbor_of_gone_row(&rec)? {
+            *rec.borrow_mut() = found.borrow().clone();
+            st.borrow_mut().gone_closed_on_row = true;
+            return self.populate_current(st);
         }
         let table = rec.borrow().table as usize;
         let mut fresh = self.initial_fields(table);
-        let engine = self.engine();
-        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
-        if matches!(page_type, "card" | "document") && !self.has_own_repeater(st) {
+        if rule == GoneRowRule::MovesOn && !self.has_own_repeater(st) {
             // The blank record takes the value of each field the view filters to one (probe R8 of the entry: SourceTableView,
             // RunPageLink, RunPageView, SetTableView, the caller's record and the test's own filter).
             let in_view = self.blank_in_view(&self.view_at_close(st, &rec), false);
-            if self.runs_close_code(st) && !Self::same_stored_images(&fresh, &in_view) {
-                assume(Assumption::ForcedCloseEvents);
+            if !Self::same_stored_images(&fresh, &in_view) {
+                self.note_gone_rec(st);
             }
             fresh = in_view;
         }
@@ -139,7 +138,22 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the client reads the row once more after an action closed a card: a stored row, unless the card was closed by
+    /// The row after `rec` in its view, else the one before it.
+    fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
+        for which in [">", "<"] {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            self.ret_used = true;
+            if matches!(
+                self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?,
+                Value::Boolean(true)
+            ) {
+                return Ok(Some(probe));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether the client reads the row once more after an action closed a card:a stored row, unless the card was closed by
     /// its deleted row and moved to another row, which OnAfterGetRecord already read before OnQueryClosePage (no read follows
     /// the close: corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last, corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_first, the log ends `X:20`).
     pub(super) fn reads_row_after_close(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {

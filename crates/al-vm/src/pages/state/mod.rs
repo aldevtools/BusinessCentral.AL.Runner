@@ -450,6 +450,18 @@ pub enum MainClose {
     Refused,
 }
 
+/// How the action ran whose effects a page settles, for the close a deleted row forces (`pages/forced_close_events.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActionRoute {
+    /// No settling action, or one the close is not measured after.
+    #[default]
+    Other,
+    /// The page's OnAction.
+    OnAction,
+    /// A RunObject codeunit with TableNo, which got the page's record and left it on the same row.
+    PassedRec,
+}
+
 /// The test client's state for one page (ADR-012). Fields grow with the
 /// behaviours the corpus pins. A new field starts at its type's default (`PageState::closed`).
 #[derive(Default)]
@@ -1110,8 +1122,8 @@ pub struct PageState {
     /// was stored): a later close that is refused while the page still shows them is served, also after another action
     /// (`pages/forced_close_events.rs`).
     pub forced_close_vetoed: Option<(Vec<Value>, bool)>,
-    /// The running action is the page's OnAction, settling (`settle_on_action`): the one route the close events are measured on.
-    pub settling_on_action: bool,
+    /// The action whose effects the page settles now (`settle_on_route`).
+    pub action_route: ActionRoute,
     /// That veto came in the running action: the read of the page that follows an action is not made again.
     pub forced_close_vetoed_in_action: bool,
     /// The blank line of a top-level list took key filter values (a journal filtered to one template and batch, open on no row or

@@ -8,8 +8,9 @@
 use super::modal_close_outside_lookup::EMPTY_ERROR_TEXT;
 use super::page_run_close::PageRunClose;
 use super::relation_lookup_close::closing_error;
-use super::state::ModalRun;
+use super::state::{ActionRoute, ModalRun};
 use super::*;
+use crate::events::Subscriber;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::AlError;
 use al_builtins::record_fields::Fields;
@@ -24,6 +25,19 @@ pub(super) enum ForcedClose {
     Closes,
     Stays,
     Raised(Signal),
+}
+
+/// What the forced close of a page does with Rec, and whether it raises the close events (`gone_row_rule`).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum GoneRowRule {
+    /// A shape that is not measured, or measured and not served: the answer before the rule. No event, a blank record.
+    Before,
+    /// The OnAction of a page over the database: the next row, else a blank record with the values the view filters to.
+    MovesOn,
+    /// A RunObject codeunit that got Rec, or the OnAction of a page over a temporary table: Rec keeps the values of the deleted
+    /// row and the page reads no other (cells E_B_DelR_2, C_DelR_2, C_OthR_1, E_BT_DelA_2, CT_DelR_2 of the matrix
+    /// tests/neighbors/forced-close-events-review-r5).
+    KeepsRow,
 }
 
 /// Whose code a step of the forced close runs.
@@ -54,34 +68,82 @@ fn closing_step_error(e: &AlError) -> Signal {
 }
 
 impl Session {
-    /// Whether the forced close of page `st` raises OnQueryClosePageEvent and OnClosePageEvent: a measured shape with a
-    /// subscriber that runs, closed by the page's OnAction. Every other one raises neither, the answer before the rule.
-    /// How the page was opened is no fact: 48 openings by the test, `Page.Run`, `Page.RunModal`, a Page variable, a RunObject
-    /// action, a card of a list and a lookup all raise them (standalone probes R6 and R7 of the entry).
-    fn forced_close_raises_events(&self, st: &St, row_deleted: bool) -> bool {
-        if !row_deleted || self.page_rec(st).borrow().temporary {
-            return false;
-        }
-        let (object, on_action) = {
+    /// The rule for the forced close of page `st` after the action it settles. How the page was opened is no fact: 48 openings
+    /// by the test, `Page.Run`, `Page.RunModal`, a Page variable, a RunObject action, a card of a list and a lookup all close
+    /// the same way (standalone probes R6 and R7 of the entry).
+    pub(super) fn gone_row_rule(&self, st: &St, still_stored: bool) -> GoneRowRule {
+        let (object, route) = {
             let s = st.borrow();
-            (s.object as usize, s.settling_on_action)
+            (s.object as usize, s.action_route)
         };
         let engine = self.engine();
-        let events = &engine.events;
-        let heard = CLOSE_EVENTS
-            .iter()
-            .any(|e| events.is_heard(object, e, |o| self.is_bound_object(o)));
-        // A subscriber without compiled code cannot run: the event is not raised.
-        let runs = !CLOSE_EVENTS.iter().any(|e| events.lacks_code(object, e));
-        let page = page_of(&engine, st);
-        on_action
-            && heard
-            && runs
-            && matches!(engine.object_facts[object].page_type_lower(), "card" | "document")
-            && !page.ext_triggers.iter().any(|(n, _, _)| CLOSE_TRIGGERS.contains(&n.as_str()))
+        let measured_page = matches!(engine.object_facts[object].page_type_lower(), "card" | "document")
             // No cell has a page that finds its own rows.
             && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
+            && !self.declares(st, "onnextrecord");
+        if still_stored || !measured_page || !self.close_code_served(st, object) {
+            return GoneRowRule::Before;
+        }
+        match (route, self.page_rec(st).borrow().temporary) {
+            (ActionRoute::OnAction, false) => GoneRowRule::MovesOn,
+            (ActionRoute::OnAction, true) | (ActionRoute::PassedRec, _)
+                if !self.has_own_repeater(st) && !self.part_runs_close_code(st) =>
+            {
+                GoneRowRule::KeepsRow
+            }
+            _ => GoneRowRule::Before,
+        }
+    }
+
+    /// Whether the close code of page `st` itself is served: a page extension declares a close trigger only beside the page's own
+    /// (cells X_*), and every subscriber of the close events that runs has code.
+    fn close_code_served(&self, st: &St, object: usize) -> bool {
+        let engine = self.engine();
+        let refused = |s: &Subscriber| {
+            s.can_run(|o| self.is_bound_object(o))
+                && engine
+                    .blocked
+                    .get(s.object)
+                    .and_then(|o| o.get(s.routine))
+                    .is_some_and(Option::is_some)
+        };
+        let lacks_code = CLOSE_EVENTS
+            .iter()
+            .any(|e| engine.events.lacks_code(object, e, refused));
+        let only_in_extension = page_of(&engine, st)
+            .ext_triggers
+            .iter()
+            .any(|(n, _, _)| CLOSE_TRIGGERS.contains(&n.as_str()) && !self.declares(st, n));
+        !lacks_code && !only_in_extension
+    }
+
+    /// Whether a part of page `st`, shown or hidden, runs close code.
+    fn part_runs_close_code(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.parts
+            .iter()
+            .chain(&s.hidden_parts)
+            .any(|(_, p)| self.runs_close_code(p))
+    }
+
+    /// Whether a subscriber of the close events of page `st` runs.
+    fn close_events_heard(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        CLOSE_EVENTS
+            .iter()
+            .any(|e| self.engine.events.is_heard(object, e, |o| self.is_bound_object(o)))
+    }
+
+    /// Rec of page `st`, closed by its deleted row, is not what it was before the rule: marks the run where AL code can see it,
+    /// the close code of the page or, after a RunModal that hands it back, the code that opened the page (cells M_N_*, G_NT_*).
+    pub(super) fn note_gone_rec(&self, st: &St) {
+        let handed_back = {
+            let s = st.borrow();
+            s.modal && !s.statement_run
+        };
+        if handed_back || self.runs_close_code(st) {
+            assume(Assumption::ForcedCloseEvents);
+        }
     }
 
     /// The part whose close code runs with the forced close. Measured: one shown part that declares both close triggers, on
@@ -113,32 +175,56 @@ impl Session {
         }
     }
 
-    /// Settles page `st` after its `OnAction`, the one route the close events are measured on. The mark of the route ends
-    /// with the call, also when it returns an error; what an earlier veto left stays (a second action raises no close event
-    /// and the next close is refused as the first, cells *veto_again and *veto_run).
-    /// `settle`: the action left something to settle.
+    /// Settles page `st` after its `OnAction`. `settle`: the action left something to settle. `moved_other`: it left another row
+    /// in Rec, which no cell measures for a temporary source.
     pub(super) fn settle_on_action(&mut self, st: &St, settle: bool, moved_other: bool) -> Result<(), Signal> {
-        st.borrow_mut().forced_close_vetoed_in_action = false;
-        if !settle {
-            return Ok(());
-        }
-        st.borrow_mut().settling_on_action = true;
-        let settled = if moved_other {
-            self.settle_after_action(st)
+        let route = if moved_other && self.page_rec(st).borrow().temporary {
+            ActionRoute::Other
         } else {
-            match self.modal_page_left_its_row(st) {
-                Ok(false) => self.settle_after_action(st),
-                other => other.map(|_| ()),
-            }
+            ActionRoute::OnAction
         };
-        st.borrow_mut().settling_on_action = false;
+        self.settle_on_route(st, route, |session| {
+            if settle && (moved_other || !session.modal_page_left_its_row(st)?) {
+                session.settle_after_action(st)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Settles page `st` after a RunObject codeunit. `passed`: the key of the row the codeunit got as its Rec, `None` for one
+    /// without TableNo: the page stays open then when the row is gone (cells C_AllR_*, al-runner issue 12789), which is not
+    /// served.
+    pub(super) fn settle_after_codeunit(&mut self, st: &St, passed: Option<Vec<Value>>) -> Result<(), Signal> {
+        let route = match passed {
+            Some(key) if Self::same_values(&key, &self.row_key(&self.page_rec(st))?) => ActionRoute::PassedRec,
+            _ => ActionRoute::Other,
+        };
+        self.settle_on_route(st, route, |session| session.settle_after_action(st))
+    }
+
+    /// Runs `settle` with the mark of the route, which ends with the call, also when it returns an error. What an earlier veto
+    /// left stays (a second action raises no close event and the next close is refused as the first, cells *veto_again and
+    /// *veto_run).
+    fn settle_on_route(
+        &mut self,
+        st: &St,
+        route: ActionRoute,
+        settle: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        {
+            let mut s = st.borrow_mut();
+            s.forced_close_vetoed_in_action = false;
+            s.action_route = route;
+        }
+        let settled = settle(self);
+        st.borrow_mut().action_route = ActionRoute::Other;
         settled
     }
 
     /// The close code of the forced close. Without the events only the page's own triggers run, and an error of theirs comes
     /// out as it is: the answer before the rule.
-    pub(super) fn run_forced_close_code(&mut self, st: &St, row_deleted: bool) -> Result<ForcedClose, Signal> {
-        let events = self.forced_close_raises_events(st, row_deleted);
+    pub(super) fn run_forced_close_code(&mut self, st: &St, rule: GoneRowRule) -> Result<ForcedClose, Signal> {
+        let events = rule != GoneRowRule::Before && self.close_events_heard(st);
         let (events, part) = self.forced_close_part(st, events)?;
         if !events {
             self.card_query_close_before_forced_close(st)?;

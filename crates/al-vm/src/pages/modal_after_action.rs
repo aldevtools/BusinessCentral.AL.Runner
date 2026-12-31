@@ -4,7 +4,7 @@
 //! `settle_after_action`).
 
 use super::empty_after_action::SettledRow;
-use super::forced_close_events::ForcedClose;
+use super::forced_close_events::{ForcedClose, GoneRowRule};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -196,14 +196,19 @@ impl Session {
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
         let one_record = Self::reads_one_record(page_type) && self.left_row_rule(st);
-        // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same.
-        let measured = one_record && !st.borrow().statement_run;
         let mut left = None;
         let mut closes_on = None;
         let rec = self.page_rec(st);
         let stored = self.stored_row(&rec)?;
         let still_stored = stored.is_some();
-        if one_record && !self.page_view_has_rows(st) {
+        let rule = self.gone_row_rule(st, still_stored);
+        let keeps_row = rule == GoneRowRule::KeepsRow;
+        // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same. A modal
+        // page that keeps the deleted row hands it back, also one over a temporary table (cells M_BT_*, G_NT_*, L_CT_*).
+        let measured = (one_record || keeps_row && st.borrow().modal) && !st.borrow().statement_run;
+        if keeps_row {
+            left = measured.then(|| rec.borrow().fields.clone());
+        } else if one_record && !self.page_view_has_rows(st) {
             let own_record = std::mem::take(&mut st.borrow_mut().own_set_record);
             let typable = self.line_to_type_in(st, page_type)?;
             closes_on = match stored.filter(|_| self.reads_by_key(st, page_type, typable)) {
@@ -224,13 +229,13 @@ impl Session {
         match closes_on {
             // The close triggers see the record the caller gets (matrix `record-after-close`, codeunits CQ).
             Some(fields) => rec.borrow_mut().fields = fields,
-            None => self.rec_after_forced_close(st)?,
+            None => self.rec_after_forced_close(st, rule)?,
         }
         // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
         if (still_stored || not_blank) && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        let raised = match self.run_forced_close_code(st, !still_stored)? {
+        let raised = match self.run_forced_close_code(st, rule)? {
             ForcedClose::Stays => return Ok(()),
             ForcedClose::Closes => None,
             ForcedClose::Raised(error) => {
