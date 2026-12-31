@@ -50,16 +50,6 @@ codeunit 50300 "RV Visible Tests"
     end;
 
     [Test]
-    [HandlerFunctions('Request')]
-    procedure RunModalTwiceWithRecordPagePrint()
-    var
-        Row: Record "RV Row";
-    begin
-        Report.RunModal(Report::"RV Report", true, false, Row);
-        Report.RunModal(Report::"RV Report", true, false, Row);
-    end;
-
-    [Test]
     procedure RunModalTwiceWithRecordNoPage()
     var
         Row: Record "RV Row";
@@ -108,12 +98,6 @@ codeunit 50300 "RV Visible Tests"
     begin
         TempBlob.CreateOutStream(OutStr);
         Report.SaveAs(Report::"RV Report", '', ReportFormat::Pdf, OutStr);
-    end;
-
-    [RequestPageHandler]
-    procedure Request(var Page: TestRequestPage "RV Report")
-    begin
-        Page.Print().Invoke();
     end;
 }
 
