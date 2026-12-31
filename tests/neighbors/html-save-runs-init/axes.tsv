@@ -20,3 +20,13 @@ target: start	cells	static
 target: parameters string	cells	none
 target: RecordRef	cells	no
 target: reportextension	cells	none
+# gate: al-vm/src/report_save/html_init.rs, rerun_raised_init, keep_raised_init and html_refused
+raised: next use	cells	procedure call|UseRequestPage(false)|SetTableView|Html save|SaveAsHtml
+raised: rerun ends	cells	error|success
+raised: error kind	rule
+raised: default layout	cells	RDLC
+raised: global OnInitReport wrote before it raised	cells	discarded
+second save: first save	cells	Html save ended with the format error
+second save: format	cells	Html
+static: error kind	rule
+static: Word only start	rule

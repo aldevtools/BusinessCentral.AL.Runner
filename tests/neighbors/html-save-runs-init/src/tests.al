@@ -518,52 +518,55 @@ codeunit 50131 "HSI Tests"
         exit(R);
     end;
 
+    // T39 to T42 and T48 expect BC's cells of corpus PR 3119, codeunit "H8 Html Globals Tests"
+    // (Variable_InitError, Variable_InitErrorThenSucceeds, Variable_TwoSaves). No cell measures
+    // the others: they expect main's answer.
     [Test]
     procedure T39_Raised_Procedure()
     begin
-        Expect('', RaisedThen('poke'));
+        Expect('poke=|boom|i; poke=|boom|i; poke=g1|ok|i;', RaisedThen('poke'));
     end;
 
     [Test]
     procedure T40_Raised_SetTableView()
     begin
-        Expect('', RaisedThen('view'));
+        Expect('poke=|boom|i; view=|boom|i; poke=g1|ok|i;', RaisedThen('view'));
     end;
 
     [Test]
     procedure T41_Raised_UseRequestPageFalse()
     begin
-        Expect('', RaisedThen('nopage'));
+        Expect('poke=|boom|i; nopage=|boom|i; poke=g1|ok|i;', RaisedThen('nopage'));
     end;
 
     [Test]
     procedure T42_Raised_HtmlSave()
     begin
-        Expect('', RaisedThen('html'));
+        Expect('poke=|boom|i; html=|boom|i; poke=g1|ok|i;', RaisedThen('html'));
     end;
 
     [Test]
     procedure T43_Raised_GetterKept()
     begin
-        Expect('', Ops(true, 'poke', 'getpage', 'poke'));
+        Expect('poke=|boom|i; getpage=No|ok| poke=1|ok|', Ops(true, 'poke', 'getpage', 'poke'));
     end;
 
     [Test]
     procedure T44_Raised_RunKept()
     begin
-        Expect('', Ops(true, 'poke', 'run', 'poke'));
+        Expect('poke=|boom|i; run=|ok| poke=g1|ok|i;', Ops(true, 'poke', 'run', 'poke'));
     end;
 
     [Test]
     procedure T45_Raised_XmlSaveKept()
     begin
-        Expect('', Ops(true, 'poke', 'xml', 'poke'));
+        Expect('poke=|boom|i; xml=Yes|ok| poke=1|ok|', Ops(true, 'poke', 'xml', 'poke'));
     end;
 
     [Test]
     procedure T46_Raised_ClearThenProcedure()
     begin
-        Expect('', Ops(true, 'poke', 'clear', 'poke'));
+        Expect('poke=|boom|i; clear=|ok| poke=g1|ok|i;', Ops(true, 'poke', 'clear', 'poke'));
     end;
 
     [Test]
@@ -581,18 +584,23 @@ codeunit 50131 "HSI Tests"
         Log.SetQuitting(true);
         R += Op(Rep, 'poke', O);
         Log.SetQuitting(false);
-        Expect('', R);
+        // The second run of OnInitReport is measured; what its Quit does to the call is not, so
+        // the value is main's.
+        Expect('poke=|boom|i; poke=1|ok|i;', R);
     end;
 
     [Test]
     procedure T48_TwoHtmlSaves()
     begin
-        Expect('', Ops(false, 'html', 'htmlstmt', 'poke'));
+        Expect(
+            'html=No|ok|i; htmlstmt=|The object has been run. Use the function CLEAR(Report).| poke=g1|ok|',
+            Ops(false, 'html', 'htmlstmt', 'poke'));
     end;
 
     [Test]
     procedure T49_HtmlSave_Xml()
     begin
+        // Main refuses the second save here and no cell measures it, so no value is compared.
         Expect('', Ops(false, 'html', 'xml', 'poke'));
     end;
 
@@ -605,13 +613,15 @@ codeunit 50131 "HSI Tests"
         Start(O);
         Log.SetQuitting(false);
         Log.SetRaising(false);
-        Expect('', Op(Rep, 'html', O) + ' ' + Op(Rep, 'clear', O) + ' ' + Op(Rep, 'html', O));
+        Expect(
+            'html=No|ok|i; clear=|ok| html=No|ok|i;',
+            Op(Rep, 'html', O) + ' ' + Op(Rep, 'clear', O) + ' ' + Op(Rep, 'html', O));
     end;
 
     [Test]
     procedure T51_HtmlSave_Run_HtmlSave()
     begin
-        Expect('', Ops(false, 'html', 'run', 'html'));
+        Expect('html=No|ok|i; run=|ok| html=No|ok|i;', Ops(false, 'html', 'run', 'html'));
     end;
 
     [Test]
@@ -625,6 +635,6 @@ codeunit 50131 "HSI Tests"
         ClearLastError();
         asserterror R := Rep.Poke();
         Log.SetRaising(false);
-        Expect('', GetLastErrorText() + '|' + Rep.Poke() + '|' + Log.Take());
+        Expect('boom|1|i;', GetLastErrorText() + '|' + Rep.Poke() + '|' + Log.Take());
     end;
 }
