@@ -141,7 +141,7 @@ impl Session {
         }
         let mut view = self.client_view(last)?;
         let from = view.at;
-        let end = self.client_load(st, line, &mut view, from, 1)?;
+        let end = self.client_load(st, line, &mut view, (from, 1), load_size())?;
         let read: Vec<WindowRow> = view.held[from..=end].iter().flatten().cloned().collect();
         let mut s = st.borrow_mut();
         let mut rows = s.window.to_vec();

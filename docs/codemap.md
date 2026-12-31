@@ -215,6 +215,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
 - `option_captions.rs`: captions.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
+- `autoinc/refusal.rs`: why a `Truncate` cannot run, and what AL sees of it. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
@@ -235,6 +236,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/action_save.rs`: Whether the client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: Moves in the list after SaveRecord alone. Entry: `list_move`.
+- `pages/filter_new_line/opened_row.rs`: Header filter while the page stands on its opening row. Entry: `opened_row_refresh`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -315,7 +317,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (68 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`. `handed_back.rs`: the mark of a record a closed page handed back. `read_only_writes.rs`: writes of a read-only platform table.
+- `records/` (68 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -351,6 +353,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `sleep_budget.rs`: Time the `Sleep` calls of one test asked for, and its limit. Entry: `Session::start_sleep_budget`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
+- `install_facts.rs`: what install code leaves that the runtime cannot know (ADR-046). Entry: `InstallFacts`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it.
