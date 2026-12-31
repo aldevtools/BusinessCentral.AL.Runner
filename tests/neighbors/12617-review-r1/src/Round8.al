@@ -374,12 +374,6 @@ codeunit 80609 "NB SR Round 8 Tests"
     end;
 
     [Test]
-    procedure CleanHost_PartReadAfterAction_Error()
-    begin
-        OnDoc('', '', 'ArmReload', 'page||20||e20 r20 A e20 e30 e20 e10 r20 X');
-    end;
-
-    [Test]
     procedure Plain_SavedHost_Error()
     begin
         OnDoc('S', '', 'Plain', 'outer|S|20|20|e20 r20');
@@ -414,6 +408,13 @@ codeunit 80609 "NB SR Round 8 Tests"
     procedure DelayedInsert_Error()
     begin
         Delayed('P', 'no error|P|A');
+    end;
+
+    // The last test: main refuses it, which flags every test after it.
+    [Test]
+    procedure CleanHost_PartReadAfterAction_Error()
+    begin
+        OnDoc('', '', 'ArmReload', 'page||20||e20 r20 A e20 e30 e20 e10 r20 X');
     end;
 
     [ModalPageHandler]
