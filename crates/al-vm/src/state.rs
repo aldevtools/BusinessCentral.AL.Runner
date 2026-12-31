@@ -1095,8 +1095,8 @@ pub(crate) struct ReportState {
     pub(crate) request_captions: Vec<(std::rc::Weak<RefCell<Instance>>, String, Option<String>)>,
     /// `CurrReport.PrintOnlyIfDetail` of the running processing-only report: set by its setter, cleared when a run starts.
     pub(crate) print_only_if_detail: bool,
-    /// The Blob buffer the last `Query.SaveAsCsv` wrote, and its length then (see `queries.rs`, `query_save_csv`).
-    pub(crate) csv_written: Option<(al_builtins::stream::BlobRef, usize)>,
+    /// The Blob buffer the last `Query.SaveAsCsv` wrote, and its content then (see `queries.rs`, `query_save_csv`).
+    pub(crate) csv_written: Option<(al_builtins::stream::BlobRef, Vec<u8>)>,
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,

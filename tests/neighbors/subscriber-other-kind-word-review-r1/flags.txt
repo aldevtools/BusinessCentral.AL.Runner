@@ -1,2 +1,0 @@
-# Compile of the dependency app: only what the tests reach. With the cache the whole app is compiled, and the subscriber always runs.
---no-compile-cache

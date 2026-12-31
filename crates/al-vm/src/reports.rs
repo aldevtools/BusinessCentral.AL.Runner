@@ -2182,7 +2182,7 @@ impl Session {
         let (blob, encoding) = match args.get(at + 2) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::OutStream(blob, encoding, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     (blob.clone(), *encoding)
                 }
                 other => return unsupported(format!("{id} to {}, which is not an OutStream", other.describe())),
