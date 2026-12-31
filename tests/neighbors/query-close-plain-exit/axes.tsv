@@ -1,0 +1,8 @@
+# gate: al-sema/src/lower/query_close_answer.rs, applies and start; al-vm/src/pages.rs, query_close_answer
+trigger form	rule
+named return value	rule
+hand-on by reference	rule
+owner of the trigger	rule
+host	rule
+page type	no-shape	the trigger computes its answer before the page reads it; how each page type acts on Yes or No is unchanged
+request page owner	no-shape	the trigger computes its answer before the request page reads it; how a request page acts on Yes or No is unchanged

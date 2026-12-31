@@ -1,0 +1,29 @@
+# axis	value	cell
+trigger form	absent	corpus-pr3186:"QCXTests"/Card_Absent
+trigger form	end without exit	corpus-pr3186:"QCXTests"/Card_Fall
+trigger form	plain exit as only statement	corpus-pr3186:"QCXTests"/Card_OnlyExit
+trigger form	plain exit inside if	corpus-pr3186:"QCXTests"/Card_IfExit_PlainExit
+trigger form	exit(false) after if	corpus-pr3186:"QCXTests"/Card_IfExit_ExitFalse
+trigger form	exit(true)	corpus-pr3186:"QCXTests"/Card_ExitTrue
+trigger form	exit(false)	corpus-pr3186:"QCXTests"/Card_ExitFalse
+named return value	set to true, plain exit	corpus-pr3186:"QCXTests"/Card_NamedTrue_PlainExit
+named return value	set to false, plain exit	corpus-pr3186:"QCXTests"/Card_NamedFalse_PlainExit
+named return value	set to true, end	corpus-pr3186:"QCXTests"/Card_NamedTrue_Fall
+named return value	set to false, end	corpus-pr3186:"QCXTests"/Card_NamedFalse_Fall
+named return value	never set, plain exit	corpus-pr3186:"QCXTests"/Card_NamedUnset_PlainExit
+named return value	never set, end	corpus-pr3186:"QCXTests"/Card_NamedUnset_Fall
+hand-on by reference	set to false	corpus-pr3020:"PTA Trigger Rule Tests"/CloseVarSetFalseOnPage
+hand-on by reference	read	corpus-pr3020:"PTA Trigger Rule Tests"/CloseVarReadSeesYesOnPage
+hand-on by reference	Clear on OnModifyRecord	corpus-pr3020:"PTA Trigger Rule Tests"/ModifyClearOnExtension
+owner of the trigger	page	corpus-pr3186:"QCXTests"/Card_OnlyExit
+owner of the trigger	page and page extension	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitOnPageAndExtension_Closes
+owner of the trigger	page extension, false by reference	corpus-pr3020:"PTA Trigger Rule Tests"/CloseVarSetFalseOnExtension
+owner of the trigger	request page of a report	corpus-pr3020:"PTA Trigger Answer Tests"/QueryClose_BareExitOnRequestPage_RunsTheReport
+host	TestPage Close and OK	corpus-pr3186:"QCXTests"/Card_OnlyExit
+host	RunModal with OK, Cancel and left open	corpus-pr3186:"QCXTests"/Modal_OnlyExit
+host	request page with a temporary source table	corpus-pr3186:"QCXTests"/Src_OnlyExit
+host	request page without a source table	corpus-pr3186:"QCXTests"/Plain_OnlyExit
+page type	Card	corpus-pr3186:"QCXTests"/Card_OnlyExit
+page type	other page types	NOT MEASURED the corpus cells use a Card; the reporter's repro of issue 12341 uses ListPlus
+request page owner	report	corpus-pr3186:"QCXTests"/Plain_OnlyExit
+request page owner	XmlPort	NOT MEASURED the probe has no XmlPort
