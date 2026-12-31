@@ -508,6 +508,10 @@ pub struct RecordState {
     /// another version: a page that puts another row's fields into the buffer brings that row's version. Read only by al-vm
     /// `changed_system_id.rs`.
     pub row_id: Option<(i64, [u8; 16])>,
+    /// The committed row version a read without a lock gave the buffer, before the open transaction had written or locked the
+    /// table. It counts only while the buffer holds that version. Set by every load, carried by every copy of the buffer
+    /// but a page's. Read only by al-vm `records/stale_rule.rs` `changed_since_free_read`.
+    pub free_read: Option<i64>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -1165,11 +1169,13 @@ impl RecordState {
         }
     }
 
-    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
-    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
+    /// Copies the whole record buffer of `src` between a page and a record: the fields and the mark of the row version they
+    /// hold. Every copy of one buffer into another calls this, or `take_buffer_marks` where the copy converts the fields
+    /// itself. No cell writes through a page's buffer, so `free_read` does not go with it.
     pub fn take_buffer(&mut self, src: &RecordState) {
         self.fields = src.fields.clone();
         self.take_buffer_marks(src);
+        self.free_read = None;
     }
 
     /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
@@ -1178,12 +1184,13 @@ impl RecordState {
         self.marked_only = src.marked_only;
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
-    /// go on from another variable's row (`key_walk`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`, `free_read`). The own walk
+    /// does not go on from another variable's row (`key_walk`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
+        self.free_read = src.free_read;
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
@@ -1196,7 +1203,9 @@ impl RecordState {
     /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
     pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
         if !std::ptr::eq(dst, src) {
-            dst.borrow_mut().take_buffer_marks(&src.borrow());
+            let mut dst = dst.borrow_mut();
+            dst.take_buffer_marks(&src.borrow());
+            dst.free_read = None;
         }
     }
 

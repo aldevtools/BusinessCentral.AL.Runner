@@ -1239,7 +1239,7 @@ impl Session {
                         ));
                     }
                 }
-                if verdict == StaleVerdict::Refused {
+                if matches!(verdict, StaleVerdict::Refused | StaleVerdict::ChangedSinceFreeRead) {
                     return Err(self.record_changed(t, rec)?);
                 }
             }
@@ -1912,6 +1912,7 @@ impl Session {
         let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
+        let free_read = self.free_read_of_load(&t, rec, version, via_get || via_sysid || via_find)?;
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
@@ -1931,6 +1932,7 @@ impl Session {
             r.position = passes.then_some(pk);
             self.assumed_value_load(&mut r, &t, row);
             r.row_origin = origin;
+            r.free_read = free_read;
             r.version_entry = entry;
             r.row_id = row_id;
             r.own_read = own_read;
@@ -2909,6 +2911,9 @@ pub(crate) enum StaleVerdict {
     Written,
     /// Stale: the write fails with DB:RecordChanged.
     Refused,
+    /// The row changed in the open transaction since a read without a lock gave the buffer its committed version: the write
+    /// fails with DB:RecordChanged (`Session::changed_since_free_read`).
+    ChangedSinceFreeRead,
 }
 
 /// `s` with the text `GetLastErrorText(true)` answers for it, when it is an AL error.

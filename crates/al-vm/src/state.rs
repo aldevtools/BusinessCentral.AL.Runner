@@ -39,6 +39,9 @@ pub(crate) struct TxState {
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
+    /// The test method before the running one had `TransactionModel::None` (`Session::begin_test_model`): BC then accepts the
+    /// stale write that `records/stale_rule.rs` `changed_since_free_read` raises (corpus PR 3180, "LT SW Model Tests" M13).
+    pub(crate) after_none_test: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
     /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.

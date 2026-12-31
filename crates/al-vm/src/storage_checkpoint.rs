@@ -199,6 +199,7 @@ impl Session {
     /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
     /// (`runner_rollback::Log::begins_auto_rollback`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
+        self.tx.after_none_test = self.tx_model == crate::transactions::TxModel::None;
         self.tx_model = model;
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {

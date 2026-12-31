@@ -18,6 +18,10 @@
 //! 5. Otherwise refused with DB:RecordChanged (`Session::record_changed`); Modify(true) runs OnModify first
 //!    (`Session::stale_own_insert_modify_refused`).
 //!
+//! A buffer the last Commit did not leave behind is written, but for one case: a read without a lock gave it a committed row
+//! before the open transaction wrote or locked the table (`RecordState::free_read`), and another variable changed the row
+//! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
+//!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
 //! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
 //! shape of reads of other tables (`read_of_others_only`).
@@ -135,7 +139,18 @@ impl Session {
             return Ok(verdict);
         }
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.
-        if mine >= theirs || !committed.is_some_and(|c| mine < c) {
+        if mine >= theirs || !left_behind {
+            let runs_code = match write {
+                StaleWrite::Modify { .. } => false,
+                StaleWrite::Delete { run_trigger } => {
+                    self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) != Some(false)
+                }
+            };
+            let written = self.tx.open.writes.len();
+            if !runs_code && self.changed_since_free_read(t, rec, pk, (mine, theirs, committed), written) {
+                assume(Assumption::StaleWriteAfterFreeRead);
+                return Ok(StaleVerdict::ChangedSinceFreeRead);
+            }
             return Ok(StaleVerdict::Fresh);
         }
         match origin.filter(|o| o.version == mine) {
@@ -185,6 +200,89 @@ impl Session {
             }
             None => Ok(StaleVerdict::Refused),
         }
+    }
+
+    /// `RecordState::free_read` of a load into `rec` that read `version`: the committed version, when the read took no lock
+    /// (no level or ReadUncommitted on the variable, no FindSet(true) through it, no LockTable of the table) and the open
+    /// transaction had not written the table (corpus PR 3180, "LT SW Tests" Source_*, Next_*, State_*). What another variable
+    /// locked by its own level or its FindSet(true) does not matter (State_OtherVariable*). `by_record_read`: a Get,
+    /// GetBySystemId, Find or Next. A read under another company or lock, or after a rollback, has no cell.
+    pub(crate) fn free_read_of_load(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        version: Option<&Value>,
+        by_record_read: bool,
+    ) -> Result<Option<i64>, Signal> {
+        let Some(Value::BigInteger(v)) = version else {
+            return Ok(None);
+        };
+        let open = &self.tx.open;
+        let free = {
+            let r = rec.borrow();
+            by_record_read
+                && !r.temporary
+                && r.company.is_none()
+                && matches!(r.read_isolation.assigned(), 0 | crate::recmeta::ISOLATION_READ_UNCOMMITTED)
+                && !r.read_isolation.found_for_update()
+        };
+        let unlocked = !open.table_locked(t.object)
+            && matches!(
+                open.locks.lock_unpinned,
+                None | Some(crate::state::UnpinnedLock::LockingRead | crate::state::UnpinnedLock::RecordRefLockTable)
+            );
+        if !free
+            || !unlocked
+            || *v > self.tx.committed_row_version
+            || self.tx.rolled_back
+            || open.writes.iter().any(|w| w.table == t.object)
+        {
+            return Ok(None);
+        }
+        let written = self.store_for(rec)?.written_since_commit(&self.cx_for(rec, t)?, t);
+        Ok((!written).then_some(*v))
+    }
+
+    /// Whether a write through `rec` of the row `pk` raises DB:RecordChanged because the row changed since a free read gave the
+    /// buffer its version ([`Session::free_read_of_load`]; corpus PR 3180, "LT SW Tests"). `versions`: the buffer's, the stored
+    /// row's and the last committed one; `written`: how many entries of the write log come before the write's own.
+    /// The row's writes are the measured ones (OtherWrite_*): a Modify, a Delete, or an Insert or a Rename through a Record. Any
+    /// other write of the table, a rollback, another LockTimeout and a test right after a TransactionModel::None test keep
+    /// main's answer.
+    pub(crate) fn changed_since_free_read(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        (mine, theirs, committed): (i64, i64, Option<i64>),
+        written: usize,
+    ) -> bool {
+        let tx = &self.tx;
+        let r = rec.borrow();
+        if r.free_read != Some(mine)
+            || mine >= theirs
+            || committed != Some(mine)
+            || r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
+            || r.company.is_some()
+            || tx.rolled_back
+            || tx.after_none_test
+            || !tx.lock_timeout
+            || self.set_version(theirs)
+        {
+            return false;
+        }
+        let mut changes = false;
+        for w in tx.open.writes.iter().take(written).filter(|w| w.table == t.object) {
+            let of_row = w.company.is_none() && same_key(&w.pk, pk);
+            match w.kind {
+                TxWriteKind::Modify | TxWriteKind::Delete => changes |= of_row,
+                TxWriteKind::Insert if !of_row => {}
+                // The log holds the old key: a Rename of another row may have made this one.
+                TxWriteKind::Insert | TxWriteKind::Rename if !w.through_recordref => changes = true,
+                _ => return false,
+            }
+        }
+        changes
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.
