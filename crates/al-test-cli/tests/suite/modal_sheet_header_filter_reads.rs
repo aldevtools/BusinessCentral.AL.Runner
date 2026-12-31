@@ -252,7 +252,7 @@ fn reads_only(extra: &str) -> String {
 }
 
 /// After a GoToKey the action reads its row twice, not three times, and the platform's close reads the row once more (the
-/// cell `F3.WI.15.K`).
+/// case "LT ORB Tests": `F3_WI_G15`).
 #[test]
 fn the_close_reads_the_row_after_an_action() {
     check(&run(&reads_only(""), "MSR Tests"), &[("GoToKeyThenKept", PASS, true)]);
@@ -268,19 +268,19 @@ fn a_page_with_a_close_trigger_reads_nothing_at_its_close() {
     );
 }
 
-/// The page held every row to the end of its view, so the filter and the action load to that end again (`F3.W.30x1.K`).
+/// The page held every row to the end of its view, so the filter and the action load to that end again ("LT ORB Tests": `F3_W_G30_G1`).
 #[test]
 fn a_page_that_held_its_view_to_the_end_loads_to_the_end() {
     check(&run(SOURCE, "MSR Tests"), &[("HeldToTheEnd", PASS, true)]);
 }
 
-/// A view of exactly 20 rows whose first row the page goes to (`F6.20.next1`): main refuses the action after it.
+/// A view of exactly 20 rows whose first row the page goes to ("LT ORB Tests": `F6_20`): main refuses the action after it.
 #[test]
 fn a_view_of_one_full_load_answers_the_action() {
     check(&run(SOURCE, "MSR Tests"), &[("OneFullLoadFirstRowDropped", PASS, true)]);
 }
 
-/// From the last of 42 rows to row 41: three loads above it at the filter too, the last one of row 1 alone (`F6.41.prev`).
+/// From the last of 42 rows to row 41: three loads above it at the filter too, the last one of row 1 alone ("LT ORB Tests": `F6_41`).
 #[test]
 fn a_filter_reads_three_loads_above_the_last_row() {
     check(&run(SOURCE, "MSR Tests"), &[("ThreeLoadsAboveTheLastRow", PASS, true)]);

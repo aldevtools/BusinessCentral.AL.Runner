@@ -112,3 +112,12 @@ rows in the view	31	corpus-pr3115:"LT ORQ Tests"/Last_31_Middle
 rows in the view	60	corpus-pr3115:"LT ORQ Tests"/Last_60_BeforeLast
 Editable	CurrPage.Editable := true	corpus-pr3115:"LT ORQ Tests"/EditableTrue_N_Empty
 Editable	CurrPage.Editable := false	corpus-pr3115:"LT ORQ Tests"/EditableFalse_All_Empty
+rows in the view	19	corpus-pr3115:"LT ORB Tests"/F6_19
+rows in the view	20	corpus-pr3115:"LT ORB Tests"/F6_20
+rows in the view	25	corpus-pr3115:"LT ORB Tests"/F2_25
+rows in the view	42	corpus-pr3115:"LT ORB Tests"/F7_42
+rows in the view	63	corpus-pr3115:"LT ORB Tests"/F7_63
+close triggers of a modal sheet	none	corpus-pr3115:"LT ORB Tests"/F2_25_Action
+last call before the platform close	action	corpus-pr3115:"LT ORB Tests"/F3_WI_G15
+held rows of a modal sheet at the filter	to the end of the view	corpus-pr3115:"LT ORB Tests"/F3_W_G30_G1
+held rows of a modal sheet at the filter	not to the end	corpus-pr3115:"LT ORB Tests"/F3_W_G1

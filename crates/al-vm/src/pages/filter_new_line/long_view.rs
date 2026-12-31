@@ -222,7 +222,7 @@ impl Session {
         if line.opened && line.on_row() && !line.back_from_line {
             let more_after = view.at + load_size() < view.rows.len();
             // A page with all three triggers that held more than one load, to the end of its view, loads every row again (corpus
-            // PR 3115, the cells `F3.W.30x1.K` and `F3.W.30x1.N`: GoToKey row 30 of 30, then row 1).
+            // PR 3115, "LT ORB Tests": `F3_W_G30_G1`, GoToKey row 30 of 30, then row 1).
             let held_to_end = {
                 let s = st.borrow();
                 s.modal && s.window.eof && s.window.holds_over_a_load()

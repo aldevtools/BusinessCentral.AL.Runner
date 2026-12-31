@@ -251,8 +251,8 @@ impl Session {
 
     /// The modal Worksheet with all three triggers shows the right rows without these rules (corpus PR 3115, "LT ORQ Tests":
     /// the cells `8.*`, `E8.*`, `L8.25.A`, `L8.25.C` and `L8.41.A`), but for a view of more rows than one load, for a view of
-    /// exactly one load whose first row the page goes to (the cell `F6.20.next1`; `F6.20.kept*`, `F6.20.nextm`, `F6.20.nextl`
-    /// and `F6.20.prev` need no rule), and for a view without rows after `CurrPage.Editable := false` (`E8.2.E`).
+    /// exactly one load whose first row the page goes to ("LT ORB Tests": `F6_20`, the next1 row; its other rows need no
+    /// rule), and for a view without rows after `CurrPage.Editable := false` (`E8.2.E`).
     fn sheet_needs_rules(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
         let rows = self.view_row_count(st)? as usize;
         if rows == load_size() {
@@ -467,7 +467,7 @@ impl Session {
     }
 
     /// The platform closes the modal Worksheet its handler left open: the page reads the row it stands on when the reads after
-    /// an action, the last call but for value reads, ended on another row (corpus PR 3115, the `F2.*` and `F3.WI.*` cells). A
+    /// an action, the last call but for value reads, ended on another row (corpus PR 3115, "LT ORB Tests": `F2_25`, `F3_WI_G15`). A
     /// close trigger and a close right after a filter have no cell: no read, as without these rules.
     pub(in crate::pages) fn opened_row_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
