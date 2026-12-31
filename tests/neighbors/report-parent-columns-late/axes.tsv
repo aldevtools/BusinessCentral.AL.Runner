@@ -1,4 +1,4 @@
-# gate: al-vm/src/reports/late_columns.rs, served_save and waits
+# gate: al-vm/src/reports/late_columns.rs, waits; al-vm/src/dataset.rs, SaveKind::of
 save call	rule
 save format	cells	Xml
 save target	cells	stream

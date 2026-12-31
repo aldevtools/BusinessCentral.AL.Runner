@@ -463,7 +463,7 @@ pub(crate) enum DataFileText {
 
 pub(crate) mod word_global;
 
-/// The two SaveAs call shapes that admit line breaks in dataset columns.
+/// The SaveAs call shapes a dataset rule asks for.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum SaveKind {
     #[default]
@@ -473,6 +473,8 @@ pub(crate) enum SaveKind {
     /// corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
     /// The column side of the rule is in `escape_column_text`.
     PlainXml,
+    /// The same save of a report variable. Only the columns that wait read it (`Dataset::columns_late`).
+    VariableXml,
     WordPdfRecordRef,
 }
 
@@ -485,11 +487,14 @@ impl SaveKind {
         parameters: &str,
         record_ref: bool,
     ) -> Self {
-        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2
-            || !parameters.is_empty()
-            || !matches!(target, crate::reports::SaveTarget::Stream(_))
-        {
+        if !parameters.is_empty() || !matches!(target, crate::reports::SaveTarget::Stream(_)) {
             return Self::Other;
+        }
+        if id != al_builtins::builtin_id::ids::REPORT_SAVEAS_2 {
+            return match (format, record_ref) {
+                ("Xml", false) => Self::VariableXml,
+                _ => Self::Other,
+            };
         }
         match (format, record_ref) {
             ("Xml", false) => Self::PlainXml,
@@ -554,8 +559,6 @@ pub(crate) struct Dataset {
     marks: Vec<Mark>,
     /// The open rows whose `DataItem` element is not written yet (`reports/late_columns.rs`).
     pub(crate) late: Vec<crate::reports::late_columns::Waiting>,
-    /// Whether rows may wait: `late_columns::served_save`.
-    pub(crate) columns_late: bool,
 }
 
 impl Dataset {
@@ -771,6 +774,12 @@ impl Dataset {
     /// Whether no data item has been opened yet, so that a region set now is the region of every item and column.
     pub(crate) fn nothing_written(&self) -> bool {
         self.body.is_empty() && self.rows == 0 && self.open.is_empty() && self.late.is_empty()
+    }
+
+    /// Whether rows may wait (`reports/late_columns.rs`): the measured saves, `SaveAs(.., ReportFormat::Xml, ..)` to a
+    /// stream with empty parameters and no RecordRef.
+    pub(crate) fn columns_late(&self) -> bool {
+        matches!(self.save_kind, SaveKind::PlainXml | SaveKind::VariableXml)
     }
 
     pub(crate) fn mark(&self) -> usize {
