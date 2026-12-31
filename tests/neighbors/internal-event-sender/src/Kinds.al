@@ -70,6 +70,18 @@ codeunit 53823 "NB Kind Refused Sub"
 
     [EventSubscriber(ObjectType::Page, Page::"NB Document", 'OnKindProtectedBusiness', '', false, false)]
     local procedure PageProtectedBusiness(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Report, Report::"NB Plain Report", 'OnKindBusiness', '', false, false)]
+    local procedure PlainReportBusiness(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB ReportPreview", 'OnKind', '', false, false)]
+    local procedure ReportPreviewPage(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB ReportProcessingOnly", 'OnKind', '', false, false)]
+    local procedure ReportProcessingOnlyPage(Txt: Text) begin end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB XmlPort", 'OnKind', '', false, false)]
+    local procedure XmlPortPage(Txt: Text) begin end;
 }
 
 codeunit 53824 "NB Kind Manual Single Sub"
@@ -186,13 +198,13 @@ codeunit 53825 "NB Kind Tests"
     end;
 
     [Test]
-    procedure Kind_NoPageType_Refused()
+    procedure Kind_NoPageType()
     begin
         Row(53823, 'NoPageType', 'Integration;Page;53864;OnKind;Yes;;Static-Automatic');
     end;
 
     [Test]
-    procedure Kind_PlainReport_Refused()
+    procedure Kind_PlainReport()
     begin
         Row(53823, 'PlainReport', 'Integration;Report;53856;OnKind;Yes;;Static-Automatic');
     end;
@@ -216,9 +228,39 @@ codeunit 53825 "NB Kind Tests"
     end;
 
     [Test]
-    procedure Kind_PageProtectedBusinessEvent_Refused()
+    procedure Kind_PageProtectedBusinessEvent()
     begin
         Row(53823, 'PageProtectedBusiness', 'Business;Page;53855;OnKindProtectedBusiness;Yes;;Static-Automatic');
+    end;
+
+    [Test]
+    procedure Kind_PlainReport_Business()
+    begin
+        Row(53823, 'PlainReportBusiness', 'Business;Report;53856;OnKindBusiness;Yes;;Static-Automatic');
+    end;
+
+    [Test]
+    procedure Kind_ReportPreview()
+    begin
+        Row(53823, 'ReportPreviewPage', 'Integration;Page;53865;OnKind;Yes;;Static-Automatic');
+    end;
+
+    [Test]
+    procedure Kind_ReportProcessingOnlyPage()
+    begin
+        Row(53823, 'ReportProcessingOnlyPage', 'Integration;Page;53866;OnKind;Yes;;Static-Automatic');
+    end;
+
+    [Test]
+    procedure Kind_XmlPortPage()
+    begin
+        Row(53823, 'XmlPortPage', 'Integration;Page;53867;OnKind;Yes;;Static-Automatic');
+    end;
+
+    [Test]
+    procedure Kind_InternalEvent_Sender()
+    begin
+        Row(53888, 'DocumentInternal', 'Internal;Page;53855;OnKindInternal;Yes;;Static-Automatic');
     end;
 
     local procedure Row(SubscriberId: Integer; SubscriberFunction: Text; Expected: Text)

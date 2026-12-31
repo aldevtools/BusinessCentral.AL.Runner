@@ -36,9 +36,13 @@ base page type	ListPlus	corpus-pr3117:"EVT EPK Row Tests"/EventRow_ListPlusPage_
 base page type	CardPart	corpus-pr3117:"EVT EPK Row Tests"/EventRow_CardPartPage_Local_Plain_Active
 base page type	StandardDialog	corpus-pr3117:"EVT EPK Row Tests"/EventRow_StandardDialogPage_Local_Plain_Active
 base page type	NavigatePage	corpus-pr3117:"EVT EPK Row Tests"/EventRow_NavigatePagePage_Local_Plain_Active
-base page type	not stated	NOT MEASURED no cell
+base page type	ReportPreview	corpus-pr3116:"EVT EVR Row Access Tests"/ReportPreviewProcessingOnlyAndXmlPortPageTypes
+base page type	ReportProcessingOnly	corpus-pr3116:"EVT EVR Row Access Tests"/ReportPreviewProcessingOnlyAndXmlPortPageTypes
+base page type	XmlPort	corpus-pr3116:"EVT EVR Row Access Tests"/ReportPreviewProcessingOnlyAndXmlPortPageTypes
+# base page type not stated (BC's default is Card): no corpus cell; measured on a local BC in the standalone matrix, every row follows the rule.
 ProcessingOnly of a base report	true	corpus-pr3117:"EVT EPK Row Tests"/EventRow_Report_Local_Plain_Active
-ProcessingOnly of a base report	not stated	NOT MEASURED in the corpus; a local BC gives the same row for a report without a layout, a report with a layout has no cell
+ProcessingOnly of a base report	not stated	corpus-pr3116:"EVT EVR Row Access Tests"/ReportExtensionBusinessEvents
+event type	Internal	corpus-pr3116:"EVT EVR Row Access Tests"/TableExtensionBusinessAndInternalEvents
 # Also measured with standalone apps on a local BC (assumption extension-event-row-of-any-app). Comment rows: a data row takes a corpus citation only.
 # 72 page extension rows and 6 protected table extension rows, all fired and all rows alike:
 # base page type	Card, List, ListPart
@@ -53,5 +57,4 @@ base page type	HeadlinePart	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMat
 skip flags	mixed	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_RoleCenter
 subscriber codeunit	manual and SingleInstance	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_Card
 base of a business event	Page	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_Document
-access of a page's business event	public	corpus-pr3116:"EVT EVR Row Matrix Tests"/EventRowMatrix_RoleCenter
-access of a page's business event	internal or protected	NOT MEASURED no cell
+base of a business event	Report	corpus-pr3116:"EVT EVR Row Access Tests"/ReportExtensionBusinessEvents

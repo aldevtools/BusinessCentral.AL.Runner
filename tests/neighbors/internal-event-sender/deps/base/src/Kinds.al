@@ -73,3 +73,21 @@ report 53856 "NB Plain Report"
 {
     dataset { dataitem(I; Integer) { column(Number; Number) { } } }
 }
+
+page 53865 "NB ReportPreview"
+{
+    PageType = ReportPreview;
+    layout { area(Content) { } }
+}
+
+page 53866 "NB ReportProcessingOnly"
+{
+    PageType = ReportProcessingOnly;
+    layout { area(Content) { } }
+}
+
+page 53867 "NB XmlPort"
+{
+    PageType = XmlPort;
+    layout { area(Content) { } }
+}
