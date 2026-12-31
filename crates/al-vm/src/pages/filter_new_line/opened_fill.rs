@@ -25,6 +25,11 @@ impl Session {
         let mut left = self.page_rec(st).borrow().clone();
         left.filters = before.to_vec().into();
         let left = Rc::new(RefCell::new(left));
+        // A view that was left empty held no row to count from. No cell then for more than one load from the row on; up to
+        // one load the rule holds (corpus PR 3115, "LT ORB Tests": `F5_8_NoGet`).
+        if view.rows.len() - view.at > load_size() && self.view_rows(&left, 1)?.is_empty() {
+            return Ok(None);
+        }
         // Both counts hold the row itself.
         let after = self.rows_from(&left, 1, load_size() + 1)?.len();
         line.held_end |= after <= load_size();
