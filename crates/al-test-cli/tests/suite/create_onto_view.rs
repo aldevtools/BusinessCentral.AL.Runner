@@ -38,7 +38,19 @@ page 61201 "COV Card"
             field(Other; Rec.Memo) { trigger OnValidate() begin Rec."Sell-to No." := 'X'; end; }
             field(Own; Rec.Memo) { trigger OnValidate() begin Rec.Memo := 'X'; end; }
             field(Raises; Rec.Memo) { trigger OnValidate() begin Error('own'); end; }
+            field(ExtRaises; Rec.Memo) { }
+            field(ExtFilters; Rec.Memo) { }
+            field(ExtChanges; Rec.Memo) { }
         }
+    }
+}
+pageextension 61202 "COV Ext" extends "COV Card"
+{
+    layout
+    {
+        modify(ExtRaises) { trigger OnAfterValidate() begin Error('ext'); end; }
+        modify(ExtFilters) { trigger OnAfterValidate() begin Rec.SetRange(Memo, 'X'); end; }
+        modify(ExtChanges) { trigger OnAfterValidate() begin Rec."Sell-to No." := 'X'; end; }
     }
 }
 "#;
@@ -78,15 +90,18 @@ fn refusal(step: &str, after: &str) -> String {
 
 #[test]
 fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_insert_outside_the_view() {
-    for control in ["Other", "Own", "Raises"] {
+    // The control's own trigger, and the code of a page extension on a control without one.
+    for control in ["Other", "Own", "Raises", "ExtRaises", "ExtFilters"] {
         let why = refusal(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(
             why.contains("an OnValidate that raised, wrote or changed a field or a filter"),
             "{control}: {why}"
         );
     }
-    let quiet = outcome("C.Quiet.SetValue('M1');", "C.Close();");
-    assert!(matches!(quiet, Outcome::Pass), "{quiet:?}");
+    for control in ["Quiet", "ExtChanges"] {
+        let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
+        assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
+    }
 }
 
 const PLAIN_CREATE: &str = r#"
@@ -115,6 +130,7 @@ page 61212 "COP Host"
         {
             action(Linked) { RunObject = page "COP Set"; RunPageMode = Create; }
             action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
+            action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
         }
     }
 }
@@ -150,18 +166,41 @@ page 61214 "COP Blank"
         area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
     }
 }
+page 61215 "COP List"
+{
+    PageType = List;
+    SourceTable = "COP Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    layout
+    {
+        area(Content)
+        {
+            repeater(R) { field(Memo; Rec.Memo) { } }
+            part(Lines; "COP Lines") { SubPageLink = "Sell-to No." = field("Sell-to No."); }
+        }
+    }
+}
 "#;
 
 /// Whether the test that invokes `action` and then runs `step` passes through `run-object-create-onto-view`.
 fn plain_create_flagged(page: &str, action: &str, step: &str) -> bool {
+    let (outcome, flagged) = plain_create(page, action, "", step);
+    assert!(matches!(outcome, Outcome::Pass), "{action} {step}: {outcome:?}");
+    flagged
+}
+
+/// The outcome of the test that runs `before`, invokes `action` and then runs `step`, and whether it passes through
+/// `run-object-create-onto-view`.
+fn plain_create(page: &str, action: &str, before: &str, step: &str) -> (Outcome, bool) {
     let src = format!(
         "{PLAIN_CREATE}
 codeunit 61210 T
 {{
     Subtype = Test;
     [Test] procedure P()
-    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\";
+    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\"; N: Record \"COP Row\";
     begin
+        {before}
         H.OpenEdit();
         C.Trap();
         H.{action}.Invoke();
@@ -170,8 +209,44 @@ codeunit 61210 T
 }}"
     );
     let (_, outcome, marks) = al_testkit::outcomes_and_marks_in(&src, "T").pop().expect("one test");
-    assert!(matches!(outcome, Outcome::Pass), "{action} {step}: {outcome:?}");
-    marks.contains(&al_builtins::assumptions::Assumption::RunObjectCreateOntoView)
+    (
+        outcome,
+        marks.contains(&al_builtins::assumptions::Assumption::RunObjectCreateOntoView),
+    )
+}
+
+#[test]
+fn a_part_call_that_is_not_measured_on_the_rows_of_the_started_values_works_on_the_blank_key() {
+    // The lines of the Document link the type Order, those of the List the number H2.
+    let order = "D.\"Doc Type\" := D.\"Doc Type\"::Order; D.\"No.\" := 'A'; D.\"Sell-to No.\" := 'H2'; D.Insert(); \
+                 N.\"No.\" := 'H2'; N.Insert();";
+    let quote =
+        "D.Init(); D.\"Doc Type\" := D.\"Doc Type\"::Quote; D.\"No.\" := 'Q'; D.\"Sell-to No.\" := ''; D.Insert();";
+    let stored = |n: u32| format!("D.Reset(); if D.Count() <> {n} then Error('%1 rows', D.Count());");
+    for (page, action) in [("COP Set", "Linked"), ("COP List", "Listed")] {
+        // No row of the blank key: the call runs, stores nothing, and the part shows no row.
+        let step = format!(
+            "if C.Lines.Previous() then Error('moved'); C.Lines.\"No.\".AssertEquals(''); {}",
+            stored(1)
+        );
+        let (kept, _) = plain_create(page, action, order, &step);
+        assert!(matches!(kept, Outcome::Pass), "{page}: {kept:?}");
+        // With such rows it is refused, as on every other new row.
+        let (refused, _) = plain_create(page, action, &format!("{order} {quote}"), &step);
+        assert!(
+            matches!(&refused, Outcome::NotRun(why) if why.contains("new, unsaved")),
+            "{page}: {refused:?}"
+        );
+    }
+    // Reads keep the rows of the started values: a List host and a FactBox part store nothing, however many reads run.
+    for (page, action, field, value) in [
+        ("COP List", "Listed", "Lines", "A"),
+        ("COP Set", "Linked", "Info", "H2"),
+    ] {
+        let read = format!("C.{field}.\"No.\".AssertEquals('{value}'); ");
+        let (kept, _) = plain_create(page, action, order, &format!("{read}{read}{}", stored(1)));
+        assert!(matches!(kept, Outcome::Pass), "{page} {field}: {kept:?}");
+    }
 }
 
 #[test]

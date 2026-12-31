@@ -113,8 +113,7 @@ impl Session {
         let rec = rec.borrow();
         let measured = !matches!(set, Err(Signal::Error(_)))
             && crate::records::same_filters(&rec.filters, &before.filters)
-            && (!before.own
-                || Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes);
+            && (!before.own || Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes);
         if measured {
             return set;
         }

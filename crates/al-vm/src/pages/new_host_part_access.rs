@@ -58,6 +58,8 @@ impl Session {
         if !new_host || !self.has_source(host) {
             return Ok(false);
         }
+        // First: it can link the part to the blank key again, which decides `shows_rows`.
+        let started_call = self.call_on_started_rows(host, child, m, field_read, reached_before)?;
         let shows_rows = host.borrow().new_host_part_rows;
         let o = host.borrow().object as usize;
         let engine = self.engine();
@@ -87,7 +89,7 @@ impl Session {
         // key, on a Document and on a Card host (pages/parts/PartLineBeforeHostKey.al:3726 R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
         // :2696 R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, :2768 R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
         // R6920_*_OpenNew_* tests: `visible_log` / `editable_log` = `[H.OnInsert:]`).
-        let pinned_call = field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable);
+        let pinned_call = Self::linked_insert_call(m, field_read);
         let host_type = self.engine.object_facts[o].page_type.clone();
         if !matches!(host_type, Some(al_ir::PageType::Document | al_ir::PageType::Card)) || !field_linked {
             if shows_rows {
@@ -101,35 +103,14 @@ impl Session {
         // (assumption factbox-part-call-no-insert). A part of a Provider chain that a page extension added keeps the insert at the
         // call: serving the assumption there flags corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
         // which passes clean and does not observe the insert.
-        let factbox =
-            idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
+        let factbox = idx.is_some_and(|i| self.factbox_part_inserts_nothing(host, i));
         if factbox && pinned_call && !reached_before && !host.borrow().dirty {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
             // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
             host.borrow_mut().new_host_part_rows = false;
             return Ok(false);
         }
-        // A part that shows the rows of the values the new row started with (`links_started_values`): these calls insert the host
-        // first too and then work on those rows, measured on BC for al-runner issue 12785. Another call there is refused: the
-        // part shows rows main never read, and whether the call inserts the host is not measured.
-        let started = idx.is_some_and(|i| self.links_started_values(host, i));
-        let started_call = started
-            && !factbox
-            && matches!(
-                m,
-                PageMethod::Next
-                    | PageMethod::Last
-                    | PageMethod::New
-                    | PageMethod::Filter
-                    | PageMethod::SetValue
-                    | PageMethod::Value
-            );
         if !(pinned_call || started_call) || reached_before || host.borrow().dirty {
-            if started {
-                return unsupported(format!(
-                    "{m} on a part that shows rows of the values its new, unsaved host started with, other than a first field read, First, Next, Last, New, a filter or SetValue on a host nothing was typed into (not pinned)"
-                ));
-            }
             if shows_rows {
                 return unsupported(format!(
                     "{m} on a part whose new, unsaved host shows rows of the blank key, other than a first field read or First of a host nothing was typed into (not pinned)"
@@ -140,6 +121,65 @@ impl Session {
             return Ok(false);
         }
         self.insert_new_host_for_part(host, m, true, false)
+    }
+
+    /// Whether `m` is a first call on a part linked by a field that inserts its new host (`new_host_on_part_access`).
+    fn linked_insert_call(m: PageMethod, field_read: bool) -> bool {
+        field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable)
+    }
+
+    /// Whether a call on the part `control` of `host` inserts nothing because the part is in `area(FactBoxes)`.
+    fn factbox_part_inserts_nothing(&self, host: &St, control: usize) -> bool {
+        page_of(&self.engine(), host).controls[control].factbox && !self.extension_chain_part(host, control)
+    }
+
+    /// Whether call `m` on part `child`, which shows the rows of the values its new host started with
+    /// (`links_started_values`), inserts the host first and then works on those rows. On BC a first field read, First, Next,
+    /// Last, New, a filter and a SetValue do so on a Document or Card host nothing was typed into. A FactBox part inserts
+    /// nothing and keeps its rows at the calls of `linked_insert_call`, and so does a part of a List host at a field read.
+    /// Any other call is not measured on such rows: the part links the blank key again, as every other new row does, and the
+    /// call answers what it answers there, a refusal where rows of the blank key exist.
+    fn call_on_started_rows(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        field_read: bool,
+        reached_before: bool,
+    ) -> Result<bool, Signal> {
+        let control = child.borrow().host.as_ref().map(|(_, c)| *c);
+        let Some(control) = control.filter(|&c| self.links_started_values(host, c)) else {
+            return Ok(false);
+        };
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let untyped = !host.borrow().dirty;
+        let (keeps_rows, inserts) = match page_type {
+            Some(al_ir::PageType::Document | al_ir::PageType::Card) => {
+                if self.factbox_part_inserts_nothing(host, control) {
+                    (untyped && Self::linked_insert_call(m, field_read), false)
+                } else {
+                    let first = untyped && !reached_before;
+                    let inserts = Self::linked_insert_call(m, field_read)
+                        || matches!(
+                            m,
+                            PageMethod::Next
+                                | PageMethod::Last
+                                | PageMethod::New
+                                | PageMethod::Filter
+                                | PageMethod::SetValue
+                                | PageMethod::Value
+                        );
+                    (first && inserts, first && inserts)
+                }
+            }
+            _ => (field_read, false),
+        };
+        if !keeps_rows {
+            self.link_blank_key(host, control, child)?;
+        }
+        Ok(inserts)
     }
 
     /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,

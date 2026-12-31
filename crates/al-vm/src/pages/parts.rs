@@ -662,13 +662,17 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved)
-                        && child.borrow().chain_refill == ChainRefill::Skipped
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved
+                    ) && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved)
-                        && self.chain_part_back_walk(st, *i, child)
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved
+                    ) && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
@@ -1443,7 +1447,7 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let started = self.started_value(src_page, *hf);
+                    let started = self.started_value(src_page, child, *hf);
                     let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
