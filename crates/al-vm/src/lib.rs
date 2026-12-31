@@ -147,6 +147,8 @@ mod install_left;
 mod login_image;
 mod option_captions;
 mod page_held_bindings;
+mod partner_bindings;
+pub use partner_bindings::PartnerBindingPlace;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
@@ -1771,6 +1773,7 @@ impl Session {
         self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.report.init_language_set = false;
         self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's

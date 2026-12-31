@@ -322,7 +322,7 @@ impl Lowerer<'_> {
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
-                            None => globals.iter().position(|g| g.name.eq_ignore_ascii_case(&v)),
+                            None => own_slot(globals.iter().map(|g| g.name.as_str()), &v),
                             Some(e) => self.ext_slots[e].get(&v.to_lowercase()).copied(),
                         };
                         match slot {
@@ -1077,6 +1077,13 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     }
 }
 
+/// The slot of the variable `v` that a control of the object itself names: a global, or else a variable of the report's own
+/// `requestpage` section, whose slot name has a prefix (`lower/shared.rs`).
+fn own_slot<'a>(names: impl Iterator<Item = &'a str> + Clone, v: &str) -> Option<usize> {
+    let find = |wanted: &str| names.clone().position(|n| n.eq_ignore_ascii_case(wanted));
+    find(v).or_else(|| find(&format!("requestpage.{v}")))
+}
+
 /// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
 /// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
 fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
@@ -1088,6 +1095,7 @@ fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTree
                 .map(|n| n.to_lowercase()),
         );
     }
+    names.extend(crate::pages::served_section_names(obj));
     names
 }
 

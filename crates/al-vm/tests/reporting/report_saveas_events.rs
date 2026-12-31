@@ -278,8 +278,56 @@ codeunit 50978 "SE Header Tests"
 
     procedure NoAddress(): Boolean begin exit(SaveAs('')); end;
     procedure WithCity(): Boolean begin exit(SaveAs('Town')); end;
+
+    procedure CaptionClassIn1031(): Boolean
+    var
+        B: Record "SE Blob";
+        OutS: OutStream;
+    begin
+        B.Id := 1;
+        B.Insert();
+        B.Data.CreateOutStream(OutS);
+        GlobalLanguage(1031);
+        exit(Report.SaveAs(Report::"SE Class Caption", '', ReportFormat::Xml, OutS));
+    end;
+
+    procedure NoTextsIn1031(): Boolean
+    begin
+        GlobalLanguage(1031);
+        exit(SaveAs(''));
+    end;
+}
+
+table 50979 "SE Classed"
+{
+    fields { field(1; Id; Integer) { CaptionClass = '1,1,1'; } }
+}
+
+report 50979 "SE Class Caption"
+{
+    dataset { dataitem(T; "SE Classed") { column(TId; Id) { IncludeCaption = true; } } }
 }
 "#;
+
+/// The company block of the header alone made a SaveAs in 1031 refuse, so a text that is not measured there still does: a
+/// CaptionClass on an IncludeCaption column (not served by assumption `report-language-every-start`).
+#[test]
+fn an_unmeasured_text_beside_the_company_block_is_refused_in_1031() {
+    assert_refused(
+        al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "CaptionClassIn1031"),
+        "the caption of field Id (not pinned)",
+    );
+}
+
+/// Such a SaveAs of a report without a dataset text runs under the assumption, so its pass is flagged.
+#[test]
+fn a_saveas_in_1031_beside_the_company_block_is_flagged() {
+    let saved = al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "NoTextsIn1031");
+    assert!(matches!(saved, Ok(Value::Boolean(true))), "{saved:?}");
+    assert!(al_builtins::assumptions::marked(
+        al_builtins::assumptions::Assumption::ReportLanguageEveryStart
+    ));
+}
 
 /// The city line of the header depends on the General Ledger Setup's local address format (reports/dataset/
 /// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants); without that table a Company Information row with City set is refused.
