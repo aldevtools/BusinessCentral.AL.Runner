@@ -93,6 +93,11 @@ const SERVED: &[RunEvent] = &[
 /// The events a run that is not served refuses here; the layout events have their own check (`refuse_run_layout_events`).
 const NOT_SERVED: &[RunEvent] = &[NAME, TRAY, PRINTERS, DOWNLOAD];
 
+/// The `ObjectType` argument of a report: `Option Report,Page`.
+fn report_object_type() -> Value {
+    Value::Option(0, ["Report".to_string(), "Page".to_string()].into())
+}
+
 /// How the run started and what its events did so far.
 #[derive(Default)]
 pub(crate) struct RunFacts {
@@ -199,8 +204,7 @@ impl Session {
             return self.refuse_run_events(schema, &[DOWNLOAD, PRINT], "after OnDocumentReady with Success", since);
         }
         if facts.named.get() && !facts.execute {
-            let object_type: std::sync::Arc<[String]> = ["Report".to_string(), "Page".to_string()].into();
-            let mut args = vec![Value::Option(0, object_type)];
+            let mut args = vec![report_object_type()];
             args.extend(self.document_args(schema, EVENT_PDF_KIND)?);
             let names = ["ObjectType", "ObjectId", "ObjectPayload", "DocumentStream", "Success"];
             self.raise_reporting(PRINT.platform, &names, &mut args)?;
@@ -306,8 +310,7 @@ impl Session {
         if !matches!(args[3], Value::Boolean(false)) || !matches!(args[2], Value::Option(0, _)) {
             self.refuse_run_events(schema, &[LAYOUT_CODE], "that selects a layout", since)?;
         }
-        let object_type: std::sync::Arc<[String]> = ["Report".to_string(), "Page".to_string()].into();
-        let mut args = vec![Value::Option(0, object_type), self.report_id_arg(schema)?, none.clone()];
+        let mut args = vec![report_object_type(), self.report_id_arg(schema)?, none.clone()];
         self.raise_reporting(
             CUSTOM_LAYOUT.platform,
             &["ObjectType", "ObjectID", "LayoutType"],
@@ -365,7 +368,7 @@ impl Session {
         for (_, payload) in self.added_printers()? {
             match super::printer_entry::check(&payload) {
                 Entry::Fine => {}
-                Entry::Fails(error) => return Err(Signal::Error(Box::new(error))),
+                Entry::Fails(error) => return Err(Signal::Error(error)),
                 Entry::Open => return self.refuse_run_events(schema, &[PRINTERS], "that adds a printer", since),
             }
         }
@@ -422,7 +425,7 @@ impl Session {
     }
 
     fn report_id_arg(&self, schema: &Schema) -> Result<Value, Signal> {
-        Ok(Value::Integer(self.object_id_of(schema.object as u32)? as i32))
+        Ok(Value::Integer(self.report_id(schema)?))
     }
 
     pub(super) fn raise_reporting(

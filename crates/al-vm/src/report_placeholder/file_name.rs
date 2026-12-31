@@ -86,7 +86,7 @@ impl Session {
         if matches!(run.facts.record, StartRecord::Unmeasured) {
             open.push("reportrecordref");
         }
-        let id = self.object_id_of(schema.object as u32)? as i32;
+        let id = self.report_id(schema)?;
         let caption = caption.unwrap_or_default();
         let listeners = self.file_name_listeners(since);
         // BC's error for a longer caption was measured with a subscriber that takes it, and only with a plain caption.

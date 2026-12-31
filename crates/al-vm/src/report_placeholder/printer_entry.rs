@@ -12,7 +12,7 @@ pub(super) enum Entry {
     /// The run goes on as without the entry.
     Fine,
     /// The run ends with this error, right after `SetupPrinters`.
-    Fails(AlError),
+    Fails(Box<AlError>),
     /// No cell has such a payload.
     Open,
 }
@@ -66,11 +66,11 @@ fn malformed() -> Entry {
 
 /// The probe read the text and not the code.
 fn fails(message: String) -> Entry {
-    Entry::Fails(AlError {
+    Entry::Fails(Box::new(AlError {
         message,
         code: UNPINNED_ERROR.into(),
         ..Default::default()
-    })
+    }))
 }
 
 fn object(node: &LibraryValue) -> Option<&[(String, Handle)]> {

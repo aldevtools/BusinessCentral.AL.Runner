@@ -116,7 +116,7 @@ pub(crate) struct SelectionFacts {
 }
 
 impl Session {
-    pub(super) fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
+    pub(crate) fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
         Ok(self.object_id_of(schema.object as u32)? as i32)
     }
 
