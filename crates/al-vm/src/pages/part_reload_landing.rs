@@ -199,12 +199,12 @@ impl Session {
         Ok(())
     }
 
-    /// The host action ended, with or without an error.
-    pub(super) fn host_action_ended(&self, host: &St) {
+    /// The host action ended; `failed`: with an error that has a text.
+    pub(super) fn host_action_ended(&self, host: &St, failed: bool) {
         for (_, child) in &host.borrow().parts {
             let mut c = child.borrow_mut();
             c.read_before_host_action = false;
-            c.link_saved_before_action = None;
+            c.link_lost_to_error = c.link_saved_before_action.take().is_some() && failed;
         }
     }
 
@@ -218,7 +218,12 @@ impl Session {
     }
 
     /// The link filters part `child` takes from the host's row now, when they are not those of its rows.
-    fn link_changed(&mut self, host: &St, control: usize, child: &St) -> Result<Option<Vec<FieldFilter>>, Signal> {
+    pub(super) fn link_changed(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<Option<Vec<FieldFilter>>, Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok(None);
@@ -275,6 +280,7 @@ impl Session {
             }
             h.parts.clone()
         };
+        let mut loaded = Vec::new();
         for (control, child) in &parts {
             let Some(held) = self.part_held_line(host, *control, child)? else {
                 continue;
@@ -297,9 +303,10 @@ impl Session {
                     assume(Assumption::SubformKeepsShownLine);
                 }
                 self.sync_part(host, *control, child)?;
+                loaded.push(*control);
             }
         }
-        Ok(())
+        self.sync_parts_behind(host, loaded)
     }
 
     /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read

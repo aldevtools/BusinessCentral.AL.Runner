@@ -68,6 +68,7 @@ closed_check! {
     read_before_host_action: !*read_before_host_action,
     saving_before_action: !*saving_before_action,
     link_saved_before_action: link_saved_before_action.is_none(),
+    link_lost_to_error: !*link_lost_to_error,
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,

@@ -1255,6 +1255,7 @@ impl Session {
             return Ok(());
         }
         child.borrow_mut().last_row_read = Default::default();
+        let after_error = std::mem::take(&mut child.borrow_mut().link_lost_to_error);
         let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
@@ -1316,7 +1317,7 @@ impl Session {
             None => {
                 let moved = !same_link;
                 let landed = match held_line {
-                    Some(held) if self.part_landing_measured(host, child, moved) => {
+                    Some(held) if after_error || self.part_landing_measured(host, child, moved) => {
                         self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),

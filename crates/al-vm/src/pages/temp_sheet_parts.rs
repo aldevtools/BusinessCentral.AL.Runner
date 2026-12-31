@@ -450,7 +450,7 @@ impl Session {
     }
 
     /// The Provider of part control `control` of `host`, when it has one.
-    fn link_provider(&self, host: &St, control: usize) -> Option<usize> {
+    pub(super) fn link_provider(&self, host: &St, control: usize) -> Option<usize> {
         page_of(&self.engine(), host).controls[control]
             .part_link
             .as_ref()?

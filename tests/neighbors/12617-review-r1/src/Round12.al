@@ -6,6 +6,7 @@ table 80670 "NB SR Link Doc"
     {
         field(1; "No."; Code[10]) { }
         field(2; "Lines Of"; Code[10]) { }
+        field(3; Descr; Text[30]) { }
     }
     keys
     {
