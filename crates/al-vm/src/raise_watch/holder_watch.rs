@@ -11,8 +11,9 @@
 
 use crate::Session;
 use crate::raise_watch::RaiseWatch;
-use crate::state_render::held::Declared;
+use crate::state_render::held::{Declared, HeldForm};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// Whose code changed a codeunit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,7 +28,7 @@ pub enum Changer {
 
 /// All that a codeunit's globals hold (`state_render/held.rs`). `None`: something they hold has no comparable form, so the
 /// codeunit never counts as unchanged.
-type Form = Option<Vec<String>>;
+type Form = Option<Rc<HeldForm>>;
 
 #[derive(Default)]
 pub(crate) struct HolderWatch {
@@ -145,12 +146,9 @@ impl Session {
         }
     }
 
-    /// What a new instance of `o` holds. The values leave `declared` while it is read, because it can gain others.
+    /// What a new instance of `o` holds.
     fn declared_form(&mut self, o: usize, declared: &mut Declared) -> Form {
-        self.declare(o, declared);
-        let globals = declared.remove(&o)?;
-        let form = self.held_form(&globals, declared);
-        declared.insert(o, globals);
-        form
+        let globals = self.declared_globals(o);
+        self.held_form(&globals, declared)
     }
 }
