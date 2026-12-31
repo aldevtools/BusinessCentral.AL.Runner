@@ -8,4 +8,4 @@ N11 Tests::Card_Link_ActivateOutside	REFUSED a page inserted a new row outside i
 N11 Tests::Card_Link_SetValueOutside_FieldWithOnValidate	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code
 N11 Tests::DocumentWithPart_View_RowOutsideTheView	REFUSED a page inserted a new row outside its filters on SetValue of a field with validation code
 N11 Unmeasured Tests::CopyFiltersInOnOpenPage_EditLink	ASSUMED ran-after-refused-step,run-page-action-open-reads (corpus PR 3140)
-N11 Unmeasured Tests::ViewAlone_GetPositionInOnOpenPage	REFUSED Rec.GetPosition() in the OnOpenPage of a page an action opened
+N11 Unmeasured Tests::ViewAlone_GetPositionInOnOpenPage	REFUSED Rec.GetPosition() in the OnOpenPage of a page an action opens through RunPageLink
