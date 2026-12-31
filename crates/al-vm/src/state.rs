@@ -49,6 +49,9 @@ pub(crate) struct TxState {
     pub(crate) lock_timeout_duration: i64,
     /// The highest rowversion handed out when the last `Commit` ran: rows at or below it are durable.
     pub(crate) committed_row_version: i64,
+    /// The row versions (first, last) each one-statement ModifyAll handed out (`Session::note_set_versions`). A Commit keeps
+    /// them; after a rollback no row has the undone ones.
+    pub(crate) set_versions: Vec<(i64, i64)>,
     /// The database store's change counter when the last Commit or rollback ran: with `writes` it tells whether every write
     /// since was a Record Insert, Modify or Delete (`Session::stale_verdict`, al-runner issue 6028).
     pub(crate) commit_counter: u64,
@@ -618,6 +621,7 @@ impl TxState {
             lock_timeout: true,
             lock_timeout_duration: 10,
             committed_row_version: 0,
+            set_versions: Vec::new(),
             commit_counter: 0,
             write_counts: WriteCounts::default(),
             followed: Default::default(),

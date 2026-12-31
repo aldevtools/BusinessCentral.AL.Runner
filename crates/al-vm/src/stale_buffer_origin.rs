@@ -61,7 +61,13 @@ impl Session {
             ReadBy::OtherRead
         };
         let read_at = Some(self.tx.write_log_mark());
-        match version {
+        let locked = via_get && {
+            let r = rec.borrow();
+            let (open, table) = (&self.tx.open, r.table);
+            open.table_lock_is_contact(table, &r.company)
+                || (open.locks.isolation_lock_tables.iter()).any(|(o, c)| *o == table && *c == r.company)
+        };
+        let origin = match version {
             Some(Value::BigInteger(v)) if (via_get || via_sysid || via_find) && *v > self.tx.committed_row_version => {
                 Some(RowOrigin {
                     read_in_write_tx: true,
@@ -77,7 +83,8 @@ impl Session {
                 ..RowOrigin::new(false, *v, self.commits)
             }),
             _ => None,
-        }
+        };
+        origin.map(|o| RowOrigin { locked, ..o })
     }
 
     /// A buffer that only got TransferFields from a record read by Get or Find (corpus:"LT Y76 Stale Buffers"

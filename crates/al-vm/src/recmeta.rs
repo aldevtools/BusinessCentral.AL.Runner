@@ -2220,15 +2220,20 @@ impl Session {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
         // With RunTrigger and no code to run for a row it is one statement too (corpus PR 3137, open, "Test Bulk Write By
-        // Row"): asked only of what is known, so no setup code runs that main did not run.
+        // Row"). Asked where a row's Modify asks the database trigger setup anyway, so no setup code runs over no rows.
         let one_statement = (bulk
             || (run_trigger
                 && !rec.borrow().temporary
-                && self.bulk_route_known(t, al_builtins::record_op::RecordOp::ModifyAll, true) == Some(false)))
+                && !rows.is_empty()
+                && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?))
         .then_some(run_trigger);
         let outer = std::mem::replace(&mut self.bulk_modify, one_statement);
+        let before = self.next_row_version;
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
+        if one_statement.is_some() {
+            self.note_set_versions(before);
+        }
         r
     }
 

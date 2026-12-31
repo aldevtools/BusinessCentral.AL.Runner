@@ -407,6 +407,7 @@ impl<'a> Render<'a> {
             lock_only,
             own_modified,
             from_find,
+            locked,
             read_by,
             read_at,
         } = *o;
@@ -416,7 +417,7 @@ impl<'a> Render<'a> {
             read_in_write_tx,
             lock_only,
             own_modified,
-            from_find,
+            (from_find, locked),
             read_by,
             read_at.map(|m| self.log_mark(m)),
         );

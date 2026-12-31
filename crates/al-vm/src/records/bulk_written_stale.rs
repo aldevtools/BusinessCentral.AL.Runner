@@ -1,15 +1,24 @@
-//! A Modify or Delete through a buffer whose row a later ModifyAll of the open transaction wrote (al-runner issue 12659).
-//! What it raises depends on the route of that ModifyAll (`Session::bulk_route_known`). Every other shape keeps
-//! `stale_verdict`'s answer.
+//! A Modify or Delete through a buffer older than its row, where a ModifyAll or DeleteAll of the table decides (al-runner
+//! issues 12659 and 12662). One rule over four facts, each stored where it arises:
+//! - held: the buffer's version was uncommitted when it got it (`RowOrigin::own_write`), or a Get under a lock gave it
+//!   (`RowOrigin::locked`). Copies and a Commit keep it.
+//! - the open transaction has the table: it wrote a row of it, locked it with LockTable, or ran a one-statement ModifyAll or
+//!   DeleteAll over it, also one that matched no row.
+//! - the row's last write was a one-statement ModifyAll: its row version is in `TxState::set_versions`.
+//! - LockTable is in effect on the table now.
+//!
+//! | last write of the row | buffer | answer |
+//! |---|---|---|
+//! | one-statement ModifyAll | not held; or held, a Modify, no LockTable now | "Sorry, we just updated this page" |
+//! | any other, or held | held, the transaction has the table | writes |
+//! | any other, or held | else | DB:RecordChanged |
 //!
 //! corpus PR 3137 (open), "Test Bulk Write By Row".
 //!
-//! Entry points: `Session::bulk_written_refusal`, asked by `stale_verdict`, and `Session::no_row_bulk_by_row`, asked by
-//! `table_writes_known` for one that matched no row.
+//! Entry points: `Session::bulk_stale_verdict`, asked by `stale_verdict`; `Session::note_set_versions`, by `ModifyAll`.
 
 use super::*;
-use crate::records::delete_all_media::media_fields;
-use crate::state::{TxWrite, TxWriteKind};
+use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{ReadBy, RowOrigin};
@@ -18,7 +27,6 @@ use al_builtins::value::{ReadBy, RowOrigin};
 /// one the last Commit left (`None`: the open transaction inserted the row).
 pub(super) struct StaleRow<'a> {
     pub(super) company: &'a Option<String>,
-    pub(super) pk: &'a [Value],
     pub(super) mine: i64,
     pub(super) theirs: i64,
     pub(super) committed: Option<i64>,
@@ -26,109 +34,95 @@ pub(super) struct StaleRow<'a> {
 }
 
 impl Session {
-    /// The error of `write` through the buffer of `row`, where a ModifyAll wrote that row after the buffer read it:
-    ///
-    /// | ModifyAll | row | Modify() | Delete() |
-    /// |---|---|---|---|
-    /// | one statement | committed | row just updated | row just updated |
-    /// | one statement | inserted, not committed | row just updated | writes |
-    /// | row by row | committed | record changed | record changed |
-    /// | row by row | inserted, not committed | writes | writes |
-    ///
-    /// Measured for a buffer a Get gave, also one that modified the row after it, with no other write of the row in the
-    /// open transaction but its Insert. `Ok`: nothing here decides.
-    pub(super) fn bulk_written_refusal(
+    /// A one-statement ModifyAll handed out the row versions above `before`.
+    pub(crate) fn note_set_versions(&mut self, before: i64) {
+        if self.next_row_version > before {
+            self.tx.set_versions.push((before + 1, self.next_row_version));
+        }
+    }
+
+    /// Whether a one-statement ModifyAll handed out the row version `v`. The ranges are in ascending order.
+    pub(super) fn set_version(&self, v: i64) -> bool {
+        let ranges = &self.tx.set_versions;
+        let at = ranges.partition_point(|(_, last)| *last < v);
+        ranges.get(at).is_some_and(|(first, _)| *first <= v)
+    }
+
+    /// The rule's answer for `write` through the buffer of `row` (module comment). `None`, the caller's own answer: no bulk
+    /// write is involved, or the shape has no cell (a buffer from a Find, a version another variable's Modify wrote before the
+    /// Get, a failed Insert, a rollback, a route not known).
+    pub(super) fn bulk_stale_verdict(
         &self,
         t: &TableDef,
         rec: &Rec,
-        row: StaleRow<'_>,
+        row: &StaleRow<'_>,
         write: StaleWrite,
-    ) -> Result<(), Signal> {
-        if !matches!(
-            write,
-            StaleWrite::Modify { run_trigger: false } | StaleWrite::Delete { run_trigger: false }
-        ) {
-            return Ok(());
-        }
-        // A buffer whose Insert failed runs its events before it raises (`refuse_stale_modify`,
-        // corpus:"LT Y71 Failed Insert Modify"): not measured here.
-        if (rec.borrow().failed_insert.as_ref()).is_some_and(|f| f.version == row.mine) {
-            return Ok(());
-        }
-        let inserted = match row.committed {
-            None => true,
-            Some(c) if c == row.mine => false,
-            Some(_) => return Ok(()),
+    ) -> Result<Option<StaleVerdict>, Signal> {
+        let Some(o) = row.origin.filter(|o| o.version == row.mine) else {
+            return Ok(None);
         };
-        let read_by_get = row
-            .origin
-            .is_some_and(|o| o.read_by == ReadBy::Get && !o.from_find && !o.lock_only);
-        if row.mine >= row.theirs || !read_by_get || self.tx.rolled_back || !self.stale_writes_noted() {
-            return Ok(());
+        let modified_by_other =
+            o.read_in_write_tx && !o.own_modified && o.commits == self.commits && row.committed.is_some();
+        if row.mine >= row.theirs
+            || o.from_find
+            || o.lock_only
+            || !matches!(o.read_by, ReadBy::NoRead | ReadBy::Get)
+            || modified_by_other
+            || self.tx.rolled_back
+            || !self.stale_writes_noted()
+            || (rec.borrow().failed_insert.as_ref()).is_some_and(|f| f.version == row.mine)
+        {
+            return Ok(None);
         }
-        let Some(run_trigger) = self.only_modify_all_of(t, rec, row.company, row.pk) else {
-            return Ok(());
+        let by_set = self.set_version(row.theirs);
+        let Some((bulk, written)) = self.bulk_and_written(t, row.company) else {
+            return Ok(None);
         };
-        let by_row = self.bulk_route_known(t, RecordOp::ModifyAll, run_trigger);
-        let error = match by_row {
-            Some(false) if !inserted || matches!(write, StaleWrite::Modify { .. }) => Self::row_just_updated(),
-            Some(true) if !inserted => self.record_changed(t, rec)?,
-            _ => return Ok(()),
-        };
+        if !by_set && !bulk {
+            return Ok(None);
+        }
+        let held = o.own_write || o.locked;
+        let locked_now = self.tx.open.table_lock_is_contact(t.object, row.company);
+        let delete = matches!(write, StaleWrite::Delete { .. });
+        if by_set && !(held && (delete || locked_now)) {
+            // The code of the write runs before this error; where there is some, the caller's answer stays.
+            let run_trigger = matches!(
+                write,
+                StaleWrite::Modify { run_trigger: true } | StaleWrite::Delete { run_trigger: true }
+            );
+            if run_trigger || self.write_heard_beyond_the_table(t, write) {
+                return Ok(None);
+            }
+            assume(Assumption::BulkWriteRouteStaleBuffer);
+            return Err(Self::row_just_updated());
+        }
         assume(Assumption::BulkWriteRouteStaleBuffer);
-        Err(error)
+        Ok(Some(if held && (written || locked_now) {
+            StaleVerdict::Written
+        } else {
+            StaleVerdict::Refused
+        }))
     }
 
-    /// Whether the ModifyAll or DeleteAll `bulk`, which matched no row, went row by row, for a stale buffer's `write` after it:
-    /// one statement is table contact (the buffer writes), row by row is none (the write raises). `None`, the caller's refusal:
-    /// any other write, a route not known, a DeleteAll of a table with media fields.
-    pub(super) fn no_row_bulk_by_row(&self, t: &TableDef, bulk: &TxWrite, write: StaleWrite) -> Option<bool> {
-        let method = match bulk.kind {
-            TxWriteKind::ModifyAll => RecordOp::ModifyAll,
-            TxWriteKind::DeleteAll if media_fields(t) == (vec![], vec![]) => RecordOp::DeleteAll,
-            _ => return None,
-        };
-        if !matches!(
-            write,
-            StaleWrite::Modify { run_trigger: false } | StaleWrite::Delete { run_trigger: false }
-        ) {
-            return None;
-        }
-        let by_row = self.bulk_route_known(t, method, bulk.by?.run_trigger)?;
-        assume(Assumption::BulkWriteRouteStaleBuffer);
-        Some(by_row)
-    }
-
-    /// The RunTrigger argument of the one ModifyAll that wrote the row `pk` of `t`, where the open transaction wrote that row
-    /// in no other way than by its Insert and by Modifies through `rec` before it.
-    fn only_modify_all_of(&self, t: &TableDef, rec: &Rec, company: &Option<String>, pk: &[Value]) -> Option<bool> {
-        let writes = &self.tx.open.writes;
-        let of_row =
-            |w: &TxWrite| w.table == t.object && w.company == *company && super::stale_rule::same_key(&w.pk, pk);
-        let holder = std::rc::Rc::as_ptr(rec) as usize;
-        let mut found = None;
-        // The index after the rows of the ModifyAll that wrote the row.
-        let mut after_bulk = 0;
-        for (i, w) in writes.iter().enumerate() {
-            if w.kind == TxWriteKind::ModifyAll && w.table == t.object && w.company == *company {
-                let end = w.bulk?;
-                if writes[i + 1..i + 1 + end.entries].iter().any(of_row) {
-                    if found.is_some() {
-                        return None;
-                    }
-                    found = Some(w.by?.run_trigger);
-                    after_bulk = i + 1 + end.entries;
+    /// Whether the open transaction ran a ModifyAll or DeleteAll of `t`, and whether it wrote the table: a row of it, or a bulk
+    /// write as one statement. `None`: the route of one that matched no row is not known.
+    fn bulk_and_written(&self, t: &TableDef, company: &Option<String>) -> Option<(bool, bool)> {
+        let (mut bulk, mut written) = (false, false);
+        for w in &self.tx.open.writes {
+            if w.table != t.object || w.company != *company {
+                continue;
+            }
+            let method = match w.kind {
+                TxWriteKind::ModifyAll => RecordOp::ModifyAll,
+                TxWriteKind::DeleteAll => RecordOp::DeleteAll,
+                _ => {
+                    written = true;
+                    continue;
                 }
-                continue;
-            }
-            if i < after_bulk || !of_row(w) {
-                continue;
-            }
-            let own_modify = w.kind == TxWriteKind::Modify && w.by.is_some_and(|b| b.writer == holder);
-            if found.is_some() || !(w.kind == TxWriteKind::Insert || own_modify) {
-                return None;
-            }
+            };
+            bulk = true;
+            written |= w.bulk?.counter != w.before || !self.bulk_route_known(t, method, w.by?.run_trigger)?;
         }
-        found
+        Some((bulk, written))
     }
 }
