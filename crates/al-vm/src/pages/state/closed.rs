@@ -99,6 +99,7 @@ closed_check! {
     landed_from_view_start: !*landed_from_view_start,
     find_window_at_view_start: !*find_window_at_view_start,
     open_reads_above: !*open_reads_above,
+    temp_list_open_row: temp_list_open_row.is_none(),
     opened_on_moved_rec: !*opened_on_moved_rec,
     refreshed_after_gone_move: !*refreshed_after_gone_move,
     action_ran: !*action_ran,

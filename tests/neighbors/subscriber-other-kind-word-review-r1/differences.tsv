@@ -1,0 +1,3 @@
+# key	entry
+NB KW Dep Tests::Call_DepSubscriber_SameId	ASSUMED event-subscriber-word-constant (corpus PR 3005)
+NB KW Dep Tests::Call_DepSubscriber_SameName	ASSUMED event-subscriber-word-constant (corpus PR 3005)
