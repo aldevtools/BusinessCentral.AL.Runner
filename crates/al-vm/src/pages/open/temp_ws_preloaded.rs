@@ -85,7 +85,15 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
+        // A stored source with a blank Rec opens on the first row of the view (corpus PR 3128 "XA R4 Open Tests").
+        if !rec.borrow().temporary && self.rec_is_blank(&rec) {
+            return Ok(false);
+        }
+        let keyed = self.row_of_recs_primary_key(&rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        if let Some(fields) = &keyed {
+            probe.borrow_mut().fields = fields.clone().into();
+        }
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
         let row = self.row_key(&probe)?;
@@ -94,9 +102,25 @@ impl Session {
                 .first_view_row_key(st)?
                 .is_some_and(|first| !Self::same_key(&row, &first));
         if other {
+            if let Some(fields) = keyed {
+                rec.borrow_mut().fields = fields.into();
+            }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextExtendedWorksheet);
         }
         Ok(other)
+    }
+
+    /// The fields of the row of the view that has Rec's primary key: a key assigned without a read is a position, also
+    /// under another sorting key (corpus PR 3128 "XA R4 Open Tests").
+    fn row_of_recs_primary_key(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        let Some(stored) = self.stored_row(rec)? else {
+            return Ok(None);
+        };
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = stored.clone().into();
+        self.ret_used = true;
+        let held = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".to_string().into())])?;
+        Ok(matches!(held, Value::Boolean(true)).then_some(stored))
     }
 
     /// The page and the run of `trapped_worksheet_opens_on_rec`, without a look at the rows.

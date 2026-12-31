@@ -896,7 +896,59 @@ table 50015 "NB Stored"
     keys
     {
         key(PK; Id) { Clustered = true; }
+        key(Hist; IsHist) { }
     }
+}
+
+page 50017 "NB Stored Desc"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Stored";
+    SourceTableView = sorting(Id) order(descending);
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Touch()
+    begin
+    end;
+}
+
+page 50022 "NB Stored Grp"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Stored";
+    SourceTableView = sorting(IsHist);
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Assign(Id: Integer)
+    begin
+        Rec.Id := Id;
+    end;
 }
 
 page 50015 "NB Stored"
@@ -1084,6 +1136,34 @@ codeunit 50031 "NB Row Tests"
         Error('first %1 row %2 filter %3', P.First(), P.IdCtl.Value(), P.Filter.GetFilter(Kind));
     end;
 
+    [Test]
+    procedure BlankRecStoredDescending()
+    var
+        P: TestPage "NB Stored Desc";
+        Host: Page "NB Stored Desc";
+    begin
+        InsertStored();
+        Host.Touch();
+        P.Trap();
+        Host.Run();
+        if P.IdCtl.Value() <> '6' then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure AssignedKeyUnderSecondKey()
+    var
+        P: TestPage "NB Stored Grp";
+        Host: Page "NB Stored Grp";
+    begin
+        InsertStored();
+        Host.Assign(3);
+        P.Trap();
+        Host.Run();
+        if P.IdCtl.Value() <> '3' then
+            Error('row %1', P.IdCtl.Value());
+    end;
+
     local procedure InsertStored()
     var
         Line: Record "NB Stored";
@@ -1091,6 +1171,7 @@ codeunit 50031 "NB Row Tests"
     begin
         for I := 1 to 6 do begin
             Line.Id := I;
+            Line.IsHist := true;
             Line.Insert();
         end;
     end;
