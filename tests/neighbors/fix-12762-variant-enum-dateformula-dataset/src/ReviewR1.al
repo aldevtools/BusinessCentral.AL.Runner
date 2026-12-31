@@ -65,6 +65,39 @@ codeunit 50373 "N12762 Review R1 Tests"
         Expect(Row.GetFilter("Code"), '7');
     end;
 
+    // Review round 2: OptionCaption has an entry at an ordinal without a member.
+    [Test]
+    procedure Option_LongerCaption_Variant()
+    var
+        Row: Record "N12762 Row";
+        Source: Record "N12762 Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+        V: Variant;
+    begin
+        RecRef.GetTable(Source);
+        FRef := RecRef.Field(10);
+        FRef.Value := 2;
+        RecRef.SetTable(Source);
+        V := Source.Longer;
+        Row.SetRange(Txt, V);
+        Expect(Row.GetFilter(Txt), '2');
+    end;
+
+    [Test]
+    procedure Option_LongerCaption_FieldRefValue()
+    var
+        Row: Record "N12762 Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(11);
+        FRef.Value := 3;
+        Row.SetFilter("Code", '%1', FRef.Value);
+        Expect(Row.GetFilter("Code"), '3');
+    end;
+
     [Test]
     procedure Enum_TwoValues_SetRange()
     var

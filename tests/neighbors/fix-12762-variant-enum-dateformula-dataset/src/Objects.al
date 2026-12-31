@@ -38,6 +38,16 @@ table 50370 "N12762 Row"
             OptionMembers = Alpha,Beta;
             OptionCaption = 'o	p,q';
         }
+        field(10; Longer; Option)
+        {
+            OptionMembers = Alpha,Beta;
+            OptionCaption = 'a,b,c';
+        }
+        field(11; LongerGap; Option)
+        {
+            OptionMembers = Alpha,Beta;
+            OptionCaption = 'a,b,,d';
+        }
     }
     keys
     {
