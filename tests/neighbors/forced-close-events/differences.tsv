@@ -1,0 +1,6 @@
+# key	entry
+NB FC Tests Refused::Card_SubscriberRaises	REFUSED a close event subscriber raised an error
+NB FC Tests::Card_DeletesOnlyRow	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Card_VetoThenAnotherActionReads	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Document_PartWithoutCloseCode	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Modal_VetoWithRowLeft	ASSUMED forced-close-events (corpus PR 3152)

@@ -1,0 +1,15 @@
+# gate: al-vm/src/pages/forced_close_events.rs, forced_close_raises_events
+page type	cells	Card|Document
+own close triggers	rule
+open mode	rule
+row deleted	cells	true
+RowCount	cells	1|2
+deleted row	rule
+CurrPage.Update	rule
+AllowClose	rule
+subscriber	cells	listens
+source record	cells	database
+extension close triggers	cells	none
+parts	cells	none
+find triggers	cells	none
+subscriber error	cells	none

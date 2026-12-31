@@ -237,6 +237,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/action_save.rs`: Whether the client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
+- `pages/forced_close_events.rs`: Close events and vetoes of a card closed by its deleted row. Entry: `run_forced_close_code`.
 - `pages/filter_new_line/client_list.rs`: Moves in the list after SaveRecord alone. Entry: `list_move`.
 - `pages/filter_new_line/opened_row.rs`: Header filter while the page stands on its opening row. Entry: `opened_row_refresh`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.

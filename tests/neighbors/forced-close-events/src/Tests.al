@@ -1,0 +1,157 @@
+codeunit 58702 "NB FC Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Trace: Codeunit "NB FC Log";
+
+    local procedure Rows(Count: Integer)
+    var
+        Row: Record "NB FC Row";
+        i: Integer;
+    begin
+        Row.DeleteAll();
+        for i := 1 to Count do begin
+            Row.Id := i * 10;
+            Row.Num := 1;
+            Row.Insert();
+        end;
+        Trace.Reset();
+    end;
+
+    [Test]
+    procedure Card_DeletesOnlyRow()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(1);
+        Card.OpenEdit();
+        Card.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure Card_VetoThenAnotherActionReads()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(2);
+        Card.OpenEdit();
+        Trace.SetVeto(true);
+        Card.Delete.Invoke();
+        Trace.Add('|');
+        Card.Nothing.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('VetoHandler')]
+    procedure Modal_VetoWithRowLeft()
+    var
+        Row: Record "NB FC Row";
+        Answer: Action;
+    begin
+        Rows(2);
+        Row.Get(10);
+        Answer := Page.RunModal(Page::"NB FC Card", Row);
+        Error(Trace.Get() + Format(Answer));
+    end;
+
+    [ModalPageHandler]
+    procedure VetoHandler(var Card: TestPage "NB FC Card")
+    begin
+        Trace.SetVeto(true);
+        Card.Delete.Invoke();
+        Trace.Add('handler end');
+    end;
+
+    [Test]
+    [HandlerFunctions('LeaveHandler')]
+    procedure Modal_RowLeftTheViewStillStored()
+    var
+        Row: Record "NB FC Row";
+    begin
+        Rows(1);
+        Row.Get(10);
+        Page.RunModal(Page::"NB FC Card", Row);
+        Error(Trace.Get());
+    end;
+
+    [ModalPageHandler]
+    procedure LeaveHandler(var Card: TestPage "NB FC Card")
+    begin
+        Card.Leave.Invoke();
+        Trace.Add('handler end');
+    end;
+
+    [Test]
+    procedure Document_PartWithoutCloseCode()
+    var
+        Doc: TestPage "NB FC Doc Plain Part";
+    begin
+        Rows(1);
+        Doc.OpenEdit();
+        Doc.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure Document_PartWithCloseSubscriber()
+    var
+        Doc: TestPage "NB FC Doc Heard Part";
+    begin
+        Rows(1);
+        Doc.OpenEdit();
+        Doc.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure Card_NoSubscriber()
+    var
+        Card: TestPage "NB FC Unheard Card";
+    begin
+        Rows(1);
+        Card.OpenEdit();
+        Card.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure List_StaysOpen()
+    var
+        List: TestPage "NB FC List";
+    begin
+        Rows(1);
+        List.OpenEdit();
+        List.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure Card_TemporarySource()
+    var
+        Card: TestPage "NB FC Temp Card";
+    begin
+        Rows(0);
+        Card.OpenEdit();
+        Card.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure Card_ExtensionCloseTrigger()
+    var
+        Row: Record "NB FC Base Row";
+        Card: TestPage "NB FC Base Card";
+    begin
+        Trace.Reset();
+        Row.DeleteAll();
+        Row.Id := 10;
+        Row.Insert();
+        Card.OpenEdit();
+        Card.Delete.Invoke();
+        Error(Trace.Get());
+    end;
+}
