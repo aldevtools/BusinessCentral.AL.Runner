@@ -1,0 +1,55 @@
+# axis	value	cell
+control trigger	DrillDown	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+control trigger	AssistEdit	corpus-pr3164:"LT CR Control Row Tests"/P01_AE_Modify_First
+control trigger	Lookup	corpus-pr3164:"LT CR Control Row Tests"/P01_LU_Modify_First
+open mode	OpenView	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+open mode	OpenEdit	NOT MEASURED not in the matrix
+opened by	test	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+opened by	Page.Run or modal	NOT MEASURED not in the matrix
+page type	List	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+page type	Card	corpus-pr3164:"LT CR Control Row Tests"/P12_Card_DD_Modify_First
+page type	Worksheet	NOT MEASURED not in the matrix
+parts	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+parts	a part	NOT MEASURED not in the matrix
+OnAfterGetRecord	declared	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+OnAfterGetRecord	none	corpus-pr3164:"LT CR Control Row Tests"/P02_NoGetRec_DD_Modify_First
+source table temporary	yes	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+source table temporary	no	corpus-pr3164:"LT CR Control Row Tests"/P04_Db_DD_Modify_First
+OnAfterGetCurrRecord, OnFindRecord, OnNextRecord, OnQueryClosePage	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+OnAfterGetCurrRecord, OnFindRecord, OnNextRecord, OnQueryClosePage	declared	NOT MEASURED not in the matrix
+page event subscriber	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+page event subscriber	subscribed	NOT MEASURED not in the matrix
+SetValue or CurrPage.Update before the step	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+SetValue or CurrPage.Update before the step	either	NOT MEASURED not in the matrix
+CurrPage.SaveRecord in the trigger	no	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+CurrPage.SaveRecord in the trigger	yes	NOT MEASURED not in the matrix
+how the trigger left the row	Modify of Rec	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+how the trigger left the row	assigned only	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Assign_First
+how the trigger left the row	another variable	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_OtherVarModify_First
+how the trigger left the row	Delete	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Delete_First
+how the trigger left the row	unchanged	corpus-pr3164:"LT CR Control Row Tests"/P07_Content_DD_Nothing_First
+how the trigger left the row	RecordRef	NOT MEASURED not in the matrix
+primary key after the trigger	kept	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+primary key after the trigger	renamed	NOT MEASURED not in the matrix
+ModifyAllowed, Editable, OnModifyRecord	true,true,none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Next
+ModifyAllowed, Editable, OnModifyRecord	true,false,none	corpus-pr3164:"LT CR Control Row Tests"/P08_Blob_Allowed_DD_Modify_First
+ModifyAllowed, Editable, OnModifyRecord	false,false,none	corpus-pr3164:"LT CR Control Row Tests"/Q09_Modify_Close
+ModifyAllowed, Editable, OnModifyRecord	false,false,declared	corpus-pr3164:"LT CR Control Row Tests"/Q15_OnModifyRecord_Modify_Close
+ModifyAllowed, Editable, OnModifyRecord	false,true,none	corpus-pr3164:"LT CR Control Row Tests"/Q06_Modify_Close
+ModifyAllowed, Editable, OnModifyRecord	true,true,declared	NOT MEASURED not in the matrix
+Blob field when Editable false and ModifyAllowed true	yes	corpus-pr3164:"LT CR Control Row Tests"/P08_Blob_Allowed_DD_Modify_First
+Blob field when Editable false and ModifyAllowed true	no	NOT MEASURED not in the matrix
+page type when not a plain editable page	List	corpus-pr3164:"LT CR Control Row Tests"/Q06_Modify_Close
+page type when not a plain editable page	Card	NOT MEASURED not in the matrix
+step after the trigger	First	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+step after the trigger	Next	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Next
+step after the trigger	Previous	corpus-pr3164:"LT CR Control Row Tests"/Q06_Modify_Previous_Close
+step after the trigger	Last	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Last
+step after the trigger	GoToKey	corpus-pr3164:"LT CR Control Row Tests"/Q09_Modify_GoToKey_Close
+step after the trigger	Close	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Close
+rows read on the side of a list move	a row	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_Next
+rows read on the side of a list move	none	NOT MEASURED not in the matrix
+Blob content after the trigger	unwritten	corpus-pr3164:"LT CR Control Row Tests"/P07_Blob_DD_Modify_Next
+Blob content after the trigger	written or loaded	corpus-pr3164:"LT CR Control Row Tests"/P07_BlobChanged_Modify_First
+who stored the row with ModifyAllowed false	action	corpus-pr3164:"LT CR Control Row Tests"/P07_Blob_Action_Modify_First
+who stored the row with ModifyAllowed false	no one	corpus-pr3164:"LT CR Control Row Tests"/P07_Content_DD_Nothing_First

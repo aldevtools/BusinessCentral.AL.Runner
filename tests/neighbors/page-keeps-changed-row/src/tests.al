@@ -1,0 +1,303 @@
+codeunit 50130 "NB Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        W: Codeunit "NB Work";
+
+    local procedure Done(Seen: Text)
+    begin
+        Error('OBS<%1>', Seen + W.Stored());
+    end;
+
+    // The page of the cells: Stp after the control trigger on row Row.
+    local procedure Run(Mode: Text; Ctl: Text; Stp: Text; Row: Integer; Edit: Boolean)
+    var
+        P: TestPage "NB List";
+        Seen: Text;
+        I: Integer;
+    begin
+        W.Rows(Mode);
+        if Edit then
+            P.OpenEdit()
+        else
+            P.OpenView();
+        P.First();
+        for I := 2 to Row do
+            P.Next();
+        case Ctl of
+            'DD':
+                P.Status.DrillDown();
+            'AE':
+                P.Status.AssistEdit();
+            'LU':
+                P.Status.Lookup();
+        end;
+        Seen := P.No.Value() + ':' + P.Status.Value();
+        case Stp of
+            'FIRST':
+                Seen += ' ' + Format(P.First());
+            'NEXT':
+                Seen += ' ' + Format(P.Next());
+            'PREV':
+                Seen += ' ' + Format(P.Previous());
+            'CLOSE':
+                P.Close();
+        end;
+        if Stp <> 'CLOSE' then
+            Seen += ' ' + P.No.Value() + ':' + P.Status.Value();
+        Done(Seen);
+    end;
+
+    [Test]
+    procedure Served_Assign_Next() begin Run('ASSIGN', 'DD', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure Served_Assign_Close() begin Run('ASSIGN', 'DD', 'CLOSE', 1, false); end;
+
+    [Test]
+    procedure Served_Modify_Close() begin Run('MODIFY', 'DD', 'CLOSE', 1, false); end;
+
+    [Test]
+    procedure Served_AssistEdit_Assign_Next() begin Run('ASSIGN', 'AE', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure Served_Lookup_Assign_Next() begin Run('ASSIGN', 'LU', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure Served_Assign_PreviousFromRow2() begin Run('ASSIGN', 'DD', 'PREV', 2, false); end;
+
+    [Test]
+    procedure OpenEdit_Assign_Next() begin Run('ASSIGN', 'DD', 'NEXT', 1, true); end;
+
+    [Test]
+    procedure SaveRecord_Next() begin Run('SAVE', 'DD', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure OtherVariable_Next() begin Run('OTHER', 'DD', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure RecordRef_Next() begin Run('RECREF', 'DD', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure Delete_First() begin Run('DELETE', 'DD', 'FIRST', 1, false); end;
+
+    [Test]
+    procedure Rename_Next() begin Run('RENAME', 'DD', 'NEXT', 1, false); end;
+
+    [Test]
+    procedure LastRow_Assign_Next() begin Run('ASSIGN', 'DD', 'NEXT', 3, false); end;
+
+    [Test]
+    procedure FirstRow_Assign_Previous() begin Run('ASSIGN', 'DD', 'PREV', 1, false); end;
+
+    [Test]
+    procedure SetValue_Before_Next()
+    var
+        P: TestPage "NB List";
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.First();
+        asserterror P.Status.SetValue('s');
+        P.Status.DrillDown();
+        P.Next();
+        Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Trapped_Assign_Next()
+    var
+        P: TestPage "NB List";
+    begin
+        W.Rows('ASSIGN');
+        P.Trap();
+        Page.Run(Page::"NB List");
+        P.First();
+        P.Status.DrillDown();
+        P.Next();
+        Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Part_Assign_Next()
+    var
+        P: TestPage "NB Host";
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.Lines.First();
+        P.Lines.Status.DrillDown();
+        P.Lines.Next();
+        Done(P.Lines.Status.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalList')]
+    procedure Modal_Assign_Next()
+    begin
+        W.Rows('ASSIGN');
+        Page.RunModal(Page::"NB List");
+        Done('closed');
+    end;
+
+    [ModalPageHandler]
+    procedure ModalList(var P: TestPage "NB List")
+    begin
+        P.First();
+        P.Status.DrillDown();
+        P.Next();
+    end;
+
+    [Test]
+    procedure AfterGetCurrRecord_Assign_Next()
+    var P: TestPage "NB CurrRec";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure OnFindRecord_Assign_Next()
+    var P: TestPage "NB Find";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure OnNextRecord_Assign_Next()
+    var P: TestPage "NB Step";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure OnQueryClosePage_Assign_Close()
+    var P: TestPage "NB Query";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Close(); Done('closed');
+    end;
+
+    [Test]
+    procedure Subscriber_Modify_Assign_Next()
+    var P: TestPage "NB Subscribed Modify";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Subscriber_Close_Assign_Close()
+    var P: TestPage "NB Subscribed Close";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Close(); Done('closed');
+    end;
+
+    [Test]
+    procedure Subscriber_Read_Assign_Next()
+    var P: TestPage "NB Subscribed Read";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure CurrPageUpdate_Assign_Next()
+    var P: TestPage "NB Update";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure PageOnModifyRecord_Assign_Next()
+    var P: TestPage "NB OnModify";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_Card_Assign_Next()
+    var P: TestPage "NB Card";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.No.Value() + ':' + P.Status.Value());
+    end;
+
+    [Test]
+    procedure CardDenied_Assign_Next()
+    var P: TestPage "NB Card Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.No.Value() + ':' + P.Status.Value());
+    end;
+
+    [Test]
+    procedure NotEditableNoBlob_Assign_Next()
+    var P: TestPage "NB Not Editable";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Worksheet_Assign_Next()
+    var P: TestPage "NB Worksheet";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure ReadOnly_Modify_First()
+    var P: TestPage "NB Read Only";
+    begin
+        W.Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); P.First(); Done(P.Status.Value());
+    end;
+
+    [Test]
+    procedure Served_Denied_Modify_Close()
+    var P: TestPage "NB Denied";
+    begin
+        W.Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); asserterror P.Close(); Done(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DeniedOnModify_Modify_Close()
+    var P: TestPage "NB Denied OnModify";
+    begin
+        W.Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Close(); Done('closed');
+    end;
+
+    [Test]
+    procedure Quiet_Modify_Close()
+    var
+        Q: Record "NB Quiet";
+        P: TestPage "NB Quiet List";
+    begin
+        Q.DeleteAll();
+        Q."No." := 1;
+        Q.Insert();
+        P.OpenView();
+        P.First();
+        P.Status.DrillDown();
+        P.Close();
+        Q.Get(1);
+        Error('OBS<%1>', Q.Status);
+    end;
+
+    // main refuses the three tests below: they stay last, or every later test is flagged on main only.
+    [Test]
+    procedure Served_ReadOnly_Assign_Close()
+    var P: TestPage "NB Read Only";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); ClearLastError(); P.Close(); Done(GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Served_Blob_Nothing_Close()
+    var P: TestPage "NB Blob List";
+    begin
+        P.OpenView(); P.First(); P.Status.DrillDown(); P.Close(); Error('OBS<closed>');
+    end;
+
+    [Test]
+    procedure Served_Blob_Action_First()
+    var P: TestPage "NB Blob List";
+    begin
+        P.OpenView(); P.First(); P.Store.Invoke(); Error('OBS<%1 %2>', P.First(), P.Status.Value());
+    end;
+}

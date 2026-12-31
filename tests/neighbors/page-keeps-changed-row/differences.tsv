@@ -1,0 +1,12 @@
+# key	entry
+NB Tests::Served_Assign_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Assign_PreviousFromRow2	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_AssistEdit_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Lookup_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Modify_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Card_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Denied_Modify_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_ReadOnly_Assign_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Blob_Nothing_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)
+NB Tests::Served_Blob_Action_First	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3164)

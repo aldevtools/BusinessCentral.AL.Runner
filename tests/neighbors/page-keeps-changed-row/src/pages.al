@@ -1,0 +1,229 @@
+// The page of the cells. Every other page below flips one fact of it.
+page 50100 "NB List"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No.") { ApplicationArea = All; }
+                field(Status; Rec.Status)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnDrillDown()
+                    var
+                        L: Codeunit "NB Log";
+                    begin
+                        if L.Mode() = 'SAVE' then begin
+                            Rec.Status := 'x';
+                            CurrPage.SaveRecord();
+                        end else
+                            W.Change(Rec);
+                    end;
+
+                    trigger OnAssistEdit()
+                    begin
+                        W.Change(Rec);
+                    end;
+
+                    trigger OnLookup(var Text: Text): Boolean
+                    begin
+                        W.Change(Rec);
+                    end;
+                }
+            }
+        }
+    }
+
+    var
+        W: Codeunit "NB Work";
+}
+
+page 50101 "NB CurrRec"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnAfterGetCurrRecord() begin end;
+}
+
+page 50102 "NB Find"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;
+}
+
+page 50103 "NB Step"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;
+}
+
+page 50104 "NB Query"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;
+}
+
+page 50105 "NB Subscribed Modify"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50106 "NB Subscribed Close"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50107 "NB Subscribed Read"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnAfterGetRecord() begin end;
+}
+
+page 50108 "NB Update"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); CurrPage.Update(false); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50109 "NB OnModify"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnModifyRecord(): Boolean begin W.Note('pageM'); end;
+}
+
+page 50110 "NB Card"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50111 "NB Card Denied"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50112 "NB Not Editable"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    Editable = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50113 "NB Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Row";
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50114 "NB Host"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    layout { area(Content) { field(No; Rec."No.") { } part(Lines; "NB List") { } } }
+}
+
+page 50115 "NB Read Only"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    Editable = false;
+    ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50116 "NB Denied"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50117 "NB Denied OnModify"
+{
+    PageType = List;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } } }
+    var W: Codeunit "NB Work";
+    trigger OnModifyRecord(): Boolean begin W.Note('pageM'); end;
+}
+
+page 50118 "NB Quiet List"
+{
+    PageType = List;
+    SourceTable = "NB Quiet";
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No.") { }
+                field(Status; Rec.Status)
+                {
+                    trigger OnDrillDown()
+                    begin
+                        Rec.Status := 'x';
+                        Rec.Modify();
+                    end;
+                }
+            }
+        }
+    }
+}
+
+page 50119 "NB Blob List"
+{
+    PageType = List;
+    SourceTable = "NB Blob";
+    SourceTableTemporary = true;
+    Editable = false;
+    ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin end; } } } }
+    actions { area(Processing) { action(Store) { trigger OnAction() begin Rec.Status := 'x'; Rec.Modify(); end; } } }
+    trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); end;
+}

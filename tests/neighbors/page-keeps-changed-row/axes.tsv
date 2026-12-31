@@ -1,0 +1,21 @@
+# gate: al-vm/src/pages/control_trigger_row.rs, changed_row_rule, row_after_trigger, leaves_list_row
+control trigger	cells	DrillDown|AssistEdit|Lookup
+open mode	cells	OpenView
+opened by	cells	test
+page type	cells	List|Card
+parts	cells	none
+OnAfterGetRecord	rule
+source table temporary	rule
+OnAfterGetCurrRecord, OnFindRecord, OnNextRecord, OnQueryClosePage	cells	none
+page event subscriber	cells	none
+SetValue or CurrPage.Update before the step	cells	none
+CurrPage.SaveRecord in the trigger	cells	no
+how the trigger left the row	cells	Modify of Rec|assigned only
+primary key after the trigger	cells	kept
+ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
+Blob field when Editable false and ModifyAllowed true	cells	yes
+page type when not a plain editable page	cells	List
+step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close
+rows read on the side of a list move	cells	a row
+Blob content after the trigger	rule
+who stored the row with ModifyAllowed false	cells	action|no one
