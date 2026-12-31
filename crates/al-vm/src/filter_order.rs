@@ -195,29 +195,15 @@ pub(crate) fn bare_find<E>(
 }
 
 /// The fields the record sorts by: those `SetCurrentKey` named where no declared key starts with them (`adhoc`), else the
-/// current key, which is the first declared key that starts with the named fields (the primary key counts as first).
+/// current key. Only the key that is current counts, not what selected it: `SetCurrentKey` (the first declared key that
+/// starts with the named fields), `SetView`, `RecordRef.CurrentKeyIndex`, or a copy that carries the key (corpus PR 3097,
+/// "GFS Key Route Tests"/KeyRoute_CurrentKeyIndex_SetTable, KeyRoute_SetCurrentKeyAndCurrentKeyIndex,
+/// KeyRoute_SetViewSorting, KeyRoute_CopyResetAndRecordAssignment).
 pub(crate) fn sort_fields<'a>(keys: &'a [Vec<usize>], rec: &'a RecordState) -> &'a [usize] {
     match &rec.adhoc {
         Some((index, fields)) if *index == rec.key => fields,
         _ => keys.get(rec.key).unwrap_or(&keys[0]),
     }
-}
-
-/// The key text ([`BareFind::KeyText`]) is served only for a current key that `SetCurrentKey` or `SetView` selects: the
-/// first declared key that starts with its own fields, or sort fields no key starts with (corpus PR 3097, "GFS Key Find
-/// Shape Tests"/CurrentKey_TwoKeysWithTheSameStart, CurrentKey_LongerKeyDeclaredBeforeExactKey). `RecordRef`'s
-/// `CurrentKeyIndex` can select another key; no cell holds that, so it gets no answer here. Other answers pass.
-pub(crate) fn answer_for_current_key(
-    answer: Option<BareFind>,
-    keys: &[Vec<usize>],
-    rec: &RecordState,
-) -> Option<BareFind> {
-    let selected = || {
-        let sort = sort_fields(keys, rec);
-        rec.adhoc.as_ref().is_some_and(|(index, _)| *index == rec.key)
-            || keys.iter().position(|k| k.starts_with(sort)) == Some(rec.key)
-    };
-    answer.filter(|a| *a != BareFind::KeyText || selected())
 }
 
 /// The sorts the cells hold: stored fields that are no system field, each once (corpus PR 3097, "GFS Key Find Shape

@@ -121,11 +121,7 @@ impl Session {
             crate::filter_order::mark();
             return Err(self.missing_object("Table", 0));
         }
-        Ok(crate::filter_order::answer_for_current_key(
-            answer,
-            &t.keys,
-            &rec.borrow(),
-        ))
+        Ok(answer)
     }
 
     /// The key a Find names when no row meets it: the primary key, or for the key text of a Find over a formula-less
