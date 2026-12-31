@@ -565,7 +565,8 @@ codeunit 50131 "HSI Tests"
     [Test]
     procedure T45_Raised_XmlSaveRuns()
     begin
-        // A used Xml save after a raise runs OnInitReport again (cell r_Lu of the round 6 probe).
+        // A used Xml save after a raise runs OnInitReport again (cell T45_Raised_XmlSaveRuns, this test run alone on
+        // a local BC; the raise-then-save step is cell r_Lu of the round 6 probe).
         Expect('poke=|boom|i; xml=Yes|ok|i; poke=g1|ok|', Ops(true, 'poke', 'xml', 'poke'));
     end;
 
