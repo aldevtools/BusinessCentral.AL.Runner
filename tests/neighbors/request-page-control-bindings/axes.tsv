@@ -1,0 +1,13 @@
+# gate: al-vm/src/pages/request_binding.rs, measured_control, place_of and check_section_variables
+binding	cells	report variable|record field|array element|requestpage variable|reportextension variable
+type	cells	Text|Code|Integer|BigInteger|Decimal|Boolean|Date|Time|DateTime|Duration|Guid|DateFormula|Option|Enum
+enum entry	rule
+group	rule
+OnValidate	rule
+record	rule
+table field OnValidate	rule
+SaveValues	rule
+object	cells	report
+ProcessingOnly	no-shape	the gate does not read it; it decides the report output after the request page closed
+source table on request page	cells	none
+property	cells	ApplicationArea

@@ -1,26 +1,36 @@
 # key	entry
-# Main does not run a report whose request page names an Enum variable of its requestpage section (issues 12637, 12638).
-NB RB Tests::CaptionedMember	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+# Main does not run a report whose request page names a variable of its requestpage section (issues 12637, 12638).
+NB RB Tests::CaptionedMember	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
 NB RB Tests::DataItemField	REFUSED SetValue on a control whose type is not known
-NB RB Tests::ElementName	ASSUMED request-page-enum-binding (corpus PR 3108)
-NB RB Tests::ElementSpaces	REFUSED SetValue on a control whose type is not known
+NB RB Tests::ElementName	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RB Tests::ElementSpaces	REFUSED SetValue of a blank text on an Enum control with a blank caption
 NB RB Tests::ExtraProperty	REFUSED SetValue on a control whose type is not known
-NB RB Tests::FieldEnumValue	REFUSED SetValue on a control whose type is not known
-NB RB Tests::FieldName	ASSUMED request-page-enum-binding (corpus PR 3108)
-NB RB Tests::FieldNameThenRead	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
-NB RB Tests::FieldReadOnly	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
-NB RB Tests::FieldSpaces	REFUSED SetValue on a control whose type is not known
-NB RB Tests::NoGroup	REFUSED SetValue on a control whose type is not known
-NB RB Tests::NoValidate	REFUSED SetValue on a control whose type is not known
-NB RB Tests::ParametersText	REFUSED the parameters text for request page control SectionCtl over a variable of the requestpage section
-NB RB Tests::SectionAssertEquals	REFUSED a test reads a request page control over a variable of the requestpage section
-NB RB Tests::SectionAssignValue	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
-NB RB Tests::SectionEnumValue	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
-NB RB Tests::SectionInVariant	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
-NB RB Tests::SectionInteger	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
-NB RB Tests::SectionName	ASSUMED request-page-enum-binding (corpus PR 3108)
-NB RB Tests::SectionReadValue	REFUSED a test reads a request page control over a variable of the requestpage section
-NB RB Tests::SectionSpaces	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
-NB RB Tests::TableValidate	REFUSED SetValue on a control whose type is not known
-NB RB Tests::TemporaryRecord	REFUSED SetValue on a control whose type is not known
-NB RB Tests::UntouchedSectionPage	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
+NB RB Tests::FieldEnumValue	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::FieldName	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RB Tests::FieldNameThenRead	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::FieldReadOnly	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::FieldSpaces	REFUSED SetValue of a blank text on an Enum control with a blank caption
+NB RB Tests::IntegerSectionVariable	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::NoGroup	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RB Tests::NoValidate	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RB Tests::ParametersText	REFUSED the parameters text for request page control SectionCtl over an Enum variable of the requestpage section
+NB RB Tests::SavedValuesField	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SavedValuesSection	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionAssertEquals	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionAssignValue	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionEnumValue	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionInVariant	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionInteger	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionName	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionReadValue	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::SectionSpaces	REFUSED SetValue of a blank text on an Enum control with a blank caption
+NB RB Tests::SectionWithoutValidate	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::TableValidate	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::TemporaryRecord	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RB Tests::UntouchedSectionPage	ASSUMED ran-after-refused-step,request-page-control-binding (corpus PR 3134)
+NB RT Tests::ElementCodeInAnotherCase	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RT Tests::FieldCodeInAnotherCase	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RT Tests::GlobalCodeInAnotherCase	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RT Tests::SavedValues	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RT Tests::SectionCodeInAnotherCase	ASSUMED request-page-control-binding (corpus PR 3134)
+NB RT Tests::TimeOnEveryBinding	ASSUMED request-page-control-binding (corpus PR 3134)

@@ -1,0 +1,43 @@
+# axis	value	cell
+binding	report variable	corpus-pr3134:"LT RqM Tests"/G01Text
+binding	record field	corpus-pr3134:"LT RqM Tests"/R01Text
+binding	array element	corpus-pr3134:"LT RqM Tests"/A01Text
+binding	requestpage variable	corpus-pr3134:"LT RqM Tests"/S01Text
+binding	reportextension variable	corpus-pr3134:"LT RqM Tests"/X01Text
+type	Text	corpus-pr3134:"LT RqM Tests"/S01Text
+type	Code	corpus-pr3134:"LT RqM Tests"/S02Code
+type	Integer	corpus-pr3134:"LT RqM Tests"/S03Integer
+type	BigInteger	corpus-pr3134:"LT RqM Tests"/S04BigInteger
+type	Decimal	corpus-pr3134:"LT RqM Tests"/S05Decimal
+type	Boolean	corpus-pr3134:"LT RqM Tests"/S06Boolean
+type	Date	corpus-pr3134:"LT RqM Tests"/S07Date
+type	Time	corpus-pr3134:"LT RqM Tests"/S08Time
+type	DateTime	corpus-pr3134:"LT RqM Tests"/S09DateTime
+type	Duration	corpus-pr3134:"LT RqM Tests"/S10Duration
+type	Guid	corpus-pr3134:"LT RqM Tests"/S11Guid
+type	DateFormula	corpus-pr3134:"LT RqM Tests"/S12DateFormula
+type	Option	corpus-pr3134:"LT RqM Tests"/S13Option
+type	Enum	corpus-pr3134:"LT RqM Tests"/S14Enum
+enum entry	enum value	corpus-pr3134:"LT RqM Tests"/E1EnumValue
+enum entry	integer	corpus-pr3134:"LT RqM Tests"/E2Integer
+enum entry	variant name	corpus-pr3134:"LT RqM Tests"/E3VariantName
+enum entry	variant enum	corpus-pr3134:"LT RqM Tests"/E4VariantEnum
+enum entry	caption	corpus-pr3134:"LT RqM Tests"/E5Caption
+enum entry	name unlike caption	corpus-pr3134:"LT RqM Tests"/E6Name
+enum entry	unknown	corpus-pr3134:"LT RqM Tests"/E7Unknown
+group	in group	corpus-pr3134:"LT RqM Tests"/S03Integer
+group	none	corpus-pr3134:"LT RqM Tests"/M1Shapes
+OnValidate	present	corpus-pr3134:"LT RqM Tests"/S03Integer
+OnValidate	absent	corpus-pr3134:"LT RqM Tests"/M1Shapes
+record	normal	corpus-pr3134:"LT RqM Tests"/R03Integer
+record	temporary	corpus-pr3134:"LT RqM Tests"/M1Shapes
+table field OnValidate	present	corpus-pr3134:"LT RqM Tests"/M2TableOnValidate
+SaveValues	false	corpus-pr3134:"LT RqM Tests"/S03Integer
+SaveValues	true	corpus-pr3134:"LT RqM Tests"/M3SaveValues
+object	report	corpus-pr3134:"LT RqM Tests"/G01Text
+object	xmlport	NOT MEASURED not probed
+ProcessingOnly	true	corpus-pr3134:"LT RqM Tests"/G01Text
+source table on request page	none	corpus-pr3134:"LT RqM Tests"/G01Text
+table field OnValidate	absent	corpus-pr3134:"LT RqM Tests"/R03Integer
+property	ApplicationArea	corpus-pr3134:"LT RqM Tests"/G01Text
+property	Caption	NOT MEASURED no cell has a Caption on the control
