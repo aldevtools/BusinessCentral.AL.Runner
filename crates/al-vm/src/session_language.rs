@@ -70,8 +70,7 @@ impl SessionLanguage {
 pub(crate) struct OuterReportLanguage {
     /// The language `CurrReport.Language` set in the report that runs around it.
     report: Option<i32>,
-    /// The note of the OnInitReport runs around it (`ReportState::init_language`).
-    init_language: Option<Option<i32>>,
+    language_fixed: bool,
     run_language: Option<i32>,
     region_after_language: bool,
     session: i32,
@@ -79,59 +78,42 @@ pub(crate) struct OuterReportLanguage {
 }
 
 impl Session {
-    /// `CurrReport.Language := n` in a trigger. OnInitReport runs before the run begins: the value before it is noted for
-    /// [`Session::begin_report_language`]. False when the assignment has no effect: the run of a report variable keeps the
-    /// variable's own Language (corpus PR 3103 "Test Report Language Shapes" SaveAsVariable1031_PreAssigns2057,
-    /// ExecuteVariable1031_GetAssigns1036).
+    /// `CurrReport.Language := n` in a trigger of report `running`: the instance's `Language` is `n`. False when it does not
+    /// change the running language: a run whose instance had a `Language` at its start keeps that one (corpus PR 3103
+    /// "Test Report Language Shapes" SaveAsVariable1031_PreAssigns2057, ExecuteVariable1031_GetAssigns1036).
     pub(crate) fn set_report_language(&mut self, n: i32, running: &Rc<RefCell<Instance>>) -> bool {
-        let initializing = self.report.report_preview_pinned.last() == Some(&ReportStart::Init);
-        let culture = self.variable_culture_of(running);
-        if !initializing && let Some((i, ..)) = culture {
-            // Read back after the run, also when it has no effect on the run.
-            self.report.variable_culture[i].assigned = Some(n);
+        let start = self.report.report_preview_pinned.last();
+        let initializing = matches!(start, Some(ReportStart::Init | ReportStart::FirstUse));
+        // Outside a run and OnInitReport it is a procedure of a variable, which is not measured.
+        if start.is_some() {
+            let culture = self.culture_entry(running);
+            culture.language = Some(n);
+            culture.by_caller = false;
         }
-        let own = culture.and_then(|(_, language, _)| language);
-        // Assigning the variable's own language changes nothing, so it keeps the unmarked answer.
-        if !initializing && own.is_some_and(|own| own != n && self.variable_language_wins(own)) {
+        self.report.init_language_set |= initializing;
+        let runs_in = self.report.curr_report_language.or(self.report.run_language);
+        if !initializing && self.report.language_fixed && runs_in != Some(n) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
             return false;
         }
-        let before = self.report.curr_report_language.replace(n);
-        if initializing {
-            // OnInitReport of several variables can run before one of them does: the first value before is the caller's.
-            self.report.init_language.get_or_insert(before);
-        } else {
-            self.report.init_language = None;
-        }
+        self.report.curr_report_language = Some(n);
         true
     }
 
-    /// A report's run starts in `run_language`, the language of its variable or of the report around it. `CurrReport.Language`
-    /// is not set in it yet. `own_language_run` says that Run or Execute of a report variable starts it in the variable's
-    /// own Language. The caller then has the language it had before any OnInitReport again, of this variable or another
-    /// one: OnInitReport never changes it (corpus PR 3103 "Test Report Language Shapes" ExecuteVariable1031_Init1036,
-    /// TwoVariables1031_BothInitialized). In every other start an OnInitReport language counts as the caller's: that
-    /// differs from corpus PR 2444 "LT RLN Tests" RLN_AloneRun_OnInitReport_*, and serving it would mark passes that
-    /// never read the language.
+    /// The run of report `inst` starts in the `Language` of the instance. Without one it starts in `around`, the language of
+    /// the report around it. `caller_set` says that `around` is what the caller assigned to the variable.
     pub(crate) fn begin_report_language(
         &mut self,
-        run_language: Option<i32>,
-        own_language_run: bool,
+        inst: &Rc<RefCell<Instance>>,
+        around: Option<i32>,
+        caller_set: bool,
     ) -> OuterReportLanguage {
-        let init_language = self.report.init_language.take();
-        let outer_run_language = std::mem::replace(&mut self.report.run_language, run_language);
-        let set = self.report.curr_report_language.take();
-        let report = match init_language {
-            Some(before) if own_language_run => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-                before
-            }
-            _ => set,
-        };
+        let assigned = self.language_of_instance(inst).filter(|_| !caller_set);
+        let fixed = caller_set || assigned.is_some();
         OuterReportLanguage {
-            report,
-            init_language,
-            run_language: outer_run_language,
+            report: std::mem::replace(&mut self.report.curr_report_language, assigned),
+            language_fixed: std::mem::replace(&mut self.report.language_fixed, fixed),
+            run_language: std::mem::replace(&mut self.report.run_language, around),
             region_after_language: std::mem::take(&mut self.report.region_after_language),
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
@@ -142,7 +124,7 @@ impl Session {
     pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
         self.report.run_language = outer.run_language;
         self.report.curr_report_language = outer.report;
-        self.report.init_language = outer.init_language;
+        self.report.language_fixed = outer.language_fixed;
         self.report.region_after_language = outer.region_after_language;
         let around = outer.report.or(self.report.run_language);
         let replaced = around == Some(outer.session) && self.global_language() != outer.session;

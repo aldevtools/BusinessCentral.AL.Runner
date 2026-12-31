@@ -993,19 +993,18 @@ pub(crate) struct CoverageState {
     pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
-/// `Language` and `FormatRegion` set on a report variable outside a run.
+/// `Language` and `FormatRegion` of a report instance.
 pub(crate) struct VariableCulture {
     pub(crate) inst: std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>,
+    /// The last language the caller or a trigger assigned; `None` reads as -1.
     pub(crate) language: Option<i32>,
+    /// The caller assigned `language`, no trigger.
+    pub(crate) by_caller: bool,
     pub(crate) region: Option<String>,
-    /// A run of the variable used them.
+    /// A run or a SaveAs used what the caller set: `FormatRegion` is not measured any more.
     pub(crate) spent: bool,
-    /// That run was a Run or an Execute: no later run or save of the variable is measured.
-    pub(crate) ran: bool,
-    /// The last `CurrReport.Language` a trigger of that run set; once the run ended without error, `language` when none did.
-    pub(crate) assigned: Option<i32>,
-    /// What `Language` of the variable reads after that run, when it is measured.
-    pub(crate) read_after: Option<i32>,
+    /// That was a SaveAs: `Language` is not measured any more either.
+    pub(crate) saved: bool,
 }
 
 /// The report being run: language, trigger flow, dataset.
@@ -1019,8 +1018,10 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
-    /// `curr_report_language` as it was before an OnInitReport first set it (`session_language.rs`).
-    pub(crate) init_language: Option<Option<i32>>,
+    /// The instance had a `Language` when the running run started: no trigger changes the running language.
+    pub(crate) language_fixed: bool,
+    /// An OnInitReport of this test set `CurrReport.Language`: from there on every read of the language is assumed.
+    pub(crate) init_language_set: bool,
     /// A trigger of this run set `format_region` after `CurrReport.Language`.
     pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):

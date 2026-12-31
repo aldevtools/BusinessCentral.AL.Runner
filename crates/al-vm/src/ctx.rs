@@ -23,6 +23,9 @@ impl al_builtins::format::FormatCtx for Session {
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
+        if self.report.init_language_set {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
         self.report
             .curr_report_language
             .or(self.report.run_language)

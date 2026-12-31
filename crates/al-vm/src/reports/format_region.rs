@@ -2,6 +2,8 @@
 
 use super::*;
 
+const AFTER_RUN: &str = "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)";
+
 impl Session {
     /// The report variable `receiver` whose `Language` is read or set, `args`: outside a run every variable, inside another
     /// report one whose own Language is measured there (corpus PR 3103 "Test Report Language Shapes" NestedExecuteVariable1031).
@@ -16,7 +18,7 @@ impl Session {
             .any(|f| std::ptr::eq(f.instance, Rc::as_ptr(inst)))
             || (self.report.report_running.iter()).any(|r| std::ptr::eq(r.inst.as_ptr(), Rc::as_ptr(inst)));
         let own = match args.first() {
-            None => self.variable_culture_of(inst).and_then(|(_, language, _)| language),
+            None => self.language_of_instance(inst),
             Some(Value::Integer(n)) => Some(*n),
             Some(_) => None,
         };
@@ -33,45 +35,79 @@ impl Session {
         }
     }
 
-    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
-    /// used is refused: what it keeps after that run is not pinned.
-    pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
-        if let Some(i) = self
-            .report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-        {
-            if self.report.variable_culture[i].spent {
-                return unsupported(
-                    "Language or FormatRegion of a report variable after a run or SaveAs that used them (not pinned)",
-                );
-            }
-            return Ok(i);
-        }
-        self.report.variable_culture.push(crate::state::VariableCulture {
-            inst: Rc::downgrade(inst),
-            language: None,
-            region: None,
-            spent: false,
-            ran: false,
-            assigned: None,
-            read_after: None,
+    /// `Language` and `FormatRegion` of `inst`, added when missing.
+    pub(crate) fn culture_entry(&mut self, inst: &Inst) -> &mut crate::state::VariableCulture {
+        let all = &mut self.report.variable_culture;
+        all.retain(|c| c.inst.strong_count() > 0);
+        let at = (all.iter().position(|c| c.inst.as_ptr() == Rc::as_ptr(inst))).unwrap_or_else(|| {
+            all.push(crate::state::VariableCulture {
+                inst: Rc::downgrade(inst),
+                language: None,
+                by_caller: false,
+                region: None,
+                spent: false,
+                saved: false,
+            });
+            all.len() - 1
         });
-        Ok(self.report.variable_culture.len() - 1)
+        &mut all[at]
     }
 
-    /// The language and region set on report variable `inst` outside a run, if any.
+    /// The `FormatRegion` of `inst` outside a run, refused once a run or SaveAs used what the caller set.
+    pub(super) fn variable_region_entry(&mut self, inst: &Inst) -> Result<&mut Option<String>, Signal> {
+        let culture = self.culture_entry(inst);
+        if culture.spent {
+            return unsupported(AFTER_RUN);
+        }
+        Ok(&mut culture.region)
+    }
+
+    /// `Language` of a report variable, read or set (`args`) from outside its run. Its first use runs OnInitReport, whose
+    /// language it reads and a set replaces. Nobody set one: it reads -1. After an Execute and a RunModal without error the
+    /// variable keeps what the caller or a trigger set last; a Run and a RunModal that raises leave a new instance (corpus PR
+    /// 3103 "Test Report Two Variables" C102, C202, C209, C302). Pinned without the assumption: what the caller set before the
+    /// run (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
+    pub(super) fn report_variable_language(&mut self, receiver: Value, args: &[Value]) -> Result<Value, Signal> {
+        if matches!(args.first(), Some(Value::Integer(0))) {
+            return Err(crate::transactions::al_error_code(
+                "Invalid language ID supplied: 0.",
+                "Argument",
+            ));
+        }
+        let (inst, _) = self.report_instance(Some(receiver), super::quit_in_init::InitQuit::Refuses)?;
+        let culture = self.culture_entry(&inst);
+        if culture.saved {
+            return unsupported(AFTER_RUN);
+        }
+        match args.first() {
+            None => {
+                if !culture.by_caller || culture.spent {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                }
+                Ok(Value::Integer(culture.language.unwrap_or(-1)))
+            }
+            Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
+                (culture.language, culture.by_caller) = (Some(*n), true);
+                Ok(Value::Null)
+            }
+            Some(other) => unsupported(format!(
+                "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
+                other.describe()
+            )),
+        }
+    }
+
+    /// The `Language` of report instance `inst`, whoever assigned it.
+    pub(crate) fn language_of_instance(&self, inst: &Inst) -> Option<i32> {
+        let mut all = self.report.variable_culture.iter();
+        all.find(|c| c.inst.as_ptr() == Rc::as_ptr(inst))?.language
+    }
+
+    /// The language and region the caller set on report variable `inst`, if any.
     pub(crate) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
-        self.report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-            .map(|i| {
-                let c = &self.report.variable_culture[i];
-                (i, c.language, c.region.clone())
-            })
+        let all = &self.report.variable_culture;
+        let i = all.iter().position(|c| c.inst.as_ptr() == Rc::as_ptr(inst))?;
+        Some((i, all[i].language.filter(|_| all[i].by_caller), all[i].region.clone()))
     }
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
@@ -348,11 +384,10 @@ impl Session {
         if language.is_none() && region.is_none() {
             return Ok(None);
         }
-        let first = !self.report.variable_culture[i].spent;
-        if !(first && region.is_none() && language.is_some_and(|own| self.variable_language_wins(own))) {
+        if region.is_some() || !language.is_some_and(|own| self.variable_language_wins(own)) {
             return unsupported(
                 "Run or Execute of a report variable whose Language or FormatRegion was set (only Language 1031 in session \
-                 1033 is measured, in the first run of the variable)",
+                 1033 is measured)",
             );
         }
         if self.columns_left_out_of(inst) {
@@ -362,8 +397,7 @@ impl Session {
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-        let culture = &mut self.report.variable_culture[i];
-        (culture.spent, culture.ran) = (true, true);
+        self.report.variable_culture[i].spent = true;
         Ok(language)
     }
 
@@ -372,57 +406,11 @@ impl Session {
         let Some((i, language, region)) = self.variable_culture_of(inst) else {
             return Ok((None, None));
         };
-        if self.report.variable_culture[i].ran {
-            return unsupported("SaveAs of a report variable whose Language a Run or Execute used (not measured)");
-        }
         if language.is_some() || region.is_some() {
-            self.report.variable_culture[i].spent = true;
+            let culture = &mut self.report.variable_culture[i];
+            (culture.spent, culture.saved) = (true, true);
         }
         Ok((language, region))
-    }
-
-    /// A run that used the own Language of `inst` ended without error. `keeps_instance` for Execute and RunModal: the variable
-    /// then reads the last value a trigger or the caller set (corpus PR 3103 "Test Report Two Variables" C202, C209, C302).
-    /// A Run says so in [`Session::variable_culture_ran`], for the instance it leaves.
-    pub(super) fn variable_language_ran(&mut self, inst: &Inst, keeps_instance: bool) {
-        if let Some((i, language, _)) = self.variable_culture_of(inst) {
-            let culture = &mut self.report.variable_culture[i];
-            culture.assigned = culture.assigned.or(language);
-            if keeps_instance {
-                culture.read_after = culture.assigned;
-            }
-        }
-    }
-
-    /// What `Language` of the variable `receiver` reads after the run that used it, when that is measured.
-    pub(super) fn language_read_after_run(&self, receiver: &Option<Value>, args: &[Value]) -> Option<i32> {
-        let inst = self.language_variable(receiver, args).filter(|_| args.is_empty())?;
-        let (i, ..) = self.variable_culture_of(&inst)?;
-        self.report.variable_culture[i].read_after
-    }
-
-    /// After its Run the variable holds `fresh` instead of `old`, and reads -1 (ibid. C102). Business Central runs OnInitReport again
-    /// on the new instance, which is measured with a constant language only and is not done here: such a report is refused.
-    /// `fresh` counts as run too, and what `old` reads is not measured.
-    pub(super) fn variable_culture_ran(&mut self, old: &Inst, fresh: &Inst) {
-        if let Some((i, language, region)) = self.variable_culture_of(old)
-            && self.report.variable_culture[i].ran
-        {
-            self.report.variable_culture[i].read_after = None;
-            let ran_to_the_end = self.report.variable_culture[i].assigned.is_some();
-            let no_on_init = self
-                .report_variable_run_schema(fresh)
-                .is_ok_and(|s| s.report().on_init.is_none());
-            self.report.variable_culture.push(crate::state::VariableCulture {
-                inst: Rc::downgrade(fresh),
-                language,
-                region,
-                spent: true,
-                ran: true,
-                assigned: None,
-                read_after: (ran_to_the_end && no_on_init).then_some(-1),
-            });
-        }
     }
 
     /// Whether the innermost report was started by Run or Execute and a column of it is more than a field or a global variable.

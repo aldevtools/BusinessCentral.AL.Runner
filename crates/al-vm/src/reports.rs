@@ -174,35 +174,10 @@ impl Session {
             // positive is not pinned. A language nobody set reads as the session's, 1033. The runtime's culture
             // is fixed (en-US): the language is kept and changes no formatting (dates and decimals read
             // the same after 1031, ibid.).
-            // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
-            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
-            ids::REPORT_LANGUAGE_1 if self.language_read_after_run(&receiver, args).is_some() => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-                Ok(Value::Integer(
-                    self.language_read_after_run(&receiver, args).expect("checked"),
-                ))
-            }
+            // `Language` of a report variable outside a run is kept with the variable.
             ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
                 let inst = self.language_variable(&receiver, args).expect("checked");
-                let i = self.variable_culture(&inst)?;
-                match args.first() {
-                    None => {
-                        let set = self.report.variable_culture[i].language;
-                        Ok(Value::Integer(set.unwrap_or(self.global_language())))
-                    }
-                    Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
-                        "Invalid language ID supplied: 0.",
-                        "Argument",
-                    )),
-                    Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                        self.report.variable_culture[i].language = Some(*n);
-                        Ok(Value::Null)
-                    }
-                    Some(other) => unsupported(format!(
-                        "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
-                        other.describe()
-                    )),
-                }
+                self.report_variable_language(Value::Codeunit(inst), args)
             }
             ids::REPORT_LANGUAGE_1 => match args.first() {
                 Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
@@ -232,12 +207,7 @@ impl Session {
                 Some(Value::Integer(n)) => unsupported(format!(
                     "CurrReport.Language set to {n} after a language was set: whether a negative language keeps it is not pinned (docs/probes-needed.md)"
                 )),
-                None => Ok(Value::Integer(
-                    self.report
-                        .curr_report_language
-                        .or(self.report.run_language)
-                        .unwrap_or(self.global_language()),
-                )),
+                None => Ok(Value::Integer(al_builtins::format::FormatCtx::language(self))),
                 Some(other) => unsupported(format!("CurrReport.Language with {}", other.describe())),
             },
             // The kind a report names with `DefaultLayout`, else the kind of the layout `DefaultRenderingLayout` picks, else RDLC;
@@ -410,17 +380,11 @@ impl Session {
             // not pinned there.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
+                let region = self.variable_region_entry(&inst)?;
                 match args.first() {
-                    None => Ok(Value::Text(
-                        self.report.variable_culture[i]
-                            .region
-                            .clone()
-                            .unwrap_or_default()
-                            .into(),
-                    )),
+                    None => Ok(Value::Text(region.clone().unwrap_or_default().into())),
                     Some(Value::Text(t) | Value::Code(t)) if t.as_str() == "de-DE" => {
-                        self.report.variable_culture[i].region = Some(t.to_string());
+                        *region = Some(t.to_string());
                         Ok(Value::Null)
                     }
                     Some(other) => unsupported(format!(
@@ -503,18 +467,18 @@ impl Session {
                             self.report.end_run(outer);
                             ran
                         }
-                        // A RunModal whose request page the platform refuses to open (a pending write) leaves the
-                        // variable reset: the next Execute runs OnInitReport again
-                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
-                        // trigger raises is not pinned and leaves the variable as it is.
-                        Err(e) => {
-                            if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst)?;
-                            }
-                            Err(e)
-                        }
+                        Err(e) => Err(e),
                     }
                 };
+                // A RunModal that raises leaves the variable reset: the next use runs OnInitReport again. Its request page could
+                // not open (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute), or a trigger raised, which the
+                // probe of corpus PR 3103 measures. The bare `RunModal()` in a procedure of the instance keeps it.
+                if id == ids::REPORT_RUNMODAL_1
+                    && matches!(result, Err(Signal::Error(_)))
+                    && !Rc::ptr_eq(&running, &inst)
+                {
+                    self.report_clear(&inst)?;
+                }
                 // "With the Run method, the variable is automatically cleared after the method is
                 // run" (the file header of corpus:"STV Tests"); a global read afterwards belongs
                 // to a new instance (the file header of corpus:"Test Report Run RequestPage",
@@ -530,7 +494,6 @@ impl Session {
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report_mark_started(&inst, Started::RunModal);
-                    self.variable_language_ran(&inst, true);
                 }
                 result.map(|()| Value::Null)
             }
@@ -956,7 +919,10 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
+        // The language OnInitReport sets belongs to the instance, never to the caller.
+        let caller_language = self.report.curr_report_language;
         let r = self.call(object, on_init, inst.clone(), Vec::new());
+        self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
@@ -1147,7 +1113,6 @@ impl Session {
             f.initialized = true;
             f.rerun = true;
         }
-        self.variable_culture_ran(old, &fresh);
         fresh
     }
 
@@ -1356,7 +1321,7 @@ impl Session {
             self.report.region_property = true;
         }
         let run_language = variable_language.or(self.report.run_language);
-        let outer_language = self.begin_report_language(run_language, variable_language.is_some());
+        let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
@@ -1384,9 +1349,6 @@ impl Session {
         self.report.report_preview_pinned.pop();
         self.pop_format();
         self.ext_close_run_ended(inst, &ran)?;
-        if variable_language.is_some() && ran.is_ok() {
-            self.variable_language_ran(inst, matches!(entry, Entry::Execute(_)));
-        }
         ran.map(|_| ())
     }
 
@@ -2499,7 +2461,8 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language(variable_language, false);
+        let outer_language = self.begin_report_language(&inst, variable_language, variable_language.is_some());
+        // Which language the dataset names after OnInitReport set one is not measured: it names the session's, as before.
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
