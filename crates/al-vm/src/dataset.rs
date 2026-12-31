@@ -554,6 +554,8 @@ pub(crate) struct Dataset {
     marks: Vec<Mark>,
     /// The open rows whose `DataItem` element is not written yet (`reports/late_columns.rs`).
     pub(crate) late: Vec<crate::reports::late_columns::Waiting>,
+    /// Whether rows may wait: `late_columns::served_save`.
+    pub(crate) columns_late: bool,
 }
 
 impl Dataset {
@@ -769,11 +771,6 @@ impl Dataset {
     /// Whether no data item has been opened yet, so that a region set now is the region of every item and column.
     pub(crate) fn nothing_written(&self) -> bool {
         self.body.is_empty() && self.rows == 0 && self.open.is_empty() && self.late.is_empty()
-    }
-
-    /// Whether the dataset is the one of the numeric Xml stream save (`SaveKind::PlainXml`).
-    pub(crate) fn plain_xml(&self) -> bool {
-        self.save_kind == SaveKind::PlainXml
     }
 
     pub(crate) fn mark(&self) -> usize {

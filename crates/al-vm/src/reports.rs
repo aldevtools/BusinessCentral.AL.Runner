@@ -2490,6 +2490,7 @@ impl Session {
             kind = dataset::SaveKind::Other;
         }
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
+        fresh.columns_late = late_columns::served_save(&format, &target, &parameters, record_ref.is_some());
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         let outer = self.report.dataset.replace(fresh);

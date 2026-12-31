@@ -56,7 +56,13 @@ fn place_read_twice(p: &ir::Place) -> bool {
     }
 }
 
-/// Whether the columns of a row of `r` wait: the plain Xml save of a report without extensions, an item with nested items
+/// The measured saves: `SaveAs(.., ReportFormat::Xml, ..)` to a stream, of a report variable or `Report.SaveAs`, with
+/// empty parameters and no RecordRef.
+pub(super) fn served_save(format: &str, target: &SaveTarget, parameters: &str, record_ref: bool) -> bool {
+    format == "Xml" && matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && !record_ref
+}
+
+/// Whether the columns of a row of `r` wait: a served save of a report without extensions, an item with nested items
 /// that all have columns and none `PrintOnlyIfDetail` (the shapes of report "P75 Tree").
 fn waits(run: &Run, r: ItemRef) -> bool {
     fn below(run: &Run, r: ItemRef) -> bool {
@@ -72,7 +78,7 @@ impl Session {
     /// Opens the `DataItem` element of the current row of item `r`, after `OnAfterGetRecord` and before the nested items.
     pub(super) fn dataset_begin(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
         // The row above a written row is written first.
-        let late = self.report.dataset.as_ref().is_some_and(Dataset::plain_xml) && waits(run, r);
+        let late = self.report.dataset.as_ref().is_some_and(|d| d.columns_late) && waits(run, r);
         if !late {
             self.write_late_rows(run)?;
         }
