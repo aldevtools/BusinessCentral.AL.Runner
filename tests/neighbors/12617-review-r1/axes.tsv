@@ -19,3 +19,16 @@ test move before a host move	cells	part with OnAfterGetCurrRecord
 action trigger	cells	no OnAction, page extension calls CurrPage.Update
 host edit	cells	no unsaved edit as the action begins|unsaved edit, link unchanged|unsaved edit, link changed
 action end	cells	no error|Error('') after a save that changed the link|error after a save that changed the link|error after a Commit|reading the Provider part after the error
+part row triggers	cells	none|OnAfterGetCurrRecord|OnAfterGetRecord
+part row triggers (chain)	cells	both
+host row triggers	cells	both|none
+commit before error	cells	no|yes
+lines above held line	rule	0|2|9
+first call	cells	First|Next|Previous|read|Last|GoToRecord|FindFirstField
+provider depth	rule	1|2|3
+action without OnAction	cells	OnBeforeAction|OnAfterAction
+error text	cells	none|empty|x
+call from OnAction	cells	GetKey|GetRecord|SetSelectionFilter|Modify|part Update|host Update(false)|host Update(true)
+held line position	cells	first|later
+host edit before the action	cells	changes link|keeps link|none
+BC version	no-shape	the gate does not read the version; measured on the 28 series, the other versions are open until the CI of corpus PR 3185 runs

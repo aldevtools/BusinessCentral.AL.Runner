@@ -85,3 +85,47 @@ action end	a test move in the part after an error that followed a Commit	NOT MEA
 action end	error after CurrPage.Update, link changed	NOT MEASURED in the corpus: local BC cell TA_m_up_x_3_2_w differs, main refuses, kept (issue 12745)
 action end	error in the refresh after CurrPage.Update	NOT MEASURED in the corpus: local BC cells of round 9 (RWorkUpd_HG_P_N) differ, main refuses, kept (issue 12745)
 action effect	CurrPage.Update and more lines than one load	NOT MEASURED in the corpus: local BC cell A_a1_b2_gb19_ctl differs, main refuses, kept (issue 12668)
+part view	descending or filtered, action that ends with an error	NOT MEASURED not in corpus PR 3185
+part row triggers	none	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
+part row triggers	OnAfterGetCurrRecord	corpus-pr3185:"SKR Subform After Action"/H1_a_F_9
+part row triggers	OnAfterGetRecord	corpus-pr3185:"SKR Subform After Action"/H2_a_F_9
+part row triggers (chain)	both	corpus-pr3185:"SKR Subform After Action"/p_3_er_CR
+host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_t_NoA_q
+host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
+commit before error	no	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
+commit before error	yes	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
+lines above held line	0	corpus-pr3185:"SKR Subform After Action"/H0_k_F_0
+lines above held line	1	corpus-pr3185:"SKR Subform After Action"/H0_k_F_1
+lines above held line	2	corpus-pr3185:"SKR Subform After Action"/H0_k_F_2
+lines above held line	9	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
+first call	First	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
+first call	Next	corpus-pr3185:"SKR Subform After Action"/H0_k_N_9
+first call	Previous	corpus-pr3185:"SKR Subform After Action"/H0_k_P_9
+first call	read	corpus-pr3185:"SKR Subform After Action"/H0_k_R_9
+first call	Last	corpus-pr3185:"SKR Subform After Action"/H0_k_L_9
+first call	GoToRecord	corpus-pr3185:"SKR Subform After Action"/H0_k_G_9
+first call	FindFirstField	corpus-pr3185:"SKR Subform After Action"/H0_k_X_9
+first call	GoToKey	NOT MEASURED not in corpus PR 3185
+provider depth	1	corpus-pr3185:"SKR Subform After Action"/p_0_er_LR
+provider depth	2	corpus-pr3185:"SKR Subform After Action"/p_0_er_BR
+provider depth	3	corpus-pr3185:"SKR Subform After Action"/p_0_er_CR
+action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_q
+action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/H0_t_NoA_q
+error text	none	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_n
+error text	empty	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_q
+error text	x	corpus-pr3185:"SKR Subform After Action"/H0_t_NoB_x
+call from OnAction	GetKey	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+call from OnAction	GetRecord	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_R
+call from OnAction	SetSelectionFilter	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_S
+call from OnAction	Modify	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_M
+call from OnAction	part Update	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_U
+call from OnAction	host Update(false)	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_H
+call from OnAction	host Update(true)	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_T
+held line position	first	corpus-pr3185:"SKR Subform After Action"/H0_c_1_m_K
+held line position	later	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host edit before the action	changes link	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host edit before the action	keeps link	corpus-pr3185:"SKR Subform After Action"/H0_c_2_o_K
+host edit before the action	none	corpus-pr3185:"SKR Subform After Action"/H0_c_2_n_K
+BC version	28.5	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
+BC version	27.5	NOT MEASURED open until the CI of corpus PR 3185 runs
+BC version	29.0	NOT MEASURED open until the CI of corpus PR 3185 runs
