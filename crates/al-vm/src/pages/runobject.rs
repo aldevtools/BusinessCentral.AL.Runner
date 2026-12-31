@@ -188,7 +188,7 @@ impl Session {
             .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::FieldFilter(..))));
         let linked = !ro.on_rec && !field_filters_only && ro.link.as_ref().is_some_and(|l| !l.entries.is_empty());
         // A `RunPageView` alone fills the fields of its single-value filters as it does beside a link, and marks Rec so.
-        let view_alone = record.is_some() && create_onto_view::view_fills_rec(&engine, target, ro);
+        let view_alone = record.is_some() && create_onto_view::view_fills_rec(&engine, &st.borrow(), target, ro);
         if linked || view_alone {
             let fill = match &record {
                 Some(r) => self.run_page_link_fill(r, ro, &page_type)?,
@@ -208,9 +208,10 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         // The handler is looked up after OnInit and OnOpenPage; a page nobody answers stops there.
-        target_state.borrow_mut().open_reads_measured = create_onto_view::open_reads_measured(&engine, target, ro);
-        target_state.borrow_mut().open_create_measured =
-            mode == PageMode::New && create_onto_view::measured(&engine, target, ro);
+        let reads = create_onto_view::open_reads_measured(&engine, &st.borrow(), target, ro);
+        let create = mode == PageMode::New && create_onto_view::measured(&engine, &st.borrow(), target, ro);
+        target_state.borrow_mut().open_reads_measured = reads;
+        target_state.borrow_mut().open_create_measured = create;
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
@@ -431,7 +432,7 @@ impl Session {
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, runs for the shapes of
         // `create_onto_view::measured` (assumption run-object-create-onto-view); every other keeps the refusal.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
-            if !create_onto_view::measured(&engine, object, ro) {
+            if !create_onto_view::measured(&engine, &host.borrow(), object, ro) {
                 return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);

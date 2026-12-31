@@ -12,8 +12,8 @@ use al_builtins::value::RtType;
 use al_builtins::value::Value;
 use al_ir as ir;
 
-use crate::pages::St;
 use crate::pages::pinned_body::page_table;
+use crate::pages::{Cursor, PageState, St};
 use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
@@ -107,15 +107,44 @@ fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
     })
 }
 
-/// Whether the target states none of the page properties that change how a new row is made or stored; the pages of the
-/// probe state none of them.
-fn new_row_properties_measured(engine: &Engine, target: usize) -> bool {
-    engine.program.objects[target].properties.iter().all(|(name, value)| {
-        let is = |property: &str| name.eq_ignore_ascii_case(property);
-        let value = value.trim();
-        !(is("InsertAllowed") && value.eq_ignore_ascii_case("false"))
-            && !((is("PopulateAllFields") || is("SourceTableTemporary") || is("DelayedInsert") || is("AutoSplitKey"))
-                && value.eq_ignore_ascii_case("true"))
+/// The page properties a measured target may state: those the pages of the probe state, and captions and teaching texts,
+/// which do not take part in a new row.
+const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
+    "PageType",
+    "ApplicationArea",
+    "UsageCategory",
+    "SourceTable",
+    "SourceTableView",
+    "Caption",
+    "CaptionML",
+    "AboutTitle",
+    "AboutText",
+];
+
+/// Whether every page property the target states is one of [`MEASURED_PAGE_PROPERTIES`].
+fn stated_properties_measured(engine: &Engine, target: usize) -> bool {
+    engine.program.objects[target]
+        .properties
+        .iter()
+        .all(|(name, _)| MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p)))
+}
+
+/// Whether the host side of the action's `field()` link is the probe's: a Normal Code field of a host that stands on a
+/// row (the launcher's `Cust` on its row `B2`). An action without a `field()` entry reads nothing of the host here.
+fn host_link_measured(engine: &Engine, host: &PageState, ro: &ir::RunObject) -> bool {
+    let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
+    entries.iter().all(|entry| {
+        let ir::LinkEntry::Field(_, field) = entry else {
+            return true;
+        };
+        let Some(table) = page_table(&engine.program, host.object as usize) else {
+            return false;
+        };
+        let fields = engine.program.objects[table].table.as_ref().map(|t| &t.fields);
+        host.cursor == Cursor::Row
+            && !host.draft
+            && fields.is_some_and(|f| matches!(f[*field].ty, RtType::Code(_)))
+            && engine.field_facts[table][*field].class == ir::FieldClass::Normal
     })
 }
 
@@ -124,12 +153,12 @@ fn new_row_properties_measured(engine: &Engine, target: usize) -> bool {
 /// another view keep blank fields, as they are not measured. A target without `SourceTableView` keeps them too, although BC
 /// fills Rec there as well (the cells RunPageModeCreate_CardNone_View and _ListNone_View): the fill would put the assumption on
 /// tests that pass without one, so it waits for the pin of corpus PR 3140.
-pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+pub(super) fn view_fills_rec(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
     let view_alone = |l: &ir::PartLink| l.entries.is_empty() && l.view.is_some();
     ro.mode == ir::RunMode::Create
         && !ro.on_rec
         && ro.link.as_ref().is_some_and(view_alone)
-        && measured(engine, target, ro)
+        && measured(engine, host, target, ro)
         && engine.object_facts[target].has_source_table_view
 }
 
@@ -149,20 +178,21 @@ fn source_view_measured(engine: &Engine, target: usize) -> bool {
 /// Whether the OnOpenPage of the page this action opens reads Rec and a by-value copy of it as the assumption
 /// `run-page-action-open-reads` says: the cells write `RunPageMode = Create` with a link, a view or both, and
 /// `RunPageMode = Edit` with a link alone. An action without a written `RunPageMode` keeps the refusals.
-pub(super) fn open_reads_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+pub(super) fn open_reads_measured(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
     let link_alone = |link: &ir::PartLink| link.view.is_none() && !link.entries.is_empty();
     let mode_measured = match ro.mode {
         ir::RunMode::Create => true,
         ir::RunMode::Edit => ro.link.as_ref().is_some_and(link_alone),
         ir::RunMode::Default | ir::RunMode::View => false,
     };
-    mode_measured && !ro.on_rec && measured(engine, target, ro)
+    mode_measured && !ro.on_rec && measured(engine, host, target, ro)
 }
 
 /// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view: a measured
-/// page type with a measured `SourceTableView` or none and no property of [`new_row_properties_measured`]; `RunPageOnRec`
-/// alone; a `RunPageLink` of one `field()` entry on a plain Code field; a `RunPageView` of [`view_measured`].
-pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+/// page type with a measured `SourceTableView` or none and the properties of [`stated_properties_measured`];
+/// `RunPageOnRec` alone; a `RunPageLink` of one `field()` entry on a plain Code field, from the host side of
+/// [`host_link_measured`]; a `RunPageView` of [`view_measured`].
+pub(super) fn measured(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
         let Some(table) = page_table(&engine.program, target) else {
             return false;
@@ -181,6 +211,7 @@ pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bo
     !(ro.on_rec && ro.link.is_some())
         && page_type_measured(engine, target)
         && source_view_measured(engine, target)
-        && new_row_properties_measured(engine, target)
+        && stated_properties_measured(engine, target)
         && link_measured
+        && host_link_measured(engine, host, ro)
 }

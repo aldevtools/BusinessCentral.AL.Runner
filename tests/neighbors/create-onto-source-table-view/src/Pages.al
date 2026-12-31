@@ -10,6 +10,7 @@ table 54700 "N11 Row"
         field(4; Name; Text[30]) { }
         field(5; Checked; Text[30]) { trigger OnValidate() begin Name := Checked; end; }
         field(6; Amount; Integer) { }
+        field(7; "Cust Filter"; Code[10]) { FieldClass = FlowFilter; }
     }
     keys { key(PK; Kind, "No.") { Clustered = true; } }
 }
