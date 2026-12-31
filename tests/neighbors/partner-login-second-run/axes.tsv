@@ -2,10 +2,13 @@
 # ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
 # HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
 # app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
+# installed Microsoft apps: the gate reads the loaded apps. This app loads no Base Application, ../partner-login-second-run-base
+# loads it; both are served. Without it a holder that only the asks of that app fill stays refused (test
+# HolderAnAskForABaseApplicationTableFills). A third app set gets the answer of one of the two.
 what the ask does with the holder	rule
 holder global types	rule
 app of the ask subscriber that changes the holder	cells	the holder's own
 app of the login subscribers that change the holder	cells	the holder's own
 code of another app that changes the holder	cells	none
 a value of the holder that something outside it holds too	cells	none
-installed Microsoft apps	rule
+installed Microsoft apps	cells	the System Application alone
