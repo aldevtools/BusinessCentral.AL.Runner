@@ -106,6 +106,7 @@ mod media_export;
 mod media_image_mime;
 mod media_nothing_left;
 pub mod media_orphans;
+pub mod media_picture;
 mod media_word_package;
 pub mod moduleinfo;
 pub mod native;
