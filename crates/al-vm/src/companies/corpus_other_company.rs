@@ -11,6 +11,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
+use std::ops::RangeInclusive;
 
 /// The company of the corpus CI database other than the session company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
 pub(super) const CORPUS_OTHER_COMPANY: &str = "My Company";
@@ -49,6 +50,10 @@ const MEASURED_APPS: [&str; 5] = [
     "23de40a6-dfe8-4f80-80db-d70f83ce8caf",
 ];
 
+/// The table ids the sweep read (`corpus-pr3181:"LT OC Company Table Tests"`/OtherCompany_PlatformTables_ThoseWithRows).
+/// A table outside them was not looked at.
+const SWEPT_IDS: [RangeInclusive<u32>; 3] = [1..=49999, 100000..=196855, 12586757..=2147483647];
+
 impl Session {
     /// Whether the per-company table `t` of a dependency app holds no row in `company` of the corpus CI database, which a
     /// run without test data models. An answer the sweep alone gives marks its assumption.
@@ -66,7 +71,8 @@ impl Session {
             return true;
         }
         let facts = &self.engine.object_facts[t.object as usize];
-        let looked_at = MEASURED_APPS.into_iter().any(of)
+        let looked_at = SWEPT_IDS.iter().any(|ids| ids.contains(&id))
+            && MEASURED_APPS.into_iter().any(of)
             && matches!(facts.table_type, None | Some(TableType::Normal))
             && !(facts.moved || facts.removed);
         if !looked_at {

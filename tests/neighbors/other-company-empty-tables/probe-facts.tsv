@@ -1,18 +1,33 @@
 # axis	value	cell
-company name	My Company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-company name	another company	NOT MEASURED the sweep reads My Company only
+version	27.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+version	28.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+version	29.0	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+table of an empty read	79	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_CompanyInformation_IsEmpty
+table of an empty read	98	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_GeneralLedgerSetup_IsEmpty
+table of an empty read	242	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_SourceCodeSetup_IsEmpty
+table of an empty read	311	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_SalesReceivablesSetup_IsEmpty
+table of an empty read	402	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty
+table of an empty read	1366	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_FieldMonitoringSetup_IsEmpty
+table of an empty read	5330	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_CdsConnectionSetup_IsEmpty
+table of an empty read	7200	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_CrmConnectionSetup_IsEmpty
+table of an empty read	9008	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_UserLogin_HoldsNoRowOfTheUser
+company	My Company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+kind of app	Cloud	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+permission set	CI user, TestPermissions Disabled	NOT MEASURED
+company	another than My Company	NOT MEASURED
+localization	other than W1	NOT MEASURED
+DataPerCompany	false	NOT MEASURED
+ObsoleteState	Removed	NOT MEASURED
+# Added by the implementer from the corpus file header and its sweep filter: facts the gate reads.
 app of the table	an app installed in the corpus CI database	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 app of the table	another app	NOT MEASURED not in that database
 table type	Normal	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 table type	not Normal	NOT MEASURED the sweep reads TableType = Normal only
-obsolete state	not Removed	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-obsolete state	Removed	NOT MEASURED the sweep leaves it out
-data per company	true	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-data per company	false	NOT MEASURED the sweep reads per-company tables only
 holds rows in the sweep	no	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty
 holds rows in the sweep	yes	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-version	27.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-version	28.5	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
-version	29.0	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 reader	RecordRef opened in the company	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
 reader	record switched with ChangeCompany	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_ChangeLogSetup_IsEmpty
+DataPerCompany	true	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+ObsoleteState	not Removed	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+id range	in a range the sweep reads	corpus-pr3181:"LT OC Company Table Tests"/OtherCompany_PlatformTables_ThoseWithRows
+id range	left out of the sweep	NOT MEASURED the sweep does not read these ids

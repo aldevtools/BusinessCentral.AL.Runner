@@ -553,6 +553,10 @@ fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
         ("245 on 29", base_table(245, ""), Some("29.0")),
         ("99000765 on 29", base_table(99000765, ""), Some("29.0")),
         ("removed", base_table(402, "ObsoleteState = Removed;"), Some("28.5")),
+        ("an id the sweep left out", base_table(50000, ""), Some("28.5")),
+        ("the last id of the first gap", base_table(99999, ""), Some("28.5")),
+        ("an id of the second gap", base_table(196856, ""), Some("28.5")),
+        ("the last id of the second gap", base_table(12586756, ""), Some("28.5")),
         ("no version", base_table(402, ""), None),
     ] {
         let (o, _) = read_in_my_company(&base, "Some Table", bc);
