@@ -853,7 +853,7 @@ impl al_builtins::native::Ctx for Session {
         company: Option<String>,
         record: Option<Value>,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, None)
+        self.start_session(codeunit, company, record, None)
     }
     fn started_session_did_not_open(&self) -> bool {
         self.started_open.failed
@@ -868,7 +868,7 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
         timeout_ms: i64,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
+        self.start_session(codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())

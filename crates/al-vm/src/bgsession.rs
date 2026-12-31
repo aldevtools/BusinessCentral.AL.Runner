@@ -182,7 +182,6 @@ impl Session {
     pub(crate) fn start_background_session(
         &mut self,
         codeunit: i32,
-        company: Option<String>,
         record: Option<Value>,
         timeout_ms: Option<i64>,
     ) -> Result<i32, Signal> {
@@ -203,9 +202,6 @@ impl Session {
         let plain_call = record.is_none() && timeout_ms.is_none();
         if from_codeunit && !plain_call {
             return refuse("a record or a Timeout handed over by the codeunit of a started session");
-        }
-        if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
-            return refuse("a session in another company");
         }
         const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
         let mut held = None;
@@ -300,7 +296,7 @@ impl Session {
         let opened = self.run_started_open(value_used, chain_end_measured);
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
-        let unserved = opened == Opened::NotServed && starter_in_background;
+        let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
@@ -509,6 +505,10 @@ impl Session {
         plain_record: bool,
         no_record: bool,
     ) -> bool {
+        // An error of a session in another company is not measured (`started_elsewhere.rs`).
+        if self.works_elsewhere() {
+            return false;
+        }
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`

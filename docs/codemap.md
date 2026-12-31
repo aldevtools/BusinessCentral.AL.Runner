@@ -312,6 +312,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `login_image/json.rs`: JSON trees in the login image. Entry: `Walker::json`, `Maker::json`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_elsewhere.rs`: `StartSession` into another company. Entry: `start_session`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.

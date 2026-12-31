@@ -189,6 +189,8 @@ impl Session {
 
     /// [`Self::cx_for`] of a record whose own company is `switched` (none: the session's).
     pub(crate) fn cx_in(&self, switched: Option<&str>, temporary: bool, t: &TableDef) -> Result<AccessContext, Signal> {
+        // A session in another company knows of its rows what a record switched to that company does (`started_elsewhere.rs`).
+        let switched = switched.or_else(|| self.works_elsewhere().then_some(&*self.cx.company));
         let company = switched.unwrap_or(&self.cx.company);
         let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only

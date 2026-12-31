@@ -213,6 +213,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+mod started_elsewhere;
 pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;

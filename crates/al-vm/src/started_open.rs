@@ -51,6 +51,8 @@ pub struct StartedOpen {
     unknown: std::rc::Rc<UnknownState>,
     /// Where the running session is in the chain of sessions that started each other.
     pub(crate) chain: crate::bgsession::Chain,
+    /// The running session works in another company than the test's (`started_elsewhere.rs`).
+    pub(crate) elsewhere: bool,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
