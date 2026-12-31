@@ -251,6 +251,29 @@ codeunit 61004 "BWS Tests"
         Expect(Stale);
     end;
 
+    // No later write uses the route: no mark, so these two stay clean passes.
+    [Test]
+    procedure Watched_Held_Buffer_Ends_After_ModifyAll()
+    var
+        V: Record "BWS Watched";
+        B: Record "BWS Watched";
+    begin
+        Seed();
+        V.Get('a');
+        B.ModifyAll(Qty, 7);
+    end;
+
+    [Test]
+    procedure Plain_Held_Buffer_Ends_After_ModifyAll_RunTrigger()
+    var
+        V: Record "BWS Plain";
+        B: Record "BWS Plain";
+    begin
+        Seed();
+        V.Get('a');
+        B.ModifyAll(Qty, 7, true);
+    end;
+
     [Test]
     procedure Plain_Fresh_Get_After_ModifyAll()
     var
