@@ -547,8 +547,6 @@ fn reads_xmlns(port: Port, top: usize, root: &Elem) -> bool {
 /// does, or the error that comes before anything is read. `Ok(None)`: the rule does not decide the document (see the module).
 pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Option<Elem>, Signal> {
     let port = Port { xp };
-    let schemas = Schemas::build(port, top)?;
-    schemas.compile()?;
     let parsed = match al_builtins::xmlport::parse_prefixed_root(text, "", "") {
         Err(ReadFailure::RootInNamespace { prefix, ns, .. }) => {
             al_builtins::xmlport::parse_prefixed_root(text, &prefix, &ns)
@@ -559,6 +557,8 @@ pub(super) fn document(xp: &ir::XmlPort, top: usize, text: &str) -> Result<Optio
     if local_name(&root.name) != port.local(top) || has_prefixed_attribute(&root) || unexplained(port, &root) {
         return Ok(None);
     }
+    let schemas = Schemas::build(port, top)?;
+    schemas.compile()?;
     check_root(&schemas, top, &root)?;
     let mut walk = Walk {
         schemas: &schemas,

@@ -164,15 +164,11 @@ impl Session {
         };
         // `xp_import` answers a second Import before it gets here.
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
-        if namespace_rule::applies(xp) {
-            if let Some(done) = self.xp_import_by_rule(inst, schema, &text) {
-                return done;
-            }
-            schema.without_rule.set(true);
-            schema.refuse_unpinned(super::Dir::Import)?;
-            schema.assume(super::Dir::Import);
+        if let import_route::Route::Rule(decided) = &schema.route {
+            let by_rule = decided.take().expect("a run reads its document once");
+            al_builtins::assumptions::assume(namespace_rule::ASSUMPTION);
+            return self.xp_import_read(inst, schema, by_rule.top, &by_rule.document?);
         }
-        let xp = schema.xp();
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
             return Err(empty_source_error());
@@ -224,24 +220,8 @@ impl Session {
         self.xp_import_plain(inst, schema, top, table_root, &text)
     }
 
-    /// The import of a port with the measured namespace rule: `None` for a document that rule does not decide, for which the port
-    /// is the one without the rule (`ir::XmlPort::without_rule`), with its answers, refusals and assumptions.
-    fn xp_import_by_rule(&mut self, inst: &Inst, schema: &Schema, text: &str) -> Option<Result<(), Signal>> {
-        let xp = schema.xp();
-        let mut tops = (0..xp.nodes.len()).filter(|&i| xp.nodes[i].parent.is_none());
-        let (Some(top), None) = (tops.next(), tops.next()) else {
-            return None;
-        };
-        if text.is_empty() || Self::xp_import_root(schema, top).is_err() {
-            return None;
-        }
-        let root = super::namespace_import::document(xp, top, text).transpose()?;
-        al_builtins::assumptions::assume(namespace_rule::ASSUMPTION);
-        Some(root.and_then(|root| self.xp_import_read(inst, schema, top, &root)))
-    }
-
     /// Whether the root is a table element, or why an import into this root is not pinned.
-    fn xp_import_root(schema: &Schema, top: usize) -> Result<bool, Signal> {
+    pub(super) fn xp_import_root(schema: &Schema, top: usize) -> Result<bool, Signal> {
         let xp = schema.xp();
         // A root table element with a leaf text element and a table element is pinned for the export only
         // (`value_then_table_root`, plain_tree.rs; corpus:"LT X63 Tests"/XTT_RootTextAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootTableAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootValueOnly_Export).

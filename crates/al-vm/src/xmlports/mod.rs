@@ -60,6 +60,7 @@ mod export_xml;
 mod group1_reads;
 mod import_encoding;
 mod import_record;
+mod import_route;
 mod import_view;
 mod import_xml;
 mod legacy_guid;
@@ -149,8 +150,8 @@ struct Schema {
     /// Whether `Session::xp_import_prefixed` walked and accepted the document of this import: only then are the elements of a
     /// measured prefixed layout read by their namespace (`Schema::resolves`). Any other document keeps the rules of `import_xml.rs`.
     walked: std::cell::Cell<bool>,
-    /// The namespace rule does not decide the document of this import: the port is the one without it (`ir::XmlPort::without_rule`).
-    without_rule: std::cell::Cell<bool>,
+    /// Whether this run reads the port with its namespace rule or without it (`Session::xp_routed_schema`).
+    route: import_route::Route,
 }
 
 impl Schema {
@@ -164,8 +165,8 @@ impl Schema {
             .xmlport
             .as_ref()
             .expect("checked by Session::xp_schema");
-        match &port.without_rule {
-            Some(other) if self.without_rule.get() => other,
+        match (&self.route, &port.without_rule) {
+            (import_route::Route::WithoutRule, Some(other)) => other,
             _ => port,
         }
     }
@@ -181,8 +182,8 @@ impl Schema {
             None => Ok(()),
         }
     }
-    /// Marks the assumptions the port rests on. An import by the namespace rule marks that one when the rule decides its document
-    /// (`Session::xp_import_by_rule`).
+    /// Marks the assumptions the port rests on. An import by the namespace rule marks that one when it reads the document
+    /// (`Session::xp_import_document`).
     fn assume(&self, dir: Dir) {
         let xp = self.xp();
         for a in &xp.assumes {
@@ -334,7 +335,7 @@ impl Session {
             engine: self.engine.clone(),
             object,
             walked: std::cell::Cell::new(false),
-            without_rule: std::cell::Cell::new(false),
+            route: import_route::Route::Port,
         };
         match &schema.engine.program.objects[object].xmlport {
             Some(xp) => match xp.unsupported.first() {
@@ -463,7 +464,7 @@ impl Session {
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
-        let schema = self.xp_schema(inst)?;
+        let schema = self.xp_routed_schema(inst, dir)?;
         // corpus:"Probe XmlPort Contracts"/XmlPort_WrongDirection_Throws
         match (dir, schema.xp().direction) {
             (Dir::Import, ir::XmlDirection::Export) => {
