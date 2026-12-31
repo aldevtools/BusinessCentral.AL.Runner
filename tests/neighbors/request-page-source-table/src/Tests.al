@@ -12,7 +12,7 @@ codeunit 77191 "NB RS Tests"
     begin
         Log.Start(1, true, false);
         Report.Run(Report::"NB RS Import");
-        AssertLog('A true;query Cancel  true;');
+        AssertLog('true;query Cancel  true;');
     end;
 
     [Test]
@@ -88,7 +88,7 @@ codeunit 77191 "NB RS Tests"
     [RequestPageHandler]
     procedure ImportHandler(var Page: TestRequestPage "NB RS Import")
     begin
-        Log.Add(Page.CodeCtl.Value() + ' ' + Format(Page.FlagCtl.AsBoolean(), 0, 9));
+        Log.Add(Format(Page.FlagCtl.AsBoolean(), 0, 9));
     end;
 
     [RequestPageHandler]

@@ -4,6 +4,7 @@ table 77190 "NB RS Row"
     {
         field(1; Code; Code[20]) { }
         field(2; Descr; Text[50]) { }
+        field(3; Amount; Integer) { }
     }
     keys
     {
@@ -70,6 +71,7 @@ report 77190 "NB RS Import"
                 {
                     field(CodeCtl; Rec.Code) { }
                     field(DescrCtl; Rec.Descr) { }
+                    field(AmountCtl; Rec.Amount) { }
                     field(FlagCtl; Flag) { }
                 }
             }

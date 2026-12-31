@@ -33,7 +33,8 @@ impl Session {
     /// Whether the platform's Cancel of the page `st`, which has a source table and which the handler left open, is measured
     /// (corpus PR 2892, `RequestPageLeftOpen_*`): a processing-only report, no extension and no SaveValues, a temporary table
     /// with one row (`TempRow`, `TempVariable`) or none (`TempNoRow`), or a stored one with one row (`DbRow`, `DbTableCode`);
-    /// OnAfterGetCurrRecord only with a temporary row (`TempRowTriggers`); a handler that only reads and sets fields.
+    /// OnAfterGetCurrRecord only with a temporary row (`TempRowTriggers`); OnQueryClosePage absent or of the measured shape
+    /// (`query_close_as_measured`); a handler that only reads and sets fields.
     pub(super) fn source_page_left_open_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = &engine.program.objects[st.borrow().object as usize];
@@ -41,6 +42,7 @@ impl Session {
             && page_of(&engine, st).extensions.is_empty()
             && !self.save_values(st)
             && !st.borrow().draft
+            && query_close_as_measured(&engine, st)
             && self.handler_only_reads_and_sets(st);
         if !plain {
             return Ok(false);
@@ -103,4 +105,21 @@ impl Session {
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
     }
+}
+
+/// Whether OnQueryClosePage of the page `st` is absent, or its one `exit` is `exit(value)` as the last statement: the two
+/// shapes the left-open cells have (corpus PR 2892). A plain `exit` and a trigger that ends without `exit` have no cell on a
+/// request page with a source table. The lowering ends every such body with an `exit(true)` of its own, skipped here.
+fn query_close_as_measured(engine: &Engine, st: &St) -> bool {
+    let object = st.borrow().object as usize;
+    let page = page_of(engine, st);
+    page.triggers
+        .iter()
+        .filter(|(name, _)| name == "onqueryclosepage")
+        .all(|(_, routine)| {
+            let body = &engine.program.objects[object].routines[*routine].body;
+            let written = &body[..body.len().saturating_sub(1)];
+            let last = written.iter().rposition(|s| !matches!(s, ir::Stmt::Pos(_)));
+            last.is_some_and(|i| matches!(written[i], ir::Stmt::Exit(Some(_))) && !has_exit(&written[..i]))
+        })
 }
