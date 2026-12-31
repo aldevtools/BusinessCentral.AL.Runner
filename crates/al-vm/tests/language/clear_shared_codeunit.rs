@@ -733,9 +733,7 @@ fn clear_all_of_a_temp_store_in_a_pair_1564_measures_runs() {
 // shared element holds no rows.
 #[test]
 fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
-    for (cell, why) in [
-        ("LabelSiShared", "whose instance another variable shares"),
-    ] {
+    for (cell, why) in [("LabelSiShared", "whose instance another variable shares")] {
         let got = temp_store(cell).0;
         assert!(
             got.starts_with("refused: ClearAll of a global codeunit variable") && got.contains(why),
