@@ -140,12 +140,14 @@ impl PageRun {
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord
     }
+}
 
+impl Session {
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
-    /// and `trapped_run` keeps how AL code ran it.
-    pub(crate) fn catch_by_trap(trap: &St, from: &St) {
+    /// and keeps how AL code ran it and what `SetRecord` gave.
+    pub(crate) fn catch_by_trap(&self, trap: &St, from: &St) {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
-        let alone = Session::given_by_set_record(from).is_some();
+        let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
         let built = from.borrow().instance.is_some();
         let mut t = trap.borrow_mut();
@@ -153,6 +155,27 @@ impl PageRun {
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
+    }
+}
+
+impl PageState {
+    /// The page is one AL code ran as `Run()` of a Page variable and the test trapped, in Edit mode at the top level, with one
+    /// `SetTableView`, one `SetRecord`, both or neither before `Run()`. Calls of the page's own procedures are not counted.
+    pub(crate) fn trapped_variable_run_edit(&self) -> bool {
+        !self.opened_by_test
+            && self.caught_by_trap
+            && matches!(
+                self.trapped_run,
+                Some(
+                    PageRunCall::VariableRunOnly
+                        | PageRunCall::VariableAfterSetRecord
+                        | PageRunCall::VariableAfterSetTableView
+                        | PageRunCall::VariableAfterSetTableViewAndSetRecord
+                )
+            )
+            && self.mode == PageMode::Edit
+            && !self.modal
+            && self.host.is_none()
     }
 }
 
@@ -769,7 +792,7 @@ impl Session {
         };
         match c?.by {
             CloseBy::Returned | CloseBy::HandlerError | CloseBy::HandlerCancel => {
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 Some(Ok(()))
             }
             CloseBy::Ok => {
@@ -791,7 +814,7 @@ impl Session {
 
     /// The page closes and `Page.Run` returns; the last error is not pinned.
     fn page_run_closed_without_error(&mut self, st: &St) -> Value {
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         self.mark_closed(st);
         Value::Null
     }

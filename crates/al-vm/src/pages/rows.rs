@@ -1347,7 +1347,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }
@@ -2534,7 +2534,7 @@ impl Session {
             st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
-                super::page_run_close::PageRun::catch_by_trap(&trap, &st);
+                self.catch_by_trap(&trap, &st);
                 // A variable that still holds an open page closes it first, as Close() does: OnQueryClosePage(OK), then OnClosePage
                 // with the old record (ui-handlers/F3TrappedAndModal.al:Trap_02_SameVariableTrappedAgain line 36).
                 if trap.borrow().open {

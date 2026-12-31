@@ -297,16 +297,16 @@ impl Session {
             let trigger_errors = st.borrow().trigger_errors.clone();
             match trigger_errors.as_slice() {
                 [] => {}
-                _ if list => self.last_error = al_builtins::native::unpinned_error(),
+                _ if list => self.replace_last_error(al_builtins::native::unpinned_error()),
                 [(_, message)] => {
-                    self.last_error = al_builtins::native::AlError {
+                    self.replace_last_error(al_builtins::native::AlError {
                         message: message.clone(),
                         code: "ClientValidateField:NSValidateField".into(),
                         call_stack: String::new(),
                         ..Default::default()
-                    };
+                    });
                 }
-                _ => self.last_error = al_builtins::native::unpinned_error(),
+                _ => self.replace_last_error(al_builtins::native::unpinned_error()),
             }
             let mut s = st.borrow_mut();
             s.draft = false;

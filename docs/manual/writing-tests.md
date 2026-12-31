@@ -188,7 +188,8 @@ al-runner test --isolation test     ./MyApp ./MyApp.Test
 The `RequiredTestIsolation` property of a test codeunit has no effect then, as in
 Business Central. Under `test`, a test that changes an isolated storage key or a
 number sequence that existed before it makes the later tests of its codeunit
-"not run": what the rollback leaves of it has not been measured.
+"not run" where what the rollback leaves of it has not been measured. The
+message names the step that no measurement covers.
 
 ### `--isolation required`
 

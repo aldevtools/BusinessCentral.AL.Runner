@@ -386,6 +386,8 @@ pub struct RowOf<'a> {
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
     /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
     pub ran_after_refused: Option<&'a str>,
+    /// `TestResult::errors_before_failure`.
+    pub errors_before_failure: &'a [String],
     pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
 
@@ -403,6 +405,7 @@ impl<'a> From<&'a TestResult> for RowOf<'a> {
             slept_ms: r.slept_ms,
             assumptions: &r.assumptions,
             ran_after_refused: r.ran_after_refused.as_deref(),
+            errors_before_failure: &r.errors_before_failure,
             refusal: r.refusal.as_deref(),
         }
     }
@@ -422,6 +425,7 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
             slept_ms: e.slept_ms,
             assumptions: &e.assumptions,
             ran_after_refused: e.ran_after_refused.as_deref(),
+            errors_before_failure: &e.errors_before_failure,
             refusal: e.refusal.as_deref(),
         }
     }
@@ -442,6 +446,10 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
     if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
+    }
+    // al-runner issue 12632: the errors before a failure on an unhandled UI call, beside `message`.
+    if !r.errors_before_failure.is_empty() {
+        row.insert("errorsBeforeFailure".into(), serde_json::json!(r.errors_before_failure));
     }
     if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
         add_refusal_site(&mut row, site);
@@ -638,12 +646,14 @@ pub fn junit(
     })
 }
 
-/// The lines under a failed test's line in the run output: its call stack, then the order hint (ADR-066 amendment 12,
+/// The lines under a failed test's line in the run output: the errors before a failure on an unhandled UI call
+/// (al-runner issue 12632), its call stack, then the order hint (ADR-066 amendment 12,
 /// decision 2: why the test may pass in BC's order), then the refused step it ran after (ADR-083 decision 5).
 pub fn failure_tail(r: &TestResult) -> String {
-    let mut tail: String = stack_lines(&r.call_stack)
-        .iter()
-        .map(|frame| format!("\n          {frame}"))
+    let mut tail: String = (r.errors_before_failure.iter())
+        .cloned()
+        .chain(stack_lines(&r.call_stack))
+        .map(|line| format!("\n          {line}"))
         .collect();
     if let Some(h) = &r.order_hint {
         tail.push_str(&format!("\n          order hint: {}", h.text()));
@@ -716,6 +726,9 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
+                            p.extend(
+                                (r.errors_before_failure.iter()).map(|l| ("errorBeforeFailure".into(), l.clone())),
+                            );
                             // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
                             if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
                                 p.push(("ran_after_refused".into(), line.clone()));
@@ -915,6 +928,7 @@ pub(crate) mod tests {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            errors_before_failure: Vec::new(),
             refusal: None,
         }
     }

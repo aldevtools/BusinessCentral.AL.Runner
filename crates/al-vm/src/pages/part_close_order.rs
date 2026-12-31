@@ -217,7 +217,7 @@ impl Session {
             if !modal {
                 self.refuse_relation_close_veto(st)?;
                 // corpus PR 2985: RefusedClose_LastError, RefusedOk_LastError.
-                self.last_error = veto_error();
+                self.replace_last_error(veto_error());
             }
             let mut s = st.borrow_mut();
             s.close.vetoed_by_part();

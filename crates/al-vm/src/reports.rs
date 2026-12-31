@@ -2217,7 +2217,7 @@ impl Session {
         let (blob, encoding) = match args.get(at + 2) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::OutStream(blob, encoding, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     (blob.clone(), *encoding)
                 }
                 other => return unsupported(format!("{id} to {}, which is not an OutStream", other.describe())),
@@ -2385,7 +2385,7 @@ impl Session {
                     self.report_mark_started(&inst, Started::SaveAs);
                 }
                 if result_used {
-                    self.last_error = e;
+                    self.replace_last_error(e);
                     return Ok(Value::Boolean(false));
                 }
                 return Err(Signal::Error(Box::new(e)));
@@ -2400,7 +2400,7 @@ impl Session {
             match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
                 Ok(o) => output = o,
                 Err(e) => {
-                    self.last_error = e;
+                    self.replace_last_error(e);
                     return Ok(Value::Boolean(false));
                 }
             }
