@@ -233,11 +233,7 @@ impl Session {
     }
 
     /// The header of the dataset: what the report, its app, the session and the clock say.
-    pub(crate) fn dataset_header(
-        &mut self,
-        schema: &Schema,
-        language: Option<i32>,
-    ) -> Result<dataset::Header, Signal> {
+    pub(crate) fn dataset_header(&mut self, schema: &Schema, language: Option<i32>) -> Result<dataset::Header, Signal> {
         let engine = &schema.engine;
         let object = &engine.program.objects[schema.object];
         let report = schema.report();
