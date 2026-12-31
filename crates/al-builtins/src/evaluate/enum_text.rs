@@ -321,9 +321,14 @@ fn blank_measured(call: &BlankCall) -> bool {
     any_place || first_only
 }
 
-/// The texts measured without a format number under GlobalLanguage 1033 wherever the member stands.
+/// The blank texts measured under GlobalLanguage 1033 wherever the member stands, without a format number.
+fn blank_text(call: &BlankCall) -> bool {
+    call.number == 0 && matches!(call.text, "" | " " | "  " | "\t")
+}
+
+/// [`blank_text`], with the result used or, for `''`, as a statement.
 fn blank_text_measured(call: &BlankCall) -> bool {
-    call.number == 0 && matches!(call.text, "" | " " | "  " | "\t") && (call.ret_used || call.text.is_empty())
+    blank_text(call) && (call.ret_used || call.text.is_empty())
 }
 
 /// The shapes beyond [`blank_measured`] that the assumption [`Assumption::EnumBlankTextNamedBlankCaption`] serves: an enum that an
@@ -355,7 +360,6 @@ fn blank_any_target(call: &BlankCall) -> bool {
     matches!(call.place, Place::Variable | Place::Field | Place::Target)
         && !call.extended
         && call.language == 1033
-        && call.number == 0
-        && matches!(call.text, "" | " " | "  " | "\t")
+        && blank_text(call)
         && caption
 }
