@@ -26,6 +26,7 @@ codeunit 77199 "NB R5 Tests"
     [HandlerFunctions('RunHandler')]
     procedure T2_ViewWithoutAndOnRequestPage()
     begin
+        Storing := false;
         Log.Take();
         Report.Run(Report::"NB R5 Run", false);
         Expect('<|Id|Yes>', Log.Take());
@@ -36,6 +37,7 @@ codeunit 77199 "NB R5 Tests"
     [HandlerFunctions('ModalHandler')]
     procedure T4_TwoDataItemsRunModal()
     begin
+        Storing := false;
         Log.Take();
         Report.RunModal(Report::"NB R5 Modal", false);
         Expect('<><>', Log.Take());
@@ -48,6 +50,7 @@ codeunit 77199 "NB R5 Tests"
     var
         ExtVar: Report "NB R5 Ext Item";
     begin
+        Storing := false;
         ExtVar.Run();
     end;
 
@@ -55,6 +58,7 @@ codeunit 77199 "NB R5 Tests"
     [HandlerFunctions('ExtTriggerHandler')]
     procedure T6_ExtensionTrigger()
     begin
+        Storing := false;
         Log.Take();
         Report.Run(Report::"NB R5 Ext Trigger", false);
         Expect('<|No|0>', Log.Take());
@@ -65,6 +69,7 @@ codeunit 77199 "NB R5 Tests"
     [HandlerFunctions('ArrayHandler')]
     procedure T7_ArrayElementRunModal()
     begin
+        Storing := false;
         Report.RunModal(Report::"NB R5 Array");
     end;
 
