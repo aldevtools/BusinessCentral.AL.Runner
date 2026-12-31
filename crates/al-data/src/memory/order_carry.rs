@@ -88,7 +88,7 @@ impl MemStore {
         }) else {
             return;
         };
-        let Some(order) = carried(&kept[i].order, t, j, table, key, &change) else {
+        let Some(order) = kept[i].order.changed(|o| carried(o, t, j, table, key, &change)) else {
             return;
         };
         kept[i].used = false;

@@ -7,3 +7,4 @@ Line format and rules: the head of `docs/codemap.md`.
 - `lib.rs`: Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
 - `memory/` (15 files): Parts of `MemStore`; each file's `//!` header says what it owns.
+- `memory/ordered.rs`: The assumption marks an order rests on, raised by the reads that use it. Entry: `Ordered`.

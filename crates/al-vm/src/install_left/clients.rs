@@ -69,6 +69,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        spelling,
         page_save,
         // Read only while the save that sets it is handled; the next save clears it.
         stopped_before_any_write: _,
@@ -138,6 +139,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && spelling.holds_no_record()
         && page_save.is_none()
         && !beside_action
         && !leaving_gone_row

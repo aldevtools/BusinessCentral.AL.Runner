@@ -27,6 +27,10 @@ mod key;
 #[cfg(test)]
 mod key_value_tests;
 mod order_carry;
+mod ordered;
+use ordered::Ordered;
+#[cfg(test)]
+mod ordered_tests;
 mod replace;
 mod row_changes;
 mod row_marks;
@@ -137,7 +141,7 @@ struct OrderEntry {
     rows: usize,
     /// The fields of the key the order is of: an ad-hoc key can take the slot of an earlier one.
     fields: Vec<usize>,
-    order: std::rc::Rc<Vec<OrderKey>>,
+    order: std::rc::Rc<Ordered<OrderKey>>,
     /// A read used this order since it was cached, so a write carries it (`order_carry`).
     used: bool,
 }
@@ -249,15 +253,8 @@ pub struct MemStore {
     unknown_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the columns in which a stored row held a text outside ASCII. Never cleared (`collation_read`).
     accent_cols: std::collections::HashMap<u32, Vec<usize>>,
-    /// Per table, the columns in which a stored row held a text with `Æ` or `æ`. Never cleared (`collation_read`).
-    ae_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the answers of `collation_read` kept for later reads (`held_cols::Verdict`).
     collation_verdicts: std::cell::RefCell<std::collections::HashMap<Slot, Vec<held_cols::Verdict>>>,
-    /// Per table and column, the rows whose text can tie with an equality's text (`held_cols::FoldIndex`).
-    #[allow(clippy::type_complexity)]
-    fold_indexes: std::cell::RefCell<
-        std::collections::HashMap<(Slot, usize), (held_cols::KeptAt, std::rc::Rc<held_cols::FoldIndex>)>,
-    >,
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
@@ -490,7 +487,7 @@ impl Seek {
                     }
                 }
             }
-            // The store orders text keys by `collation::text_value_key_order`; a filter compares a Text field's ranges by it
+            // The store orders text keys by `collation::text_key_order`; a filter compares a Text field's ranges by it
             // too and other text by `ops::compare`. The two agree for upper-case letters and digits: any other text is looked
             // at row by row.
             if let (Value::Text(x) | Value::Code(x), Value::Text(y) | Value::Code(y)) = (&row[i], b) {
@@ -645,7 +642,6 @@ impl MemStore {
         self.backing = Some(b);
         self.alt_cache.borrow_mut().clear();
         self.collation_verdicts.borrow_mut().clear();
-        self.fold_indexes.borrow_mut().clear();
         // The clones of the store keep the old backing and its orders.
         self.order_cache = Default::default();
         self
@@ -1425,7 +1421,13 @@ impl MemStore {
     }
 
     /// The order of key `key` that `order_of` cached for the table as it is now, without sorting; `None` when none fits.
-    fn cached_order(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> Option<std::rc::Rc<Vec<OrderKey>>> {
+    fn cached_order(
+        &self,
+        slot: &Slot,
+        key: usize,
+        t: &TableDef,
+        table: &Table,
+    ) -> Option<std::rc::Rc<Ordered<OrderKey>>> {
         let shape = self.stamp_of(slot, &self.shapes);
         let ck = (slot.clone(), key);
         let moved = self.moves.get(&ck).copied().unwrap_or(0);
@@ -1441,7 +1443,7 @@ impl MemStore {
     }
 
     /// The primary keys of `table` in the order of key `key`, kept while the shape of the table stays.
-    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Vec<OrderKey>> {
+    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Ordered<OrderKey>> {
         if let Some(order) = self.cached_order(slot, key, t, table) {
             return order;
         }
@@ -1451,12 +1453,10 @@ impl MemStore {
         ORDER_BUILDS.with(|n| n.set(n.get() + 1));
         let mut rows: Vec<(&Key, &Row)> = table.keyed_rows().collect();
         let by = KeyOrder::sorting(t, key);
-        rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
-        let order = std::rc::Rc::new(
-            rows.into_iter()
-                .map(|(k, _)| std::rc::Rc::new(k.clone()))
-                .collect::<Vec<_>>(),
-        );
+        let order = std::rc::Rc::new(Ordered::built(|| {
+            rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
+            rows.into_iter().map(|(k, _)| std::rc::Rc::new(k.clone())).collect()
+        }));
         // The orders of each key used last: the snapshot's and those of the latest writes.
         let mut cache = self.order_cache.borrow_mut();
         let kept = cache.entry(ck).or_default();
@@ -1698,15 +1698,18 @@ impl Store for MemStore {
             return Err(self.read_only(t, "Rename"));
         }
         let new_k = Key::of(t, t.primary_key(&row));
-        self.note_restored(cx, t, &Key::of(t, old.to_vec()), "Rename", None);
+        let old_k = Key::of(t, old.to_vec());
+        self.note_restored(cx, t, &old_k, "Rename", None);
         let table = self.table_mut(cx, t);
-        if !table.contains_key(&Key::of(t, old.to_vec())) {
+        if !table.contains_key(&old_k) {
             return Ok(RenameOutcome::NotFound);
         }
-        if table.contains_key(&new_k) {
+        // Another spelling of the row's own key is no other row: the row takes the new spelling
+        // (corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs, corpus-pr3114:"Filter Collation Pairs"/TemporaryTextRenamePairs).
+        if new_k != old_k && table.contains_key(&new_k) {
             return Ok(RenameOutcome::AlreadyExists);
         }
-        table.remove(&Key::of(t, old.to_vec()));
+        table.remove(&old_k);
         table.insert(new_k, row_writes::Stored::marked(row, mark));
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
@@ -1728,7 +1731,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
         Self::unpinned_match_read(scan.filters)?;
         Self::code_storage_read(t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
-        self.collation_read(cx, t, scan.filters, Some(scan.key).filter(|&k| k < t.keys.len()))?;
+        self.collation_read(cx, t, scan.filters)?;
         let Some(table) = self.table(cx, t) else {
             return Ok(None);
         };
@@ -1753,7 +1756,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, f, &[])?;
         Self::unpinned_match_read(f)?;
         Self::code_storage_read(t, f, &[])?;
-        self.collation_read(cx, t, f, None)?;
+        self.collation_read(cx, t, f)?;
         let doomed: Vec<Key> = match self.table(cx, t) {
             Some(table) => {
                 let f = &*crate::code_storage::number_filters(t, f, &mut table.rows())?;
