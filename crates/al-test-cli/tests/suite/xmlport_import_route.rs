@@ -68,14 +68,14 @@ const DOCUMENTS: &[(&str, &str, &str)] = &[
     (
         "Accepted",
         r#"<Root xmlns="urn:d" xmlns:ns1="urn:1"><ns1:A>a</ns1:A><B>b</B></Root>"#,
-        r#"<Root xmlns:ns1="urn:1"><R><ns1:K>1</ns1:K></R></Root>"#,
+        r#"<ns1:Root xmlns:ns1="urn:1"><R><ns1:K>1</ns1:K></R></ns1:Root>"#,
     ),
     ("OtherRoot", r#"<Other xmlns="urn:d"/>"#, "<Other/>"),
     ("Unreadable", "<Root", "<Root"),
     (
         "Missing",
         r#"<Root xmlns="urn:d" xmlns:ns1="urn:1"><ns1:A>a</ns1:A></Root>"#,
-        r#"<Root xmlns:ns1="urn:1"/>"#,
+        r#"<ns1:Root xmlns:ns1="urn:1"/>"#,
     ),
 ];
 
@@ -92,7 +92,7 @@ xmlport {builds} "XR Builds {name}" {{ Direction = Both; Format = Xml; UseReques
     {trigger} var L: Codeunit "XR Log"; }}
 xmlport {blank} "XR Blank {name}" {{ Direction = Import; Format = Xml; UseRequestPage = false; Encoding = UTF8;
     Namespaces = ns1 = 'urn:1';
-    schema {{ textelement(Root) {{ tableelement(R; "XR Blob") {{ NamespacePrefix = ''; UseTemporary = true;
+    schema {{ textelement(Root) {{ NamespacePrefix = ns1; tableelement(R; "XR Blob") {{ NamespacePrefix = ''; UseTemporary = true;
         fieldelement(K; R.K) {{ NamespacePrefix = ns1; }} }} }} }}
     {trigger} var L: Codeunit "XR Log"; }}
 "#
@@ -142,7 +142,7 @@ fn builds(log: &str, ends: Ends, trigger: &str, document: &str) -> (String, bool
     }
     if trigger == "None" && document == "Missing" {
         let missing = "Imported XML cannot validate with the schema: The element 'Root' in namespace 'urn:d' has incomplete \
-                       content. List of possible elements expected: 'B' in namespace 'urn:d'.";
+                       content. List of possible elements expected: 'A' in namespace 'urn:1' as well as 'B' in namespace 'urn:d'.";
         return (format!("|{missing}"), true);
     }
     let end = match ends {
@@ -155,7 +155,6 @@ fn builds(log: &str, ends: Ends, trigger: &str, document: &str) -> (String, bool
 
 #[test]
 fn an_import_has_one_route_from_before_its_first_trigger() {
-    println!("{}", source());
     let got = al_testkit::outcomes_and_marks_alone_in(&source(), "T");
     assert_eq!(got.len(), 2 * TRIGGERS.len() * DOCUMENTS.len());
     let mut wrong = Vec::new();
