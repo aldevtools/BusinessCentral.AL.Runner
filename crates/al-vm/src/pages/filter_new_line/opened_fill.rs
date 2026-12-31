@@ -95,11 +95,15 @@ impl Session {
         goes.filter(|c| *c == TestCall::Page(PageMethod::GoToKey)).count()
     }
 
-    /// A List a GoToKey moved, whose filter drops that row (`!kept`) after the page held its view to the end: BC reads more
-    /// after the filter than the rule names, so the page keeps main's refusal. No pin serves it. On the row the page opened
-    /// on the rule holds (corpus PR 3115, "LT ORS Tests").
+    /// A List a GoToKey moved to a row with a full load above it, whose filter drops that row (`!kept`) after the page held
+    /// its view to the end: BC reads more after the filter than the rule names, so the page keeps main's refusal. No pin
+    /// serves it. With less than a load above, the rule holds (corpus PR 3115, "LT ORS Tests": on the opened row).
     pub(super) fn left_row_keeps_main(&self, st: &St, line: &FilterLine, kept: bool) -> bool {
-        !kept && line.held_end && self.page_property_is(st, "PageType", "List") && Self::keys_gone_to(st) > 0
+        !kept
+            && line.held_end
+            && line.above_before >= load_size()
+            && self.page_property_is(st, "PageType", "List")
+            && Self::keys_gone_to(st) > 0
     }
 
     /// The page reads those rows, in that order, and holds them.
