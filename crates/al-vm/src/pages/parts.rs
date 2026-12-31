@@ -1441,7 +1441,7 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else if let Some(value) = started {
-                        value
+                        self.link_started_value(*src_table, *hf, value)
                     } else {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };

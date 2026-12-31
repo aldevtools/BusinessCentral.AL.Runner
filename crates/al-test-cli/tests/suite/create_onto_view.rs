@@ -89,6 +89,102 @@ fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_inse
     assert!(matches!(quiet, Outcome::Pass), "{quiet:?}");
 }
 
+const PLAIN_CREATE: &str = r#"
+table 61210 "COP Row" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
+table 61211 "COP Doc"
+{
+    fields
+    {
+        field(1; "Doc Type"; Option) { OptionMembers = Quote,Order; }
+        field(2; "No."; Code[10]) { }
+        field(3; "Sell-to No."; Code[10]) { }
+        field(4; Memo; Code[10]) { }
+    }
+    keys { key(PK; "Doc Type", "No.") { } }
+}
+page 61210 "COP Lines" { PageType = ListPart; SourceTable = "COP Doc"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
+page 61211 "COP Info" { PageType = CardPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
+page 61212 "COP Host"
+{
+    PageType = Card;
+    SourceTable = "COP Row";
+    layout { area(Content) { field("No."; Rec."No.") { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Linked) { RunObject = page "COP Set"; RunPageMode = Create; }
+            action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
+        }
+    }
+}
+page 61213 "COP Set"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Sell; Rec."Sell-to No.") { }
+            field(Memo; Rec.Memo) { }
+            part(Lines; "COP Lines") { SubPageLink = "Doc Type" = field("Doc Type"); }
+        }
+        area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+page 61214 "COP Blank"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Memo; Rec.Memo) { }
+        }
+        area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+}
+"#;
+
+/// Whether the test that invokes `action` and then runs `step` passes through `run-object-create-onto-view`.
+fn plain_create_flagged(page: &str, action: &str, step: &str) -> bool {
+    let src = format!(
+        "{PLAIN_CREATE}
+codeunit 61210 T
+{{
+    Subtype = Test;
+    [Test] procedure P()
+    var H: TestPage \"COP Host\"; C: TestPage \"{page}\";
+    begin
+        H.OpenEdit();
+        C.Trap();
+        H.{action}.Invoke();
+        {step}
+    end;
+}}"
+    );
+    let (_, outcome, marks) = al_testkit::outcomes_and_marks_in(&src, "T").pop().expect("one test");
+    assert!(matches!(outcome, Outcome::Pass), "{action} {step}: {outcome:?}");
+    marks.contains(&al_builtins::assumptions::Assumption::RunObjectCreateOntoView)
+}
+
+#[test]
+fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than_before() {
+    // The lines link the value the view gave the new row.
+    assert!(plain_create_flagged("COP Set", "Linked", ""));
+    assert!(plain_create_flagged("COP Set", "Linked", "C.Memo.SetValue('M1');"));
+    assert!(plain_create_flagged("COP Set", "Linked", "C.Sell.SetValue('H1');"));
+    // Every part links the blank value: the open answers as before, a SetValue reads the part again.
+    assert!(!plain_create_flagged("COP Blank", "Unlinked", ""));
+    assert!(plain_create_flagged("COP Blank", "Unlinked", "C.Memo.SetValue('M1');"));
+}
+
 #[test]
 fn a_read_after_activate_inserted_outside_the_view_is_refused() {
     let why = refusal("C.Sell.Activate();", "C.Sell.AssertEquals('');");

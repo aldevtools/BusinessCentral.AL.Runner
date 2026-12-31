@@ -4,9 +4,11 @@
 //! corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether `info:OnAfterGetCurrRecord [H2]`). What
 //! the test typed since is not read. Every other new row links the blank value (`Session::link_filters`). On such a page a
 //! SetValue also makes a part read again whose link holds a blank value, though the field it set is not in the link
-//! (`Session::set_value_rereads_blank_link`).
+//! (`Session::set_value_rereads_blank_link`). Both rules apply to every measured Create action, the plain one too; a run is
+//! flagged `run-object-create-onto-view` only where one of them answers differently than a blank link would (`flag`).
 
-use al_builtins::value::Value;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
 use super::{PageState, St, page_of};
@@ -33,15 +35,28 @@ impl Session {
     /// Whether the link of the part `control` of `host` reads host fields and each had a value other than blank when the new row
     /// of `host` started: the rows the part shows are not those of the blank key.
     pub(super) fn links_started_values(&self, host: &St, control: usize) -> bool {
-        self.all_link_values(host, control, true).unwrap_or(false)
+        flag(self.all_link_values(host, control, true).unwrap_or(false))
+    }
+
+    /// The value a part's link takes from the started row (`started_value`) of a host of table `table`, flagged where it is not
+    /// the blank value.
+    pub(super) fn link_started_value(&self, table: usize, field: usize, value: Value) -> Value {
+        let blank = self.engine().program.objects[table]
+            .table
+            .as_ref()
+            .is_some_and(|t| is_blank(&value, &t.fields[field].ty));
+        flag(!blank);
+        value
     }
 
     /// Whether a SetValue on the new row of `host` makes the part `control` read again though the field it set is not in the
     /// part's link: the part links a blank value. A part whose link values are all set reads only when one of them changes
     /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherSetValue: after `page:OnValidate` three `lines:OnAfterGetCurrRecord`).
     pub(super) fn set_value_rereads_blank_link(&self, host: &St, control: usize) -> bool {
-        self.all_link_values(host, control, false)
-            .is_some_and(|all_set| !all_set)
+        flag(
+            self.all_link_values(host, control, false)
+                .is_some_and(|all_set| !all_set),
+        )
     }
 
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
@@ -62,8 +77,19 @@ impl Session {
         let shown = !started && !unsaved_host(&p);
         Some(fields.iter().all(|&f| {
             let value = if shown { &rec.fields[f] } else { &started_row[f] };
-            let blank = Value::default_for(&table.fields[f].ty);
-            !Self::same_values(std::slice::from_ref(value), std::slice::from_ref(&blank))
+            !is_blank(value, &table.fields[f].ty)
         }))
     }
+}
+
+fn is_blank(value: &Value, ty: &RtType) -> bool {
+    Session::same_values(std::slice::from_ref(value), &[Value::default_for(ty)])
+}
+
+/// `changed`, flagged when true: the measured Create action's rule then answers differently than the blank link of a new row.
+fn flag(changed: bool) -> bool {
+    if changed {
+        assume(Assumption::RunObjectCreateOntoView);
+    }
+    changed
 }
