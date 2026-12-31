@@ -1,0 +1,10 @@
+# gate: al-vm/src/report_save/events.rs, report_management_exempt; al-vm/src/report_placeholder/run.rs, refuse_run_event_subscriber
+subscriber owner	cells	ReportManagement
+platform event of the run	cells	GetPrinterName|GetPaperTrayForReport|SetupPrinters|OnDocumentDownload|SelectReportLayoutCode|HasCustomLayout|SelectedBuiltinLayoutType|OnDocumentReady|ApplicationReportMergeStrategy|OnIntermediateDocumentReady|GetCompanyMetadata|FetchReportLayoutByCode (never raised)
+Company Information row	rule
+rows ReportManagement reads	cells	only rows of other reports, or none
+design-time layout selection	cells	none
+forward to GetFilename, the merger or print-ready	cells	not heard
+own subscriber to the platform event GetFilename	cells	not heard
+call	rule
+layout kind	rule
