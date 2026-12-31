@@ -97,8 +97,11 @@ impl Session {
     }
 
     /// Whether the deleted row of Rec had a row before it and none after it: a kept row is measured for the only row and for
-    /// the first of two.
+    /// the first of two. A view the action changed is measured with that first row (cells B4_Desc_T2, B4_Desc_R2).
     fn gone_last_of_several(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.view_changed_by_action(st) {
+            return Ok(false);
+        }
         let rec = self.page_rec(st);
         Ok(self.row_beside_gone(&rec, ">")?.is_none() && self.row_beside_gone(&rec, "<")?.is_some())
     }
