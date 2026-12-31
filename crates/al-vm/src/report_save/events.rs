@@ -9,7 +9,7 @@ use crate::{Session, Signal};
 /// triggers/PeVTests.al:721 `saveas static html`: SubstituteReport, SelectReportLayoutCode, HasCustomLayout,
 /// SelectedBuiltinLayoutType, ApplicationReportMergeStrategy; :750 OnDocumentReady after a render), and the ones
 /// Base Application answers for a render (FetchReportLayoutByCode, OnIntermediateDocumentReady, GetCompanyMetadata).
-/// This runtime raises none of them for a placeholder.
+/// This runtime raises none of them for a placeholder, except OnDocumentReady where `document_ready` serves it.
 const LAYOUT_EVENTS: &[(&str, &str)] = &[
     ("substitutereport", "SubstituteReport"),
     ("selectreportlayoutcode", "SelectReportLayoutCode"),
@@ -91,6 +91,11 @@ impl Session {
             true if listens(&|u| self.unraised_seen(u)) => ReadySeen::BoundOnly,
             _ => ReadySeen::No,
         }
+    }
+
+    /// Whether a subscriber the test can see listens to either event of [`Session::document_ready_seen`].
+    pub(crate) fn document_ready_is_seen(&self, at: BoundAt) -> bool {
+        self.document_ready_seen(true, at) != ReadySeen::No
     }
 
     /// The first subscriber to a layout event (other than those in `except`, and those of object `report_management` to the
