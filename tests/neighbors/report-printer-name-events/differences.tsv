@@ -22,3 +22,4 @@ PN Tests::TwoSubscribers	ASSUMED report-run-without-output
 PN Tests::UnboundDownloadSubscriberBesideABinder	ASSUMED report-run-without-output
 PN Tests::UnboundDuringTheNameEvent_GetsNoTrayEvent	ASSUMED report-run-without-output
 PN Tests::Word_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::MaxStrLenOfTheForwardedName	ASSUMED report-run-without-output

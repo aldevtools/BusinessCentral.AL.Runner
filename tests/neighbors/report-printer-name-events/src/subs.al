@@ -227,7 +227,20 @@ codeunit 50408 "PN Answer Sub"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'GetPrinterName', '', false, false)]
     local procedure OnName(ReportID: Integer; var PrinterName: Text[250])
     begin
-        PrinterName := CopyStr(Answer, 1, 250);
+        PrinterName := CopyStr(Answer, 1, MaxStrLen(PrinterName));
+    end;
+}
+
+codeunit 50413 "PN Max Len Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterGetPrinterName', '', false, false)]
+    local procedure OnName(ReportID: Integer; var PrinterName: Text[250]; PrinterSelection: Record "Printer Selection")
+    var
+        Log: Codeunit "PN Log";
+    begin
+        Log.Add('max ' + Format(MaxStrLen(PrinterName)));
     end;
 }
 

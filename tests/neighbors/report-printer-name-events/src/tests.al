@@ -264,6 +264,17 @@ codeunit 50410 "PN Tests"
     end;
 
     [Test]
+    procedure MaxStrLenOfTheForwardedName()
+    var
+        MaxLen: Codeunit "PN Max Len Sub";
+    begin
+        Seed(false, Report::"PN Rdlc");
+        BindSubscription(MaxLen);
+        Report.Run(Report::"PN Rdlc");
+        Same('max 250;PRE;', Log.Take());
+    end;
+
+    [Test]
     procedure NameBlankedBySubscriber()
     begin
         Same('last [];PRE;', Answered(true, ''));

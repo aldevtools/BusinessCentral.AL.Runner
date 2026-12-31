@@ -124,7 +124,12 @@ impl Session {
             Value::Integer(self.report_id(schema)?),
             Value::Text(String::new().into()),
         ];
-        self.raise_run_event(&NAME, &["ReportID", "PrinterName"], &mut args)
+        // `var PrinterName: Text[250]`, the declaration of Microsoft's publisher (ReportManagement.OnAfterGetPrinterName):
+        // what `MaxStrLen` of it answers in a subscriber (assumption `report-run-without-output`).
+        self.events.publisher_var_lens = vec![None, Some(250)];
+        let raised = self.raise_run_event(&NAME, &["ReportID", "PrinterName"], &mut args);
+        self.events.publisher_var_lens.clear();
+        raised
     }
 
     /// `GetPaperTrayForReport(ReportID, var FirstPage, var DefaultPage, var LastPage)`. Any tray, also a negative one,
