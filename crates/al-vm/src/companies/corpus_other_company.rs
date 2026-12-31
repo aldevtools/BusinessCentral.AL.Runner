@@ -1,5 +1,5 @@
 //! What the apps of the corpus CI database hold in "My Company", its company other than the session company (ADR-046
-//! amendment 4, al-runner issue 12177): the one owner of which of their per-company tables a run without test data
+//! amendments 4 and 13, al-runner issue 12177): the one owner of which of their per-company tables a run without test data
 //! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). On a run known to be of W1
 //! (`Engine::w1_database`) each other table that a sweep of that database looked at and found without rows, on the version
 //! of the run (`al_version::other_company_tables`), is empty too: assumption `other-company-empty-tables`. After AL code
@@ -8,7 +8,7 @@
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_builtins::assumptions::{Assumption, assume};
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
 
@@ -73,21 +73,18 @@ impl Session {
         if !of_the_sweep {
             return false;
         }
-        let target = self.engine.target.as_ref();
-        let Some(sweep) = al_version::other_company_tables(target) else {
+        let Some(sweep) = al_version::other_company_tables(self.engine.target.as_ref()) else {
             return false;
         };
         // Deleted and inserted again, the company is a new one: each swept table is empty there, also those that held rows
         // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
         let empty = match self.store.company_was_dropped(company) {
-            true => sweep.value.looked_at(id),
-            false => sweep.value.found_empty(id),
+            true => sweep.looked_at(id),
+            false => sweep.found_empty(id),
         };
-        if !empty {
-            return false;
+        if empty {
+            assume(Assumption::OtherCompanyEmptyTables);
         }
-        inherited_in(target, sweep);
-        assume(Assumption::OtherCompanyEmptyTables);
-        true
+        empty
     }
 }

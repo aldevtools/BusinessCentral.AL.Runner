@@ -1435,16 +1435,20 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
 
-## Amendment 11 (Proposed, 2027-01-01): the empty tables of "My Company" on W1
+## Amendment 13 (2027-01-01): the empty tables of "My Company" on W1
 
-Status: Proposed. al-runner issue 12177. It would replace the last sentence of amendment 4, "Without test data" ("Every
-other table there stays refused"). Amendment 4 stays as it is for a run with test data.
+Status: Accepted, accepted by the supervisor on 2027-01-01. al-runner issue 12177. It replaces the last sentence of
+amendment 4, "Without test data" ("Every other table there stays refused"). Amendment 4 stays as it is for a run with test
+data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a partner login) are on other branches.
 
 1. **W1 only.** On a run without test data that is known to use Microsoft's W1 apps, a table of "My Company" that a sweep
    of the corpus CI database looked at and found without rows is answered as empty. A run of another country, or one whose
-   country is not known (the Base Application came from a folder of packages), keeps the refusal.
+   country is not known (the Base Application came from a folder of packages), keeps the refusal. The install data kept on
+   disk is kept apart for the two (`w1_database` in its key).
 2. **Per version.** 27.5, 28.5 and 29.0 each have their own sweep: 1,375, 1,392 and 1,404 tables looked at, 17, 22 and 25 of
-   them with rows. A table with rows, and a table the sweep did not see, stay refused.
+   them with rows. A table with rows, and a table the sweep did not see, stay refused. A version without a sweep of its own,
+   also another minor of the same major, keeps the refusal; it does not inherit the nearest sweep. The lists are committed as
+   data (`crates/al-version/src/other_company.rs`, source: corpus PR 3181). They are swept again at every corpus bump.
 3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
 4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
    tables corpus tests pin stay clean answers.

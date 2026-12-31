@@ -562,14 +562,7 @@ fn base_table(id: u32, properties: &str) -> String {
 // on only, table 244 on 29 only. A table a corpus test pins carries no mark.
 #[test]
 fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
-    for (bc, id) in [
-        ("27.5", 402),
-        ("28.5", 402),
-        ("29.0", 402),
-        ("29.1", 402),
-        ("27.5", 61),
-        ("28.5", 244),
-    ] {
+    for (bc, id) in [("27.5", 402), ("28.5", 402), ("29.0", 402), ("27.5", 61), ("28.5", 244)] {
         let (o, marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
         assert_eq!(
             (o, marks),
@@ -582,18 +575,16 @@ fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
     assert_eq!((o, marks), (Outcome::Pass, vec![]));
 }
 
-// A version nobody measured takes the sweep of the nearest measured one and says so.
+// A version without a sweep of its own keeps the refusal (ADR-046 amendment 13), also a minor between or after the
+// measured ones, and also after the company was made again.
 #[test]
-fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one() {
-    let (o, marks) = read_in_my_company(&base_table(402, ""), "Some Table", Some("30.0"));
-    assert_eq!(o, Outcome::Pass);
-    assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
-    assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
-    let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some("30.0"));
-    assert!(
-        matches!(&o, Outcome::NotRun(_)),
-        "244 has rows on the nearest one: {o:?}"
-    );
+fn a_version_without_a_sweep_of_my_company_keeps_the_refusal() {
+    for bc in ["27.4", "28.4", "29.1", "30.0"] {
+        for first in ["", REMAKE] {
+            let (o, _) = read_after(first, &base_table(402, ""), "Some Table", Some(bc), true);
+            assert!(refused_as_not_known(&o), "{bc}, first {first:?}: {o:?}");
+        }
+    }
 }
 
 // What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
