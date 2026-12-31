@@ -28,4 +28,18 @@ codeunit 58703 "NB FC Tests Refused"
         Card.Delete.Invoke();
         Error(Trace.Get());
     end;
+
+    // Main refuses this one too: a card without a source table whose close subscriber raises.
+    [Test]
+    procedure NoSource_CloseRaisesOnClose()
+    var
+        Card: TestPage "NB FC No Source Card";
+    begin
+        OneRow();
+        Card.OpenEdit();
+        Trace.SetRaiseClose(true);
+        Card.Close();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
+        Error(Trace.Get());
+    end;
 }

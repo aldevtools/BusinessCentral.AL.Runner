@@ -558,3 +558,34 @@ codeunit 58701 "NB FC Subs"
         Trace.Add('event close ' + Format(Rec.Id));
     end;
 }
+
+// A card without a source table has no record for any step of the rule.
+page 58711 "NB FC No Source Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+}
+
+codeunit 58707 "NB FC No Source Subs"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB FC No Source Card", 'OnQueryClosePageEvent', '', false, false)]
+    local procedure Query(var AllowClose: Boolean)
+    begin
+        Trace.Add('event query');
+        if Trace.Raise() then
+            Error('subscriber raised');
+        if Trace.Veto() then
+            AllowClose := false;
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB FC No Source Card", 'OnClosePageEvent', '', false, false)]
+    local procedure Close()
+    begin
+        Trace.Add('event close');
+        if Trace.RaiseClose() then
+            Error('close subscriber raised');
+    end;
+
+    var
+        Trace: Codeunit "NB FC Log";
+}

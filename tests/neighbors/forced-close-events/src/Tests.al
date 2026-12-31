@@ -234,6 +234,50 @@ codeunit 58702 "NB FC Tests"
         Error(Trace.Get());
     end;
 
+    // Cards without a source table: the later closes of this change ask them for no record, the answer before the rule.
+    [Test]
+    procedure NoSource_QueryRaisesOnClose()
+    var
+        Card: TestPage "NB FC No Source Card";
+    begin
+        Rows(1);
+        Card.OpenView();
+        Trace.SetRaise(true);
+        Card.Close();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    procedure NoSource_QueryVetoesClose()
+    var
+        Card: TestPage "NB FC No Source Card";
+    begin
+        Rows(1);
+        Card.OpenEdit();
+        Trace.SetVeto(true);
+        Card.Close();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
+        Error(Trace.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('NoSourceVetoHandler')]
+    procedure NoSource_ModalQueryVetoes()
+    begin
+        Rows(1);
+        Page.RunModal(Page::"NB FC No Source Card");
+        Error(Trace.Get());
+    end;
+
+    [ModalPageHandler]
+    procedure NoSourceVetoHandler(var Card: TestPage "NB FC No Source Card")
+    begin
+        Trace.SetVeto(true);
+        Card.Close();
+        Trace.Add('handler end');
+    end;
+
     // Main refuses this one; it runs last, so no test runs after a refused one.
     [Test]
     procedure TrigPart_VetoRereadsPartAndKeepsError()
