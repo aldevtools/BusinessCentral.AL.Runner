@@ -6,6 +6,7 @@ use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, t
 use super::platform_close::VariableForm;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::marks::Transfer;
 use al_builtins::page_op::PageMethod;
 
 /// The code of a table mismatch error that leaves an OnAction trigger through the test page's `Invoke`. Measured for the
@@ -75,7 +76,7 @@ impl Session {
         self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let copy = Rc::new(RefCell::new(r.borrow().working_copy()));
         // The view is no read of the buffer, and the buffer of the copy is replaced below.
         crate::records::handed_back::end(&mut copy.borrow_mut());
         copy.borrow_mut().crm_opened.into_new_record();
@@ -92,7 +93,7 @@ impl Session {
         let kept = st.borrow().set_record.clone();
         match kept {
             Some(k) if k.borrow().fields.len() == copy.borrow().fields.len() => {
-                copy.borrow_mut().take_buffer(&k.borrow());
+                copy.borrow_mut().take_buffer(&k.borrow(), Transfer::PageRun);
             }
             _ => {
                 let blank = self.initial_fields(table);
@@ -186,11 +187,12 @@ impl Session {
         };
         let view = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = view.filter(|v| !v.borrow().filters.is_empty()) {
-            RecordState::copy_buffer(&view, &src);
+            RecordState::copy_buffer(&view, &src, Transfer::PageGetRecord);
             crate::records::handed_back::mark(&mut view.borrow_mut());
             return;
         }
-        let mut copy = src.borrow().clone();
+        // The row `GetRecord` hands out after `LookupOK`.
+        let mut copy = src.borrow().transfer(Transfer::PageGetRecord);
         copy.filters.clear();
         st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
         st.borrow_mut().variable_runs.record_of_lookup_ok = true;
@@ -387,7 +389,7 @@ impl Session {
         // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
         if st.borrow().typed_handler && self.has_source(st) {
             let rec = self.page_rec(st);
-            al_builtins::value::RecordState::copy_buffer(&rec, r);
+            al_builtins::value::RecordState::copy_buffer(&rec, r, Transfer::PageSetRecord);
             st.borrow_mut().handler_set_record = true;
             return Ok(Value::Null);
         }
@@ -401,10 +403,10 @@ impl Session {
         st.borrow_mut().set_record_after_close |= closed;
         let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-            al_builtins::value::RecordState::copy_buffer(&view, r);
+            al_builtins::value::RecordState::copy_buffer(&view, r, Transfer::PageSetRecord);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let copy = Rc::new(RefCell::new(r.borrow().transfer(Transfer::PageSetRecord)));
         copy.borrow_mut().crm_opened.into_new_record();
         // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
         // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
@@ -545,7 +547,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(src.borrow().clone()));
+        let probe = Rc::new(RefCell::new(src.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         self.ret_used = true;
         Ok(matches!(

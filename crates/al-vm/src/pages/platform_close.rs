@@ -312,7 +312,8 @@ impl Session {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &given.borrow().fields) {
             assume(Assumption::DialogCloseRefused);
-            al_builtins::value::RecordState::copy_buffer(&given, &rec);
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer(&given, &rec, as_read);
         }
         true
     }
