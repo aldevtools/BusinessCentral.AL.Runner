@@ -124,8 +124,8 @@ impl Session {
     /// :399; ClearAllVariableTests.al ReportUsed :71, ClearAllWalkReportTests.al ArrayProcedure :159). `false` keeps the
     /// instance: a variable that had an unmeasured report method ([`measured_use`]), an array of a store with rows that
     /// another variable holds too (`shared_rows_store`; one report there is measured, TwoGlobals_Procedure_NewReport
-    /// :587), and a report that runs: it goes on with its instance (CTRVRunning Method Tests
-    /// Single_Rows_Running_OldInstanceGoesOn :496), and the variable gets the new one when the call ends.
+    /// :587), and a report that runs: it goes on with its instance ("CTRVRunning Method Tests" Rows_InProcedure,
+    /// ClearAllReportVarTests.al :496), and the variable gets the new one when the call ends.
     pub(super) fn report_gets_new_instance(
         &mut self,
         old: &Value,
