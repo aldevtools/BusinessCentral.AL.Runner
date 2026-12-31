@@ -211,7 +211,7 @@ impl Session {
 
     /// The part's row triggers are OnAfterGetRecord alone (the only shape the corpus pins; a part with OnAfterGetCurrRecord,
     /// OnFindRecord or OnNextRecord reads differently or is not pinned).
-    fn declares_only_after_get_record(&self, child: &St) -> bool {
+    pub(super) fn declares_only_after_get_record(&self, child: &St) -> bool {
         self.declares(child, "onaftergetrecord")
             && !self.declares(child, "onaftergetcurrrecord")
             && !self.declares(child, "onfindrecord")
@@ -254,7 +254,7 @@ impl Session {
 
     /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
     /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked.
-    fn action_reads_later_part_rows(&self, st: &St) -> bool {
+    pub(super) fn action_reads_later_part_rows(&self, st: &St) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let s = st.borrow();
@@ -280,11 +280,17 @@ impl Session {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for child in &parts {
             if self.declares_only_after_get_record(child) {
-                if let Some((rows, at)) = self.part_on_later_row(child)? {
-                    let rec = self.page_rec(child);
-                    self.read_refilled_row(child, &rec, &rows[at])?;
-                }
+                self.read_later_part_row(child)?;
             }
+        }
+        Ok(())
+    }
+
+    /// Reads the row `child` stands on when it is a later row of its view.
+    pub(super) fn read_later_part_row(&mut self, child: &St) -> Result<(), Signal> {
+        if let Some((rows, at)) = self.part_on_later_row(child)? {
+            let rec = self.page_rec(child);
+            self.read_refilled_row(child, &rec, &rows[at])?;
         }
         Ok(())
     }

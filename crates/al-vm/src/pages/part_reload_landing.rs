@@ -44,6 +44,42 @@ impl Session {
         Ok(Some(HeldLine(self.page_rec(child).borrow().fields.to_vec())))
     }
 
+    /// After an action the host reads its row twice; between the two reads a linked part reads
+    /// - with OnAfterGetRecord and OnAfterGetCurrRecord, when the action deleted its shown line: the line it shows instead, twice,
+    ///   then OnAfterGetCurrRecord (`RD1 r10 r10 c10 RD1 CD1`), and it holds that line from then on;
+    /// - with OnAfterGetRecord alone, when it asked for its own `CurrPage.Update` on a later line: that line
+    ///   (`RD1 r20 RD1 CD1`).
+    pub(super) fn read_parts_between_host_reads(&mut self, host: &St) -> Result<(), Signal> {
+        if !self.action_reads_later_part_rows(host) {
+            return Ok(());
+        }
+        let parts = host.borrow().parts.clone();
+        for (control, child) in &parts {
+            if child.borrow().cursor != Cursor::Row || self.part_held_line(host, *control, child)?.is_none() {
+                continue;
+            }
+            let rec = self.page_rec(child);
+            if self.declares_only_after_get_record(child) {
+                if child.borrow().refresh.asked() {
+                    self.read_later_part_row(child)?;
+                }
+            } else if self.declares(child, "onaftergetrecord") && self.stored_row(&rec)?.is_none() {
+                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                self.ret_used = true;
+                let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=<>".into())])?;
+                if !matches!(found, Value::Boolean(true)) {
+                    continue;
+                }
+                let before = self.xrec_before_move(child);
+                let landed = probe.borrow().fields.to_vec();
+                self.read_refilled_row(child, &rec, &landed)?;
+                self.read_refilled_row(child, &rec, &landed)?;
+                self.current_record_trigger(child, before)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Lands `child`, which held `held` and has its new link filters, and reads the rows around the landed line.
     /// `false`: the part reads as a part that opens (it lands on the first line of a view, or the view is empty).
     pub(super) fn land_part_from_held_line(
@@ -55,6 +91,7 @@ impl Session {
         let rec = self.page_rec(child);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         probe.borrow_mut().fields = held.0.into();
+        let gone = self.stored_row(&probe)?.is_none();
         let which = if host_moved { "=><" } else { "=<>" };
         self.ret_used = true;
         let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?;
@@ -62,6 +99,12 @@ impl Session {
             return Ok(false);
         }
         // The landed line, then the lines above it from the nearest up.
+        // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
+        // (corpus PR 3086 cells: `r10 r10 r30 r10`).
+        if !host_moved && gone && self.declares_only_after_get_record(child) {
+            let landed = probe.borrow().fields.to_vec();
+            self.read_refilled_row(child, &rec, &landed)?;
+        }
         let mut rows = self.rows_from(&probe, -1, usize::MAX)?;
         let at = rows.len() - 1;
         rows.reverse();

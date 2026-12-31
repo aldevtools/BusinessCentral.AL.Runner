@@ -1487,6 +1487,7 @@ impl Session {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
         if reads_rows && !saved && !read {
             self.read_page_again_after_gone(st)?;
+            self.read_parts_between_host_reads(st)?;
         }
         // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
         // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
