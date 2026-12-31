@@ -49,6 +49,14 @@ impl ClearedRunning {
     pub(crate) fn any(&self) -> bool {
         !self.pending.borrow().is_empty()
     }
+
+    /// Takes out the pending entries `matches` names.
+    fn take(&self, matches: impl Fn(&Pending) -> bool) -> Vec<Pending> {
+        let mut pending = self.pending.borrow_mut();
+        let (taken, kept) = std::mem::take(&mut *pending).into_iter().partition(|p| matches(p));
+        *pending = kept;
+        taken
+    }
 }
 
 /// What happens to a cleared report that runs when the call `serial` ends.
@@ -228,9 +236,7 @@ impl Session {
     #[cold]
     pub(crate) fn cleared_report_call_ends(&mut self, left: Option<crate::CallFrame>, returned: bool) {
         let Some(left) = left else { return };
-        let ended: Vec<Pending> = (self.report.cleared_running.pending.borrow_mut())
-            .extract_if(.., |p| !p.item && p.serial == left.serial)
-            .collect();
+        let ended = (self.report.cleared_running).take(|p| !p.item && p.serial == left.serial);
         for p in ended.into_iter().filter(|_| returned) {
             self.give_new_instance(&p);
         }
@@ -266,9 +272,8 @@ impl Session {
         if !self.report.cleared_running.any() {
             return flow;
         }
-        let cleared: Vec<Pending> = (self.report.cleared_running.pending.borrow_mut())
-            .extract_if(.., |p| p.item && std::ptr::eq(p.report.as_ptr(), Rc::as_ptr(&inst)))
-            .collect();
+        let cleared =
+            (self.report.cleared_running).take(|p| p.item && std::ptr::eq(p.report.as_ptr(), Rc::as_ptr(&inst)));
         if cleared.is_empty() || !matches!(flow, Ok(None)) {
             return flow;
         }
