@@ -79,6 +79,28 @@ codeunit 50160 "NB ET Tests"
             Error('rows %1', Row.Count());
     end;
 
+    // Electronic Document Format (61) has rows there on the 28 and 29 series and none on the 27 series.
+    [Test]
+    procedure Rows_From_The_28_Series_On()
+    var
+        Format_: Record "Electronic Document Format";
+    begin
+        Format_.ChangeCompany(Other());
+        if Format_.Count() <> 0 then
+            Error('rows %1', Format_.Count());
+    end;
+
+    // Manufacturing Setup (99000765) has rows there on the 29 series alone.
+    [Test]
+    procedure Rows_On_The_29_Series_Only()
+    var
+        Setup: Record "Manufacturing Setup";
+    begin
+        Setup.ChangeCompany(Other());
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+
     [Test]
     procedure Swept_Empty_Table_Started_Session()
     var
