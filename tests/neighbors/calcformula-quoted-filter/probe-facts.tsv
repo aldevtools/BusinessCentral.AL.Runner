@@ -14,4 +14,15 @@ formula method	Count	corpus-pr3151:"QCF Quoted Filter Tests"/EveryFormulaMethodR
 result of the text	rows of the filter	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
 result of the text	error at CalcFields	corpus-pr3151:"QCF Quoted Filter Tests"/TextThatIsNoValueOfTheFieldTypeRaisesAtCalcFields
 result of the text	error on length or syntax	corpus-pr3151:"QCF Quoted Filter Tests"/TooLongAndMalformedTextRaises
-session language	1033	corpus-pr3151:"QCF Quoted Filter Tests"/TextThatIsNoValueOfTheFieldTypeRaisesAtCalcFields
+blanks in the content	blanks alone	corpus-pr3151:"QCF Blank Text Tests"/BlankAndOuterBlanksOnCode
+blanks in the content	outer blanks	corpus-pr3151:"QCF Blank Text Tests"/BlankAndOuterBlanksOnIntegerDecimalDateBooleanAndGuid
+operator without a value	no	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+operator without a value	yes	corpus-pr3151:"QCF Lone Operator Tests"/LoneOperatorOnCodeAndText
+empty side of an operator	no	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+empty side of an operator	yes	corpus-pr3151:"QCF Lone Operator Tests"/EmptySideRaises
+session language of the rows	1033	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+session language of the rows	1031	corpus-pr3151:"QCF Language Tests"/ContentValuesUnder1031
+session language of the error texts	1033	corpus-pr3151:"QCF Content Tests"/ContentThatCannotBeReadRaises
+session language of the error texts	1031	corpus-pr3151:"QCF Language Tests"/ErrorTextsAreGermanUnder1031
+Validate	no	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+Validate	yes	corpus-pr3151:"QCF Validate Tests"/TextSourceWritesAValue

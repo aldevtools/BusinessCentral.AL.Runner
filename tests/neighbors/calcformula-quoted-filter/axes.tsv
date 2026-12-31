@@ -2,4 +2,9 @@
 source field type	cells	Code|Text|Integer|Decimal|Date|Boolean|Guid|Option|Enum
 formula method	rule
 result of the text	rule
-session language	cells	1033
+blanks in the content	rule
+operator without a value	cells	no|yes
+empty side of an operator	cells	no|yes
+session language of the rows	cells	1033|1031
+session language of the error texts	cells	1033
+Validate	cells	no|yes

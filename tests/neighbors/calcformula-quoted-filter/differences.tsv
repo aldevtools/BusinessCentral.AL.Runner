@@ -12,3 +12,12 @@ NQ Tests::IntegerOpenParenthesis	ASSUMED calc-formula-quoted-filter-text (corpus
 NQ Tests::OptionAtSign	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
 NQ Tests::BooleanAtSignRefused	REFUSED CalcFormula filter '@Yes' with `@` on this type
 NQ Tests::GuidGreaterRefused	REFUSED CalcFormula filter '>{00000000-0000-0000-0000-000000000001}' orders Guids
+NQB Tests::BlankIsNoIntegerRaises	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQB Tests::EmptySideRaises	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQB Tests::OperatorWithoutValueRaises	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQB Tests::OuterBlanksOfANumberGo	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQB Tests::TooLongRaisesUnder1031	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQB Tests::ValidateRangeGivesTheLowestValue	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3151)
+NQB Tests::ValidateTwoValuesRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3151)
+NQB Tests::BooleanOperatorUnder1031	REFUSED CalcFormula filter '=Yes' in the session language 1031
+NQB Tests::OperatorWithoutValueUnder1031	REFUSED CalcFormula filter '>=': the German error text is not served
