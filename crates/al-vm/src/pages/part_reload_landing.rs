@@ -38,6 +38,15 @@ pub(crate) enum LastRowRead {
     PassedBy,
 }
 
+/// The load of a part that the save before a host action did not make (`PageState::load_skipped_over_save`).
+#[derive(Clone)]
+pub(crate) struct SkippedLoad {
+    /// The fields of the host's row at that save.
+    host_row: Vec<Value>,
+    /// How often page code had reached the part by then (`PageState::code_reaches`).
+    code_reaches: usize,
+}
+
 /// Whether two sets of link filters name the same rows.
 fn same_link_filters(old: &[&FieldFilter], fresh: &[FieldFilter]) -> bool {
     let same = Session::same_values;
@@ -90,20 +99,13 @@ enum LineNow {
 }
 
 impl Session {
-    /// The key linked ListPart `child` holds, as [`Session::part_line`]. A part with OnAfterGetCurrRecord alone is served only
-    /// for the load after a failed action (`part_load_after_error.rs`).
+    /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
+    /// measured for (OnAfterGetCurrRecord alone, its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage
+    /// left Rec on).
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
-        let only_curr_record =
-            self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord");
-        if only_curr_record && child.borrow().link_lost_to_error.is_none() {
+        if self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord") {
             return Ok(None);
         }
-        self.part_line(host, control, child)
-    }
-
-    /// The key linked ListPart `child` holds: its row, or the blank line of its empty view. `None` for a part the rule is not
-    /// measured for (its own OnFindRecord or OnNextRecord, a line being typed, a row its OnOpenPage left Rec on).
-    fn part_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
         let engine = self.engine();
         let linked = page_of(&engine, host).controls[control]
             .part_link
@@ -210,27 +212,77 @@ impl Session {
         Ok(())
     }
 
-    /// The host action ended with `r`, which is its answer unless an error ended it after a `CurrPage.Update` in a shape where BC
-    /// reads other rows (`LineBeforeAction::UpdateAsked`): refused, as on main.
+    /// The host action ended with `r`, which is its answer unless an error ended it after a `CurrPage.Update`
+    /// (`LineBeforeAction::UpdateAsked`): refused. A part whose link the save before a failed action changed is not served: its
+    /// skipped load stays due ([`Session::load_parts_skipped_over_save`]).
     pub(super) fn host_action_ended(&self, host: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
-        let error = match &r {
-            Err(Signal::Error(e)) => Some(!e.message.is_empty()),
-            _ => None,
-        };
+        let failed = matches!(&r, Err(Signal::Error(_)));
         let mut unserved = false;
         let s = host.borrow();
         // A host row trigger that raises in the refresh closes the page, and its parts with it (r9c cell RWorkUpd_HC_P_N).
         for (_, child) in s.parts.iter().chain(&s.closed_parts) {
             let mut c = child.borrow_mut();
-            unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && error.is_some();
-            let skipped = std::mem::take(&mut c.load_skipped_over_save);
-            let lost = c.link_saved_before_action.take().is_some() && error == Some(true);
-            c.link_lost_to_error = lost.then_some(skipped);
+            unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && failed;
+            let link_changed = c.link_saved_before_action.take().is_some();
+            let reached = c.load_skipped_over_save.as_ref().is_some_and(|s| s.code_reaches != c.code_reaches);
+            let load_due = failed && link_changed;
+            // Page code that reached the part saw it without the load.
+            if c.load_skipped_over_save.is_some() && (reached || !load_due) {
+                assume(Assumption::SubformKeepsShownLine);
+            }
+            if !load_due {
+                c.load_skipped_over_save = None;
+            }
         }
         if unserved {
             return unsupported(UPDATE_IN_ACTION);
         }
         r
+    }
+
+    /// Before a test call on `st`: the parts of its page tree whose load the save before a failed action skipped
+    /// ([`Session::host_action_ended`]) load now, by the row the host had at that save.
+    pub(super) fn load_parts_skipped_over_save(&mut self, st: &St) -> Result<(), Signal> {
+        let (host, _) = Self::tree_root(st);
+        let due = {
+            let h = host.borrow();
+            h.running_action.is_none() && h.parts.iter().any(|(_, c)| c.borrow().load_skipped_over_save.is_some())
+        };
+        if !due {
+            return Ok(());
+        }
+        let parts = host.borrow().parts.clone();
+        let mut loaded = Vec::new();
+        for (control, child) in &parts {
+            let Some(skipped) = child.borrow_mut().load_skipped_over_save.take() else {
+                continue;
+            };
+            let rec = self.page_rec(&host);
+            let shown = std::mem::replace(&mut rec.borrow_mut().fields, skipped.host_row.into());
+            let r = self.sync_part(&host, *control, child);
+            rec.borrow_mut().fields = shown;
+            r?;
+            loaded.push(*control);
+        }
+        self.sync_parts_behind(&host, loaded)
+    }
+
+    /// The parts of `host` linked by Provider to one of the parts `loaded`, or to a part behind it, load after it.
+    fn sync_parts_behind(&mut self, host: &St, mut loaded: Vec<usize>) -> Result<(), Signal> {
+        let parts = host.borrow().parts.clone();
+        // A part can be declared before its Provider: again until no part is left.
+        let mut before = 0;
+        while before < loaded.len() {
+            before = loaded.len();
+            for (control, child) in &parts {
+                let behind = self.link_provider(host, *control).is_some_and(|p| loaded.contains(&p));
+                if behind && !loaded.contains(control) {
+                    self.sync_part(host, *control, child)?;
+                    loaded.push(*control);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Whether the rows of part record `rec` were read with the link filters `fresh` on `fields`.
@@ -263,7 +315,7 @@ impl Session {
     pub(super) fn note_links_saved_before_action(&mut self, host: &St) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (control, child) in &parts {
-            if self.part_line(host, *control, child)?.is_some() {
+            if self.part_held_line(host, *control, child)?.is_some() {
                 let changed = self.link_changed(host, *control, child)?;
                 child.borrow_mut().link_saved_before_action = changed;
             }
@@ -287,18 +339,22 @@ impl Session {
         if !host.borrow().saving_before_action || self.part_needs_a_further_load(child)? {
             return Ok(false);
         }
-        assume(Assumption::SubformKeepsShownLine);
-        child.borrow_mut().load_skipped_over_save = true;
+        // The skipped reads of a part with a row trigger show in what the trigger does; those of another part only as the
+        // action ends (`host_action_ended`).
+        if self.has_row_trigger(child) {
+            assume(Assumption::SubformKeepsShownLine);
+        }
+        let host_row = self.page_rec(host).borrow().fields.to_vec();
+        let mut c = child.borrow_mut();
+        let code_reaches = c.code_reaches;
+        c.load_skipped_over_save = Some(SkippedLoad { host_row, code_reaches });
         Ok(true)
     }
 
-    /// The parts of a host load again after an action whose own refresh does not read them (assumed):
-    /// - a host with OnFindRecord or OnNextRecord: `r3 A E r3 r5 r3 r1`, on the first line `A E r1 r3 r5 r1`;
-    /// - an action that ended with `Error('')` (`empty_error`), on every host: `r3 A r3 r5 r3 r1`. The first line has cells only
-    ///   where the save before the action changed the link.
-    ///
-    /// Main's answer, no load, stays for a part the rule does not serve and for a link the action itself changed.
-    pub(super) fn load_parts_after_action(&mut self, host: &St, empty_error: bool) -> Result<(), Signal> {
+    /// The parts of a host with OnFindRecord or OnNextRecord load again after an action, whose own refresh does not read them
+    /// (assumed): `r3 A E r3 r5 r3 r1`, on the first line `A E r1 r3 r5 r1`. Main's answer, no load, stays for a part the rule
+    /// does not serve and for a link the action itself changed.
+    pub(super) fn load_parts_after_action(&mut self, host: &St) -> Result<(), Signal> {
         let parts = {
             let h = host.borrow();
             if !h.open || h.cursor != Cursor::Row || h.draft {
@@ -317,7 +373,6 @@ impl Session {
             let served = match self.link_changed(host, *control, child)? {
                 Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
                     .is_some_and(|saved| same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh)),
-                None if empty_error && self.part_on_later_row(child)?.is_none() => false,
                 None => {
                     let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().clone()));
                     self.line_after_action(host, &probe, held.blank)?.is_some()

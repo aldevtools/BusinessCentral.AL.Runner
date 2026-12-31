@@ -1157,10 +1157,7 @@ impl Session {
             if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
                 self.filter_line_action_failed(st)?;
             }
-            if matches!(&r, Err(Signal::Error(e)) if e.message.is_empty()) {
-                self.load_parts_after_action(st, true)?;
-            }
-            r.inspect_err(|e| Self::action_trigger_failed(st, e))?;
+            r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
@@ -1370,7 +1367,7 @@ impl Session {
                         && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"));
                 self.run_refresh(st)?;
                 if !reads_parts {
-                    self.load_parts_after_action(st, false)?;
+                    self.load_parts_after_action(st)?;
                 }
             }
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in

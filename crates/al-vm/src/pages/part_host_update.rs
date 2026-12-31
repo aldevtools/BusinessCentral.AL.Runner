@@ -312,25 +312,7 @@ impl Session {
         }
         let rec = self.page_rec(child);
         self.read_refilled_row(child, &rec, &rows[at])?;
-        // The shown line is the row read last now, also when an error ends the action before the part loads again.
-        child.borrow_mut().last_row_read = Default::default();
         Ok(true)
-    }
-
-    /// The trigger of a host action ended with error `e`: its refresh is off. After an error with a text a part that read its
-    /// line reads as without the Update (assumed, r6 cell TA_o_up_x_3_2_w), unless the save before the action changed its link.
-    pub(super) fn action_trigger_failed(st: &St, e: &Signal) {
-        st.borrow_mut().refresh.cancel();
-        if !matches!(e, Signal::Error(e) if !e.message.is_empty()) {
-            return;
-        }
-        for (_, child) in &st.borrow().parts {
-            let mut c = child.borrow_mut();
-            if c.line_before_action == LineBeforeAction::UpdateAsked && c.link_saved_before_action.is_none() {
-                assume(Assumption::SubformKeepsShownLine);
-                c.line_before_action = LineBeforeAction::Read;
-            }
-        }
     }
 
     /// `CurrPage.Update` inside a host action while a part stands on a later row that the action did not read first

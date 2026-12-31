@@ -56,7 +56,7 @@ pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousO
 pub use tree_call_set::TreeCallSet;
 use window::Window;
 
-use crate::pages::LastRowRead;
+use crate::pages::{LastRowRead, SkippedLoad};
 use crate::pages::blank_record::NoRow;
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -561,12 +561,10 @@ pub struct PageState {
     /// The link filters the save before the running host action gave the part, when they are not those of its rows
     /// (`part_reload_landing.rs` `note_links_saved_before_action`); cleared as the action ends.
     pub link_saved_before_action: Option<Vec<al_builtins::filter::FieldFilter>>,
-    /// An error ended the host action before this part loaded by the link its save changed (`part_load_after_error.rs`);
-    /// cleared as the part reads again and as the next host action ends. Holds `load_skipped_over_save` of that action.
-    pub link_lost_to_error: Option<bool>,
-    /// The save before the running host action loaded nothing of this part, which main loads there
-    /// (`part_reload_landing.rs` `part_stays_over_action_save`); cleared as the action ends.
-    pub load_skipped_over_save: bool,
+    /// The save before the running host action loaded nothing of this part (`part_reload_landing.rs`
+    /// `part_stays_over_action_save`). Cleared as the action ends; when it failed after the save changed the link, at the next
+    /// test call, which makes the load (`load_parts_skipped_over_save`).
+    pub load_skipped_over_save: Option<SkippedLoad>,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,
