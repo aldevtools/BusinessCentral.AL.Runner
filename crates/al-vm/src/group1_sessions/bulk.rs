@@ -59,7 +59,10 @@ pub(crate) struct EventWrites {
 impl EventWrites {
     /// No statement or event of one runs, and no mark followed a Rename.
     pub(crate) fn is_fresh(&self) -> bool {
-        self.row.is_none() && self.other_set_tables.is_empty() && self.handed_ref.is_none() && self.renamed_marks.borrow().is_empty()
+        self.row.is_none()
+            && self.other_set_tables.is_empty()
+            && self.handed_ref.is_none()
+            && self.renamed_marks.borrow().is_empty()
     }
 }
 

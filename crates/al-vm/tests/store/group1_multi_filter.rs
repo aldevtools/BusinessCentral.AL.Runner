@@ -562,6 +562,9 @@ fn modify_all_goes_on_with_a_set_changed_to_a_flowfield_range() {
 #[test]
 fn delete_all_goes_on_with_a_range_with_equal_ends_that_appears() {
     let text = round_b("equalends", "none", "none", "DeleteAll");
-    assert!(text.contains("| w=") && text.contains("|d4 0[Grp: A] 1[Qty: 4] "), "{text}");
+    assert!(
+        text.contains("| w=") && text.contains("|d4 0[Grp: A] 1[Qty: 4] "),
+        "{text}"
+    );
     assert!(text.contains(" rows=2:2:0 3:3:0 5:5:0 6:6:0 "), "{text}");
 }
