@@ -475,7 +475,9 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+        // Of a host with only hidden parts the move is not measured: its parts read as after any other move.
+        let shown_parts = !st.borrow().parts.is_empty();
+        let how = if name == PageMethod::GoToKey && left_row && shown_parts && !st.borrow().walk_synced_parts {
             Sync::GoToKeyMoved
         } else {
             Sync::HostRows
@@ -586,8 +588,16 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.provider.is_some())
         };
+        // The parts that landed from the line they held: a part linked through such a Provider reads its rows as after a load,
+        // also when the Provider's row did not change (rule 4 of the cells of issue 12617: `p p q` after the walk).
+        let mut landed: Vec<usize> = Vec::new();
         for pass in [false, true] {
             for (i, child) in &parts {
+                let provider_landed = page.controls[*i]
+                    .part_link
+                    .as_ref()
+                    .and_then(|l| l.provider)
+                    .is_some_and(|p| landed.contains(&p));
                 // A part the host's read of this move refilled is read already (`part_refill_from_host.rs`).
                 let refilled = child.borrow().host_refill.refilled_in_running_move();
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close && !refilled {
@@ -648,14 +658,21 @@ impl Session {
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
-                    .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    .or_else(|| {
+                        (has_provider(*i) && !provider_landed && self.link_by_fields_only(st, *i)).then_some(true)
+                    });
+                    if provider_landed {
+                        child.borrow_mut().read_backwards = None;
+                    }
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
                         self.note_held_row(child);
                     }
-                    let r = self.sync_part(st, *i, child);
+                    let r = self.sync_part_landing(st, *i, child);
                     self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
-                    r?;
+                    if r? {
+                        landed.push(*i);
+                    }
                     if kept_view_back {
                         self.kept_view_link_first(child);
                     }
@@ -670,7 +687,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -1217,16 +1234,21 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        self.sync_part_landing(host, control, child).map(|_| ())
+    }
+
+    /// [`Self::sync_part`]; `true` when the part landed from the line it held (`part_reload_landing.rs`).
+    fn sync_part_landing(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         // Any read ends what the part's OnOpenPage left on Rec (`host_moved_part_rec.rs`), also one that returns before it reads.
         let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
         let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
         if !child.borrow().open {
-            return Ok(());
+            return Ok(false);
         }
         // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
-            return Ok(());
+            return Ok(false);
         }
         if child.borrow().link_validate_failed {
             return unsupported(
@@ -1245,34 +1267,42 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
+        let held_line = self.part_held_line(host, control, child)?;
+        let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
+            let mut const_entry = false;
+            same_link = {
+                let r = rec.borrow();
+                let old: Vec<&FieldFilter> = r
+                    .filters
+                    .iter()
+                    .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+                    .collect();
+                old.len() == fresh.len()
+                    && old.iter().zip(&fresh).all(|(a, b)| {
+                        a.field == b.field
+                            && match (&a.expr, &b.expr) {
+                                (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                                    Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                        && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                 }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
+                                // Both name no row: the Provider still passes none.
+                                (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                                (FilterExpr::Eq(x), FilterExpr::Eq(y)) => {
+                                    const_entry = true;
+                                    Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
+                                }
+                                _ => false,
+                            }
+                    })
+            };
+            if keeps_link.is_some() && !child.borrow().dirty {
+                // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
+                if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
+                    return Ok(false);
                 }
             }
             self.replace_link_filters(child, &fields, fresh);
@@ -1319,8 +1349,19 @@ impl Session {
         }
         self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
-            Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.load_first_row(child, mode, from_row),
+            Some(rows) => self.load_moved_rec_linked_return(child, rows).map(|()| false),
+            None => {
+                let landed = match held_line {
+                    Some(held) if self.part_landing_measured(host, !same_link) => {
+                        self.land_part_from_held_line(host, child, held, !same_link)
+                    }
+                    _ => Ok(false),
+                };
+                match landed {
+                    Ok(false) => self.load_first_row(child, mode, from_row).map(|()| false),
+                    r => r,
+                }
+            }
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;

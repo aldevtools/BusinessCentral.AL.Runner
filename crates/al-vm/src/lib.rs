@@ -362,8 +362,6 @@ pub struct Engine {
     /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
     /// first ask; shared with the siblings, which have the same program.
     pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
-    /// The tables a non-manual subscriber listens to the delete events of (see
-    /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
     pub(crate) profile_seeds: std::sync::OnceLock<Vec<(usize, i32, bool)>>,
     /// The tables `seed_platform_rows` visits (`platform::seed::seed_tables`), found on the first session; shared with
@@ -377,9 +375,11 @@ pub struct Engine {
     /// ADR-069 decision 11 (`AL_PRIVATE_BASELINE=1`): each thread builds its own rows of the test data, as before
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
-    pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
+    /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
+    pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
+    pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -626,6 +626,7 @@ impl Engine {
             trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
@@ -681,6 +682,7 @@ impl Engine {
             trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
@@ -766,6 +768,7 @@ impl Engine {
             private_test_rows: _,
             delete_subscribed: _,
             lasting_effects: _,
+            modify_code: _,
             caption_open_risks: _,
             positions_by_object: _,
             enumerable_fields: _,

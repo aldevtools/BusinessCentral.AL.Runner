@@ -5,9 +5,9 @@
 //! declares only OnAfterGetRecord, after a host field's OnValidate called `CurrPage.Update(true)` or `Update(false)`
 //! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
 //! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
-//! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
-//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`). A
-//! part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
+//! Update, without the two reads of the row at the end. Before a host action runs, the part reads
+//! its later row (`read_later_part_rows_before_action`); on a host where it does not, an Update in the action is refused
+//! (`refuse_update_in_action`). A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
 //! main's path here.
 
 use super::pinned_shape::TestCall;
@@ -211,7 +211,7 @@ impl Session {
 
     /// The part's row triggers are OnAfterGetRecord alone (the only shape the corpus pins; a part with OnAfterGetCurrRecord,
     /// OnFindRecord or OnNextRecord reads differently or is not pinned).
-    fn declares_only_after_get_record(&self, child: &St) -> bool {
+    pub(super) fn declares_only_after_get_record(&self, child: &St) -> bool {
         self.declares(child, "onaftergetrecord")
             && !self.declares(child, "onaftergetcurrrecord")
             && !self.declares(child, "onfindrecord")
@@ -252,18 +252,82 @@ impl Session {
         Ok(true)
     }
 
-    /// `CurrPage.Update` inside a host action while a part stands on a later row: BC reads the part before the action runs,
-    /// which is known only by looking into the action (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`). Refused.
+    /// `st` is a Document, Card or ListPlus page that is no part itself.
+    pub(super) fn top_level_document_host(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.host.is_none()
+            && matches!(
+                self.engine.object_facts[s.object as usize].page_type,
+                Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
+            )
+    }
+
+    /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
+    /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked, one
+    /// of them with OnAfterGetRecord alone. Two such parts are not measured.
+    pub(super) fn action_reads_later_part_rows(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let s = st.borrow();
+        let read_only = (s.parts.iter()).filter(|(_, c)| self.declares_only_after_get_record(c));
+        self.top_level_document_host(st)
+            && read_only.count() <= 1
+            && s.parts.iter().all(|(i, _)| {
+                page.controls[*i]
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| !l.entries.is_empty())
+            })
+    }
+
+    /// Before an action of the host runs, and before the host's own read, a part with only OnAfterGetRecord reads the later row
+    /// it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`, whatever the action does).
+    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St) -> Result<(), Signal> {
+        if !self.action_reads_later_part_rows(st) {
+            return Ok(());
+        }
+        let parts = st.borrow().parts.clone();
+        let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
+        for (control, child) in &parts {
+            // Only a part whose line the rule serves: another part keeps main's reads.
+            if self.declares_only_after_get_record(child) && self.part_held_line(st, *control, child)?.is_some() {
+                // WF3_*_Action pins it for the one part of its host, linked by field() alone. The read comes before OnAction, so
+                // what the action does later cannot change it.
+                let pinned = only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
+                self.read_later_part_row(child, pinned)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads the row `child` stands on when it is a later row of its view; `pinned`: the corpus holds this read.
+    pub(super) fn read_later_part_row(&mut self, child: &St, pinned: bool) -> Result<(), Signal> {
+        if let Some((rows, at)) = self.part_on_later_row(child)? {
+            if !pinned {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+            }
+            let rec = self.page_rec(child);
+            self.read_refilled_row(child, &rec, &rows[at])?;
+        }
+        Ok(())
+    }
+
+    /// `CurrPage.Update` inside a host action while a part stands on a later row that the action did not read first
+    /// (`read_later_part_rows_before_action`): refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for child in &parts {
+        let read_first = self.action_reads_later_part_rows(st);
+        let parts = st.borrow().parts.clone();
+        for (control, child) in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
-            if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
+            if self.declares_only_after_get_record(child)
+                && self.part_on_later_row(child)?.is_some()
+                && !(read_first && self.part_held_line(st, *control, child)?.is_some())
+            {
                 return unsupported(
                     "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
                 );

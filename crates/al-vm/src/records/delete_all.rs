@@ -72,6 +72,10 @@ impl Session {
         reset: bool,
         argument: bool,
     ) -> Result<Value, Signal> {
+        // Before anything is noted as written: a refused Truncate answers without a write.
+        if let Some(refusal) = self.truncate_refusal(t, rec)? {
+            return self.refuse_truncate(refusal);
+        }
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
         let out = self.truncate(t, rec, reset, argument);

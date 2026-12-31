@@ -1037,6 +1037,9 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        if !was_dirty && page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.read_later_part_rows_before_action(st)?;
+        }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1484,6 +1487,7 @@ impl Session {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
         if reads_rows && !saved && !read {
             self.read_page_again_after_gone(st)?;
+            self.read_parts_between_host_reads(st)?;
         }
         // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
         // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
@@ -1550,6 +1554,10 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
+        // `find_row_after_action` reads for such a page (corpus PR 3047, NoFind_ViewDel_No).
+        if st.borrow().close.is_left_open_without_row() {
+            return Ok(None);
+        }
         if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
@@ -2758,7 +2766,8 @@ impl Session {
     /// action inserted; a row the action deleted closes a card, and moves a list to the next row,
     /// else the previous one, else none (corpus the file header of corpus:"ALT Page Update Gone Test").
     pub(super) fn settle_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_source(st) {
+        // `find_row_after_action` reads the row of a page left open without one.
+        if !self.has_source(st) || st.borrow().close.is_left_open_without_row() {
             return Ok(());
         }
         if st.borrow().gone_view_list && st.borrow().open && st.borrow().cursor == Cursor::None {

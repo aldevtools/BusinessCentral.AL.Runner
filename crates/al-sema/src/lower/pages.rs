@@ -1028,7 +1028,7 @@ fn client_xor_errors(raw: &crate::pages::RawControl, obj: &ast::Object) -> Vec<(
         .section
         .properties()
         .map(|p| (p.name().to_ascii_lowercase(), p.value_text()))
-        .filter(|(n, v)| ["visible", "enabled", "editable"].contains(&n.as_str()) && v.contains(" xor "))
+        .filter(|(n, v)| ["visible", "enabled", "editable", "hidevalue"].contains(&n.as_str()) && v.contains(" xor "))
         .collect();
     if expressions.is_empty() {
         return Vec::new();
