@@ -534,10 +534,7 @@ fn a_run_of_a_variable_with_a_language_leaves_a_new_instance() {
     }
     // The new instance has no language: Execute opens no page and reads -1 (local BC 28 cells A_SR0n, then A_NE0n), and a
     // SaveAs runs in the caller's language (A_SR0n, then B_SXSXn).
-    assert_eq!(
-        text(al_testkit::run_in(FIXTURE, "SL Tests", "ExecuteAfterRun")),
-        "-1"
-    );
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "ExecuteAfterRun")), "-1");
     let saved = text(al_testkit::run_in(FIXTURE, "SL Tests", "SaveAfterRun"));
     assert!(
         saved.contains("<ReportDataSet name=\"SL Fmt\" id=\"50994\" language=\"en-US\""),
