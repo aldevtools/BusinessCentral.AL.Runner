@@ -1433,8 +1433,6 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
-    /// The page is caught by a trap: a static `Page.Run` handed it a record and no field.
-    pub trapped_static_record: bool,
     /// The Page variable that ran the page (with a trap, or by RunModal) had an instance already, so code of the page ran on
     /// it before (a procedure of the page, which `code_calls` does not count), or an earlier run used it.
     pub built_before_run: bool,

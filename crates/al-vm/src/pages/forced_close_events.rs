@@ -59,14 +59,9 @@ impl Session {
         if !row_deleted || self.page_rec(st).borrow().temporary {
             return false;
         }
-        let (object, route) = {
+        let (object, on_action) = {
             let s = st.borrow();
-            // The action is the page's OnAction, and the page was opened by the test (OpenEdit, OpenView), by a static
-            // `Page.RunModal(Id, Rec)` used as a function, or by a static `Page.Run(Id, Rec)` the test trapped.
-            let opened = Self::opened_by_test_for_edit_or_view(&s) && !s.caught_by_trap
-                || s.static_run_modal_with_record() && !s.statement_run && s.lookup_kind == LookupKind::StaticRunModal
-                || s.caught_by_trap && !s.modal && s.trapped_static_record;
-            (s.object as usize, s.settling_on_action && opened)
+            (s.object as usize, s.settling_on_action)
         };
         let engine = self.engine();
         let events = &engine.events;
@@ -76,7 +71,7 @@ impl Session {
         // A subscriber without compiled code cannot run: the event is not raised.
         let runs = !CLOSE_EVENTS.iter().any(|e| events.lacks_code(object, e));
         let page = page_of(&engine, st);
-        route
+        on_action
             && heard
             && runs
             && matches!(engine.object_facts[object].page_type_lower(), "card" | "document")
