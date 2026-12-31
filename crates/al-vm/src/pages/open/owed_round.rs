@@ -32,6 +32,8 @@ pub enum OwedRound {
     /// Only host reads and Close are measured from here: the passes of a non-key field typed on a host opened for view ran, or
     /// the part is one whose passes are not measured (`Session::passes_measured`).
     OnlyQuiet(Unmeasured),
+    /// The test is moving the host off the line, and no refill reached the part yet (`leave_typed_line.rs`).
+    LeftBehind(Unmeasured),
 }
 
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
@@ -47,7 +49,11 @@ impl OwedRound {
     pub(super) fn unmeasured(self) -> Option<Unmeasured> {
         match self {
             OwedRound::Nothing => None,
-            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanInAction(u) | OwedRound::OnlyQuiet(u) => Some(u),
+            OwedRound::Owed(u)
+            | OwedRound::Ran(u)
+            | OwedRound::RanInAction(u)
+            | OwedRound::OnlyQuiet(u)
+            | OwedRound::LeftBehind(u) => Some(u),
         }
     }
 }
@@ -87,7 +93,7 @@ enum Due {
 }
 
 /// The refusal main raises at `New()`, raised at the first call after it that is not measured.
-fn refuse_unmeasured_call() -> Result<(), Signal> {
+pub(super) fn refuse_unmeasured_call() -> Result<(), Signal> {
     unsupported(
         "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
     )
@@ -194,7 +200,9 @@ impl Session {
         else {
             return Ok(3);
         };
-        if self.host_page_type(&host) == "list" {
+        // One on a List host whose part showed a line before `New()` (HostNewTiming_List_Edit_PartRead); a part that showed none
+        // runs three (cell LI_NO_T).
+        if self.host_page_type(&host) == "list" && st.borrow().line_before_new.is_some() {
             return Ok(1);
         }
         let engine = self.engine();
@@ -382,7 +390,7 @@ impl Session {
     }
 
     /// The parts of `host`, hidden ones too, that owe or ran their pass since its `New()`.
-    fn parts_since_new(host: &St) -> Vec<(usize, St)> {
+    pub(super) fn parts_since_new(host: &St) -> Vec<(usize, St)> {
         let mut parts = Self::open_parts_with_hidden(host);
         parts.retain(|(_, c)| c.borrow().owed_round != OwedRound::Nothing);
         parts
@@ -420,6 +428,13 @@ impl Session {
                     part.borrow_mut().owed_round = OwedRound::Nothing;
                 }
             }
+        } else if step == Step::Other && !on_part && Self::moves_host(method) {
+            if Self::leaves_typed_line(&host, &parts) {
+                self.leave_typed_line(&host, &parts);
+            } else {
+                self.leave_line_unmeasured(&host, &parts)?;
+            }
+            return Ok(None);
         } else {
             match self.due_before(step, &host, st, &parts) {
                 Due::Nothing => {}
@@ -463,6 +478,7 @@ impl Session {
         let owed = child.borrow().owed_round;
         match owed {
             OwedRound::Owed(u) => child.borrow_mut().owed_round = OwedRound::Ran(u),
+            OwedRound::LeftBehind(_) => child.borrow_mut().owed_round = OwedRound::Nothing,
             OwedRound::RanInAction(_)
                 if child.borrow().cursor != Cursor::Row && self.declares(child, "onfindrecord") =>
             {
@@ -509,9 +525,9 @@ impl Session {
     /// What call `step` owes on the line of `New()`, by the host's page type and open mode, whether something was typed into
     /// the host (`dirty`), and whether the pass ran before.
     fn due_before(&self, step: Step, host: &St, st: &St, parts: &[(usize, St)]) -> Due {
-        let (view, dirty) = {
+        let (view, edit, dirty) = {
             let h = host.borrow();
-            (h.mode == PageMode::View, h.dirty)
+            (h.mode == PageMode::View, h.mode == PageMode::Edit, h.dirty)
         };
         let has = |f: fn(OwedRound) -> bool| parts.iter().any(|(_, c)| f(c.borrow().owed_round));
         if step == Step::Quiet {
@@ -536,6 +552,16 @@ impl Session {
             Step::PartRead => Due::Nothing,
             Step::PartAction if view && !dirty => pass,
             Step::PartAction if !view && matches!(host_type, "card" | "document" | "listplus") && field_linked => {
+                Due::StoreHost
+            }
+            // A key typed on a List or Worksheet host whose part showed no line before `New()` (cells LI_NO_T, WS_NO_T).
+            Step::PartAction
+                if edit
+                    && dirty
+                    && !owing
+                    && field_linked
+                    && parts.iter().all(|(_, c)| c.borrow().line_before_new.is_none()) =>
+            {
                 Due::StoreHost
             }
             Step::Other if dirty && !owing => Due::Nothing,

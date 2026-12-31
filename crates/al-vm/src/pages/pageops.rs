@@ -344,6 +344,7 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
+                self.typed_line_left(&st, &moved)?;
                 self.test_call_ended(method, &st, &moved);
                 self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
@@ -366,6 +367,7 @@ impl Session {
                         })
                     })
                 });
+                self.typed_line_left(&page, &result)?;
                 let result = result.and_then(|v| self.owed_call_ended(&page, host_key).map(|()| v));
                 self.test_call_ended(method, &page, &result);
                 self.end_hand_on_step(&page, step, &result);
