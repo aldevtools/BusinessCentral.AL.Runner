@@ -120,7 +120,7 @@ codeunit 80695 "NB SR Round 15 Tests"
     begin
         OpenAndEdit(Host, 'y');
         Host.UpdateStop.Invoke();
-        Check('r3 A E => 3 D1', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
+        Check('r3 A E r3 r5 r3 r1 => 3 D1', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
     end;
 
     [Test]
