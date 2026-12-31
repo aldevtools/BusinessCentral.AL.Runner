@@ -2496,6 +2496,9 @@ impl Session {
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
         }
+        if method.writes() {
+            self.note_refused_write(method, rec, args, &r);
+        }
         if recorded {
             self.cap_write_close(rec, &r);
         }

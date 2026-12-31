@@ -155,3 +155,74 @@ query 50101 "NFF Signed Look"
 {
     elements { dataitem(H; "NFF Head") { column(C; "Code") { } column(V; NLook) { } } }
 }
+
+table 50106 "NFF Key Head"
+{
+    fields
+    {
+        field(1; No; Integer) { AutoIncrement = true; }
+        field(2; "Code"; Code[10]) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+    }
+
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+table 50107 "NFF Num Head"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { SqlDataType = Integer; }
+        field(2; Rank; Integer) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+// Each trigger raises only for its own value of Tag.
+table 50108 "NFF Trig Head"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Tag; Code[10]) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+        field(4; Note; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        if Tag = 'INSERT' then
+            Error('no insert');
+    end;
+
+    trigger OnModify()
+    begin
+        if Tag = 'ERROR' then
+            Error('no modify');
+        if Tag = 'TESTFIELD' then
+            TestField(Note);
+    end;
+}
+
+codeunit 50114 "NFF Trig Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NFF Trig Head", OnBeforeModifyEvent, '', false, false)]
+    local procedure BeforeModify(var Rec: Record "NFF Trig Head")
+    begin
+        if Rec.Tag = 'SUB' then
+            Error('no modify');
+    end;
+}

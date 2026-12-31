@@ -3,8 +3,8 @@
 //! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that is refused or
 //! that a rollback takes back), `LockTable` on it, a new filter, a value assigned to the FlowField and `SelectLatestVersion`
 //! close the set, and then the FlowField's value in the buffer counts (assumption
-//! `flowfield-key-place-of-read`). A write refused for the value it carries is not measured and keeps main's answer
-//! (`note_unmeasured_write`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
+//! `flowfield-key-place-of-read`). A write that ends in any other error is not measured and keeps main's answer
+//! (`note_refused_write`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
 use super::*;
@@ -131,37 +131,65 @@ impl Session {
         }
     }
 
-    /// The outcome of a check of the row that al-vm makes before the triggers, or before [`Self::note_write_asked`]: BC makes
-    /// it in the write, so a write it refuses was asked.
-    pub(crate) fn asked_if_refused<T>(&mut self, rec: &Rec, t: &TableDef, r: Result<T, Signal>) -> Result<T, Signal> {
-        if r.is_err() {
-            self.note_write_asked(rec, t);
-        }
-        r
-    }
-
-    /// Notes a write of `rec`'s table that is refused for the value it carries: a value its column cannot hold, an
-    /// AutoIncrement field, `ModifyAll` of SystemId or of an audit field. Whether BC closes the set of rows of a loop for
-    /// such a write is not measured, so a loop that meets one keeps main's answer.
-    pub(crate) fn note_unmeasured_write(&mut self, rec: &Rec, t: &TableDef) {
-        if !rec.borrow().temporary
-            && let Ok(cx) = self.cx_for(rec, t)
-        {
-            self.store.note_asked_unmeasured(&cx, t);
-        }
-    }
-
-    /// [`Self::note_unmeasured_write`] for a check that can refuse such a write.
-    pub(crate) fn unmeasured_if_refused<T>(
+    /// Called once, with the result `r` of the writing record method `method`: what a write that ends in an error does to
+    /// the set of rows of a loop. Only the measured causes are listed here. Every other error leaves the loop unmeasured,
+    /// which keeps main's answer.
+    pub(super) fn note_refused_write(
         &mut self,
+        method: RecordOp,
         rec: &Rec,
-        t: &TableDef,
-        r: Result<T, Signal>,
-    ) -> Result<T, Signal> {
-        if r.is_err() {
-            self.note_unmeasured_write(rec, t);
+        args: &[Value],
+        r: &Result<Value, Signal>,
+    ) {
+        let Ok(t) = self.table(rec) else { return };
+        let asked = match r {
+            // AL code of a trigger or subscriber raised it. Measured: an `Error` of the table's own OnModify trigger leaves
+            // the set open (corpus PR 2876 `FlowFieldSort_LoopOverSharedTable_TriggerRaisesBeforeTheWrite_KeepsTheReadPlace`).
+            Err(Signal::Error(e)) if !e.frames().is_empty() => {
+                let own_on_modify = method == RecordOp::Modify
+                    && e.code == "Dialog"
+                    && e.frames().last().is_some_and(|f| {
+                        f.object == t.object && self.table_trigger(&t, "OnModify") == Some(f.routine as usize)
+                    });
+                if own_on_modify {
+                    return;
+                }
+                false
+            }
+            // `ModifyAll` of a primary key field leaves the set open (corpus PR 2876).
+            Err(Signal::Error(e))
+                if method == RecordOp::ModifyAll
+                    && e.code == "DB:Ok"
+                    && arg_pos(args, 0).is_ok_and(|p| t.keys[0].contains(&p)) =>
+            {
+                return;
+            }
+            // The measured refusals of the write itself close the set.
+            Err(Signal::Error(e)) => [
+                "DB:RecordExists",
+                "DB:RecordNotFound",
+                "DB:RecordChanged",
+                changed_system_id::CHANGED_SYSTEM_ID_CODE,
+            ]
+            .contains(&e.code.as_str()),
+            // An Insert of a date out of range raises only at the next access.
+            Ok(_)
+                if method == RecordOp::Insert
+                    && self.tx.open.deferred_insert.as_ref().is_some_and(|d| {
+                        d.table == t.object as usize && matches!(d.kind, insert_buffer::DeferredKind::SqlRange(_))
+                    }) =>
+            {
+                false
+            }
+            _ => return,
+        };
+        if asked {
+            self.note_write_asked(rec, &t);
+        } else if !rec.borrow().temporary
+            && let Ok(cx) = self.cx_for(rec, &t)
+        {
+            self.store.note_asked_unmeasured(&cx, &t);
         }
-        r
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {

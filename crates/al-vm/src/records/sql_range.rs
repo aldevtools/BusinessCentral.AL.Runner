@@ -227,7 +227,6 @@ impl Session {
         shape: InsertShape,
         (old_version, stamped): Stamps,
     ) -> Result<Value, Signal> {
-        self.note_unmeasured_write(rec, t);
         let code = self.table_code(rec, t, Write::Insert)?;
         let base = self.sql_range_write_measured(rec) && !self.ret_used && !shape.auto;
         // The Blob and subscriber cells measured a Date in 1753 (1753-06-15) and a DateTime in 1753 that stays in its minute
@@ -311,7 +310,6 @@ impl Session {
         (old_version, stamped): Stamps,
     ) -> Result<Value, Signal> {
         // `row_exists`: the row is stored; `run`: Modify(true).
-        self.note_unmeasured_write(rec, t);
         Self::restore_row_version(rec, old_version);
         Self::unstamp(rec, stamped);
         let code = self.table_code(rec, t, Write::Modify)?;
@@ -353,7 +351,6 @@ impl Session {
         let Some(bad) = crate::sqltime::bad_field(t, pos, value, &|i| self.field_caption(t, i), &caption)? else {
             return Ok(());
         };
-        self.note_unmeasured_write(rec, t);
         let own_field = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
@@ -391,7 +388,6 @@ impl Session {
     ) -> Result<Value, Signal> {
         // `rename_of_al`: a Rename AL code calls (`TxState::rename_from_al`), here on a Record variable (not a RecordRef);
         // `unrelated`: no field of another table relates to the table (`rename_references` found none).
-        self.note_unmeasured_write(rec, t);
         let shape = self.sql_range_write_measured(rec)
             && rename_of_al
             && !self.through_recordref
