@@ -14,3 +14,11 @@ NB Tests::CardDenied_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corp
 NB Tests::NotEditableNoBlob_Assign_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_Held_Action	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_Held_SetFilter	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardLast_AfterGoToKey	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardLast_AfterLast	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardLast_AfterNext	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardReads_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardRefused_New	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardRefused_OK	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardRefused_SetCurrentKey	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
+NB Tests::Served_CardRefused_Edit	REFUSED the built-in Edit of a TestPage after a move the page refused

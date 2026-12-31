@@ -402,6 +402,14 @@ codeunit 50130 "NB Tests"
         Done(Seen);
     end;
 
+    // Edit without a refused move keeps main's answer (BC crashes there too, cell CR_Ctl_Edit).
+    [Test]
+    procedure CardNoMove_Edit()
+    var P: TestPage "NB Card Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Edit().Invoke(); Done(P.No.Value());
+    end;
+
     // main refuses the three tests below: they stay last, or every later test is flagged on main only.
     [Test]
     procedure Served_ReadOnly_Assign_Close()
@@ -424,14 +432,7 @@ codeunit 50130 "NB Tests"
         P.OpenView(); P.First(); P.Store.Invoke(); Error('OBS<%1 %2>', P.First(), P.Status.Value());
     end;
 
-    // Edit without a refused move keeps main's answer; after one BC crashes (cells CR_Ref_Edit, CR_Ctl_Edit).
-    [Test]
-    procedure CardNoMove_Edit()
-    var P: TestPage "NB Card Denied";
-    begin
-        W.Rows('ASSIGN'); P.OpenView(); P.Edit().Invoke(); Done(P.No.Value());
-    end;
-
+    // After a refused move BC crashes at Edit (cells CR_Ref_Edit, CRE_Ref_Edit, BR_Ref_Edit).
     [Test]
     procedure Served_CardRefused_Edit()
     var P: TestPage "NB Card Denied";
