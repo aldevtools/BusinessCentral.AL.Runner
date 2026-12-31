@@ -53,6 +53,7 @@ fn port(entries: &str, default: &str, nodes: &str) -> ir::XmlPort {
         import_unsupported: Vec::new(),
         assumes: Vec::new(),
         request_page: false,
+        without_rule: None,
     }
 }
 

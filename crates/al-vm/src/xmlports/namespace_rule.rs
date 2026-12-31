@@ -7,9 +7,12 @@ use al_builtins::assumptions::Assumption;
 use al_builtins::xmlport::Node;
 use al_ir as ir;
 
+/// What every answer of the rule rests on; only a port of the rule names it.
+pub(super) const ASSUMPTION: Assumption = Assumption::XmlportEmptyNamespacePrefix;
+
 /// The port takes this rule.
 pub(super) fn applies(xp: &ir::XmlPort) -> bool {
-    xp.assumes.contains(&Assumption::XmlportEmptyNamespacePrefix)
+    xp.assumes.contains(&ASSUMPTION)
 }
 
 fn named(xp: &ir::XmlPort) -> impl DoubleEndedIterator<Item = &(String, String)> {

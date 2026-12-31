@@ -18,9 +18,9 @@ pub(super) struct Settings<'a> {
     pub id: Option<u32>,
 }
 
-/// Sets `Layout::namespace_rule` for a measured port that main's rules answer differently. Runs before anything reads a
-/// `NamespacePrefix`.
-pub(super) fn serve(layout: &mut Layout, settings: Settings) {
+/// Sets `Layout::namespace_rule` for a measured port that main's rules answer differently, and tells whether it did. Runs before
+/// anything reads a `NamespacePrefix`.
+pub(super) fn serve(layout: &mut Layout, settings: Settings) -> bool {
     layout.namespace_rule = measured(layout, settings) && differs(layout, settings);
     if layout.namespace_rule && settings.used {
         layout.default_ns = settings
@@ -34,6 +34,7 @@ pub(super) fn serve(layout: &mut Layout, settings: Settings) {
                 .into(),
         );
     }
+    layout.namespace_rule
 }
 
 fn prefix_of(layout: &Layout, i: usize) -> Option<String> {

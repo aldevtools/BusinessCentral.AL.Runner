@@ -149,6 +149,8 @@ struct Schema {
     /// Whether `Session::xp_import_prefixed` walked and accepted the document of this import: only then are the elements of a
     /// measured prefixed layout read by their namespace (`Schema::resolves`). Any other document keeps the rules of `import_xml.rs`.
     walked: std::cell::Cell<bool>,
+    /// The namespace rule does not decide the document of this import: the port is the one without it (`ir::XmlPort::without_rule`).
+    without_rule: std::cell::Cell<bool>,
 }
 
 impl Schema {
@@ -158,10 +160,36 @@ impl Schema {
         self.walked.get()
     }
     fn xp(&self) -> &ir::XmlPort {
-        self.engine.program.objects[self.object]
+        let port = self.engine.program.objects[self.object]
             .xmlport
             .as_ref()
-            .expect("checked by Session::xp_schema")
+            .expect("checked by Session::xp_schema");
+        match &port.without_rule {
+            Some(other) if self.without_rule.get() => other,
+            _ => port,
+        }
+    }
+    /// Constructs no corpus test pins are refused when the port runs, not when it is declared (`ir::XmlPort::run_unsupported`).
+    fn refuse_unpinned(&self, dir: Dir) -> Result<(), Signal> {
+        let xp = self.xp();
+        let of_dir = match dir {
+            Dir::Export => &xp.export_unsupported,
+            Dir::Import => &xp.import_unsupported,
+        };
+        match xp.run_unsupported.first().or(of_dir.first()) {
+            Some(why) => unsupported(format!("XmlPort \"{}\": {why}", self.name())),
+            None => Ok(()),
+        }
+    }
+    /// Marks the assumptions the port rests on. An import by the namespace rule marks that one when the rule decides its document
+    /// (`Session::xp_import_by_rule`).
+    fn assume(&self, dir: Dir) {
+        let xp = self.xp();
+        for a in &xp.assumes {
+            if dir == Dir::Export || *a != namespace_rule::ASSUMPTION {
+                al_builtins::assumptions::assume(*a);
+            }
+        }
     }
     fn name(&self) -> &str {
         &self.engine.program.objects[self.object].name
@@ -306,6 +334,7 @@ impl Session {
             engine: self.engine.clone(),
             object,
             walked: std::cell::Cell::new(false),
+            without_rule: std::cell::Cell::new(false),
         };
         match &schema.engine.program.objects[object].xmlport {
             Some(xp) => match xp.unsupported.first() {
@@ -451,24 +480,12 @@ impl Session {
             }
             _ => {}
         }
-        // Constructs no corpus test pins are refused when the port runs, not when it is declared
-        // (`ir::XmlPort::run_unsupported`).
-        if let Some(why) = schema.xp().run_unsupported.first() {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
-        if let (Dir::Export, Some(why)) = (dir, schema.xp().export_unsupported.first()) {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
-        if let (Dir::Import, Some(why)) = (dir, schema.xp().import_unsupported.first()) {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
+        schema.refuse_unpinned(dir)?;
         if dir == Dir::Export && !static_form {
             root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
         schema.engine.tables.mark(schema.object);
-        for a in &schema.xp().assumes {
-            al_builtins::assumptions::assume(*a);
-        }
+        schema.assume(dir);
         // ADR-062: an export reads its table elements with the xmlport's own Permissions (corpus:"LT Y24 Perm Object Reads" Y24_P16_*).
         if dir == Dir::Export && self.permission_checks() {
             let mut tables = Vec::new();

@@ -164,6 +164,15 @@ impl Session {
         };
         // `xp_import` answers a second Import before it gets here.
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
+        if namespace_rule::applies(xp) {
+            if let Some(done) = self.xp_import_by_rule(inst, schema, &text) {
+                return done;
+            }
+            schema.without_rule.set(true);
+            schema.refuse_unpinned(super::Dir::Import)?;
+            schema.assume(super::Dir::Import);
+        }
+        let xp = schema.xp();
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
             return Err(empty_source_error());
@@ -199,6 +208,41 @@ impl Session {
                 enc.to_ascii_uppercase()
             ));
         }
+        let table_root = Self::xp_import_root(schema, top)?;
+        // A table view (Xmlport.SetTableView, a record with filters) does not stop an import: the rows are inserted as without it,
+        // also one the filter does not match (corpus:"LT Y83 Misc Tests"/RequestFilterFields_Import `import
+        // with view`, a filter on the key of the first table element; needs the corpus bump).
+        if xp.format != ir::XmlFormat::Xml {
+            return self.xp_import_text(inst, schema, top, &text);
+        }
+
+        if let Some(layout) = prefixed_import::layout(xp) {
+            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
+                return result;
+            }
+        }
+        self.xp_import_plain(inst, schema, top, table_root, &text)
+    }
+
+    /// The import of a port with the measured namespace rule: `None` for a document that rule does not decide, for which the port
+    /// is the one without the rule (`ir::XmlPort::without_rule`), with its answers, refusals and assumptions.
+    fn xp_import_by_rule(&mut self, inst: &Inst, schema: &Schema, text: &str) -> Option<Result<(), Signal>> {
+        let xp = schema.xp();
+        let mut tops = (0..xp.nodes.len()).filter(|&i| xp.nodes[i].parent.is_none());
+        let (Some(top), None) = (tops.next(), tops.next()) else {
+            return None;
+        };
+        if text.is_empty() || Self::xp_import_root(schema, top).is_err() {
+            return None;
+        }
+        let root = super::namespace_import::document(xp, top, text).transpose()?;
+        al_builtins::assumptions::assume(namespace_rule::ASSUMPTION);
+        Some(root.and_then(|root| self.xp_import_read(inst, schema, top, &root)))
+    }
+
+    /// Whether the root is a table element, or why an import into this root is not pinned.
+    fn xp_import_root(schema: &Schema, top: usize) -> Result<bool, Signal> {
+        let xp = schema.xp();
         // A root table element with a leaf text element and a table element is pinned for the export only
         // (`value_then_table_root`, plain_tree.rs; corpus:"LT X63 Tests"/XTT_RootTextAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootTableAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootValueOnly_Export).
         // What its import assigns and inserts nothing pins: the nearest import, corpus:"LT XNT Table Root Tests"/XNT_TextTbl_Import
@@ -230,33 +274,29 @@ impl Session {
         if !table_root && (xp.nodes[top].kind != ir::XmlNodeKind::Text || schema.children(top).is_empty()) {
             return unsupported("XmlPort import whose root is not a text element with content (not pinned)");
         }
-        // A table view (Xmlport.SetTableView, a record with filters) does not stop an import: the rows are inserted as without it,
-        // also one the filter does not match (corpus:"LT Y83 Misc Tests"/RequestFilterFields_Import `import
-        // with view`, a filter on the key of the first table element; needs the corpus bump).
-        if xp.format != ir::XmlFormat::Xml {
-            return self.xp_import_text(inst, schema, top, &text);
-        }
+        Ok(table_root)
+    }
 
-        if namespace_rule::applies(xp) {
-            if let Some(root) = super::namespace_import::document(xp, top, &text)? {
-                return self.xp_import_read(inst, schema, top, &root);
-            }
-        }
-        if let Some(layout) = prefixed_import::layout(xp) {
-            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
-                return result;
-            }
-        }
+    /// The import of an Xml document that neither the namespace rule nor `xp_import_prefixed` reads.
+    fn xp_import_plain(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        top: usize,
+        table_root: bool,
+        text: &str,
+    ) -> Result<(), Signal> {
+        let xp = schema.xp();
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
             None if unused_prefix_port(xp)
-                && !al_builtins::xmlport::unused_prefix_document_measured(&text, &xp.namespaces) =>
+                && !al_builtins::xmlport::unused_prefix_document_measured(text, &xp.namespaces) =>
             {
                 return unsupported(al_builtins::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER);
             }
-            None => al_builtins::xmlport::parse(&text),
-            Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
+            None => al_builtins::xmlport::parse(text),
+            Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, text, ns)?,
         };
         let root = match parsed {
             Ok(r) => r,

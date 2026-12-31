@@ -235,7 +235,8 @@ codeunit 69264 "NB31 Count Cells"
         Export(69383, '<Root xmlns:ns1="U" xmlns="U">|  <ns1:G>|    <C xmlns="U-d">c</C>own</ns1:G>|</Root>|');
     end;
 
-    // Main and head refuse the three shapes below: own text of a nested container, of the root, and without a default namespace.
+    // Own text of a nested container and of the root: main and head refuse both. OwnTextEntryAlone has a "" entry and no default
+    // namespace: head exports it, main does not.
     [Test]
     procedure OwnTextNested()
     begin
