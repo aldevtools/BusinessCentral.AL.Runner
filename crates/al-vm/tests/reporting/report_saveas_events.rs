@@ -278,8 +278,36 @@ codeunit 50978 "SE Header Tests"
 
     procedure NoAddress(): Boolean begin exit(SaveAs('')); end;
     procedure WithCity(): Boolean begin exit(SaveAs('Town')); end;
+
+    procedure CaptionMlLabelIn1031(): Boolean
+    var
+        B: Record "SE Blob";
+        OutS: OutStream;
+    begin
+        B.Id := 1;
+        B.Insert();
+        B.Data.CreateOutStream(OutS);
+        GlobalLanguage(1031);
+        exit(Report.SaveAs(Report::"SE Ml Label", '', ReportFormat::Xml, OutS));
+    end;
+}
+
+report 50979 "SE Ml Label"
+{
+    dataset { dataitem(T; "SE Blob") { column(TId; Id) { } } }
+    labels { label(LblMl; ENU = 'LmlEn', DEU = 'LmlDe'); }
 }
 "#;
+
+/// The company block of the header alone made a SaveAs in 1031 refuse, so a text that is not measured there still does: a
+/// `label(..)` with its own entry for the language (not served by assumption `report-language-every-start`).
+#[test]
+fn an_unmeasured_text_beside_the_company_block_is_refused_in_1031() {
+    assert_refused(
+        al_testkit::run_in(HEADER_FIXTURE, "SE Header Tests", "CaptionMlLabelIn1031"),
+        "with a CaptionML",
+    );
+}
 
 /// The city line of the header depends on the General Ledger Setup's local address format (reports/dataset/
 /// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants); without that table a Company Information row with City set is refused.
