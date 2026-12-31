@@ -3258,9 +3258,6 @@ impl Session {
             for label in captions {
                 push(label, &mut labels);
             }
-            if !x.labels.is_empty() {
-                self.hold_extension_labels(schema.object);
-            }
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");

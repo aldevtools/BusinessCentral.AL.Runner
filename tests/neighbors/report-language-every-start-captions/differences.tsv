@@ -6,4 +6,6 @@ CAP Cells::Held_1031_PreSame	ASSUMED report-language-every-start (corpus PR 3103
 CAP Cells::Held_2057_PreSame	ASSUMED report-language-every-start (corpus PR 3103)
 CAP Cells::Held_3079_PreOther	ASSUMED report-language-every-start (corpus PR 3103)
 CAP Cells::Held_none	ASSUMED report-language-every-start (corpus PR 3103)
-CAP Cells::Held_1031_CaptionML	REFUSED: a CaptionML caption in a held language is not measured (main writes an en-US dataset BC does not write, or refuses)
+CAP Cells::Held_1031_CaptionML	ASSUMED report-language-every-start (corpus PR 3103): the CaptionML text is main's, the dataset's language is the held one
+CAP Cells::Held_1031_ExtensionLabel	ASSUMED report-language-every-start (corpus PR 3103): the extension label's text is main's, the dataset's language is the held one
+CAP Cells::Held_2057_UnitOfAnotherCulture	ASSUMED report-language-every-start (corpus PR 3103): the label's text is main's, the dataset's language is the held one

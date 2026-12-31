@@ -97,6 +97,57 @@ report 50254 "CAP Ml Report"
     end;
 }
 
+// A label of a report extension in an app that translates: its text in a held language is not measured (source text).
+report 50256 "CAP X Base"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(R; "P Row")
+        {
+            column(Lg; CurrReport.Language) { }
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 1031;
+    end;
+}
+
+reportextension 50257 "CAP X Ext" extends "CAP X Base"
+{
+    labels
+    {
+        LblX = 'Xtra';
+    }
+}
+
+// Held 2057: only the en-US file has a unit for the label, so a session in 2057 does not read it (source text).
+report 50258 "CAP Sib"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(R; "P Row")
+        {
+            column(Lg; CurrReport.Language) { }
+        }
+    }
+
+    labels
+    {
+        LblB = 'Beta';
+    }
+
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 2057;
+    end;
+}
+
 codeunit 50255 "CAP Cells"
 {
     Subtype = Test;
@@ -143,7 +194,7 @@ codeunit 50255 "CAP Cells"
         Run(0, 0, 'en-US|AmtCap|Alpha|1033');
     end;
 
-    // A CaptionML in a held language is not measured: the dataset is refused.
+    // A CaptionML in a held language is not measured: its ENU entry stays, as main writes it.
     [Test]
     procedure Held_1031_CaptionML()
     var
@@ -156,7 +207,37 @@ codeunit 50255 "CAP Cells"
         Clear(Tmp);
         Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
         Report.SaveAs(Report::"CAP Ml Report", '', ReportFormat::Xml, Out);
-        Expect('refused', Dataset('AmtCaption'));
+        Expect('de-DE|MlCap||1031', Dataset('AmtCaption'));
+    end;
+
+    [Test]
+    procedure Held_1031_ExtensionLabel()
+    var
+        Row: Record "P Row";
+        Out: OutStream;
+    begin
+        GlobalLanguage(1033);
+        Row.Id := 1;
+        if Row.Insert() then;
+        Clear(Tmp);
+        Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Report.SaveAs(Report::"CAP X Base", '', ReportFormat::Xml, Out);
+        Expect('de-DE|Xtra', LanguageAndLabel('LblX'));
+    end;
+
+    [Test]
+    procedure Held_2057_UnitOfAnotherCulture()
+    var
+        Row: Record "P Row";
+        Out: OutStream;
+    begin
+        GlobalLanguage(1033);
+        Row.Id := 1;
+        if Row.Insert() then;
+        Clear(Tmp);
+        Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Report.SaveAs(Report::"CAP Sib", '', ReportFormat::Xml, Out);
+        Expect('en-GB|Beta', LanguageAndLabel('LblB'));
     end;
 
     var
@@ -178,18 +259,32 @@ codeunit 50255 "CAP Cells"
         Expect(Expected, Dataset('AmtCaption'));
     end;
 
-    // language|the IncludeCaption label|the LblA label|the Lg column of the Xml dataset.
-    local procedure Dataset(Caption: Text): Text
+    local procedure LanguageAndLabel(Name: Text): Text
+    var
+        Xml: Text;
+    begin
+        Xml := Written();
+        exit(Between(Xml, ' language="', '"') + '|' + Between(Xml, '<Label name="' + Name + '">', '<'));
+    end;
+
+    local procedure Written() Xml: Text
     var
         InS: InStream;
         Line: Text;
-        Xml: Text;
     begin
         Tmp.Data.CreateInStream(InS, TextEncoding::UTF8);
         while not InS.EOS() do begin
             InS.ReadText(Line);
             Xml += Line;
         end;
+    end;
+
+    // language|the IncludeCaption label|the LblA label|the Lg column of the Xml dataset.
+    local procedure Dataset(Caption: Text): Text
+    var
+        Xml: Text;
+    begin
+        Xml := Written();
         exit(Between(Xml, ' language="', '"') + '|' + Between(Xml, '<Label name="' + Caption + '">', '<') + '|' +
             Between(Xml, '<Label name="LblA">', '<') + '|' + Between(Xml, '<Column name="Lg">', '<'));
     end;

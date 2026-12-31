@@ -1,6 +1,6 @@
 # gate: al-vm/src/reports/held_language.rs, hold_dataset_language (start SaveAs, session 1033, held 1031|2057|3079) and the
 # captions and labels read in it. Held 2057 and 3079, and the translated Caption and report label, are a local BC 28 run of
-# 83 cells with no corpus test yet, so they are not rows of probe-facts.tsv: Captions.al asserts them. A CaptionML is
-# refused.
+# 83 cells with no corpus test yet, so they are not rows of probe-facts.tsv: Captions.al asserts them. A CaptionML, an
+# extension's label and a text a session in that language does not read keep the text main writes.
 session language	cells	1033
 held language	cells	1031
