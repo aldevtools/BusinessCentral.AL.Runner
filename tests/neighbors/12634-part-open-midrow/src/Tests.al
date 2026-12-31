@@ -176,4 +176,21 @@ codeunit 54040 "NB34 Tests"
     begin
         Card.Shut.Invoke();
     end;
+
+    [Test]
+    [HandlerFunctions('RaisingHandler')]
+    procedure ModalHandlerRaises()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        asserterror Page.RunModal(Page::"NB34 Lines Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure RaisingHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Error('boom');
+    end;
 }

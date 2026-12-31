@@ -612,8 +612,6 @@ pub struct PageState {
     pub window_was_read: bool,
     /// The open read served this part as filled before its first read (`part_filled_before_read.rs`).
     pub filled_part_read: bool,
-    /// The close running is the one asked for a modal page its handler left open (`part_filled_before_read.rs`).
-    pub closing_after_handler: bool,
     /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
     pub positioned_at_part_open: bool,
     /// Whether Rec stood on a row when this part's first OnFindRecord was asked (`part_filled_before_read.rs`).

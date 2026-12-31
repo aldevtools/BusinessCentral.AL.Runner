@@ -91,11 +91,11 @@ impl Session {
         st: &St,
         test_close: bool,
         via_action: bool,
+        handler_end: bool,
     ) -> Result<(), Signal> {
         let (parts, handler_end) = {
-            let mut s = st.borrow_mut();
-            let handler_end = std::mem::take(&mut s.closing_after_handler) && s.modal;
-            (s.parts.clone(), handler_end)
+            let s = st.borrow();
+            (s.parts.clone(), handler_end && s.modal)
         };
         for (_, child) in parts {
             let (served, changed, on_row) = {
@@ -123,6 +123,16 @@ impl Session {
                 assume(Assumption::PartOpenRowsBeforeFirst);
                 self.populate_current(&child)?;
             }
+        }
+        Ok(())
+    }
+
+    /// No cell closes a page whose handler raised while a part of it was served as filled.
+    pub(super) fn refuse_filled_part_after_handler_error(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().parts.iter().any(|(_, c)| c.borrow().filled_part_read) {
+            return unsupported(
+                "the close after a page handler error of a page whose part was filled before its first read (not pinned)",
+            );
         }
         Ok(())
     }

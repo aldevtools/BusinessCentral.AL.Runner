@@ -794,6 +794,10 @@ pub(crate) struct PageClients {
     /// The close that starts next is the walk after a handler's error (taken by `close_with`;
     /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
     pub(crate) measured_close_walk: bool,
+    /// The next close is the one asked for a page its handler left open; `close_with` moves it to `handler_end_close`.
+    pub(crate) closing_after_handler: bool,
+    /// The close running is that one (`pages/part_filled_before_read.rs`).
+    pub(crate) handler_end_close: bool,
     pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
