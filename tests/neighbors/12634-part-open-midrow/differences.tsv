@@ -3,10 +3,10 @@ NB34 Tests::FilledOnRowThree	ASSUMED part-open-rows-before-first (corpus PR 3127
 NB34 Tests::TypedThenClose	REFUSED closing a page with a changed row in a part
 NB34 Tests::ModalClosedByPageCode	REFUSED closing a page whose part was filled before its first read
 NB34 Tests::ModalHandlerRaises	REFUSED the close after a page handler error
-NB34 Tests::ClosedByOk	ASSUMED part-open-rows-before-first (corpus PR 3146)
-NB34 Tests::TwoServedParts	ASSUMED part-open-rows-before-first (corpus PR 3146)
-NB34 Tests::ModalHandlerInvokesOk	ASSUMED part-open-rows-before-first (corpus PR 3146)
-NB34 Tests::PageRunLeftOpen	ASSUMED part-open-rows-before-first (corpus PR 3146)
+NB34 Tests::ClosedByOk	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
+NB34 Tests::TwoServedParts	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
+NB34 Tests::ModalHandlerInvokesOk	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
+NB34 Tests::PageRunLeftOpen	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
 NB34 Tests::ThreeServedParts	REFUSED closing a page with more than two parts
 NB34 Tests::ModalHandlerCallsClose	REFUSED closing a page whose part was filled before its first read
 NB34 Tests::PageRunHandlerRaises	REFUSED the close after a page handler error
