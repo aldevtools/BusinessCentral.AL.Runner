@@ -5,8 +5,8 @@
 //!
 //! - Every next row is read with the set the table has at that moment, whatever a subscriber did to it: it appeared, got
 //!   another filter, was replaced or taken back (`SetReplaced_*`, `SetTakenBack*`, `*_ReadsSetPerRow`;
-//!   corpus-pr2953:"LT G1N Multi Filter Tests"). A filter it adds in a form outside [`Session::event_form_measured`] keeps the
-//!   rows already found.
+//!   corpus-pr2953:"LT G1N Multi Filter Tests"). A filter it adds in a form outside [`Session::event_form_measured`] refuses a
+//!   statement over the set of another variable; any other statement keeps the rows it found.
 //! - The RecordRef shows the view of the statement's variable: its filters of every group, its marks, and for `DeleteAll` its
 //!   key (`OwnGroupsKeyMarks_DeleteAll`, `DeleteAll_RecordRefOnWritersKey`), for `ModifyAll` the first key
 //!   (`OwnGroupsMarks_ModifyAll`, `ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own
@@ -35,6 +35,8 @@ pub(crate) struct BulkRows {
     view: Option<Rec>,
     /// The current row's position in the order of the view.
     at: Option<Vec<Value>>,
+    /// The statement's variable reads the set another variable holds ([`Session::with_group1`]).
+    over_other_set: bool,
 }
 
 /// What the session keeps for the database events of a write over a filter group 1 set.
@@ -158,6 +160,7 @@ impl Session {
             rows: rows.into_iter(),
             view: measured.then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
             at: None,
+            over_other_set: (self.global_group1.sharing.as_ref()).is_some_and(|w| w.as_ptr() == Rc::as_ptr(rec)),
         }
     }
 
@@ -167,7 +170,7 @@ impl Session {
         let Some(view) = b.view.clone() else {
             return Ok(b.rows.next());
         };
-        if self.takes_set_of_now(t, &view) {
+        if self.takes_set_of_now(t, &view, b.over_other_set)? {
             assume(Assumption::GroupOneFilterFormsOtherVariable);
             let ascending = view.borrow().ascending;
             b.rows = self.rows_in_order(&view, t, ascending, true, b.at.take())?.into_iter();
@@ -184,22 +187,29 @@ impl Session {
     }
 
     /// Puts the set `t` has now in `view`, where it is another one and each filter it adds is of a form the cells have
-    /// ([`Session::event_form_measured`]).
-    fn takes_set_of_now(&self, t: &TableDef, view: &Rec) -> bool {
+    /// ([`Session::event_form_measured`]). In another form a statement over the set of another variable (`over_other_set`),
+    /// which has no answer without this rule, is refused; any other statement keeps the rows it found.
+    fn takes_set_of_now(&self, t: &TableDef, view: &Rec, over_other_set: bool) -> Result<bool, Signal> {
         let entry = self.global_group1.filters.by_table.get(&t.object);
         let now = entry.map_or(&[][..], |e| &e.filters);
         let mut view = view.borrow_mut();
         let held = |f: &FieldFilter| signature_of(std::slice::from_ref(f), 1);
         if entry.map_or("", |e| &e.signature) == signature_of(&view.filters, 1) {
-            return false;
+            return Ok(false);
         }
         let taken = now
             .iter()
             .all(|f| view.filters.iter().any(|old| held(old) == held(f)) || self.event_form_measured(t, f));
         if taken {
             put_group1(&mut view, now.iter().cloned());
+        } else if over_other_set {
+            return unsupported(format!(
+                "a DeleteAll or ModifyAll on {} whose filter group 1 (the global group), set by another record, changes in a \
+                 database event to a filter of a form that is not measured",
+                t.name
+            ));
         }
-        taken
+        Ok(taken)
     }
 
     /// Runs `write`, the write of `row` of `b`.

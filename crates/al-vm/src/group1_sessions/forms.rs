@@ -85,27 +85,55 @@ impl Session {
     }
 
     /// The forms of a filter that the cells give the set of a table with database events, before a write or inside an event of
-    /// it (BC 28.5 and 29.0, corpus-pr2953:"LT G1N Multi Filter Tests" and the standalone run
-    /// standalone-g1m-round-2-matrix-6df2867a6857.json): one value to another on an
-    /// Integer, Decimal or Text field outside the primary key, a Code field in it and a FlowField that sums, and `<>` one value
-    /// on that Integer or Code field.
+    /// it (corpus-pr2953:"LT G1N Multi Filter Tests" and the standalone runs
+    /// standalone-g1m-round-2-matrix-6df2867a6857.json and standalone-lg4-round-3-cells-3aca46f5acd6.json). Outside the
+    /// primary key: one value to another on an Integer, Decimal, Text or Date field; one value on an Integer, Code, Boolean,
+    /// Option or Enum field; one of several values (`A|B`) on an Integer, Code or Option field; `A*` on a Code or Text field;
+    /// `<>` one value on an Integer field. In it: one value to another and `<>` one value on a Code field. Not stored: one
+    /// value to another on a FlowField that sums and on an Integer FlowFilter field.
     pub(super) fn event_form_measured(&self, t: &TableDef, f: &FieldFilter) -> bool {
-        // A range from a value to the same one is SetRange of one value, which no cell has.
-        let range = matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
-            if !matches!(ops::compare(a, b), Ok(std::cmp::Ordering::Equal)));
+        let one = one_value(&f.expr);
+        // SetRange from a value to the same one is SetRange of that value.
+        let range = !one && matches!(&f.expr, FilterExpr::Range(Some(_), Some(_)));
+        let one_of = || matches!(&f.expr, FilterExpr::Or(parts) if parts.iter().all(one_value));
+        let prefix = || matches!(&f.expr, FilterExpr::Like(pattern, false) if is_prefix_pattern(pattern));
         let Some(d) = t.fields.get(f.field) else {
             return false;
         };
         if !d.stored {
             let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-            let calc = schema.and_then(|s| s.fields.get(f.field)?.calc.as_ref());
-            return range && calc.is_some_and(|c| matches!(c.method, al_ir::CalcMethod::Sum));
+            let Some(field) = schema.and_then(|s| s.fields.get(f.field)) else {
+                return false;
+            };
+            let sum = (field.calc.as_ref()).is_some_and(|c| matches!(c.method, al_ir::CalcMethod::Sum));
+            return range && (sum || field.flow_filter && d.ty == RtType::Integer);
         }
         match (&d.ty, outside_key(t, f.field)) {
-            (RtType::Integer, true) | (RtType::Code(_), false) => range || matches!(f.expr, FilterExpr::Ne(_)),
-            (RtType::Decimal | RtType::Text(_), true) => range,
+            (RtType::Integer, true) => range || one || one_of() || matches!(f.expr, FilterExpr::Ne(_)),
+            (RtType::Code(_), false) => range || matches!(f.expr, FilterExpr::Ne(_)),
+            (RtType::Code(_), true) => one || one_of() || prefix(),
+            (RtType::Text(_), true) => range || prefix(),
+            (RtType::Decimal | RtType::Date, true) => range,
+            (RtType::Option(_), true) => one || one_of(),
+            (RtType::Boolean | RtType::Enum(_), true) => one,
             _ => false,
         }
+    }
+
+    /// SetFilter of `A*` on a Text field outside the primary key of a table with database events: the one form of
+    /// [`Self::event_form_measured`] that [`Self::filter_field_measured`] does not have and a variable that does not hold the
+    /// set adds with SetFilter.
+    fn event_prefix_set(&self, rec: &Rec, method: RecordOp, args: &[Value]) -> bool {
+        let [Value::Integer(field), pattern] = args else {
+            return false;
+        };
+        method == RecordOp::SetFilter
+            && al_builtins::native::text_of(pattern).is_some_and(|p| is_prefix_pattern(&p))
+            && self.event_table(rec).is_some_and(|t| {
+                usize::try_from(*field).is_ok_and(|f| {
+                    outside_key(&t, f) && (t.fields.get(f)).is_some_and(|d| d.stored && matches!(d.ty, RtType::Text(_)))
+                })
+            })
     }
 
     /// The table of `rec`, a database record, where the session knows that a write of it raises a database event.
@@ -160,7 +188,10 @@ impl Session {
                 false => self.entry_forms_measured(rec, e),
             } || take_back && self.event_set_forms_measured(rec, e))
             && (take_back && entry.is_some()
-                || !take_back && (self.filter_field_measured(rec, field) || database_range && value_filter()));
+                || !take_back
+                    && (self.filter_field_measured(rec, field)
+                        || database_range && value_filter()
+                        || self.event_prefix_set(rec, method, args)));
         measured.then_some(field)
     }
 
@@ -195,7 +226,7 @@ impl Session {
         call && primary_order(&r)
             && forms
             && (!ref_write || !r.temporary && self.database_trigger_on(rec, op))
-            && !Self::write_trigger(op).is_some_and(|g| self.database_trigger_unmeasured(rec, g))
+            && !Self::write_trigger(op).is_some_and(|g| self.database_trigger_unmeasured(rec, g, &e.filters))
     }
 
     /// The cells have `op` on a variable with own filters in group 2, where the table has database `events`: Count, Get, Init and
@@ -227,10 +258,14 @@ impl Session {
     /// The write of `global` runs a trigger of `Global Triggers` in a shape no cell has. The cells write database rows
     /// with the database events alone on: each event's RecordRef holds the set next to the writer's own filters, and the
     /// write does to the table what it does with the events off (corpus-pr2953:"LT G1M Event Set Tests"). Not held: a
-    /// temporary variable and a global table trigger of the mask.
-    pub(crate) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp) -> bool {
+    /// temporary variable, a global table trigger of the mask, and a set, `filters`, with a filter that is none of
+    /// [`Self::event_form_measured`].
+    pub(super) fn database_trigger_unmeasured(&self, rec: &Rec, global: GlobalOp, filters: &[FieldFilter]) -> bool {
         self.table(rec).is_ok_and(|t| {
-            self.global_asked_on(&t, global) && (rec.borrow().temporary || self.global_table_trigger_on(&t, global))
+            self.global_asked_on(&t, global)
+                && (rec.borrow().temporary
+                    || self.global_table_trigger_on(&t, global)
+                    || !filters.iter().all(|f| self.event_form_measured(&t, f)))
         })
     }
 
@@ -248,6 +283,23 @@ impl Session {
             _ => return None,
         })
     }
+}
+
+/// `SetRange(F, A)`, `SetRange(F, A, A)` or `SetFilter(F, 'A')` of a value that is not an empty text.
+fn one_value(expr: &FilterExpr) -> bool {
+    let value = match expr {
+        FilterExpr::Eq(v) => v,
+        FilterExpr::Range(Some(a), Some(b)) if matches!(ops::compare(a, b), Ok(std::cmp::Ordering::Equal)) => a,
+        _ => return false,
+    };
+    al_builtins::native::text_of(value).is_none_or(|s| !s.is_empty())
+}
+
+/// `A*`: letters and digits, then one `*` and nothing else.
+fn is_prefix_pattern(pattern: &str) -> bool {
+    pattern
+        .strip_suffix('*')
+        .is_some_and(|p| !p.is_empty() && p.chars().all(char::is_alphanumeric))
 }
 
 /// What a measured call does ([`forms_call`]).
@@ -278,7 +330,8 @@ fn forms_call(op: Group1Op, (temporary, events): (bool, bool), args: usize) -> O
         },
         Group1Op::RecordRef(m) => match (m, args) {
             ("GetFilters" | "HasFilter", 0) | ("Field", 1) => Some(NoRow),
-            ("CurrentKeyIndex" | "Ascending", 0) if events => Some(NoRow),
+            // The record of a database event is asked for IsTemporary after an earlier subscriber changed the set.
+            ("CurrentKeyIndex" | "Ascending" | "IsTemporary", 0) if events => Some(NoRow),
             ("Count" | "IsEmpty" | "FindFirst" | "FindSet" | "Next" | "DeleteAll" | "Reset" | "Close", 0) => Some(Rows),
             // Only with the database trigger on ([`Session::forms_read`]).
             ("Insert" | "Modify" | "Delete", 0) => Some(Rows),

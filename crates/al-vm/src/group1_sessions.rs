@@ -204,8 +204,9 @@ pub(crate) struct Group1Filters {
     /// While a worker runs: the tables the test session held a group 1 entry on when it started (`enter_worker`). What is in
     /// group 1 now on any other table is the worker's.
     worker_parked: Option<Vec<u32>>,
-    /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
-    sharing: bool,
+    /// The record that reads or writes with group 1 filters another record set (`Session::with_group1`), not its own. Weak:
+    /// `GetTable` counts the handles of a record.
+    sharing: Option<Weak<RefCell<RecordState>>>,
     main_rows: main_rows::MainRows,
 }
 
@@ -248,7 +249,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing
+            && sharing.is_none()
     }
 
     /// The entries, for a session image of the login: `None` when the state holds more than entries no record refers to (a
@@ -269,7 +270,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing;
+            && sharing.is_none();
         if !alone {
             return None;
         }
@@ -365,7 +366,7 @@ impl Group1Filters {
     /// set on another table (corpus:"LT G1S XA Log"/OnAfterLogin), which the worker starts without
     /// (BgTaskWorkerFilterGroup1.al:322-:471). Not a record that reads another record's filters.
     pub(crate) fn worker_owns_group1(&self, table: u32) -> bool {
-        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && !self.sharing
+        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && self.sharing.is_none()
     }
 
     /// What the worker may do on table `table`, when the worker runs without the test session's entry of it.
@@ -1204,14 +1205,14 @@ impl Session {
             return f(self);
         };
         // An old group 1 filter of the record is never read again: the table's set replaces it.
-        put_group1(&mut rec.borrow_mut(), filters);
-        let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
+        put_group1(&mut rec.borrow_mut(), filters.iter().cloned());
+        let sharing = self.global_group1.sharing.replace(Rc::downgrade(rec));
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
         // The session's first write of a table asks for the setup inside the write: only here is its answer known.
         if let Some(op) = asks
-            && (self.database_trigger_unmeasured(rec, op) || self.group2_without_event(rec))
+            && (self.database_trigger_unmeasured(rec, op, &filters) || self.group2_without_event(rec))
             && let Ok(t) = self.table(rec)
         {
             return unsupported(format!(
