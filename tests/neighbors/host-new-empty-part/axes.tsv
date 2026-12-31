@@ -1,0 +1,14 @@
+# gate: al-vm/src/pages/open/part_links.rs, host_new_skips_part_triggers
+host page type	cells	Card|Document|ListPlus|List|Worksheet
+host is a part	cells	false
+open route	rule
+part page type	cells	ListPart
+part link	cells	field|const|filter|none
+Provider	cells	none
+part area	rule
+OnFindRecord on the part	cells	false
+AutoSplitKey	cells	true
+DelayedInsert	cells	true
+SourceTableTemporary	cells	false
+part page extension	rule
+subscribers	rule

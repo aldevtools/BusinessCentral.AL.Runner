@@ -1,0 +1,6 @@
+# key	entry
+NHE Tests::DocOpenEditNewHeaderLine	ASSUMED host-new-empty-part (corpus PR 2952)
+NHE Tests::DocOpenNewNewHeaderLine	ASSUMED host-new-empty-part (corpus PR 2952)
+NHE Tests::DocTypedNewRelinks	ASSUMED host-new-empty-part (corpus PR 2952)
+NHE Tests::PartWithProvider	REFUSED OnAfterGetCurrRecord of an empty part while its host runs New()
+NHE Tests::ViewOpenedHostNewThenKey	REFUSED OnNewRecord of a list part whose host was opened for view on no row

@@ -1,0 +1,34 @@
+# axis	value	cell
+host page type	Card	corpus-pr2952:"HNE Tests"/HostNew_Card_EditEmpty_NewRunsNoPartTrigger
+host page type	Document	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+host page type	ListPlus	corpus-pr2952:"HNE Tests"/HostNew_ListPlus_TypedNew_NewRunsNoPartTrigger
+host page type	List	corpus-pr2952:"HNE Tests"/HostNew_List_TypedNew_NewRunsNoPartTrigger
+host page type	Worksheet	corpus-pr2952:"HNE Tests"/HostNew_Worksheet_EditEmpty_NewRunsNoPartTrigger
+host is a part	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+open route	OpenNew	corpus-pr2952:"HNE Tests"/HostNew_Document_OpenNewNew_NewRunsNoPartTrigger
+open route	OpenEdit	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_NewRunsNoPartTrigger
+open route	OpenView	corpus-pr2952:"HNE Tests"/HostNew_Document_ViewRow_NewRunsNoPartTrigger
+open route	Page.Run	corpus-pr2952:"HNE Tests"/HostNew_Document_RunRow_NewRunsNoPartTrigger
+open route	Page.RunModal	corpus-pr2952:"HNE Tests"/HostNew_Document_ModalRow_NewRunsNoPartTrigger
+open route	View action	corpus-pr2952:"HNE Tests"/HostNew_Card_ViewActRow_NewRunsNoPartTrigger
+open route	Edit action	corpus-pr2952:"HNE Tests"/HostNew_Card_EditActRow_NewRunsNoPartTrigger
+part page type	ListPart	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part link	field	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part link	const	corpus-pr2952:"HNE Tests"/HostNew_DocConst_TypedNew_NewRunsNoPartTrigger
+part link	filter	corpus-pr2952:"HNE Tests"/HostNew_DocFilter_TypedNew_NewRunsNoPartTrigger
+part link	none	corpus-pr2952:"HNE Tests"/HostNew_DocNoLink_TypedNew_NewRunsNoPartTrigger
+part link	two entries	NOT MEASURED the probe links by one entry
+Provider	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part area	Content	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part area	FactBoxes	corpus-pr2952:"HNE Tests"/HostNew_DocFactBox_TypedNew_NewRunsNoPartTrigger
+OnFindRecord on the part	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+OnFindRecord on the part	true	corpus-pr2952:"HNE Tests"/HostNew_DocFindRec_TypedNew_NewRunsNoPartTrigger
+AutoSplitKey	true	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+DelayedInsert	true	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+SourceTableTemporary	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part page extension	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part page extension	declares a trigger	corpus-pr2952:"HNE Tests"/HostNew_DocPartExt_TypedNew_NewRunsNoPartTrigger
+subscribers	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+subscribers	part page	corpus-pr2952:"HNE Tests"/HostNew_DocPartSub_TypedNew_NewRunsNoPartTrigger
+subscribers	part table	corpus-pr2952:"HNE Tests"/HostNew_DocTabSub_TypedNew_NewRunsNoPartTrigger
+subscribers	host page	corpus-pr2952:"HNE Tests"/HostNew_DocHostSub_TypedNew_NewRunsNoPartTrigger

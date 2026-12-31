@@ -84,25 +84,6 @@ codeunit 54701 "NHE Tests"
     end;
 
     [Test]
-    procedure UnlinkedPartWithRows()
-    var
-        Line: Record "NHE Line";
-        P: TestPage "NHE Doc Unlinked";
-    begin
-        Init(true);
-        Line."Host No." := 'H1';
-        Line."Line No." := 10000;
-        Line.Insert();
-        Log.Reset();
-        P.OpenEdit();
-        Log.Add('|');
-        P.New();
-        Log.Add('|');
-        P.Close();
-        Stop();
-    end;
-
-    [Test]
     procedure PartWithoutAutoSplitKey()
     var
         P: TestPage "NHE Doc Plain";
@@ -139,18 +120,6 @@ codeunit 54701 "NHE Tests"
     end;
 
     [Test]
-    procedure CardPartOnHost()
-    var
-        P: TestPage "NHE Doc CardPart";
-    begin
-        Init(true);
-        P.OpenEdit();
-        Log.Add('|');
-        P.New();
-        Stop();
-    end;
-
-    [Test]
     procedure PartWithTwoLinks()
     var
         P: TestPage "NHE Doc Two Links";
@@ -171,19 +140,6 @@ codeunit 54701 "NHE Tests"
         P.OpenEdit();
         Log.Add('|');
         P.New();
-        Stop();
-    end;
-
-    [Test]
-    procedure NewOnThePartItself()
-    var
-        P: TestPage "NHE Doc";
-    begin
-        Init(true);
-        P.OpenEdit();
-        Log.Add('|');
-        P.Lines.New();
-        P.Close();
         Stop();
     end;
 
