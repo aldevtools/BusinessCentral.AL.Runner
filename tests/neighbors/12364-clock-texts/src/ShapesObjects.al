@@ -1,18 +1,3 @@
-page 50010 "NB Clock Document"
-{
-    PageType = Document;
-    SourceTable = "CTX Clock Route";
-
-    layout
-    {
-        area(Content)
-        {
-            field("Code"; Rec."Code") { ApplicationArea = All; }
-            field(DT; Rec.DT) { ApplicationArea = All; }
-        }
-    }
-}
-
 page 50011 "NB Clock List Vars"
 {
     PageType = List;

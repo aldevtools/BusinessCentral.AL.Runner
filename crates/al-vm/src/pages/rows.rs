@@ -1322,19 +1322,7 @@ impl Session {
         } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
         let anchor = st.borrow_mut().take_after_new();
         let writes = self.write_mark();
-        let (left, origin) = if how == PageMethod::Next {
-            // A pending year-2 value: `Next()` answers false and stays (`year2_save.rs`).
-            let moved = self.year2_move(st, |s| match s.traced(st, |s| s.leave_row(st, how)) {
-                (Err(e), None) => Err(e),
-                traced => Ok(traced),
-            })?;
-            match moved {
-                Some(moved) => moved,
-                None => return Ok(Value::Boolean(false)),
-            }
-        } else {
-            self.traced(st, |s| s.leave_row(st, how))
-        };
+        let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
         let left = match (left, origin.as_deref()) {
             // corpus testpage/CcPageLeads.al:598-608 TriggerError_OnModifyRecord: Next() raises nothing. What it
             // answers is not pinned: refused when the caller uses the answer.

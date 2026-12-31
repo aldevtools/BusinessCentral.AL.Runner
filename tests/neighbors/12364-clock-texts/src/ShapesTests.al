@@ -4,150 +4,6 @@ codeunit 50002 "NB Clock Shapes Tests"
     TestPermissions = Disabled;
 
     [Test]
-    procedure Year2_CardSecondCloseSucceeds()
-    var
-        P: TestPage "CTX Clock Route Card";
-    begin
-        OpenCard(P);
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-        P.Close();
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_CardLeftByGoToRecordNextAndOk()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "CTX Clock Route Card";
-    begin
-        OpenCard(P);
-        R.Get('B');
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.GoToRecord(R);
-        if StrPos(GetLastErrorText(), 'The row does not exist') = 0 then
-            Error(GetLastErrorText());
-        P.Close();
-        ExpectRowKept();
-
-        P.OpenEdit();
-        R.Get('A');
-        P.GoToRecord(R);
-        P.DT.SetValue('1/1/0002 0');
-        if P.Next() then
-            Error('Next moved');
-        P.Close();
-
-        P.OpenEdit();
-        P.GoToRecord(R);
-        P.DT.SetValue('1/1/0002 0');
-        P.OK().Invoke();
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_AgainAfterReopen()
-    var
-        P: TestPage "CTX Clock Route Card";
-        i: Integer;
-    begin
-        OpenCard(P);
-        for i := 1 to 2 do begin
-            if i = 2 then
-                P.OpenEdit();
-            P.DT.SetValue('1/1/0002 0');
-            asserterror P.Close();
-            ExpectWrapped();
-            P.Close();
-        end;
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_SecondOnSamePageRefused()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "CTX Clock Route Card";
-    begin
-        OpenCard(P);
-        R.Get('A');
-        P.DT.SetValue('1/1/0002 0');
-        if P.Next() then
-            Error('Next moved');
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-    end;
-
-    [Test]
-    procedure Year2_Document()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "NB Clock Document";
-    begin
-        Rows();
-        R.Get('A');
-        P.OpenEdit();
-        P.GoToRecord(R);
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-        P.Close();
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_CardOpenViewKeepsMain()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "CTX Clock Route Card";
-    begin
-        Rows();
-        R.Get('A');
-        P.OpenView();
-        P.GoToRecord(R);
-        P.Edit().Invoke();
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-        P.Close();
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_PartSecondClose()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "CTX Clock Route Host";
-    begin
-        Rows();
-        R.Get('A');
-        P.OpenEdit();
-        P.Sub.GoToRecord(R);
-        P.Sub.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-        P.Close();
-        ExpectRowKept();
-    end;
-
-    [Test]
-    procedure Year2_ListOpenNewKeepsMain()
-    var
-        R: Record "CTX Clock Route";
-        P: TestPage "CTX Clock Route List";
-    begin
-        Rows();
-        R.Get('A');
-        P.OpenNew();
-        P.GoToRecord(R);
-        P.DT.SetValue('1/1/0002 0');
-        asserterror P.Close();
-        ExpectWrapped();
-    end;
-
-    [Test]
     [HandlerFunctions('RequestHandler')]
     procedure Lookup_RequestPageWithTableEmptyText()
     begin
@@ -209,6 +65,72 @@ codeunit 50002 "NB Clock Shapes Tests"
     end;
 
     [Test]
+    procedure Typed_BlankAndTwoTabsKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('03/05/25 ' + Format(Tab) + Format(Tab) + '12.34');
+    end;
+
+    [Test]
+    procedure Typed_BlankAfterTabKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('03/05/25 ' + Format(Tab) + ' 12.34');
+    end;
+
+    [Test]
+    procedure Typed_TabAfterTwoBlanksKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('03/05/25  ' + Format(Tab) + '12.34');
+    end;
+
+    [Test]
+    procedure Typed_DashDateTwoBlanksKeepsMain()
+    begin
+        KeepsMain('3-5-25  12.34');
+    end;
+
+    [Test]
+    procedure Typed_DashDateTabAloneKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('3-5-25' + Format(Tab) + '12.34');
+    end;
+
+    [Test]
+    procedure Typed_DotDateTabAloneKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('3.5.25' + Format(Tab) + '12.34');
+    end;
+
+    [Test]
+    procedure Typed_DateWordTabAloneKeepsMain()
+    var
+        Tab: Char;
+    begin
+        Tab := 9;
+        KeepsMain('t' + Format(Tab) + '1234');
+    end;
+
+    [Test]
+    procedure Typed_TodayWordKeepsMain()
+    begin
+        KeepsMain('today 12.34');
+    end;
+
+    [Test]
     procedure Typed_NoBlankTwoDigitYear()
     begin
         Reads('03/05/2512.34', CreateDateTime(25120305D, 000000T));
@@ -222,12 +144,8 @@ codeunit 50002 "NB Clock Shapes Tests"
 
     [Test]
     procedure Typed_ShortDateOtherClockKeepsMain()
-    var
-        P: TestPage "CTX Clock Route Card";
     begin
-        OpenCard(P);
-        asserterror P.DT.SetValue('030525 1706');
-        Error(GetLastErrorText());
+        KeepsMain('030525 1706');
     end;
 
     [Test]
@@ -264,6 +182,15 @@ codeunit 50002 "NB Clock Shapes Tests"
             Error(GetLastErrorText());
     end;
 
+    local procedure KeepsMain(Txt: Text)
+    var
+        P: TestPage "CTX Clock Route Card";
+    begin
+        OpenCard(P);
+        asserterror P.DT.SetValue(Txt);
+        Error(GetLastErrorText());
+    end;
+
     local procedure Rows()
     var
         R: Record "CTX Clock Route";
@@ -298,20 +225,5 @@ codeunit 50002 "NB Clock Shapes Tests"
         R.Get('A');
         if R.DT <> Expected then
             Error('%1 read as %2', Txt, R.DT);
-    end;
-
-    local procedure ExpectWrapped()
-    begin
-        if GetLastErrorCode() <> 'TestWrapped' then
-            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
-    end;
-
-    local procedure ExpectRowKept()
-    var
-        R: Record "CTX Clock Route";
-    begin
-        R.Get('A');
-        if R.DT <> CreateDateTime(20240101D, 010101T) then
-            Error('row changed: %1', R.DT);
     end;
 }

@@ -166,20 +166,22 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
 /// a date the control reads alone, blanks and a text the Time control reads or refuses
 /// (PageVariable_DateAndClock_AnyBlankCountAndDateForm, PageVariable_TimeBoundsAfterDate), a tab alone or no blank
 /// between them, or a text without a date. `rest` is the text after the first blank of `t`.
+///
+/// Before the clock stand blanks, or one blank and one tab (PageVariable_DateAndClock_AnyBlankCountAndDateForm); every
+/// other mix keeps `outcome`. The other date forms are measured with one blank and the clock `12.34`.
 fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outcome: Typed) -> Typed {
     if !matches!(f.language, None | Some(1033)) {
         return outcome;
     }
-    // A tab may follow the first blank.
-    let time = rest.trim_start_matches([' ', '\t']);
-    // A date with a `:` is not measured before a clock text.
-    // A date that is neither three slash parts nor ISO is measured with the clock `12.34` only.
-    let every_clock = shape(date) == "9999-99-99" || date.split('/').count() == 3;
-    let after_date = if time.is_empty() || date.contains([':', '\t']) || !(every_clock || time == "12.34") {
-        None
-    } else {
-        date_day(date, f)
+    let time = match rest.strip_prefix('\t') {
+        Some(after_tab) => after_tab,
+        None => rest.trim_start_matches(' '),
     };
+    if time.starts_with([' ', '\t']) {
+        return outcome;
+    }
+    let measured = full_date(date) || short_date_before_clock(date) && rest == "12.34";
+    let after_date = (measured && !time.is_empty()).then(|| date_day(date, f)).flatten();
     let read = match after_date {
         // The refusal wins over the outcome `not valid` that a longer spelling has. With four decimals it is that one.
         // Before `A` the refusal is another reader's (`02/04/27 13:00 A`).
@@ -199,7 +201,7 @@ fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outco
             super::control_time(time, f).map(|c| Typed::Value(if (day, c) == (1, 1) { 0 } else { moment(day, c - 1) }))
         }
         // PageVariable_DateAndClock_NoBlankAndNoSuchDate.
-        None if matches!(self::day(date, f), Some((Day::DoesNotExist, _))) && !time.is_empty() => {
+        None if measured && matches!(self::day(date, f), Some((Day::DoesNotExist, _))) && !time.is_empty() => {
             Some(Typed::NotEvaluated)
         }
         None => tab_alone(t, f).or_else(|| glued(t, f)).or_else(|| without_date(t, f)),
@@ -243,11 +245,37 @@ fn month_day(parts: &[&str], f: &ControlFormat) -> Option<i32> {
     exists.then(|| day_from_civil(year, m, d))
 }
 
+/// Month, day and a year of two or four digits between slashes, or an ISO date: the forms measured with every clock
+/// text (PageVariable_DateAndClock_AnyBlankCountAndDateForm, PageVariable_DateAndClock_TabAlone).
+fn full_date(date: &str) -> bool {
+    shape(date) == "9999-99-99" || matches!(year_digits(date, '/'), Some(2 | 4))
+}
+
+/// The other date forms measured before a clock text: `m/d`, `mmddyy`, `mmddyyyy`, `t`, `w` and dash or dot dates
+/// with a two-digit year (PageVariable_DateAndClock_AnyBlankCountAndDateForm's header).
+fn short_date_before_clock(date: &str) -> bool {
+    date.eq_ignore_ascii_case("t")
+        || date.eq_ignore_ascii_case("w")
+        || matches!(
+            shape(date).as_str(),
+            "999999" | "99999999" | "9/9" | "9/99" | "99/9" | "99/99"
+        )
+        || ['-', '.'].iter().any(|&sep| year_digits(date, sep) == Some(2))
+}
+
+/// The length of the year of month, day and year with `sep` between them.
+fn year_digits(date: &str, sep: char) -> Option<usize> {
+    match date.split(sep).collect::<Vec<_>>().as_slice() {
+        [m, d, y] if digits(m, 1..=2) && digits(d, 1..=2) && digits(y, 1..=4) => Some(y.len()),
+        _ => None,
+    }
+}
+
 /// A date and a clock text with a tab alone between them (PageVariable_DateAndClock_TabAlone): a slash date keeps the
 /// day and drops the clock text; after an ISO date nothing is read.
 fn tab_alone(t: &str, f: &ControlFormat) -> Option<Typed> {
     let (date, time) = t.split_once('\t')?;
-    let Some((Day::Is(day), _)) = self::day(date, f) else {
+    let Some((Day::Is(day), _)) = full_date(date).then(|| self::day(date, f)).flatten() else {
         return None;
     };
     Some(match (date.contains('/'), shape(time).as_str()) {
@@ -839,6 +867,30 @@ mod tests {
                 assert_eq!(at(&format!("{date}{blanks}25:00")), "NotEvaluated", "{date}{blanks:?}");
                 assert_eq!(at(&format!("{date}{blanks}12.34.")), "NotEvaluated", "{date}{blanks:?}");
             }
+        }
+        // Unmeasured separators and date forms keep the plain refusal.
+        for text in [
+            "03/05/25 \t\t12.34",
+            "03/05/25 \t \t12.34",
+            "03/05/25 \t 12.34",
+            "03/05/25  \t12.34",
+            "03/05/25\t 12.34",
+            "03/05/25\t\t12.34",
+            "3-5-25  12.34",
+            "3-5-25 \t12.34",
+            "t \t12.34",
+            "today 12.34",
+            "3-5-25\t12.34",
+            "3.5.25\t12.34",
+            "t\t1234",
+            "w\t12.34",
+            "03052025\t12.34",
+        ] {
+            assert!(
+                matches!(at(text).as_str(), "Other" | "NotModelled" | "NoCell"),
+                "{text:?} {}",
+                at(text)
+            );
         }
         for (want, texts) in [
             (

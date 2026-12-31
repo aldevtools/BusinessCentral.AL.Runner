@@ -266,7 +266,6 @@ impl Session {
             }
             InsertEvidence::ProbePlain => shape.of_al && code == TableCode::Plain,
             InsertEvidence::ProbeOutside => shape.of_al && !shape.run && code == TableCode::Plain && key_free,
-            InsertEvidence::PageSaveOnly => false,
         };
         let main_shape = base
             && value_measured
@@ -322,14 +321,9 @@ impl Session {
         let measured = self.sql_range_write_measured(rec)
             && row_exists
             && modify_cell_measured(form, code, bad.kind)
-            && self.trigger_branch_ran(rec, code, &bad)
-            && (bad.kind != BadKind::DateTimeYear2 || self.pages.close_save_year2.is_some());
+            && self.trigger_branch_ran(rec, code, &bad);
         if !measured {
             return unsupported("a Modify of a value its SQL column cannot hold, in a form not measured (not pinned)");
-        }
-        if bad.kind == BadKind::DateTimeYear2 {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedClockText);
-            self.pages.close_save_year2 = Some(true);
         }
         Err(Signal::Error(Box::new(bad.error)))
     }
@@ -496,11 +490,6 @@ fn modify_cell_measured(form: ModifyForm, code: TableCode, kind: BadKind) -> boo
     use ModifyCaller::{ModifyAllRow, Statement};
     use TableCode::{DateSetTrigger, LogTrigger, OwnTrigger, Plain, PlainWithBlob, Subscribers};
     let ModifyForm { caller, run, used } = form;
-    // The save of a page at its close: no AL statement, the triggers run (corpus-pr3118:"CTX Clock Route Tests").
-    let page_save = (ModifyCaller::Other, Plain, BadKind::DateTimeYear2, true);
-    if (caller, code, kind, run) == page_save {
-        return true;
-    }
     matches!(
         (caller, code, kind),
         (Statement, Plain, Date1753 | DateTime1753 | DateTime1752)

@@ -41,7 +41,7 @@ pub(super) enum Route {
     /// `TestPage.Close()`.
     TestClose,
     /// A built-in action the test invokes: OK, Cancel, Yes, No.
-    Builtin { ok: bool },
+    Builtin,
     /// Every other close: `CurrPage.Close()`, the platform's close after a handler, a page run.
     Other,
 }
@@ -131,12 +131,7 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
-        let year2 = matches!(route, Route::TestClose | Route::Builtin { ok: true })
-            && self.top_level(st)
-            && self.year2_save_measured(st);
-        self.pages.close_save_year2 = year2.then_some(false);
         let r = self.save_row(st);
-        self.pages.close_save_year2 = self.pages.close_save_year2.filter(|&raised| raised && r.is_err());
         st.borrow_mut().close.saving = false;
         if let Err(Signal::Error(e)) = &r {
             self.pages.close_save_error = Some((**e).clone());
@@ -152,9 +147,6 @@ impl Session {
         st: &St,
         r: &Result<Value, Signal>,
     ) -> Option<Result<Value, Signal>> {
-        // The SQL range error of year 2 (corpus-pr3118:"CTX Clock Route Tests"): wrapped, and the page stays as after any
-        // failed Close. `sql_range.rs` passed the assumption.
-        let year2 = self.pages.close_save_year2.take() == Some(true);
         let code = std::mem::take(&mut self.pages.close_save_error)?.code;
         let Err(Signal::Error(e)) = r else { return None };
         if !self.top_level(st) {
@@ -182,15 +174,12 @@ impl Session {
             return Some(Ok(Value::Null));
         }
         let mut retries = false;
-        if !pinned && !year2 {
+        if !pinned {
             let (_, row) = self.measured_state(st)?;
             retries = measured_source(&code, row)? == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
-        if year2 {
-            st.borrow_mut().close.note_year2_save_failed();
-        }
         // The pinned Card's row is a stored one. A pending new row is inserted once corrected (`note_failed_edit`), under
         // the assumption when the next Close inserts it (corpus PR 2507 TC_Card_N_I_DLG_SET_E).
         if !pinned || st.borrow().draft {
@@ -345,13 +334,11 @@ impl Session {
 
     /// The page is at the top level (not modal, not run by a handler, no host) and no part holds an unsaved row.
     fn top_level(&self, st: &St) -> bool {
-        self.test_opened(st) && st.borrow().parts.iter().all(|(_, p)| !p.borrow().dirty)
-    }
-
-    /// The page the test itself opened: not modal, no part, no page handler running.
-    fn test_opened(&self, st: &St) -> bool {
         let s = st.borrow();
-        !s.modal && s.host.is_none() && self.ui_state.page_handler_depth == 0
+        !s.modal
+            && s.host.is_none()
+            && self.ui_state.page_handler_depth == 0
+            && s.parts.iter().all(|(_, p)| !p.borrow().dirty)
     }
 
     /// The close action of a page that saves nothing of its changed row at Close, clean or failing: a
@@ -380,12 +367,12 @@ impl Session {
         let top = pending && self.top_level(st);
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
             ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
-            ("api", Route::TestClose | Route::Builtin { .. })
+            ("api", Route::TestClose | Route::Builtin)
                 if top && by_edit && self.page_property_true(st, "DelayedInsert") =>
             {
                 "OK"
             }
-            ("api", Route::Builtin { .. }) if run_modal && self.page_property_true(st, "DelayedInsert") => "OK",
+            ("api", Route::Builtin) if run_modal && self.page_property_true(st, "DelayedInsert") => "OK",
             _ => return None,
         };
         assume(Assumption::CloseSaveErrorPageTypes);

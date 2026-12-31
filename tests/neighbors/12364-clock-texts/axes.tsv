@@ -1,8 +1,9 @@
 # gate: al-builtins/src/pagefmt.rs, entry_clock; al-builtins/src/pagefmt/typed_datetime.rs, with_evaluate_clock
 page: session language	cells	1033
 page: control type	cells	Time|DateTime
-page: date written before the clock	cells	m/d/y|ISO|short form (clock 12.34 only)
-page: blanks before the clock	cells	any number|tab after a blank|tab alone|none
+page: date written before the clock	cells	m/d/y|ISO|short form (one blank, clock 12.34 only)
+page: blanks before the clock	cells	any number|one blank then one tab|tab alone|none
+page: date before a tab alone	cells	slash m/d/y, ISO
 page: time bounds	cells	h 0-23, m 0-59, s 0-59, three decimals
 page: clock without a date	cells	one or two digits|colon forms|dot, four and six digit forms
 page: where the control lies	no-shape	every control reads its text in one function (parse_control_text), which does not know the page it lies on
@@ -17,8 +18,3 @@ fieldref: what the text says	rule
 lookup: session language	cells	1033
 lookup: control type	cells	Time|DateTime
 lookup: page	cells	request page|variable in a list repeater
-# gate: al-vm/src/records/sql_range.rs, modify_cell_measured
-year2: value	cells	0002-01-01 00:00
-year2: place	cells	card|document|standarddialog|list|listplus|worksheet|listpart|cardpart
-year2: open mode	cells	OpenEdit|OpenNew
-year2: left by	cells	Close|GoToRecord|Next|OK

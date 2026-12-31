@@ -359,16 +359,7 @@ impl Session {
     /// ([`go_to_record_after_open`]).
     pub(super) fn page_go_to_record(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         st.borrow_mut().format_procedure_goto = true;
-        // A pending year-2 value keeps the page on its row (`year2_save.rs`); measured where the result is not used.
-        let r = if !self.pages.result_used && self.goes_to_another_row(st, key).unwrap_or(false) {
-            match self.year2_move(st, |s| s.page_go_to_key_captions(st, key)) {
-                Ok(Some(found)) => Ok(found),
-                Ok(None) => Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound")),
-                Err(e) => Err(e),
-            }
-        } else {
-            self.page_go_to_key_captions(st, key)
-        };
+        let r = self.page_go_to_key_captions(st, key);
         st.borrow_mut().format_procedure_goto = false;
         let step = st.borrow().format_procedure_step;
         go_to_record_after_open(step, r)

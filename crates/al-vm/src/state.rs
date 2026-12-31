@@ -794,8 +794,6 @@ pub(crate) struct PageClients {
     pub(crate) set_value_insert_error: Option<Signal>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
-    /// `Some` while the test's Close saves a row: whether that save raised for a DateTime of year 2 (`records/sql_range.rs`).
-    pub(crate) close_save_year2: Option<bool>,
     /// The TestPage calls running now, innermost last: the root page of the call's page tree and what the pages' own code
     /// did to that tree meanwhile (`pages/shown.rs`).
     pub(crate) shown_frames: Vec<(*const RefCell<crate::pages::PageState>, Vec<crate::pages::ShownNote>)>,

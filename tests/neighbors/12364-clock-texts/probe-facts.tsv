@@ -29,11 +29,9 @@ lookup: session language	1033	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_
 lookup: control type	Time	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
 lookup: control type	DateTime	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
 lookup: page	request page	corpus-pr3118:"CTX Clock Route Tests"/RequestPage_LookupTextRefused
-year2: value	0002-01-01 00:00	corpus-pr3118:"CTX Clock Route Tests"/CardField_YearTwo
-year2: place	card	corpus-pr3118:"CTX Clock Route Tests"/CardField_YearTwo
-page: date written before the clock	short form (clock 12.34 only)	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
+page: date written before the clock	short form (one blank, clock 12.34 only)	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
 page: blanks before the clock	any number	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
-page: blanks before the clock	tab after a blank	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
+page: blanks before the clock	one blank then one tab	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_AnyBlankCountAndDateForm
 page: blanks before the clock	tab alone	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_TabAlone
 page: blanks before the clock	none	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_NoBlankAndNoSuchDate
 page: time bounds	h 0-23, m 0-59, s 0-59, three decimals	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBounds
@@ -41,20 +39,9 @@ lookup: page	variable in a list repeater	corpus-pr3118:"CTX Clock Route Tests"/L
 lookup: page	card	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
 lookup: page	list	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
 lookup: page	part record field	NOT MEASURED by a test: .NET InvalidCast, untrappable (standalone observation)
-year2: place	document	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: place	standarddialog	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: place	listplus	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: place	worksheet	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: place	cardpart	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: place	list	corpus-pr3118:"CTX Clock Route Tests"/ListRepeater_YearTwo
-year2: place	listpart	corpus-pr3118:"CTX Clock Route Tests"/ListPartRepeater_YearTwo
-year2: open mode	OpenEdit	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: open mode	OpenNew	corpus-pr3118:"CTX Clock Route Tests"/OtherPageKinds_YearTwo_FirstCloseRaisesSecondCloses
-year2: open mode	OpenView	NOT MEASURED by a corpus test (standalone: Card, Document, List, ListPlus raise the same)
-year2: left by	Close	corpus-pr3118:"CTX Clock Route Tests"/CardField_YearTwo
-year2: left by	GoToRecord	corpus-pr3118:"CTX Clock Route Tests"/Card_YearTwo_LeftByAMoveOrOk
-year2: left by	Next	corpus-pr3118:"CTX Clock Route Tests"/Card_YearTwo_LeftByAMoveOrOk
-year2: left by	OK	corpus-pr3118:"CTX Clock Route Tests"/Card_YearTwo_LeftByAMoveOrOk
 page: clock without a date	one or two digits	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
 page: clock without a date	colon forms	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
 page: clock without a date	dot, four and six digit forms	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_TimeBoundsWithoutDate
+page: blanks before the clock	two tabs, blank after the tab, tab after two blanks	NOT MEASURED: keeps the earlier answer
+page: date before a tab alone	slash m/d/y, ISO	corpus-pr3118:"CTX Clock Route Tests"/PageVariable_DateAndClock_TabAlone
+page: date before a tab alone	dash, dot, t, w, short forms	NOT MEASURED: keeps the earlier answer

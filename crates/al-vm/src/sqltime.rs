@@ -219,8 +219,6 @@ pub(crate) enum InsertEvidence {
     /// corpus:"LT SD Floor 1753"/Outside_Date_Insert, corpus:"LT SD Floor 1753"/Outside_Date_Modify, corpus:"LT SD Floor 1753"/Outside_DateTime_Insert, Outside_Date_Insert, Outside_DateTime_Insert): the Date 1700-01-01,
     /// the DateTimes 1700-01-01 12:00 and 1752-12-31 23:59.
     ProbeOutside,
-    /// No Insert of it is measured: only a page's save at its close (`BadKind::DateTimeYear2`).
-    PageSaveOnly,
 }
 
 /// The kinds of value the column cannot hold that a write gate names.
@@ -242,8 +240,6 @@ pub(crate) enum BadKind {
     DatePre1753,
     /// The DateTime 1700-01-01 12:00 or 1752-12-31 23:59.
     DateTimePre1753,
-    /// The DateTime 0002-01-01 00:00.
-    DateTimeYear2,
     /// A DateTime that rounds past 9999-12-31.
     PastMax,
 }
@@ -334,14 +330,6 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
                 value: "12/31/1752 12:00 PM".into(),
                 kind: BadKind::DateTime1752,
                 insert: InsertEvidence::Pinned,
-            }));
-        }
-        // A page's close raises for midnight of 0002-01-01 (corpus-pr3118:"CTX Clock Route Tests").
-        (d, 0) if d == i64::from(day_from_civil(2, 1, 1)) => {
-            return Ok(Some(Shown {
-                value: "01/01/0002 12:00 AM".into(),
-                kind: BadKind::DateTimeYear2,
-                insert: InsertEvidence::PageSaveOnly,
             }));
         }
         (d, _) if d < d1700 => return Err(refuse()),

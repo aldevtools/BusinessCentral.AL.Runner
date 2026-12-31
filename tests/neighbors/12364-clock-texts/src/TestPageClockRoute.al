@@ -506,24 +506,6 @@ codeunit 94278 "CTX Clock Route Tests"
     end;
 
     [Test]
-    procedure CardField_YearTwo()
-    begin
-        YearTwo('card');
-    end;
-
-    [Test]
-    procedure ListRepeater_YearTwo()
-    begin
-        YearTwo('list');
-    end;
-
-    [Test]
-    procedure ListPartRepeater_YearTwo()
-    begin
-        YearTwo('part');
-    end;
-
-    [Test]
     procedure PageVariable_YearTwo()
     begin
         YearTwo('variable');

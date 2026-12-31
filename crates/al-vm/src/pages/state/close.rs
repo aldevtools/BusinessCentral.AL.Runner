@@ -99,10 +99,6 @@ pub struct CloseOutcome {
     /// The page that failed to save is of a type only the open probe measured (assumption `close-save-error-page-types`): the
     /// steps after the failed Close, also in a later test method for a page that lives in the test codeunit, are flagged.
     save_failed_assumed: bool,
-    /// A save of this page raised the year-2 storage error once (`pages/year2_save.rs`).
-    year2_save_failed: bool,
-    /// The mode the page last opened in.
-    opened_in: super::PageMode,
     /// The control the failed Close wrote last, and how many corrections of it the page accepted since: the probe measured one
     /// (`take_assumed_correction`).
     assumed_edit: Option<usize>,
@@ -303,25 +299,6 @@ impl CloseOutcome {
         self.retries_save = false;
         self.retries_once_corrected = false;
         self.assumed_corrections = 0;
-    }
-
-    /// The page opens in `mode`: no save of this open raised the year-2 error yet.
-    pub fn opens(&mut self, mode: super::PageMode) {
-        self.year2_save_failed = false;
-        self.opened_in = mode;
-    }
-
-    /// The mode of the last open.
-    pub fn opened_in(&self) -> super::PageMode {
-        self.opened_in
-    }
-
-    pub fn note_year2_save_failed(&mut self) {
-        self.year2_save_failed = true;
-    }
-
-    pub fn year2_save_failed(&self) -> bool {
-        self.year2_save_failed
     }
 
     /// Whether the failed save happened at a SetValue (`insert_failed_at_set_value`).
