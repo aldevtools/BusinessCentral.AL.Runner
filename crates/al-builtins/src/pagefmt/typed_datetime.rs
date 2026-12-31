@@ -179,7 +179,9 @@ fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outco
         Some(_) if refused_time_text(time) => Some(Typed::NotEvaluated),
         _ if outcome != Typed::NotModelled => None,
         // The first moment of the calendar is the undefined DateTime (`1/1/0001 0`).
-        Some(day) => super::control_time(time, f).map(|c| Typed::Value(if (day, c) == (1, 1) { 0 } else { moment(day, c - 1) })),
+        Some(day) => {
+            super::control_time(time, f).map(|c| Typed::Value(if (day, c) == (1, 1) { 0 } else { moment(day, c - 1) }))
+        }
         None => without_date(t, f),
     };
     let Some(read) = read else {

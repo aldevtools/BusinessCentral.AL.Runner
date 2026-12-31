@@ -132,7 +132,11 @@ pub fn text_into_temporal_field(
         return None;
     }
     crate::assumptions::assume(crate::assumptions::Assumption::FieldRefTextIntoTemporal);
-    let nav = if matches!(v, Value::Code(_)) { "NavCode" } else { "NavText" };
+    let nav = if matches!(v, Value::Code(_)) {
+        "NavCode"
+    } else {
+        "NavText"
+    };
     Some(Err(temporal_value_error(nav, s.as_str(), t, from28)))
 }
 
