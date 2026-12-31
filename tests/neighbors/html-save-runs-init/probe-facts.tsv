@@ -51,7 +51,15 @@ raised: next use	SaveAsHtml	corpus-pr3119:"H8 Html Globals Tests"/Variable_InitE
 raised: next use	Run	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
 raised: next use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
 raised: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
-raised: next use	UseRequestPage getter, UseRequestPage(true), RunModal, Execute with parameters, Print, other save formats, file saves	NOT MEASURED not in the probe
+raised: next use	UseRequestPage(true)	local BC probe of round 6, cell r_Uon (not in corpus PR 3119)
+raised: next use	RunModal	local BC probe of round 6, cell r_M (not in corpus PR 3119)
+raised: next use	RunRequestPage	local BC probe of round 6, cell r_R (not in corpus PR 3119)
+raised: next use	Execute with parameters	local BC probe of round 6, cell r_E (not in corpus PR 3119)
+raised: next use	Print	local BC probe of round 6, cell r_P (not in corpus PR 3119)
+raised: next use	Pdf, Excel and Word saves	local BC probe of round 6, cells r_f, r_Fu, r_x, r_Xu, r_w, r_Wu (not in corpus PR 3119)
+raised: next use	Xml save used	local BC probe of round 6, cell r_Lu (not in corpus PR 3119)
+raised: next use	CLEAR	local BC probe of round 6, cell r_c (not in corpus PR 3119)
+raised: next use	UseRequestPage getter, file saves	NOT MEASURED not in the probe
 raised: use that raised first	18 uses, all the same	corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenReturns
 quit: next use	Html save	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit
 quit: next use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Rdlc_Quit

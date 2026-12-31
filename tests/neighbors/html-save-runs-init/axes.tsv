@@ -27,7 +27,7 @@ target: RecordRef	cells	no
 target: reportextension	cells	none
 # gate: al-vm/src/report_save/html_init.rs, rerun_raised_init, keep_raised_init and html_refused
 raised: use that raised first	cells	18 uses, all the same
-raised: next use	cells	procedure call|UseRequestPage(false)|SetTableView|Html save|SaveAsHtml|Run|Execute empty|Xml save statement
+raised: next use	cells	procedure call|UseRequestPage(false)|SetTableView|Html save|SaveAsHtml|Run|Execute empty|Xml save statement|UseRequestPage(true)|RunModal|RunRequestPage|Execute with parameters|Print|Pdf, Excel and Word saves|Xml save used|CLEAR
 raised: rerun ends	cells	error|success|quit
 quit: next use	cells	Html save|Xml save statement|Execute empty|Run
 raised: error kind	rule
