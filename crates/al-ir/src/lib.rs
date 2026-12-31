@@ -148,11 +148,17 @@ pub fn is_raised_caption_class_event(event: &str) -> bool {
 /// The events of `Reporting Triggers` the runtime raises: `CustomDocumentMergerEx` for a custom layout, and
 /// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), and
 /// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents).
-pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
+/// The printer, paper tray, download and print events belong to a run that writes no output (assumption
+/// `report-run-without-output`; al-vm `report_placeholder::run_events`).
+pub const RAISED_REPORTING_EVENTS: [&str; 8] = [
     "CustomDocumentMergerEx",
     "SubstituteReport",
     "OnDocumentReady",
     "SetupPrinters",
+    "GetPrinterName",
+    "GetPaperTrayForReport",
+    "OnDocumentDownload",
+    "OnDocumentPrintReady",
 ];
 
 /// The events of `Reporting Triggers` the runtime raises to Base Application's [`REPORT_MANAGEMENT`] subscribers only, so that
