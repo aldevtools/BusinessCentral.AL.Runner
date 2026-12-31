@@ -1096,6 +1096,7 @@ impl Session {
         kind: TrigKind,
     ) -> Result<Option<Flow>, Signal> {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
+        self.late_rows_saw_code();
         self.report.report_flow = None;
         let owner = self.enter_trigger(&inst);
         let r = self.call(object, routine, inst, Vec::new());
@@ -1895,7 +1896,9 @@ impl Session {
                 let in_last = carries && children.last().is_some_and(|&c| !run.item(c).columns.is_empty());
                 for (n, &child) in children.iter().enumerate() {
                     let owed = (in_last && n + 1 == children.len()).then_some(before);
-                    if self.report_item(run, child, Some(rec.clone()), &inside, owed)? {
+                    let quit = self.report_item(run, child, Some(rec.clone()), &inside, owed)?;
+                    self.write_late_rows(run)?;
+                    if quit {
                         return Ok(true);
                     }
                 }
@@ -1930,6 +1933,10 @@ impl Session {
         // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
         if let Some(before) = parent_uncarried {
             self.count_uncarried_row(run, before)?;
+        }
+        // A child data item that found no record ends before its `OnPostDataItem` (`late_columns`).
+        if matches!(dataset_mark, Some((_, false))) {
+            self.write_late_rows(run)?;
         }
         self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePost)?;
         if let Some(t) = item.on_post {
@@ -3215,52 +3222,6 @@ impl Session {
         Ok(out)
     }
 
-    /// Opens the `DataItem` element of the current row of item `r` with its columns, evaluated now:
-    /// after `OnAfterGetRecord` and before the nested items.
-    fn dataset_begin(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
-        let item = run.item(r);
-        let name = Self::dataset_item_name(run, r)?;
-        let (owner, object) = run.owner(r);
-        let owner = owner.clone();
-        let table = rec.borrow().table as usize;
-        let mut columns = Vec::new();
-        for c in &item.columns {
-            columns.push(self.dataset_column(c, &owner, object, table, rec)?);
-        }
-        for (k, add) in run.item_additions(r) {
-            let (ext_inst, e) = &run.exts[k];
-            for c in &add.columns {
-                columns.push(self.dataset_column(c, ext_inst, *e, table, rec)?);
-            }
-        }
-        // From BC 28 each DataItem names its table and a GUID that differs per element
-        // (corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_IsAbsentOrAPairOfTableIdAndGuid, corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion, `#if BC28PLUS`). Whether the GUID is the
-        // record's SystemId is not pinned; the record's own is used, which is distinct per row.
-        let identity = if al_version::gate_on(
-            self.engine.target.as_ref(),
-            al_version::Gate::ReportSaveAsDataItemIdentity,
-        ) {
-            Some(self.dataset_identity(rec)?)
-        } else {
-            None
-        };
-        // An item that declares nested items writes its `DataItems` element even when no row reaches them
-        // (corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows, Rows_ParentsWithChildRowsAndSiblingItem).
-        let declares_children = match r {
-            ItemRef::Base(i) => run.report().items.iter().any(|it| it.parent == Some(i)),
-            ItemRef::Added(..) => false,
-        };
-        let has_children = !run.children(r).is_empty();
-        self.report.dataset.as_mut().expect("a SaveAs run has a dataset").begin(
-            &name,
-            identity.as_ref().map(|(t, g)| (*t, g.as_str())),
-            &columns,
-            declares_children,
-            has_children,
-        );
-        Ok(())
-    }
-
     /// The Labels block of every data item, nested ones too, is written even when no row reaches the column
     /// (corpus:"Probe SaveAs Column Details"/LabelsAreWrittenForAnEmptyDataItem,
     /// corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll, corpus:"PT SaveAs Empty Probe"/SaveAs_NoRowAtAll_ExactLines
@@ -3622,3 +3583,4 @@ use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 
 mod explicit_parent_link;
+pub(crate) mod late_columns;

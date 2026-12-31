@@ -436,6 +436,7 @@ impl ValueKind {
 pub(crate) type ColumnKinds = Vec<(String, Option<ValueKind>)>;
 
 /// One column of a row: its name, an attribute written after the name, and its text.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Column {
     pub name: String,
     pub attribute: Option<(&'static str, String)>,
@@ -449,7 +450,7 @@ pub(crate) struct Column {
 }
 
 /// The value of a column in a SaveAsXml data file (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum DataFileText {
     /// The text the dataset writes.
     #[default]
@@ -551,6 +552,8 @@ pub(crate) struct Dataset {
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
     marks: Vec<Mark>,
+    /// The open rows whose `DataItem` element is not written yet (`reports/late_columns.rs`).
+    pub(crate) late: Vec<crate::reports::late_columns::Waiting>,
 }
 
 impl Dataset {
@@ -765,7 +768,12 @@ impl Dataset {
     /// Where the rows of a data item about to run will start (`item_done`).
     /// Whether no data item has been opened yet, so that a region set now is the region of every item and column.
     pub(crate) fn nothing_written(&self) -> bool {
-        self.body.is_empty() && self.rows == 0 && self.open.is_empty()
+        self.body.is_empty() && self.rows == 0 && self.open.is_empty() && self.late.is_empty()
+    }
+
+    /// Whether the dataset is the one of the numeric Xml stream save (`SaveKind::PlainXml`).
+    pub(crate) fn plain_xml(&self) -> bool {
+        self.save_kind == SaveKind::PlainXml
     }
 
     pub(crate) fn mark(&self) -> usize {
