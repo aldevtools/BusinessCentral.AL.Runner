@@ -1,10 +1,11 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
 //! `CalcFields` changed the buffer. A stored write of the record's own table in the company it reads (also one that a rollback
-//! takes back), a `ModifyAll` or `DeleteAll` that finds no row, the measured refusals of a write, `LockTable` on the table, a
-//! new filter, a value assigned to the FlowField and `SelectLatestVersion` close the set, and then the FlowField's value in the
-//! buffer counts (assumption `flowfield-key-place-of-read`). A write that ends in any other error is not measured and keeps
-//! main's answer (`note_write_end`). A loop that changes nothing is pinned:
+//! takes back), a set-based `ModifyAll` or `DeleteAll` that finds no row, the measured refusals of a write, `LockTable` on
+//! the table, a new filter, a value assigned to the FlowField and `SelectLatestVersion` close the set, and then the
+//! FlowField's value in the buffer counts (assumption `flowfield-key-place-of-read`). A row-by-row one over no row leaves it
+//! open (`bulk_over_no_row_closes`). A write that ends in any other error is not measured and keeps main's answer
+//! (`note_write_end`). A loop that changes nothing is pinned:
 //! corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
@@ -132,10 +133,18 @@ impl Session {
         }
     }
 
-    /// Called once, with the result `r` of the writing record method `method`: what its end does to the set of rows of a
-    /// loop beyond the rows it stored, so an error, or a bulk write that may have found no row. Only measured causes close the
-    /// set or keep it open. Every other error leaves the loop unmeasured, which keeps main's answer.
-    pub(super) fn note_write_end(&mut self, method: RecordOp, rec: &Rec, args: &[Value], r: &Result<Value, Signal>) {
+    /// Called once, with the result `r` of the writing record method `method` that began at the store moment `since`: what
+    /// its end does to the set of rows of a loop beyond the rows it stored, so an error, or a bulk write that may have found
+    /// no row. Only measured causes close the set or keep it open. Every other end leaves the loop unmeasured, which keeps
+    /// main's answer.
+    pub(super) fn note_write_end(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &[Value],
+        r: &Result<Value, Signal>,
+        since: u64,
+    ) {
         let Ok(t) = self.table(rec) else { return };
         let asked = match r {
             // AL code of a trigger or subscriber raised it. Measured: an `Error` of the table's own OnModify trigger leaves
@@ -167,9 +176,14 @@ impl Session {
                 changed_system_id::CHANGED_SYSTEM_ID_CODE,
             ]
             .contains(&e.code.as_str()),
-            // A `ModifyAll` or `DeleteAll` that finds no row closes the set as a stored write does (corpus PR 2876
-            // `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_TakesTheCalculatedPlace`, `..._DeleteAllOfNoRow_...`).
-            Ok(_) if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) => true,
+            // A `ModifyAll` or `DeleteAll` that wrote a row has closed the set with that write.
+            Ok(_) if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) => {
+                match self.bulk_over_no_row_closes(method, rec, &t, args, since) {
+                    Some(true) => true,
+                    Some(false) => return,
+                    None => false,
+                }
+            }
             // `Truncate` is not measured, with or without rows.
             Ok(_) if method == RecordOp::Truncate => false,
             // An Insert of a date out of range raises only at the next access.
@@ -190,6 +204,45 @@ impl Session {
         {
             self.store.note_asked_unmeasured(&cx, &t);
         }
+    }
+
+    /// What a successful `ModifyAll` or `DeleteAll` that began at `since` adds to the set of rows of a loop. Over no row,
+    /// BC sends one set statement, which closes it, or goes row by row and finds nothing, which leaves it open:
+    /// [`Self::bulk_goes_by_row`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_...`, `..._DeleteAllOfNoRow_...`).
+    /// `Some(false)` also where there is nothing to add: a row was written, a temporary record, a table without a Decimal
+    /// `lookup` FlowField. `None`, main's answer: MarkedOnly, and a route the runner cannot ask.
+    fn bulk_over_no_row_closes(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        t: &TableDef,
+        args: &[Value],
+        since: u64,
+    ) -> Option<bool> {
+        let marked_only = {
+            let r = rec.borrow();
+            if r.temporary {
+                return Some(false);
+            }
+            r.marked_only
+        };
+        // The route is asked only where such a loop can be: asking may run the database trigger setup.
+        let fields = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()?
+            .fields
+            .len();
+        if !(0..fields).any(|f| self.decimal_lookup(t.object as usize, f))
+            || self
+                .cx_for(rec, t)
+                .is_ok_and(|cx| self.store.asked_since(&cx, t, since))
+        {
+            return Some(false);
+        }
+        if marked_only {
+            return None;
+        }
+        self.bulk_goes_by_row(rec, method, args).ok().map(|by_row| !by_row)
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {

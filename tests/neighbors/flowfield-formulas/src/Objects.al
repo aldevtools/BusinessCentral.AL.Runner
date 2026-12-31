@@ -226,3 +226,31 @@ codeunit 50114 "NFF Trig Subscriber"
             Error('no modify');
     end;
 }
+
+table 50109 "NFF Global Head"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Rank; Integer) { }
+        field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+// The database events of this table are on, so a bulk write of it goes row by row.
+codeunit 50115 "NFF Global Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean)
+    begin
+        if TableId = Database::"NFF Global Head" then begin
+            OnDatabaseModify := true;
+            OnDatabaseDelete := true;
+        end;
+    end;
+}

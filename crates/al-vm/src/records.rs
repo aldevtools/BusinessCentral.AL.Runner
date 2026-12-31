@@ -2486,6 +2486,7 @@ impl Session {
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
         let noted = self.xp_noted_read(method, rec, args);
+        let began = self.store.moment();
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
@@ -2497,7 +2498,7 @@ impl Session {
             e.note_raised_on(&rec.borrow());
         }
         if method.writes() {
-            self.note_write_end(method, rec, args, &r);
+            self.note_write_end(method, rec, args, &r, began);
         }
         if recorded {
             self.cap_write_close(rec, &r);

@@ -268,6 +268,23 @@ codeunit 50112 "NFF Refused"
         Assert('0', Format(H.Next()));
     end;
 
+    // A bulk write over no row with MarkedOnly: not served.
+    [Test]
+    procedure SignedLookup_KeyLoopModifyAllOfNoMarkedRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.MarkedOnly(true);
+        G.ModifyAll(Rank, 7);
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
+    end;
+
     // A write refused for the value it carries: whether it closes the loop's set of rows is not measured.
     [Test]
     procedure SignedLookup_KeyLoopModifyAllOfADateOutOfRange()
