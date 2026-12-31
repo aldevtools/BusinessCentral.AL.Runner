@@ -42,6 +42,7 @@ impl Session {
         } else {
             let fresh = self.report_fresh_instance(old);
             self.report_mark_started(&fresh, Started::Raised);
+            self.ext_close_follows(old, &fresh);
             self.write(place, Value::Codeunit(fresh), f)?;
         }
         r

@@ -133,7 +133,6 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "DeleteAll_AfterUseRequestPage_RunWithoutPage",
         "DeleteAll_AfterAGetter_RunWithoutPage",
         "DeleteAll_AfterASetter_RunWithoutPage",
-        "Global_FailedRunWithoutPage",
         "Global_LaterGetter",
         "Global_NeverUsedExecute",
         "Global_NeverUsedLaterGetter",
@@ -143,6 +142,11 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
     }
+    // The first use of `Kept` after its `RunModal` raised also rests on what BC leaves then.
+    assert_eq!(
+        ids("Global_FailedRunWithoutPage"),
+        [Assumption::ReportExtSaveValues, Assumption::ReportRunModalRaised]
+    );
     // Controls: a variable that never held a stored value.
     assert_eq!(ids("NothingStored_RunWithoutPage"), []);
     assert_eq!(ids("NothingStored_LaterGetter"), []);
