@@ -29,6 +29,19 @@ impl Lowerer<'_> {
         })
     }
 
+    /// `V := I` into a Variant variable: an unset `I` leaves `V` empty before the error, so the value is assigned first
+    /// and read from `V` afterwards (corpus:"LT UNI Uses Tests", cell `toVariant.isInteger`; corpus:"LT UNI Return Tests";
+    /// assumption `unassigned-interface-read`).
+    pub(crate) fn assign_interface_to_variant(&self, place: ir::Place, mut value: ir::Expr) -> L<ir::Stmt> {
+        unread(&mut value, super::call::builtin_id(READ)?);
+        let read = self.interface_read(ir::Expr::Load(place.clone()))?;
+        Ok(ir::Stmt::If(
+            ir::Expr::Const(ir::Const::Boolean(true)),
+            vec![ir::Stmt::Assign(place, value), ir::Stmt::Expr(read)],
+            Vec::new(),
+        ))
+    }
+
     fn reads_value(&self, n: &SyntaxNode) -> bool {
         let mut node = n.clone();
         let Some(mut parent) = node.parent() else {
