@@ -74,14 +74,14 @@ impl FiltersOf {
 
 impl Session {
     /// The record states BC's Find errors on a FlowField without a CalcFormula were measured in: a Record variable of a
-    /// database table with filters in filter group 0 alone, sorted by a key the table or a table extension declares, not by
-    /// fields no declared key starts with (corpus PR 3097).
-    fn formula_less_find_state(&self, rec: &Rec) -> bool {
+    /// database table with filters in filter group 0 alone, sorted by stored fields, of a declared key or not
+    /// ([`crate::filter_order::sort_measured`]; corpus PR 3097).
+    fn formula_less_find_state(&self, rec: &Rec, t: &TableDef, fields: &[al_ir::Field]) -> bool {
         let r = rec.borrow();
         !r.temporary
             && r.filter_group == 0
             && r.filters.iter().all(|f| f.group == 0)
-            && r.adhoc.as_ref().is_none_or(|(index, _)| *index != r.key)
+            && crate::filter_order::sort_measured(crate::filter_order::sort_fields(&t.keys, &r), fields)
             && crate::records::empty_find_origin::FindVia::of(self, rec)
                 == crate::records::empty_find_origin::FindVia::Record
     }
@@ -96,11 +96,13 @@ impl Session {
         method: RecordOp,
         which: &str,
     ) -> Result<Option<BareFind>, Signal> {
-        if self.ret_used || !self.formula_less_find_state(rec) {
+        let engine = self.engine.clone();
+        let Some(schema) = engine.program.objects[t.object as usize].table.as_ref() else {
+            return Ok(None);
+        };
+        if self.ret_used || !self.formula_less_find_state(rec, t, &schema.fields) {
             return Ok(None);
         }
-        let engine = self.engine.clone();
-        let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         let filters = Self::filters_in_field_order(rec);
         let marked = {
             let r = rec.borrow();
@@ -134,7 +136,10 @@ impl Session {
         if bare != Some(BareFind::KeyText) {
             return self.identification(t, fields);
         }
-        let named = crate::filter_order::key_text_fields(&t.keys, rec.borrow().key);
+        let named = {
+            let r = rec.borrow();
+            crate::filter_order::key_text_fields(crate::filter_order::sort_fields(&t.keys, &r), &t.keys[0])
+        };
         if named != t.keys[0] {
             crate::filter_order::mark();
         }

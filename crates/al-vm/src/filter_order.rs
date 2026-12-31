@@ -10,10 +10,10 @@ use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_ir as ir;
 
 use crate::hostvalues::{SYSTEM_ID, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION};
-use crate::platform::mat::single_value;
-use al_builtins::filter::{FieldFilter, FilterExpr};
+use crate::platform::mat::{single_value, single_value_of};
+use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::RtType;
+use al_builtins::value::{RecordState, RtType};
 
 fn rank(f: &ir::Field, system_fields_after_stored: impl FnOnce() -> bool) -> u8 {
     match f.id {
@@ -80,13 +80,28 @@ fn at_sign_value(f: &ir::Field, e: &FilterExpr) -> bool {
     matches!(f.ty, RtType::Code(_)) && matches!(e, FilterExpr::Like(p, true) if !p.contains(['*', '?']))
 }
 
+/// Whether the alternatives `parts` fix a value. Each part is one value or a range with two equal ends, at least one of
+/// them one value: all equal they fix it, any count; plain values that differ do not. `None` for every other kind. Corpus
+/// PR 3097: "GFS Key Find Form Tests" OneValue_IntegerKey, OneValue_CodeKey, OneValue_SystemId; "GFS Key Find Shape Tests"
+/// EqualAlternatives_GuidKey, EqualAlternatives_CompositeKey, TwoValues_RowMatchesTheSecond.
+fn alternatives(parts: &[FilterExpr]) -> Option<bool> {
+    let values: Vec<_> = parts.iter().map(|p| single_value_of(p)).collect::<Option<_>>()?;
+    let plain = parts.iter().filter(|p| matches!(p, FilterExpr::Eq(_))).count();
+    let same = values.windows(2).all(|w| key_cmp(&w[..1], &w[1..]).is_eq());
+    match same {
+        true if plain > 0 => Some(true),
+        false if plain == parts.len() => Some(false),
+        _ => None,
+    }
+}
+
 /// Whether the filters fix a single record: one value on every field of the primary key `key`, or on SystemId, whatever
 /// the current key and direction. A filter on another field decides nothing. One value is `SetRange(F, A)`,
-/// `SetRange(F, A, A)`, `=A`, `A` or `%1`; `A..A` and `@A` fix nothing. `None` where a filter on a key field or SystemId is
-/// on a type or of a kind no cell serves (alternatives, `A|A`, among them). Corpus PR 3097: "GFS Key Find Form Tests" CompositeKey_AllFields,
-/// CompositeKey_NotAllFields, SecondaryKeysAndSystemFields, CurrentKeyAndDirection, OneValue_IntegerKey, OneValue_CodeKey,
-/// OneValue_SystemId, OneValue_AtSignRefusedBySetFilter; "GFS Bare Find Form Tests" BareFind_ObjectZero_OtherFilters (a
-/// range and `<>`).
+/// `SetRange(F, A, A)`, `=A`, `A`, `%1` or equal alternatives ([`alternatives`]); `A..A` and `@A` fix nothing. `None` where
+/// a filter on a key field or SystemId is on a type or of a kind no cell serves. Corpus PR 3097: "GFS Key Find Form Tests"
+/// CompositeKey_AllFields, CompositeKey_NotAllFields, SecondaryKeysAndSystemFields, CurrentKeyAndDirection,
+/// OneValue_IntegerKey, OneValue_CodeKey, OneValue_SystemId, OneValue_AtSignRefusedBySetFilter; "GFS Bare Find Form Tests"
+/// BareFind_ObjectZero_OtherFilters (a range and `<>`).
 fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]) -> Option<bool> {
     let (mut key_values, mut system_id) = (0, false);
     for f in filters {
@@ -106,6 +121,7 @@ fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]
             FilterExpr::Eq(_) => true,
             FilterExpr::Ne(_) => false,
             e if at_sign_value(&fields[f.field], e) => false,
+            FilterExpr::Or(parts) => alternatives(parts)?,
             _ => return None,
         };
         if one {
@@ -122,9 +138,9 @@ fn fixes_one_record(filters: &[FieldFilter], fields: &[ir::Field], key: &[usize]
 ///
 /// `=` never raises the error for the ID 0. The other forms raise it unless one record is fixed; MarkedOnly fixes one
 /// while it has no mark. A marked row that meets the filters undoes that. `None`, the answer the runner gave before,
-/// where no cell holds the form, a filter or the state, and where BC raises a .NET error that AL cannot catch: a fixed
-/// record with such a row (but `=` without MarkedOnly), and `=` or another form under MarkedOnly with a mark on a row the
-/// filters leave out; `=` under MarkedOnly with any mark. Corpus PR 3097:
+/// where no cell holds the form, a filter or the state: among them a mark on a row the filters leave out, and `=` under
+/// MarkedOnly with any mark. `None` also where BC raises a .NET error that AL cannot catch: a fixed record with a row
+/// that meets the filters (but `=` without MarkedOnly), and `=` under MarkedOnly with a marked such row. Corpus PR 3097:
 /// "GFS Key Find Form Tests" MarkedOnly_MatchingRow, NotFixed_MatchingRow, FindSet_EmptyTable;
 /// "GFS Bare Find Form Tests" BareFind_ObjectZero, BareFind_MarkedOnly, ExtendedTable_BareFlowField; FindLast and
 /// FindSet with "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain.
@@ -178,17 +194,30 @@ pub(crate) fn bare_find<E>(
     Ok(Some(if fixed { answer } else { BareFind::IdZero }))
 }
 
-/// The fields the key text of such a Find names: the fields of the current key `keys[current]`, a declared one
-/// (`Session::formula_less_find_state`), then the primary key (corpus PR 3097, "GFS Key Find Form
-/// Tests"/CurrentKeyAndDirection). A current key that shares a field with the primary key was not measured: the primary
-/// key alone, as before.
-pub(crate) fn key_text_fields(keys: &[Vec<usize>], current: usize) -> Vec<usize> {
-    let primary = &keys[0];
-    let shared = |f: &usize| primary.contains(f);
-    match keys.get(current) {
-        Some(key) if !key.iter().any(shared) => key.iter().chain(primary).copied().collect(),
-        _ => primary.clone(),
+/// The fields the record sorts by: those `SetCurrentKey` named where no declared key starts with them (`adhoc`), else the
+/// current key, which is the first declared key that starts with the named fields (the primary key counts as first).
+pub(crate) fn sort_fields<'a>(keys: &'a [Vec<usize>], rec: &'a RecordState) -> &'a [usize] {
+    match &rec.adhoc {
+        Some((index, fields)) if *index == rec.key => fields,
+        _ => keys.get(rec.key).unwrap_or(&keys[0]),
     }
+}
+
+/// The sorts the cells hold: stored fields that are no system field, each once (corpus PR 3097, "GFS Key Find Shape
+/// Tests").
+pub(crate) fn sort_measured(sort: &[usize], fields: &[ir::Field]) -> bool {
+    sort.iter().enumerate().all(|(i, &f)| {
+        fields[f].stored && !(SYSTEM_ID..=SYSTEM_ROW_VERSION).contains(&fields[f].id) && !sort[..i].contains(&f)
+    })
+}
+
+/// The fields the key text of such a Find names: the sort fields ([`sort_fields`]), then the primary key fields not among
+/// them. Corpus PR 3097: "GFS Key Find Form Tests"/CurrentKeyAndDirection; "GFS Key Find Shape Tests"
+/// CurrentKey_TwoFieldKey, CurrentKey_ThreeFieldKey, CurrentKey_SharesPrimaryKeyFieldAtEnd,
+/// CurrentKey_SharesPrimaryKeyFieldAtStart, CurrentKey_TwoKeysWithTheSameStart, CurrentKey_LongerKeyDeclaredBeforeExactKey.
+pub(crate) fn key_text_fields(sort: &[usize], primary: &[usize]) -> Vec<usize> {
+    let rest = primary.iter().filter(|f| !sort.contains(f));
+    sort.iter().chain(rest).copied().collect()
 }
 
 /// The name and field number a listing writes for the field `id` in place of its own: SystemRowVersion is `timestamp`,

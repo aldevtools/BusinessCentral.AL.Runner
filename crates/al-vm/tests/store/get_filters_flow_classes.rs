@@ -371,6 +371,11 @@ fn bare_find(filters: &str, form: &str) -> (String, String) {
 
 /// [`bare_find`] with a key `Id` of the type `key`.
 fn bare_find_keyed(key: &str, filters: &str, form: &str) -> (String, String) {
+    bare_find_on(key, "key(PK; Id) { } key(Other; \"Stored Code\") { }", filters, form)
+}
+
+/// [`bare_find_keyed`] with the keys `keys`.
+fn bare_find_on(key: &str, keys: &str, filters: &str, form: &str) -> (String, String) {
     let call = match form {
         "First" => "Row.FindFirst();".to_string(),
         _ => format!("Row.Find('{form}');"),
@@ -387,7 +392,7 @@ table 50361 BareKeyed
         field(4; "Stored Code"; Code[10]) {{ }}
         field(5; Loose; Integer) {{ }}
     }}
-    keys {{ key(PK; Id) {{ }} key(Other; "Stored Code") {{ }} }}
+    keys {{ {keys} }}
 }}
 
 codeunit 50362 K
@@ -452,8 +457,120 @@ fn the_find_forms_answer_by_whether_one_record_is_fixed() {
 /// A filter on the key of a kind no cell holds: no ID 0 error.
 #[test]
 fn a_key_filter_no_cell_holds_keeps_the_answer() {
-    for filters in ["Row.SetFilter(Id, '55|56');", "Row.SetFilter(Id, '>%1', 5);"] {
+    for filters in [
+        "Row.SetFilter(Id, '55..55|55..55');",
+        "Row.SetFilter(Id, '55..55|56');",
+        "Row.SetFilter(Id, '55|56..57');",
+        "Row.SetFilter(Id, '>%1', 5);",
+    ] {
         assert_eq!(bare_find(filters, "First").0, "DB:NothingInsideFilter", "{filters}");
+    }
+}
+
+/// corpus PR 3097, "GFS Key Find Form Tests": OneValue_IntegerKey, OneValue_CodeKey and OneValue_SystemId; "GFS Key Find
+/// Shape Tests": EqualAlternatives_GuidKey, TwoValues_RowMatchesTheSecond. Equal alternatives fix the record, whatever
+/// their count; different values do not.
+#[test]
+fn equal_alternatives_fix_the_record_and_different_values_do_not() {
+    let cases = [
+        ("Integer", "Row.SetFilter(Id, '55|55');", true),
+        ("Integer", "Row.SetFilter(Id, '55|55|55|55');", true),
+        ("Integer", "Row.SetFilter(Id, '55..55|55');", true),
+        ("Integer", "Row.SetFilter(Id, '55|55..55');", true),
+        ("Integer", "Row.SetFilter(Id, '55|=55|55');", true),
+        ("Integer", "Row.SetFilter(Id, '%1|%2|%3', 55, 55, 55);", true),
+        ("Code[10]", "Row.SetFilter(Id, 'AB|=AB|ab');", true),
+        ("Integer", "Row.SetFilter(Id, '55|56');", false),
+        ("Integer", "Row.SetFilter(Id, '55|55|56');", false),
+        ("Integer", "Row.SetFilter(Id, '56|55|55');", false),
+        (
+            "Integer",
+            "Row.Id := 56; Row.Insert(); Row.SetFilter(Id, '55|56');",
+            false,
+        ),
+    ];
+    for (key, filters, fixed) in cases {
+        let want = if fixed {
+            "DB:NothingInsideFilter"
+        } else {
+            "AL:MetadataNotFound"
+        };
+        assert_eq!(bare_find_keyed(key, filters, "First").0, want, "{key} {filters}");
+    }
+}
+
+/// corpus PR 3097, "GFS Key Find Shape Tests"/EqualAlternatives_CompositeKey: each field of the primary key needs one value.
+#[test]
+fn both_fields_of_a_primary_key_need_one_value() {
+    let keys = "key(PK; Id, Loose) { }";
+    let cases = [
+        ("Row.SetFilter(Id, '1|1|1'); Row.SetFilter(Loose, '2|2');", true),
+        ("Row.SetFilter(Id, '1|1');", false),
+        ("Row.SetFilter(Id, '1|1'); Row.SetFilter(Loose, '2|3');", false),
+    ];
+    for (filters, fixed) in cases {
+        let want = if fixed {
+            "DB:NothingInsideFilter"
+        } else {
+            "AL:MetadataNotFound"
+        };
+        assert_eq!(bare_find_on("Integer", keys, filters, "First").0, want, "{filters}");
+    }
+}
+
+/// corpus PR 3097, "GFS Key Find Shape Tests": CurrentKey_TwoFieldKey, _SharesPrimaryKeyFieldAtEnd,
+/// _SharesPrimaryKeyFieldAtStart, _TwoKeysWithTheSameStart and _LongerKeyDeclaredBeforeExactKey. The key text names the
+/// first declared key that starts with the sort fields, else the sort fields, then the missing primary key fields.
+#[test]
+fn the_key_text_names_the_first_key_that_starts_with_the_sort_fields() {
+    let one = "key(PK; Id) { }";
+    let two = "key(PK; Id, Loose) { }";
+    let cases: [(&str, &str, &str); 9] = [
+        // (keys, sort fields, the fields the text names)
+        (
+            "key(K; \"Stored Code\", Loose) { }",
+            "\"Stored Code\"",
+            "Stored Code='',Loose='0',Id='0'",
+        ),
+        ("key(K; \"Stored Code\", Loose) { }", "Loose", "Loose='0',Id='0'"),
+        (
+            "key(K; \"Stored Code\", Loose) { }",
+            "Loose, \"Stored Code\"",
+            "Loose='0',Stored Code='',Id='0'",
+        ),
+        (
+            "key(K; \"Stored Code\", Loose) { } key(E; \"Stored Code\") { }",
+            "\"Stored Code\"",
+            "Stored Code='',Loose='0',Id='0'",
+        ),
+        (
+            "two:key(K; \"Stored Code\", Loose) { }",
+            "\"Stored Code\"",
+            "Stored Code='',Loose='0',Id='0'",
+        ),
+        (
+            "two:key(K; Loose, \"Stored Code\") { }",
+            "Loose",
+            "Loose='0',Stored Code='',Id='0'",
+        ),
+        ("two:", "Loose", "Loose='0',Id='0'"),
+        ("two:", "Loose, Id", "Loose='0',Id='0'"),
+        ("two:", "\"Stored Code\", Loose", "Stored Code='',Loose='0',Id='0'"),
+    ];
+    for (keys, sort, named) in cases {
+        let (primary, rest) = match keys.strip_prefix("two:") {
+            Some(rest) => (two, rest),
+            None => (one, keys),
+        };
+        let filters = format!("Row.SetCurrentKey({sort});");
+        assumptions::clear_hits();
+        let (_, message) = bare_find_on("Integer", &format!("{primary} {rest}"), &filters, "=");
+        assert_eq!(
+            message,
+            format!("The BareKeyed does not exist. Identification fields and values: {named}"),
+            "{keys} {sort}"
+        );
+        assert!(!assumptions::take_hits().is_empty(), "{keys} {sort}");
     }
 }
 
@@ -504,25 +621,15 @@ fn the_key_text_lists_the_current_key_before_the_primary_key() {
     );
 }
 
-/// The earlier key text, the primary key alone, and no mark on the pass: filters with alternatives, whatever their count,
-/// and a key type no cell holds fix no answer, and a sort on fields that no declared key starts with gets none.
+/// The earlier key text, the primary key alone, and no mark on the pass: a key type no cell holds, and a sort that names
+/// a system field or one field twice.
 #[test]
 fn unmeasured_key_states_keep_the_key_text() {
     let other = "Row.SetCurrentKey(\"Stored Code\");";
     let cases = [
-        ("Integer", format!("{other} Row.SetFilter(Id, '55|55');"), "Id='0'"),
-        ("Integer", format!("{other} Row.SetFilter(Id, '55|55|55');"), "Id='0'"),
         ("Text[10]", format!("{other} Row.SetRange(Id, 'AB');"), "Id=''"),
-        (
-            "Integer",
-            "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);".to_string(),
-            "Id='0'",
-        ),
-        (
-            "Integer",
-            "Row.SetCurrentKey(Loose, \"Stored Code\"); Row.SetRange(Id, 55);".to_string(),
-            "Id='0'",
-        ),
+        ("Integer", "Row.SetCurrentKey(SystemCreatedAt);".to_string(), "Id='0'"),
+        ("Integer", "Row.SetCurrentKey(Loose, Loose);".to_string(), "Id='0'"),
     ];
     for (key, filters, named) in cases {
         assumptions::clear_hits();
@@ -537,8 +644,8 @@ fn unmeasured_key_states_keep_the_key_text() {
     // Fixed or not, no other form of a Find under such a sort gets an answer either.
     for form in [">=", "<=", ">", "First"] {
         for filters in [
-            "Row.SetCurrentKey(Loose);",
-            "Row.SetCurrentKey(Loose); Row.SetRange(Id, 55);",
+            "Row.SetCurrentKey(SystemCreatedAt);",
+            "Row.SetCurrentKey(SystemCreatedAt); Row.SetRange(Id, 55);",
         ] {
             assumptions::clear_hits();
             assert_ne!(bare_find(filters, form).0, "AL:MetadataNotFound", "{filters} {form}");
