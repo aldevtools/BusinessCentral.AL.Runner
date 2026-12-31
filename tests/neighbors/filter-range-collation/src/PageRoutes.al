@@ -54,6 +54,7 @@ page 79710 "FRC Resp Card"
     {
         area(Content)
         {
+            field(K; Rec.K) { }
             field(G; Rec.G)
             {
                 trigger OnValidate()
@@ -99,18 +100,41 @@ page 79710 "FRC Resp Card"
             action(ModifyThenOther)
             {
                 trigger OnAction()
-                var
-                    O: Record "FRC Resp";
                 begin
                     Rec.Respell();
                     Rec.Modify();
-                    O.Get('Zulu');
-                    O.K := 'Zulu ';
-                    O.Modify();
+                    RespellZulu();
+                end;
+            }
+            action(SaveThenOther)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Respell();
+                    CurrPage.SaveRecord();
+                    RespellZulu();
+                end;
+            }
+            action(OtherThenSave)
+            {
+                trigger OnAction()
+                begin
+                    RespellZulu();
+                    Rec.Respell();
+                    CurrPage.SaveRecord();
                 end;
             }
         }
     }
+
+    local procedure RespellZulu()
+    var
+        O: Record "FRC Resp";
+    begin
+        O.Get('Zulu');
+        O.K := 'Zulu ';
+        O.Modify();
+    end;
 
     trigger OnModifyRecord(): Boolean
     begin
@@ -246,6 +270,77 @@ codeunit 79711 "FRC Resp Kept Tests"
     procedure ModifyInAction()
     begin
         Lib.Edit('Straße', 'Strasse', 'actionmodify', 'Straße|2');
+    end;
+
+    // After CurrPage.SaveRecord the control shows the new spelling, the row keeps the stored one and nothing is saved again.
+    [Test]
+    procedure SaveRecordInActionShowsNew()
+    begin
+        Shown('Straße', 'Strasse', 'saverecord', 'Strasse', 'Straße|2M');
+        Shown('AB', 'AB ', 'saverecord', 'AB ', 'AB|2M');
+    end;
+
+    [Test]
+    procedure SaveRecordThenOtherShowsNew()
+    begin
+        Shown('Straße', 'Strasse', 'saverecord-other', 'Strasse', 'Straße|2M');
+        Shown('AB', 'AB ', 'saverecord-other', 'AB ', 'AB|2M');
+    end;
+
+    [Test]
+    procedure OtherThenSaveRecordShowsNew()
+    begin
+        Shown('Straße', 'Strasse', 'other-saverecord', 'Strasse', 'Straße|2M');
+        Shown('AB', 'AB ', 'other-saverecord', 'AB ', 'AB|2M');
+    end;
+
+    [Test]
+    procedure ModifyInActionShowsStored()
+    begin
+        Shown('Straße', 'Strasse', 'actionmodify', 'Straße', 'Straße|2');
+        Shown('AB', 'AB ', 'actionmodify', 'AB', 'AB|2');
+    end;
+
+    // Not measured: main's answer.
+    [Test]
+    procedure BlanksSaveRecordThenEdit()
+    var
+        S: Record "FRC Resp";
+        Card: TestPage "FRC Resp Card";
+    begin
+        Lib.Seed(S, 'AB', 'AB ', 'saverecord');
+        Card.OpenEdit();
+        Card.GoToRecord(S);
+        Card.SaveIt.Invoke();
+        Card.G.SetValue(5);
+        Card.Close();
+        Lib.Check(S, 'AB |2MM');
+    end;
+
+    local procedure Shown(K: Text; Respelled: Text; Mode: Text; WantShown: Text; Want: Text)
+    var
+        S: Record "FRC Resp";
+        Card: TestPage "FRC Resp Card";
+        Got: Text;
+    begin
+        Lib.Seed(S, K, Respelled, Mode);
+        Card.OpenEdit();
+        Card.GoToRecord(S);
+        case Mode of
+            'saverecord':
+                Card.SaveIt.Invoke();
+            'saverecord-other':
+                Card.SaveThenOther.Invoke();
+            'other-saverecord':
+                Card.OtherThenSave.Invoke();
+            'actionmodify':
+                Card.ModifyIt.Invoke();
+        end;
+        Got := Card.K.Value;
+        Card.OK().Invoke();
+        if Got <> WantShown then
+            Error('%1 shows [%2], want [%3]', Mode, Got, WantShown);
+        Lib.Check(S, Want);
     end;
 
     // Another record keeps a spelling after Rec did: Rec still holds the stored one when the page saves again.

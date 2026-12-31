@@ -1,11 +1,12 @@
 //! Which spelling of an equal key a page's saves leave in the row, where Rec spells it another way.
 //!
-//! An explicit `Rec.Modify`, a key assigned in OnModifyRecord and `CurrPage.SaveRecord` keep the stored spelling, and after
-//! `CurrPage.SaveRecord` or an action Rec holds it again, so the page saves nothing more
-//! (corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling, ListSavesKeyOfOtherSpelling). BC saves a key the page
-//! code changed before that as a Rename (CardFieldEditKeyOfOtherSpelling), which is not built: the page's own Modify writes
-//! Rec's spelling where the two differ only in trailing blanks, and every other such save is refused.
-//! Entry points: `modify_page_row` and `page_respells_key` (by `save_row`), `read_back_kept_spelling` (by `saved_by_action`),
+//! An explicit `Rec.Modify`, a key assigned in OnModifyRecord and `CurrPage.SaveRecord` keep the stored spelling, and the
+//! page saves nothing more (corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling, ListSavesKeyOfOtherSpelling).
+//! After an action with a `Rec.Modify` the page shows the stored spelling, after one with `CurrPage.SaveRecord` the one the
+//! code assigned (measured for corpus PR 3114). BC saves a key the page code changed before that as a Rename
+//! (CardFieldEditKeyOfOtherSpelling), which is not built: the page's own Modify writes Rec's spelling where the two differ
+//! only in trailing blanks, and every other such save is refused.
+//! Entry points: `modify_page_row` and `page_respells_key` (by `save_row`), `holds_kept_row` (by `saved_by_action`),
 //! `KeySpelling` (by `keep_stored_parts` in `records/store_write.rs` and by `save_record_now`).
 
 use super::*;
@@ -18,9 +19,9 @@ pub(crate) struct KeySpelling {
     pub(crate) by_save_record: bool,
     /// The Rec whose spelling the page's own Modify writes now.
     writes_new: Weak<RefCell<RecordState>>,
-    /// Per living record whose Modify kept the stored spelling: the key values it held then. Per record, so that code that
-    /// modifies another record cannot replace what the page's Rec noted.
-    kept: Vec<(Weak<RefCell<RecordState>>, Vec<Value>)>,
+    /// Per living record whose Modify kept the stored spelling. Per record, so that code that modifies another record cannot
+    /// replace what the page's Rec noted.
+    kept: Vec<Kept>,
     /// The row versions a record that held them wrote into a temporary table (`Session::note_temporary_write`).
     through_temporary: std::collections::BTreeSet<i64>,
 }
@@ -42,7 +43,7 @@ impl KeySpelling {
     /// Whether no save runs and no record it noted still lives.
     pub(crate) fn holds_no_record(&self) -> bool {
         let lives = |w: &Weak<RefCell<RecordState>>| w.strong_count() > 0;
-        !self.by_save_record && !lives(&self.writes_new) && !self.kept.iter().any(|(w, _)| lives(w))
+        !self.by_save_record && !lives(&self.writes_new) && !self.kept.iter().any(|k| lives(&k.rec))
     }
 
     /// Whether the Modify of `rec` that runs now is the page's own save of a key the page code changed.
@@ -53,14 +54,40 @@ impl KeySpelling {
     /// The Modify of `rec` kept the stored spelling; `key` holds the values `rec` has in the primary key.
     pub(crate) fn note_kept(&mut self, rec: &Rec, key: Vec<Value>) {
         self.take_kept(rec);
-        self.kept.retain(|(w, _)| w.strong_count() > 0);
-        self.kept.push((Rc::downgrade(rec), key));
+        self.kept.retain(|k| k.rec.strong_count() > 0);
+        self.kept.push(Kept {
+            rec: Rc::downgrade(rec),
+            key,
+            shown: false,
+        });
+    }
+
+    /// `CurrPage.SaveRecord` saved `rec`: where that kept the stored spelling, the page goes on to show the one `rec` holds.
+    fn note_shown(&mut self, rec: &Rec) {
+        for k in self.kept.iter_mut().filter(|k| k.is_of(rec)) {
+            k.shown = true;
+        }
     }
 
     /// Takes the note of `rec`, if it has one.
-    fn take_kept(&mut self, rec: &Rec) -> Option<Vec<Value>> {
-        let at = (self.kept.iter()).position(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))?;
-        Some(self.kept.swap_remove(at).1)
+    fn take_kept(&mut self, rec: &Rec) -> Option<Kept> {
+        let at = self.kept.iter().position(|k| k.is_of(rec))?;
+        Some(self.kept.swap_remove(at))
+    }
+}
+
+/// A record whose last Modify kept the stored spelling.
+struct Kept {
+    rec: Weak<RefCell<RecordState>>,
+    /// The key values the record held then.
+    key: Vec<Value>,
+    /// `CurrPage.SaveRecord` ran that Modify.
+    shown: bool,
+}
+
+impl Kept {
+    fn is_of(&self, rec: &Rec) -> bool {
+        std::ptr::eq(self.rec.as_ptr(), Rc::as_ptr(rec))
     }
 }
 
@@ -113,31 +140,55 @@ impl Session {
         let modified = self.modify_saved_row(st, rec);
         self.pages.spelling.writes_new = Weak::new();
         if modified.is_ok() && self.pages.spelling.by_save_record {
-            let stored = self.stored_row(rec)?;
-            self.read_back_kept_spelling(rec, stored.as_deref());
+            self.pages.spelling.note_shown(rec);
         }
         modified
     }
 
-    /// The client reads the row again after `CurrPage.SaveRecord` and after an action: where the last Modify of `rec` kept
-    /// the stored spelling and `rec` holds the stored row `stored` but for it, `rec` takes the stored spelling.
-    pub(super) fn read_back_kept_spelling(&mut self, rec: &Rec, stored: Option<&[Value]>) {
-        let (Some(key), Some(stored)) = (self.pages.spelling.take_kept(rec), stored) else {
-            return;
+    /// Whether `rec`, after an action, holds the stored row `stored` but for the spelling its last Modify kept, so nothing is
+    /// left to save. The client reads the row again after a `Rec.Modify`: `rec` takes the stored spelling. After
+    /// `CurrPage.SaveRecord` it goes on to show the spelling the code assigned.
+    pub(super) fn holds_kept_row(&mut self, rec: &Rec, stored: Option<&[Value]>) -> Result<bool, Signal> {
+        let (Some(note), Some(stored)) = (self.pages.spelling.take_kept(rec), stored) else {
+            return Ok(false);
         };
-        let Ok(table) = self.table(rec) else {
-            return;
-        };
+        let table = self.table(rec)?;
         let mut read = rec.borrow().fields.to_vec();
-        let unchanged = table.keys[0].iter().zip(&key).all(|(&i, k)| !respelled(&read[i], k));
+        let unchanged = table.keys[0]
+            .iter()
+            .zip(&note.key)
+            .all(|(&i, k)| !respelled(&read[i], k));
         for &i in &table.keys[0] {
             read[i] = stored[i].clone();
         }
-        if unchanged && Self::same_values(&read, stored) {
+        let holds = unchanged && Self::same_values(&read, stored);
+        if holds && note.shown {
+            self.pages.spelling.kept.push(note);
+        } else if holds {
             let mut r = rec.borrow_mut();
             for &i in &table.keys[0] {
                 r.fields[i] = stored[i].clone();
             }
         }
+        Ok(holds)
+    }
+
+    /// The page's refresh reads the row of `rec` again. A key that `CurrPage.SaveRecord` saved under another spelling, and that
+    /// `rec` still holds that way, goes on to show it.
+    pub(super) fn read_row_again(&mut self, rec: &Rec) -> Result<(), Signal> {
+        let table = self.table(rec)?;
+        let mut key = table.primary_key(&rec.borrow().fields);
+        let shown = (self.pages.spelling.kept.iter())
+            .any(|k| k.is_of(rec) && k.shown && Self::same_values(&k.key, &key))
+            .then(|| key.clone());
+        self.ret_used = true;
+        let found = self.record_op(al_builtins::record_op::RecordOp::Get, rec, &mut key)?;
+        if let (Some(shown), Value::Boolean(true)) = (shown, found) {
+            let mut r = rec.borrow_mut();
+            for (&i, v) in table.keys[0].iter().zip(shown) {
+                r.fields[i] = v;
+            }
+        }
+        Ok(())
     }
 }
