@@ -312,6 +312,156 @@ codeunit 79707 "FRC Kept Tests"
         Other(V, 'Strasse', 'Straße');
     end;
 
+    // Through a temporary record: ModifyAfterATemporaryVariable of "Write Collation Routes" (corpus PR 3114).
+    local procedure Held(var T: Record "FRC TW" temporary)
+    var
+        W: Record "FRC TW";
+    begin
+        Start('Straße');
+        W.Get('Straße');
+        T := W;
+        T.Insert();
+    end;
+
+    local procedure TempByValue(T: Record "FRC TW" temporary)
+    var
+        V: Record "FRC TW";
+    begin
+        V := T;
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    local procedure TempByVar(var T: Record "FRC TW" temporary)
+    var
+        V: Record "FRC TW";
+    begin
+        V := T;
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_TempInsert_Assign()
+    var
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Held(T);
+        V := T;
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_TempGet_Assign()
+    var
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Held(T);
+        T.Get('Straße');
+        V := T;
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_TempGet_ByValue_ByVar_Copy()
+    var
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Held(T);
+        T.Get('Straße');
+        TempByValue(T);
+        Held(T);
+        T.DeleteAll();
+        Held(T);
+        T.Get('Straße');
+        TempByVar(T);
+        T.DeleteAll();
+        Held(T);
+        V.Copy(T);
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_TempSecondRow_Shared()
+    var
+        W: Record "FRC TW";
+        T: Record "FRC TW" temporary;
+        S: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Held(T);
+        W.Get('Zulu');
+        T := W;
+        T.Insert();
+        S.Copy(T, true);
+        S.Get('Straße');
+        V := S;
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure Kept_TempModify_RecordRef()
+    var
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+        Ref: RecordRef;
+    begin
+        Held(T);
+        T.F := 3;
+        T.Modify();
+        T.Get('Straße');
+        Ref.GetTable(T);
+        Ref.SetTable(V);
+        Other(V, 'Strasse', 'Straße');
+    end;
+
+    [Test]
+    procedure New_TempUnsentInsert()
+    var
+        T: Record "FRC TW" temporary;
+        U: Record "FRC TW";
+        V: Record "FRC TW";
+    begin
+        NewRow(V);
+        V.Insert();
+        T := V;
+        T.Insert();
+        T.Get('Straße');
+        U := T;
+        Other(U, 'Strasse', 'Strasse');
+    end;
+
+    [Test]
+    procedure New_TempTransferFields()
+    var
+        W: Record "FRC TW";
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Start('Straße');
+        W.Get('Straße');
+        T.TransferFields(W);
+        T.Insert();
+        T.Get('Straße');
+        V := T;
+        Other(V, 'Strasse', 'Strasse');
+    end;
+
+    [Test]
+    procedure New_TempNeverRead()
+    var
+        T: Record "FRC TW" temporary;
+        V: Record "FRC TW";
+    begin
+        Start('Straße');
+        T.Name := 'Straße';
+        T.Insert();
+        T.Get('Straße');
+        V := T;
+        Other(V, 'Strasse', 'Strasse');
+    end;
+
     [Test]
     procedure Blank_Read_Kept_Unread_New()
     var

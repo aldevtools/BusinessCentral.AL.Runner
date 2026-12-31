@@ -96,6 +96,19 @@ page 79710 "FRC Resp Card"
                     Rec.Modify();
                 end;
             }
+            action(ModifyThenOther)
+            {
+                trigger OnAction()
+                var
+                    O: Record "FRC Resp";
+                begin
+                    Rec.Respell();
+                    Rec.Modify();
+                    O.Get('Zulu');
+                    O.K := 'Zulu ';
+                    O.Modify();
+                end;
+            }
         }
     }
 
@@ -169,6 +182,8 @@ codeunit 79710 "FRC Resp Lib"
                 Card.SaveIt.Invoke();
             'actionmodify':
                 Card.ModifyIt.Invoke();
+            'actionmodify-other':
+                Card.ModifyThenOther.Invoke();
             else
                 Card.G.SetValue(5);
         end;
@@ -231,6 +246,13 @@ codeunit 79711 "FRC Resp Kept Tests"
     procedure ModifyInAction()
     begin
         Lib.Edit('Straße', 'Strasse', 'actionmodify', 'Straße|2');
+    end;
+
+    // Another record keeps a spelling after Rec did: Rec still holds the stored one when the page saves again.
+    [Test]
+    procedure ModifyInActionThenOtherRecord()
+    begin
+        Lib.Edit('Straße', 'Strasse', 'actionmodify-other', 'Straße|2');
     end;
 
     [Test]

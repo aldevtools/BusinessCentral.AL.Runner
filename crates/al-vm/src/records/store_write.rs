@@ -107,7 +107,11 @@ impl Session {
         let how = (r.version_entry.0.as_ref())
             .filter(|e| e.source.version == version)
             .map(|e| e.source.how);
-        let unsent = matches!(how, Some(VersionHow::OwnInsert | VersionHow::OtherWrite));
+        // `OtherWrite`, a Rename, stands with the Inserts until its cells are measured.
+        let unsent = matches!(
+            how,
+            Some(VersionHow::OwnInsert | VersionHow::OtherInsert | VersionHow::OtherWrite)
+        );
         let sent = self.tx.open.inserts_sent.get(t.object, &r.company).copied();
         how.is_some() && (!unsent || version <= sent.unwrap_or(0).max(self.tx.committed_row_version))
     }

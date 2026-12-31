@@ -18,15 +18,16 @@ pub(crate) struct KeySpelling {
     pub(crate) by_save_record: bool,
     /// The Rec whose spelling the page's own Modify writes now.
     writes_new: Weak<RefCell<RecordState>>,
-    /// The record whose last Modify kept the stored spelling, and the key values it held then.
-    kept: Option<(Weak<RefCell<RecordState>>, Vec<Value>)>,
+    /// Per living record whose Modify kept the stored spelling: the key values it held then. Per record, so that code that
+    /// modifies another record cannot replace what the page's Rec noted.
+    kept: Vec<(Weak<RefCell<RecordState>>, Vec<Value>)>,
 }
 
 impl KeySpelling {
     /// Whether no save runs and no record it noted still lives.
     pub(crate) fn holds_no_record(&self) -> bool {
         let lives = |w: &Weak<RefCell<RecordState>>| w.strong_count() > 0;
-        !self.by_save_record && !lives(&self.writes_new) && !self.kept.as_ref().is_some_and(|(w, _)| lives(w))
+        !self.by_save_record && !lives(&self.writes_new) && !self.kept.iter().any(|(w, _)| lives(w))
     }
 
     /// Whether the Modify of `rec` that runs now is the page's own save of a key the page code changed.
@@ -36,7 +37,15 @@ impl KeySpelling {
 
     /// The Modify of `rec` kept the stored spelling; `key` holds the values `rec` has in the primary key.
     pub(crate) fn note_kept(&mut self, rec: &Rec, key: Vec<Value>) {
-        self.kept = Some((Rc::downgrade(rec), key));
+        self.take_kept(rec);
+        self.kept.retain(|(w, _)| w.strong_count() > 0);
+        self.kept.push((Rc::downgrade(rec), key));
+    }
+
+    /// Takes the note of `rec`, if it has one.
+    fn take_kept(&mut self, rec: &Rec) -> Option<Vec<Value>> {
+        let at = (self.kept.iter()).position(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))?;
+        Some(self.kept.swap_remove(at).1)
     }
 }
 
@@ -98,10 +107,7 @@ impl Session {
     /// The client reads the row again after `CurrPage.SaveRecord` and after an action: where the last Modify of `rec` kept
     /// the stored spelling and `rec` holds the stored row `stored` but for it, `rec` takes the stored spelling.
     pub(super) fn read_back_kept_spelling(&mut self, rec: &Rec, stored: Option<&[Value]>) {
-        let Some((kept, key)) = self.pages.spelling.kept.take() else {
-            return;
-        };
-        let (Some(stored), true) = (stored, std::ptr::eq(kept.as_ptr(), Rc::as_ptr(rec))) else {
+        let (Some(key), Some(stored)) = (self.pages.spelling.take_kept(rec), stored) else {
             return;
         };
         let Ok(table) = self.table(rec) else {
