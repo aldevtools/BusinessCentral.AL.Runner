@@ -2,7 +2,7 @@ RelationConditionOwnField => {
     id: "relation-condition-own-field",
     assumed: "On a Code field, a `filter(...)` condition that names the field being validated, alone in the first arm of a TableRelation that has at most an else arm besides, is tested with the new value, not with the value the record still holds (al-vm relations.rs `first_arm_that_applies`): Validate and a TestPage SetValue, when AL calls Record.Validate or a TestPage sets the field. Flagged only where the answer differs from the stored value's. Another field type or route (FieldRef.Validate, the runner's own validations), several conditions or conditional arms, a blank new value, a `const(...)` condition on the validated field and a relation that table extensions mix keep the stored value.",
     tests: "No Microsoft test. al-runner issue 12356: tests of an application with such a field pass on real BC.",
-    probe: "Corpus PR 3009 (open), tests/al-language/objects/table/properties/tablerelation/LTTableRelationQuotes.Codeunit.al, QC_OwnField_ tests: from a blank, an ordinary and a two-quote-character value, Validate of each on four conditions (one with an else arm), and a TestPage SetValue over a held value.",
+    probe: "Corpus PR 3009 (merged, not in the corpus pin), tests/al-language/objects/table/properties/tablerelation/LTTableRelationQuotes.Codeunit.al, QC_OwnField_ tests: from a blank, an ordinary and a two-quote-character value, Validate of each on four conditions (one with an else arm), and a TestPage SetValue over a held value.",
     awaiting: Awaiting {
         issues: &[12356],
         cases: &[r#"corpus-pr3009:"LT Table Relation Quotes""#],

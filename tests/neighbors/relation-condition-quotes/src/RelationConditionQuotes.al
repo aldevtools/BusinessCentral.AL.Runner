@@ -223,4 +223,38 @@ codeunit 77302 "NB RCQ Tests"
         FieldOfRef := Ref.Field(10);
         FieldOfRef.Validate('A');
     end;
+
+    [Test]
+    procedure NotBlank_FieldRefValidate()
+    var
+        Source: Record "NB RCQ Source";
+        Ref: RecordRef;
+        FieldOfRef: FieldRef;
+    begin
+        Ref.GetTable(Source);
+        FieldOfRef := Ref.Field(3);
+        FieldOfRef.Validate('X');
+    end;
+
+    [Test]
+    procedure NotTwo_RecordRelation()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.NotTwo := '''''';
+        if Source.Relation(NotTwo) <> Database::"NB RCQ Target" then
+            Error('relation: %1', Source.Relation(NotTwo));
+    end;
+
+    [Test]
+    procedure NotTwo_FieldRefRelation()
+    var
+        Source: Record "NB RCQ Source";
+        Ref: RecordRef;
+    begin
+        Source.NotTwo := '''''';
+        Ref.GetTable(Source);
+        if Ref.Field(2).Relation() <> Database::"NB RCQ Target" then
+            Error('relation: %1', Ref.Field(2).Relation());
+    end;
 }

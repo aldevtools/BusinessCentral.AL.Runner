@@ -32,13 +32,15 @@ type Entered<'a> = (usize, &'a Value);
 struct Reading<'a> {
     /// The value an own-field condition takes instead of the stored one (assumption relation-condition-own-field).
     entered: Option<Entered<'a>>,
-    /// Off for a blank Validate, which looks nothing up: its conditions are read as written.
+    /// Whether a condition of [`quote_value_shape`] reads its quoted value: on the measured routes only
+    /// (`Record.Validate` of a non-blank value, a TestPage control, `FieldRef.Relation`; rename asks itself). Every other
+    /// route, and a blank Validate, reads the condition as written.
     quotes: bool,
 }
 
 const AS_STORED: Reading<'static> = Reading {
     entered: None,
-    quotes: true,
+    quotes: false,
 };
 
 /// Whether condition `c` of the relation `arms` of field `pos` has the shape whose quoted value is measured: the one
@@ -193,7 +195,7 @@ impl Session {
         );
         let reading = Reading {
             entered: (measured && !blank).then_some((pos, value)),
-            quotes: !blank,
+            quotes: measured && !blank,
         };
         match field {
             Some(f) if from_al && !f.relation_mixed.is_empty() => {
@@ -328,8 +330,8 @@ impl Session {
         Ok((holds(&condition_filter_text(text))?, false))
     }
 
-    /// `FieldRef.Relation`: the id of the related table, 0 without a relation.
-    pub(crate) fn field_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+    /// The id of the related table, 0 without a relation. `quotes`: true for `FieldRef.Relation` ([`Reading`]).
+    pub(crate) fn field_relation(&self, rec: &Rec, t: &TableDef, pos: usize, quotes: bool) -> Result<i32, Signal> {
         let id = t.fields[pos].id;
         // SystemId, SystemCreatedAt and SystemModifiedAt relate to nothing, SystemCreatedBy and SystemModifiedBy to the User table, on
         // an own and on a Base Application table (corpus:"LT Y67 SF Tests").
@@ -340,7 +342,7 @@ impl Session {
                 _ => unsupported(format!("the relation of system field {}", t.fields[pos].name)),
             };
         }
-        match self.relation_arm(rec, t, pos)? {
+        match self.arm_of(rec, t, pos, Reading { entered: None, quotes })? {
             None => Ok(0),
             Some(arm) => match arm.table {
                 Some(table) => Ok(crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32),
@@ -364,13 +366,13 @@ impl Session {
             .as_ref()
             .is_some_and(|s| s.fields[pos].relation);
         if declared && self.relation_arm(rec, t, pos)?.is_some() {
-            return self.field_relation(rec, t, pos);
+            return self.field_relation(rec, t, pos, false);
         }
         let field = &t.fields[pos];
         if !self.relation_text_measured(t, pos) {
             if declared {
                 // A conditional relation no arm matches outside the measured tables keeps main's answer.
-                return self.field_relation(rec, t, pos);
+                return self.field_relation(rec, t, pos, false);
             }
             return unsupported(format!(
                 "Record.Relation of {}.{} without a relation: the error text is measured only for a table in no namespace and a field of its own, without a caption",
