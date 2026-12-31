@@ -1141,7 +1141,11 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         import_unsupported: _,
         assumes: _,
         request_page: _,
+        without_rule,
     } = x;
+    if let Some(port) = without_rule {
+        walk_xmlport(port, v);
+    }
     let tables: Vec<Option<usize>> = nodes.iter().map(|n| n.table).collect();
     for n in nodes {
         let XmlNode {

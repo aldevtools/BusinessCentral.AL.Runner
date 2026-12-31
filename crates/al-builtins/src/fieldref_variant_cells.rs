@@ -114,6 +114,32 @@ pub fn temporal_value_error(nav: &str, text: &str, t: &RtType, from28: bool) -> 
     error(message, "Evaluate:Conversion")
 }
 
+/// `FieldRef.Validate`, `FieldRef.Value :=` and `Record.Validate` with a Variant of a Text or Code that
+/// [`variant_into_field`] leaves open, into a Date, Time or DateTime field: no clock or date is read, the error is
+/// [`temporal_value_error`]'s for the BC version (corpus-pr3118:"CTX Clock Route Tests", RecordCells; assumption
+/// fieldref-text-into-temporal). Not part of [`variant_into_field`]: SetRange reads that one, and its cells are its own.
+/// `None` outside an en-US session.
+pub fn text_into_temporal_field(
+    v: &Value,
+    t: &RtType,
+    from28: bool,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<Value, Signal>> {
+    let (Value::Text(s) | Value::Code(s), RtType::Date | RtType::Time | RtType::DateTime) = (v, t) else {
+        return None;
+    };
+    if !crate::format::en_us_session(ctx) {
+        return None;
+    }
+    crate::assumptions::assume(crate::assumptions::Assumption::FieldRefTextIntoTemporal);
+    let nav = if matches!(v, Value::Code(_)) {
+        "NavCode"
+    } else {
+        "NavText"
+    };
+    Some(Err(temporal_value_error(nav, s.as_str(), t, from28)))
+}
+
 /// The error of a value of the .NET type `nav` (`NavVariant` for one written as a Variant) that is no Guid, `text` its Format
 /// text, put into a Guid field: from BC 28 (`from28`) the Evaluate error, code Evaluate:Argument; before, the conversion error
 /// naming `nav`, code Argument (corpus:"LT Y67 FV Tests" Validate_Into_G_B; al-vm `setrange_convert`,

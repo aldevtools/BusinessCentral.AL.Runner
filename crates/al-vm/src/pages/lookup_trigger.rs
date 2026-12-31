@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// What a looked-up text gets on a Time or DateTime control.
+enum LookupAnswer {
+    /// The entry refusal, without a reason.
+    Refused,
+    /// A .NET cast error AL cannot trap.
+    Untrappable,
+    /// No cell: the earlier answer.
+    NotMeasured,
+}
+
 impl Session {
     pub(super) fn on_lookup_trigger(
         &mut self,
@@ -32,6 +42,7 @@ impl Session {
                 // leaves a Code field in the case it wrote (`Text := 'FromExt'` reads back FromExt), the page's
                 // own trigger does not (FROMCTL) (corpus:"W2 Lookup Tests":
                 // ModifyBlockOnLookup_ReturnsTrue, BC 27.5 and 29.0).
+                self.refuse_temporal_lookup_text(st, idx, t)?;
                 st.borrow_mut().lookup_setting_value = true;
                 let r = self.control_set_value(st, idx, &mut [Value::Text(t.clone())]);
                 st.borrow_mut().lookup_setting_value = false;
@@ -50,6 +61,74 @@ impl Session {
             }
             _ => Ok(Value::Null),
         })
+    }
+
+    /// The text an OnLookup returns is never the value of a Time or DateTime control (assumption testpage-typed-clock-text,
+    /// corpus-pr3118:"CTX Clock Route Tests", LookupCell and its header). A request page control refuses the entry
+    /// without a reason; on another page BC raises a .NET cast error that AL cannot trap, so the call is refused.
+    /// `Ok`: another type, an empty text or another language, none of them measured.
+    fn refuse_temporal_lookup_text(&mut self, st: &St, idx: usize, text: &str) -> Result<(), Signal> {
+        let Some(ty @ (RtType::Time | RtType::DateTime)) = self.control_type(st, idx, &Value::Null) else {
+            return Ok(());
+        };
+        if !matches!(self.control_format(st, idx)?.language, None | Some(1033)) {
+            return Ok(());
+        }
+        match self.lookup_answer(st, idx, text) {
+            LookupAnswer::Refused => {}
+            LookupAnswer::NotMeasured => return Ok(()),
+            LookupAnswer::Untrappable => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedClockText);
+                return unsupported(
+                    "Lookup() on a Time or DateTime control whose OnLookup returns a text, outside a request page: BC raises a .NET InvalidCastException (String to DateTime) that AL cannot trap",
+                );
+            }
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedClockText);
+        let caption = self.control_caption(st, idx)?;
+        let message = format!(
+            "Your entry of '{}' is not an acceptable value for '{caption}'.",
+            al_builtins::pagefmt::lookup_entry_name(text)
+        );
+        let rec_bound = self.control_field(st, idx).is_some();
+        // No reason and no "Select Refresh" hint, also on a record field of a request page with a row.
+        let suffix = "";
+        let mut frame = self.validation_frame(st, idx, &caption);
+        let facts = self.entry_validation_facts(st, idx, &ty, rec_bound, false);
+        frame.error_kind = super::validation_text::ValidationErrorKind::Entry(facts);
+        let engine = self.engine();
+        let refused =
+            super::validation_text::validation_signal(&engine, st, idx, message, suffix, "TestValidation", frame);
+        self.mark_failed_entry(st, idx, &ty)?;
+        Err(refused)
+    }
+
+    /// What BC does with a looked-up text on the control, by the cells of corpus-pr3118:"CTX Clock Route Tests". A request
+    /// page refuses every text. A page variable in the repeater of a List with a source table refuses it too. A Card
+    /// (record field or variable), a List record field or variable outside the repeater, and a part's record field
+    /// raise the .NET error (the empty text too on the Card and the List's record field).
+    fn lookup_answer(&mut self, st: &St, idx: usize, text: &str) -> LookupAnswer {
+        if self.is_request_page(st) {
+            return LookupAnswer::Refused;
+        }
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type_lower();
+        let field = self.control_field(st, idx).is_some();
+        let top = st.borrow().host.is_none();
+        match (page_type, field) {
+            ("card", _) if top => LookupAnswer::Untrappable,
+            ("list", true) if top => LookupAnswer::Untrappable,
+            ("list", false) if top && !text.is_empty() => {
+                if !self.in_repeater(st, idx) {
+                    LookupAnswer::Untrappable
+                } else if self.has_source(st) {
+                    LookupAnswer::Refused
+                } else {
+                    LookupAnswer::NotMeasured
+                }
+            }
+            ("listpart" | "cardpart", true) if !text.is_empty() => LookupAnswer::Untrappable,
+            _ => LookupAnswer::NotMeasured,
+        }
     }
 
     /// The table field's OnLookup that `TestPage.<control>.Lookup()` starts on the page's record.

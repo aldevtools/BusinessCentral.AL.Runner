@@ -313,7 +313,7 @@ pub(crate) fn read_tree_in(
         return Err(UNUSED_PREFIXES_OTHER.into());
     }
     if ns != want {
-        return Ok(Ok(InNamespace::RootElsewhere(local)));
+        return Ok(Ok(InNamespace::RootElsewhere { local, ns }));
     }
     let prefixed = with(&root, |d| match d {
         XData::Element { attrs, .. } => attrs
