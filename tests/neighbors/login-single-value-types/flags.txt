@@ -1,0 +1,2 @@
+# One session for the test codeunits, as the BC measurement ran them: what a test changes is what a later codeunit reads.
+--strict-order

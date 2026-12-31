@@ -1,0 +1,5 @@
+# gate: al-testrun/src/login_value_types.rs, first_unmeasured
+value type	cells	Boolean|Dictionary|Record|Interface
+row-write subscribers change the codeunit	cells	false
+row-write subscribers change a codeunit it holds	cells	false
+row-write subscribers only read the codeunit	rule

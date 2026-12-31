@@ -13,6 +13,7 @@
 //! corpus:"Test Record Truncate Guards"/Truncate_TableWithDeleteEventSubscriber_IsRefused).
 
 use super::state;
+use al_builtins::value::RtType;
 
 mod methods;
 
@@ -470,6 +471,27 @@ const NEUTRAL_NAVAPP: &[&str] = &[
     "IsUnlicensed",
     "ListResources",
 ];
+
+/// Whether builtin `kind.method`, called on a variable of type `on`, only asks it and cannot change it: a closed list.
+/// `Get` is on it for a Dictionary whose values are plain: one of Lists or Dictionaries hands out a value the caller then
+/// changes, and a record's `Get` moves the row.
+pub(super) fn only_asks(kind: &str, method: &str, on: Option<&RtType>) -> bool {
+    match (kind, method) {
+        ("Dictionary", "ContainsKey" | "Count") | ("List", "Contains" | "Count") | ("Record", "Count" | "IsEmpty") => {
+            true
+        }
+        ("Dictionary", "Get") => match on {
+            Some(RtType::Dictionary(_, value)) => {
+                matches!(
+                    **value,
+                    RtType::Boolean | RtType::Integer | RtType::Decimal | RtType::Text(_) | RtType::Code(_)
+                )
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 /// The class of builtin `kind.method`. `has_args`: the call has arguments; `has_receiver`: it is called on a variable.
 pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool) -> Class {

@@ -525,14 +525,41 @@ pub(crate) fn global_triggers_reach_facts(
     skip: &[(usize, usize)],
 ) -> ReachFacts {
     let mut walk = Walk::new(events, lowered, index);
-    // Pushed here, as `Walk::note_table_write` pushes them, and not again at a write.
-    walk.global_triggers = true;
-    for &(o, r) in skip {
-        walk.first_visit(o, r);
-    }
-    walk.stack.extend(index.global_triggers.iter().copied());
-    walk.run(&|_| false);
+    walk.global_triggers(skip);
     walk.out
+}
+
+/// The globals of codeunits the subscribers of the `Global Triggers` database events may change before a test runs, not
+/// entering the routines `skip`: the `globals_written` of [`global_triggers_reach_facts`] with two differences. A global a
+/// routine only asks something (`Count`, `ContainsKey`; [`builtin_class::only_asks`]) is left out. When part of the reach
+/// is unknown, such as a run by an id known only at run time, that part may run any object: every codeunit, page, report
+/// and xmlport is taken as run, but for the test codeunits, which no write before the first test runs.
+pub(crate) fn global_triggers_changes(
+    events: &al_vm::events::Registry,
+    lowered: &Lowered,
+    index: &ReachIndex,
+    skip: &[(usize, usize)],
+) -> BTreeSet<(usize, usize)> {
+    let mut walk = Walk::new(events, lowered, index);
+    walk.asks_change = false;
+    walk.global_triggers(skip);
+    if walk.out.unknown.is_some() {
+        for (o, head) in lowered.program.objects.heads().iter().enumerate() {
+            let runs = match head.kind {
+                ObjKind::Codeunit => !head
+                    .properties
+                    .iter()
+                    .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test")),
+                ObjKind::Page | ObjKind::Report | ObjKind::XmlPort => true,
+                _ => false,
+            };
+            if runs {
+                walk.run_object(o);
+            }
+        }
+        walk.run(&|_| false);
+    }
+    walk.out.globals_written
 }
 
 /// The reach of [`union_reach_facts_skipping`] of some roots and `skip`, kept as two walks instead of joined: `own`, the
@@ -797,6 +824,9 @@ struct Walk<'a> {
     global_triggers: bool,
     /// Whether the walk keeps the tables, globals and state it reaches ([`ReachFacts`]) besides the reasons.
     facts: bool,
+    /// Whether a method that only asks a global counts as a write of it, as any method call does ([`Summary::only_asked`];
+    /// off only for [`global_triggers_changes`]).
+    asks_change: bool,
     /// Whether the walk follows calls only ([`call_reach_facts`]).
     calls_only: bool,
     /// Whether a walk of calls only also enters the routines of the objects run ([`union_call_reach_facts`]).
@@ -823,11 +853,23 @@ impl<'a> Walk<'a> {
             stack: Vec::new(),
             global_triggers: false,
             facts: true,
+            asks_change: true,
             calls_only: false,
             runs_in_calls: false,
             login: false,
             visited: None,
         }
+    }
+
+    /// Follows the subscribers of the `Global Triggers` database events, not entering the routines `skip`.
+    fn global_triggers(&mut self, skip: &[(usize, usize)]) {
+        // Pushed here, as `Walk::note_table_write` pushes them, and not again at a write.
+        self.global_triggers = true;
+        for &(o, r) in skip {
+            self.first_visit(o, r);
+        }
+        self.stack.extend(self.index.global_triggers.iter().copied());
+        self.run(&|_| false);
     }
 
     /// Follows the stack until it is empty or `stop` holds of what the walk found.
@@ -1064,7 +1106,9 @@ impl<'a> Walk<'a> {
                 self.touch(t);
             }
             self.out.globals_read.extend(s.globals_read.iter().copied());
-            self.out.globals_written.extend(s.globals_written.iter().copied());
+            let changed = |g: &&(usize, usize)| self.asks_change || !s.only_asked.contains(g);
+            let written = s.globals_written.iter().filter(changed);
+            self.out.globals_written.extend(written.copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
             self.out.reads_any |= s.reads_any;
@@ -1100,6 +1144,8 @@ pub(crate) struct Summary {
     touched: Vec<u32>,
     globals_read: Vec<(usize, usize)>,
     globals_written: Vec<(usize, usize)>,
+    /// Those of `globals_written` that the routine only asks something ([`Walk::asks_change`]).
+    only_asked: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
     reads_any: bool,
@@ -1151,6 +1197,8 @@ struct Rec<'a> {
     /// The facts the body names; only the fields [`Summary`] keeps are set.
     out: ReachFacts,
     summary: Summary,
+    /// The globals the body calls a method on that only asks them ([`builtin_class::only_asks`]).
+    asked: BTreeSet<(usize, usize)>,
     unknown: bool,
     /// The addresses of the member expressions [`Rec::unrun_members`] found in a body that never runs.
     unrun: HashSet<usize>,
@@ -1164,6 +1212,7 @@ impl Rec<'_> {
             index,
             out: ReachFacts::default(),
             summary: Summary::default(),
+            asked: BTreeSet::new(),
             unknown: false,
             unrun: HashSet::new(),
         };
@@ -1173,7 +1222,15 @@ impl Rec<'_> {
 
     /// The [`Summary`] of what was recorded.
     fn finish(self) -> Summary {
-        let Rec { out, mut summary, .. } = self;
+        let Rec {
+            mut out,
+            mut summary,
+            asked,
+            ..
+        } = self;
+        summary.only_asked = asked.difference(&out.globals_written).copied().collect();
+        out.globals_written.extend(asked.iter().copied());
+        out.globals_read.extend(asked);
         summary.touched = out.touched.into_iter().collect();
         summary.globals_read = out.globals_read.into_iter().collect();
         summary.globals_written = out.globals_written.into_iter().collect();
@@ -1615,7 +1672,13 @@ impl Rec<'_> {
                     _ => None,
                 });
                 if let Some(p) = receiver_place {
-                    self.write_place(o, p);
+                    let base = id.written_base();
+                    let kind = base.name().split('.').next().unwrap_or("");
+                    if builtin_class::only_asks(kind, base.method(), self.slot_ty(o, r, p).as_ref()) {
+                        self.asked.extend(self.global_of(o, p));
+                    } else {
+                        self.write_place(o, p);
+                    }
                 }
                 self.builtin(o, r, *id, receiver_place, args);
             }
@@ -2077,6 +2140,73 @@ pub(crate) mod tests {
     // The full walk of a test codeunit (`login.rs`) is put together from the walk without the `Global Triggers` database
     // events and the walk of their subscribers, which a caller keeps per engine: the same facts, for roots that write and
     // roots that do not, with and without routines to skip.
+    /// A method that only asks a global counts as a write of it for every caller but [`global_triggers_changes`]: the
+    /// shared fact keeps its meaning, and the change question leaves out only what cannot change the global.
+    #[test]
+    fn a_global_only_asked_is_written_for_the_reach_facts_and_not_changed() {
+        let src = r#"
+            table 50100 T { fields { field(1; K; Integer) { } } }
+            codeunit 50101 Hold { SingleInstance = true;
+                var Asked: Dictionary of [Text, Text]; Names: List of [Text]; Rows: Record T temporary;
+                    Filled: Dictionary of [Text, Text]; Lists: Dictionary of [Integer, List of [Text]]; Moved: Record T temporary;
+                procedure Ask(): Integer
+                begin
+                    if Asked.ContainsKey('k') and Names.Contains('k') and not Rows.IsEmpty() then
+                        exit(Asked.Count() + Names.Count() + Rows.Count() + StrLen(Asked.Get('k')));
+                end;
+                procedure Change()
+                var L: List of [Text];
+                begin
+                    if Filled.Count() = 0 then Filled.Add('k', 'v');
+                    L := Lists.Get(1);
+                    if Moved.Get(1) then;
+                end; }
+            codeunit 50106 Log {
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+                local procedure OnInsert(RecRef: RecordRef)
+                var H: Codeunit Hold;
+                begin if H.Ask() = 1 then H.Change(); end; }"#;
+        let l = lowered(src);
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let names = |written: BTreeSet<(usize, usize)>| -> Vec<String> {
+            let name = |&(o, g): &(usize, usize)| l.program.objects[o].globals[g].name.to_string();
+            written.iter().map(name).collect()
+        };
+        let all = ["Asked", "Names", "Rows", "Filled", "Lists", "Moved"];
+        let shared = global_triggers_reach_facts(&events, &l, &index, &[]);
+        assert_eq!(names(shared.globals_written), all);
+        assert_eq!(names(global_triggers_changes(&events, &l, &index, &[])), all[3..]);
+    }
+
+    /// A run by an id known only at run time in the reach may run any codeunit but a test codeunit
+    /// ([`global_triggers_changes`]).
+    #[test]
+    fn a_run_by_a_run_time_id_changes_what_any_codeunit_changes() {
+        let changed = |body: &str| {
+            let l = lowered(&format!(
+                r#"
+                codeunit 50101 Hold {{ SingleInstance = true; var ByRun: Boolean; ByTest: Boolean; ByCall: Boolean;
+                    procedure SetByRun() begin ByRun := true; end;
+                    procedure SetByTest() begin ByTest := true; end;
+                    procedure SetByCall() begin ByCall := true; end; }}
+                codeunit 50102 Runs {{ trigger OnRun() var H: Codeunit Hold; begin H.SetByRun(); end;
+                    procedure Other() var H: Codeunit Hold; begin H.SetByCall(); end; }}
+                codeunit 50103 Tests {{ Subtype = Test;
+                    trigger OnRun() var H: Codeunit Hold; begin H.SetByTest(); end; }}
+                codeunit 50106 Log {{
+                    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+                    local procedure OnInsert(RecRef: RecordRef) var Id: Integer; begin {body} end; }}"#
+            ));
+            let events = al_vm::events::Registry::build(&l.program);
+            let written = global_triggers_changes(&events, &l, &ReachIndex::new(&events, &l), &[]);
+            let name = |&(o, g): &(usize, usize)| l.program.objects[o].globals[g].name.to_string();
+            written.iter().map(name).collect::<Vec<_>>()
+        };
+        assert_eq!(changed("Codeunit.Run(Id);"), ["ByRun"]);
+        assert!(changed("Id := 1;").is_empty());
+    }
+
     #[test]
     fn the_full_walk_is_the_walk_without_database_events_and_their_subscribers() {
         let src = r#"
@@ -2257,6 +2387,7 @@ pub(crate) mod tests {
             index: &index,
             out: ReachFacts::default(),
             summary: Summary::default(),
+            asked: BTreeSet::new(),
             unknown: false,
             unrun: HashSet::new(),
         };

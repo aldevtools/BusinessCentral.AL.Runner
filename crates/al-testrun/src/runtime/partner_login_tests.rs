@@ -35,7 +35,7 @@ fn partner(login: &str) -> String {
             procedure Get(): Integer begin exit(N); end; }}
         codeunit 60903 Wider {{ SingleInstance = true; var Cnt: Integer; Log: List of [Text]; Txt: Text; Calls: Integer; More: Text;
             procedure Put() begin Cnt := 1; end; procedure Get(): Integer begin exit(Cnt); end; }}
-        codeunit 60908 Flags {{ SingleInstance = true; var On: Boolean; Row: Record Other;
+        codeunit 60908 Flags {{ SingleInstance = true; var On: Boolean; Row: Record Other; Odd: List of [Decimal];
             procedure Put() begin On := true; end; procedure Sort() begin Row.SetCurrentKey(Blocked); end;
             procedure IsOn(): Boolean begin exit(On); end; }}
         codeunit 60905 \"Env Memo\" {{ SingleInstance = true; var Known: Boolean; SaaS: Boolean;
@@ -203,7 +203,7 @@ fn assert_only_the_reader_is_refused(login: &str, single: &str, read: &str, name
     assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{login}: {o:?}");
 }
 
-// A SingleInstance codeunit with a global of a type the probe did not measure (a Boolean, a record): its reads refuse.
+// A SingleInstance codeunit with a global of a type the probe did not measure (a List of [Decimal]): its reads refuse.
 #[test]
 fn a_partner_subscriber_that_sets_an_unmeasured_single_instance_refuses_its_reads() {
     for login in [
@@ -303,11 +303,11 @@ fn the_issue_8239_repro_reads_what_the_login_left_flagged() {
     assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
 }
 
-/// A Microsoft stand-in (`dep`, codeunits `id`) with a memo of a Boolean and a Decimal, `Dec Memo`; the partner login fills
-/// it, test `T` reads it.
+/// A Microsoft stand-in (`dep`, codeunits `id`) with a memo of a Boolean and a Decimal (and an unused List of
+/// [Decimal]), `Dec Memo`; the partner login fills it, test `T` reads it.
 fn run_dec_memo(publisher: &str, id: u32) -> OutcomesAndHits {
     let memo = format!(
-        "codeunit {id} \"Dec Memo\" {{ SingleInstance = true; var Known: Boolean; Rate: Decimal;
+        "codeunit {id} \"Dec Memo\" {{ SingleInstance = true; var Known: Boolean; Rate: Decimal; Odd: List of [Decimal];
             procedure Get(): Decimal begin if not Known then begin Rate := 1.5; Known := true; end; exit(Rate); end; }}"
     );
     let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
@@ -343,12 +343,12 @@ fn microsofts_codeunit_3703_keeps_what_the_login_left_flagged() {
 }
 
 // Neighbors that refuse the read: the same memo at another id of the Microsoft app (only 3702 and 3703 are measured), and
-// at id 3703 of the partner app (a Decimal global, a type no probe measured).
+// at id 3703 of the partner app (a List of [Decimal] global, a type no probe measured).
 #[test]
-fn a_memo_with_a_decimal_global_refuses_its_reads() {
+fn a_memo_with_a_list_of_decimal_global_refuses_its_reads() {
     let microsoft = "it is a codeunit of an app published by Microsoft other than 3702 and 3703";
-    let decimal = "its global Rate is of a type other than";
-    for (publisher, id, what) in [("Microsoft", 154, microsoft), ("Probe", 3703, decimal)] {
+    let unmeasured = "its global Odd is of a type other than";
+    for (publisher, id, what) in [("Microsoft", 154, microsoft), ("Probe", 3703, unmeasured)] {
         let (o, _) = run_dec_memo(publisher, id);
         let why = format!(
             "Dec Memo: OnAfterLogin raised to the login subscribers of the partner dependency apps changed it before the first test, and {what}"
@@ -1134,4 +1134,70 @@ fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
             [Test] procedure Shape() var L: Record \"Log Row\"; M: Record Mine; R: RecordRef; I: RecordId; begin M.No := 'A'; M.Insert(); I := M.RecordId(); L.Insert(); R.GetTable(L); if R.Get(I) then; end; }";
     let (o, _) = run_appends(get);
     assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{o:?}");
+}
+
+// A holder of another codeunit is judged by what the row-write subscribers change in that codeunit (al-runner issue 10624,
+// entry partner-login-memo-kept): `Holds Fed` holds one whose OnDatabaseInsert subscriber writes it, `Holds Read` one that
+// no such subscriber writes. Both holders are changed by the login; only the first one's reads are refused. Where no
+// compiled code writes a row the subscriber is not compiled: no insert is raised then, but BC still makes the setup ask at
+// company open, so with a subscriber of the ask no holder is known to keep the login's value.
+#[test]
+fn a_holder_of_a_codeunit_that_row_write_subscribers_change_refuses_its_reads() {
+    const INSERT: &str = "'OnDatabaseInsert', '', false, false)] local procedure I(RecRef: RecordRef)";
+    const ASK: &str = "'GetDatabaseTableTriggerSetup', '', false, false)] local procedure I(TableId: Integer;
+        var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)";
+    const WRITES: &str = "[Test] procedure Writes() var R: Record Row; begin R.Insert(); end;";
+    held_reads(INSERT, WRITES, [false, true]);
+    held_reads(ASK, WRITES, [false, true]);
+    held_reads(INSERT, "", [true, true]);
+    held_reads(ASK, "", [false, false]);
+}
+
+/// Runs a read of `Holds Fed`, whose held codeunit has the `Global Triggers` subscriber `subscriber`, and one of `Holds
+/// Read`, then the test `more`; `kept` says of each read whether it passes flagged or is refused.
+fn held_reads(subscriber: &str, more: &str, kept: [bool; 2]) {
+    let dep = "table 60984 Row { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+        codeunit 60985 Fed { SingleInstance = true; var D: Decimal; procedure Put() begin D := 1.5; end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", <subscriber> begin D := 2; end; }
+        codeunit 60986 Unfed{ SingleInstance = true; var D: Decimal; procedure Put() begin D := 1.5; end; }
+        codeunit 60987 \"Holds Fed\" { SingleInstance = true; var Held: Codeunit Fed; N: Integer;
+            procedure Put() begin Held.Put(); N := 1; end; procedure Get(): Integer begin exit(N); end; }
+        codeunit 60988 \"Holds Read\" { SingleInstance = true; var Held: Codeunit Unfed; N: Integer;
+            procedure Put() begin Held.Put(); N := 1; end; procedure Get(): Integer begin exit(N); end; }
+        codeunit 60989 Login {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+            local procedure L() var F: Codeunit \"Holds Fed\"; R: Codeunit \"Holds Read\"; begin F.Put(); R.Put(); end; }"
+        .replace("<subscriber>", subscriber);
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure ReadsFed() var C: Codeunit \"Holds Fed\"; begin if C.Get() <> 1 then Error('v'); end;
+            [Test] procedure ReadsRead() var C: Codeunit \"Holds Read\"; begin if C.Get() <> 1 then Error('v'); end;
+            <more> }"
+        .replace("<more>", more);
+    let (o, hits) = outcomes_and_hits_with(
+        &[
+            ("dep", &[], &sys(false)),
+            ("dep2", &["dep"], &dep),
+            ("main", &["dep2"], &tests),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    );
+    for (i, test) in ["ReadsFed", "ReadsRead"].into_iter().enumerate() {
+        let case = format!("{subscriber} | {more} | {test}: {o:?}");
+        if kept[i] {
+            assert_eq!(o[i].1, Outcome::Pass, "{case}");
+            // A refused read before it adds "ran-after-refused-step".
+            assert!(
+                marks(&hits, test).contains(&"partner-login-memo-kept"),
+                "{case} {hits:?}"
+            );
+        } else {
+            assert!(
+                not_run_for(&o[i].1, "its global Held is of a type other than"),
+                "{case}"
+            );
+        }
+    }
 }

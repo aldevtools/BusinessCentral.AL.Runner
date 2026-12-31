@@ -141,8 +141,8 @@ fn a_wrapper_cache_with_an_empty_setup_keeps_what_the_login_left_flagged() {
 }
 
 // A neighbor: the wrapper's setup subscriber runs a statement before it hands the ask on (cell W1's wrapper only hands it
-// on). The gate does not hold; the read is refused as on main (the cache's temporary records are of a type the memo rules do
-// not measure), and the test that reads nothing passes.
+// on). The gate does not hold; the read is refused as on main (the row-write events fill the cache, so the memo entry's
+// wider types are not measured for it: `login_value_types`), and the test that reads nothing passes.
 #[test]
 fn a_wrapper_that_does_more_than_hand_the_ask_on_keeps_the_read_refused() {
     let busy = format!("if TableId = 0 then exit; {PASS_ON}");

@@ -477,8 +477,8 @@ enum Kept {
 ///   partner subscriber of another app did, one of the two is of the codeunit's own app, and they changed other globals
 ///   (P2A_05: XApp A sets FromA, XApp B sets FromB); and it is codeunit 3702 or 3703 of an app published by Microsoft
 ///   (Environment Information Impl. and Server Setting Impl., filled by the XApp A subscriber's IsSaaS() call, P2A_06,
-///   P2A_11), or of an app of another publisher with globals that are all Boolean, Integer, Text or List of [Text]
-///   (P2XaLoginMemos.al codeunits 98490 to 98494).
+///   P2A_11), or of an app of another publisher with globals whose value types `login_value_types` names
+///   (P2XaLoginMemos.al codeunits 98490 to 98494; the other types: that entry's second probe).
 /// - Assumed through the entries of corpus PR 1571 (al-runner issue 8945, LmLoginCacheTests.al, LmLoginCacheTlTests.al):
 ///   `partner-login-env-info-pair`, 3702 changed by two subscribers of the same app, IsSandbox() first and IsSaaS() second,
 ///   both outside any `Global Triggers` raise (`login_memo::env_info_pair`, cell E1); `partner-login-microsoft-cache`, a
@@ -593,16 +593,13 @@ fn kept(
             )
         };
     }
-    let measured_type =
-        |ty: &RtType| matches!(ty, RtType::Boolean | RtType::Integer | RtType::Text(None)) || *ty == list_of_text;
-    match globals.iter().find(|g| !measured_type(&g.ty)) {
+    match crate::login_value_types::first_unmeasured(lowered, session, memo) {
         None => Kept::Assumed(Assumption::PartnerLoginMemoKept),
         Some(_) if all_earlier.is_empty() && crate::login_enum_list_cache::measured(lowered, memo, by) => {
             Kept::Assumed(Assumption::PartnerLoginEnumListCache)
         }
         Some(other) => Kept::Refused(format!(
-            "its global {} is of a type other than Boolean, Integer, Text and List of [Text]",
-            other.name
+            "its global {other} is of a type other than the ones measured for a login's change"
         )),
     }
 }
