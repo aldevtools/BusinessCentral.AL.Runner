@@ -283,7 +283,7 @@ impl Session {
                 | ir::CalcValue::UpperLimit(f)
                 | ir::CalcValue::UpperLimitOfFilter(f)
                 | ir::CalcValue::FieldFilter(f) => Some((table, f)),
-                ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) => None,
+                ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) | ir::CalcValue::QuotedFilter(_) => None,
             });
             let of_source = calc
                 .conds

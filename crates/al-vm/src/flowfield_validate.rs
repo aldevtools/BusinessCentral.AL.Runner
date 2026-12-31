@@ -270,7 +270,7 @@ impl Session {
                 ir::CalcValue::UpperLimit(q) | ir::CalcValue::UpperLimitOfFilter(q) | ir::CalcValue::FieldFilter(q) => {
                     (q, false)
                 }
-                ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) => {
+                ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) | ir::CalcValue::QuotedFilter(_) => {
                     plain = false;
                     continue;
                 }
@@ -345,7 +345,7 @@ impl Session {
                     }
                     _ => return refuse(f, "a const() condition on a field of a type that is not measured"),
                 },
-                ir::CalcValue::Filter(_) => match parsed() {
+                ir::CalcValue::Filter(_) | ir::CalcValue::QuotedFilter(_) => match parsed() {
                     Some(e) => (e, false),
                     None => return refuse(f, "a filter() condition that keeps every row"),
                 },
@@ -401,6 +401,10 @@ impl Session {
                     Permitted::Value(v.clone())
                 }
                 _ if code_or_integer => permitted(&expr),
+                // A quoted literal on a Text source gives its lowest value too (corpus:"QCF Quoted Filter Tests").
+                _ if matches!(c.value, ir::CalcValue::QuotedFilter(_)) && matches!(sty, RtType::Text(_)) => {
+                    permitted(&expr)
+                }
                 _ => Permitted::Unmeasured,
             };
             match permitted {
