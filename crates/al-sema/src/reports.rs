@@ -164,6 +164,8 @@ pub struct Layout {
     pub dataset_reasons: Vec<String>,
     /// The `labels` section: (name, text).
     pub labels: Vec<(String, String)>,
+    /// `ir::Report::unserved_label`.
+    pub unserved_label: Option<String>,
     /// The layouts of the `rendering` section: (name, type lower-case, LayoutFile as written, MimeType).
     pub rendering: Vec<(String, String, String, String)>,
     /// `DefaultRenderingLayout`.
@@ -178,12 +180,12 @@ pub struct Layout {
     pub preview_hidden: bool,
 }
 
-/// Why a SaveAs is refused for a `labels` section with `label(Name; ..)` entries: which text each language gets is not
-/// served, so the dataset would be written without the label.
+/// `ir::Report::unserved_label` of one `labels` section: which text each language gets is not served, and no case
+/// measures what the Word data set part writes for such an entry.
 fn label_entry_refusal(section: &ast::Section) -> Option<String> {
     let entry = section.sections().next()?;
     Some(format!(
-        "label(Name; ..) entry {} in a labels section (its text in the dataset is not supported yet)",
+        "label(Name; ..) entry {} in a labels section (what the dataset or the Word data set part has for it is not supported yet)",
         entry.args().first().cloned().unwrap_or_default()
     ))
 }
@@ -466,6 +468,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         layout_file_missing: layout_file_missing(obj),
         dataset_reasons: Vec::new(),
         labels: Vec::new(),
+        unserved_label: None,
         rendering: rendering_layouts(obj),
         layout_properties: [("RDLCLayout", "rdlc"), ("WordLayout", "word"), ("ExcelLayout", "excel")]
             .iter()
@@ -582,7 +585,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
             "labels" => {
-                out.dataset_reasons.extend(label_entry_refusal(&top));
+                out.unserved_label = label_entry_refusal(&top).or(out.unserved_label.take());
                 match label_entries(&top) {
                     Ok(l) => out.labels.extend(l),
                     Err(why) => out.dataset_reasons.push(why),
@@ -892,6 +895,8 @@ pub struct ExtLayout {
     pub labels: Vec<(String, String)>,
     /// Why a SaveAs of the base report is refused (`Layout::dataset_reasons`); a run that writes no dataset runs.
     pub dataset_reasons: Vec<String>,
+    /// `ir::Report::unserved_label`.
+    pub unserved_label: Option<String>,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
     /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
@@ -937,6 +942,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         reasons: Vec::new(),
         labels: Vec::new(),
         dataset_reasons: Vec::new(),
+        unserved_label: None,
         output: Vec::new(),
         layouts: Vec::new(),
         layout_properties: al_ir::report_layouts::layout_property_files(|n| object_property(obj, n))
@@ -1035,7 +1041,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
             "requestpage" => {}
             // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
             "labels" => {
-                out.dataset_reasons.extend(label_entry_refusal(&top));
+                out.unserved_label = label_entry_refusal(&top).or(out.unserved_label.take());
                 match label_entries(&top) {
                     Ok(l) => out.labels.extend(l),
                     Err(why) => out.reasons.push(format!("reportextension {why}")),
@@ -1715,6 +1721,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         layout: layout.default_layout,
         labels: layout.labels.clone(),
         dataset_unsupported: layout.dataset_reasons.clone(),
+        unserved_label: layout.unserved_label.clone(),
         layout_file_missing: layout.layout_file_missing,
         rendering_layouts: layout
             .rendering

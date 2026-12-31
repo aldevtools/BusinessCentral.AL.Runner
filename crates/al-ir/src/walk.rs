@@ -1296,6 +1296,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         layout: _,
         labels: _,
         dataset_unsupported: _,
+        unserved_label: _,
         layout_file_missing: _,
         rendering_layouts: _,
         default_rendering_layout: _,

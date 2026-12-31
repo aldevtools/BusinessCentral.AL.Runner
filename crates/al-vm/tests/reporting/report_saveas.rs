@@ -1496,6 +1496,14 @@ fn save_as_of_a_report_with_a_label_entry_is_refused_not_written_without_the_lab
 }
 
 #[test]
+fn word_xml_part_of_a_report_with_a_label_entry_is_refused_not_written_without_the_label() {
+    for id in [68388, 68389] {
+        let why = refusal(&format!("begin exit(Report.WordXmlPart({id})); end;"));
+        assert!(why.contains("label(Name; ..)"), "{id}: {why}");
+    }
+}
+
+#[test]
 fn caption_labels_come_before_declared_labels_on_a_report_of_one_data_item() {
     let text = f("var H: Codeunit Helpers; P: Record \"Probe Rep Parent\"; begin
             P.DeleteAll(); exit(H.Dataset(Report::\"Probe Labels One Item\", '')); end;");
