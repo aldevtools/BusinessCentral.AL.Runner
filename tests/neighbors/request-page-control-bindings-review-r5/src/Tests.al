@@ -23,17 +23,12 @@ codeunit 77199 "NB R5 Tests"
     end;
 
     [Test]
-    procedure T2_ViewWithoutRequestPage()
+    [HandlerFunctions('RunHandler')]
+    procedure T2_ViewWithoutAndOnRequestPage()
     begin
         Log.Take();
         Report.Run(Report::"NB R5 Run", false);
         Expect('<|Id|Yes>', Log.Take());
-    end;
-
-    [Test]
-    [HandlerFunctions('RunHandler')]
-    procedure T3_ViewOnRequestPage()
-    begin
         Report.Run(Report::"NB R5 Run");
     end;
 
