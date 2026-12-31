@@ -1,10 +1,11 @@
-# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit, refuse_unmade_asks
+# gate: al-testrun/src/partner_login.rs, PartnerLogin::serves; al-testrun/src/runtime/second_login.rs, run_codeunit, asked_before
 # ONE VALUE MORE THAN THIS TABLE: a holder that only setup subscribers of other apps changed is served too (test
 # HolderAlsoChangedByAnotherAppsSetupSubscriber; corpus PR 3102, "LFC T Login Holders", T01). With any code of its own
 # app too it stays refused (test HolderAnAskFillsAlsoChangedByAnotherAppsSetupSubscriber).
 # installed Microsoft apps: the gate reads the loaded apps. This app loads no Base Application, ../partner-login-second-run-base
-# loads it; both are served. Without it a holder that only the asks of that app fill stays refused (test
-# HolderAnAskForABaseApplicationTableFills). A third app set gets the answer of one of the two.
+# loads it; both are served, each with the asks of its own set. Without it a holder that only the ask of a Base
+# Application table would fill keeps the login's value (test HolderAnAskForABaseApplicationTableFills). A third app set
+# gets the answer of one of the two.
 what the ask does with the holder	rule
 holder global types	rule
 app of the ask subscriber that changes the holder	cells	the holder's own

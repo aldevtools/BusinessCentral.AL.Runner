@@ -1,3 +1,3 @@
-# gate: al-testrun/src/runtime/second_login.rs, refuse_unmade_asks
+# gate: al-testrun/src/runtime/second_login.rs, asked_before
 # The other conditions of the second run: ../partner-login-second-run/axes.tsv.
 installed Microsoft apps	cells	the System Application and the Base Application

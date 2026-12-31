@@ -72,8 +72,11 @@ codeunit 60972 "PL Tests"
     var
         Counter: Codeunit "PL Counter";
     begin
-        if Counter.Count() < 0 then
-            Error('count');
+        // Without the Base Application BC asks 2000000073 and 9008 before the login (corpus PR 3102, "LFS T First
+        // Session".T01_TablesAskedBeforeTheLogin). One ask of 2000000073, one of 154 (the stand-in's own write), 100 from
+        // the login.
+        if Counter.Count() <> 102 then
+            Error('count %1', Counter.Count());
     end;
 
     [Test]
@@ -81,8 +84,9 @@ codeunit 60972 "PL Tests"
     var
         PerTable: Codeunit "PL Per Table";
     begin
-        if PerTable.Count() < 0 then
-            Error('count');
+        // One entry for 154 and one from the login. None for 472: BC does not ask it without the Base Application.
+        if PerTable.Count() <> 2 then
+            Error('count %1', PerTable.Count());
     end;
 
     [Test]

@@ -138,8 +138,9 @@ codeunit 60973"PL Shared Tests"
     var
         Holder: Codeunit "PL Deep Counter";
     begin
-        if Holder.Get() < 0 then
-            Error('count');
+        // One bump for the ask of 2000000073 and one for the ask of 154.
+        if Holder.Get() <> 2 then
+            Error('count %1', Holder.Get());
     end;
 
     local procedure Expect(Actual: Text; Expected: Text)
