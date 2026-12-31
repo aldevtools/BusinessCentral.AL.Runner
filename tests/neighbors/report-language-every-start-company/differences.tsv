@@ -20,5 +20,4 @@ N Company Tests::P_sess3_global1033_pre1031	ASSUMED report-language-every-start 
 N Company Tests::E_sess1_country_post	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a failing trigger does not let an unwritable dataset run
 N Company Tests::E_sess1_country_post_static	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a failing trigger does not let an unwritable dataset run
 N Company Tests::E_sess1_country_post_ready	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a failing trigger does not let an unwritable dataset run
-N Company Tests::E_pre1031_country_post_labels	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a failing trigger does not let an unwritable dataset run
-N Company Tests::E_sess1_row_post	ASSUMED report-language-every-start,saveas-init-and-post-report-error (corpus PR 3103, corpus PR 2582): the start is served, the error of OnPostReport is swallowed as main does for other starts
+N Company Tests::E_sess1_row_post	ASSUMED ran-after-refused-step,report-language-every-start,saveas-init-and-post-report-error (corpus PR 3103, corpus PR 2582): the start is served, the error of OnPostReport is swallowed as main does for other starts

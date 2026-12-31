@@ -67,6 +67,15 @@ codeunit 50102 "U Tests"
 {
     Subtype = Test;
 
+    // Control: en-US reads no German translation file.
+    [Test]
+    procedure Control_Session1033()
+    var
+        Run: Codeunit "U Run";
+    begin
+        Run.Save(1033);
+    end;
+
     // Session 1031: main refused the start; the unreadable report caption refuses it too.
     [Test]
     procedure BadCaption_Session1031()

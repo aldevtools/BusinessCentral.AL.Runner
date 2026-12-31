@@ -1,2 +1,2 @@
 # key	entry
-U Tests::BadCaption_Session1031	ASSUMED report-language-every-start (corpus PR 3103): refused on both sides, a report caption that cannot be read
+U Tests::BadCaption_Session1031	REFUSED the caption of report U Rep in a SaveAs dataset in language 1031
