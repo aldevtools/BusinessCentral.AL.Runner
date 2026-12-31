@@ -152,6 +152,19 @@ codeunit 77177 "NB RV Tests"
         CheckSeen('7|CD');
     end;
 
+    // The section variable of a stored report comes back when the parameters text opens the page again.
+    [Test]
+    [HandlerFunctions('ReopenHandler')]
+    procedure SectionVariableComesBackOnReopen()
+    var
+        Text: Text;
+    begin
+        Reopened := false;
+        Text := Report.RunRequestPage(Report::"NB RV Stored");
+        Reopened := true;
+        Report.RunRequestPage(Report::"NB RV Stored", Text);
+    end;
+
     local procedure CheckSeen(Expected: Text)
     var
         Seen: Record "NB RV Seen";
@@ -159,6 +172,20 @@ codeunit 77177 "NB RV Tests"
         Seen.Get(1);
         if Seen.Txt <> Expected then
             Error('seen %1', Seen.Txt);
+    end;
+
+    var
+        Reopened: Boolean;
+
+    [RequestPageHandler]
+    procedure ReopenHandler(var RP: TestRequestPage "NB RV Stored")
+    begin
+        if not Reopened then
+            RP.SectionCode.SetValue('ab')
+        else
+            if RP.SectionCode.Value <> 'AB' then
+                Error('value %1', RP.SectionCode.Value);
+        RP.OK().Invoke();
     end;
 
     [RequestPageHandler]
