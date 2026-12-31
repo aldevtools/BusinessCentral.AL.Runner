@@ -19,7 +19,7 @@ use al_builtins::record_op::RecordOp;
 
 /// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
 #[derive(Clone, Default)]
-pub(in crate::pages) enum LastRowRead {
+pub(crate) enum LastRowRead {
     /// The row it shows.
     #[default]
     Shown,
