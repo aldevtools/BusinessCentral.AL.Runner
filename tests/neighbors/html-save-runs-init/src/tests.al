@@ -741,4 +741,25 @@ codeunit 50131 "HSI Tests"
         Log.SetRaising(false);
         Expect('boom|1|i;', GetLastErrorText() + '|' + Rep.Poke() + '|' + Log.Take());
     end;
+
+    // No cell has a report without a layout that declares its request page: main's answer stays.
+    [Test]
+    procedure T63_NoLayout_NoRequestPage_TwoHtmlSaves()
+    var
+        Rep: Report "HSI NoLayout NoPage";
+        O: OutStream;
+    begin
+        Start(O);
+        Expect('NoNo', Format(Rep.SaveAs('', ReportFormat::Html, O)) + Format(Rep.SaveAs('', ReportFormat::Html, O)));
+    end;
+
+    [Test]
+    procedure T64_NoLayout_DeclaredPage_TwoHtmlSaves()
+    var
+        Rep: Report "HSI NoLayout Page";
+        O: OutStream;
+    begin
+        Start(O);
+        Expect('NoNo', Format(Rep.SaveAs('', ReportFormat::Html, O)) + Format(Rep.SaveAs('', ReportFormat::Html, O)));
+    end;
 }

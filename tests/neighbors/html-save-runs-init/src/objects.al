@@ -334,6 +334,44 @@ report 50109 "HSI NoInit"
     }
 }
 
+report 50123 "HSI NoLayout NoPage"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+    end;
+}
+
+report 50124 "HSI NoLayout Page"
+{
+    dataset
+    {
+        dataitem(Numbers; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+
+    requestpage
+    {
+    }
+
+    trigger OnInitReport()
+    begin
+    end;
+}
+
 report 50110 "HSI TwoRdlc"
 {
     UseRequestPage = false;

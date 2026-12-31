@@ -44,6 +44,20 @@ HSI Tests::T57_Raised_Run	ASSUMED ran-after-refused-step,report-html-save-init (
 HSI Tests::T58_Raised_Execute	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 HSI Tests::T59_Raised_XmlStatement	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 HSI Tests::T60_Quit_XmlStatement	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
-# Kept at main's answer, no row (BC's cell is Rdlc_RaiseThenQuits or Page_RaiseThenQuits of corpus PR 3119):
-# a rerun that quits after a `Rep.Run()` that raised (Run gives the variable a new instance, the raise is forgotten),
-# and a report with a request page and no layout (the rerun gate `html_layout` does not serve it).
+HST Tests::Table_Rdlc_Returned	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Rdlc_RaisedOnce	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Rdlc_RaisedTwice	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Rdlc_QuitFirst	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Rdlc_QuitInRerun	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_RdlcPage_Returned	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_RdlcPage_RaisedOnce	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_RdlcPage_RaisedTwice	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_RdlcPage_QuitFirst	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_RdlcPage_QuitInRerun	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Page_Returned	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Page_RaisedOnce	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Page_RaisedTwice	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Page_QuitFirst	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HST Tests::Table_Page_QuitInRerun	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T51_HtmlSave_Run_HtmlSave	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+# T61 to T64 keep main's answer and have no row: no OnInitReport, or no layout and a declared request page (no cell).

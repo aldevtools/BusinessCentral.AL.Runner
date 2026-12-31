@@ -1,5 +1,10 @@
 # gate: al-vm/src/report_save/html_init.rs, html_layout and init_before_format_error
 # gate: al-vm/src/reports/target_format.rs, every_trigger_read
+# gate: al-vm/src/reports/variable_state.rs, states_measured and no_layout_with_page
+state: OnInitReport trigger	cells	yes
+state: report kind	cells	RDLC, no request page|RDLC with request page|no layout, request page not declared
+state: use	cells	procedure call|Run|Execute empty|Html save|Xml save statement
+state: how the variable got its state	rule
 # axis	kind	served or reason
 html: default layout	cells	RDLC|Word
 html: layout declaration	cells	property|rendering section

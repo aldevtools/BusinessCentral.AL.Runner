@@ -76,3 +76,21 @@ static: error kind	Label with parameters, Word only	corpus-pr3119:"H8 Html Globa
 static: error kind	failed Get, Word only	corpus-pr3119:"H8 Html Globals Tests"/Word_ById_InitFailedGet
 static: Word only start	stream, server file, RecordRef; error	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitError
 static: Word only start	stream, server file, RecordRef; quit	corpus-pr3119:"H8 Html Matrix Tests"/Word_InitQuit
+state: OnInitReport trigger	yes	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: OnInitReport trigger	no	NOT MEASURED not in the probe
+state: report kind	RDLC, no request page	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: report kind	RDLC with request page	corpus-pr3119:"H8 Init State Tests"/Table_RdlcPage_Returned
+state: report kind	no layout, request page not declared	corpus-pr3119:"H8 Init State Tests"/Table_Page_Returned
+state: report kind	no layout, request page declared	NOT MEASURED not in the probe
+state: report kind	Word or Excel default layout	NOT MEASURED not in the probe
+state: use	procedure call	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst
+state: use	Run	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Execute empty	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Html save	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	Xml save statement	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: use	RunModal, RunRequestPage, Execute with parameters, Print, other save formats, file saves, CLEAR	NOT MEASURED not in the probe
+state: how the variable got its state	returned	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_Returned
+state: how the variable got its state	raised once	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_RaisedOnce
+state: how the variable got its state	raised twice	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_RaisedTwice
+state: how the variable got its state	quit at the first use	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitFirst
+state: how the variable got its state	quit in a rerun	corpus-pr3119:"H8 Init State Tests"/Table_Rdlc_QuitInRerun
