@@ -1,0 +1,24 @@
+# gate: al-vm/src/pages/open/read_denial.rs, page_open_read_denial
+catcher frame	rule
+open route	cells	Page.Run|page variable Run|OpenView|OpenEdit
+page type	cells	List|Card
+page caption	rule
+row count	no-shape	the gate serves only the first row's trigger, whatever the number of rows
+read statement	no-shape	the gate marks the DB:ClientReadDenied code, whichever read raised it
+catcher TryFunction	cells	no
+catcher Codeunit.Run result used	cells	no
+open route OpenNew	cells	no
+page handler	cells	no
+record handed to the page	cells	no
+another trigger	cells	no
+another page type	cells	no
+page extension	cells	no
+denied row	cells	first
+parts	cells	none
+page triggers	cells	only OnAfterGetRecord and the close triggers
+page properties	cells	PageType, SourceTable, Caption
+controls	cells	repeater and fields
+nested open in the load	cells	no
+opening frame route	rule
+field binding	cells	a stored field of Rec
+page procedure before Run	cells	no
