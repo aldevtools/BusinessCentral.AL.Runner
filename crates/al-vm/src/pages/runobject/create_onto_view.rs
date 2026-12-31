@@ -62,7 +62,7 @@ impl Session {
 /// A Card (also a page without a PageType), Document or List target.
 pub(super) fn page_type_measured(engine: &Engine, target: usize) -> bool {
     let page_type = engine.object_facts[target].page_type.as_ref();
-    page_type.is_none_or(|t| matches!(&*t.lower(), "card" | "document" | "list"))
+    page_type.is_none_or(|t| matches!(t.lower(), "card" | "document" | "list"))
 }
 
 /// A `RunPageView` of a `where` clause only, the one the actions of the probe have.
