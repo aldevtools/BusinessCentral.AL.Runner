@@ -624,7 +624,7 @@ fn error(routine: &str) -> (String, String) {
     }
 }
 
-/// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain; `>` measured on a local BC alone.
+/// corpus PR 3097, "GFS Bare FlowField Tests"/BareFlowField_FindMethods_Plain; `>` with "GFS Bare Find Form Tests"/BareFind_ObjectZero.
 #[test]
 fn a_find_with_a_formula_less_flowfield_filter_names_the_table_with_the_id_0() {
     for routine in [

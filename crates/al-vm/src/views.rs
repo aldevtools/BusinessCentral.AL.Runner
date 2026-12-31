@@ -120,6 +120,25 @@ impl Session {
         Ok(answer)
     }
 
+    /// The key a Find names when no row meets it: the primary key, and before it the current key for the key text of a
+    /// Find over a formula-less FlowField ([`crate::filter_order::key_text_fields`]).
+    pub(crate) fn find_miss_identification(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        fields: &[Value],
+        bare: Option<BareFind>,
+    ) -> Result<String, Signal> {
+        if bare != Some(BareFind::KeyText) {
+            return self.identification(t, fields);
+        }
+        let named = crate::filter_order::key_text_fields(&t.keys, rec.borrow().key);
+        if named != t.keys[0] {
+            crate::filter_order::mark();
+        }
+        self.identification_of(t, fields, &named)
+    }
+
     /// Whether a row of `rec` (under MarkedOnly a marked one) meets every filter but those on the FlowFields without a
     /// CalcFormula. Read on a copy of the record.
     fn row_meets_the_other_filters(

@@ -1151,15 +1151,7 @@ impl Session {
                                 }
                                 // Pinned by corpus:"LT FE Find" TV_Find_TableWithRows_NoMatch, TV_Find_EmptyTable_KeyNotDefault (was assumption `find-miss-key-text`).
                             }
-                            let id = if bare == Some(BareFind::KeyText) {
-                                let named = crate::filter_order::key_text_fields(&t.keys, rec.borrow().key);
-                                if named != t.keys[0] {
-                                    crate::filter_order::mark();
-                                }
-                                self.identification_of(&t, &fields, &named)?
-                            } else {
-                                self.identification(&t, &fields)?
-                            };
+                            let id = self.find_miss_identification(rec, &t, &fields, bare)?;
                             let message = if which == "=" || bare == Some(BareFind::KeyText) {
                                 format!(
                                     "The {} does not exist. Identification fields and values: {id}",
