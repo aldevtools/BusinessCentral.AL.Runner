@@ -28,3 +28,4 @@ NHE Round Tests::NewRecordOnlyPartAction	ASSUMED host-new-empty-part,ran-after-r
 NHE Round Tests::NewRecordOnlyPartKeyClose	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 2952, corpus PR 3171)
 NHE Tests::PartWithOnFindRecord	ASSUMED host-new-empty-part (corpus PR 2952, corpus PR 3171)
 NHE Tests::PartWithTwoLinks	ASSUMED host-new-empty-part (corpus PR 2952, corpus PR 3171)
+NHE Shape Tests::TypedKeyThenNext	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 3175)

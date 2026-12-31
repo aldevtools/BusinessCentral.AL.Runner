@@ -32,7 +32,8 @@ impl Session {
     /// the line of a part that shows one once too few (cell Doc_FI_T_PA_L).
     pub(super) fn leaves_typed_line(&self, method: PageOp, host: &St, parts: &[(usize, St)]) -> bool {
         let measured_type = match method.method() {
-            PageMethod::GoToKey | PageMethod::GoToRecord => self.host_page_type(host) == "document",
+            PageMethod::GoToKey => self.host_page_type(host) == "document",
+            PageMethod::GoToRecord => false,
             _ => matches!(
                 self.host_page_type(host),
                 "document" | "listplus" | "list" | "worksheet"
