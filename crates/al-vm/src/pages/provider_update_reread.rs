@@ -85,11 +85,24 @@ impl Session {
             if rows == 1 {
                 return Ok(true);
             }
-        } else if rows != 1 || !part.borrow().update_reread_no_row {
+        } else if rows != 1 || !part.borrow().update_reread_no_row || !self.linked_fact_box_is_temporary(host, part) {
             return Ok(false);
         }
         let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
         Ok(!save && card && rec.borrow().temporary && self.declares(part, "onfindrecord"))
+    }
+
+    fn linked_fact_box_is_temporary(&self, host: &St, provider: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, host);
+        self.shown_and_hidden_parts(host).iter().any(|(i, p)| {
+            page.controls[*i]
+                .part_link
+                .as_ref()
+                .and_then(|l| l.provider)
+                .is_some_and(|c| Self::shown_part(host, c).is_some_and(|s| Rc::ptr_eq(&s, provider)))
+                && self.page_rec(p).borrow().temporary
+        })
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {
@@ -188,6 +201,7 @@ impl Session {
                         let object = p.borrow().object as usize;
                         self.has_source(&p)
                             && self.engine.object_facts[object].page_type_lower() == "cardpart"
+                            && self.measured_fact_box_source(&p)
                             && p.borrow().parts.is_empty()
                             && !self.part_is_provider(host, i)
                             && page_of(&engine, &p).extensions.is_empty()
@@ -205,6 +219,8 @@ impl Session {
             c.open && !c.draft && !c.dirty && c.parts.is_empty()
         };
         self.part_is_provider(host, control)
+            && !host_page.controls[control].factbox
+            && self.has_repeater(part)
             && linked_card_part
             && unlinked
             && state
@@ -217,6 +233,12 @@ impl Session {
             && !self.declares(part, "onaftergetrecord")
             && !self.declares(part, "onaftergetcurrrecord")
             && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord")
+    }
+
+    /// A temporary FactBox with OnFindRecord, or a stored one without it; neither with OnNextRecord.
+    fn measured_fact_box_source(&self, part: &St) -> bool {
+        let temporary = self.page_rec(part).borrow().temporary;
+        temporary == self.declares(part, "onfindrecord") && !self.declares(part, "onnextrecord")
     }
 
     /// Whether part `st` shows no row since the read of its `Update`.

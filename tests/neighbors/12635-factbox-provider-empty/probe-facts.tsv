@@ -15,8 +15,6 @@ OnFindRecord with OnNextRecord	both	corpus-pr3129:"FPE Provider Empty Tests"/Upd
 OnFindRecord with OnNextRecord	neither	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderFilteredEmpty_FactBoxGroupIsHidden
 Provider source	temporary	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
 Provider source	stored	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_StoredProviderRowsDeleted_FactBoxGroupIsHidden
-FactBox shape	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
-FactBox shape	stored without OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_StoredFactBoxWithABlankKeyRow_GroupIsHidden
 host open	OpenEdit	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
 Update asker	page-variable field OnValidate	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
 InsertAllowed	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
@@ -39,3 +37,10 @@ row stood on	another than the first of two or four	NOT MEASURED the probe header
 rows come back	other shapes	NOT MEASURED the probe header says so
 more than one row kept	Update(false) on a temporary Card part with find	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProvider_ReadsItsRowsAgainFromTheFirst
 more than one row kept	other shapes	NOT MEASURED the probe header says so
+FactBox shape	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+FactBox shape	stored without OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_StoredFactBoxWithABlankKeyRow_GroupIsHidden
+FactBox shape	other source and trigger pairs	NOT MEASURED no cell has them
+Provider area	Content	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Provider area	FactBoxes	NOT MEASURED no cell has it
+Provider layout	repeater	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
+Provider layout	without repeater	NOT MEASURED no cell has it

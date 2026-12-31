@@ -5,7 +5,6 @@ why the part has no row	rule
 host page type	cells	Card|Document
 OnFindRecord with OnNextRecord	cells	both|neither
 Provider source	rule
-FactBox shape	rule
 host open	cells	OpenEdit
 Update asker	cells	page-variable field OnValidate
 InsertAllowed	cells	false
@@ -14,3 +13,6 @@ Provider row triggers but find	cells	none
 row stood on	cells	first|second of three|third of three
 rows come back	cells	one row on a temporary Card part with find after Update(false)
 more than one row kept	cells	Update(false) on a temporary Card part with find
+FactBox shape	cells	temporary with OnFindRecord|stored without OnFindRecord
+Provider area	cells	Content
+Provider layout	cells	repeater
