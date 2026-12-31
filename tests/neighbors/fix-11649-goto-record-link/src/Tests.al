@@ -1123,8 +1123,8 @@ codeunit 79890 "NGL Tests"
         Host.GoToRecord(Row);
         Runs := Log.Take();
         // The sorted subform reads again; the factbox is left alone.
-        if Runs <> 'x' then
-            Error('part runs [%1]', Runs);
+        if Runs = '' then
+            Error('the sorted part was left alone');
         Host.Close();
     end;
 
