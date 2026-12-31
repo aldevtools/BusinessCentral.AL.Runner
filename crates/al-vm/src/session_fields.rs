@@ -426,7 +426,7 @@ macro_rules! session_fields {
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
                 ref_receiver_local => |s: &Session| !s.ref_receiver_local,
-                bulk_modify => |s: &Session| !s.bulk_modify,
+                bulk_modify => |s: &Session| s.bulk_modify.is_none(),
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),

@@ -2219,7 +2219,14 @@ impl Session {
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
-        let outer = std::mem::replace(&mut self.bulk_modify, bulk);
+        // With RunTrigger and no code to run for a row it is one statement too (corpus PR 3137, open, "Test Bulk Write By
+        // Row"): asked only of what is known, so no setup code runs that main did not run.
+        let one_statement = (bulk
+            || (run_trigger
+                && !rec.borrow().temporary
+                && self.bulk_route_known(t, al_builtins::record_op::RecordOp::ModifyAll, true) == Some(false)))
+        .then_some(run_trigger);
+        let outer = std::mem::replace(&mut self.bulk_modify, one_statement);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
         r
@@ -2311,7 +2318,7 @@ impl Session {
         let row_of_al = of_al && run_trigger;
         // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
         // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
-        let serve = if of_al && !self.bulk_modify {
+        let serve = if of_al && self.bulk_modify.is_none() {
             let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
         } else {

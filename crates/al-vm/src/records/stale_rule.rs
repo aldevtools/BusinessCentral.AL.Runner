@@ -101,6 +101,15 @@ impl Session {
                 Some(Value::BigInteger(n)) => Some(*n),
                 _ => None,
             });
+        let row = super::bulk_written_stale::StaleRow {
+            company: &company,
+            pk,
+            mine,
+            theirs,
+            committed,
+            origin,
+        };
+        self.bulk_written_refusal(t, rec, row, write)?;
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.
         if mine >= theirs || !committed.is_some_and(|c| mine < c) {
             return Ok(StaleVerdict::Fresh);
@@ -174,7 +183,7 @@ impl Session {
     ) -> Result<Contact, &'static str> {
         let tx = &self.tx;
         let row_touched = self.row_touched(t, company, pk);
-        let table_written = self.table_writes_known(t, company, pk)?;
+        let table_written = self.table_writes_known(t, company, pk, write)?;
         // The row written in the open transaction by something that is not a Record Modify of it (a page, a write the
         // runtime does not note): not measured.
         if theirs > tx.committed_row_version && !row_touched {
@@ -312,7 +321,7 @@ impl Session {
                 ["onbeforemodifyevent", "onaftermodifyevent"],
                 run_trigger,
             ),
-            StaleWrite::Delete => (
+            StaleWrite::Delete { .. } => (
                 ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
                 ["onbeforedeleteevent", "onafterdeleteevent"],
                 true,
@@ -415,7 +424,13 @@ impl Session {
     /// the runtime did not note, a Truncate, a Rename that rewrote related rows, an Insert, Delete or Rename of the row itself, a
     /// ModifyAll or DeleteAll of `t` that stopped, matched no row or included the row (the file header of corpus:"Test Record Stale Buffer Write" notes a
     /// Windows and Linux difference for a ModifyAll of the row itself).
-    fn table_writes_known(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> Result<bool, &'static str> {
+    fn table_writes_known(
+        &self,
+        t: &TableDef,
+        company: &Option<String>,
+        pk: &[Value],
+        write: StaleWrite,
+    ) -> Result<bool, &'static str> {
         if !self.stale_writes_noted() {
             return Err("after a write of the open transaction the runtime does not track");
         }
@@ -434,7 +449,12 @@ impl Session {
                         continue;
                     }
                     if end.counter == w.before {
-                        return Err("after a ModifyAll or DeleteAll of its table that matched no row");
+                        // As one statement it wrote the table; row by row it found nothing to do.
+                        match self.no_row_bulk_by_row(t, w, write) {
+                            Some(by_row) => table_written |= !by_row,
+                            None => return Err("after a ModifyAll or DeleteAll of its table that matched no row"),
+                        }
+                        continue;
                     }
                     let rows = &writes[i + 1..i + 1 + end.entries];
                     if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
