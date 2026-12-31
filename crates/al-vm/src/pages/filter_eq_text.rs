@@ -65,6 +65,15 @@ const EXTENDED_WORKSHEET_END: PinnedEnd = PinnedEnd {
     ..OPEN_EDIT_HIST_END
 };
 
+/// `EXTENDED_WORKSHEET_END` behind a trapped Run(): the source may be stored and the test opened nothing, so the refusal
+/// names neither.
+const TRAPPED_WORKSHEET_END: PinnedEnd = PinnedEnd {
+    reason: "a call of the test on a Worksheet that Run() of a page variable opened and Trap() caught, after the '=0' or \
+             '=1' filter, other than GetFilter, First, Next, GoToKey, a value read, Close or SetFilter with a measured \
+             text on an Enum field (not measured; al-runner issue 6924)",
+    ..EXTENDED_WORKSHEET_END
+};
+
 /// The properties of the `Hist*` pages of corpus:"WOE Tests" next to the plain ones, with their values.
 const HIST_PROPERTIES: [(&str, &str); 5] = [
     ("sourcetabletemporary", "true"),
@@ -337,7 +346,9 @@ impl Session {
         let fits = !new_row_of_the_test(st) && self.eq_text_extended_calls(st) && self.eq_text_extended_page(st, rec);
         if fits {
             al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
-            st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
+            let trapped = st.borrow().trapped_variable_run_edit();
+            let end = if trapped { TRAPPED_WORKSHEET_END } else { EXTENDED_WORKSHEET_END };
+            st.borrow_mut().pinned_end = Some(end);
         }
         fits
     }
