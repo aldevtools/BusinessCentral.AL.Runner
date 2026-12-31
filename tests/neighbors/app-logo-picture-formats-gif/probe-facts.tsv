@@ -39,4 +39,5 @@ icon JPEG header	JFIF with another density or version	NOT MEASURED in any corpus
 # JPEG trailing bytes or restart markers	served as the frame says	local 28.5 and 29.0
 # logo pixel frame size	1000x200 and 6000x6000	local 28.5 and 29.0
 # JPEG DPI or EXIF orientation	no effect	local 28.5 and 29.0
-# icon JPEG header	JFIF units 1	local 28.5 and 29.0, 300 dpi: the file
+# icon JPEG header	JFIF 1.01 units 1 at 72, 96, 300; 1.02 units 1 at 96; 1 x 1 thumbnail	local 28.5 and 29.0: the file
+# icon JPEG header	Exif then none, units 0 1x1 or units 1 72 JFIF; Adobe APP14; quantization table	local 28.5 and 29.0: the file

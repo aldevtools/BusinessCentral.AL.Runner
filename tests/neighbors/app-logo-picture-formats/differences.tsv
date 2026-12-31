@@ -2,5 +2,11 @@ Logo Neighbors::PublishedLogoRow	ASSUMED app-logo-picture-formats (corpus PR 228
 Logo Neighbors::IconWithAGuidDescription	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
 Logo Neighbors::ImportWithATextDescription	ASSUMED app-logo-picture-formats,ran-after-refused-step (corpus PR 2282, corpus PR 2968)
 Logo Neighbors::IconHasAValueAndTheFileLength	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
-# IconBytesRead: Linux and Windows store different header bytes for this icon on the 29 series (runner issue 12717).
-Logo Neighbors::IconBytesRead	REFUSED the bytes of a JPEG logo's Guided Experience icon from the 29 series
+Logo Neighbors::IconLengthWithoutCalcFields	ASSUMED app-logo-picture-formats,blob-stored-size-rule (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconBytesRead24x16	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconBytesRead16x8	ASSUMED app-logo-jpeg-sizes,app-logo-picture-formats (corpus PR 2968)
+Logo Neighbors::IconOfUnits1At96IsTheFile	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+# The two rows below import a header nobody measured: the icon keeps main's answer (no size, mime application/octet-stream).
+# The flag comes from reading the logo's own row, which the app needs to get the bytes.
+Logo Neighbors::IconOfUnits1At150HasNoSize	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
+Logo Neighbors::IconOfUnits0At72HasNoSize	ASSUMED app-logo-picture-formats (corpus PR 2282, corpus PR 2968)
