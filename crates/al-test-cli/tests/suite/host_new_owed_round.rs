@@ -11,6 +11,20 @@ fn part_without_a_row_has_a_blank_line_of_before_and_a_typed_name_runs_it_twice(
     all_pass(run_with_deps(&[], FIXTURE));
 }
 
+/// A part without a link is not of the owed-round shape: `New()` refills it as before, and so keeps its refusal.
+#[test]
+fn a_part_without_a_link_keeps_the_refusal_at_new() {
+    let link = "part(Lines; \"HNO Lines\") { ApplicationArea = All; SubPageLink = \"Head No.\" = field(\"No.\"); }";
+    assert_eq!(FIXTURE.matches(link).count(), 1);
+    let src = FIXTURE.replace(link, "part(Lines; \"HNO Lines\") { ApplicationArea = All; }");
+    let outcomes = run_with_deps(&[], &src);
+    assert!(
+        outcomes.iter().any(|(name, o)| name.contains("EditRowNewKey")
+            && matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+        "{outcomes:?}"
+    );
+}
+
 /// Only host reads and Close are measured after the two rounds of a typed name: an action of the host refuses.
 #[test]
 fn a_call_after_the_rounds_of_a_typed_name_refuses() {

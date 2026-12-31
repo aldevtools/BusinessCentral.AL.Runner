@@ -159,6 +159,47 @@ page 50837 "HNO Find Doc"
     }
 }
 
+page 50838 "HNO OnlyFind Lines"
+{
+    PageType = ListPart;
+    SourceTable = "HNO Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "HNO Log";
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+}
+
+page 50839 "HNO OnlyFind Doc"
+{
+    PageType = Document;
+    SourceTable = "HNO Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "HNO OnlyFind Lines") { ApplicationArea = All; SubPageLink = "Head No." = field("No."); }
+        }
+    }
+}
+
 codeunit 50835 T
 {
     Subtype = Test;
@@ -225,6 +266,22 @@ codeunit 50835 T
         Wanted := 'F=><;N[H1];N[];N[H1];act;F=>;F=><;N[H1];N[];N[H1];';
         if Log.Take() <> Wanted then
             Error('wanted %1 got %2', Wanted, Log.Take());
+    end;
+
+    // A part with only OnFindRecord is not of this module's shape (no assumption): New() refills it as before and it runs.
+    [Test]
+    procedure OnlyFindPartRunsAtNew()
+    var
+        P: TestPage "HNO OnlyFind Doc";
+        Seen: Text;
+    begin
+        Init();
+        P.OpenEdit();
+        Log.Reset();
+        P.New();
+        Seen := Log.Take();
+        if StrPos(Seen, 'F=') = 0 then
+            Error('OnFindRecord did not run at New(): %1', Seen);
     end;
 
     // A non-key field typed on a view Document: two rounds, and Close runs none.

@@ -30,7 +30,7 @@ pub enum OwedRound {
     /// for the part's line first, OnFindRecord(`=>`).
     RanInAction(Unmeasured),
     /// Only host reads and Close are measured from here: the passes of a non-key field typed on a host opened for view ran, or
-    /// the part is one whose passes are not measured (`Session::passes_measured`).
+    /// the part is linked by const or filter entries only, whose passes are not measured.
     OnlyQuiet(Unmeasured),
     /// The test is moving the host off the line, and no refill reached the part yet (`leave_typed_line.rs`).
     LeftBehind(Unmeasured),
@@ -118,8 +118,9 @@ impl Session {
         self.engine.object_facts[host.borrow().object as usize].page_type_lower()
     }
 
-    /// Whether part `st` is of the shape that the host's `New()` leaves alone: a ListPart on a Card, Document, ListPlus, List or
-    /// Worksheet host that is no part, no Provider.
+    /// Whether part `st` is of the shape that the host's `New()` leaves alone: a ListPart linked by at least one entry, no
+    /// Provider, on a Card, Document, ListPlus, List or Worksheet host that is no part. A part without a link and a part whose
+    /// only code is OnFindRecord are refilled as without this module.
     fn owed_round_shape(&self, st: &St) -> bool {
         let Some((host, control)) = Self::host_control_of(st) else {
             return false;
@@ -135,25 +136,23 @@ impl Session {
             && page_of(&self.engine, &host).controls[control]
                 .part_link
                 .as_ref()
-                .is_none_or(|l| l.provider.is_none())
+                .is_some_and(|l| l.provider.is_none() && !l.entries.is_empty())
+            && (self.part_observes(st, "onnewrecord")
+                || self.part_observes(st, "onaftergetcurrrecord")
+                || !self.declares(st, "onfindrecord"))
             && (host.borrow().mode == PageMode::View || self.takes_lines_on_edit_host(st, &host, control))
     }
 
-    /// Whether the passes after that `New()` are measured too: a part without a link or linked by at least one field.
-    fn passes_measured(&self, st: &St, host: &St, control: usize) -> bool {
-        let page = page_of(&self.engine, host);
-        let control = &page.controls[control];
-        control
-            .part_link
-            .as_ref()
-            .is_none_or(|l| l.entries.is_empty() || self.part_is_linked(host, st))
+    /// Whether the part's page, a page extension or a subscriber runs code on `trigger`.
+    fn part_observes(&self, part: &St, trigger: &str) -> bool {
+        let object = part.borrow().object as usize;
+        self.declares_or_ext_declares(part, trigger)
+            || self.engine.events.is_subscribed(object, &format!("{trigger}event"))
     }
 
     /// Whether the runner answers something else than BC for the empty part before the `New()` already, so that a pass here
     /// would hide it. Called with the fresh link filters on the part.
     /// - A Worksheet host opened for view: BC runs three rounds at the open (corpus PR 2952, HostNew_Worksheet_ViewRow).
-    /// - A part without a link on a host opened with OpenNew, also once the host is stored, or on an edit host on no row: six
-    ///   rounds at the open (HostNew_DocNoLink_TypedNew).
     /// - A const link on a host opened for view on no row: BC leaves the part's Rec blank (HostNew_DocConst_ViewEmpty).
     /// - An action of a host opened for view between its open and the `New()`: BC holds the link value on the part's Rec
     ///   (cell NoLine_H0_View).
@@ -162,8 +161,7 @@ impl Session {
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         let h = host.borrow();
         if h.mode != PageMode::View {
-            let no_row_or_open_new = !from_row || h.mode == PageMode::New;
-            return Ok(no_row_or_open_new && link.is_none_or(|l| l.entries.is_empty()));
+            return Ok(false);
         }
         let host_action =
             |c: &TreeCall| c.part.is_none() && c.control.is_some() && c.call == TestCall::Other(PageMethod::Invoke);
@@ -289,7 +287,8 @@ impl Session {
             return Ok(false);
         }
         let owed = child.borrow().owed_round;
-        let passes_measured = self.passes_measured(child, host, control);
+        // The passes after `New()` are measured for a part linked by at least one field, not by const or filter only.
+        let passes_measured = self.part_is_linked(host, child);
         let unmeasured = match owed.unmeasured() {
             Some(u) => u,
             None => {
@@ -317,9 +316,7 @@ impl Session {
                 u
             }
         };
-        if unmeasured == Unmeasured::Refused {
-            assume(Assumption::HostNewEmptyPart);
-        }
+        assume(Assumption::HostNewEmptyPart);
         child.borrow_mut().owed_round = if passes_measured {
             OwedRound::Owed(unmeasured)
         } else {
@@ -375,11 +372,10 @@ impl Session {
 
     /// Whether code of the part can see a pass.
     fn observes_pass(&self, part: &St) -> bool {
-        let object = part.borrow().object as usize;
         self.declares(part, "onfindrecord")
-            || ["onnewrecord", "onaftergetcurrrecord"].iter().any(|t| {
-                self.declares_or_ext_declares(part, t) || self.engine.events.is_subscribed(object, &format!("{t}event"))
-            })
+            || ["onnewrecord", "onaftergetcurrrecord"]
+                .iter()
+                .any(|t| self.part_observes(part, t))
     }
 
     /// Whether the part's table runs code as the round validates a linked field.
@@ -557,14 +553,6 @@ impl Session {
         let field_linked = self.part_is_linked(host, st);
         match step {
             Step::HostAction if owing || !dirty => pass,
-            // BC runs other rounds for a part without a link (cells Doc_ER_N_K, Doc_VW_N_K).
-            Step::Key
-                if parts
-                    .iter()
-                    .any(|(_, c)| Self::new_refused(c) && !self.part_is_linked(host, c)) =>
-            {
-                Due::Unmeasured
-            }
             Step::Key => pass,
             Step::OtherField if host_type == "list" => pass,
             Step::OtherField if view && host_type == "document" && owing => Due::Passes(2),
