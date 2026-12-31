@@ -268,7 +268,9 @@ impl Session {
                 .items
                 .iter()
                 .any(|i| i.columns.iter().any(|c| c.include_caption));
-        let Some(ds) = self.report.dataset.as_mut() else {
+        // A dataset in a held language does not follow a later assignment, the same language or another
+        // (`reports/held_language.rs`).
+        let Some(ds) = self.report.dataset.as_mut().filter(|d| d.held_language.is_none()) else {
             return Ok(());
         };
         let target = match n {

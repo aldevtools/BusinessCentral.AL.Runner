@@ -2443,6 +2443,7 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
+        self.hold_dataset_language(&mut fresh, &inst, variable_language.is_some());
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -2461,7 +2462,6 @@ impl Session {
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
         let outer_language = self.begin_report_language(&inst, variable_language, variable_language.is_some());
-        // Which language the dataset names after OnInitReport set one is not measured: it names the session's, as before.
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
@@ -3242,7 +3242,9 @@ impl Session {
                 push(label, &mut labels);
             }
         }
-        labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
+        for label in &schema.report().labels {
+            labels.push((self.dataset_report_label(schema.object, label), false));
+        }
         let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
@@ -3255,6 +3257,9 @@ impl Session {
             }
             for label in captions {
                 push(label, &mut labels);
+            }
+            if !x.labels.is_empty() {
+                self.hold_extension_labels(schema.object);
             }
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
@@ -3275,7 +3280,7 @@ impl Session {
     }
 
     /// The `<Name>Caption` labels of the IncludeCaption columns among `columns`, in their order.
-    fn caption_labels(&self, columns: &[ir::ReportColumn]) -> Vec<(String, String)> {
+    fn caption_labels(&mut self, columns: &[ir::ReportColumn]) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for c in columns.iter().filter(|c| c.include_caption && c.unsupported.is_none()) {
             let Some(t) = c
@@ -3288,7 +3293,7 @@ impl Session {
             let (Some(pos), Ok(name)) = (c.caption_field, dataset::dataset_name(&c.name)) else {
                 continue;
             };
-            out.push((format!("{name}Caption"), self.field_caption(&t, pos)));
+            out.push((format!("{name}Caption"), self.dataset_field_caption(&t, pos)));
         }
         out
     }
@@ -3356,7 +3361,7 @@ impl Session {
                     c.name
                 ));
             };
-            let label = (format!("{name}Caption"), self.field_caption(&ct, pos));
+            let label = (format!("{name}Caption"), self.dataset_field_caption(&ct, pos));
             let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
             if !ds.labels.contains(&label) {
                 ds.labels.push(label);
@@ -3554,6 +3559,7 @@ mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]
 mod header_tests;
+mod held_language;
 mod html_record;
 pub(crate) mod item_view;
 mod object_id;

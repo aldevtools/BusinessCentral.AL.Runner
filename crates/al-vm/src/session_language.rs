@@ -16,7 +16,6 @@ use std::rc::Rc;
 use al_builtins::value::Instance;
 
 use crate::Session;
-use crate::reports::format_region::language_culture;
 use crate::state::ReportStart;
 
 /// The session's `GlobalLanguage`; read with [`Session::global_language`], changed only by [`Session::set_language`].
@@ -103,7 +102,7 @@ impl Session {
 
     /// The run of report `inst` starts in the `Language` of the instance. Without one it starts in `around`, the language of
     /// the report around it. `caller_set` says that `around` is what the caller assigned to the variable. A `Language` a
-    /// trigger left on the instance is assumed, also in a later test; a SaveAs that starts in it writes its dataset in it.
+    /// trigger left on the instance is assumed, also in a later test. What a SaveAs writes then: `reports/held_language.rs`.
     pub(crate) fn begin_report_language(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
@@ -112,9 +111,8 @@ impl Session {
     ) -> OuterReportLanguage {
         let assigned = self.language_of_instance(inst).filter(|_| !caller_set);
         let fixed = caller_set || assigned.is_some();
-        if let Some(n) = assigned {
+        if assigned.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
-            self.write_dataset_in_held_language(n);
         }
         OuterReportLanguage {
             report: std::mem::replace(&mut self.report.curr_report_language, assigned),
@@ -126,16 +124,12 @@ impl Session {
         }
     }
 
-    /// The dataset of a SaveAs that starts in the held language `n` names that language's culture, with or without a
-    /// FormatRegion or a Labels block: 1031, 2057 and 3079 in session en-US. Another held language keeps the session's.
-    fn write_dataset_in_held_language(&mut self, n: i32) {
-        let saving = self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs);
-        if !saving || self.global_language() != 1033 || !matches!(n, 1031 | 2057 | 3079) {
-            return;
-        }
-        if let Some(ds) = self.report.dataset.as_mut() {
-            ds.language = language_culture(n).map(str::to_string);
-        }
+    /// What `read` answers in a session whose `GlobalLanguage` is `language`; nothing else of the session changes.
+    pub(crate) fn read_in_language<R>(&mut self, language: i32, read: impl FnOnce(&Self) -> R) -> R {
+        let session = std::mem::replace(&mut self.global_language.language, language);
+        let answer = read(self);
+        self.global_language.language = session;
+        answer
     }
 
     /// The report has ended: the report around it has its own languages again.
