@@ -944,7 +944,7 @@ impl Session {
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
             let rec = self.page_rec(st);
             self.reset_table_globals(&rec)?;
-            self.save_row(st)?;
+            self.save_row_before_action(st)?;
         }
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
@@ -978,7 +978,7 @@ impl Session {
         if dirty_reread_only && st.borrow().host.is_none() {
             // The edit reaches the server with the action, so the rows read after it hold it
             // (Name reads 'dirty' after the action in the same tests).
-            self.save_row(st)?;
+            self.save_row_before_action(st)?;
         }
         // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
         // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
@@ -1000,7 +1000,7 @@ impl Session {
                 && !self.declares(st, "onnextrecord")
                 || self.saves_edit_before_action(st));
         if saves_first {
-            self.save_row(st)?;
+            self.save_row_before_action(st)?;
         } else if was_dirty
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")

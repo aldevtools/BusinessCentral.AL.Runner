@@ -253,7 +253,8 @@ impl Session {
     /// The end of a host action. One that succeeds or ends with `Error('')` loads its parts once, by the link the save left,
     /// with a Find from the held line; its own reload made that load already, except after `Error('')`. One that fails
     /// loads nothing and runs no trigger of a part: the part keeps its row until the next step (corpus PR 3123 cells
-    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the action first saved a change of the host.
+    /// `BB_m_ok`, `BB_m_ee`, `BB_m_er`). `edited`: the test had changed the host's row. A save before the action that failed
+    /// is not measured: none of this applies, and the page stays as the error left it.
     pub(super) fn load_parts_the_save_left(
         &mut self,
         host: &St,
@@ -263,6 +264,8 @@ impl Session {
         let parts = host.borrow().parts.clone();
         let quiet = matches!(&ended, Err(Signal::Error(e)) if e.message.is_empty());
         let goes_on = quiet || ended.is_ok();
+        let save = host.borrow_mut().save_before_action.take();
+        let edited = edited && save == Some(true);
         for (_, child) in &parts {
             let mut c = child.borrow_mut();
             // The read before the action stays the last one of the part: the next host move finds from that line
@@ -272,7 +275,7 @@ impl Session {
             }
         }
         // A refusal or the end of the run ends the test.
-        if !host.borrow().open || !goes_on && !matches!(ended, Err(Signal::Error(_))) {
+        if save == Some(false) || !host.borrow().open || !goes_on && !matches!(ended, Err(Signal::Error(_))) {
             for (_, child) in &parts {
                 child.borrow_mut().action_save = ActionSave::None;
             }

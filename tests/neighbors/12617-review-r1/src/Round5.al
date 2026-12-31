@@ -14,6 +14,13 @@ table 80604 "NB SR Head"
     {
         key(PK; "No.") { Clustered = true; }
     }
+
+    // A failing save (Round6.al).
+    trigger OnModify()
+    begin
+        if Descr = 'T' then
+            Error('table');
+    end;
 }
 
 // A host without row triggers whose save changes the link when the test types D2 into Descr.

@@ -162,12 +162,20 @@ impl Session {
                 );
             }
             if !row_trigger {
-                self.save_row(st)?;
+                self.save_row_before_action(st)?;
             }
         }
         // The refresh the action asks for reads the row again.
         st.borrow_mut().refresh.ask_after_action();
         Ok(())
+    }
+
+    /// `save_row` of the edit an action saves before it runs. The page notes whether it went through: an error of this save
+    /// is not an error of the action (`load_parts_the_save_left`).
+    pub(super) fn save_row_before_action(&mut self, st: &St) -> Result<(), Signal> {
+        let saved = self.save_row(st);
+        st.borrow_mut().save_before_action = Some(saved.is_ok());
+        saved
     }
 
     fn save_before_page_var_validate_row(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
