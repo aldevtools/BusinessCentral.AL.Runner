@@ -61,3 +61,5 @@ HST Tests::Table_Page_QuitFirst	ASSUMED report-html-save-init,report-variable-st
 HST Tests::Table_Page_QuitInRerun	ASSUMED report-html-save-init,report-variable-started-once (corpus PR 3119)
 HSI Tests::T51_HtmlSave_Run_HtmlSave	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
 # T61 to T64 keep main's answer and have no row: no OnInitReport, or no layout and a declared request page (no cell).
+HSI Tests::T45_Raised_XmlSaveRuns	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)
+HSI Tests::T49_HtmlSave_Xml	ASSUMED ran-after-refused-step,report-html-save-init (corpus PR 3119)

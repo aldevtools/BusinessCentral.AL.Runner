@@ -563,9 +563,10 @@ codeunit 50131 "HSI Tests"
     end;
 
     [Test]
-    procedure T45_Raised_XmlSaveKept()
+    procedure T45_Raised_XmlSaveRuns()
     begin
-        Expect('poke=|boom|i; xml=Yes|ok| poke=1|ok|', Ops(true, 'poke', 'xml', 'poke'));
+        // A used Xml save after a raise runs OnInitReport again (cell r_Lu of the round 6 probe).
+        Expect('poke=|boom|i; xml=Yes|ok|i; poke=g1|ok|', Ops(true, 'poke', 'xml', 'poke'));
     end;
 
     [Test]
@@ -678,7 +679,7 @@ codeunit 50131 "HSI Tests"
     [Test]
     procedure T49_HtmlSave_Xml()
     begin
-        // Main refuses the second save here and no cell measures it, so no value is compared.
+        // Main refuses the second save here. The value is not compared, only the change from main.
         Expect('', Ops(false, 'html', 'xml', 'poke'));
     end;
 
