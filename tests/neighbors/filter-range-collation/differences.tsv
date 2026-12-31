@@ -114,5 +114,5 @@ FRC Queue Tests::Kept_BatchesOfATimestampTable	ASSUMED latin-accent-order (corpu
 FRC Queue Tests::Kept_AMediaTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::New_AnImportedRowQueuedBehind	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Main_PlainInsertAutoIncrementTable	ASSUMED latin-accent-order (corpus PR 3114)
-FRC Queue Tests::Main_SentByAGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_SentByAGet	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Main_StepsBcDoesNotSendAt	ASSUMED latin-accent-order (corpus PR 3114)

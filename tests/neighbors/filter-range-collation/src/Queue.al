@@ -105,6 +105,8 @@ codeunit 79721 "FRC Queue Tests"
         R.DeleteAll();
         R.K := 'zzlast';
         if R.Insert() then;
+        R.K := 'zzfirst';
+        if R.Insert() then;
     end;
 
     // Queues Rows plain Inserts, a variable each, runs Step, and modifies row At through another spelling.
@@ -115,6 +117,7 @@ codeunit 79721 "FRC Queue Tests"
         I: Integer;
     begin
         Clean();
+        Other.Get('zzlast');
         for I := 1 to Rows do begin
             V[I].K := 'Straße' + Format(I);
             V[I].Insert();
@@ -124,6 +127,12 @@ codeunit 79721 "FRC Queue Tests"
                 if Other.Count() = 0 then;
             'commit':
                 Commit();
+            'cachedget':
+                Other.Get('zzlast');
+            'flowother':
+                Other.CalcFields(CntOther);
+            'relation':
+                Other.Validate(Rel, 'zzlast');
         end;
         Respell(V[At], 'Straße' + Format(At), 'Strasse' + Format(At), WantKept, StrSubstNo('%1 of %2 %3', At, Rows, Step));
     end;
@@ -204,6 +213,21 @@ codeunit 79721 "FRC Queue Tests"
                 Other.Get(Old);
             'getmissing':
                 if Other.Get('nosuch') then;
+            'firstget':
+                Other.Get('zzfirst');
+            'cachedgettwice':
+                begin
+                    Other.Get('zzlast');
+                    Other.Get('zzlast');
+                end;
+            'cachedgetinsertcount':
+                begin
+                    Other.Get('zzlast');
+                    W.K := 'zznew';
+                    W.Insert();
+                    W.K := V.K;
+                    if Other.Count() = 0 then;
+                end;
         end;
         Respell(V, Old, New, WantKept, Step + ' ' + Old);
         if W.K <> Old then
@@ -270,16 +294,31 @@ codeunit 79721 "FRC Queue Tests"
         MainsAnswer('relation');
         MainsAnswer('cachedget');
         MainsAnswer('cachedgetlocked');
+        MainsAnswer('cachedgettwice');
+        MainsAnswer('cachedgetinsertcount');
     end;
 
-    // BC sends at these Gets. The runner cannot tell them from a Get BC has cached, so it keeps main's answer.
+    // BC sends at these Gets (corpus PR 3114, "Write Collation Sends": GetOfARowNeverReadSends,
+    // GetOfAReadRowAfterSelectLatestVersionSends, GetOfTheInsertedRowSends, GetOfAMissingRowSends), and a Count behind a cached
+    // Get sends the row alone (CountSendsAndOnlyTheLastRowKeeps).
     [Test]
-    procedure Main_SentByAGet()
+    procedure Kept_SentByAGet()
     begin
-        MainsAnswer('cachedgetcount');
-        MainsAnswer('getafterselectlatest');
-        MainsAnswer('getqueued');
-        MainsAnswer('getmissing');
+        One('firstget', true);
+        One('cachedgetcount', true);
+        One('getafterselectlatest', true);
+        One('getqueued', true);
+        One('getmissing', true);
+    end;
+
+    // The 5th Insert has sent the batch, so a step behind it changes nothing (corpus PR 3114, "Write Collation Sends":
+    // GetOfARowReadBeforeTheInsertsDoesNotSend, its cells of five rows).
+    [Test]
+    procedure Kept_FifthRowThenAStepBcDoesNotSendAt()
+    begin
+        Batch(5, 5, 'cachedget', true);
+        Batch(5, 5, 'flowother', true);
+        Batch(5, 5, 'relation', true);
     end;
 
     // Main's answer for a key spelled another way: the new trailing blank is written, another letter finds no row.
