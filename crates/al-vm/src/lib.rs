@@ -1519,7 +1519,6 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1541,7 +1540,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
-            backed_companies,
+            backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
