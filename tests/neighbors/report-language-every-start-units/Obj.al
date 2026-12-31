@@ -99,6 +99,15 @@ reportextension 50114 "N ExtPl Ext" extends "N ExtPl"
             column(Rx; Rx) { IncludeCaption = true; }
         }
     }
+
+    trigger OnPreReport()
+    begin
+        if ExtLog.Pre() <> 0 then
+            CurrReport.Language := ExtLog.Pre();
+    end;
+
+    var
+        ExtLog: Codeunit "N Log";
 }
 
 codeunit 50100 "N Log"
@@ -181,6 +190,30 @@ codeunit 50102 "N Run"
         if not Ok then
             Error('not saved: %1', GetLastErrorText());
         exit(Read(Blob));
+    end;
+
+    // ObjectId(true) of the variable outside the run, before and after its SaveAs.
+    procedure Outside(V: Integer; Session: Integer; Expected: Text)
+    var
+        R1: Report "N Txt";
+        Blob: Record "M Blob";
+        O: OutStream;
+        Got: Text;
+    begin
+        Seed();
+        GlobalLanguage(Session);
+        Log.Reset(0, 0);
+        if V <> 0 then
+            R1.Language := V;
+        Got := R1.ObjectId(true);
+        if Session <> 1036 then begin
+            Blob.Data.CreateOutStream(O, TextEncoding::UTF8);
+            R1.SaveAs('', ReportFormat::Xml, O);
+            Got += '|' + R1.ObjectId(true);
+        end;
+        GlobalLanguage(1033);
+        if Got <> Expected then
+            Error('want %1, got %2', Expected, Got);
     end;
 
     // One entry of the Labels block.
