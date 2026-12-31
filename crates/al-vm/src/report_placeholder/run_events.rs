@@ -378,7 +378,7 @@ impl Session {
         let registry = &self.engine.events.subscribers;
         let subs = registry.get(&platform).into_iter().flatten();
         subs.chain(forward.and_then(|key| registry.get(&key)).into_iter().flatten())
-            .filter(|s| Some(s.object) != own)
+            .filter(|s| Some(s.object) != own && s.can_run(|o| self.is_bound_object(o)))
             .any(|s| {
                 let r = &self.engine.program.objects[s.object].routines[s.routine];
                 r.locals[..r.params]
