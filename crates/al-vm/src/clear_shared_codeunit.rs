@@ -1185,10 +1185,6 @@ impl Session {
                 *v = Value::default_for(&RtType::Codeunit(object));
                 Ok(())
             }
-            (RtType::Codeunit(_), Value::Codeunit(rc)) if self.plain_codeunit(rc.borrow().object as usize) => {
-                self.cleared_store_reports(self.clear_place(p, f), rc);
-                Ok(())
-            }
             (RtType::Array(_, el), Value::Array(items))
                 if matches!(*el, RtType::Codeunit(_))
                     && items.borrow().iter().any(|e| {

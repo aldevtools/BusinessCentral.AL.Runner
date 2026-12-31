@@ -2761,7 +2761,8 @@ impl Session {
         self.profile_leave();
         let left = self.call_stack.pop();
         if self.report.cleared_running.any() {
-            self.cleared_report_call_ends(left, outcome.is_ok());
+            // `exit` leaves the routine as `Signal::Exit`: it returned.
+            self.cleared_report_call_ends(left, matches!(outcome, Ok(()) | Err(Signal::Exit(_))));
         }
         if let Some(scope) = test_scope {
             self.coverage_leave(scope);

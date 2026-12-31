@@ -167,6 +167,18 @@ codeunit 78689 "NCA Var Running Tests" implements "NCA Clearer"
     begin
         Store.RunCallingBack(this);
     end;
+
+    // Last: it reads the report variable after the running procedure returned, a new instance.
+    [Test]
+    procedure VarRunningReturned()
+    var
+        State: Text;
+    begin
+        Store.CallBackNoUse(this);
+        State := Store.State();
+        if State <> 'store=1 num=0 rows=0' then
+            Error('got %1', State);
+    end;
 }
 
 codeunit 78659 "NCA Numbers Running Tests" implements "NCA Clearer"

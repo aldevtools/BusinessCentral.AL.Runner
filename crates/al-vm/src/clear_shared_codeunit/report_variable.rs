@@ -1,7 +1,7 @@
 //! What `ClearAll()` does with a report variable of a store it resets ([`Session::report_gets_new_instance`], called by
-//! `Session::reset`), and `Clear` of such a store ([`Session::cleared_store_reports`]). A report that does not run gets a
-//! new instance for the measured uses and keeps its instance for every other (main's answer); [`measured_use`] names the
-//! measured report methods, `reports/excel_sheets.rs` `report_call` records a variable that had any other one.
+//! `Session::reset`). A report that does not run gets a new instance for the measured uses and keeps its instance for
+//! every other (main's answer); [`measured_use`] names the measured report methods, `reports/excel_sheets.rs`
+//! `report_call` records a variable that had any other one.
 //!
 //! For a report that runs, its [`Stage`] decides: where the report itself is at that moment, never a trigger of another
 //! report. The effect waits in [`ClearedRunning`] until the running call ends, and is dropped when the report touches a
@@ -55,8 +55,8 @@ struct Pending {
     serial: u64,
     /// The call is OnPreDataItem or OnAfterGetRecord: the run fails after it.
     item: bool,
-    /// The store and its global that gets a new instance; `None` for `Clear`, which gives the variable a new store.
-    global: Option<(Weak<RefCell<Instance>>, usize)>,
+    /// The store and its global that gets a new instance.
+    global: (Weak<RefCell<Instance>>, usize),
     /// The temporary records of the report.
     records: Vec<Weak<RefCell<RecordState>>>,
 }
@@ -140,7 +140,7 @@ impl Session {
         }
         if let Value::Codeunit(n) = old {
             let stage = self.report_stage(n);
-            self.note_cleared_running(n, stage, Some((Rc::downgrade(at.0), at.1)));
+            self.note_cleared_running(n, stage, (Rc::downgrade(at.0), at.1));
             return stage == Stage::Idle;
         }
         reports.iter().all(|n| self.report_stage(n) == Stage::Idle)
@@ -150,35 +150,7 @@ impl Session {
         (self.report.unmeasured_use.iter()).any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(n)))
     }
 
-    /// `Clear` of the variable at `place` that holds store `rc`, which gets a new store from the caller: a report of the
-    /// old store that runs an item trigger fails as after a `ClearAll()`. Only for a declared variable whose store nothing
-    /// else holds: `rc` is then held by the variable, by the value being cleared and by its running calls.
-    pub(super) fn cleared_store_reports(&mut self, place: ClearPlace, rc: &Rc<RefCell<Instance>>) {
-        let engine = self.engine.clone();
-        let slots = &engine.program.objects[rc.borrow().object as usize].globals;
-        if place != ClearPlace::Measured || !slots.iter().any(|s| is_report(&engine.program, &s.ty)) {
-            return;
-        }
-        let calls = (self.call_stack.iter()).filter(|f| f.instance == Rc::as_ptr(rc)).count();
-        if Rc::strong_count(rc) > 2 + calls {
-            return;
-        }
-        for (v, slot) in rc.borrow().globals.iter().zip(slots) {
-            if let (true, Value::Codeunit(n)) = (is_report(&engine.program, &slot.ty), v) {
-                let stage = self.report_stage(n);
-                if matches!(stage, Stage::Item(_)) && !self.had_unmeasured_use(n) {
-                    self.note_cleared_running(n, stage, None);
-                }
-            }
-        }
-    }
-
-    fn note_cleared_running(
-        &self,
-        n: &Rc<RefCell<Instance>>,
-        stage: Stage,
-        global: Option<(Weak<RefCell<Instance>>, usize)>,
-    ) {
+    fn note_cleared_running(&self, n: &Rc<RefCell<Instance>>, stage: Stage, global: (Weak<RefCell<Instance>>, usize)) {
         let (serial, item) = match stage {
             Stage::Item(serial) => (serial, true),
             Stage::GoesOn(serial) => (serial, false),
@@ -265,7 +237,8 @@ impl Session {
     /// Puts a new instance into the global `p` names, when it still holds the report.
     fn give_new_instance(&self, p: &Pending) {
         assume(Assumption::ClearAllKeepsTempRows);
-        let Some((store, i)) = p.global.as_ref().and_then(|(s, i)| Some((s.upgrade()?, *i))) else {
+        let (store, i) = (&p.global.0, p.global.1);
+        let Some(store) = store.upgrade() else {
             return;
         };
         let mut store = store.borrow_mut();
