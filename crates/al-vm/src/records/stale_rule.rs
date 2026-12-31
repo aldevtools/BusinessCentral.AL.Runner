@@ -258,19 +258,14 @@ impl Session {
         Ok(Contact::Nothing)
     }
 
-    /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
-    /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
-    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
-    /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
-    /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has: each RecordRef opened or got by GetTable and locked at
-    /// once (no Wait argument, no filter); a RecordRef lock of another table only in the buffer's company; a lock of the table
-    /// outside the buffer's company only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a
-    /// third company keeps main's refusal), with no write of the table there, and then only in the chains of
+    /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has. What the RecordRef holds when it locks (a filter, marks, a row)
+    /// and a Wait argument of true do not matter (corpus PRs 3135, "REC RefLf Tests", and 3139, "REC RefLs Tests"). The
+    /// shapes: a RecordRef lock of another table only in the buffer's company; a lock of the table outside the buffer's company
+    /// only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a third company keeps main's refusal), with no write of the table there, and then only in the chains of
     /// [`Session::recordref_chain_elsewhere_measured`]; no write of the table but an Insert or a Modify; at least one Commit
     /// after the buffer's write, as every cell has (one, two, three and five read alike: corpus PR 2335, run 50264884473,
-    /// InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock, InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock); no current row
-    /// on the RecordRef when it locks. Any other shape keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, MED 1
-    /// and LOW 1).
+    /// InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock, InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock). Any other shape
+    /// keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, LOW 1).
     fn recordref_lock_shape(
         &self,
         (t, company, pk): (&TableDef, &Option<String>, &[Value]),
@@ -288,9 +283,7 @@ impl Session {
         });
         // Every cell commits after the buffer's write; the count does not matter (one to five read alike, corpus PR 2335).
         let committed = self.commits > o.commits;
-        let no_cell = locks
-            .iter()
-            .any(|l| !l.plain || l.positioned || (l.table != t.object && l.company != *company))
+        let no_cell = locks.iter().any(|l| l.table != t.object && l.company != *company)
             || (locked_not_here && (!open.table_locked_elsewhere_only(t.object, company) || table_written))
             || (locked_not_here && !self.recordref_chain_elsewhere_measured((t, company, pk), o, write))
             || unmeasured_write
@@ -322,6 +315,10 @@ impl Session {
             || (events.iter()).any(|e| self.engine.events.is_subscribed(t.object as usize, e))
     }
 
+    /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
+    /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
+    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
+    /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
         let tx = &self.tx;
         o.commits + 4 == self.commits

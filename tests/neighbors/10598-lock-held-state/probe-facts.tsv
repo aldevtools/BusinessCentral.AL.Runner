@@ -1,0 +1,20 @@
+# axis	value	cell
+filter	none	corpus-pr2335:"REC RefLm Tests"/InsertBuffer_Delete_RecordRefLock
+filter	on the key	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnTheRow
+filter	that holds no row	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnNoRow
+filter	on another field	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnBody
+filter	by SetView	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterByView
+filter	in group 2	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_RecordRefLock_FilterGroupTwo
+filter	MarkedOnly	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_RecordRefLock_MarkedOnly
+row held at the lock	none	corpus-pr2335:"REC RefLm Tests"/InsertBuffer_Delete_RecordRefLock
+row held at the lock	by Get	corpus-pr2335:"REC RefLm Tests"/InsertBuffer_ModifyFalse_RecordRefLock_AfterRefGetOnly
+row held at the lock	by FindFirst	corpus-pr2335:"REC RefLm Tests"/InsertBuffer_ModifyFalse_RecordRefLock_AfterFindFirstOnIt
+row held at the lock	by FindSet and Next	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_RecordRefLock_AfterLoop
+row held at the lock	by GetTable	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_RecordRefLock_OfAReadRecord
+arguments of LockTable	none	corpus-pr2335:"REC RefLm Tests"/InsertBuffer_Delete_RecordRefLock
+arguments of LockTable	true	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_WaitTrue
+arguments of LockTable	true, false	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_RecordRefLock_WaitTrueVersionFalse
+write	Modify(false)	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnTheRow
+write	Delete(false)	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_Delete_RecordRefLock_FilterOnTheRow
+company of a lock with a filter	the buffer's	corpus-pr3135:"REC RefLf Tests"/InsertBuffer_ModifyFalse_RecordRefLock_FilterOnTheRow
+company of a lock with a filter	another	corpus-pr3139:"REC RefLs Tests"/ModifyFalse_OtherCompany_RecordRefLock_Filter

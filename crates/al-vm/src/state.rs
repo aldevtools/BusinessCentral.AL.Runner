@@ -229,11 +229,6 @@ pub(crate) struct TxLocks {
 pub(crate) struct RecordRefLock {
     pub(crate) table: u32,
     pub(crate) company: Option<String>,
-    /// No Wait argument and no filter on the RecordRef: corpus PR 2335 opens or GetTables and locks at once.
-    pub(crate) plain: bool,
-    /// The RecordRef held a current row when it locked (`RecordState::position`): no cell reads a row before the lock (review of
-    /// PR 10898, round 3, MED 1).
-    pub(crate) positioned: bool,
     /// Its place in `OpenTx::locked_tables`, which holds the Record and the RecordRef locks in order.
     pub(crate) at: usize,
 }
