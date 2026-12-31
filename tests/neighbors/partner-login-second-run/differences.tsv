@@ -7,5 +7,5 @@ PL Tests::HolderWithAGotRowWhileAnotherAppInsertsElsewhere	ASSUMED install-compa
 PL Shared Tests::HolderSevenDeepAnotherAppOnlyReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
 PL Shared Tests::HolderEightDeepAnotherAppOnlyReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
 PL Shared Tests::HolderNineDeepAnotherAppOnlyReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
-PL Shared Tests::HolderGivenAnEqualListNobodyElseKeepsASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
+PL Shared Tests::HolderGivenAnEqualListNobodyElseKeeps	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
 PL Shared Tests::HolderWhoseListItsOwnAppKeepsTooAndAnotherAppOnlyReads	ASSUMED install-company-triggers-all-apps,partner-login-through-microsoft,ran-after-refused-step (corpus PR 2996, open)
