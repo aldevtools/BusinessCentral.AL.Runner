@@ -93,7 +93,7 @@ impl Session {
                 // It reads the primary key out of the filled buffer (corpus PR 3140, "LT RCV Tests", every cell with a link:
                 // `id=LT RCV Row: First,""`). GetPosition does too, but keeps the refusal: its text of an Option key field
                 // differs from BC's (al-runner issue 12742).
-                RecordOp::RecordId => {
+                RecordOp::RecordId if self.action_open_is_rec(rec) => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
                     true
                 }

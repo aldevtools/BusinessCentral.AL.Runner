@@ -2,6 +2,6 @@
 action source	rule
 run mode	cells	Create
 target page type	cells	Card|Document|List
-target SourceTableView	rule
+target SourceTableView	cells	none|where const|where filter|where two fields|where linked|order(descending)
 link entry kind	cells	field
 RunPageView clauses	cells	where

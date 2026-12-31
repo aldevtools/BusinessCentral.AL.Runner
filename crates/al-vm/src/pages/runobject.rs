@@ -211,6 +211,7 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         // The handler is looked up after OnInit and OnOpenPage; a page nobody answers stops there.
+        target_state.borrow_mut().open_reads_measured = create_onto_view::open_reads_measured(&engine, target, ro);
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;

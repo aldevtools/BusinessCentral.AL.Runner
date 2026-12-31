@@ -731,6 +731,9 @@ pub struct PageState {
     /// An action with `RunPageMode = Create` opened the page, of a page type the corpus measured
     /// (`runobject/create_onto_view.rs`); every open clears it, the action sets it after its own.
     pub create_action_open: bool,
+    /// Set by the opener for the page's next open: an action whose OnOpenPage reads of Rec the corpus measured
+    /// (`runobject/create_onto_view.rs` `open_reads_measured`).
+    pub open_reads_measured: bool,
     /// Set by the opener for the page's next open: the values an action's `RunPageLink` fills into Rec before OnOpenPage
     /// (field position, value), with the link's filters (`RecordState::run_page_link`). `None`: the link fills nothing pinned.
     pub open_rec_fill: Option<RunPageLinkFill>,

@@ -5,6 +5,7 @@ action source	RunPageLink field()	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate
 action source	RunPageView where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_View
 action source	RunPageLink field() and RunPageView where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_LinkView
 run mode	Create	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+run mode	omitted	NOT MEASURED every action of the probe writes its RunPageMode
 run mode	Edit	corpus-pr3140:"LT RCV Tests"/RunPageModeEdit_CardConst_Link
 target page type	Card	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
 target page type	Document	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_DocumentConst_Link
@@ -12,7 +13,9 @@ target page type	List	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_ListConst_L
 target SourceTableView	where const	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_View
 target SourceTableView	where filter	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardFilter_View
 target SourceTableView	where two fields	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardTwo_View
-target SourceTableView	sorting and where	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardSort_View
+target SourceTableView	order(descending)	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardSort_View
+target SourceTableView	where linked	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardLinked_View
+target SourceTableView	sorting	NOT MEASURED no target of the probe has a sorting clause
 target SourceTableView	none	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardNone_View
 link entry kind	const	NOT MEASURED no action of the probe has a const() link
 link entry kind	filter	NOT MEASURED no action of the probe has a filter() link

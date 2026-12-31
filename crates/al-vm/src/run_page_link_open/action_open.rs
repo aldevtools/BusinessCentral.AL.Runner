@@ -22,15 +22,16 @@ pub(crate) struct ActionOpen {
 
 impl Session {
     /// The OnOpenPage of a page; `filled`: its Rec, when an action's link or view filled fields of it; `linked`: the action has a
-    /// `RunPageLink`.
+    /// `RunPageLink`. Rec is noted only for the actions whose reads are measured (`PageState::open_reads_measured`).
     pub(crate) fn on_open_page_by_action(
         &mut self,
         st: &Rc<RefCell<PageState>>,
         filled: Option<Rec>,
         linked: bool,
     ) -> Result<Option<Value>, Signal> {
+        let measured = std::mem::take(&mut st.borrow_mut().open_reads_measured);
         let linked = linked && filled.is_some();
-        let open = filled.map(|rec| {
+        let open = filled.filter(|_| measured).map(|rec| {
             let filters = rec.borrow().filters.to_vec();
             ActionOpen { rec, filters }
         });
@@ -38,6 +39,14 @@ impl Session {
         let opened = self.on_open_page(st, linked);
         self.pages.action_open = outer;
         opened
+    }
+
+    /// Whether `rec` is Rec of the page whose OnOpenPage runs after a measured action filled it.
+    pub(crate) fn action_open_is_rec(&self, rec: &Rc<RefCell<RecordState>>) -> bool {
+        self.pages
+            .action_open
+            .as_ref()
+            .is_some_and(|open| Rc::ptr_eq(&open.rec, rec))
     }
 
     /// Whether `rec` is Rec of the page whose OnOpenPage runs after an action filled it, with the filters of the open: its own

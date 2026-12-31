@@ -80,16 +80,42 @@ pub(super) fn view_fills_rec(engine: &Engine, target: usize, ro: &ir::RunObject)
     ro.mode == ir::RunMode::Create
         && !ro.on_rec
         && ro.link.as_ref().is_some_and(measured_view)
-        && page_type_measured(engine, target)
+        && measured(engine, target, ro)
         && engine.object_facts[target].has_source_table_view
 }
 
-/// The measured shapes: a measured page type; a `RunPageLink` of `field()` entries only; a `RunPageView` of a
-/// `where` clause only.
+/// Whether the target states no `SourceTableView`, or one of the measured forms: `where` clauses only, or
+/// `order(descending)` (the `Card_Sort` and `List_Sort` cells). A `sorting` clause is not measured.
+fn source_view_measured(engine: &Engine, target: usize) -> bool {
+    engine.program.objects[target].properties.iter().all(|(name, value)| {
+        !name.eq_ignore_ascii_case("SourceTableView")
+            || where_only(value)
+            || value
+                .split_whitespace()
+                .collect::<String>()
+                .eq_ignore_ascii_case("order(descending)")
+    })
+}
+
+/// Whether the OnOpenPage of the page this action opens reads Rec and a by-value copy of it as the assumption
+/// `run-page-action-open-reads` says: the cells write `RunPageMode = Create` with a link, a view or both, and
+/// `RunPageMode = Edit` with a link alone. An action without a written `RunPageMode` keeps the refusals.
+pub(super) fn open_reads_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+    let link_alone = |link: &ir::PartLink| link.view.is_none() && !link.entries.is_empty();
+    let mode_measured = match ro.mode {
+        ir::RunMode::Create => true,
+        ir::RunMode::Edit => ro.link.as_ref().is_some_and(link_alone),
+        ir::RunMode::Default | ir::RunMode::View => false,
+    };
+    mode_measured && !ro.on_rec && measured(engine, target, ro)
+}
+
+/// The measured shapes: a measured page type with a measured `SourceTableView` or none; a `RunPageLink` of `field()`
+/// entries only; a `RunPageView` of a `where` clause only.
 pub(super) fn measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
         link.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
             && link.view.as_deref().is_none_or(where_only)
     });
-    page_type_measured(engine, target) && link_measured
+    page_type_measured(engine, target) && source_view_measured(engine, target) && link_measured
 }

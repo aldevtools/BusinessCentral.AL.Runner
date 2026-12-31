@@ -124,6 +124,7 @@ closed_check! {
     run_page_link_opened: !*run_page_link_opened,
     run_page_link_open_moved: !*run_page_link_open_moved,
     create_action_open: !*create_action_open,
+    open_reads_measured: !*open_reads_measured,
     open_rec_fill: open_rec_fill.is_none(),
     temp_reads_once_more: !*temp_reads_once_more,
     reads_once_more_in: reads_once_more_in.is_none(),

@@ -540,20 +540,27 @@ fn what_the_corpus_does_not_pin_is_refused_when_the_action_is_invoked() {
     let got = not_run(&format!(
         "{SEED}
         [Test] procedure OnRecWithSourceTableView() var H: TestPage \"RO Refused Host\"; begin Seed(); H.OpenEdit(); H.First(); H.OnRecWithView.Invoke(); end;
-        [Test] procedure CreateOnRec() var H: TestPage \"RO Refused Host\"; begin Seed(); H.OpenEdit(); H.First(); H.CreateOnRec.Invoke(); end;
         [Test] procedure MissingTarget() var H: TestPage \"RO Refused Host\"; begin Seed(); H.OpenEdit(); H.First(); H.Missing.Invoke(); end;
         [Test] procedure UnknownMode() var H: TestPage \"RO Refused Host\"; begin Seed(); H.OpenEdit(); H.First(); H.Odd.Invoke(); end;"
     ));
     let why = |name: &str| got.iter().find(|(n, _)| n == name).unwrap().1.clone();
-    // Create mode on a target with SourceTableView, and on a List with RunPageOnRec (corpus:"W1 RunObject Tests"/Create_WithOnRec_Link_View and
-    // corpus:"LT PnG RunObject Options"/CreateModeCombinations pin a Card, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView a List with a link or a view).
+    // Create mode on a target whose SourceTableView has a `sorting` clause: no cell has one.
     assert!(
         why("OnRecWithSourceTableView").contains("RunPageMode = Create"),
         "{got:?}"
     );
-    assert!(why("CreateOnRec").contains("RunPageMode = Create"), "{got:?}");
     assert!(why("MissingTarget").contains("outside the workspace"), "{got:?}");
     assert!(why("UnknownMode").contains("RunPageMode = strange"), "{got:?}");
+}
+
+// RunPageMode = Create with RunPageOnRec onto a List opens a new record (assumption run-object-create-onto-view,
+// corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_ListNone_OnRec_StoresFirst).
+#[test]
+fn run_page_mode_create_with_run_page_on_rec_onto_a_list_opens() {
+    passes(&format!(
+        "{SEED}
+        [Test] procedure CreateOnRec() var H: TestPage \"RO Refused Host\"; begin Seed(); H.OpenEdit(); H.First(); H.CreateOnRec.Invoke(); end;"
+    ));
 }
 
 // Real BC fills the linked fields of Rec in the OnOpenPage of a page opened through `RunPageLink` = field(..) or const(..)
