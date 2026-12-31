@@ -1049,10 +1049,10 @@ impl Session {
         // text as written ('Wrong' against an empty Code control, corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_TextControl_AssertEquals_Mismatch_NamesTheControl, corpus:"RPN Request Page Control Name"/Ext5803Handler).
         let on_code = matches!(&expected, Value::Text(_) | Value::Code(_))
             && matches!(self.control_type(st, idx, &actual), Some(RtType::Code(_)));
-        if on_code && expected_text.to_uppercase() == actual_text {
-            return Ok(Value::Null);
-        }
-        if expected_text != actual_text {
+        // On a request page control over a variable the letter case counts (`request_code_keeps_case`).
+        if expected_text != actual_text
+            && !(on_code && expected_text.to_uppercase() == actual_text && !self.request_code_keeps_case(st, idx))
+        {
             let engine = self.engine();
             let name = page_of(&engine, st).controls[idx].name.clone();
             // corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls and corpus:"LT P82 TestField":

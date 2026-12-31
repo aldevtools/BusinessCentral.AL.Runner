@@ -42,6 +42,8 @@ pub(crate) struct Saved {
     /// The own data items the report body changed before `SaveAsXml` of the request page stored them. An entry stays while later
     /// closes store the same view: the page opened with it.
     pub(super) body_left: Vec<BodyLeft>,
+    /// The record fields and array elements behind the controls of a request page (`request_binding.rs`).
+    places: Vec<(crate::pages::request_binding::Place, Value)>,
 }
 
 /// What the report body left on an own data item that `SaveAsXml` of the request page stored after the run. BC stores what the page
@@ -651,6 +653,7 @@ impl Session {
             moved,
             assumed,
             body_left: Vec::new(),
+            places: self.bound_place_values(st, &inst),
         };
         self.note_body_views(&inst, before_run, &mut saved, &before);
         self.pages.saved_values.insert(object, saved);
@@ -743,6 +746,10 @@ impl Session {
         let taken = self.taken_of(inst).is_some();
         if saved.assumed {
             self.rests_on_stored(inst);
+        }
+        // Measured for a static run that shows its request page; every other reader keeps what the variable holds.
+        if reader == Reader::RequestPage && !taken {
+            self.restore_places(inst, saved.places);
         }
         for (owner, slot, v) in saved.values {
             let item = matches!(v, Value::Record(_)) && reader != Reader::Page;

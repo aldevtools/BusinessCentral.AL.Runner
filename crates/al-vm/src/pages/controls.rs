@@ -404,12 +404,10 @@ impl Session {
             && !self.is_request_page(st);
         // A Decimal (the array element), a Text (the temporary record's field) and an Enum field of a global record on a
         // ConfirmationDialog (corpus:"LT Y37 VA Tests"/DialogHandler, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField) are pinned.
-        // First: it refuses every other entry on a variable of the requestpage section, which `control_type` would type.
-        let bound_ty = self.request_bound_entry(st, idx, args.first().unwrap_or(&Value::Null), from_variant)?;
         let var_field_ty = self.global_record_field_type(st, idx, no_source_expr)?;
-        let ty = bound_ty
-            .or(var_field_ty)
+        let ty = var_field_ty
             .or_else(|| self.control_type(st, idx, &current))
+            .or_else(|| self.request_bound_type(st, idx))
             .or(match &current {
                 Value::Decimal(_) if no_source_expr => Some(RtType::Decimal),
                 Value::Text(_) if no_source_expr => Some(RtType::Text(None)),
@@ -1633,12 +1631,6 @@ impl Session {
                 }
                 return unsupported(format!("TestAction.{m} of an actionref"));
             }
-        }
-        let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
-        if !writes && self.over_section_variable(st, idx) {
-            return unsupported(
-                "a test reads a request page control over a variable of the requestpage section (not pinned)",
-            );
         }
         match m {
             // `Ctl.Value := x` is the setter form of the property, and does what SetValue does

@@ -164,8 +164,9 @@ codeunit 69904 "RB Tests"
                 RP.TempCtl.SetValue('First');
             9:
                 begin
-                    V := 'First';
-                    RP.SectionCtl.SetValue(V);
+                    V := 'Second';
+                    asserterror RP.SectionCtl.SetValue(V);
+                    CheckError('The value "Second" can''t be evaluated into type Option.');
                 end;
             10:
                 RP.SectionCtl.SetValue(1);
@@ -174,11 +175,30 @@ codeunit 69904 "RB Tests"
             12:
                 RP.FieldCtl.SetValue(' ');
             14:
-                RP.SectionCtl.SetValue('Second');
+                begin
+                    RP.SectionCtl.SetValue('Other');
+                    Check(RP.SeenCtl.AsInteger(), 2);
+                    RP.FieldCtl.SetValue('Other');
+                    asserterror RP.FieldCtl.SetValue('Second');
+                    CheckError('Your entry of ''Second'' is not an acceptable value for ''FieldCtl''.');
+                    asserterror RP.SectionCtl.SetValue('Second');
+                    CheckError('Your entry of ''Second'' is not an acceptable value for ''SectionCtl''.');
+                end;
             15:
-                Message(RP.SectionCtl.Value);
+                begin
+                    RP.SectionCtl.SetValue(1);
+                    RP.SectionCtl.AssertEquals('First');
+                    if RP.SectionCtl.Value <> 'First' then
+                        Error('value %1', RP.SectionCtl.Value);
+                end;
         end;
         RP.OK().Invoke();
+    end;
+
+    local procedure CheckError(Part: Text)
+    begin
+        if StrPos(GetLastErrorText(), Part) = 0 then
+            Error('text: %1', GetLastErrorText());
     end;
 
     local procedure Check(Actual: Integer; Expected: Integer)
@@ -203,16 +223,10 @@ fn outcome(all: &[(String, Outcome)], name: &str) -> Outcome {
 #[test]
 fn a_member_name_reaches_the_variable_behind_the_control() {
     let all = outcomes();
-    for name in ["FieldName", "ElementName", "SectionName"] {
-        assert_eq!(outcome(&all, name), Outcome::Pass, "{name}");
-    }
-}
-
-/// One fact of the measured shape is changed per row, so each row is not run.
-#[test]
-fn every_other_shape_is_not_run() {
-    let all = outcomes();
     for name in [
+        "FieldName",
+        "ElementName",
+        "SectionName",
         "NoGroup",
         "NoValidate",
         "ExtraProperty",
@@ -220,12 +234,122 @@ fn every_other_shape_is_not_run() {
         "TemporaryRecord",
         "SectionInVariant",
         "SectionOrdinal",
-        "SectionSpaces",
-        "FieldSpaces",
         "SectionWithoutValidate",
         "CaptionedMember",
         "SectionRead",
     ] {
+        assert_eq!(outcome(&all, name), Outcome::Pass, "{name}");
+    }
+}
+
+/// Corpus pull request 3134, codeunit "LT RqM Tests": R08Time, A08Time, S08Time (the declared type), S02Code
+/// (`AssertEquals` of a Code control) and M3SaveValues.
+#[test]
+fn the_control_has_the_declared_type_whatever_the_binding() {
+    let all = al_testkit::outcomes_in(TYPES, "RT Tests");
+    for name in ["TimeOnEveryBinding", "CodeInAnotherCase", "SavedValues"] {
+        assert_eq!(outcome(&all, name), Outcome::Pass, "{name}");
+    }
+}
+
+const TYPES: &str = r#"
+table 69910 "RT Setup"
+{
+    fields { field(1; Id; Integer) { } field(2; At; Time) { } field(3; Num; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+report 69911 "RT Report"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(FieldAt; Setup.At) { ApplicationArea = All; }
+                field(ElemAt; Ats[2]) { ApplicationArea = All; }
+                field(SectionAt; At) { ApplicationArea = All; }
+                field(SectionCode; Cde) { ApplicationArea = All; }
+                field(FieldNum; Setup.Num) { ApplicationArea = All; }
+                field(ElemNum; Nums[2]) { ApplicationArea = All; }
+                field(SectionNum; Num) { ApplicationArea = All; }
+            }
+        }
+        var
+            At: Time;
+            Cde: Code[10];
+            Num: Integer;
+    }
+    var
+        Setup: Record "RT Setup";
+        Ats: array[2] of Time;
+        Nums: array[2] of Integer;
+}
+codeunit 69912 "RT Tests"
+{
+    Subtype = Test;
+
+    [Test] [HandlerFunctions('TimeHandler')] procedure TimeOnEveryBinding() begin Report.RunModal(Report::"RT Report"); end;
+    [Test] [HandlerFunctions('CodeHandler')] procedure CodeInAnotherCase() begin Report.RunModal(Report::"RT Report"); end;
+    [Test]
+    [HandlerFunctions('SetHandler')]
+    procedure SavedValues()
+    begin
+        Report.RunModal(Report::"RT Report");
+        Again := true;
+        Report.RunModal(Report::"RT Report");
+    end;
+
+    [RequestPageHandler]
+    procedure TimeHandler(var P: TestRequestPage "RT Report")
+    begin
+        P.FieldAt.SetValue(101500T);
+        P.ElemAt.SetValue(101500T);
+        P.SectionAt.SetValue(101500T);
+        P.FieldAt.AssertEquals(101500T);
+        P.ElemAt.AssertEquals(101500T);
+        P.SectionAt.AssertEquals(101500T);
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure CodeHandler(var P: TestRequestPage "RT Report")
+    begin
+        P.SectionCode.SetValue('abc');
+        P.SectionCode.AssertEquals('ABC');
+        asserterror P.SectionCode.AssertEquals('abc');
+        if StrPos(GetLastErrorText(), 'Expected = ''abc'', Actual = ''ABC''') = 0 then
+            Error('text: %1', GetLastErrorText());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure SetHandler(var P: TestRequestPage "RT Report")
+    begin
+        if not Again then begin
+            P.FieldNum.SetValue(12);
+            P.ElemNum.SetValue(13);
+            P.SectionNum.SetValue(14);
+        end else begin
+            P.FieldNum.AssertEquals(12);
+            P.ElemNum.AssertEquals(13);
+            P.SectionNum.AssertEquals(14);
+        end;
+        P.OK().Invoke();
+    end;
+
+    var
+        Again: Boolean;
+}
+"#;
+
+/// Spaces on an Enum control are not measured on these bindings (al-runner issue 12585).
+#[test]
+fn spaces_are_not_run() {
+    let all = outcomes();
+    for name in ["SectionSpaces", "FieldSpaces"] {
         match outcome(&all, name) {
             Outcome::NotRun(_) => {}
             other => panic!("{name}: expected not run, got {other:?}"),

@@ -1044,24 +1044,23 @@ impl Session {
                 (ir::ControlKind::Field, b) if b.var_slot(c.owner).is_some() => {
                     let (slot, who) = b.var_slot(c.owner).expect("a variable binding");
                     let owner = owner_inst(inst, exts, who);
-                    if engine.program.objects[who.unwrap_or(object)]
-                        .globals
-                        .get(slot)
-                        .is_some_and(|g| g.name.starts_with(super::request_binding::SECTION_PREFIX))
-                    {
+                    let global = engine.program.objects[who.unwrap_or(object)].globals.get(slot);
+                    // A variable of the requestpage section is named as declared (corpus pull request 3134, "LT RqM Tests"
+                    // M4Parameters); the text of an Enum one is not measured.
+                    let section = global.and_then(super::request_binding::section_name);
+                    let v = owner.borrow().globals[slot].clone();
+                    if section.is_some() && matches!(v, Value::Enum(..)) {
                         return unsupported(format!(
-                            "the parameters text for request page control {} over a variable of the requestpage section (not pinned)",
+                            "the parameters text for request page control {} over an Enum variable of the requestpage section (not pinned)",
                             c.name
                         ));
                     }
-                    let v = owner.borrow().globals[slot].clone();
                     let text = self.request_option_text(&v)?;
                     // The parameter carries the name of the variable, not of the control (corpus:"PA Report Contracts":
                     // RunRequestPage_ParametersText: control OptName shows variable NameValue).
-                    let var_name = engine.program.objects[who.unwrap_or(object)]
-                        .globals
-                        .get(slot)
-                        .map_or_else(|| c.name.clone(), |g| g.name.clone());
+                    let var_name = section
+                        .or(global.map(|g| g.name.as_str()))
+                        .map_or_else(|| c.name.clone(), str::to_string);
                     options.push_str(&option_field(&var_name, &text));
                 }
                 (ir::ControlKind::DataItem, ir::Binding::Var(slot)) => {

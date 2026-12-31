@@ -569,14 +569,31 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
 /// The variables of a report's own `requestpage` section a control binds by name (lower case): the types al-vm
 /// `pages/request_binding.rs` serves. A control over any other one stays an expression source, which is not lowered.
 pub fn served_section_names(obj: &ast::Object) -> BTreeSet<String> {
+    use crate::types::Ty;
     if obj.kind() != "report" {
         return BTreeSet::new();
     }
+    let served = |ty: &Ty| {
+        matches!(
+            ty,
+            Ty::Text(_)
+                | Ty::Code(_)
+                | Ty::Integer
+                | Ty::BigInteger
+                | Ty::Decimal
+                | Ty::Boolean
+                | Ty::Date
+                | Ty::Time
+                | Ty::DateTime
+                | Ty::Duration
+                | Ty::Guid
+                | Ty::DateFormula
+                | Ty::Option(_)
+                | Ty::Enum(_)
+        )
+    };
     obj.request_page_var_decls()
-        .filter(|v| {
-            v.type_ref()
-                .is_some_and(|t| matches!(crate::types::Ty::from_type_ref(&t), crate::types::Ty::Enum(_)))
-        })
+        .filter(|v| v.type_ref().is_some_and(|t| served(&Ty::from_type_ref(&t))))
         .flat_map(|v| v.names())
         .map(|n| n.to_lowercase())
         .collect()

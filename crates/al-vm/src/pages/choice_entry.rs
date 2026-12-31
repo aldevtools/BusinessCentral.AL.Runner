@@ -200,7 +200,11 @@ impl Session {
             },
             _ => return Ok(()),
         };
-        let request = self.request_record_choice_type(st, idx).is_some();
+        // On an Enum control over a record field, an array element or a variable of the requestpage section a member name
+        // fails to evaluate the same way (corpus pull request 3134, "LT RqM Tests" E3VariantName).
+        let request = self.request_record_choice_type(st, idx).is_some()
+            || (matches!(ty, RtType::Enum(_))
+                && (self.over_section_variable(st, idx) || self.request_bound_type(st, idx).is_some()));
         if !request && !(self.has_source(st) && !self.is_list(st) && !self.shows_no_row(st, idx)) {
             return unsupported(
                 "SetValue of a Text in a Variant on an Enum or Option control of a list or of a page without a row (not pinned)",

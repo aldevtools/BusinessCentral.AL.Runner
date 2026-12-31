@@ -250,13 +250,9 @@ fn a_text_not_in_a_variant_on_an_option_field_of_a_global_record_is_refused() {
 fn only_the_pinned_control_shape_takes_the_field_type() {
     for name in [
         "DataItemField",
-        "TemporaryRecordField",
         "ArrayElementEnumField",
         "NotEditableControl",
-        "ControlWithCaption",
         "ControlWithOptionCaption",
-        "ControlWithOnValidate",
-        "ControlInGroup",
     ] {
         match outcome(name) {
             Outcome::NotRun(why) => assert!(
@@ -265,6 +261,19 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
             ),
             other => panic!("{name}: expected the base refusal, got {other:?}"),
         }
+    }
+}
+
+/// These have the declared type too: corpus pull request 3134, codeunit "LT RqM Tests" (R13Option, R14Enum, M1Shapes).
+#[test]
+fn a_group_a_trigger_a_caption_and_a_temporary_record_do_not_matter() {
+    for name in [
+        "TemporaryRecordField",
+        "ControlWithCaption",
+        "ControlWithOnValidate",
+        "ControlInGroup",
+    ] {
+        assert_eq!(outcome(name), Outcome::Pass, "{name}");
     }
 }
 
