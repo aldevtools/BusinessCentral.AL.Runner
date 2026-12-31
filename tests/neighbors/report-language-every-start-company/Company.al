@@ -100,7 +100,7 @@ codeunit 50150 "N Company Tests"
     var
         A: Codeunit "N Company Run";
 
-    [Test] procedure H_sess1_no() begin A.Want(A.Go(0, 1031, 0), '<CompanyName />'); end;
+    [Test] procedure H_sess1_no() begin A.Want(A.Go(0, 1031, 0), '<CompanyName></CompanyName>'); end;
     [Test] procedure H_sess1_row() begin A.Want(A.Go(0, 1031, 1), '<CompanyName>Probe Company</CompanyName>'); end;
     [Test] procedure H_sess3_row() begin A.Want(A.Go(0, 3079, 1), '<CompanyName>Probe Company</CompanyName>'); end;
     [Test] procedure H_var1_row() begin A.Want(A.Go(1031, 1033, 1), '<CompanyName>Probe Company</CompanyName>'); end;
