@@ -166,7 +166,7 @@ impl Session {
         let delayed = self.page_property_true(st, "DelayedInsert");
         let in_repeater = self.in_repeater(st, idx);
         if doubts & DOUBT_NEW != 0 {
-            return Ok(Self::after_new(page_type, delayed, in_repeater, s.typed_since, s.draft));
+            return Ok(Self::after_new(page_type, delayed, in_repeater, s.typed_since, s.draft, idx));
         }
         let measured = page_type == "list"
             && !delayed
@@ -182,22 +182,25 @@ impl Session {
 
     /// The rule after `New()`: a new row that holds a typed field (`draft`, the row is not inserted yet) is inserted before
     /// the control's OnValidate, except for a control of the repeater of a DelayedInsert page, whose row waits for the
-    /// Close. A row that holds nothing typed is inserted only on a Card without DelayedInsert.
+    /// Close. A row that holds nothing typed is inserted only on a Card without DelayedInsert. Not this rule: a Card or
+    /// Document without DelayedInsert whose typed fields are all outside the key, where BC inserts while the field is typed.
     fn after_new(
         page_type: &str,
         delayed: bool,
         in_repeater: bool,
         typed: TypedSince,
         draft: bool,
+        idx: usize,
     ) -> Option<ExprSetValue> {
         if !matches!(page_type, "card" | "document" | "list" | "listpart" | "worksheet") {
             return None;
         }
         match typed {
+            TypedSince::Row { key: false } if !delayed && matches!(page_type, "card" | "document") => None,
             TypedSince::Row { .. } if draft && in_repeater && delayed => Some(ExprSetValue::Ordinary),
             TypedSince::Row { .. } if draft => Some(ExprSetValue::InsertsNewRow),
             // The first SetValue decided about the insert; the next one on the same control only validates again.
-            TypedSince::Expression(_) => Some(ExprSetValue::Ordinary),
+            TypedSince::Expression(same) if same == idx => Some(ExprSetValue::Ordinary),
             TypedSince::Nothing if draft && page_type == "card" && !delayed => Some(ExprSetValue::InsertsNewRow),
             TypedSince::Nothing if draft && page_type != "document" => Some(ExprSetValue::Ordinary),
             _ => None,
@@ -216,12 +219,12 @@ impl Session {
     }
 
     /// The test opened the page with OpenEdit, or it is a ListPart without a link on a Card opened so, or it is a
-    /// Worksheet run by the static `Page.RunModal(Id)` and answered by a ModalPageHandler.
+    /// Worksheet run by `RunModal` (the static one or a Page variable's) and answered by a ModalPageHandler.
     fn opened_as_probed(&self, st: &St) -> bool {
         let Some((host, control)) = st.borrow().host.clone() else {
             let s = st.borrow();
             let modal_worksheet = s.modal
-                && s.modal_run == ModalRun::Static
+                && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable)
                 && s.mode == PageMode::Edit
                 && self.engine.object_facts[s.object as usize].page_type_lower() == "worksheet";
             return s.test_open_edit() || modal_worksheet;
