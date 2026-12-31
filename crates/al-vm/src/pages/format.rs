@@ -29,7 +29,6 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
-        self.check_section_variable(st, idx)?;
         if let Some(held) = Self::deferred_value_read(st, idx) {
             return Ok(held);
         }

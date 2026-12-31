@@ -106,17 +106,18 @@ impl Session {
                 .is_some_and(|g| g.name.starts_with(SECTION_PREFIX))
     }
 
-    /// A section variable is read only through a control of the measured shape.
-    pub(super) fn check_section_variable(&self, st: &St, idx: usize) -> Result<(), Signal> {
-        if !self.over_section_variable(st, idx) {
-            return Ok(());
+    /// A request page with a control over a section variable opens only when every such control is of the measured
+    /// shape.
+    pub(super) fn check_section_variables(&self, st: &St) -> Result<(), Signal> {
+        let count = page_of(&self.engine(), st).controls.len();
+        for idx in (0..count).filter(|i| self.over_section_variable(st, *i)) {
+            if self.request_bound_enum(st, idx).is_none() {
+                return unsupported(
+                    "a request page control of this shape over a variable of the requestpage section (not pinned)",
+                );
+            }
+            assume(Assumption::RequestPageEnumBinding);
         }
-        if self.request_bound_enum(st, idx).is_none() {
-            return unsupported(
-                "a request page control of this shape over a variable of the requestpage section (not pinned)",
-            );
-        }
-        assume(Assumption::RequestPageEnumBinding);
         Ok(())
     }
 

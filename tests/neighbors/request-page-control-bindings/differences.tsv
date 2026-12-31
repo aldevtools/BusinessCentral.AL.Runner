@@ -1,0 +1,26 @@
+# key	entry
+# Main does not run a report whose request page names an Enum variable of its requestpage section (issues 12637, 12638).
+NB RB Tests::CaptionedMember	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+NB RB Tests::DataItemField	REFUSED SetValue on a control whose type is not known
+NB RB Tests::ElementName	ASSUMED request-page-enum-binding (corpus PR 3108)
+NB RB Tests::ElementSpaces	REFUSED SetValue on a control whose type is not known
+NB RB Tests::ExtraProperty	REFUSED SetValue on a control whose type is not known
+NB RB Tests::FieldEnumValue	REFUSED SetValue on a control whose type is not known
+NB RB Tests::FieldName	ASSUMED request-page-enum-binding (corpus PR 3108)
+NB RB Tests::FieldNameThenRead	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
+NB RB Tests::FieldReadOnly	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
+NB RB Tests::FieldSpaces	REFUSED SetValue on a control whose type is not known
+NB RB Tests::NoGroup	REFUSED SetValue on a control whose type is not known
+NB RB Tests::NoValidate	REFUSED SetValue on a control whose type is not known
+NB RB Tests::ParametersText	REFUSED the parameters text for request page control SectionCtl over a variable of the requestpage section
+NB RB Tests::SectionAssertEquals	REFUSED a test reads a request page control over a variable of the requestpage section
+NB RB Tests::SectionAssignValue	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)
+NB RB Tests::SectionEnumValue	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+NB RB Tests::SectionInVariant	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+NB RB Tests::SectionInteger	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+NB RB Tests::SectionName	ASSUMED request-page-enum-binding (corpus PR 3108)
+NB RB Tests::SectionReadValue	REFUSED a test reads a request page control over a variable of the requestpage section
+NB RB Tests::SectionSpaces	REFUSED SetValue of this entry on a request page control over a variable of the requestpage section
+NB RB Tests::TableValidate	REFUSED SetValue on a control whose type is not known
+NB RB Tests::TemporaryRecord	REFUSED SetValue on a control whose type is not known
+NB RB Tests::UntouchedSectionPage	ASSUMED ran-after-refused-step,request-page-enum-binding (corpus PR 3108)

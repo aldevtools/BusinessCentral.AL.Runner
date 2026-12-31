@@ -52,7 +52,6 @@ report 69902 "RB Report"
                             Seen := SectionVar.AsInteger();
                         end;
                     }
-                    field(SectionNoValidate; SectionVar) { ApplicationArea = All; }
                     field(NoValidate; Setup.Choice) { ApplicationArea = All; }
                     field(ExtraProperty; Setup.Choice)
                     {
@@ -74,6 +73,16 @@ report 69902 "RB Report"
         TempSetup: Record "RB Setup" temporary;
         Arr: array[2] of Enum "RB Kind";
         Seen: Integer;
+}
+report 69905 "RB No Validate"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        layout { area(Content) { group(Grp) { field(SectionCtl; SectionVar) { ApplicationArea = All; } } } }
+        var
+            SectionVar: Enum "RB Kind";
+    }
 }
 codeunit 69903 "RB Mode"
 {
@@ -107,7 +116,16 @@ codeunit 69904 "RB Tests"
     [Test] [HandlerFunctions('Handler')] procedure SectionOrdinal() begin RunWith(10); end;
     [Test] [HandlerFunctions('Handler')] procedure SectionSpaces() begin RunWith(11); end;
     [Test] [HandlerFunctions('Handler')] procedure FieldSpaces() begin RunWith(12); end;
-    [Test] [HandlerFunctions('Handler')] procedure SectionWithoutValidate() begin RunWith(13); end;
+    [Test] [HandlerFunctions('NoValidateHandler')] procedure SectionWithoutValidate()
+    begin
+        Report.Run(Report::"RB No Validate", true);
+    end;
+
+    [RequestPageHandler]
+    procedure NoValidateHandler(var RP: TestRequestPage "RB No Validate")
+    begin
+        RP.OK().Invoke();
+    end;
 
     [Test] [HandlerFunctions('Handler')] procedure CaptionedMember() begin RunWith(14); end;
     [Test] [HandlerFunctions('Handler')] procedure SectionRead() begin RunWith(15); end;
@@ -155,8 +173,6 @@ codeunit 69904 "RB Tests"
                 RP.SectionCtl.SetValue(' ');
             12:
                 RP.FieldCtl.SetValue(' ');
-            13:
-                RP.SectionNoValidate.SetValue('First');
             14:
                 RP.SectionCtl.SetValue('Second');
             15:

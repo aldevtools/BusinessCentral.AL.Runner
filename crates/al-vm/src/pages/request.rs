@@ -427,6 +427,7 @@ impl Session {
         else {
             return unsupported("a request page without a handler");
         };
+        self.check_section_variables(&st)?;
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
