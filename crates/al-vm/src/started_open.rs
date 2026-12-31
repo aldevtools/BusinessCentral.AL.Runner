@@ -310,7 +310,7 @@ impl Session {
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
-        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+        !change.is_empty() || unmarked != HitBits::EMPTY || *self.last_error != Default::default()
     }
 
     /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for

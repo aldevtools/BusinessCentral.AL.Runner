@@ -9,7 +9,7 @@
 //! formula := ['-'] method '(' source ['where' '(' cond {',' cond} ')'] ')'
 //! source  := table ['.' field]   (table may be namespace-qualified: `Ns.Table`)
 //! cond    := field '=' ( const(..) | filter(..) | field(ref) )
-//! ref     := name | upperlimit(name) | filter(name)
+//! ref     := name | upperlimit(name) | filter(name) | upperlimit(filter(name))
 //! ```
 //!
 //! Entry points: `Formula`, `Cond`, `CondValue`, `parse`.
@@ -46,6 +46,8 @@ pub enum CondValue {
     Field(String),
     /// `field(upperlimit(X))`.
     UpperLimit(String),
+    /// `field(upperlimit(filter(X)))`.
+    UpperLimitOfFilter(String),
     /// `field(filter(X))`.
     FieldFilter(String),
 }
@@ -247,9 +249,20 @@ impl Cursor {
                 let lower = n.to_lowercase();
                 let value = if !quoted && (lower == "upperlimit" || lower == "filter") && self.peek() == Some('(') {
                     self.i += 1;
-                    let (inner, _) = self.name()?;
+                    let (inner, inner_quoted) = self.name()?;
+                    let nested =
+                        lower == "upperlimit" && !inner_quoted && inner.eq_ignore_ascii_case("filter") && self.eat('(');
+                    let inner = if nested {
+                        let (field, _) = self.name()?;
+                        self.expect(')')?;
+                        field
+                    } else {
+                        inner
+                    };
                     self.expect(')')?;
-                    if lower == "filter" {
+                    if nested {
+                        CondValue::UpperLimitOfFilter(inner)
+                    } else if lower == "filter" {
                         CondValue::FieldFilter(inner)
                     } else {
                         CondValue::UpperLimit(inner)
@@ -507,5 +520,28 @@ mod tests {
         );
         // A quoted name is never the function, even with parentheses after it.
         assert!(parse("sum(T.F where(A = field(\"upperlimit\"(X))))").is_err());
+        assert!(parse("sum(T.F where(A = field(upperlimit(\"filter\"(X)))))").is_err());
+        assert_eq!(
+            parse("sum(T.F where(A = field(upperlimit(Filter))))").unwrap().conds,
+            vec![c("A", CondValue::UpperLimit("Filter".into()))]
+        );
+    }
+
+    #[test]
+    fn upperlimit_of_filter_is_a_form_of_its_own() {
+        // corpus:table:"FFM MinMax Header" Min_ulfdate.
+        let f =
+            parse("min(T.F where(A = field(upperlimit(filter(DateF))), B = field(UpperLimit( Filter (\"Date F\") ))))")
+                .unwrap();
+        assert_eq!(
+            f.conds,
+            vec![
+                c("A", CondValue::UpperLimitOfFilter("DateF".into())),
+                c("B", CondValue::UpperLimitOfFilter("Date F".into())),
+            ]
+        );
+        // The other way round, and a third level, are no form of the grammar.
+        assert!(parse("min(T.F where(A = field(filter(upperlimit(DateF)))))").is_err());
+        assert!(parse("min(T.F where(A = field(upperlimit(upperlimit(DateF)))))").is_err());
     }
 }

@@ -9,6 +9,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
 use al_data::TableDef;
 
+/// The error code of [`Session::changed_system_id`].
+pub(super) const CHANGED_SYSTEM_ID_CODE: &str = "19@1438";
+
 /// The row a record variable holds ([`RecordState::row_id`]) while an `Insert` of it runs, for the end of that Insert on
 /// every way out of it. An Insert that stores its row makes the variable hold that one. One that stores none (a queued or
 /// raised duplicate, an error of a trigger, a value the column cannot hold) leaves its new SystemId in the variable beside the
@@ -69,8 +72,8 @@ impl Session {
     /// `Delete` never raises it.
     ///
     /// [`RecordState::row_id`]: al_builtins::value::RecordState::row_id
-    pub(super) fn changed_system_id(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if !Self::holds_other_system_id(t, rec) {
+    pub(super) fn changed_system_id(&self, t: &TableDef, rec: &Rec, of_al: bool) -> Result<(), Signal> {
+        if !of_al || !Self::holds_other_system_id(t, rec) {
             return Ok(());
         }
         let fields = rec.borrow().fields.clone();
@@ -82,7 +85,7 @@ impl Session {
                 self.caption(t),
                 self.identification(t, &fields)?
             ),
-            code: "19@1438".into(),
+            code: CHANGED_SYSTEM_ID_CODE.into(),
             call_stack: String::new(),
             ..Default::default()
         })))

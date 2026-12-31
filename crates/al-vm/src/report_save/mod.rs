@@ -351,7 +351,7 @@ impl Session {
                 html_cell: html_cell::is_hash_cell(&facts) && plan.selected.is_none(),
             }),
             Answer::Empty if used => {
-                self.last_error = empty();
+                self.replace_last_error(empty());
                 Ok(AfterRun::Answer(false))
             }
             Answer::Empty => Err(Signal::Error(Box::new(empty()))),
@@ -362,7 +362,7 @@ impl Session {
                 if !used {
                     return Err(Signal::Error(Box::new(error)));
                 }
-                self.last_error = error;
+                self.replace_last_error(error);
                 Ok(AfterRun::Answer(false))
             }
             Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
