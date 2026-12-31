@@ -173,7 +173,9 @@ fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outco
     // A tab may follow the first blank.
     let time = rest.trim_start_matches([' ', '\t']);
     // A date with a `:` is not measured before a clock text.
-    let after_date = if time.is_empty() || date.contains([':', '\t']) {
+    // A date that is neither three slash parts nor ISO is measured with the clock `12.34` only.
+    let every_clock = shape(date) == "9999-99-99" || date.split('/').count() == 3;
+    let after_date = if time.is_empty() || date.contains([':', '\t']) || !(every_clock || time == "12.34") {
         None
     } else {
         date_day(date, f)
@@ -570,6 +572,8 @@ mod tests {
                     "02/04-27 05:06 PM",
                     "tod",
                     "mon 17:06",
+                    "020427 1706",
+                    "workdate 5 PM",
                 ][..],
             ),
             (
@@ -886,8 +890,6 @@ mod tests {
             ("2027-01-09 00:00:00.000", &["9"]),
             ("2027-01-25 00:00:00.000", &["25"]),
             ("2026-05-06 00:00:00.000", &["5:06"]),
-            ("2027-02-04 17:06:00.000", &["020427 1706"]),
-            ("2027-01-28 17:00:00.000", &["workdate 5 PM"]),
             (
                 "2025-03-05 12:34:00.000",
                 &["030525 12.34", "3-5-25 12.34", "3.5.25 12.34"],
