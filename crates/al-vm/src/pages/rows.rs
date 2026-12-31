@@ -1330,7 +1330,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }

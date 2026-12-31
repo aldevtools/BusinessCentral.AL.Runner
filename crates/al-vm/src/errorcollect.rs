@@ -129,6 +129,7 @@ impl Session {
         // the summary is not measured.
         if al_builtins::errorinfo::is_internal(&held[0]) {
             if held.len() > 1 {
+                self.keep_collected(held);
                 return Err(Signal::Unsupported(
                     "several collected errors at the end of the scope, the first an Internal one (the summary text is not pinned)"
                         .into(),

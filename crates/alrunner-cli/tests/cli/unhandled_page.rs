@@ -4,6 +4,19 @@ use super::*;
 
 const APP: &str = r#"
 page 50200 "Errors Shown" { }
+table 50203 "Errors Blob"
+{
+    fields
+    {
+        field(1; No; Integer) { }
+        field(2; Content; Blob) { }
+    }
+}
+report 50204 "Errors Failing Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
 codeunit 50201 "Posting"
 {
     trigger OnRun()
@@ -55,6 +68,32 @@ codeunit 50202 "Page Tests"
 
     [Test]
     procedure NothingBeforePage()
+    begin
+        Page.RunModal(Page::"Errors Shown");
+    end;
+
+    [Test]
+    procedure CaughtThenFailedSaveThenPage()
+    var
+        Blobs: Record "Errors Blob" temporary;
+        Target: OutStream;
+    begin
+        if not Try(7) then;
+        Blobs.Content.CreateOutStream(Target);
+        if not Report.SaveAs(Report::"Errors Failing Report", '', ReportFormat::Xml, Target) then;
+        Page.RunModal(Page::"Errors Shown");
+    end;
+
+    [Test]
+    procedure SamePageCaughtThenPage()
+    begin
+        if not Try(8) then;
+        if not TryPage() then;
+        Page.RunModal(Page::"Errors Shown");
+    end;
+
+    [TryFunction]
+    local procedure TryPage()
     begin
         Page.RunModal(Page::"Errors Shown");
     end;
@@ -123,6 +162,16 @@ fn a_failure_on_an_unhandled_ui_call_shows_the_errors_before_it() {
         collected.contains("collected before the failure: line 10000 has no amount"),
         "{out}"
     );
+
+    // A page write of the last error keeps the error it replaces, too.
+    let saved = block(&out, "CaughtThenFailedSaveThenPage");
+    assert!(saved.contains("caught before the failure: Report 50204"), "{out}");
+    assert!(saved.contains("caught before the failure: attempt 7 "), "{out}");
+
+    // A caught error that repeats the failure line is not listed, and not counted as one more.
+    let same = block(&out, "SamePageCaughtThenPage");
+    assert!(same.contains("caught before the failure: attempt 8 "), "{out}");
+    assert!(!same.contains("more caught errors"), "{out}");
 
     for quiet in ["CaughtThenOwnError", "NothingBeforePage"] {
         assert!(!block(&out, quiet).contains("before the failure"), "{out}");

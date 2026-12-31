@@ -23,18 +23,18 @@ impl Scratch {
         (reached, answered)
     }
 
-    /// Keeps what the report shows of the test `name` that failed with `e`: the errors `session` saw before it
-    /// (`TestResult::errors_before_failure`), the call stack's text in `stacks`, and its frames placed in `program`
-    /// (`TestResult::frames`, issue 9985; nothing for an error without a stack).
+    /// Keeps what the report shows of the test `name` that failed with `e`: the lines `errors` about the errors before it
+    /// (`TestResult::errors_before_failure`, taken before the runner's step after the method), the call stack's text in
+    /// `stacks`, and its frames placed in `program` (`TestResult::frames`, issue 9985; nothing for an error without a
+    /// stack).
     pub(super) fn keep_failure(
         &mut self,
         name: &str,
         e: &al_builtins::native::AlError,
-        session: &al_vm::Session,
+        errors: Vec<String>,
         program: &al_ir::Program,
         stacks: &mut Vec<(String, String)>,
     ) {
-        let errors = session.errors_before_failure(e);
         if !errors.is_empty() {
             self.errors_before.push((name.to_string(), errors));
         }

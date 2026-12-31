@@ -1111,7 +1111,8 @@ fn run_codeunit_inner(
             let install_touched = skipped_install_touching(&skipped_installs, lowered, object, r, Marked).cloned();
             // Why a step of the test runner around this test was refused or failed (runner_reset.rs): what it left is not
             // known, so a later failure of the codeunit is not trusted.
-            let mut runner_refused: Option<String> = None;
+            // The second: the report's lines about the errors before a failure (al-vm `trapped_errors.rs`).
+            let (mut runner_refused, mut errors_before) = (None::<String>, Vec::new());
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
             session.part_begins(Part::of_test(case.is_some()));
@@ -1366,6 +1367,8 @@ fn run_codeunit_inner(
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
+                        // Taken before that step, which makes the failure the last error and may catch errors of its own.
+                        errors_before = session.errors_before_failure(failure.as_ref());
                         if let Err(why) = runner.after(session, obj, routine, (&outcome, failure.as_ref()), skipped) {
                             session.rollback_transaction();
                             runner_refused.get_or_insert(why);
@@ -1501,7 +1504,7 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                scratch.keep_failure(&name, e, session, &lowered.program, stacks);
+                scratch.keep_failure(&name, e, errors_before, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
