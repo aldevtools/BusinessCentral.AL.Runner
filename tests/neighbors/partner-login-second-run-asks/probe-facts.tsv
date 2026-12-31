@@ -1,0 +1,8 @@
+# axis	value	cell
+# Measured on a local BC of the 28 series in one first session; the corpus tests are not written yet (corpus PR 3102 holds
+# the order of the asks). The review answer of round 9 in runner PR 12594 lists the cells.
+place of the ask for 2000000073	before the OnCompanyOpen subscribers	corpus-pr3102:"LFH T First Session"/T01_TablesAskedBeforeTheLogin
+what a setup subscriber does in the ask	fills a holder	corpus-pr3102:"LFH T First Session"/T03_HolderTheAskForTable9150Fills
+what a setup subscriber does in the ask	sets WorkDate	NOT MEASURED no corpus case yet
+what a setup subscriber does in the ask	inserts a row	NOT MEASURED no corpus case yet
+what a setup subscriber does in the ask	binds a manual subscriber	NOT MEASURED no corpus case yet
