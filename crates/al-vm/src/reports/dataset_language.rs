@@ -118,6 +118,7 @@ impl Session {
         ds.text_language = texts;
         ds.refuses_unmeasured_text = refuses;
         ds.labels.clear();
+        ds.texts_differ = false;
         self.dataset_labels(schema)
     }
 
@@ -147,7 +148,7 @@ impl Session {
         });
         // Noted only where main writes something else: main writes `session`, or refused the dataset (`refuses`).
         if refuses || text != session {
-            assume(Assumption::ReportLanguageEveryStart);
+            self.report.dataset.as_mut().expect("a SaveAs run has a dataset").texts_differ = true;
         }
         text
     }

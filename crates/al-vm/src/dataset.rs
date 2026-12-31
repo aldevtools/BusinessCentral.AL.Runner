@@ -545,6 +545,9 @@ pub(crate) struct Dataset {
     pub language_fixed: bool,
     /// A caption or label that is not measured in `text_language` refuses the dataset; else it stays the session's.
     pub refuses_unmeasured_text: bool,
+    /// A label collected in `text_language` differs from the session's text, or main refused it. It marks the run only when the
+    /// dataset is written: a trigger may still set a language and have the labels collected again.
+    pub texts_differ: bool,
     /// The OnPreReport triggers of a report variable's SaveAs are not done: an assignment there gives the texts its language.
     pub before_items: bool,
     /// An element written, whatever its kind.
@@ -1043,7 +1046,7 @@ impl Dataset {
     pub(crate) fn finish(self, header: &Header) -> Result<Vec<u8>, Signal> {
         debug_assert!(self.open.is_empty());
         let mut wants_region = self.language_wants_region;
-        if self.language_alone && wants_region.take().is_some() {
+        if (self.language_alone && wants_region.take().is_some()) || self.texts_differ {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
         }
         if let Some(why) = self.labels_unpinned.or(self.culture_unpinned).or(wants_region) {
