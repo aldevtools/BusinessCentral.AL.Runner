@@ -48,3 +48,23 @@ host link field type	Code	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardCon
 host link field type	other than Code	NOT MEASURED the launcher links a Code field
 host record state	on a stored row	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
 host record state	no row or a new record	NOT MEASURED the launcher stands on a stored row
+host page type	Card	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host page type	List or other	NOT MEASURED the launcher is a Card
+host opened by	TestPage.OpenEdit	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host opened by	OpenView, OpenNew, RunModal, Page.Run, an action or a temporary record handed to it	NOT MEASURED the launcher is opened with OpenEdit only
+host is a part	no	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host is a part	yes	NOT MEASURED the launcher is no part
+host mode switched or lookup	no	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host mode switched or lookup	yes	NOT MEASURED the launcher is neither
+host SourceTableView	none	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host SourceTableView	any	NOT MEASURED the launcher states none
+host stated page property	PageType,ApplicationArea,UsageCategory,SourceTable	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host stated page property	any other	NOT MEASURED the launcher states no other
+host Rec temporary	no	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host Rec temporary	SourceTableTemporary or a table of TableType Temporary	NOT MEASURED the launcher shows stored rows
+host Rec filtered	no	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+host Rec filtered	yes	NOT MEASURED the launcher holds no filter
+linked host value	not blank	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+linked host value	blank	NOT MEASURED the launcher links B2 rows' Cust
+target table TableType	Normal	corpus-pr3140:"LT RCV Tests"/RunPageModeCreate_CardConst_Link
+target table TableType	Temporary or other	NOT MEASURED the probe's table is Normal

@@ -56,6 +56,8 @@ page 54735 "N11 Host"
     {
         area(Processing)
         {
+            action(CardLink) { RunObject = page "N11 Card"; RunPageMode = Create; RunPageLink = Cust = field(Cust); }
+            action(CardLinkView) { RunObject = page "N11 Card"; RunPageMode = Create; RunPageLink = Cust = field(Cust); RunPageView = where(Name = const('view')); }
             action(ReadOnlyLink) { RunObject = page "N11 Card ReadOnly"; RunPageMode = Create; RunPageLink = Cust = field(Cust); }
             action(NoModifyLink) { RunObject = page "N11 Card NoModify"; RunPageMode = Create; RunPageLink = Cust = field(Cust); }
             action(RefreshLink) { RunObject = page "N11 Card Refresh"; RunPageMode = Create; RunPageLink = Cust = field(Cust); }
@@ -237,8 +239,7 @@ codeunit 54737 "N11 Closed Tests"
         Reset();
         Host.OpenNew();
         Target.Trap();
-        Host.RefreshLink.Invoke();
-        Host.FlowLink.Invoke();
+        Host.CardLink.Invoke();
         Target.Close();
     end;
 

@@ -13,7 +13,7 @@ use al_builtins::value::Value;
 use al_ir as ir;
 
 use crate::pages::pinned_body::page_table;
-use crate::pages::{Cursor, PageState, St};
+use crate::pages::{Cursor, St};
 use crate::{Engine, Session, Signal};
 
 /// `PageState::unpinned_state` of a page of [`page_type_measured`] an action opened with Create, after SetValue inserted its
@@ -129,38 +129,6 @@ fn stated_properties_measured(engine: &Engine, target: usize) -> bool {
         .all(|(name, _)| MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p)))
 }
 
-/// Whether the host side of the action's `field()` link is the probe's: a Normal Code field of a host that stands on a
-/// row (the launcher's `Cust` on its row `B2`). An action without a `field()` entry reads nothing of the host here.
-fn host_link_measured(engine: &Engine, host: &PageState, ro: &ir::RunObject) -> bool {
-    let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
-    entries.iter().all(|entry| {
-        let ir::LinkEntry::Field(_, field) = entry else {
-            return true;
-        };
-        let Some(table) = page_table(&engine.program, host.object as usize) else {
-            return false;
-        };
-        let fields = engine.program.objects[table].table.as_ref().map(|t| &t.fields);
-        host.cursor == Cursor::Row
-            && !host.draft
-            && fields.is_some_and(|f| matches!(f[*field].ty, RtType::Code(_)))
-            && engine.field_facts[table][*field].class == ir::FieldClass::Normal
-    })
-}
-
-/// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create with a `where` view
-/// onto a measured page type with a `SourceTableView` (the `_View` cells: `open [First,,,view] filters=`). Another mode and
-/// another view keep blank fields, as they are not measured. A target without `SourceTableView` keeps them too, although BC
-/// fills Rec there as well (the cells RunPageModeCreate_CardNone_View and _ListNone_View): the fill would put the assumption on
-/// tests that pass without one, so it waits for the pin of corpus PR 3140.
-pub(super) fn view_fills_rec(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
-    let view_alone = |l: &ir::PartLink| l.entries.is_empty() && l.view.is_some();
-    ro.mode == ir::RunMode::Create
-        && !ro.on_rec
-        && ro.link.as_ref().is_some_and(view_alone)
-        && measured(engine, host, target, ro)
-        && engine.object_facts[target].has_source_table_view
-}
 
 /// Whether the target states no `SourceTableView`, or one of the measured forms: `where` clauses only, or
 /// `order(descending)` (the `Card_Sort` and `List_Sort` cells). A `sorting` clause is not measured.
@@ -175,24 +143,10 @@ fn source_view_measured(engine: &Engine, target: usize) -> bool {
     })
 }
 
-/// Whether the OnOpenPage of the page this action opens reads Rec and a by-value copy of it as the assumption
-/// `run-page-action-open-reads` says: the cells write `RunPageMode = Create` with a link, a view or both, and
-/// `RunPageMode = Edit` with a link alone. An action without a written `RunPageMode` keeps the refusals.
-pub(super) fn open_reads_measured(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
-    let link_alone = |link: &ir::PartLink| link.view.is_none() && !link.entries.is_empty();
-    let mode_measured = match ro.mode {
-        ir::RunMode::Create => true,
-        ir::RunMode::Edit => ro.link.as_ref().is_some_and(link_alone),
-        ir::RunMode::Default | ir::RunMode::View => false,
-    };
-    mode_measured && !ro.on_rec && measured(engine, host, target, ro)
-}
-
-/// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view: a measured
-/// page type with a measured `SourceTableView` or none and the properties of [`stated_properties_measured`];
-/// `RunPageOnRec` alone; a `RunPageLink` of one `field()` entry on a plain Code field, from the host side of
-/// [`host_link_measured`]; a `RunPageView` of [`view_measured`].
-pub(super) fn measured(engine: &Engine, host: &PageState, target: usize, ro: &ir::RunObject) -> bool {
+/// Whether the action's target side is measured: a measured page type over a table that is Normal, with a measured
+/// `SourceTableView` or none and the properties of [`stated_properties_measured`]; `RunPageOnRec` alone; a `RunPageLink`
+/// of one `field()` entry on a plain Code field; a `RunPageView` of [`view_measured`].
+fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
         let Some(table) = page_table(&engine.program, target) else {
             return false;
@@ -208,10 +162,91 @@ pub(super) fn measured(engine: &Engine, host: &PageState, target: usize, ro: &ir
         };
         entries && link.view.as_deref().is_none_or(|v| view_measured(engine, table, v))
     });
+    let stored_table = page_table(&engine.program, target).is_some_and(|table| {
+        matches!(
+            engine.object_facts[table].table_type,
+            None | Some(ir::TableType::Normal)
+        )
+    });
     !(ro.on_rec && ro.link.is_some())
+        && stored_table
         && page_type_measured(engine, target)
         && source_view_measured(engine, target)
         && stated_properties_measured(engine, target)
         && link_measured
-        && host_link_measured(engine, host, ro)
+}
+
+impl Session {
+    /// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view:
+    /// [`target_measured`] from a host of [`Self::create_onto_host_measured`].
+    pub(super) fn create_onto_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
+        target_measured(&self.engine, target, ro) && self.create_onto_host_measured(host, ro)
+    }
+
+    /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher
+    /// (`"LT RCV Launcher"`): a Card the test opened with OpenEdit, no part, mode not switched, not in lookup mode, which
+    /// states no `SourceTableView` and only the properties of [`stated_properties_measured`]; it stands on a stored row
+    /// of a Rec that is not temporary and holds no filter; a linked field is a Normal field that holds a non-blank Code.
+    /// An action without both reads nothing of the host.
+    fn create_onto_host_measured(&self, host: &St, ro: &ir::RunObject) -> bool {
+        let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
+        let mut linked = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                ir::LinkEntry::Field(_, field) => Some(*field),
+                _ => None,
+            })
+            .peekable();
+        if !ro.on_rec && linked.peek().is_none() {
+            return true;
+        }
+        if !self.has_source(host) {
+            return false;
+        }
+        let rec = self.page_rec(host);
+        let (rec, host) = (rec.borrow(), host.borrow());
+        let object = host.object as usize;
+        let page_type = self.engine.object_facts[object].page_type.as_ref();
+        host.test_open_edit()
+            && !host.mode_switched_since_open
+            && !host.lookup
+            && page_type.is_none_or(|t| t.lower() == "card")
+            && !self.engine.object_facts[object].has_source_table_view
+            && stated_properties_measured(&self.engine, object)
+            && host.cursor == Cursor::Row
+            && !host.draft
+            && !rec.temporary
+            && rec.filters.is_empty()
+            && linked.all(|field| {
+                self.engine.field_facts[rec.table as usize][field].class == ir::FieldClass::Normal
+                    && matches!(&rec.fields[field], Value::Code(code) if !code.is_empty())
+            })
+    }
+
+    /// Whether the action's `RunPageView`, without a link or a record, fills Rec before OnOpenPage: Create with a `where`
+    /// view onto a measured page type with a `SourceTableView` (the `_View` cells: `open [First,,,view] filters=`). Another
+    /// mode and another view keep blank fields, as they are not measured. A target without `SourceTableView` keeps them too,
+    /// although BC fills Rec there as well (the cells RunPageModeCreate_CardNone_View and _ListNone_View): the fill would put
+    /// the assumption on tests that pass without one, so it waits for the pin of corpus PR 3140.
+    pub(super) fn view_fills_rec(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
+        let view_alone = |l: &ir::PartLink| l.entries.is_empty() && l.view.is_some();
+        ro.mode == ir::RunMode::Create
+            && !ro.on_rec
+            && ro.link.as_ref().is_some_and(view_alone)
+            && self.create_onto_measured(host, target, ro)
+            && self.engine.object_facts[target].has_source_table_view
+    }
+
+    /// Whether the OnOpenPage of the page this action opens reads Rec and a by-value copy of it as the assumption
+    /// `run-page-action-open-reads` says: the cells write `RunPageMode = Create` with a link, a view or both, and
+    /// `RunPageMode = Edit` with a link alone. An action without a written `RunPageMode` keeps the refusals.
+    pub(super) fn open_reads_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
+        let link_alone = |link: &ir::PartLink| link.view.is_none() && !link.entries.is_empty();
+        let mode_measured = match ro.mode {
+            ir::RunMode::Create => true,
+            ir::RunMode::Edit => ro.link.as_ref().is_some_and(link_alone),
+            ir::RunMode::Default | ir::RunMode::View => false,
+        };
+        mode_measured && !ro.on_rec && self.create_onto_measured(host, target, ro)
+    }
 }
