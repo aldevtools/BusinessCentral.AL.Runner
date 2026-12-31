@@ -615,7 +615,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // holds is refused (`media_word_package`).
     let docx_mark = obj.pending.as_deref() == Some(crate::stream::MEDIA_DOCX_REZIPPED);
     if let Some(Value::Library(_, h)) = a.first() {
-        crate::stream_copy_cut::used_by_platform(&h.borrow());
+        crate::stream_copy_cut::used_by_platform(&h.borrow())?;
     }
     // A placeholder report output exports byte for byte with its mark (`placeholder_output`).
     if let Some(mark) = obj
@@ -629,7 +629,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
             return unsupported("Media.ExportStream to a value that is not an OutStream");
         };
-        write_routed(blob, &obj.bytes, Route::Unmeasured);
+        write_routed(blob, &obj.bytes, Route::Unmeasured)?;
         blob.borrow_mut().put_mark(mark.clone());
         return Ok(Value::Boolean(true));
     }
@@ -650,7 +650,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // A Word package imported as application/zip comes back unchanged (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::zip_package_exports_unchanged(&obj) => {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaZipMimeExportKept);
-            write_routed(blob, &obj.bytes, Route::Unmeasured)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)?
         }
         // A 300 dpi JFIF JPEG that Media.ImportFile read comes back unchanged on Windows BC 29.0 (probe cu 61288
         // SC_DemoTool_Media_ExportStream, case JD; the DemoTool's pictures). No corpus test pins it yet: a registered assumption
@@ -663,11 +663,11 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
                 && c.gate(al_version::Gate::JpegMediaSetKeptFrom29) =>
         {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaExportStreamJfif300DpiKept);
-            write_routed(blob, &obj.bytes, Route::Unmeasured)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)?
         }
         // Text and binary content that is no picture comes back as the same bytes (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::exports_unchanged(&obj) => {
-            write_routed(blob, &obj.bytes, Route::Stays)
+            write_routed(blob, &obj.bytes, Route::Stays)?
         }
         LibraryValue::OutStream(blob, ..) => {
             // An imported PNG comes back re-encoded on every major: 68 bytes export as 99 other bytes on Windows BC 27, 28 and 29

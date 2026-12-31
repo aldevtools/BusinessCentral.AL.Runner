@@ -18,7 +18,6 @@ use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
@@ -581,7 +580,11 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, id_alone);
+                let run = |s: &mut Self| {
+                    s.report_start_gate(&inst, &schema, permission_gates::StartKind::Run, id_alone)?;
+                    let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
+                    s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
+                };
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
                     .map(|()| Value::Null)
             }
@@ -641,7 +644,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, false)
+                self.report_run_unshown(&inst, &schema, Entry::Print, None)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -1291,29 +1294,24 @@ impl Session {
 
     // ------------------------------------------------------------------ the run
 
-    /// `record_ref`: the RecordRef of an Execute with parameters, whose view the run applies after them (`report_body`). `id_alone`: the
-    /// start is `Report.Run(Id)` or `Report.RunModal(Id)` with nothing else (`report_start_gate`).
-    fn report_run(
+    /// The run of an Execute or a Print, which show no request page. `record_ref`: the RecordRef of an Execute with parameters, whose
+    /// view the run applies after them (`report_body`).
+    fn report_run_unshown(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         entry: Entry,
-        window: bool,
         record_ref: Option<Value>,
-        id_alone: bool,
     ) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, id_alone)?;
-        self.report.print_only_if_detail = false;
-        // `window` says whether the request page opens: the instance's UseRequestPage, which falls
-        // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
-        // request page "defaults to true"), or a static call's RequestWindow. A report without a
-        // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
-        let shows_page = entry == Entry::Run && window;
-        let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
-        self.report_run_entered(inst, schema, entry, window, enters, record_ref)
+        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, false)?;
+        let enters = self.report_enter_world(schema, false, ReportCall::Other)?;
+        self.report_run_entered(inst, schema, entry, false, enters, record_ref)
     }
 
-    /// `report_run` once the transaction world is decided (`enters`).
+    /// The run once its transaction world is decided (`enters`). `window` says whether the request page opens: the instance's
+    /// UseRequestPage, which falls back on the report's property (the file header of corpus:"Test TxModel Report Run",
+    /// corpus:"Test TxModel Report Run"/BaseExists: a report with a request page "defaults to true"), or a static call's RequestWindow. A
+    /// report without a requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
     fn report_run_entered(
         &mut self,
         inst: &Inst,
@@ -1436,6 +1434,8 @@ impl Session {
             exts,
             dataset,
             rows: Default::default(),
+            wrote_row: Default::default(),
+            items_done: Default::default(),
         }
     }
 
@@ -1486,6 +1486,8 @@ impl Session {
             exts,
             dataset: false,
             rows: Default::default(),
+            wrote_row: Default::default(),
+            items_done: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1667,6 +1669,7 @@ impl Session {
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
     pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+        let at = self.bound_at();
         self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
@@ -1727,16 +1730,7 @@ impl Session {
             self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
             return Ok(false);
         }
-        self.save_items_done(run);
-        if let Some(r) = report.on_post {
-            self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
-        }
-        for k in 0..run.exts.len() {
-            let (ext_inst, e) = &run.exts[k];
-            if let Some(r) = run.ext_ir(k).and_then(|x| x.on_post) {
-                self.call_ext_post_report(*e, r, ext_inst.clone())?;
-            }
-        }
+        self.end_of_run(run, schema, at)?;
         Ok(true)
     }
 
@@ -1893,6 +1887,8 @@ impl Session {
                 inside.push((r, rec.clone()));
                 // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
                 // OnPostDataItem of its last child when that has columns, else after its children.
+                run.wrote_row
+                    .set(run.wrote_row.get() || crate::dataset::row_counts(item.print_only_if_detail, false));
                 let carries = !item.columns.is_empty() && !item.print_only_if_detail;
                 let before = run.rows.get();
                 let children = run.children(r);
@@ -1966,6 +1962,10 @@ pub(crate) struct Run {
     pub(crate) dataset: bool,
     /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
     rows: std::cell::Cell<u64>,
+    /// Whether the run gave a dataset row: a record of an item that does not wait for detail rows (`Dataset::end_row`).
+    pub(crate) wrote_row: std::cell::Cell<bool>,
+    /// The document is handed over: what still runs is OnPostReport (`end_of_run`).
+    pub(crate) items_done: std::cell::Cell<bool>,
 }
 
 impl Run {
@@ -2217,7 +2217,7 @@ impl Session {
         let (blob, encoding) = match args.get(at + 2) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::OutStream(blob, encoding, ..) => {
-                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                     (blob.clone(), *encoding)
                 }
                 other => return unsupported(format!("{id} to {}, which is not an OutStream", other.describe())),
@@ -2475,6 +2475,7 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
+        let plain = parameters.is_empty() && record_ref.is_none();
         let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
         if matches!(kind, dataset::SaveKind::WordPdfRecordRef)
             && !self.word_pdf_input(schema.object, schema.report(), record_ref)
@@ -2505,6 +2506,7 @@ impl Session {
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
+        self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
@@ -2516,26 +2518,29 @@ impl Session {
         self.report.report_preview_pinned.pop();
         self.pop_format();
         let written = std::mem::replace(&mut self.report.dataset, outer);
+        let handed = written
+            .as_ref()
+            .filter(|d| d.document.as_ref().is_some_and(|d| d.handed));
         match ran {
+            Ok(true) if handed.is_some() => Ok(Value::Boolean(true)),
+            // A statement raises the error of the subscriber (OnPostReport did not start) or of OnPostReport, a read result
+            // is false.
+            Err(Signal::Error(e))
+                if handed.is_some_and(|d| {
+                    !d.items_done || save_trigger_error::answered_after_event(&e, &schema, &format)
+                }) =>
+            {
+                self.false_or_raise(e, result_used)
+            }
             Ok(true) => {
                 let header = self.dataset_header(&schema)?;
+                let late = written.as_ref().is_some_and(dataset::Dataset::raises_after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {
-                    let SaveTarget::Stream(blob) = target else {
-                        return unsupported(format!(
-                            "{id} to a file of a report with a Custom layout (only a stream is handed to the merger)"
-                        ));
-                    };
-                    return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
+                    return self.render_custom_layout(&schema, &format, layout, bytes, (id, &target), filter_views);
                 }
-                if document_ready {
-                    let SaveTarget::Stream(blob) = &target else {
-                        unreachable!("only a stream target raises the events")
-                    };
-                    if let Some(document) = self.raise_document_ready(&schema)? {
-                        write_routed(blob, &document, Route::Unmeasured);
-                        return Ok(Value::Boolean(true));
-                    }
+                if self.raise_document_ready_after_run(&schema, &target, late)? {
+                    return Ok(Value::Boolean(true));
                 }
                 let render = save_call.map(|call| RenderInputs { call, kinds: &kinds });
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
@@ -2544,8 +2549,11 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
-                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                if let Some(save) = handed.and_then(|d| d.document.as_ref()) {
+                    save.restore_target();
+                }
+                let ready = (custom.is_none(), self.document_ready_seen(document_ready, bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, ready), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)
@@ -2678,51 +2686,6 @@ impl Session {
         match args[4] {
             Value::Integer(n) => Ok(n),
             ref other => unsupported(format!("SubstituteReport set NewReportId to {}", other.describe())),
-        }
-    }
-
-    /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml
-    /// dataset is made, and answers what a subscriber that set Success wrote to TargetStream: SaveAs saves that instead of
-    /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
-    /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
-    /// without Success.
-    fn raise_document_ready(&mut self, schema: &Schema) -> Result<Option<Vec<u8>>, Signal> {
-        use al_builtins::stream::{Encoding, InState};
-        use al_builtins::value::LibraryValue;
-        let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = al_builtins::stream::new_blob();
-        document.borrow_mut().put_mark(schema.name().into());
-        let output = al_builtins::stream::new_blob();
-        let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
-        let source = LibraryValue::InStream(InState::live(document, Encoding::Utf8));
-        let target = LibraryValue::report_event_stream(output.clone());
-        let mut args = vec![
-            Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            al_builtins::json::unpinned_object("the ObjectPayload of OnDocumentReady is not pinned"),
-            stream("InStream", source),
-            stream("OutStream", target),
-            Value::Boolean(false),
-        ];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "ondocumentready",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        let written = output.borrow().written;
-        match args[4] {
-            Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written => Ok(None),
-            _ => unsupported(format!(
-                "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
-                schema.name()
-            )),
         }
     }
 
@@ -2900,12 +2863,8 @@ impl Session {
             Ok(v) => v,
             Err(why) => return Ok(al_builtins::json::unpinned_object(why)),
         };
-        let document_type = match format {
-            "Pdf" => "application/pdf",
-            "Word" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "Excel" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "Html" => "text/html",
-            other => return unsupported(format!("the ObjectPayload of a custom layout merger for {other}")),
+        let Some(document_type) = crate::report_placeholder::Format::from_name(format).map(|f| f.content_type()) else {
+            return unsupported(format!("the ObjectPayload of a custom layout merger for {format}"));
         };
         if layout.mime_type.is_empty() {
             return Ok(al_builtins::json::unpinned_object(
@@ -2973,18 +2932,23 @@ impl Session {
     }
 
     /// Raises the platform's `CustomDocumentMergerEx` for a custom layout (assumption custom-layout-merger) and answers
-    /// whether a subscriber rendered the document into `blob`.
+    /// whether a subscriber rendered the document into the stream of `target`.
     fn render_custom_layout(
         &mut self,
         schema: &Schema,
         format: &str,
         (layout, layout_bytes): (ir::RenderingLayout, Vec<u8>),
         dataset: Vec<u8>,
-        blob: &al_builtins::stream::BlobRef,
+        (id, target): (al_ir::BuiltinId, &SaveTarget),
         filter_views: Result<String, &'static str>,
     ) -> Result<Value, Signal> {
         use al_builtins::stream::{Encoding, InState};
         use al_builtins::value::LibraryValue;
+        let SaveTarget::Stream(blob) = target else {
+            return unsupported(format!(
+                "{id} to a file of a report with a Custom layout (only a stream is handed to the merger)"
+            ));
+        };
         if !self
             .engine
             .events
@@ -3625,6 +3589,7 @@ pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
+pub(crate) mod end_of_run;
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;

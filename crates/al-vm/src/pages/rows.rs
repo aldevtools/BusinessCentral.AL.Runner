@@ -346,6 +346,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        st.borrow_mut().close.row_read();
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -500,6 +501,10 @@ impl Session {
                 break;
             }
             walked += 1;
+        }
+        if opening && self.temp_list_open_read(st, &start) {
+            st.borrow_mut().open_reads_above = false;
+            return self.fill_temp_list_from_rec(st, keys, end_reached);
         }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
@@ -1023,7 +1028,7 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
@@ -2795,8 +2800,10 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
+        self.pages.pages_in_handler.push(Rc::downgrade(&st));
         let handled =
             self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
+        self.pages.pages_in_handler.pop();
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;

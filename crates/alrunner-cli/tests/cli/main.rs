@@ -20,6 +20,7 @@ mod path_note;
 mod profile;
 mod run;
 mod seed;
+mod sequence_after_failed_test;
 mod sequence_beside_steps;
 mod timings;
 

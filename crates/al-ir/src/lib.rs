@@ -706,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.
@@ -1195,6 +1199,10 @@ pub struct XmlPort {
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]
     pub request_page: bool,
+    /// A port of the measured namespace rule (`xmlport-empty-namespace-prefix`): the port as it is without that rule. It answers
+    /// every import of a document the rule does not decide (al-vm `xmlports/namespace_import.rs`).
+    #[serde(default)]
+    pub without_rule: Option<Box<XmlPort>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1627,7 +1635,7 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
-    /// BC's message for a `visible`, `enabled` or `editable` written with `xor` in a form the corpus pins, by the
+    /// BC's message for a `visible`, `enabled`, `editable` or `hidevalue` written with `xor` in a form the corpus pins, by the
     /// lower-case property name (al-sema `xor_client_error`).
     #[serde(default)]
     pub client_xor: Vec<(String, String)>,
@@ -2300,6 +2308,10 @@ pub enum PublisherRef {
     NotVisible,
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
+    /// The publisher constant uses the word of another kind (`ObjectType::Codeunit, Report::"R"`): the one visible object of the
+    /// `ObjectType` that has the id of the named object. Bound through the assumption `event-subscriber-word-constant`.
+    /// `by_name` are the other readings, the objects of the `ObjectType` that have the name: not called, their events marked.
+    ByConstant { object: u32, by_name: Vec<u32> },
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.
