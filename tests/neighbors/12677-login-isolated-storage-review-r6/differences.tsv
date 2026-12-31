@@ -1,2 +1,2 @@
 # key	entry
-LCR OnRun First::Test_Left1_ReadsAnotherKey	PINNED corpus:"LT EnT Isolated Storage"/Get_Missing a key the login did not write
+LCR OnRun First::Test_Left1_ReadsAnotherKey	ASSUMED test-codeunit-onrun-rows the codeunit's OnRun left a row; the read of a key the login did not write is pinned (corpus:"LT EnT Isolated Storage"/Get_Missing)
