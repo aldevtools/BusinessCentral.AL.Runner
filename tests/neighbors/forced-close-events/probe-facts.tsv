@@ -26,7 +26,6 @@ subscriber error	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Car
 parts	without close code	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell Many_Modal_First
 parts	one with both close triggers	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell CTrig_Modal_First
 action route	OnAction	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
-action route	RunObject	NOT MEASURED no cell runs a RunObject action
 subscriber compiled	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 subscriber compiled	no	NOT MEASURED a subscriber without compiled code cannot run here
 subscriber error	Error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell NoneE_Q2
@@ -141,3 +140,11 @@ subscriber of the blank record	heard	corpus-pr3152:NO-CORPUS-CASE-YET standalone
 subscriber of the blank record	none	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_VTvNum_A1 of the app without subscribers
 later close in a handler of a kept page	relation lookup	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_RelLook_V1
 later close in a handler of a kept page	RunModal	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_MFnNum_V1
+action route	RunObject codeunit with TableNo	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_B_DelR_2
+source record	temporary	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_BT_DelA_2
+extension close triggers	beside the page's own	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell X_DelA
+extension close triggers	only in the extension	NOT MEASURED no cell has a close trigger in the extension alone
+passed key	same	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_B_DelR_2
+passed key	other	NOT MEASURED no cell has a codeunit or an OnAction of a temporary source that leaves another key in Rec and deletes the row
+repeater on the page	none	corpus-pr3174:NO-CORPUS-CASE-YET standalone cell E_B_DelR_2
+repeater on the page	yes	NOT MEASURED no cell of this close has a repeater of its own

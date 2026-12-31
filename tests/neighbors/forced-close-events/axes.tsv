@@ -1,4 +1,4 @@
-# gate: al-vm/src/pages/forced_close_events.rs, forced_close_raises_events
+# gate: al-vm/src/pages/forced_close_events.rs, gone_row_rule
 page type	cells	Card|Document
 own close triggers	rule
 open mode	rule
@@ -8,10 +8,12 @@ deleted row	rule
 CurrPage.Update	rule
 AllowClose	rule
 subscriber	cells	listens
-source record	cells	database
-extension close triggers	cells	none
+source record	cells	database|temporary
+extension close triggers	cells	none|beside the page's own
 parts	cells	none|without close code|one with both close triggers
-action route	cells	OnAction
+action route	cells	OnAction|RunObject codeunit with TableNo
+passed key	cells	same
+repeater on the page	cells	none
 subscriber compiled	cells	yes
 find triggers	cells	none
 subscriber error	cells	none|Error|empty Error|TestField|Confirm|handler error
