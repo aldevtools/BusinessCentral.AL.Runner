@@ -292,6 +292,26 @@ codeunit 60965 "PL Nine Deep Changed"
     end;
 }
 
+// Only its own app changes it, and its global is of a type the first run does not serve: a test that reads it runs a
+// second time, so what that test reads after it is what the second run serves.
+codeunit 60967 "PL Gate"
+{
+    SingleInstance = true;
+
+    var
+        D: Dictionary of [Text, Text];
+
+    procedure Open()
+    begin
+        D.Add('K', 'A');
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(D.Get('K'));
+    end;
+}
+
 codeunit 60966 "PL Shared Login"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterLogin', '', false, false)]
@@ -301,7 +321,9 @@ codeunit 60966 "PL Shared Login"
         EightChanged: Codeunit "PL Eight Deep Changed";
         NineRead: Codeunit "PL Nine Deep Read";
         NineChanged: Codeunit "PL Nine Deep Changed";
+        Gate: Codeunit "PL Gate";
     begin
+        Gate.Open();
         FillLists();
         FillOthers();
         EightRead.Set('A');

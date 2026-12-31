@@ -4,35 +4,44 @@ codeunit 60973"PL Shared Tests"
 {
     Subtype = Test;
 
+    // The first run serves a List of [Text], so each of these reads "PL Gate" first and is judged by the second run.
     [Test]
     procedure HolderWhoseListAnotherAppKeepsToo()
     var
+        Gate: Codeunit "PL Gate";
         Holder: Codeunit "PL Shared List";
     begin
+        Expect(Gate.Get(), 'A');
         Expect(Holder.Get(), 'A');
     end;
 
     [Test]
     procedure HolderGivenAnEqualListNobodyElseKeeps()
     var
+        Gate: Codeunit "PL Gate";
         Holder: Codeunit "PL Equal List";
     begin
+        Expect(Gate.Get(), 'A');
         Expect(Holder.Get(), 'A');
     end;
 
     [Test]
     procedure HolderWhoseListItsOwnAppKeepsTooAndAnotherAppOnlyReads()
     var
+        Gate: Codeunit "PL Gate";
         Holder: Codeunit "PL Own Shared List";
     begin
+        Expect(Gate.Get(), 'A');
         Expect(Holder.Get(), 'A');
     end;
 
     [Test]
     procedure HolderWhoseSharedListAnotherAppExchanged()
     var
+        Gate: Codeunit "PL Gate";
         Holder: Codeunit "PL Exchanged List";
     begin
+        Expect(Gate.Get(), 'A');
         Expect(Holder.Get(), 'A');
     end;
 
