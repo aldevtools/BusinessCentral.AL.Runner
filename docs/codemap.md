@@ -89,9 +89,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields. Entry: `Id`.
 - `media_image_mime.rs`: MIME check. Entry: `check`.
-- `media_export.rs`: Media `Media.ExportStream` keeps byte for byte. Entry: `exports_unchanged`.
-- `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
-- `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
+- `media_export.rs`: Media exported unchanged. Entry: `exports_unchanged`.
+- `media_picture.rs`: App logos that are no PNG. Entry: `picture`.
+- `media_nothing_left.rs`: ImportStream at the end. Entry: `check`.
+- `media_word_package.rs`: Import of Word files into Media. Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
