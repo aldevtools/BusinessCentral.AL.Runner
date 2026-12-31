@@ -328,9 +328,10 @@ impl Session {
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
     /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows, from any row (a page that stands on none keeps `=><`).
-    /// Only the measured page shape: Editable = false, no SourceTableView, tree repeater, part, page extension or event
-    /// subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with OnAfterGetRecord that sets neither
-    /// Rec nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
+    /// Only the measured page shape: Editable = false, no SourceTableView but a `sorting` on the primary key, no tree
+    /// repeater, part, page extension or event subscriber, opened with OpenView, with OnFindRecord that only finds Rec and
+    /// with OnAfterGetRecord that sets neither Rec (a by-value hand-on: assumption
+    /// `testfilter-find-temp-list-view-or-rec-copy`) nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
     /// but reads; one plain value on a stored Code field outside the primary key, in primary key order.
     fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;

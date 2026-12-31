@@ -62,6 +62,36 @@ codeunit 80002 "NB TV Calc"
         Log.Add('R' + Row."No." + ';');
     end;
 
+    procedure Modifies(Row: Record "NB TV Row" temporary)
+    begin
+        Row.Item := 'SEEN';
+        Row.Modify();
+    end;
+
+    procedure Deletes(Row: Record "NB TV Row" temporary)
+    begin
+        Row.Delete();
+    end;
+
+    procedure PassesOn(Row: Record "NB TV Row" temporary)
+    begin
+        ByVar(Row);
+    end;
+
+    procedure RunsProc(Row: Record "NB TV Row" temporary)
+    begin
+        Row.Touch();
+    end;
+
+    procedure AsVariant(Row: Variant)
+    begin
+    end;
+
+    procedure NonTemporary(Row: Record "NB TV Row")
+    begin
+        Log.Add('R' + Row."No." + ';');
+    end;
+
     procedure ByVar(var Row: Record "NB TV Row" temporary)
     begin
         Log.Add('R' + Row."No." + ';');
@@ -1193,6 +1223,456 @@ codeunit 80076 "NB TV ViewOtherKey"
         Row."No." := 'O104';
         Row.Item := 'BIKE';
         T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80027 "NB TV Modifies"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.Modifies(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80077 "NB TV Modifies"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV Modifies";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80028 "NB TV Deletes"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.Deletes(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80078 "NB TV Deletes"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV Deletes";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80029 "NB TV PassesOn"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.PassesOn(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80079 "NB TV PassesOn"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV PassesOn";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80030 "NB TV RunsProc"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.RunsProc(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80080 "NB TV RunsProc"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV RunsProc";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80031 "NB TV AsVariant"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.AsVariant(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80081 "NB TV AsVariant"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV AsVariant";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80032 "NB TV NonTemp"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Item; Rec.Item) { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 5 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            if No in [2, 4] then
+                Rec.Item := 'BIKE'
+            else
+                Rec.Item := 'CART';
+            Rec.Insert();
+        end;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Calc.NonTemporary(Rec);
+    end;
+
+    var
+        Calc: Codeunit "NB TV Calc";
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80082 "NB TV NonTemp"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Row: Record "NB TV Row" temporary;
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV NonTemp";
+        T: Text;
+    begin
+        Log.Clear();
+        P.OpenView();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Filter.SetFilter(Item, 'BIKE');
+        T += '|filter ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        Row."No." := 'O104';
+        Row.Item := 'BIKE';
+        T += '|goto ' + Format(P.GoToRecord(Row)) + ' ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80033 "NB TV RowOne"
+{
+    PageType = List;
+    SourceTable = "NB TV Row";
+    SourceTableTemporary = true;
+    SourceTableView = sorting("No.");
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB TV Log";
+}
+
+codeunit 80083 "NB TV RowOne"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB TV Log";
+        P: TestPage "NB TV RowOne";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        for I := 1 to 19 do
+            P.Next();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
         Error('%1', T);
     end;
 }

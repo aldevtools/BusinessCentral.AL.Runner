@@ -15,3 +15,6 @@ OnFindRecord	cells	declared
 SourceTableView	rule	absent|sorting on the primary key
 Rec in OnAfterGetRecord	rule	not handed on|handed by value to another codeunit
 matching rows	rule	0|1|2|25
+Rec row position	rule	1|23|45
+move after the open	rule	Last then Previous|First then Next|Next past the held rows|Previous past the held rows
+parameter that takes Rec	rule	temporary Record|non-temporary Record

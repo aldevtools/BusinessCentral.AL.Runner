@@ -91,7 +91,7 @@ impl Session {
     /// A List over a temporary table that a test opens on a row other than the first of the view, after the rows from it on
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
     /// false`, no SourceTableView but a `sorting` alone (that and a by-value Rec hand-on only with OnFindRecord), no tree repeater, part, page extension or event subscriber, OpenView,
-    /// OnAfterGetRecord that sets neither Rec (a by-value hand-on is no set) nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
+    /// OnAfterGetRecord that sets neither Rec (a by-value hand-on to a codeunit procedure that only reads fields is no set) nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
     /// `SourceTableTemporary = true`, and an OnFindRecord only as `find_record_answers_as_find` reads it.
     pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
         let object = st.borrow().object as usize;
@@ -188,7 +188,8 @@ impl Session {
         above.extend(forward);
         let mut s = st.borrow_mut();
         s.window.set_rows(above);
-        s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
+        // From row 1 the window is one block, with rows left below (the probe's `*_45Rows_RecOnRow1_*`).
+        s.moved_rec_open_partial = (below || s.window.holds_over_a_load()).then_some(UnreadEdges {
             above: top_unread,
             below,
             stood_first: true,

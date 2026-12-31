@@ -20,3 +20,12 @@ matching rows	0	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_NoRow_SetFilt
 matching rows	1	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_OneRow_SetFilterThenGoToRecord
 matching rows	2	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwoRows_SetFilterThenGoToRecord
 matching rows	25	corpus-pr3082:"LT GV GoTo After Filter Tests"/View_TwentyFiveRows_SetFilterThenGoToRecord
+Rec row position	1	corpus-pr3149:"LT GV GoTo After Filter Tests"/View_45Rows_RecOnRow1_NextPastTheHeldRows
+Rec row position	23	corpus-pr3149:"LT GV GoTo After Filter Tests"/View_45Rows_RecOnRow23_NextPastTheHeldRows
+Rec row position	45	corpus-pr3149:"LT GV GoTo After Filter Tests"/View_45Rows_RecOnRow45_PreviousPastTheHeldRows
+move after the open	Last then Previous	corpus-pr3149:"LT GV GoTo After Filter Tests"/View_45Rows_RecOnRow23_LastThenPrevious
+move after the open	First then Next	corpus-pr3149:"LT GV GoTo After Filter Tests"/View_45Rows_RecOnRow23_FirstThenNext
+move after the open	Next past the held rows	corpus-pr3149:"LT GV GoTo After Filter Tests"/Call_45Rows_RecOnRow1_NextPastTheHeldRows
+move after the open	Previous past the held rows	corpus-pr3149:"LT GV GoTo After Filter Tests"/Call_45Rows_RecOnRow23_PreviousPastTheHeldRows
+parameter that takes Rec	temporary Record	corpus-pr3149:"LT GV GoTo After Filter Tests"/Call_45Rows_RecOnRow23_FirstThenNext
+parameter that takes Rec	non-temporary Record	corpus-pr3149:"LT GV GoTo After Filter Tests"/Param_45Rows_RecOnRow23_FirstThenNext

@@ -35,7 +35,8 @@ impl PageVars {
         Self::scan(program, page, follow, false)
     }
 
-    /// `of`; with `rec_copies_read`, Rec handed by value to a codeunit's procedure is only read, as the callee holds a copy.
+    /// `of`; with `rec_copies_read`, Rec handed by value to a codeunit's procedure that only reads its fields is not
+    /// set by it (`only_reads_fields`).
     /// Every other load of Rec as a whole (a table procedure's receiver, a builtin's argument, an assignment) still sets it.
     fn scan(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>, rec_copies_read: bool) -> PageVars {
         let copy_of_rec = program.objects[page].rec_slot.filter(|_| rec_copies_read);
@@ -90,16 +91,20 @@ impl PageVars {
                         ..
                     } if *called == page || extensions.contains(called) => follow.push((*called, *routine)),
                     Expr::Call {
-                        object: called, args, ..
+                        object: called,
+                        routine,
+                        args,
+                        ..
                     } if program.objects[*called].kind == al_ir::ObjKind::Codeunit => {
-                        rec_handed += args
-                            .iter()
-                            .filter_map(|a| match a {
-                                ir::Arg::Value(e) => Some(e.unconverted()),
-                                ir::Arg::Ref(_) => None,
-                            })
-                            .filter(|e| matches!(e, Expr::Load(p) if copy_of_rec.is_some() && var(p) == copy_of_rec && !matches!(p, Place::Field(..))))
-                            .count();
+                        let callee = &program.objects[*called].routines[*routine];
+                        for (i, a) in args.iter().enumerate() {
+                            let ir::Arg::Value(e) = a else { continue };
+                            let hands_rec = matches!(e.unconverted(), Expr::Load(p)
+                                if copy_of_rec.is_some() && var(p) == copy_of_rec && !matches!(p, Place::Field(..)));
+                            if hands_rec && only_reads_fields(callee, i) {
+                                rec_handed += 1;
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -118,6 +123,29 @@ impl PageVars {
         }
         out
     }
+}
+
+/// Whether parameter `param` of `routine` is a by-value Record whose body only reads its fields: the measured callee
+/// (corpus PR 3082 `IsBike`). Writing to it, a method or table procedure on it, or handing it on is not measured.
+fn only_reads_fields(routine: &ir::Routine, param: usize) -> bool {
+    // An attribute may be an event publisher, whose subscribers' bodies are not read here.
+    if !routine.attributes.is_empty() {
+        return false;
+    }
+    if routine.by_var.get(param) != Some(&false) || !matches!(routine.locals[param].ty, RtType::Record(..)) {
+        return false;
+    }
+    let is_param = |p: &Place| matches!(crate::capture::root_place(p), Place::Local(n) if *n == param);
+    let body = routine.body.stmts();
+    let mut reads_only = true;
+    al_ir::types::stmt_assigns(body, &mut |p, _| reads_only &= !is_param(p));
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        al_ir::types::expr_refs(e, &mut |p| reads_only &= !is_param(p));
+        if let Expr::Load(p) = e {
+            reads_only &= !is_param(p) || matches!(p, Place::Field(..));
+        }
+    });
+    reads_only
 }
 
 /// Whether a variable of type `ty` loaded as a whole may be the same object as the variable it came from. A value type is a

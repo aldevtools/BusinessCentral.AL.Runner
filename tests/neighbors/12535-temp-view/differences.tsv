@@ -4,3 +4,5 @@ NB TV Foreign::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-la
 NB TV ForeignArg::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-lands-at-start,testfilter-find-temp-list-view-or-rec-copy (corpus PR 3082)
 NB TV Sorted::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-lands-at-start,testfilter-find-temp-list-view-or-rec-copy (corpus PR 3082)
 NB TV SortedByValue::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-lands-at-start,testfilter-find-temp-list-view-or-rec-copy (corpus PR 3082)
+NB TV NonTemp::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-lands-at-start,testfilter-find-temp-list-view-or-rec-copy (corpus PR 3082)
+NB TV RowOne::Run	ASSUMED temp-list-opens-from-rec,testfilter-find-temp-list-view-or-rec-copy (corpus PR 3149)
