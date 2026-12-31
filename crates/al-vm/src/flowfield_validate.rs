@@ -60,6 +60,13 @@ impl Session {
                 f.name
             ));
         };
+        if calc
+            .conds
+            .iter()
+            .any(|c| matches!(c.value, ir::CalcValue::UpperLimitOfFilter(_)))
+        {
+            return unsupported("Validate on a FlowField with field(upperlimit(filter())) in its formula (not pinned)");
+        }
         use ir::CalcMethod as M;
         let decimal_sum = calc.method == M::Sum && f.ty == RtType::Decimal;
         // On a record with a lookup FlowField key the mark stays on while Validate runs (`write_on_lookup_key`, which
@@ -260,7 +267,9 @@ impl Session {
         for c in &calc.conds {
             let (q, is_field) = match c.value {
                 ir::CalcValue::Field(q) => (q, true),
-                ir::CalcValue::UpperLimit(q) | ir::CalcValue::FieldFilter(q) => (q, false),
+                ir::CalcValue::UpperLimit(q) | ir::CalcValue::UpperLimitOfFilter(q) | ir::CalcValue::FieldFilter(q) => {
+                    (q, false)
+                }
                 ir::CalcValue::Const(_) | ir::CalcValue::Filter(_) => {
                     plain = false;
                     continue;
@@ -359,7 +368,7 @@ impl Session {
                     }
                     Some(_) => return refuse(f, "a field(upperlimit()) of a filter with no measured upper bound"),
                 },
-                ir::CalcValue::UpperLimit(_) | ir::CalcValue::FieldFilter(_) => {
+                ir::CalcValue::UpperLimit(_) | ir::CalcValue::UpperLimitOfFilter(_) | ir::CalcValue::FieldFilter(_) => {
                     return refuse(
                         f,
                         "a field(upperlimit()) or field(filter()) condition of a type that is not measured",

@@ -239,6 +239,28 @@ raised in (innermost first):
     at Demo.Test: src/CalcTests.Codeunit.al:20:13
 ```
 
+### A test that fails on an unhandled page
+
+AL code often catches an error and then shows it on a page, such as the Error
+Message page. In a test without a handler for it, the failure names the page and
+not the error. For a failure on any UI call that no handler took, the runner
+also prints the errors from that test:
+
+```
+FAIL    50202 Page Tests.CaughtThenPage: Unhandled UI: ModalPage 50200
+          caught before the failure: its ID is already assigned ("Posting"(CodeUnit 50201).Fail line 2 - ...)
+          "Page Tests"(CodeUnit 50202).CaughtThenPage line 6 - ...
+```
+
+It shows the last three errors that AL code caught, newest first, and the first
+three errors collected with `ErrorBehavior::Collect`, and says how many more
+there were. Errors that AL code only logged through the Error Message
+Management codeunit, without raising them, are not shown.
+
+The test's result and `GetLastErrorText` do not change. `--output-json` has the
+lines in `errorsBeforeFailure`, and `--junit` has one `errorBeforeFailure`
+property per line.
+
 ## Time per AL routine
 
 `--timings` stops at the test codeunit. To see which AL routines a slow run spends

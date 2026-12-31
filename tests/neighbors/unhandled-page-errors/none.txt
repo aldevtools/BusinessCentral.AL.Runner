@@ -1,0 +1,1 @@
+Report text only: no AL code reads it and no test outcome or message changes; crates/alrunner-cli/tests/cli/unhandled_page.rs covers it.
