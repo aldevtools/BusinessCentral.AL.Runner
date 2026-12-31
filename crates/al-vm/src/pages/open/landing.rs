@@ -501,18 +501,29 @@ impl Session {
                         .engine()
                         .events
                         .is_subscribed(st.borrow().object as usize, "onnewrecordevent"));
-            if view_part_no_host_row {
+            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
+            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
+            let runs_new = view_part
+                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
+                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View);
+            // Under the host's New() none of that runs (`host_new_skips_part_triggers`). A part without any trigger to run is
+            // left to the branches below, which run nothing observable.
+            let new_skips = self.host_new_skips_part_triggers(st)
+                && (view_part_no_host_row
+                    || (runs_new
+                        && (!self.unextended_unsubscribed(st)
+                            || ["onnewrecord", "onaftergetcurrrecord"].iter().any(|t| self.declares(st, t)))));
+            if new_skips {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
+            } else if view_part_no_host_row {
                 return unsupported(
                     "OnNewRecord of a list part whose host was opened for view on no row (whether BC runs it is not pinned)",
                 );
             }
-            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
-            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
-            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
-            if view_part
-                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
-                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
-            {
+            if new_skips {
+                // Nothing to run.
+            } else if runs_new {
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
