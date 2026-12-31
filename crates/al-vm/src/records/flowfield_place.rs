@@ -208,9 +208,11 @@ impl Session {
 
     /// What a successful `ModifyAll` or `DeleteAll` that began at `since` adds to the set of rows of a loop. Over no row,
     /// BC sends one set statement, which closes it, or goes row by row and finds nothing, which leaves it open:
-    /// [`Self::bulk_goes_by_row`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_...`, `..._DeleteAllOfNoRow_...`).
+    /// [`Self::bulk_goes_by_row_known`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_...`, `..._DeleteAllOfNoRow_...`).
     /// `Some(false)` also where there is nothing to add: a row was written, a temporary record, a table without a Decimal
-    /// `lookup` FlowField. `None`, main's answer: MarkedOnly, and a route the runner cannot ask.
+    /// `lookup` FlowField. `None`, main's answer: MarkedOnly, a route that depends on a database trigger setup nobody
+    /// asked yet (asking here would run AL code after the write), and a DeleteAll that only a table extension's Media
+    /// field makes go row by row (no cell).
     fn bulk_over_no_row_closes(
         &mut self,
         method: RecordOp,
@@ -226,13 +228,9 @@ impl Session {
             }
             r.marked_only
         };
-        // The route is asked only where such a loop can be: asking may run the database trigger setup.
-        let fields = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()?
-            .fields
-            .len();
-        if !(0..fields).any(|f| self.decimal_lookup(t.object as usize, f))
+        // The route is read only where such a loop can be.
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref()?;
+        if !(0..schema.fields.len()).any(|f| self.decimal_lookup(t.object as usize, f))
             || self
                 .cx_for(rec, t)
                 .is_ok_and(|cx| self.store.asked_since(&cx, t, since))
@@ -242,7 +240,13 @@ impl Session {
         if marked_only {
             return None;
         }
-        self.bulk_goes_by_row(rec, method, args).ok().map(|by_row| !by_row)
+        let engine = self.engine.clone();
+        let own = |i: usize| {
+            let declared = engine.program.objects[t.object as usize].table.as_ref()?.fields[i].declared_in;
+            Some(declared.is_none_or(|o| o == t.object))
+        };
+        self.bulk_goes_by_row_known(t, method, args, |i| own(i) == Some(true))
+            .map(|by_row| !by_row)
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {

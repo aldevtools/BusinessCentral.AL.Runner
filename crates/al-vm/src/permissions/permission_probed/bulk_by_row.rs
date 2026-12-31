@@ -102,7 +102,7 @@ impl Session {
             // empty DeleteAll cells of "LT DR Route".EmptyTable_NothingDenied (corpus PR 2783) are all allowed.
             // A set-based one raises its TryFunction error at the write call, unflagged.
             if bulk_run_trigger(method, args)
-                || self.bulk_row_code_declared(rec, method, args)?
+                || self.bulk_row_code_declared(&*self.table(rec)?, method, args)
                 || self.bulk_database_event(rec, method, args)?
             {
                 self.denied_used_try_write(method)?;
@@ -186,8 +186,53 @@ impl Session {
     /// MediaSet field, its own or a table extension's. The facts that need no database trigger setup are asked first: a
     /// setup the runner refuses hides none of them.
     pub(crate) fn bulk_goes_by_row(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
-        let media = method == RecordOp::DeleteAll && media_fields(&*self.table(rec)?) != (vec![], vec![]);
-        Ok(media || self.bulk_row_code_declared(rec, method, args)? || self.bulk_database_event(rec, method, args)?)
+        let t = self.table(rec)?;
+        Ok(self.bulk_row_code_of(&t, method, args, |_| true) || self.bulk_database_event(rec, method, args)?)
+    }
+
+    /// [`Session::bulk_goes_by_row`] from what the session knows: it asks no database trigger setup, so it runs no AL code
+    /// and raises nothing, also after the write. `counted`: the Media and MediaSet fields that decide the route.
+    /// `None`: not known. The setup of `t` was not asked (or is being asked, or has the delete mask), or only a field
+    /// that `counted` leaves out would decide it.
+    pub(crate) fn bulk_goes_by_row_known(
+        &mut self,
+        t: &TableDef,
+        method: RecordOp,
+        args: &[Value],
+        counted: impl Fn(usize) -> bool,
+    ) -> Option<bool> {
+        if self.bulk_row_code_of(t, method, args, counted) {
+            return Some(true);
+        }
+        let by_event = if self.engine.events.has_global_triggers {
+            let s = self.events.global_setups.get(&(t.object as usize))?.clone();
+            if !s.answered || s.delete_mask {
+                return None;
+            }
+            // The answer is taken as `Session::global_setup` takes it, with what the ask read.
+            self.reads_again(&s.uses, &s.held);
+            s.raises(bulk_row_code(method).2)
+        } else {
+            false
+        };
+        // A field left out: not known to be a set statement either.
+        (by_event || !self.bulk_row_code_of(t, method, args, |_| true)).then_some(by_event)
+    }
+
+    /// What makes bulk write `method` go row by row without a database event: a `counted` Media or MediaSet field of a
+    /// DeleteAll, a subscriber of the table's events or, with RunTrigger, a trigger of the table or of a table extension.
+    fn bulk_row_code_of(
+        &self,
+        t: &TableDef,
+        method: RecordOp,
+        args: &[Value],
+        counted: impl Fn(usize) -> bool,
+    ) -> bool {
+        let (media, sets) = match method {
+            RecordOp::DeleteAll => media_fields(t),
+            _ => Default::default(),
+        };
+        media.into_iter().chain(sets).any(counted) || self.bulk_row_code_declared(t, method, args)
     }
 
     /// Whether an event of `t` that bulk write `method` raises has a subscriber, also an unbound manual one.
@@ -198,11 +243,10 @@ impl Session {
 
     /// Whether a subscriber of the table's events or, with RunTrigger, a trigger of the table or
     /// of a table extension for the operation makes bulk write `method` run code for each row.
-    fn bulk_row_code_declared(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
-        let t = self.table(rec)?;
+    fn bulk_row_code_declared(&self, t: &TableDef, method: RecordOp, args: &[Value]) -> bool {
         let (_, triggers, _) = bulk_row_code(method);
-        let declared = |name: &&str| self.table_trigger(&t, name).is_some() || !self.ext_triggers(&t, name).is_empty();
-        Ok(self.bulk_subscribed(&t, method) || (bulk_run_trigger(method, args) && triggers.iter().any(declared)))
+        let declared = |name: &&str| self.table_trigger(t, name).is_some() || !self.ext_triggers(t, name).is_empty();
+        self.bulk_subscribed(t, method) || (bulk_run_trigger(method, args) && triggers.iter().any(declared))
     }
 
     /// Whether the database event of bulk write `method` is on for the table. Asked as the write asks: only so does a table
