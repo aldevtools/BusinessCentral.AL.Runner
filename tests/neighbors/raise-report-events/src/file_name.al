@@ -242,24 +242,29 @@ codeunit 50446 "RE Fn Tests"
         Check('Own Caption|Own Caption.pdf|.pdf|0');
     end;
 
-    // No cell: each of these ends in a refusal that names the subscriber.
+    // corpus PR 3144, codeunit 59560: GetFilename_PlainCaption_PerStart (RunModal with a record), here with a filter.
     [Test]
-    procedure RefusedRunModalWithRecord()
+    procedure RunModalWithAFilteredRecord()
     var
         Row: Record "RE Row";
     begin
         Seed();
+        Row.SetRange("No.", 2, 3);
+        Row.Get(3);
         Report.RunModal(Report::"RE Fn Caption", false, false, Row);
+        Check('Own Caption|Own Caption.pdf|.pdf|50400|No.: 2..3|2|3|No');
     end;
 
+    // GetFilename_CaptionWithSlash_PerStart
     [Test]
-    procedure RefusedCaptionWithASlash()
+    procedure CaptionWithASlash()
     begin
         Seed();
         Report.Run(Report::"RE Fn Slash");
+        Check('One / Two|One _ Two.pdf|.pdf|0');
     end;
 
-    // The value without a cell reaches nobody.
+    // The subscriber is called and leaves for another report.
     [Test]
     procedure CaptionWithASlashAndASubscriberThatLeaves()
     var

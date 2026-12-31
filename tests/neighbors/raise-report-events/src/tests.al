@@ -322,12 +322,29 @@ codeunit 50410 "RE Tests"
                 Error('%1 is not in %2', Part, Got);
     end;
 
-    // Cell D_Rdlc "add:empty": an error, whose text the raw result redacts.
+    // corpus PR 3144, codeunit 59560: SetupPrinters_Rdlc_PayloadErrors.
     [Test]
     procedure AddedPrinterWithEmptyPayload()
     begin
         Seed('printer');
         asserterror Report.Run(Report::"RE Rdlc");
+        MalformedPayload();
+    end;
+
+    [Test]
+    procedure AddedPrinterWithoutPaperTrays()
+    begin
+        Seed('printer with payload');
+        asserterror Report.Run(Report::"RE Rdlc");
+        MalformedPayload();
+    end;
+
+    local procedure MalformedPayload()
+    var
+        PayloadErr: Label 'The provided payload for printer ''<redacted>'' is not formatted correctly. Please update the payload and try again.', Locked = true;
+    begin
+        if GetLastErrorText() <> PayloadErr then
+            Error('got %1', GetLastErrorText());
     end;
 
     [Test]
@@ -397,13 +414,6 @@ codeunit 50410 "RE Tests"
     begin
         Seed('');
         BindSubscription(Subs);
-        Report.Run(Report::"RE Rdlc");
-    end;
-
-    [Test]
-    procedure RefusedAddedPrinterWithPayload()
-    begin
-        Seed('printer with payload');
         Report.Run(Report::"RE Rdlc");
     end;
 

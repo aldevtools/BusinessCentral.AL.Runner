@@ -275,8 +275,20 @@ codeunit 50432 "RE Run Driver"
     local procedure Start(Kind: Text)
     var
         Rdlc: Report "RE Run Rdlc";
+        Word: Report "RE Run Word";
+        Row: Record "RE Row";
     begin
         case Kind of
+            'rdlcvarmodal':
+                Rdlc.RunModal();
+            'rdlcvarmodalview':
+                begin
+                    Row.SetRange("No.", 2);
+                    Rdlc.SetTableView(Row);
+                    Rdlc.RunModal();
+                end;
+            'wordvarmodal':
+                Word.RunModal();
             'rdlc':
                 Report.Run(Report::"RE Run Rdlc");
             'rdlcvar':
@@ -367,6 +379,38 @@ codeunit 50433 "RE Run Tests"
     procedure RdlcRunModal()
     begin
         Check(Driver.Go('rdlcmodal', '', 2), BeforeTok + 'pre;row;row;RDY;DL;post;');
+    end;
+
+    // corpus PR 3144, codeunit 59560: RunModalVariable_Rdlc_RaisesWhatRunRaises, RunModalVariable_Rdlc_PrinterName,
+    // RunModalVariable_Rdlc_SetTableView, RunModalVariable_Rdlc_SetTableViewWithoutRows, RunModalVariable_Word_RaisesWhatRunRaises.
+    [Test]
+    procedure RdlcVariableRunModal()
+    begin
+        Check(Driver.Go('rdlcvarmodal', '', 2), BeforeTok.Replace('SUB;', '') + 'pre;row;row;RDY;DL;post;');
+    end;
+
+    [Test]
+    procedure RdlcVariableRunModalWithAName()
+    begin
+        Check(Driver.Go('rdlcvarmodal', 'name', 2), NamedTok.Replace('SUB;', '') + 'pre;row;row;RDY;PRDY;DL;post;');
+    end;
+
+    [Test]
+    procedure RdlcVariableRunModalWithView()
+    begin
+        Check(Driver.Go('rdlcvarmodalview', '', 3), BeforeTok.Replace('SUB;', '') + 'pre;row;RDY;DL;post;');
+    end;
+
+    [Test]
+    procedure RdlcVariableRunModalWithViewWithoutARow()
+    begin
+        Check(Driver.Go('rdlcvarmodalview', '', 1), BeforeTok.Replace('SUB;', '') + 'pre; ' + EmptyErr);
+    end;
+
+    [Test]
+    procedure WordVariableRunModal()
+    begin
+        Check(Driver.Go('wordvarmodal', '', 2), BeforeTok.Replace('SUB;', '') + 'pre;row;row;INT;INT;RDY;DL;post;');
     end;
 
     [Test]

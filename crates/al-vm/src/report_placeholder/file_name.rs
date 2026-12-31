@@ -73,10 +73,9 @@ impl Session {
     }
 
     /// `GetFilename(ReportID, Caption, ObjectPayload, FileExtension, ReportRecordRef, var Filename, var Success)`. The file
-    /// name is the caption with `.pdf`, `_` in place of a slash, and empty for an empty caption. With a value no cell
-    /// measures and any subscriber that could read it, the event keeps the older answer for all of them: refused when the
-    /// test can see one, also one that reads nothing, else not raised.
-    /// What a subscriber answers changes nothing: the run writes no output.
+    /// name is the caption with `.pdf`, `_` in place of a slash, and empty for an empty caption. A subscriber that could read
+    /// a value no cell measures keeps the older answer: refused when the test can see it, else left out. Every other one
+    /// is called. What a subscriber answers changes nothing: the run writes no output.
     pub(super) fn raise_file_name(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
         let caption = self.file_caption(schema);
         let plain = caption.as_deref().is_some_and(plain_file_name);
@@ -89,22 +88,24 @@ impl Session {
         }
         let id = self.object_id_of(schema.object as u32)? as i32;
         let caption = caption.unwrap_or_default();
-        // BC's error for a longer caption was measured with a subscriber that takes it.
-        let too_long = caption.encode_utf16().count() > MEASURED_CAPTION
-            && self.file_name_listener(&|u| self.takes(u, "caption"), since).is_none();
-        if too_long
-            || self
-                .file_name_listener(&|u| self.could_read(u, &open, id), since)
-                .is_some()
-        {
-            return match self.file_name_listener(&|u| self.unraised_seen(u), since) {
-                None => Ok(()),
-                Some(who) => unsupported(format!(
-                    "a run of report \"{}\" with a subscriber to getfilename ({who}) and a value no cell reads (not pinned)",
-                    schema.name()
-                )),
-            };
+        let listeners = self.file_name_listeners(since);
+        // BC's error for a longer caption was measured with a subscriber that takes it, and only with a plain caption.
+        let error_open = caption.encode_utf16().count() > MEASURED_CAPTION
+            && !(plain && listeners.iter().any(|u| self.takes(u, "caption")));
+        if listeners.iter().any(|u| self.could_read(u, &open, id)) {
+            // One of them is not called, and could have answered: what the others get of its answer is open too.
+            open.extend(["filename", "success"]);
         }
+        let (seen, unseen): (Vec<&Unraised>, Vec<&Unraised>) = (listeners.into_iter())
+            .filter(|u| error_open || self.could_read(u, &open, id))
+            .partition(|u| self.unraised_seen(u));
+        if let Some(who) = seen.iter().map(|u| &u.subscriber).min() {
+            return unsupported(format!(
+                "a run of report \"{}\" with a subscriber to getfilename ({who}) and a value no cell reads (not pinned)",
+                schema.name()
+            ));
+        }
+        let left_out: Vec<(usize, usize)> = unseen.iter().map(|u| (u.object, u.routine)).collect();
         let file = match caption.is_empty() {
             true => String::new(),
             false => format!("{}.pdf", caption.replace('/', "_")),
@@ -134,20 +135,25 @@ impl Session {
             "Filename",
             "Success",
         ];
-        self.raise_reporting(FILE_NAME.platform, &names, &mut args)
+        // Through the raise of the forward too, which ReportManagement's own subscriber makes. A run inside a subscriber has
+        // its own list.
+        let outer = std::mem::replace(&mut self.events.left_out, left_out);
+        let raised = self.raise_reporting(FILE_NAME.platform, &names, &mut args);
+        self.events.left_out = outer;
+        raised
     }
 
-    /// A subscriber to the event or to its forward, ReportManagement's own aside, that would run now and for which `counts`
-    /// holds.
-    fn file_name_listener(&self, counts: &dyn Fn(&Unraised) -> bool, since: Since) -> Option<&str> {
-        let runs = |u: &Unraised| self.unraised_active(u, since.at) && counts(u);
-        let events = &self.engine.events;
-        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+    /// The subscribers to the event and to its forward, ReportManagement's own aside, that would run now.
+    fn file_name_listeners(&self, since: Since) -> Vec<&Unraised> {
         let own = self.report_management_object();
-        events
-            .unraised_subscriber(&reporting, Some(FILE_NAME.platform), own, &runs)
-            .or_else(|| events.unraised_subscriber("reportmanagement", Some(FILE_NAME.forward), None, &runs))
-            .map(|(_, subscriber)| subscriber)
+        let platform = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
+        let forward = "reportmanagement".to_string();
+        [(platform, FILE_NAME.platform), (forward, FILE_NAME.forward)]
+            .into_iter()
+            .filter_map(|(publisher, event)| self.engine.events.unraised.get(&(publisher, event.to_string())))
+            .flatten()
+            .filter(|u| Some(u.object) != own && self.unraised_active(u, since.at))
+            .collect()
     }
 
     fn takes(&self, u: &Unraised, parameter: &str) -> bool {
