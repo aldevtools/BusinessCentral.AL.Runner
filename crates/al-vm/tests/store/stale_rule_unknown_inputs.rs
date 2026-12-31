@@ -178,6 +178,13 @@ fn a_get_and_modify_of_the_row_after_a_literal_error_rollback_writes_the_stale_b
     );
 }
 
+// Assumption bulk-write-route-stale-buffer (corpus PR 3137), local BC cell `ins_stalec_ma`: after a one-statement
+// ModifyAll that matched no row, the stale buffer writes.
+#[test]
+fn a_modifyall_of_no_row_as_one_statement_writes_the_stale_buffer() {
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "ModifyAllNoRow")), "start|5");
+}
+
 #[test]
 fn inputs_no_cell_measured_refuse_the_write() {
     for routine in [
@@ -191,7 +198,6 @@ fn inputs_no_cell_measured_refuse_the_write() {
         "RollbackThenFindSet",
         "CommittedReadAfterRollback",
         "CommittedFindModifyTrue",
-        "ModifyAllNoRow",
         "ModifyAllWithRow",
         "TruncateOther",
     ] {
