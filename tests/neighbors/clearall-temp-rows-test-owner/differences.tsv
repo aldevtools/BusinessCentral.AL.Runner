@@ -28,3 +28,4 @@ NCA Var Served Tests::VarRun	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-
 NCA Var Served Tests::VarView	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
 NCA Var Running Tests::VarRunningNoRecordUse	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
 NCA Var Running Tests::VarRunningReturned	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
+NCA Var Item Tests::VarRunningItemTrigger	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)

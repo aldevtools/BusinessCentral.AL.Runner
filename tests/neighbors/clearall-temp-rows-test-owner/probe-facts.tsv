@@ -20,6 +20,18 @@ bound subscriber	then Run	corpus-pr2845:"CTRVBound Tests"/Rows_BoundThenRun
 running report	procedure, temp record not used	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
 running report	procedure, temp record used	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
 running report	OnPreReport during Run	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	report handler, temp record not used	corpus-pr2845:"CARRRunning Report Tests"/RepHandlerModal_None_Rows
+running report	OnPreDataItem	corpus-pr2845:"CARRRunning Report Tests"/PreItem_None_Rows
+running report	OnAfterGetRecord	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
+running report	OnInitReport	corpus-pr2845:"CARRRunning Report Tests"/Init_None_Rows
+running report	OnPostReport	corpus-pr2845:"CARRRunning Report Tests"/Post_None_Rows
+running report	request page handler	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+data items of the running report	one	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
+data items of the running report	more than one	NOT MEASURED no cell
+reportextension of the running report	none	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
+reportextension of the running report	one	NOT MEASURED no cell
+end of the item trigger	goes on	corpus-pr2845:"CARRRunning Report Tests"/AfterGet_None_Rows
+end of the item trigger	Skip, Break, Quit or error	NOT MEASURED no cell
 temporary record of running report	declared	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
 temporary record of running report	none	NOT MEASURED no cell
 holders of the store	one global	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure

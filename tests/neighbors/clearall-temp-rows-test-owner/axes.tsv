@@ -4,7 +4,10 @@ store rows	cells	rows|none
 report use	cells	unused|own procedure|SetTableView|UseRequestPage(false)|Run
 outside record	rule
 bound subscriber	rule
-running report	cells	procedure, temp record not used
+running report	cells	procedure, temp record not used|report handler, temp record not used|OnPreDataItem|OnAfterGetRecord
+data items of the running report	cells	one
+reportextension of the running report	cells	none
+end of the item trigger	cells	goes on
 temporary record of running report	cells	declared
 holders of the store	cells	one global|two globals
 report kind	no-shape	the gate does not read it, the reset is the same for every report (a report with a data item is in the entry, ClearAllVariableKindTests.al)

@@ -5,7 +5,9 @@
 //!
 //! For a report that runs, its [`Stage`] decides: where the report itself is at that moment, never a trigger of another
 //! report. The effect waits in [`ClearedRunning`] until the running call ends, and is dropped when the report touches a
-//! temporary record of its own before that: such a report keeps main's answer.
+//! temporary record of its own before that: such a report keeps main's answer. Measured (open corpus pull request 2845,
+//! ClearAllRunningReportTests.al): a procedure (Proc_None_Rows), a report handler (RepHandlerModal_None_Rows,
+//! RepHandlerRun_None_Rows), OnPreDataItem (PreItem_None_Rows) and OnAfterGetRecord (AfterGet_None_Rows).
 
 use super::*;
 use crate::reports::{Flow, TrigKind};
