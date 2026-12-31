@@ -239,10 +239,16 @@ impl Session {
                 let Some(u) = self.new_without_this_module(host, child, from_row) else {
                     return Ok(false);
                 };
-                if !passes_measured && u != Unmeasured::Refused {
+                let shown = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
+                // The open that landed such a part on a row left out its OnFindRecord(`=`) (cells A_FC_E_CL, A_FNC_V_CL).
+                let open_differs = (shown || child.borrow().held_row.is_some()) && self.finds_current_row(child);
+                let as_before = match u {
+                    Unmeasured::Refused => open_differs,
+                    Unmeasured::GoesOn { .. } => !passes_measured,
+                };
+                if as_before {
                     return Ok(false);
                 }
-                let shown = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
                 let held = if shown {
                     Some(HeldXRec::read(rec.borrow().fields.to_vec()))
                 } else if child.borrow().held_row.is_some() {
@@ -290,6 +296,25 @@ impl Session {
         } else {
             Unmeasured::GoesOn { from_row }
         })
+    }
+
+    /// Whether BC asks the part OnFindRecord(`=`) before OnAfterGetCurrRecord on a stored row it lands on.
+    fn finds_current_row(&self, part: &St) -> bool {
+        self.declares(part, "onfindrecord") && self.declares(part, "onaftergetcurrrecord")
+    }
+
+    /// Part `st` lands on a stored row after the `New()` of its host: OnFindRecord(`=`) (cell A_FC_N_REP). A part with
+    /// OnAfterGetRecord asks it in `populate_window`.
+    pub(in crate::pages) fn find_landed_row(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().owed_round != OwedRound::Nothing
+            && st.borrow().landing_first
+            && self.finds_current_row(st)
+            && !self.declares(st, "onaftergetrecord")
+        {
+            assume(Assumption::HostNewEmptyPart);
+            self.page_trigger(st, "onfindrecord", vec![Value::Text("=".into())])?;
+        }
+        Ok(())
     }
 
     /// Whether code of the part can see a pass.
@@ -345,6 +370,11 @@ impl Session {
             let h = host.borrow();
             h.draft && h.new_by_call
         };
+        // A call that can move the host lands such a part on a row outside this module, which leaves out its OnFindRecord(`=`).
+        let refused = |c: &St| c.borrow().owed_round.unmeasured() == Some(Unmeasured::Refused);
+        if step == Step::Other && !on_part && parts.iter().any(|(_, c)| refused(c) && self.finds_current_row(c)) {
+            return refuse_unmeasured_call().map(|()| None);
+        }
         if !line {
             // The host is stored. A test call that can move it ends what is known of its parts.
             if step == Step::Other && !on_part {
@@ -367,7 +397,7 @@ impl Session {
                         }
                     }
                 }
-                Due::StoreHost => self.store_host_for_part(&host, method.method())?,
+                Due::StoreHost => self.store_host_for_part(&host, method.method(), &parts)?,
                 Due::Unmeasured => self.leave_line_unmeasured(&host, &parts)?,
             }
         }
@@ -534,16 +564,25 @@ impl Session {
     }
 
     /// The insert of host `host`, on the line `New()` started, before a call on its part: with the key that was typed, or
-    /// blank. The parts are linked afresh, which is the pass they owe. A failed insert is not measured.
-    fn store_host_for_part(&mut self, host: &St, m: PageMethod) -> Result<(), Signal> {
+    /// blank. The parts are linked afresh, which is the pass they owe. A failed insert is not measured: parts whose `New()` is
+    /// not refused without this module go on beside the line that is not stored, as they do there.
+    fn store_host_for_part(&mut self, host: &St, m: PageMethod, parts: &[(usize, St)]) -> Result<(), Signal> {
         assume(Assumption::HostNewEmptyPart);
         let dirty = host.borrow().dirty;
+        let goes_on = |c: &St| matches!(c.borrow().owed_round.unmeasured(), Some(Unmeasured::GoesOn { .. }));
+        let go_on = parts.iter().all(|(_, c)| goes_on(c));
+        let (writes, fields) = (self.write_mark(), self.page_rec(host).borrow().fields.clone());
         let stored = if dirty {
             self.save_row(host)
         } else {
             self.insert_new_host_for_part(host, m, true, false).map(|_| ())
         };
         match stored {
+            Err(Signal::Error(_)) if go_on && self.write_mark() == writes => {
+                self.page_rec(host).borrow_mut().fields = fields;
+                host.borrow_mut().dirty = dirty;
+                self.leave_line_unmeasured(host, parts)
+            }
             Err(Signal::Error(_)) => unsupported(
                 "a failed insert of the host's new row before an action of its part (what the action then does is not pinned)",
             ),

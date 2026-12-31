@@ -152,6 +152,21 @@ page 54720 "NHE Lines NewOnly"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Look)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('p.Look:' + Rec."Host No.");
+                end;
+            }
+        }
+    }
+
     var
         Log: Codeunit "NHE Log";
 
@@ -367,6 +382,91 @@ codeunit 54703 "NHE Round Tests"
         P.New();
         P."No.".SetValue('D1');
         P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure NewRecordOnlyPartAction()
+    var
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P.Lines.Look.Invoke();
+        Stop();
+    end;
+
+    [Test]
+    procedure NewRecordOnlyFailedInsertPartAction()
+    var
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P."No.".SetValue('BAD');
+        P.Lines.Look.Invoke();
+        Stop();
+    end;
+
+    [Test]
+    procedure NewRecordOnlyBlankKeyExistsPartAction()
+    var
+        Host: Record "NHE Host";
+        P: TestPage "NHE Doc NewOnly";
+    begin
+        Init(true);
+        Host.Init();
+        Host.Insert();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Look.Invoke();
+        Stop();
+    end;
+
+    [Test]
+    procedure FindPartOnRowThenNew()
+    var
+        Line: Record "NHE Line";
+        P: TestPage "NHE Doc Find";
+    begin
+        Init(true);
+        Line."Host No." := 'H1';
+        Line."Line No." := 10000;
+        Line.Insert();
+        P.OpenEdit();
+        P.New();
+        P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure FindPartKeyOntoItsLines()
+    var
+        Line: Record "NHE Line";
+        P: TestPage "NHE Doc Find";
+    begin
+        Init(true);
+        Line."Host No." := 'D1';
+        Line."Line No." := 10000;
+        Line.Insert();
+        P.OpenEdit();
+        P.New();
+        P."No.".SetValue('D1');
+        Stop();
+    end;
+
+    [Test]
+    procedure FindPartKeyThenHostFirst()
+    var
+        P: TestPage "NHE Doc Find";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P."No.".SetValue('D1');
+        P.First();
         Stop();
     end;
 }
