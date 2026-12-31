@@ -286,14 +286,24 @@ fn a_write_inside_an_ask_of_the_login_keeps_the_first_refusal() {
                 local procedure S({parameters}) var R: Record Row; T: Record Row temporary; Ref: RecordRef;
                 begin if TableId = 9008 then begin {act} end; end; }}"
         );
-        run_apps(&sys, &format!("{partner}\n{acts}"), &lazy_tests(READS_LAZY)).0.remove(0).1
+        run_apps(&sys, &format!("{partner}\n{acts}"), &lazy_tests(READS_LAZY))
+            .0
+            .remove(0)
+            .1
     };
     let setup = "TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean";
     let asks = [
         ("GetDatabaseTableTriggerSetup", setup),
-        ("GetGlobalTableTriggerMask", "TableId: Integer; var TableTriggerMask: Integer"),
+        (
+            "GetGlobalTableTriggerMask",
+            "TableId: Integer; var TableTriggerMask: Integer",
+        ),
     ];
-    let served = ["WorkDate(20300101D);", "T.No := 1; T.Insert(); T.DeleteAll();", "if R.FindFirst() then;"];
+    let served = [
+        "WorkDate(20300101D);",
+        "T.No := 1; T.Insert(); T.DeleteAll();",
+        "if R.FindFirst() then;",
+    ];
     for act in served {
         assert_eq!(run(asks[0].0, setup, act), Outcome::Pass, "{act}");
         let o = run(asks[1].0, asks[1].1, act);
@@ -313,7 +323,10 @@ fn a_write_inside_an_ask_of_the_login_keeps_the_first_refusal() {
             "Error('x');",
         ] {
             let o = run(event, parameters, act);
-            assert!(not_run_for(&o, "changed it before the first test"), "{event} {act} {o:?}");
+            assert!(
+                not_run_for(&o, "changed it before the first test"),
+                "{event} {act} {o:?}"
+            );
         }
     }
 }
