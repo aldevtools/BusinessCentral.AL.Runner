@@ -195,6 +195,8 @@ pub(crate) struct Header {
     pub about_text: String,
     pub help_link: String,
     pub company_name: String,
+    /// `CompanyName` of the company block; `None`: `company_name`, as `ReportRequest` writes it.
+    pub company_row_name: Option<String>,
     pub company_id: String,
     pub user_name: String,
     /// (year, month, day, hour, minute) of the clock.
@@ -319,7 +321,8 @@ impl Header {
             // own (text/PnBReportSaveAs.al:558-596, reports/W3ReportDataset.al:532-590). The captions
             // are the texts those probes read (en-US); the values are the fields of the Company Information record.
             out.push_str("    <CompanyMetadata>\r\n");
-            element(out, 6, "CompanyName", &self.company_name)?;
+            let row_name = self.company_row_name.as_ref().unwrap_or(&self.company_name);
+            element(out, 6, "CompanyName", row_name)?;
             element(out, 6, "CompanyDisplayName", &self.company_name)?;
             out.push_str("      <CompanyAddressLines>\r\n");
             for n in 1..=8 {
@@ -515,6 +518,8 @@ pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
 pub(crate) struct Dataset {
     /// The save this dataset is written for, when `report_save::document_ready` may hand its document to a subscriber.
     pub(crate) document: Option<crate::report_save::document_ready::SaveDocument>,
+    /// The plan of the save, when it renders: what the end of the render asks again (`Session::keep_render_plan`).
+    pub(crate) plan: Option<Box<crate::report_save::Plan>>,
     body: String,
     save_kind: SaveKind,
     /// For every open `DataItem`: whether its own `DataItems` element is open.
@@ -524,12 +529,32 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is `ReportFormat::Xml`.
+    pub xml: bool,
+    /// The language a trigger set is served without a region (`reports/format_region.rs` `language_alone_served`), so
+    /// `language_wants_region` does not refuse the dataset.
+    pub language_alone: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
     /// The culture name of the run's language when it is not the session's en-US (`de-DE` for 1031: report/
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031), written in the header and on the top data items.
     pub language: Option<String>,
+    /// The language of the captions and labels; `None`: as the session reads them (`reports/dataset_language.rs`, also the
+    /// three below).
+    pub text_language: Option<i32>,
+    /// The variable or the report instance gave `language`: no assignment in a trigger changes it.
+    pub language_fixed: bool,
+    /// A caption or label that is not measured in `text_language` refuses the dataset; else it stays the session's.
+    pub refuses_unmeasured_text: bool,
+    /// The language of a SaveAs that main refused before it began (the variable's or the session's). What its cells do not
+    /// measure refuses the run itself, also when a trigger failed; an assignment in a trigger does not clear it.
+    pub measured_start: Option<i32>,
+    /// A label collected in `text_language` differs from the session's text, or main refused it. It marks the run only when the
+    /// dataset is written: a trigger may still set a language and have the labels collected again.
+    pub texts_differ: bool,
+    /// The OnPreReport triggers of a report variable's SaveAs are not done: an assignment there gives the texts its language.
+    pub before_items: bool,
     /// An element written, whatever its kind.
     pub rows: usize,
     /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).
@@ -571,6 +596,7 @@ impl Dataset {
         Self {
             save_kind,
             pdf: format == "Pdf",
+            xml: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()
@@ -1024,11 +1050,11 @@ impl Dataset {
     /// The bytes of the whole dataset: the byte order mark, the header, the data items.
     pub(crate) fn finish(self, header: &Header) -> Result<Vec<u8>, Signal> {
         debug_assert!(self.open.is_empty());
-        if let Some(why) = self
-            .labels_unpinned
-            .or(self.culture_unpinned)
-            .or(self.language_wants_region)
-        {
+        let mut wants_region = self.language_wants_region;
+        if (self.language_alone && wants_region.take().is_some()) || self.texts_differ {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
+        if let Some(why) = self.labels_unpinned.or(self.culture_unpinned).or(wants_region) {
             return Err(Signal::unsupported(why));
         }
         let mut out = String::new();

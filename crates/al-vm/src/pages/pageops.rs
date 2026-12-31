@@ -1178,7 +1178,8 @@ impl Session {
                         let s = st.borrow();
                         s.set_record.is_none() && !s.set_view
                     };
-                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st));
+                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st))
+                        || plain_dst && self.selection_after_opened_row_left(st);
                     empty_modal_worksheet =
                         plain_dst && self.empty_modal_worksheet_selection(st, &src, dst, &initial)?;
                     if empty_modal_worksheet {
@@ -1500,7 +1501,10 @@ impl Session {
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }
-            self.save_row(st)
+            self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
+            let saved = self.save_row(st);
+            self.pages.spelling.by_save_record = false;
+            saved
         }
     }
 

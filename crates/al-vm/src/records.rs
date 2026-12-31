@@ -27,6 +27,7 @@ use std::sync::Arc;
 mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
+pub(crate) mod bulk_written_stale;
 mod caption;
 mod changed_system_id;
 mod delete_all;
@@ -102,7 +103,7 @@ mod store_write;
 mod tenant_media_rows;
 mod tenant_relation_insert;
 mod time_rollover;
-pub(crate) use stale_rule::{TrappedRollback, same_key};
+pub(crate) use stale_rule::{NoCell, TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
 pub(crate) mod initial;
@@ -1183,7 +1184,7 @@ impl Session {
                 if matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == theirs) {
                     entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
                 }
-                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
+                let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete { run_trigger: run })?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
                     for n in ["OnBeforeDelete", "OnDelete", "OnAfterDelete"] {

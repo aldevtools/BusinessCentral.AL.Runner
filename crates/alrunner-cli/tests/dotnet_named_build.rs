@@ -37,7 +37,7 @@ fn run(root: &Path, extra: &[&str]) -> String {
     write(
         &app,
         "app.json",
-        r#"{"id":"5d0c1f3a-7b2e-4c1d-9a8e-2f6b3c4d5e61","name":"Probe","publisher":"Repro","version":"1.0.0.0","platform":"29.0.0.0","runtime":"18.0","target":"OnPrem"}"#,
+        r#"{"id":"5d0c1f3a-7b2e-4c1d-9a8e-2f6b3c4d5e61","name":"Probe","publisher":"Repro","version":"1.0.0.0","platform":"29.0.0.0","runtime":"17.0","target":"OnPrem"}"#,
     );
     write(
         &app,
@@ -65,34 +65,73 @@ fn run(root: &Path, extra: &[&str]) -> String {
     )
 }
 
-#[test]
-fn a_named_build_is_the_service_tier_of_a_run_with_every_package_on_disk() {
-    let root = tempfile::tempdir().unwrap();
-    let out = run(root.path(), &["--bc-version", NAMED]);
-    assert!(
-        out.contains(&format!(
-            "the .NET runtime of BC build {NAMED}'s service tier is not known"
-        )),
-        "{out}"
+/// The one warning of a named build whose runtime configuration cannot be read (al-runner issue 12727): it names the
+/// build and the known build whose .NET version the run takes, and no DotNet call is refused for it.
+fn assert_falls_back(out: &str, named: &str, from: &str, net: u32) {
+    let want =
+        format!("warning: the .NET version of BC build {named} is not known, using .NET {net} of BC build {from}");
+    assert_eq!(out.matches(&want).count(), 1, "{want}\n{out}");
+    assert!(!out.contains("every DotNet call of this run will be refused"), "{out}");
+}
+
+/// Writes a runtime configuration naming `netcore` into `dir`.
+fn runtime_config(dir: &Path, netcore: &str) {
+    write(
+        dir,
+        "Microsoft.Dynamics.Nav.Server.runtimeconfig.json",
+        &format!(r#"{{"runtimeOptions":{{"frameworks":[{{"name":"Microsoft.NETCore.App","version":"{netcore}"}}]}}}}"#),
     );
 }
 
+fn extracted(root: &Path, build: &str, netcore: &str) {
+    let svc = root.join(format!(
+        "home/.bcartifacts.cache/sandbox/{build}/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/290/Service"
+    ));
+    runtime_config(&svc, netcore);
+}
+
+/// No build of the named 29.1 is known: the newest known build of the major below it, a measured one.
 #[test]
-fn a_named_build_is_not_replaced_by_another_extracted_build() {
+fn a_named_build_without_its_runtime_configuration_takes_the_nearest_measured_build() {
     let root = tempfile::tempdir().unwrap();
-    let svc = root.path().join(
-        "home/.bcartifacts.cache/sandbox/29.2.9.9/platform/ServiceTier/PFiles64/Microsoft Dynamics NAV/290/Service",
-    );
-    write(
-        &svc,
-        "Microsoft.Dynamics.Nav.Server.runtimeconfig.json",
-        r#"{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"}]}}"#,
-    );
     let out = run(root.path(), &["--bc-version", NAMED]);
-    assert!(
-        out.contains(&format!(
-            "the .NET runtime of BC build {NAMED}'s service tier is not known"
-        )),
-        "{out}"
+    assert_falls_back(&out, NAMED, "29.0.54011.58356", 10);
+    assert!(out.contains("downloading is off"), "{out}");
+}
+
+/// The repro of issue 12727: a withdrawn 28.0 build, older than every measured build of its major.
+#[test]
+fn the_reported_build_takes_the_oldest_measured_build_of_its_major() {
+    let root = tempfile::tempdir().unwrap();
+    let out = run(root.path(), &["--bc-version", "28.0.46665.47126"]);
+    assert_falls_back(&out, "28.0.46665.47126", "28.0.46665.55698", 8);
+}
+
+/// A build of the same line (third number), extracted or cached, is nearer than any build of another line.
+#[test]
+fn a_known_build_of_the_same_line_is_taken_first() {
+    for cached in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        if cached {
+            runtime_config(&root.path().join("cache/artifacts/29.1.57326.1/service"), "8.0.0");
+        } else {
+            extracted(root.path(), "29.1.57326.1", "8.0.0");
+        }
+        extracted(root.path(), "29.1.100.1", "10.0.0");
+        let out = run(root.path(), &["--bc-version", NAMED]);
+        assert_falls_back(&out, NAMED, "29.1.57326.1", 8);
+    }
+}
+
+/// `--dotnet-assembly-dir` is searched for assemblies only: a runtime configuration in it decides nothing.
+#[test]
+fn a_dotnet_assembly_dir_does_not_name_the_dotnet_version() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("dlls");
+    runtime_config(&dir, "8.0.0");
+    let out = run(
+        root.path(),
+        &["--bc-version", NAMED, "--dotnet-assembly-dir", dir.to_str().unwrap()],
     );
+    assert_falls_back(&out, NAMED, "29.0.54011.58356", 10);
 }

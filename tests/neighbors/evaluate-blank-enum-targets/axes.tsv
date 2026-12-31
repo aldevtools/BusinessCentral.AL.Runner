@@ -1,0 +1,13 @@
+# gate: al-builtins/src/evaluate/enum_text.rs, blank_any_target (the lowering: al-sema/src/lower/evaluate_id.rs, evaluate_id)
+# The gate also reads one combination the table cannot say: the Caption '' on the first member only.
+target kind	cells	LocalVariable|GlobalVariable|ValueParameter|VarParameter|NamedReturnValue|ArrayElement|LocalRecordField|GlobalRecordField|VarRecordParameterField|OwnFieldInTable
+blank caption	cells	space|empty
+named member is first	rule
+text	cells	empty|space|two spaces|tab
+result used	rule
+GlobalLanguage	cells	1033
+format number	cells	0
+enum extended	cells	no
+blank caption member count	cells	1
+blank named member	cells	no
+translation file	cells	no

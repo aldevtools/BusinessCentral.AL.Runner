@@ -276,7 +276,8 @@ impl Session {
         }
         // Through a RecordRef only the own Modify keeps its rule (al-runner issue 7798 reads no RecordRef fact).
         let how = match how {
-            VersionHow::OwnInsert | VersionHow::OwnRename if self.through_recordref => VersionHow::OtherWrite,
+            VersionHow::OwnInsert if self.through_recordref => VersionHow::OtherInsert,
+            VersionHow::OwnRename if self.through_recordref => VersionHow::OtherWrite,
             h => h,
         };
         let company = r.company.clone();

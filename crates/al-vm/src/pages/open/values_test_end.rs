@@ -124,8 +124,9 @@ impl Session {
                     true
                 }
                 None => {
-                    // A request page's note that its values are kept outside the Object Options rows goes with them.
+                    // A request page's note about its Object Options row, written or still to write, goes with the values.
                     self.pages.saved_rows.remove(&object);
+                    self.pages.saved_row_pending.retain(|(report, ..)| *report != object);
                     let now = self.pages.saved_values.remove(&object).is_some();
                     self.pages.saved_values_committed.remove(&object).is_some() || now
                 }
@@ -146,13 +147,15 @@ impl Session {
     ///   page extension's variable, whose stored variables have the measured types ([`measured_page_value`]); it held
     ///   nothing at the checkpoint, or it is a Card under the hub that held what the codeunit's OnRun stored
     ///   ("LT SD SV OnRun Req": under a runner codeunit BC gives no result for such a codeunit);
-    /// - under al-runner's own runner, the request page of a report without a report extension's variable that stored
-    ///   Text variables only, held nothing at the checkpoint and keeps its values outside the Object Options rows
-    ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since,
-    ///   at a test end [`test_end_served`] serves ("LT SD SV Request Page": passed; "LT SD SV Failed Request" FQ0..FQ6,
-    ///   `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289: after a failed test too, committed or not, every open is blank;
-    ///   under the hub FQR0..FQR6 the values survive, so `runner == Own` only). Report.RunModal and report extensions are
-    ///   not measured.
+    /// - under al-runner's own runner, every value a report's request page stored, whatever is bound to the control and
+    ///   whatever its type, also when the save wrote the Object Options row (BC keeps the values as database rows, so
+    ///   TestIsolation alone decides: corpus PR 3134, "LT SD SVR Types Tests" (every variable type, Report.Run and
+    ///   Report.RunModal) and "LT SD SVR Shapes Tests" (record fields, array element, report variable), local BC of the
+    ///   28 series); so are the stored data item views ("LT SD SVR View Tests", "LT SD SVR Sort Tests") and the values of
+    ///   a reportextension that changes the run ("LT SD SVR Ext Tests"; assumption
+    ///   `page-save-values-function-isolation`); the report held nothing at the checkpoint. After a failed
+    ///   test too ("LT SD SV Failed Request" FQ0..FQ6, `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289). Under the hub
+    ///   FQR0..FQR6 the values survive, so `runner == Own` only.
     fn test_end_measured(&self, object: u32, at_checkpoint: Option<&Saved>, runner: FunctionRunner) -> bool {
         let o = &self.engine.program.objects[object as usize];
         let all = |measured: &dyn Fn(&StoredValue) -> bool| {
@@ -166,19 +169,7 @@ impl Session {
             .all(|values| values.iter().all(measured))
         };
         if o.report.is_some() {
-            return runner == FunctionRunner::Own
-                && at_checkpoint.is_none()
-                && self
-                    .pages
-                    .saved_rows
-                    .get(&object)
-                    .is_none_or(SavedRow::kept_outside_rows)
-                && self
-                    .pages
-                    .saved_row_pending
-                    .iter()
-                    .all(|(report, ..)| *report != object)
-                && all(&|(owner, _, v)| owner.is_none() && matches!(v, Value::Text(_)));
+            return runner == FunctionRunner::Own && at_checkpoint.is_none();
         }
         let page_type = o
             .properties
