@@ -18,3 +18,25 @@ NB Tree Tests::T13SkipSecond	ASSUMED report-parent-columns-read-late (corpus PR 
 NB Tree Tests::T14BreakSecond	ASSUMED report-parent-columns-read-late (corpus PR 3142)
 NB Tree Tests::N1QuitInChild	ASSUMED report-parent-columns-read-late
 NB Tree Tests::N2ErrorInChild	ASSUMED ran-after-refused-step,report-parent-columns-read-late
+NB Error Tests::M00Plain	ASSUMED report-parent-columns-read-late
+NB Error Tests::M01ClearAllPre	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M02ClearAllGet	ASSUMED report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M04ClearPre	ASSUMED report-parent-columns-read-late
+NB Error Tests::M05ClearGet	ASSUMED report-parent-columns-read-late
+NB Error Tests::M06ClearPostNoRows	ASSUMED report-parent-columns-read-late
+NB Error Tests::M13IndexOutOfRange	ASSUMED ran-after-refused-step,report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M14DivisionByZero	ASSUMED ran-after-refused-step,report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M22ColumnRaises	ASSUMED ran-after-refused-step,report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M22ColumnRaisesUsed	ASSUMED ran-after-refused-step,report-column-source-error,report-parent-columns-read-late
+NB Error Tests::M21BothRaise	ASSUMED ran-after-refused-step,report-parent-columns-read-late
+NB Error Tests::M23ColumnCommitsChildRaises	ASSUMED ran-after-refused-step,report-parent-columns-read-late
+NB Error Tests::M21BothRaiseUsed	REFUSED GetLastErrorText of an error whose text is not pinned
+NB Tree Tests::V1RecordRef	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V2RecordRefFiltered	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V3Parameters	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V5SetTableView	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V6RecordRefOfNestedItemTable	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V7IssueReproThroughRecordRef	ASSUMED report-parent-columns-read-late
+NB Tree Tests::V4ParametersAndRecordRef	ASSUMED report-parent-columns-read-late,report-recordref-view-over-parameters
+NB Error Tests::M11MediaGetsContent	REFUSED report column cMedia holds a Media or MediaSet with content
+NB Error Tests::M23ColumnCommitsChildRaisesUsed	REFUSED GetLastErrorText of an error whose text is not pinned

@@ -10,6 +10,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::AlError;
 
 /// A row that is open but whose `DataItem` element is not written yet.
 #[derive(Clone)]
@@ -45,6 +46,12 @@ fn read_twice(e: &ir::Expr) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the late read of a waiting row raises this error of a source without a procedure call as the column's error,
+/// as BC does: a division by zero and an array index out of range (assumption `report-parent-columns-read-late`).
+pub(super) fn late_read_error_measured(e: &AlError) -> bool {
+    matches!(e.code.as_str(), "AL:DivideByZero" | "IndexOutOfBounds")
 }
 
 fn place_read_twice(p: &ir::Place) -> bool {
@@ -109,7 +116,7 @@ impl Session {
         let table = rec.borrow().table as usize;
         for c in &run.item(r).columns {
             let early = if self.column_read_twice(c, object) {
-                Some(self.dataset_column(c, owner, object, table, rec)?)
+                Some(self.dataset_column(c, owner, object, table, rec, false)?)
             } else {
                 None
             };
@@ -130,10 +137,14 @@ impl Session {
         matches!((stmts.next(), stmts.next()), (Some(ir::Stmt::Exit(Some(e))), None) if read_twice(e))
     }
 
-    /// AL code of a data item is about to run: every waiting row is above it.
+    /// AL code of a data item is about to run: every waiting row is above it. A column that was not read yet now runs
+    /// after that code, or not at all when the code raises.
     pub(super) fn late_rows_saw_code(&mut self) {
         for row in self.report.dataset.iter_mut().flat_map(|d| d.late.iter_mut()) {
             row.code_ran = true;
+            if row.early.iter().any(Option::is_none) {
+                assume(Assumption::ReportParentColumnsReadLate);
+            }
         }
     }
 
@@ -160,11 +171,12 @@ impl Session {
         let rec = &row.rec;
         let table = rec.borrow().table as usize;
         let mut early = row.early.into_iter();
+        // A row that did not wait has no early value.
         let waited = early.len() > 0;
         let once = waited && early.as_slice().iter().any(Option::is_none);
         let mut columns = Vec::new();
         for c in &item.columns {
-            let late = self.dataset_column(c, &owner, object, table, rec);
+            let late = self.dataset_column(c, &owner, object, table, rec, waited);
             columns.push(match early.next().flatten() {
                 // An error or a refusal of the late read is the run's: BC raises the column's error then.
                 Some(early) => {
@@ -173,18 +185,13 @@ impl Session {
                     }
                     late?
                 }
-                None => {
-                    if waited && row.code_ran {
-                        assume(Assumption::ReportParentColumnsReadLate);
-                    }
-                    late?
-                }
+                None => late?,
             });
         }
         for (k, add) in run.item_additions(r) {
             let (ext_inst, e) = &run.exts[k];
             for c in &add.columns {
-                columns.push(self.dataset_column(c, ext_inst, *e, table, rec)?);
+                columns.push(self.dataset_column(c, ext_inst, *e, table, rec, false)?);
             }
         }
         let has_children = !run.children(r).is_empty();
