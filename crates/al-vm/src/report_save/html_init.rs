@@ -85,8 +85,7 @@ impl ReportState {
 }
 
 fn marked(list: &[std::rc::Weak<std::cell::RefCell<crate::Instance>>], inst: &Inst) -> bool {
-    list.iter()
-        .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
 }
 
 impl Session {
