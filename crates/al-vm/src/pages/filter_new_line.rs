@@ -754,7 +754,7 @@ impl Session {
         // Not measured: a view without rows after SaveRecord or `Update(true)`, and one with rows from the row of a long view.
         // The page keeps its refresh.
         if rows > 0 && on_row && stays {
-            let served = self.long_view_filtered_again(st);
+            let served = self.long_view_filtered_again(st, &start.filters);
             return self.torn_down_on_error(st, served);
         }
         let measured_view = same_places(false) && now.iter().all(measured);

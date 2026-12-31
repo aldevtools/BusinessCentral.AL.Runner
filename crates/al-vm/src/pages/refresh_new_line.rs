@@ -43,9 +43,9 @@ pub(super) enum MoreCalls {
     /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
     /// `filter_new_line.rs`.
     OtherTableDeleted,
-    /// Those gaps, and a GoToKey that found its row as the first call (corpus PR 3115, "LT ORW Tests": the `L_` cells).
-    GoToKeyFirst,
-    /// The calls of `GoToKeyFirst`, and SetValues of controls bound to page variables ("LT ORZ Tests": `J_*_same_none`).
+    /// Those gaps, and GoToKeys that found their row, before or after value reads (corpus PR 3115, "LT ORQ Tests").
+    GoToKey,
+    /// The calls of `GoToKey`, and SetValues of controls bound to page variables ("LT ORZ Tests": `J_*_same_none`).
     VarWrites,
 }
 
@@ -548,11 +548,6 @@ impl Session {
         self.var_control_written_after(st, after_one_failed, MoreCalls::None)
     }
 
-    /// A GoToKey that found its row.
-    fn went_to_key(call: Option<&super::pinned_shape::TreeCall>) -> bool {
-        call.is_some_and(|c| c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey) && !c.no && !c.failed)
-    }
-
     /// `only_var_control_written`, with the calls `more` names as well.
     pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, more: MoreCalls) -> bool {
         let engine = self.engine();
@@ -568,13 +563,17 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
+        let go_to_key = TestCall::Page(al_builtins::page_op::PageMethod::GoToKey);
+        let answered = |c: TestCall| match more {
+            MoreCalls::GoToKey => c == go_to_key,
+            MoreCalls::VarWrites => c == go_to_key || var_write(c),
+            MoreCalls::None | MoreCalls::OtherTableDeleted => false,
+        };
+        // `no`: the call answered no, a GoToKey found no row.
         let reads = earlier
             .iter()
             .filter(|c| !c.failed)
-            .skip(usize::from(
-                matches!(more, MoreCalls::GoToKeyFirst | MoreCalls::VarWrites) && Self::went_to_key(earlier.first()),
-            ))
-            .all(|c| (c.call == TestCall::Read && !c.no) || (more == MoreCalls::VarWrites && var_write(c.call)));
+            .all(|c| (c.call == TestCall::Read && !c.no) || (answered(c.call) && (var_write(c.call) || !c.no)));
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()
