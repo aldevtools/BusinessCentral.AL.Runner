@@ -28,6 +28,16 @@ table 50370 "N12762 Row"
         }
         field(6; DF; DateFormula) { }
         field(7; Body; Blob) { }
+        field(8; Gap; Option)
+        {
+            OptionMembers = Alpha,Beta,Gamma;
+            OptionCaption = 'Alpha,,Third';
+        }
+        field(9; Tabbed; Option)
+        {
+            OptionMembers = Alpha,Beta;
+            OptionCaption = 'o	p,q';
+        }
     }
     keys
     {
@@ -67,6 +77,20 @@ report 50371 "N12762 Own Field"
         dataitem(Row; "N12762 Row")
         {
             column(V; Txt) { }
+        }
+    }
+}
+
+// A column over an Option field whose caption has a TAB.
+report 50373 "N12762 Option Caption"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "N12762 Row")
+        {
+            column(V; Tabbed) { }
         }
     }
 }

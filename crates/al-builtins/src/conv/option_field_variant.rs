@@ -187,10 +187,17 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
     read(v, false)
 }
 
-/// [`into_field`] for the value of a `Record.SetRange` or `Record.SetFilter('%1', ..)`, which also goes into a Text or Code
-/// field as text where the caption is the member name (corpus PR 3166, `LT EFV Tests` `VariantOption_IntoText`; assumption
-/// `held-value-record-filter-text`).
+/// [`into_field`] for the values of a measured `Record.SetRange` or `Record.SetFilter`, which also go into a Text or Code
+/// field as text where the caption is the member name, and as the number where the ordinal has no member (corpus PR 3166,
+/// `LT EFV Tests` `VariantOption_IntoText`; assumption `held-value-record-filter-text`).
 pub fn into_record_filter(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
+    if let Value::CaptionedOption(c) = &v
+        && matches!(ty, RtType::Text(_) | RtType::Code(_))
+        && usize::try_from(c.ordinal).is_ok_and(|i| i >= c.members.len())
+    {
+        assume(Assumption::HeldValueRecordFilterText);
+        return Value::Text(c.ordinal.to_string().into());
+    }
     if let Value::CaptionedOption(c) = &v
         && matches!(ty, RtType::Text(_) | RtType::Code(_))
         && let Some(captions) = captions_or_main(ctx, c.table, c.field)

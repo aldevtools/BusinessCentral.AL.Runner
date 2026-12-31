@@ -3451,7 +3451,7 @@ impl Session {
                             if !enum_field && name == caption {
                                 schema_type = Some("xs:string");
                             }
-                            dataset::escape(caption)?
+                            Dataset::escape_caption(self.report.dataset.as_ref(), caption)?
                         }
                         None => n.to_string(),
                     },

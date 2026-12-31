@@ -11,14 +11,18 @@ use al_builtins::format::FormatCtx;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RtType, Value};
 
-/// Whether the values of `call` are the ones "LT EFV Tests" (corpus PR 3166) measured: any of a `Record.SetRange`, or the
-/// one value of a `Record.SetFilter` whose filter text is `%1` or a text without a placeholder followed by `|%1`.
-fn record_filter_measured(call: Option<Call>, args: &[Value]) -> bool {
+/// Whether the values of `call` are the ones "LT EFV Tests" (corpus PR 3166) measured: any of a `Record.SetRange`, the
+/// one value of a `Record.SetFilter` whose filter text is `%1` or a text without a placeholder followed by `|%1`, or the
+/// two values of `%1..%2` and, for a Text field (`code` false), of `%1|%2`.
+fn record_filter_measured(call: Option<Call>, args: &[Value], code: bool) -> bool {
     match (call, args) {
         (Some(Call::RecordSetRange), _) => true,
         (Some(Call::RecordSetFilter), [Value::Text(filter), _]) => filter
             .strip_suffix("%1")
             .is_some_and(|p| p.is_empty() || p.strip_suffix('|').is_some_and(|p| !p.contains('%'))),
+        (Some(Call::RecordSetFilter), [Value::Text(filter), _, _]) => {
+            &**filter == "%1..%2" || (&**filter == "%1|%2" && !code)
+        }
         _ => false,
     }
 }
@@ -40,7 +44,7 @@ impl Session {
         let ty = &self.table(rec)?.fields[pos].ty;
         let text = matches!(ty, RtType::Text(_) | RtType::Code(_));
         let setrange = matches!(call, Some(Call::RecordSetRange | Call::FieldRefSetRange));
-        let record_filter = record_filter_measured(call, args);
+        let record_filter = record_filter_measured(call, args, matches!(ty, RtType::Code(_)));
         for a in args.iter_mut() {
             match a {
                 Value::CaptionedOption(_) => {

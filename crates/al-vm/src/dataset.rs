@@ -144,32 +144,54 @@ fn escape_as(text: &str, attribute: bool) -> Result<String, Signal> {
     escape_xml(text, attribute, false, None)
 }
 
+/// What an element's text comes from, as far as the measured control characters differ.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ElementText {
+    /// A caption or a label.
+    Caption,
+    /// A column over a Code value.
+    Code,
+    /// A column over a Text value.
+    Text,
+}
+
 /// Whether `c`, a control character main refuses, is written in `text` of an element of a plain Xml stream save (corpus PR
 /// 3166, objects/report/general/W3ReportDataset.al `Column_ControlCharacters`, `Captions_WithATab_StayRaw`): a TAB in every
-/// element; with `value_controls` (a column over a Text value) the other measured characters too.
-fn measured_control(c: char, value_controls: bool) -> bool {
-    c == '\t'
-        || value_controls
-            && matches!(
-                c,
-                '\u{1}' | '\u{8}' | '\u{B}' | '\u{C}' | '\u{1F}' | '\u{7F}' | '\u{85}'
-            )
+/// element, U+0001 in a column over a Code or Text value, the other measured characters over a Text value only.
+fn measured_control(c: char, source: ElementText) -> bool {
+    match c {
+        '\t' => true,
+        '\u{1}' => source != ElementText::Caption,
+        '\u{8}' | '\u{B}' | '\u{C}' | '\u{1F}' | '\u{7F}' | '\u{85}' => source == ElementText::Text,
+        _ => false,
+    }
 }
 
 /// [`escape_xml`] of an element's text. `plain_xml`: a plain Xml stream save, where [`measured_control`] characters are
-/// written; `value`: a column over a Text value, where a CR, a LF and a CR LF are written as CR LF too.
-fn escape_element(text: &str, column_line_breaks: bool, plain_xml: bool, value: bool) -> Result<String, Signal> {
+/// written, and a CR, a LF and a CR LF of a column over a Code or Text value are written as CR LF too.
+fn escape_element(
+    text: &str,
+    column_line_breaks: bool,
+    plain_xml: bool,
+    source: ElementText,
+) -> Result<String, Signal> {
+    let value = source != ElementText::Caption;
     let new_breaks = plain_xml && value && !column_line_breaks && text.contains(['\r', '\n']);
-    let controls = plain_xml.then_some(value);
+    let controls = plain_xml.then_some(source);
     let out = escape_xml(text, false, column_line_breaks || new_breaks, controls)?;
-    let new_controls = plain_xml && text.chars().any(|c| measured_control(c, value));
+    let new_controls = plain_xml && text.chars().any(|c| measured_control(c, source));
     if new_breaks || new_controls {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportDatasetControlCharacters);
     }
     Ok(out)
 }
 
-fn escape_xml(text: &str, attribute: bool, column_line_breaks: bool, controls: Option<bool>) -> Result<String, Signal> {
+fn escape_xml(
+    text: &str,
+    attribute: bool,
+    column_line_breaks: bool,
+    controls: Option<ElementText>,
+) -> Result<String, Signal> {
     // Rendered content never goes into a dataset or a query file: its characters would be written as known bytes into a
     // buffer without a mark (ADR-040 amendment 2026-11-12, A3b: a use that is not in table A3 refuses).
     if al_builtins::rendered_text::holds(text) {
@@ -193,7 +215,7 @@ fn escape_xml(text: &str, attribute: bool, column_line_breaks: bool, controls: O
                 out.push_str("\r\n");
             }
             // TAB, U+007F and U+0085 stay as they are; the others are a hexadecimal character reference.
-            c if controls.is_some_and(|value| measured_control(c, value)) => {
+            c if controls.is_some_and(|source| measured_control(c, source)) => {
                 if matches!(c, '\t' | '\u{7F}' | '\u{85}') {
                     out.push(c);
                 } else {
@@ -655,7 +677,7 @@ impl Dataset {
     /// A caption formatted into a column (an Enum column): a TAB in it is written in a plain Xml stream save.
     pub(crate) fn escape_caption(dataset: Option<&Self>, text: &str) -> Result<String, Signal> {
         let plain_xml = dataset.is_some_and(|d| d.save_kind.writes_controls());
-        escape_element(text, false, plain_xml, false)
+        escape_element(text, false, plain_xml, ElementText::Caption)
     }
 
     /// The plain numeric Xml stream save uses CRLF for a column over the report's own stored Text field
@@ -686,7 +708,11 @@ impl Dataset {
             text,
             xml_field_breaks || pdf_global_breaks,
             dataset.is_some_and(|d| d.save_kind.writes_controls()),
-            matches!(value, Value::Text(_)),
+            match value {
+                Value::Text(_) => ElementText::Text,
+                Value::Code(_) => ElementText::Code,
+                _ => ElementText::Caption,
+            },
         )?;
         if pdf_global_breaks {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportWordPdfRecordRefCrlf);
@@ -1138,7 +1164,7 @@ impl Dataset {
                 out.push_str(&format!(
                     "    <Label name=\"{}\">{}</Label>\r\n",
                     escape_as(name, true)?,
-                    escape_element(text, false, self.save_kind.writes_controls(), false)?
+                    escape_element(text, false, self.save_kind.writes_controls(), ElementText::Caption)?
                 ));
             }
             out.push_str("  </Labels>\r\n");
@@ -1643,16 +1669,18 @@ mod tests {
             "a\r\nb\r\nc\r\nd&lt;&amp;"
         );
         // A Text value writes the measured cells of corpus PR 3166 (W3ReportDataset.al `Column_ControlCharacters`,
-        // `Column_LineBreaks`), whatever it is read from; a Code value keeps the refusal.
+        // `Column_LineBreaks`), whatever it is read from. A Code value writes TAB, U+0001 and line breaks only.
         for other in [None, Some(&text), Some(&flow)] {
             let written = |s| Dataset::escape_column_text(Some(&ds), s, &value, other, None).unwrap();
             assert_eq!(written("a\u{1}b"), "a&#x1;b");
             assert_eq!(written("a\rb"), "a\r\nb");
         }
         let code_value = Value::Code("".into());
-        for s in ["a\u{1}b", "a\rb"] {
-            assert!(Dataset::escape_column_text(Some(&ds), s, &code_value, Some(&code), None).is_err());
-        }
+        let code_written = |s| Dataset::escape_column_text(Some(&ds), s, &code_value, Some(&code), None);
+        assert_eq!(code_written("a\tb").unwrap(), "a\tb");
+        assert_eq!(code_written("a\u{1}b").unwrap(), "a&#x1;b");
+        assert_eq!(code_written("a\rb").unwrap(), "a\r\nb");
+        assert!(code_written("a\u{8}b").is_err());
         assert!(Dataset::escape_column_text(None, "a\rb", &value, Some(&text), None).is_err());
     }
 }
