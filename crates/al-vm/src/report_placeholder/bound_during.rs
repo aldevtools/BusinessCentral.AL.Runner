@@ -57,8 +57,10 @@ impl Session {
     }
 
     /// Brings `waiting`, the subscribers the raise has still to call, up to date when the one that ran last changed the
-    /// bindings. A change no cell measures leaves its subscriber out and is counted (`late_targets_left`): one bound that
-    /// stands before the last one or is of the same codeunit, and one another subscriber unbound.
+    /// bindings. In the name events one bound behind the caller is called, unless it is of the caller's codeunit, and one
+    /// the caller unbound is not. A change no cell measures leaves its subscriber out and is counted
+    /// (`late_targets_left`): one bound that stands before the caller, a change to another instance of the caller's
+    /// codeunit other than that binding, and every change in the tray events.
     pub(crate) fn live_targets(
         &mut self,
         live: &mut LiveRaise,
@@ -73,10 +75,14 @@ impl Session {
         let now = self.event_targets(object, event, element)?;
         let last = live.called.last();
         let behind = last.and_then(|l| now.iter().position(|t| same(t, l)));
+        // The name events are measured, the tray events are not.
+        let name = live.late == Late::Called;
+        let of_caller = |t: &Target| last.is_some_and(|l| l.0.object == t.0.object);
         let mut left = 0;
         waiting.retain(|w| {
             let there = now.iter().any(|t| same(t, w));
-            left += u64::from(!there && !self_unbound.iter().any(|i| Rc::ptr_eq(i, &w.1)));
+            let measured = name && !of_caller(w);
+            left += u64::from(!there && !measured && !self_unbound.iter().any(|i| Rc::ptr_eq(i, &w.1)));
             there
         });
         let mut next = std::collections::VecDeque::new();
@@ -84,13 +90,12 @@ impl Session {
             if live.called.iter().any(|c| same(c, &target)) {
                 continue;
             }
-            let measured = live.late == Late::Called
-                && behind.is_some_and(|b| at > b)
-                && last.is_some_and(|l| l.0.object != target.0.object);
-            if measured || waiting.iter().any(|w| same(w, &target)) {
+            let behind = name && behind.is_some_and(|b| at > b);
+            if waiting.iter().any(|w| same(w, &target)) || behind && !of_caller(&target) {
                 next.push_back(target);
             } else {
-                left += 1;
+                // A second instance the caller bound of its own codeunit is not called (measured).
+                left += u64::from(!behind);
             }
         }
         *waiting = next;
