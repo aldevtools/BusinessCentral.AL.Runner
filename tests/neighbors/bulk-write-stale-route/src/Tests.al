@@ -200,6 +200,56 @@ codeunit 61004 "BWS Tests"
         Expect(Stale);
     end;
 
+    [Test]
+    procedure Watched_ModifyAll_Then_RecordRef_Holder_Delete()
+    var
+        V: Record "BWS Watched";
+        B: Record "BWS Watched";
+        Ref: RecordRef;
+    begin
+        Seed();
+        V.Get('a');
+        Ref.GetTable(V);
+        B.ModifyAll(Qty, 7);
+        asserterror Ref.Delete();
+        Expect(Changed);
+    end;
+
+    [Test]
+    procedure Plain_ModifyAll_Then_Assigned_Copy_Modify()
+    var
+        V: Record "BWS Plain";
+        V2: Record "BWS Plain";
+        B: Record "BWS Plain";
+    begin
+        Seed();
+        V.Get('a');
+        V2 := V;
+        B.ModifyAll(Qty, 7);
+        V2.Qty := 9;
+        asserterror V2.Modify();
+        Expect(Stale);
+    end;
+
+    local procedure ModifyAllThenDelete(V: Record "BWS Watched")
+    var
+        B: Record "BWS Watched";
+    begin
+        B.ModifyAll(Qty, 7);
+        asserterror V.Delete();
+        Expect(Changed);
+    end;
+
+    [Test]
+    procedure Watched_ModifyAll_Then_ByValue_Delete()
+    var
+        V: Record "BWS Watched";
+    begin
+        Seed();
+        V.Get('a');
+        ModifyAllThenDelete(V);
+    end;
+
     // No later write uses the route: no mark, so these two stay clean passes.
     [Test]
     procedure Watched_Held_Buffer_Ends_After_ModifyAll()

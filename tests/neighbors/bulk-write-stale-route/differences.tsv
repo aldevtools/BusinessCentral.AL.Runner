@@ -6,4 +6,7 @@ BWS Tests::Plain_ModifyAll_Then_Held_Delete	ASSUMED bulk-write-route-stale-buffe
 BWS Tests::Plain_SameValue_ModifyAll_Stamps	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
 BWS NoRow Tests::Plain_NoRow_ModifyAll_Then_Stale_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
 BWS NoRow Tests::Watched_NoRow_ModifyAll_Then_Stale_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137)
-BWS Tests::Plain_ModifyAll_Then_RecordRef_Holder_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; RecordRef.GetTable keeps the buffer's origin)
+BWS Tests::Plain_ModifyAll_Then_RecordRef_Holder_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; local BC cell BT Plain Ref_Modify_Committed)
+BWS Tests::Watched_ModifyAll_Then_RecordRef_Holder_Delete	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; local BC cell BT Watched Ref_Delete_Committed)
+BWS Tests::Plain_ModifyAll_Then_Assigned_Copy_Modify	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; local BC cell BT Plain Copy_Modify_Committed)
+BWS Tests::Watched_ModifyAll_Then_ByValue_Delete	ASSUMED bulk-write-route-stale-buffer (corpus PR 3137; local BC cell BT Watched Param_Delete_Committed)
