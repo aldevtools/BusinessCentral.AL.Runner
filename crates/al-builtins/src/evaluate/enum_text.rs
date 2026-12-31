@@ -349,12 +349,12 @@ fn blank_assumed(call: &BlankCall) -> bool {
 /// The shapes of corpus PR 2936 (LTNBEvaluate.Codeunit.al, `NB_BlankInto_*`), served on the assumption
 /// [`Assumption::EnumBlankTextNamedBlankCaption`]: the kind of target decides nothing. Into an Enum variable of any kind or a
 /// record field, without a format number, under GlobalLanguage 1033, for the texts `''`, `' '`, `'  '` and a TAB, with the result
-/// used or as a statement, one member with a name and a blank Caption of an enum that no enumextension extends is named. As a
-/// statement, the Caption `''` on a later member is measured for the text `''` only.
+/// used or as a statement, one member with a name and a blank Caption of an enum that no enumextension extends is named. The
+/// Caption `''` is measured there on the first member only; on a later member [`blank_measured`] alone reads it.
 fn blank_any_target(call: &BlankCall) -> bool {
     let caption = match call.captions[..] {
         [" "] => true,
-        [""] => call.ret_used || call.first_member || call.text.is_empty(),
+        [""] => call.first_member,
         _ => false,
     };
     matches!(call.place, Place::Variable | Place::Field | Place::Target)

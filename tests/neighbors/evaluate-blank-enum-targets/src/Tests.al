@@ -112,6 +112,21 @@ codeunit 78757 "BE Neighbor Tests"
     end;
 
     [Test]
+    procedure ParameterEmptyMidUsed()
+    var
+        E: Enum "BE Empty Mid";
+    begin
+        E := E::Last;
+        EmptyMidUsed(E);
+    end;
+
+    local procedure EmptyMidUsed(E: Enum "BE Empty Mid")
+    begin
+        if Evaluate(E, '') then
+            Error('got %1', E.AsInteger());
+    end;
+
+    [Test]
     procedure ParameterTwoBlankMembers()
     var
         E: Enum "BE Two Blank";
