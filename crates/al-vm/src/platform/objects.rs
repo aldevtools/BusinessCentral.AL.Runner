@@ -1279,6 +1279,19 @@ mod tests {
             }
             assert!(matches!(all_obj_value(&apps, &o, 4), Some(Value::Text(_))), "{kind}");
         }
+        // Only a CDS table compiles with a name over 30, and no corpus case reads its "Name".
+        let long_cds = ObjectHead {
+            kind: al_ir::ObjKind::Table,
+            name: "X".repeat(31),
+            properties: vec![("TableType".into(), "CDS".into())],
+            ..Default::default()
+        };
+        for value in [
+            all_obj_value(&apps, &long_cds, NAME),
+            caption_column(&apps, &long_cds, NAME),
+        ] {
+            assert!(matches!(value, Some(Value::Unknown(why)) if why.contains("longer than 30")));
+        }
         let removed = ObjectHead {
             kind: al_ir::ObjKind::Table,
             name: "X".into(),
