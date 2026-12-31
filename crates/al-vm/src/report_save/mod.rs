@@ -31,6 +31,7 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
+mod custom_layout;
 pub(crate) mod document_ready;
 mod errors;
 mod events;

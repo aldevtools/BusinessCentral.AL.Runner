@@ -56,7 +56,8 @@ impl Session {
         match report.default_layout_kind.as_str() {
             "rdlc" | "word" => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
-                self.raise_run_events_before(run, schema, since)
+                self.raise_run_events_before(run, schema, since)?;
+                self.missing_custom_layout(run, schema)
             }
             // With an Excel rendering default, reportextensions, OnInitReport and the request page change nothing (assumption
             // `report-extension-layout-properties`). Another Excel default: only a report without all three.

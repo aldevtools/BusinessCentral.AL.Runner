@@ -278,7 +278,7 @@ codeunit 50432 "RE Run Driver"
         C.Init();
         C.Code := 'RE-C';
         C."Report ID" := R;
-        if R = Report::"RE Run Word" then
+        if R = Report::"RE Fn Word" then
             C.Type := C.Type::Word
         else
             C.Type := C.Type::RDLC;
@@ -415,25 +415,27 @@ codeunit 50433 "RE Run Tests"
     [Test]
     procedure CustomLayoutEmptyRdlc()
     begin
-        CheckFails('rdlc', Report::"RE Run Rdlc", 1);
+        CheckFails(Report::"RE Fn Caption", 1);
+        CheckText('The selected layout RE-C for report 50440 is empty. Please verify and fix your layout.');
     end;
 
     [Test]
     procedure CustomLayoutMissingRdlc()
     begin
-        CheckFails('rdlc', Report::"RE Run Rdlc", 0);
+        CheckFails(Report::"RE Fn Caption", 0);
     end;
 
     [Test]
     procedure CustomLayoutEmptyWord()
     begin
-        CheckFails('word', Report::"RE Run Word", 1);
+        CheckFails(Report::"RE Fn Word", 1);
+        CheckText('The Microsoft Word document cannot be merged due to malformed business data.');
     end;
 
     [Test]
     procedure CustomLayoutMissingWord()
     begin
-        CheckFails('word', Report::"RE Run Word", 0);
+        CheckFails(Report::"RE Fn Word", 0);
     end;
 
     [Test]
@@ -443,7 +445,13 @@ codeunit 50433 "RE Run Tests"
         Report.Run(Report::"RE Run Rdlc");
     end;
 
-    local procedure CheckFails(Kind: Text; R: Integer; Layout: Integer)
+    local procedure CheckText(Expected: Text)
+    begin
+        if GetLastErrorText() <> Expected then
+            Error('got: %1', GetLastErrorText());
+    end;
+
+    local procedure CheckFails(R: Integer; Layout: Integer)
     var
         Row: Record "RE Row";
     begin
@@ -452,7 +460,5 @@ codeunit 50433 "RE Run Tests"
         Row.Insert();
         Driver.CustomLayoutRow(R, Layout);
         asserterror Report.Run(R);
-        if GetLastErrorText() = '' then
-            Error('no error text');
     end;
 }

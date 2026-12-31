@@ -103,6 +103,8 @@ pub(crate) struct RunFacts {
     heard: Cell<bool>,
     /// GetPrinterName gave a printer name.
     named: Cell<bool>,
+    /// The run selected a custom layout that was empty before OnPreReport (`report_save::custom_layout`).
+    pub(crate) empty_custom_layout: Cell<bool>,
 }
 
 impl RunFacts {

@@ -47,9 +47,9 @@ use al_data::Store;
 /// Base Application's codeunit "Design-time Report Selection" and table "Report Layout Selection" (only whether the program
 /// holds it).
 const DESIGN_TIME_REPORT_SELECTION: u32 = 9654;
-const REPORT_LAYOUT_SELECTION: u32 = 9651;
+pub(super) const REPORT_LAYOUT_SELECTION: u32 = 9651;
 /// Base Application's tables "Custom Report Layout" and "Printer Selection".
-const CUSTOM_REPORT_LAYOUT: u32 = 9650;
+pub(super) const CUSTOM_REPORT_LAYOUT: u32 = 9650;
 const PRINTER_SELECTION: u32 = 78;
 /// The platform table Tenant Report Layout Selection.
 const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
@@ -60,25 +60,25 @@ const NONE: i32 = 0;
 const RDLC: i32 = 1;
 const WORD_TYPE: i32 = 2;
 
-fn text(v: &Value) -> Option<&str> {
+pub(super) fn text(v: &Value) -> Option<&str> {
     match v {
         Value::Text(s) | Value::Code(s) if !s.has_marker() => Some(s.as_str()),
         _ => None,
     }
 }
 
-fn ordinal(v: &Value) -> Option<i32> {
+pub(super) fn ordinal(v: &Value) -> Option<i32> {
     match v {
         Value::Option(n, _) | Value::Integer(n) => Some(*n),
         _ => None,
     }
 }
 
-fn field(t: &al_data::TableDef, name: &str) -> Option<usize> {
+pub(super) fn field(t: &al_data::TableDef, name: &str) -> Option<usize> {
     t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name))
 }
 
-fn of_report(t: &al_data::TableDef, row: &al_data::Row, id: i32) -> bool {
+pub(super) fn of_report(t: &al_data::TableDef, row: &al_data::Row, id: i32) -> bool {
     field(t, "Report ID").is_some_and(|r| matches!(row[r], Value::Integer(n) if n == id))
 }
 
@@ -116,7 +116,7 @@ pub(crate) struct SelectionFacts {
 }
 
 impl Session {
-    fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
+    pub(super) fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
         Ok(self.object_id_of(schema.object as u32)? as i32)
     }
 
@@ -239,7 +239,11 @@ impl Session {
     pub(crate) fn has_layout_selection(&mut self, schema: &Schema) -> Result<bool, Signal> {
         Ok(self.design_time_selection().is_some()
             || self.has_layout_row(schema)?
-            || self.tenant_selection_class(schema)?.0.is_some())
+            || self.has_tenant_selection(schema)?)
+    }
+
+    pub(super) fn has_tenant_selection(&self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.tenant_selection_class(schema)?.0.is_some())
     }
 
     fn has_row_of_report(&self, tables: &[(u32, i32)]) -> Result<bool, Signal> {
@@ -454,7 +458,7 @@ impl Session {
 
     /// Whether no Tenant Report Layout row (of any report) has the name `name`, compared ignoring case
     /// (RxLayoutSelectionTests.al:746, :771; :697: one that it names renders).
-    fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
+    pub(super) fn no_tenant_layout_named(&self, name: &str) -> Result<bool, Signal> {
         let cx = self.cx.clone();
         let Some(t) = self
             .table_def(TENANT_REPORT_LAYOUT)
