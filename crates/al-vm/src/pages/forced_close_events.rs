@@ -10,6 +10,7 @@ use super::page_run_close::PageRunClose;
 use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use super::state::ModalRun;
 use al_builtins::native::AlError;
 use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
@@ -345,6 +346,13 @@ impl Session {
             code: "PageCloseRequest".into(),
             ..Default::default()
         });
+    }
+
+    /// Whether page `st`, kept open by a refused forced close, was opened by a relation lookup: `TestPage.Close()` in the
+    /// handler closes it and the lookup comes back without an error (cells A_RelLook_V1, _V2, standalone probe R7 of the
+    /// entry).
+    pub(super) fn relation_closes_kept_page(&self, st: &St) -> bool {
+        st.borrow().modal_run == ModalRun::Other && self.keeps_refused_forced_close(st)
     }
 
     /// Whether page `st` still shows what its refused forced close left.

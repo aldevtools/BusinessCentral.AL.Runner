@@ -559,6 +559,8 @@ impl Session {
             !run.others
         } else {
             match (&run.page, of) {
+                // A page a refused forced close kept open (cells P_M*_V of standalone probes R6 and R8 of its entry).
+                (_, ModalRun::Static | ModalRun::Variable) if self.keeps_refused_forced_close(st) => true,
                 (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
                 // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
                 (Some(Card | List), ModalRun::Static) if run.plain && !run.others => true,
