@@ -374,10 +374,10 @@ codeunit 80602 "NB SR Round 3 Tests"
         Host.Lines.GoToKey(10);
         Log.Take();
         Host.Act.Invoke();
-        Check('', Log.Take(), '', Host.Lines."Line No.".Value());
+        Check('A E r10 r10 r10 r10 c10', Log.Take(), '10', Host.Lines."Line No.".Value());
     end;
 
-    // P_desc: a Provider part in a descending view keeps main's answer.
+    // P_desc: the Provider part in a descending view answers as main. The Lines part keeps its line, as BC does.
     [Test]
     procedure DescendingProviderPart_Action_AsMain()
     var
