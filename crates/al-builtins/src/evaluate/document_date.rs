@@ -46,17 +46,30 @@ pub(super) fn read(
     }
 }
 
-/// A Decimal in a report document: BC reads it as without a region, with format number 0 and 9, so the region's own text of
-/// 1234.5 is rejected and `1234,5` is 12345 with 0. `1’234.5` (U+2019, the de-CH group separator) is rejected in every document,
-/// a text that `evaluate` refuses elsewhere. A rejected text is false when the result is used and raises when it is not.
+/// A Decimal in a report document: BC reads it as without a region, with format number 0 and 9, so `1234,5` is 12345 with 0 and
+/// the region's own grouped text is rejected (nl-BE's `.` is the decimal point: `1.000` is 1). A number grouped with `’`
+/// (U+2019, de-CH's separator) is rejected in every document, a text that `evaluate` refuses elsewhere; U+00A0 and U+202F,
+/// fr-CH's and fr-BE's, are rejected by `evaluate` anyway. A rejected text is false when the result is used and raises when it
+/// is not.
 pub(super) fn decimal(c: &dyn Ctx, text: &str, number: i64) -> Result<Parsed, Signal> {
     if c.region_of_document() {
         assume(Assumption::ReportDocumentCulturePairs);
-        if text == "1\u{2019}234.5" && matches!(c.region().as_deref(), Some("nl-BE" | "fr-BE" | "de-CH" | "fr-CH")) {
+        if apostrophe_grouped(text) {
             return Ok(Parsed::Rejected);
         }
     }
     super::decimal(text, number).map(|read| super::inside_range(read, text))
+}
+
+/// Digit groups joined by U+2019, with an optional leading `-` and `.` fraction: `1’000`, `-1’234’567.5`, `1’23.5`.
+fn apostrophe_grouped(text: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let (whole, fraction) = match unsigned.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (unsigned, None),
+    };
+    whole.contains('\u{2019}') && whole.split('\u{2019}').all(digits) && fraction.is_none_or(digits)
 }
 
 /// The Date or DateTime, as `target` is, whose text in the region in force is exactly `text`.

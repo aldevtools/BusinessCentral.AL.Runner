@@ -278,6 +278,48 @@ fn a_rejected_decimal_text_raises_in_the_statement_form() {
     }
 }
 
+/// Every grouped number with `’`, or with the region's own group separator, is rejected (BC standalone app). nl-BE's `.` is
+/// the decimal point there, so `1.000` is 1.
+#[test]
+fn a_grouped_decimal_text_is_rejected_in_a_document_whatever_its_value() {
+    for (document, group, decimal) in DOCUMENTS {
+        for (g, d) in [("\u{2019}", "."), (group, decimal)] {
+            for form in ["1g000", "12g345d5", "1g234g567d5", "-1g234d5", "1g23d5", "1g234g567"] {
+                let written = form.replace('g', g).replace('d', d);
+                let one = written == "1.000";
+                let script = format!("{document} K{written} P{written}");
+                // 1 with 0 and 9, a value that `Read` calls `other`.
+                let expected = if one { "other;other;" } else { "false;false;" };
+                assert_eq!(text(show(&script)), expected, "{script}");
+                for statement in [format!("{document} Z{written}"), format!("{document} Q{written}")] {
+                    match show(&statement) {
+                        Err(Signal::Error(e)) => assert_eq!(
+                            e.message.to_string(),
+                            format!("The value \"{written}\" can't be evaluated into type Decimal.")
+                        ),
+                        Ok(_) if one => {}
+                        other => panic!("{statement}: expected the Evaluate error, got {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Unmeasured mixes of a group and a decimal separator keep the answer of `Evaluate` elsewhere, a refusal.
+#[test]
+fn an_unmeasured_grouped_decimal_text_stays_refused() {
+    for script in [
+        "L2055 Rde-CH K1\u{2019}234,5",
+        "L2067 Rnl-BE K1\u{2019}234.567.5",
+        "L2055 Rde-CH K\u{2019}234",
+        "L2055 Rde-CH K1234\u{2019}",
+        "K1\u{2019}000",
+    ] {
+        refused(script);
+    }
+}
+
 #[test]
 fn evaluate_of_a_decimal_with_format_9_in_a_document() {
     for (document, _, _) in DOCUMENTS {
