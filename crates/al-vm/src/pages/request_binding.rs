@@ -204,7 +204,9 @@ impl Session {
 
     /// Whether `AssertEquals` of a text on the Code control `idx` compares the letter case: 'abc' against 'ABC' fails on a
     /// request page control over a variable, a record field or an array element (G02Code, R02Code, A02Code, S02Code,
-    /// X02Code). Asked only where the case decides.
+    /// X02Code). Editable, Enabled and a modify block do not change that (round 3 cells of al-runner PR 12658, listed in
+    /// `tests/neighbors/request-page-control-bindings/probe-facts.tsv`), so they are not asked. Asked only where the case
+    /// decides.
     pub(super) fn request_code_keeps_case(&self, st: &St, idx: usize) -> bool {
         if !self.sourceless_request_page(st) {
             return false;

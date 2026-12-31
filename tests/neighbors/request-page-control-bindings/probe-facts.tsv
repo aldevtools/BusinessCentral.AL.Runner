@@ -48,3 +48,11 @@ Editable	true	corpus-pr3134:"LT PQ Source Tests"/CodeRecordFieldWithEditable
 Editable	false	NOT MEASURED no cell has Editable = false
 Visible	true	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithVisible
 Visible	false	NOT MEASURED no cell has Visible = false
+# Round 3 cells of review round 2: standalone app on a local BC (28 series), not yet in a corpus pull request.
+# Letter case, Code control (request_code_keeps_case), cells G R A: AssertEquals('abc') on 'ABC' fails and SetValue('xyz') reads
+# 'XYZ' for plain, Editable = false (control, group, page, modify), Enabled = false (control, group), modify Caption,
+# modify OnBeforeValidate and OnAfterValidate. Visible = false (control, group, modify): every access is TestFieldNotFound.
+# The rows "Editable false" and "Visible false" above stay NOT MEASURED for the types of request_control_open.
+# AutoFormat, record field control over a Decimal (value 1.23456): table AutoFormatType 1, 2, 10, with or without
+# AutoFormatExpression, shows 1.23 (the table field's AutoFormat does not act). Control AutoFormatType 2 shows 1.23456,
+# control type 10 '<Precision,3:3><Standard Format,0>' shows 1.235.
