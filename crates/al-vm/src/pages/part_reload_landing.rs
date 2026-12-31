@@ -16,6 +16,7 @@ use super::*;
 use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 /// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
@@ -153,6 +154,50 @@ impl Session {
             last_read: child.borrow().last_row_read.clone(),
             action_only: own_filter && !link_keeps_on_move,
         }))
+    }
+
+    /// `PageState::last_row_read` after the test made call `m`, one that can move, on `st`. `GoToKey` in a part with
+    /// OnAfterGetRecord alone reads no row anew, so the row read last stays (assumed, corpus PR 3123 cells: the host moves
+    /// after `GoToKey` find from it). No cell has another moving call of the part.
+    pub(super) fn last_row_read_after_call(&self, st: &St, m: PageMethod) -> LastRowRead {
+        let goes_in_part = m == PageMethod::GoToKey && {
+            let s = st.borrow();
+            s.host.is_some() && s.cursor == Cursor::Row && !s.draft
+        } && self.declares_only_after_get_record(st);
+        if !goes_in_part {
+            return LastRowRead::TestMoved;
+        }
+        let last = st.borrow().last_row_read.clone();
+        match last {
+            LastRowRead::Shown => LastRowRead::Row(self.page_rec(st).borrow().fields.to_vec()),
+            kept => kept,
+        }
+    }
+
+    /// `PageState::last_row_read` after the test's `Filter.SetFilter` (`set_filter`), `SetCurrentKey` or `Ascending` read
+    /// part `st` again. With OnAfterGetRecord alone and a test filter, the last row read is the last of the view, when one
+    /// load holds it (assumed, corpus PR 3123 cells: the host moves after the filter find from it). Else there is no cell.
+    pub(super) fn note_last_row_after_test_filter(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        if st.borrow().host.is_none() {
+            return Ok(());
+        }
+        let filtered = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft && !s.test_filters.is_empty()
+        };
+        let mut last_read = LastRowRead::TestMoved;
+        if set_filter
+            && filtered
+            && self.declares_only_after_get_record(st)
+            && !self.part_needs_a_further_load(st)?
+        {
+            let rec = self.page_rec(st);
+            if let Some(last) = self.rows_from(&rec, 1, load_size() + 1)?.pop() {
+                last_read = LastRowRead::Row(last);
+            }
+        }
+        st.borrow_mut().last_row_read = last_read;
+        Ok(())
     }
 
     /// The reload is one the cells hold: the host moved to another record, or it stayed and runs an action.

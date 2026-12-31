@@ -499,6 +499,7 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
+        let last_read = self.last_row_read_after_call(st, m);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         // The calls that cannot move the page.
@@ -514,7 +515,7 @@ impl Session {
                         | PageMethod::Visible
                 )
         ) {
-            s.last_row_read = LastRowRead::TestMoved;
+            s.last_row_read = last_read;
         }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
