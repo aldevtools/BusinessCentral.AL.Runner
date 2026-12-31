@@ -187,13 +187,9 @@ impl Session {
         schema: &Schema,
         object: usize,
         labels: &[(String, String)],
-        unread: bool,
     ) -> Vec<(String, String)> {
         let objects = &schema.engine.program.objects;
         let (base, app) = (&objects[schema.object], objects[object].app);
-        if unread {
-            self.refuse_dataset_text(format!("a label of {} with a CaptionML (not supported)", base.name));
-        }
         let text = |(name, text): &(String, String)| {
             let written = self.dataset_text(text.clone(), |s, language| {
                 // An extension in the report's own app writes its units under the report's name; another app's is not measured.

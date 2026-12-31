@@ -9,6 +9,7 @@ use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::option_captions::CaptionRead;
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::report_save::Since;
 use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
@@ -1401,6 +1402,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            past_pre_report: Default::default(),
         }
     }
 
@@ -1453,6 +1455,7 @@ impl Session {
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
+            past_pre_report: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1633,8 +1636,7 @@ impl Session {
     }
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
-    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
-        let at = self.bound_at();
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema, at: Since) -> Result<bool, Signal> {
         self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
@@ -1686,6 +1688,8 @@ impl Session {
         if let Some(ds) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             ds.before_items = false;
         }
+        self.note_report_management_state(schema)?;
+        run.past_pre_report.set(true);
         for (rec, view, whole) in kept {
             self.after_pre_report(&run.base, &rec, view, whole)?;
         }
@@ -1934,6 +1938,9 @@ pub(crate) struct Run {
     pub(crate) wrote_row: std::cell::Cell<bool>,
     /// The document is handed over: what still runs is OnPostReport (`end_of_run`).
     pub(crate) items_done: std::cell::Cell<bool>,
+    /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
+    /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
+    pub(crate) past_pre_report: std::cell::Cell<bool>,
 }
 
 impl Run {
@@ -3244,7 +3251,7 @@ impl Session {
             }
         }
         let base = schema.report();
-        let declared = self.dataset_report_labels(schema, schema.object, &base.labels, base.unread_labels);
+        let declared = self.dataset_report_labels(schema, schema.object, &base.labels);
         labels.extend(declared.into_iter().map(|l| (l, false)));
         let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
@@ -3259,7 +3266,7 @@ impl Session {
             for label in captions {
                 push(label, &mut labels);
             }
-            let declared = self.dataset_report_labels(schema, e, &x.labels, x.unread_labels);
+            let declared = self.dataset_report_labels(schema, e, &x.labels);
             labels.extend(declared.into_iter().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");

@@ -1298,8 +1298,8 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         about_text: _,
         layout: _,
         labels: _,
-        unread_labels: _,
         dataset_unsupported: _,
+        unserved_label: _,
         layout_file_missing: _,
         rendering_layouts: _,
         default_rendering_layout: _,
@@ -1335,7 +1335,6 @@ fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
         added,
         adds,
         labels: _,
-        unread_labels: _,
     } = e;
     let base_report = *base;
     for (anchor, _) in aliases {

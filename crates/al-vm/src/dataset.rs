@@ -518,6 +518,8 @@ pub(crate) fn row_counts(only_if_detail: bool, detail_rows: bool) -> bool {
 pub(crate) struct Dataset {
     /// The save this dataset is written for, when `report_save::document_ready` may hand its document to a subscriber.
     pub(crate) document: Option<crate::report_save::document_ready::SaveDocument>,
+    /// The plan of the save, when it renders: what the end of the render asks again (`Session::keep_render_plan`).
+    pub(crate) plan: Option<Box<crate::report_save::Plan>>,
     body: String,
     save_kind: SaveKind,
     /// For every open `DataItem`: whether its own `DataItems` element is open.
