@@ -586,8 +586,16 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.provider.is_some())
         };
+        // The parts that landed from the line they held: a part linked through such a Provider reads its rows as after a load,
+        // also when the Provider's row did not change (rule 4 of the cells of issue 12617: `p p q` after the walk).
+        let mut landed: Vec<usize> = Vec::new();
         for pass in [false, true] {
             for (i, child) in &parts {
+                let provider_landed = page.controls[*i]
+                    .part_link
+                    .as_ref()
+                    .and_then(|l| l.provider)
+                    .is_some_and(|p| landed.contains(&p));
                 // A part the host's read of this move refilled is read already (`part_refill_from_host.rs`).
                 let refilled = child.borrow().host_refill.refilled_in_running_move();
                 if has_provider(*i) == pass && !child.borrow().quiet_at_close && !refilled {
@@ -648,14 +656,21 @@ impl Session {
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
-                    .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    .or_else(|| {
+                        (has_provider(*i) && !provider_landed && self.link_by_fields_only(st, *i)).then_some(true)
+                    });
+                    if provider_landed {
+                        child.borrow_mut().read_backwards = None;
+                    }
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
                         self.note_held_row(child);
                     }
-                    let r = self.sync_part(st, *i, child);
+                    let r = self.sync_part_landing(st, *i, child);
                     self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
-                    r?;
+                    if r? {
+                        landed.push(*i);
+                    }
                     if kept_view_back {
                         self.kept_view_link_first(child);
                     }
@@ -1217,16 +1232,21 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        self.sync_part_landing(host, control, child).map(|_| ())
+    }
+
+    /// [`Self::sync_part`]; `true` when the part landed from the line it held (`part_reload_landing.rs`).
+    fn sync_part_landing(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         // Any read ends what the part's OnOpenPage left on Rec (`host_moved_part_rec.rs`), also one that returns before it reads.
         let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
         let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
         if !child.borrow().open {
-            return Ok(());
+            return Ok(false);
         }
         // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
-            return Ok(());
+            return Ok(false);
         }
         if child.borrow().link_validate_failed {
             return unsupported(
@@ -1274,7 +1294,7 @@ impl Session {
             };
             if keeps_link.is_some() && !child.borrow().dirty {
                 if same_link && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
+                    return Ok(false);
                 }
             }
             self.replace_link_filters(child, &fields, fresh);
@@ -1321,16 +1341,15 @@ impl Session {
         }
         self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
-            Some(rows) => self.load_moved_rec_linked_return(child, rows),
+            Some(rows) => self.load_moved_rec_linked_return(child, rows).map(|()| false),
             None => {
                 let landed = match held_line {
                     Some(held) => self.land_part_from_held_line(child, held, !same_link),
                     None => Ok(false),
                 };
                 match landed {
-                    Ok(true) => Ok(()),
-                    Ok(false) => self.load_first_row(child, mode, from_row),
-                    Err(e) => Err(e),
+                    Ok(false) => self.load_first_row(child, mode, from_row).map(|()| false),
+                    r => r,
                 }
             }
         };

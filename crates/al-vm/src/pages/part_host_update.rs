@@ -252,10 +252,50 @@ impl Session {
         Ok(true)
     }
 
-    /// `CurrPage.Update` inside a host action while a part stands on a later row: BC reads the part before the action runs,
-    /// which is known only by looking into the action (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`). Refused.
+    /// Whether an action of host `st` first reads the later row a part with only OnAfterGetRecord stands on
+    /// (`read_later_part_rows_before_action`): a top-level Document, Card or ListPlus host whose open parts are all linked.
+    fn action_reads_later_part_rows(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let s = st.borrow();
+        s.host.is_none()
+            && matches!(
+                self.engine.object_facts[s.object as usize].page_type,
+                Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
+            )
+            && s.parts.iter().all(|(i, _)| {
+                page.controls[*i]
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| !l.entries.is_empty())
+            })
+    }
+
+    /// Before an action of the host runs, and before the host's own read, a part with only OnAfterGetRecord reads the later row
+    /// it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`, whatever the action does).
+    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St) -> Result<(), Signal> {
+        if !self.action_reads_later_part_rows(st) {
+            return Ok(());
+        }
+        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
+        for child in &parts {
+            if self.declares_only_after_get_record(child) {
+                if let Some((rows, at)) = self.part_on_later_row(child)? {
+                    let rec = self.page_rec(child);
+                    self.read_refilled_row(child, &rec, &rows[at])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `CurrPage.Update` inside a host action while a part stands on a later row, on a host whose action does not read that row
+    /// first (`action_reads_later_part_rows`): refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
+        if st.borrow().running_action.is_none()
+            || self.moved_rec_update_in_action_served(st)
+            || self.action_reads_later_part_rows(st)
+        {
             return Ok(());
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
