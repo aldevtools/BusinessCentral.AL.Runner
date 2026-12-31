@@ -266,7 +266,13 @@ impl Session {
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the
     /// rule serves (`part_held_line`) reads the later row it stands on (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`,
     /// whatever the action does). `on_action`: the action has an OnAction trigger, as the pinned ones do.
-    pub(super) fn read_later_part_rows_before_action(&mut self, st: &St, on_action: bool) -> Result<(), Signal> {
+    /// `save_loads_parts`: the action began with an unsaved edit whose save loads the parts again (`save_edit_and_refresh`).
+    pub(super) fn read_later_part_rows_before_action(
+        &mut self,
+        st: &St,
+        on_action: bool,
+        save_loads_parts: bool,
+    ) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         let only_part = parts.len() == 1 && st.borrow().hidden_parts.is_empty();
         for (control, child) in &parts {
@@ -281,7 +287,10 @@ impl Session {
                 let pinned =
                     on_action && only_part && self.link_by_fields_only(st, *control) && self.part_without_view(child);
                 if self.read_later_part_row(child, pinned)? {
-                    child.borrow_mut().line_before_action = LineBeforeAction::Read;
+                    child.borrow_mut().line_before_action = match save_loads_parts {
+                        true => LineBeforeAction::ReadAfterSave,
+                        false => LineBeforeAction::Read,
+                    };
                 }
             }
         }
@@ -331,10 +340,12 @@ impl Session {
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
-                if child.borrow().line_before_action == LineBeforeAction::Unread {
-                    return unsupported(UPDATE_IN_ACTION);
+                let before = child.borrow().line_before_action;
+                match before {
+                    LineBeforeAction::Unread => return unsupported(UPDATE_IN_ACTION),
+                    LineBeforeAction::Read => child.borrow_mut().line_before_action = LineBeforeAction::UpdateAsked,
+                    LineBeforeAction::ReadAfterSave | LineBeforeAction::UpdateAsked => {}
                 }
-                child.borrow_mut().line_before_action = LineBeforeAction::UpdateAsked;
             }
         }
         Ok(())
@@ -352,7 +363,10 @@ pub(crate) enum LineBeforeAction {
     Unread,
     /// It read the row before the action, so `CurrPage.Update` in the action is served.
     Read,
-    /// The action then called `CurrPage.Update`. Refused when an error ends the action ([`Session::host_action_ended`]) or
+    /// It read the row after the save of the host's unsaved edit loaded the parts. `CurrPage.Update` is served whatever ends
+    /// the action, as on main (assumed, cells of a local BC: r6 BA_m_up_x_3_2_w, r9c ChangeUpd_M_Q_S and Bare_M_Q_N).
+    ReadAfterSave,
+    /// The action of a `Read` part then called `CurrPage.Update`. Refused when an error ends the action ([`Session::host_action_ended`]) or
     /// when the part needs a further load ([`Session::land_part_from_held_line`]): BC reads other rows there.
     UpdateAsked,
 }

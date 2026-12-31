@@ -208,7 +208,9 @@ impl Session {
             _ => None,
         };
         let mut unserved = false;
-        for (_, child) in &host.borrow().parts {
+        let s = host.borrow();
+        // A host row trigger that raises in the refresh closes the page, and its parts with it (r9c cell RWorkUpd_HC_P_N).
+        for (_, child) in s.parts.iter().chain(&s.closed_parts) {
             let mut c = child.borrow_mut();
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && error.is_some();
             c.link_lost_to_error = c.link_saved_before_action.take().is_some() && error == Some(true);

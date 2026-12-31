@@ -73,6 +73,7 @@ impl Session {
         element: &str,
         before_ext: &[(usize, usize)],
         after_ext: &[(usize, usize)],
+        save_loads_parts: bool,
     ) -> Result<Value, Signal> {
         if before_ext.len() > 1 {
             return unsupported(format!(
@@ -99,7 +100,7 @@ impl Session {
         // measured and main's reads stay.
         let mut part_served = false;
         if !before_ext.is_empty() || !after_ext.is_empty() {
-            self.read_later_part_rows_before_action(st, false)?;
+            self.read_later_part_rows_before_action(st, false, save_loads_parts)?;
             let parts = st.borrow().parts.clone();
             for (control, child) in &parts {
                 part_served |= self.part_held_line(st, *control, child)?.is_some();

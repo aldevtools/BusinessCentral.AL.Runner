@@ -999,13 +999,14 @@ impl Session {
                 && !self.declares(st, "onfindrecord")
                 && !self.declares(st, "onnextrecord")
                 || self.saves_edit_before_action(st));
-        if saves_first {
-            self.save_row(st)?;
-        } else if was_dirty
+        let save_loads_parts = was_dirty
+            && !saves_first
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
-            && !dirty_reread_only
-        {
+            && !dirty_reread_only;
+        if saves_first {
+            self.save_row(st)?;
+        } else if save_loads_parts {
             let runs_trigger = page_of(&engine, st).controls[idx].run_object.is_none()
                 && (page_of(&engine, st).controls[idx].trigger("onaction").is_some()
                     || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
@@ -1048,7 +1049,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
-            self.read_later_part_rows_before_action(st, true)?;
+            self.read_later_part_rows_before_action(st, true, save_loads_parts)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
@@ -1072,7 +1073,7 @@ impl Session {
         if page_of(&engine, st).controls[idx].run_object.is_none()
             && page_of(&engine, st).controls[idx].trigger("onaction").is_none()
         {
-            return self.triggerless_action(st, &element, &before_ext, &after);
+            return self.triggerless_action(st, &element, &before_ext, &after, save_loads_parts);
         }
         if !before_ext.is_empty() {
             if before_ext.len() > 1 {
