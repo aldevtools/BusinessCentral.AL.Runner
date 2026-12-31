@@ -77,6 +77,8 @@ pub(crate) struct PartnerLogin {
     pub tables: BTreeSet<u32>,
     /// The tables whose group 1 filters they changed: the filter stays for the session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode).
     pub group1: BTreeSet<u32>,
+    /// The tables they read or wrote, in a session that watches every table (`runtime/login_settled.rs`).
+    pub accessed: BTreeSet<u32>,
     /// The first of `tables` and `group1` that code after them in the session open read or wrote, while the window
     /// ([`PartnerLogin::watch_after`]) was open on fewer tables than now.
     window_hit: Option<u32>,
@@ -364,7 +366,9 @@ pub(crate) fn raise(
             // What it writes to isolated storage stays; a test, or a later subscriber, that reads a change is flagged
             // (al-vm `login_left_storage.rs`).
             s.begin_login_storage();
+            s.store_mut().watch_record_begin();
             let raised = s.raise_to(po, pr, &[sub]);
+            left.accessed.extend(s.store_mut().watch_record_end());
             s.watch_login_storage();
             let raises = s.take_global_trigger_changes();
             raised?;

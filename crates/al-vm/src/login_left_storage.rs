@@ -12,9 +12,9 @@
 //! - Session-open code and the test runner's steps may keep a copy of the value in a row, a global or another key. Their
 //!   read is noted (`read_aside`), and the tests that begin after it take the assumption.
 //! - BC logs in several times before the first test, how often depends on the tool that publishes the apps. For a codeunit
-//!   whose reach is not known or uses isolated storage al-testrun (`runtime/login_settled.rs`) runs the login twice more
-//!   aside, after one and after two other logins ([`Session::settle_login_storage`]): an entry the two leave alike has that
-//!   value, and a read of what they leave differently is refused.
+//!   whose reach is not known or uses isolated storage al-testrun (`runtime/login_settled.rs`) runs the login again after
+//!   other logins, aside. An entry that a login reads ([`LoginReads`]) must be alike in all of them, else the codeunit is
+//!   not run; of another entry a read of what the other logins change is refused ([`Session::settle_login_storage`]).
 //! - The same assumption covers two places where an entry the login wrote differs from a key the test wrote, changed by the
 //!   login or not: the hub's TestIsolation Function puts it back after a test ([`Session::put_back_login_storage`]), and a
 //!   page background task reads it as stored, behind no lock ([`Session::worker_reads_login_storage`]).
@@ -83,11 +83,44 @@ struct Writing {
     wrote: BTreeMap<Slot, Noted>,
 }
 
+/// The entries a login read that it had not written itself: what of the logins before it can decide what it does.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct LoginReads {
+    /// Entry -> whether its value was read (Get), not only whether the key is there.
+    read: BTreeMap<Entry, bool>,
+    /// What the login itself stored last. After a rollback an entry holds something else: a read of that counts.
+    wrote: BTreeMap<Slot, Option<Stored>>,
+}
+
+impl LoginReads {
+    /// Whether an entry this login read is not alike in all of `states`.
+    pub fn differ(&self, states: &[&crate::LeftStamp]) -> bool {
+        let (Some((first, rest)), read) = (states.split_first(), &self.read) else {
+            return false;
+        };
+        let first = by_entry(first);
+        rest.iter().map(|state| by_entry(state)).any(|state| {
+            read.iter().any(|(entry, value)| {
+                let (a, b) = (first.get(entry), state.get(entry));
+                if *value { a != b } else { a.is_some() != b.is_some() }
+            })
+        })
+    }
+}
+
+fn by_entry(state: &crate::LeftStamp) -> BTreeMap<Entry, &Stored> {
+    (state.isolated_storage().iter())
+        .map(|(slot, stored)| (entry(&slot.0, &slot.1), stored))
+        .collect()
+}
+
 /// What the partner login left in the isolated storage.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(crate) struct LoginStorage {
     /// While a part of the login runs.
     writing: Option<Writing>,
+    /// What the login read, from its first partner subscriber until [`Session::take_login_reads`] or the first test.
+    reads: Option<LoginReads>,
     /// The entries a partner login subscriber added, stored again, changed or removed.
     left: BTreeMap<Entry, Left>,
     /// Code that is not the test's read a changed entry: session-open code or a step of the test runner.
@@ -102,6 +135,7 @@ impl LoginStorage {
     /// A test method begins, after the steps the test runner takes before it: it may read the copy such code made.
     pub(crate) fn begin_test(&mut self) {
         self.test_began = true;
+        self.reads = None;
         if self.settled && self.read_aside {
             assume(Assumption::PartnerLoginIsolatedStorage);
         }
@@ -117,10 +151,19 @@ impl Session {
     /// [`Session::watch_login_storage`].
     pub fn begin_login_storage(&mut self) {
         self.login_storage.writing = Some(Writing::default());
+        self.login_storage.reads.get_or_insert_default();
+    }
+
+    /// What the login that just ended read; nothing is noted after it.
+    pub fn take_login_reads(&mut self) -> LoginReads {
+        self.login_storage.reads.take().unwrap_or_default()
     }
 
     /// `slot` is about to hold `value` (`None`: a Delete).
     pub(crate) fn note_login_storage_write(&mut self, slot: &Slot, value: Option<&Stored>) {
+        if let Some(reads) = &mut self.login_storage.reads {
+            reads.wrote.insert(slot.clone(), value.cloned());
+        }
         if let Some(writing) = &mut self.login_storage.writing {
             let before = self.isolated_storage.get(slot);
             let noted = writing.wrote.entry(slot.clone()).or_insert_with(|| Noted {
@@ -168,42 +211,27 @@ impl Session {
             && (self.held_logins.storage_counts || self.login_storage.left.values().any(|left| left.changed))
     }
 
-    /// `then` and `last`: what test sessions left that logged in after one and after two other sessions, on the data this
-    /// session's login ran on. BC logs in more than once before the first test, how often depends on the tool that publishes the
-    /// apps. So an entry that `then` and `last` hold alike gets that value, and of another one only what one more login does
-    /// not change is read. Every app's entries: an app under test may store a copy of a partner's value under a key of its
-    /// own.
-    pub fn settle_login_storage(&mut self, then: &crate::LeftStamp, last: &crate::LeftStamp) {
+    /// `last`: what this login leaves after logins of other sessions, on the data this session's login ran on. Of an entry it
+    /// leaves differently only what is alike is read. Every app's entries: an app under test may store a copy of a
+    /// partner's value under a key of its own.
+    pub fn settle_login_storage(&mut self, last: &crate::LeftStamp) {
         self.login_storage.settled = true;
-        let (then, last) = (then.isolated_storage(), last.isolated_storage());
-        let slots: BTreeSet<Slot> = (self.isolated_storage.keys())
-            .chain(then.keys())
-            .chain(last.keys())
-            .cloned()
-            .collect();
+        let last = last.isolated_storage();
+        let slots: BTreeSet<&Slot> = self.isolated_storage.keys().chain(last.keys()).collect();
         for slot in slots {
-            let (second, value) = (then.get(&slot), last.get(&slot));
-            if self.isolated_storage.get(&slot) == value && second == value {
+            let (own, other) = (self.isolated_storage.get(slot), last.get(slot));
+            if own == other {
                 continue;
             }
+            let both = own.is_some() && other.is_some();
             let left = Left {
                 changed: true,
-                counts: match second {
-                    _ if second == value => Counts::Nothing,
-                    Some(_) if value.is_some() => Counts::Value,
-                    _ => Counts::Presence,
-                },
+                counts: if both { Counts::Value } else { Counts::Presence },
                 written: Written::No,
-                value: value.cloned(),
+                value: own.cloned(),
             };
-            self.held_logins.storage_counts |= left.counts != Counts::Nothing;
+            self.held_logins.storage_counts = true;
             self.login_storage.left.insert(entry(&slot.0, &slot.1), left);
-            for storage in [&mut self.isolated_storage, &mut self.isolated_committed] {
-                match value {
-                    Some(v) => storage.insert(slot.clone(), v.clone()),
-                    None => storage.remove(&slot),
-                };
-            }
         }
     }
 
@@ -272,6 +300,11 @@ impl Session {
         if !matches!(method, "Get" | "Contains" | "Delete") {
             return Ok(());
         }
+        if let Some(reads) = &mut self.login_storage.reads
+            && reads.wrote.get(slot).map(Option::as_ref) != Some(self.isolated_storage.get(slot))
+        {
+            *reads.read.entry(entry(&slot.0, &slot.1)).or_default() |= method == "Get";
+        }
         let Some(left) = (self.login_storage.left.get(&entry(&slot.0, &slot.1))).filter(|left| left.changed) else {
             return Ok(());
         };
@@ -304,6 +337,37 @@ mod tests {
         assert_ne!(entry("Company", "Key"), entry("Module", "Key"));
     }
 
+    /// A read of what the login wrote itself does not count, one of what was there does: Contains for the key only.
+    #[test]
+    fn a_login_reads_what_was_there_before_it_wrote() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let slot: Slot = ("Module".into(), "K".into());
+        let stored = |value: &str| (value.to_string(), false, false);
+        let after = |value: Option<&str>| {
+            let mut session = Session::new(engine.clone());
+            (session.isolated_storage).extend(value.map(|v| (slot.clone(), stored(v))));
+            session.left_stamp()
+        };
+        let states = [after(Some("1")), after(Some("2")), after(None)];
+        // Method, whether the login wrote the key before: whether another value, and a missing key, is a difference.
+        for (method, writes, value, key) in [
+            ("Get", false, true, true),
+            ("Contains", false, false, true),
+            ("Get", true, false, false),
+        ] {
+            let mut session = Session::new(engine.clone());
+            session.isolated_storage.insert(slot.clone(), stored("1"));
+            session.begin_login_storage();
+            if writes {
+                session.note_login_storage_write(&slot, Some(&stored("1")));
+            }
+            assert!(session.note_login_storage_read(&slot, method).is_ok());
+            let reads = session.take_login_reads();
+            assert_eq!(reads.differ(&[&states[0], &states[1]]), value, "{method} {writes}");
+            assert_eq!(reads.differ(&[&states[0], &states[2]]), key, "{method} {writes}");
+        }
+    }
+
     /// A session that starts from what a codeunit left keeps that the storage counts logins: its own login may change
     /// no entry (a subscriber that stores a value only once), so no noted entry says it.
     #[test]
@@ -319,7 +383,8 @@ mod tests {
         };
         for (first, second, counts) in [("2", "3", true), ("2", "2", false)] {
             let mut settled = Session::new(engine.clone());
-            settled.settle_login_storage(&after(first), &after(second));
+            (settled.isolated_storage).insert(slot.clone(), (first.into(), false, false));
+            settled.settle_login_storage(&after(second));
             let left = settled.capture_baseline();
             let mut later = Session::new(engine.clone());
             later.restore_baseline(&left);
