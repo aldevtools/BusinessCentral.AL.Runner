@@ -322,7 +322,11 @@ impl Lowerer<'_> {
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
-                            None => globals.iter().position(|g| g.name.eq_ignore_ascii_case(&v)),
+                            // A variable of the report's own `requestpage` section has a prefixed slot name (`lower/shared.rs`).
+                            None => globals.iter().position(|g| g.name.eq_ignore_ascii_case(&v)).or_else(|| {
+                                let section = format!("requestpage.{v}");
+                                globals.iter().position(|g| g.name.eq_ignore_ascii_case(&section))
+                            }),
                             Some(e) => self.ext_slots[e].get(&v.to_lowercase()).copied(),
                         };
                         match slot {
@@ -1088,6 +1092,7 @@ fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTree
                 .map(|n| n.to_lowercase()),
         );
     }
+    names.extend(crate::pages::served_section_names(obj));
     names
 }
 

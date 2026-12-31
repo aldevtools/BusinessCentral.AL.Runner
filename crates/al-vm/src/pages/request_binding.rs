@@ -6,7 +6,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// The prefix al-sema gives the slot of a variable of a `requestpage` section.
-const SECTION_PREFIX: &str = "requestpage.";
+pub(super) const SECTION_PREFIX: &str = "requestpage.";
 
 /// What the measured control binds: the Enum of the variable, and whether the variable is declared in the
 /// `requestpage` section (a `Binding::Var` control, which main does not run at all).
@@ -19,9 +19,13 @@ impl Session {
     /// The report's own field control of the measured shape: in a group, ApplicationArea only, no `modify` of an
     /// extension, an OnValidate, on a request page with no source table and no SaveValues, over an Enum field of a
     /// global record that is not temporary and no data item (no table OnValidate on the field), an element of a
-    /// global Enum array, or an Enum variable of the `requestpage` section.
+    /// global Enum array, or an Enum variable of the `requestpage` section. A page opened with a parameters text is
+    /// not measured.
     pub(super) fn request_bound_enum(&self, st: &St, idx: usize) -> Option<Bound> {
         if !self.is_request_page(st) || self.has_source(st) || self.save_values(st) {
+            return None;
+        }
+        if st.borrow().request_seed.as_deref().is_some_and(|s| !s.is_empty()) {
             return None;
         }
         let engine = self.engine();
@@ -114,7 +118,7 @@ impl Session {
     }
 
     /// The type SetValue takes on a measured control: its Enum, for a Text not in a Variant that is the name of one
-    /// of its members, or a text of spaces left to the caller. Every other entry keeps the caller's answer on a
+    /// of its members and what that member shows. Every other entry keeps the caller's answer on a
     /// record field or array element, and is refused on a section variable.
     pub(super) fn request_bound_entry(
         &self,
@@ -127,10 +131,14 @@ impl Session {
             return Ok(None);
         };
         let engine = self.engine();
-        let members = &engine.program.objects[bound.enum_id as usize].enum_values;
+        let object = &engine.program.objects[bound.enum_id as usize];
+        // The measured members show their name; one with another caption is not measured.
+        let shows_name = |v: i32, n: &str| object.enum_captions.iter().all(|(w, c)| *w != v || c.as_str() == n);
         let named = !from_variant
             && matches!(arg, Value::Text(t) | Value::Code(t)
-                if members.iter().any(|(_, n)| !n.trim().is_empty() && n.as_str() == &**t));
+                if object.enum_values.iter().any(|(v, n)| {
+                    !n.trim().is_empty() && n.as_str() == &**t && shows_name(*v, n.as_str())
+                }));
         if named {
             assume(Assumption::RequestPageEnumBinding);
             return Ok(Some(RtType::Enum(bound.enum_id)));

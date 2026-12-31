@@ -1043,6 +1043,16 @@ impl Session {
                 (ir::ControlKind::Field, b) if b.var_slot(c.owner).is_some() => {
                     let (slot, who) = b.var_slot(c.owner).expect("a variable binding");
                     let owner = owner_inst(inst, exts, who);
+                    if engine.program.objects[who.unwrap_or(object)]
+                        .globals
+                        .get(slot)
+                        .is_some_and(|g| g.name.starts_with(super::request_binding::SECTION_PREFIX))
+                    {
+                        return unsupported(format!(
+                            "the parameters text for request page control {} over a variable of the requestpage section (not pinned)",
+                            c.name
+                        ));
+                    }
                     let v = owner.borrow().globals[slot].clone();
                     let text = self.request_option_text(&v)?;
                     // The parameter carries the name of the variable, not of the control (corpus:"PA Report Contracts":

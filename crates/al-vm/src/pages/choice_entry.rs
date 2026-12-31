@@ -112,7 +112,8 @@ impl Session {
         } else {
             self.page_measured_for_spaces(st)
         };
-        if from_variant || !measured {
+        // Spaces on a variable of the requestpage section are not measured (al-runner issue 12585).
+        if from_variant || !measured || self.over_section_variable(st, idx) {
             return false;
         }
         let engine = self.engine();

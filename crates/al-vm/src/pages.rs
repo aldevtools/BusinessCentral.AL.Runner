@@ -248,6 +248,7 @@ mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
+mod request_binding;
 mod typed_date_entry;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;

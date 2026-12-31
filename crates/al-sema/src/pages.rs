@@ -566,6 +566,22 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
         .collect()
 }
 
+/// The variables of a report's own `requestpage` section a control binds by name (lower case): the types al-vm
+/// `pages/request_binding.rs` serves. A control over any other one stays an expression source, which is not lowered.
+pub fn served_section_names(obj: &ast::Object) -> BTreeSet<String> {
+    if obj.kind() != "report" {
+        return BTreeSet::new();
+    }
+    obj.request_page_var_decls()
+        .filter(|v| {
+            v.type_ref()
+                .is_some_and(|t| matches!(crate::types::Ty::from_type_ref(&t), crate::types::Ty::Enum(_)))
+        })
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
 /// A control's section and the properties and source of it that need routines:
 /// (property name, type, offset used in the name, expression text).
 ///
@@ -814,7 +830,8 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
         if !["page", "pageextension", "report", "reportextension"].contains(&kind.as_str()) {
             continue;
         }
-        let globals = global_names(&obj);
+        let mut globals = global_names(&obj);
+        globals.extend(served_section_names(&obj));
         let extension_routines: Option<BTreeSet<String>> = kind
             .ends_with("extension")
             .then(|| obj.routines().map(|r| r.name().to_lowercase()).collect());
