@@ -7,13 +7,16 @@
 //! The logins differ in what tells two sessions apart, so that a value made from it differs too ([`OTHERS`]): the session
 //! id, the time, the client. The first other login of both runs draws the same Guids: a Guid stored once is some Guid.
 //! Not seen: a value that changes only after more logins, or only when the others are more than two days old, or that
-//! depends on the company.
+//! depends on the company or the user (the others have the test session's).
+//!
+//! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!
 //! Entry points: [`Before::of`], [`Before::settle`].
 
 use crate::install::NotOpened;
 use al_sema::lower::Lowered;
-use al_vm::{Baseline, COUNTS_LOGINS, Session, TimeAt};
+use al_vm::{Baseline, COUNTS_LOGINS, Engine, LeftStamp, Session, TextsRead, TimeAt};
+use std::sync::{Arc, Mutex, PoisonError};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -100,25 +103,82 @@ impl LoginAs {
     }
 }
 
+/// What the other logins leave depends on this and on the resource texts they read ([`Others::read`]).
+#[derive(PartialEq)]
+pub(super) struct Key {
+    /// The baseline whose data the session holds (al-vm `Session::baseline_origin`).
+    pub(super) data: u64,
+    pub(super) at: TimeAt,
+    pub(super) made: super::install_once::Key,
+    pub(super) own: Option<al_vm::OwnLogin>,
+    /// The codeunit's isolation, and whether the hub runs it.
+    pub(super) isolation: (crate::isolation::TestIsolation, bool),
+    pub(super) login: crate::login::Login,
+    pub(super) skipped: Vec<al_vm::SkippedInstall>,
+    pub(super) after_refusal: bool,
+    /// `Scratch::numbers_unmeasured`: a login that calls a NumberSequence does not end.
+    pub(super) numbers_unmeasured: Option<Arc<str>>,
+}
+
+/// What a test session's login leaves after one and after two other logins.
+struct Others {
+    after_one: LeftStamp,
+    after_two: LeftStamp,
+    /// The resource texts each of these logins read.
+    read: Vec<TextsRead>,
+}
+
+/// What the other logins of a run left, so that the codeunits that start alike run them once. `None`: they did not end,
+/// or read which test codeunit runs, so each codeunit runs its own.
+#[derive(Default)]
+pub(crate) struct RunLogins(Mutex<Vec<(Key, Option<Arc<Others>>)>>);
+
+impl RunLogins {
+    /// The kept ones of `key`, or those of `run`: `None` when a login did not end, else what they left and whether
+    /// another codeunit may take it. The other threads wait while the first runs them.
+    fn get(&self, key: Key, engine: &Engine, run: impl Fn() -> Option<(Others, bool)>) -> Option<Arc<Others>> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let same_texts = |others: &Arc<Others>| others.read.iter().all(|read| read.same_now(engine));
+        let known = kept
+            .iter()
+            .find(|(k, others)| *k == key && others.as_ref().is_none_or(same_texts))
+            .map(|(_, others)| others.clone());
+        match known {
+            Some(Some(others)) => Some(others),
+            Some(None) => {
+                drop(kept);
+                run().map(|(others, _)| Arc::new(others))
+            }
+            None => {
+                let ran = run().map(|(others, shared)| (Arc::new(others), shared));
+                let share = ran.as_ref().filter(|(_, shared)| *shared);
+                kept.push((key, share.map(|(others, _)| others.clone())));
+                ran.map(|(others, _)| others)
+            }
+        }
+    }
+}
+
 /// The data the test session's login is about to run on.
 pub(super) enum Before {
     /// No partner app subscribes to the login.
     NoPartner,
     /// What the install left: no login of a test session ran on it.
-    Installed(Box<Baseline>, TimeAt),
+    Installed(Box<Baseline>, TimeAt, Option<Key>),
     /// What an earlier codeunit left, its login's writes among it: what was there before that login is not kept.
     AfterACodeunit,
 }
 
 impl Before {
-    /// Takes it from `session` before its login.
-    pub(super) fn of(lowered: &Lowered, session: &mut Session) -> Before {
+    /// Takes it from `session` before its login; `key`: `None` when the run cannot keep what the others leave.
+    pub(super) fn of(lowered: &Lowered, session: &mut Session, key: impl Fn(&Session) -> Option<Key>) -> Before {
         if crate::partner_login::subscribers(lowered, &session.engine.events, false, None).is_empty() {
             Before::NoPartner
         } else if session.starts_from_what_a_codeunit_left() || session.login_held().is_some() {
             Before::AfterACodeunit
         } else {
-            Before::Installed(Box::new(session.capture_baseline()), session.time_stands_at())
+            let (key, at) = (key(session), session.time_stands_at());
+            Before::Installed(Box::new(session.capture_baseline()), at, key)
         }
     }
 
@@ -126,11 +186,12 @@ impl Before {
     /// (`partner_login::login_storage_unsettled`): the storage (al-vm `Session::settle_login_storage`), and the
     /// SingleInstance codeunits, whose reads are refused where one of the two runs left other globals than the session's.
     /// `login`: a new session on the data given, after its login, as the session given; `None`: the login did not end.
-    /// `Err`, main's answer: the codeunit is not run.
+    /// `kept`: what the run knows of these logins. `Err`, main's answer: the codeunit is not run.
     pub(super) fn settle(
-        &self,
+        self,
         lowered: &Lowered,
         session: &mut Session,
+        kept: &RunLogins,
         login: impl Fn(&Baseline, &LoginAs) -> Option<Session>,
     ) -> Result<(), NotOpened> {
         if !crate::partner_login::login_storage_unsettled(lowered, session) {
@@ -141,24 +202,38 @@ impl Before {
                 "OnAfterLogin raised to the login subscribers of the partner dependency apps ran before the first test and changed isolated storage, which this test codeunit can read and which is not a row the run can watch: what BC leaves there is not pinned".to_string(),
             )
         };
-        let Before::Installed(installed, at) = self else {
+        let Before::Installed(installed, at, key) = self else {
             return Err(not_run());
         };
-        let after = |others: &'static [OtherLogin]| {
-            let mut last: Option<Session> = None;
-            for other in others.iter().map(Some).chain([None]) {
-                let data = last.as_mut().map(Session::capture_baseline);
-                last = Some(login(data.as_ref().unwrap_or(installed), &LoginAs { other, at: *at })?);
-            }
-            last
+        let run = || {
+            let (mut read, mut shared) = (Vec::new(), true);
+            let mut after = |others: &'static [OtherLogin]| {
+                let mut last: Option<Session> = None;
+                for other in others.iter().map(Some).chain([None]) {
+                    let data = last.as_mut().map(Session::capture_baseline);
+                    let ran = login(data.as_ref().unwrap_or(&installed), &LoginAs { other, at })?;
+                    read.push(TextsRead::now(ran.resource_reads(), &ran.engine));
+                    shared &= !ran.test_object_was_read();
+                    last = Some(ran);
+                }
+                last.map(|mut session| session.left_stamp())
+            };
+            let (one, two) = OTHERS.split_at(1);
+            let (after_one, after_two) = (after(one)?, after(two)?);
+            let others = Others {
+                after_one,
+                after_two,
+                read,
+            };
+            Some((others, shared))
         };
-        let (one, two) = OTHERS.split_at(1);
-        let (Some(mut one), Some(mut two)) = (after(one), after(two)) else {
-            return Err(not_run());
-        };
-        let (own, after_one, after_two) = (session.left_stamp(), one.left_stamp(), two.left_stamp());
-        let mut differ = own.changed(&after_two).singles;
-        differ.extend(after_one.changed(&after_two).singles);
+        let others = match key {
+            Some(key) => kept.get(key, &session.engine.clone(), run),
+            None => run().map(|(others, _)| Arc::new(others)),
+        }
+        .ok_or_else(not_run)?;
+        let mut differ = session.left_stamp().changed(&others.after_two).singles;
+        differ.extend(others.after_one.changed(&others.after_two).singles);
         for object in differ.into_keys() {
             let name = &lowered.program.objects[object].name;
             let why = format!("a read of a global of SingleInstance codeunit {name} {COUNTS_LOGINS}");
@@ -168,7 +243,7 @@ impl Before {
                 )));
             }
         }
-        session.settle_login_storage(&one, &two);
+        session.settle_login_storage(&others.after_one, &others.after_two);
         Ok(())
     }
 }

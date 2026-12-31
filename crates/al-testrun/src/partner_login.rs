@@ -698,7 +698,9 @@ impl Left {
 /// as the subscribers left it.
 fn seen_by_test(lowered: &Lowered, session: &Session, change: &al_vm::LeftChange) -> Option<String> {
     let left = Left::of(change);
-    if left.is_empty() && !change.isolated_storage {
+    // In a test codeunit's session a change of isolated storage alone is none, whichever the codeunit is: it is not asked,
+    // so the logins one codeunit's session ran aside count for the others (`runtime/login_settled.rs`).
+    if left.is_empty() && (!change.isolated_storage || session.in_test_codeunit) {
         return None;
     }
     let Some(test) = session.test_object() else {

@@ -89,6 +89,8 @@ pub(super) fn installs_for(
 /// The run makes one (`corpus.rs`) and hands it to each codeunit (`Unit`, `Scratch`); it ends with the run.
 #[derive(Default)]
 pub(crate) struct RunInstalls {
+    /// What the logins of other sessions left on the installed data (`login_settled.rs`).
+    pub(super) logins: super::login_settled::RunLogins,
     /// What the install code left the last time it ran for the run. Held while the install code runs, so that a second
     /// thread waits for it instead of running it too.
     kept: std::sync::Mutex<Option<Installed>>,
@@ -183,12 +185,24 @@ struct Left {
 
 /// Everything a codeunit's session is made from besides the program, the same for every codeunit of a run.
 #[derive(PartialEq)]
-struct Key {
+pub(super) struct Key {
     engine: u64,
     clock: crate::host::RunClock,
     perturb: crate::stability::Perturb,
     run_seed: crate::seed::RunSeed,
     flags: super::session_flags::SessionFlags,
+}
+
+impl Key {
+    pub(super) fn of(engine: &Engine, scratch: &Scratch) -> Key {
+        Key {
+            engine: engine.uid,
+            clock: scratch.clock,
+            perturb: scratch.perturb.clone(),
+            run_seed: scratch.run_seed,
+            flags: scratch.flags,
+        }
+    }
 }
 
 /// The start of a pass: its entry's resource texts (`Engine::resource_overrides`), of which [`start_installed`] compares
@@ -277,13 +291,7 @@ fn start_installed(
         return None;
     }
     let engine = session.engine.clone();
-    let key = Key {
-        engine: engine.uid,
-        clock: scratch.clock,
-        perturb: scratch.perturb.clone(),
-        run_seed: scratch.run_seed,
-        flags: scratch.flags,
-    };
+    let key = Key::of(&engine, scratch);
     // A panic in the install code leaves the slot as it was (it is set only after the install returned).
     let mut kept = scratch
         .installs

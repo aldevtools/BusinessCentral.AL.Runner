@@ -261,7 +261,9 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
-    let before_login = super::login_settled::Before::of(steps.lowered, session);
+    let before_login = super::login_settled::Before::of(steps.lowered, session, |session| {
+        others_key(steps, session, skipped_installs, scratch, after_refusal)
+    });
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
@@ -319,7 +321,7 @@ fn open_company(
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
     aside(|| {
-        before_login.settle(steps.lowered, session, |data, login_as| {
+        before_login.settle(steps.lowered, session, &scratch.installs.logins, |data, login_as| {
             fresh_login(start, data, Some(login_as), skipped_installs, scratch, after_refusal)
                 .map(|(session, _)| session)
         })
@@ -331,6 +333,32 @@ fn open_company(
         session.set_work_date(shift.apply_day(day));
     }
     Ok((wrote, hits))
+}
+
+/// What decides what the other logins leave on the data `session` holds before its login ([`fresh_login`]). `None`: not
+/// known, as single instances moved in, install code ran in the session itself, or a table is not a baseline's.
+fn others_key(
+    steps: &Steps,
+    session: &Session,
+    skipped_installs: &[al_vm::SkippedInstall],
+    scratch: &Scratch,
+    after_refusal: bool,
+) -> Option<super::login_settled::Key> {
+    if steps.moved_in || matches!(steps.installs, super::install_once::FromBaseline::NotInstalled) {
+        return None;
+    }
+    let watched = crate::login::watched(session, steps.isolation == TestIsolation::Disabled);
+    Some(super::login_settled::Key {
+        data: session.baseline_origin()?,
+        at: session.time_stands_at(),
+        made: super::install_once::Key::of(steps.engine, scratch),
+        own: steps.own_session,
+        isolation: (steps.isolation, scratch.hub),
+        login: crate::login::decide(steps.engine, steps.lowered, steps.object, watched, after_refusal),
+        skipped: skipped_installs.to_vec(),
+        after_refusal,
+        numbers_unmeasured: scratch.numbers_unmeasured.clone(),
+    })
 }
 
 /// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and

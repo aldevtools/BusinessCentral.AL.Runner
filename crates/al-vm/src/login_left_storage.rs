@@ -168,19 +168,21 @@ impl Session {
             && (self.held_logins.storage_counts || self.login_storage.left.values().any(|left| left.changed))
     }
 
-    /// `then` and `last` are test sessions that logged in after one and after two other sessions, on the data this session's
-    /// login ran on. BC logs in more than once before the first test, how often depends on the tool that publishes the
+    /// `then` and `last`: what test sessions left that logged in after one and after two other sessions, on the data this
+    /// session's login ran on. BC logs in more than once before the first test, how often depends on the tool that publishes the
     /// apps. So an entry that `then` and `last` hold alike gets that value, and of another one only what one more login does
     /// not change is read. Every app's entries: an app under test may store a copy of a partner's value under a key of its
     /// own.
-    pub fn settle_login_storage(&mut self, then: &Session, last: &Session) {
+    pub fn settle_login_storage(&mut self, then: &crate::LeftStamp, last: &crate::LeftStamp) {
         self.login_storage.settled = true;
-        let slots: BTreeSet<Slot> = [&self.isolated_storage, &then.isolated_storage, &last.isolated_storage]
-            .into_iter()
-            .flat_map(|storage| storage.keys().cloned())
+        let (then, last) = (then.isolated_storage(), last.isolated_storage());
+        let slots: BTreeSet<Slot> = (self.isolated_storage.keys())
+            .chain(then.keys())
+            .chain(last.keys())
+            .cloned()
             .collect();
         for slot in slots {
-            let (second, value) = (then.isolated_storage.get(&slot), last.isolated_storage.get(&slot));
+            let (second, value) = (then.get(&slot), last.get(&slot));
             if self.isolated_storage.get(&slot) == value && second == value {
                 continue;
             }
