@@ -149,6 +149,13 @@ codeunit 78689 "NCA Var Running Tests" implements "NCA Clearer"
         ClearAll();
     end;
 
+    // First: a test after a refused one is flagged for that alone.
+    [Test]
+    procedure VarRunningNoRecordUse()
+    begin
+        Store.CallBackNoUse(this);
+    end;
+
     [Test]
     procedure VarRunningProcedure()
     begin

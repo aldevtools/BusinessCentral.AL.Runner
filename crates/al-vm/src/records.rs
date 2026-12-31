@@ -2460,6 +2460,9 @@ impl Session {
                 self.pull_xrec_view(r);
             }
         }
+        if !self.report.dropped_temp_records.is_empty() {
+            self.dropped_record_use(rec, args)?;
+        }
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);

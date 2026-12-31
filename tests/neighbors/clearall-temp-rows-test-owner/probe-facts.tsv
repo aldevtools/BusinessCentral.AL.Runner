@@ -1,0 +1,32 @@
+# axis	value	cell
+report shape	alone	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+report shape	array of two	corpus-pr2845:"CTRVArray Report Tests"/Rows_Procedure
+store rows	rows	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+store rows	none	corpus-pr2845:"CTRVSingle Report Tests"/NoRows_Procedure
+report use	unused	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Unused
+report use	own procedure	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+report use	SetTableView	corpus-pr2845:"CTRVSingle Report Tests"/Rows_SetTableView
+report use	UseRequestPage(false)	corpus-pr2845:"CTRVSingle Report Tests"/Rows_UseRequestPage
+report use	Run	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Run
+report use	RunModal	NOT MEASURED no cell
+report use	Execute	NOT MEASURED no cell
+report use	SaveAs	NOT MEASURED no cell
+report use	UseRequestPage(true)	NOT MEASURED no cell
+outside record	shares report table	corpus-pr2845:"CTRVShared Table Tests"/Rows_Shared
+outside record	shares, then Run	corpus-pr2845:"CTRVShared Table Tests"/Rows_SharedThenRun
+outside record	test codeunit global	corpus-pr2845:"CTRVShared Global Tests"/Rows_SharedWithTestGlobal
+bound subscriber	in report	corpus-pr2845:"CTRVBound Tests"/Rows_Bound
+bound subscriber	then Run	corpus-pr2845:"CTRVBound Tests"/Rows_BoundThenRun
+running report	procedure, temp record not used	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
+running report	procedure, temp record used	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+running report	OnPreReport during Run	NOT MEASURED not assertable in AL, BC raises CLR NullReferenceException
+temporary record of running report	declared	corpus-pr2845:"CTRVRunning Method Tests"/Rows_InProcedure
+temporary record of running report	none	NOT MEASURED no cell
+holders of the store	one global	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+holders of the store	two globals	corpus-pr2845:"CTRVTwo Globals Tests"/Rows_TwoGlobals_Procedure
+holders of the store	array of two, two globals	NOT MEASURED no cell
+report kind	ProcessingOnly, one data item, UseRequestPage=false	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+call site	Test codeunit	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+call site	another owner	NOT MEASURED no cell
+BC version	the 28 series	corpus-pr2845:"CTRVSingle Report Tests"/Rows_Procedure
+BC version	the 27 and 29 series	NOT MEASURED the CI of corpus PR 2845 runs the tests

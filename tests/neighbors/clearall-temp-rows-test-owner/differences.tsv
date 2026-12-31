@@ -26,5 +26,5 @@ NCA Var Served Tests::VarBound	ASSUMED clear-all-keeps-temp-rows,clear-all-share
 NCA Var Served Tests::VarOutsideRecord	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
 NCA Var Served Tests::VarRun	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
 NCA Var Served Tests::VarView	ASSUMED clear-all-keeps-temp-rows,clear-all-shared-instance (corpus PR 2845)
-NCA Var Running Tests::VarRunningOnPreReport	REFUSED ClearAll while a method or a trigger of a report with a temporary record runs
-NCA Var Running Tests::VarRunningProcedure	REFUSED ClearAll while a method or a trigger of a report with a temporary record runs
+NCA Var Running Tests::VarRunningOnPreReport	REFUSED ClearAll while a trigger of a report with a temporary record runs
+NCA Var Running Tests::VarRunningProcedure	REFUSED use of a temporary record of a report that was running when ClearAll reset

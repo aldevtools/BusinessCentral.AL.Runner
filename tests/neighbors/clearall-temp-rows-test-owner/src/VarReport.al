@@ -83,6 +83,12 @@ report 78656 "NCA Var Report"
             Error('the temporary record is empty');
     end;
 
+    procedure CallBackNoUse(NewClearer: Interface "NCA Clearer")
+    begin
+        Write();
+        NewClearer.DoClear();
+    end;
+
     procedure SetClearer(NewClearer: Interface "NCA Clearer")
     begin
         Clearer := NewClearer;
@@ -175,6 +181,12 @@ codeunit 78643 "NCA Var Store"
     begin
         Keep();
         Rp.CallBack(Clearer);
+    end;
+
+    procedure CallBackNoUse(Clearer: Interface "NCA Clearer")
+    begin
+        Keep();
+        Rp.CallBackNoUse(Clearer);
     end;
 
     procedure RunCallingBack(Clearer: Interface "NCA Clearer")
