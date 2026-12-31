@@ -3,7 +3,7 @@
 //! `reread_provider_after_update` (by `controls.rs` `control_set_value`), `stays_without_row_after_update`
 //! (`end_move_no_read.rs`).
 //!
-//! Measured by corpus PR 3129 (objects/page/properties/provider/FpeProviderEmptyTests.Codeunit.al, the same on BC 27.5,
+//! Measured by corpus PRs 3129 and 3158 (objects/page/properties/provider/FpeProviderEmptyTests.Codeunit.al, the same on BC 27.5,
 //! 28.5 and 29.0), assumption `provider-update-rereads-part`: the part asks OnFindRecord `=>`, and `=><` when that finds
 //! nothing (`=><` alone when it stood on no row), reads its rows, and each linked part follows. `First()` on a part the
 //! read left without a row answers No and runs nothing.
@@ -72,12 +72,15 @@ impl Session {
         let rec = self.page_rec(part);
         let stands = part.borrow().cursor == Cursor::Row;
         if stands {
-            if rows != 3 {
-                let key = self.row_key(&rec)?;
-                let first = self.first_view_row_key(part)?;
-                if !first.is_some_and(|k| Self::same_key(&k, &key)) {
-                    return Ok(false);
-                }
+            let key = self.row_key(&rec)?;
+            let table = self.table(&rec)?;
+            let places = if rows == 3 { 3 } else { 1 };
+            let view = self.view_rows(&rec, places)?;
+            if !view
+                .iter()
+                .any(|fields| Self::same_key(&table.primary_key(fields), &key))
+            {
+                return Ok(false);
             }
             if rows == 1 {
                 return Ok(true);
@@ -185,6 +188,8 @@ impl Session {
                         let object = p.borrow().object as usize;
                         self.has_source(&p)
                             && self.engine.object_facts[object].page_type_lower() == "cardpart"
+                            && p.borrow().parts.is_empty()
+                            && !self.part_is_provider(host, i)
                             && page_of(&engine, &p).extensions.is_empty()
                             && !engine.events.any_subscriber_of(object)
                     })
