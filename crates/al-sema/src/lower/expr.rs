@@ -1245,7 +1245,8 @@ impl Lowerer<'_> {
             }
             CallExpr => {
                 let args: Vec<SyntaxNode> = kids.get(1).map(|a| a.children().collect()).unwrap_or_default();
-                self.call(n, &kids[0], &args).and_then(|e| self.interface_add_range(n, e))
+                self.call(n, &kids[0], &args)
+                    .and_then(|e| self.interface_add_range(n, e))
             }
             ScopeExpr => match self.res(n).cloned() {
                 // `--tdd`: a stub field or enum value is declared by the compile that follows; here it is refused.

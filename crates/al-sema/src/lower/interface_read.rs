@@ -76,7 +76,10 @@ impl Lowerer<'_> {
             return None;
         }
         let method = member.children().nth(1)?.text().to_string().trim().to_ascii_lowercase();
-        if !matches!(method.as_str(), "contains" | "indexof" | "lastindexof" | "remove" | "addrange") {
+        if !matches!(
+            method.as_str(),
+            "contains" | "indexof" | "lastindexof" | "remove" | "addrange"
+        ) {
             return None;
         }
         let used = call.parent().is_none_or(|p| p.kind() != SyntaxKind::ExprStmt);

@@ -459,12 +459,7 @@ impl Session {
                 })
                 .collect();
             if !isolated {
-                self.subscriber_reads_interfaces(
-                    by_value_publisher.as_ref(),
-                    (s.object, s.routine),
-                    &map,
-                    &call_args,
-                )?;
+                self.subscriber_reads_interfaces(by_value_publisher.as_ref(), (s.object, s.routine), &map, &call_args)?;
             }
             // An Isolated event runs each subscriber in its own transaction: with nothing pending
             // in the caller's, a subscriber's error is swallowed and only its writes are rolled
