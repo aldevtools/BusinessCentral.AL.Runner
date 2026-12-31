@@ -1,6 +1,7 @@
 // Round 8: an error around a host action that does not come out of the action's own code. Nothing here is measured on BC: every
 // expected value is main's answer. The rows PartReadBeforeAction, PartReadAfterAction, Plain and Nested differ from main in the
-// reads around the action and the kept line (cells `r20 A E` and `BB_m_er_cx_3_2_w` of corpus PR 3123). The step is read as "error of the step|host Descr|shown line
+// reads around the action and the kept line (cells `r20 A E` and `BB_m_er_cx_3_2_w` of corpus PR 3123). After a part trigger that raises
+// in the load after the action BC closes the page; main and al-runner keep it open (PartReadAfterAction). The step is read as "error of the step|host Descr|shown line
 // of the edited part|shown line of the read part|trace of the step". Trace: e the edited part's OnAfterGetRecord, r the read
 // part's, T the RunObject target, X a read that raises.
 table 80605 "NB SR Own Line"
