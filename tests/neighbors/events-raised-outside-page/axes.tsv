@@ -42,3 +42,4 @@ source of an assigned primary key	cells	stored|temporary
 view of an assigned primary key	cells	SourceTableView|code
 sorting of an assigned primary key	cells	Boolean ascending|Boolean descending|Integer ascending|Integer descending
 shape of an assigned primary key	cells	Integer primary key, Id range view
+row an assigned primary key names	cells	below the view|in a gap of the view|above the view|inside the view|no row has the key

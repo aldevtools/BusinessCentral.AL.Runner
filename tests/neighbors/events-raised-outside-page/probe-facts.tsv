@@ -179,3 +179,8 @@ shape of an assigned primary key	view set by SetTableView	NOT MEASURED not in th
 shape of an assigned primary key	Ascending(false) over a SourceTableView	NOT MEASURED not in the probe
 shape of an assigned primary key	descending key of the table	NOT MEASURED not in the probe
 shape of an assigned primary key	Integer primary key, Id range view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+row an assigned primary key names	below the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+row an assigned primary key names	in a gap of the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+row an assigned primary key names	above the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+row an assigned primary key names	inside the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+row an assigned primary key names	no row has the key	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
