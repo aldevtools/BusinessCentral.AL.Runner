@@ -1078,6 +1078,8 @@ pub(crate) struct ReportState {
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report instances whose last OnInitReport ended in an error (`report_save/html_init.rs`).
     pub(crate) init_raised: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Report variables whose Html save ended with the format error: a second Html save says the report has run.
+    pub(crate) html_refused: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).

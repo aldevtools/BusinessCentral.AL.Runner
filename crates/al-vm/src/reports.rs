@@ -162,6 +162,7 @@ impl Session {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
+                self.rerun_at_method(&receiver, true);
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
@@ -468,6 +469,7 @@ impl Session {
                 let own_code = receiver.is_none() && running.borrow().base.is_none();
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
+                self.rerun_at_method(&receiver, matches!(args.first(), Some(Value::Boolean(false))));
                 let inst = self.report_instance(receiver, how)?.0;
                 let schema = self.report_schema(&inst)?;
                 let slot = schema.report().request_flag_slot;
@@ -870,6 +872,7 @@ impl Session {
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
+        self.rerun_raised_init(inst);
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
         // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
@@ -909,7 +912,10 @@ impl Session {
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
+        // A run again after a raised one (`rerun_raised_init`) answers no quit, so the use goes on: no cell has that.
+        let again = first && self.report.init_raised(inst);
         if first {
+            self.report.forget_init_marks(inst);
             self.report
                 .prepared
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
@@ -951,7 +957,7 @@ impl Session {
         let quit = std::mem::take(&mut self.report.report_quit);
         self.report.note_init_run(inst, &r);
         r?;
-        Ok(quit)
+        Ok(quit && !again)
     }
 
     /// `CurrReport.Quit`: from `OnInitReport` (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody),
@@ -2285,13 +2291,16 @@ impl Session {
         let mut document_ready = false;
         let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
         let (inst, schema, quit) = if at == 0 {
+            // The Html save the cells make on a variable.
+            let html = format == "Html" && parameters.is_empty() && record_ref.is_none();
+            self.rerun_at_method(&receiver, html);
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
             // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
-            if let Some(result) = self.save_variable_start(&inst, result_used)? {
+            if let Some(result) = self.save_variable_start(&inst, result_used, html)? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport

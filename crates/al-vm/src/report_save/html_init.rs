@@ -52,6 +52,24 @@ pub(crate) fn html_layout(program: &al_ir::Program, object: usize) -> Option<Htm
 }
 
 impl ReportState {
+    /// A new instance of the variable starts: what the last one did is forgotten.
+    pub(crate) fn forget_init_marks(&mut self, inst: &Inst) {
+        let other = |w: &std::rc::Weak<_>| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst));
+        self.init_raised.retain(other);
+        self.html_refused.retain(other);
+    }
+
+    /// A use without a cell: the variable whose OnInitReport raised counts as initialized from here on.
+    pub(crate) fn keep_raised_init(&mut self, inst: &Inst) {
+        self.init_raised
+            .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+    }
+
+    /// Whether the Html save of this variable already ended with the format error.
+    pub(crate) fn html_refused(&self, inst: &Inst) -> bool {
+        marked(&self.html_refused, inst)
+    }
+
     /// Remembers whether this run of OnInitReport on `inst` ended in an error.
     pub(crate) fn note_init_run<T>(&mut self, inst: &Inst, run: &Result<T, Signal>) {
         self.init_raised
@@ -61,14 +79,41 @@ impl ReportState {
         }
     }
 
-    fn init_raised(&self, inst: &Inst) -> bool {
-        self.init_raised
-            .iter()
-            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+    pub(crate) fn init_raised(&self, inst: &Inst) -> bool {
+        marked(&self.init_raised, inst)
     }
 }
 
+fn marked(list: &[std::rc::Weak<std::cell::RefCell<crate::Instance>>], inst: &Inst) -> bool {
+    list.iter()
+        .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
+}
+
 impl Session {
+    /// A report variable whose OnInitReport raised is not initialized: every later use runs it again on fresh globals and
+    /// raises again, and after a run without error the globals live on (corpus-pr3119:"H8 Html Globals Tests"/Variable_InitError,
+    /// corpus-pr3119:"H8 Html Globals Tests"/Variable_InitErrorThenSucceeds; assumption `report-html-save-init`). Served
+    /// for the uses the cells make, on the declarations they measured: a procedure call, `UseRequestPage(false)`,
+    /// `SetTableView` and an Html save. Every other use keeps the instance as it is (`report_instance`).
+    pub(crate) fn rerun_raised_init(&mut self, inst: &Inst) {
+        let object = inst.borrow().object as usize;
+        if inst.borrow().rerun {
+            // After a Run or CLEAR the variable starts again anyway.
+            self.report.keep_raised_init(inst);
+        } else if self.report.init_raised(inst)
+            && html_layout(&self.engine.program, object) == Some(HtmlLayout::Unsupported)
+        {
+            assume(Assumption::ReportHtmlSaveInit);
+            inst.borrow_mut().initialized = false;
+        }
+    }
+
+    /// [`Session::rerun_raised_init`] of a report method on the variable `receiver`, when `measured`.
+    pub(crate) fn rerun_at_method(&mut self, receiver: &Option<Value>, measured: bool) {
+        if let (true, Some(Value::Codeunit(inst))) = (measured, receiver) {
+            self.rerun_raised_init(inst);
+        }
+    }
     /// [`html_layout`] of an Html save without a parameters string, the calls the cells make.
     pub(crate) fn html_save_layout(&self, inst: &Inst, call: &FailedSave<'_>) -> Option<HtmlLayout> {
         (call.format == "Html" && call.no_parameters)
@@ -77,7 +122,7 @@ impl Session {
     }
 
     /// The answer of a save whose layout cannot give Html. OnInitReport runs first; a report variable ran it at its first
-    /// use, and runs it again when that run raised (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError). Its error ends the save in place of `error` (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError), and after
+    /// use (`rerun_raised_init`). Its error ends the save in place of `error` (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitError), and after
     /// `CurrReport.Quit` the save answers false and leaves no error, also as a statement and on a variable
     /// (corpus-pr3119:"H8 Html Matrix Tests"/Rdlc_InitQuit). A call without a cell keeps the table's answer.
     pub(super) fn init_before_format_error(
@@ -89,8 +134,7 @@ impl Session {
         if self.html_save_layout(inst, call) == Some(HtmlLayout::Unsupported) {
             let runs_init = !call.by_variable && schema.report().on_init.is_some();
             // Marked before the run: what the trigger wrote stays also when it raises or quits.
-            let reruns = call.by_variable && self.report.init_raised(inst);
-            if !call.result_used || runs_init || call.quit || reruns {
+            if !call.result_used || runs_init || call.quit {
                 assume(Assumption::ReportHtmlSaveInit);
             }
             let quit = if runs_init {
@@ -98,16 +142,15 @@ impl Session {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
                 }
-            } else if reruns {
-                // The error of this run raises, also with a used result.
-                inst.borrow_mut().initialized = false;
-                self.report_init(inst)?
             } else {
                 call.quit
             };
             if quit {
                 self.clear_trigger_origin();
                 return Ok(Value::Boolean(false));
+            }
+            if call.by_variable {
+                self.report.html_refused.push(Rc::downgrade(inst));
             }
         } else if !call.result_used {
             // The text of the table's refusal (`refuse_statement`).

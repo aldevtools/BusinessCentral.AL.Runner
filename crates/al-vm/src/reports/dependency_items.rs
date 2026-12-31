@@ -288,7 +288,12 @@ pub(super) fn plain_xml_save(format: &str, parameters: &str, record_ref: Option<
 
 impl Session {
     // A report variable remembers an earlier SaveAs or Execute on the same instance.
-    pub(super) fn save_variable_start(&mut self, inst: &Inst, result_used: bool) -> Result<Option<Value>, Signal> {
+    pub(super) fn save_variable_start(
+        &mut self,
+        inst: &Inst,
+        result_used: bool,
+        html: bool,
+    ) -> Result<Option<Value>, Signal> {
         let ran = |list: &Vec<std::rc::Weak<std::cell::RefCell<Instance>>>| {
             list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         };
@@ -298,6 +303,16 @@ impl Session {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
+            self.last_error = running::already_run_error();
+            return Ok(Some(Value::Boolean(false)));
+        }
+        // A second Html save after one that ended with the format error runs nothing: false when used, else the same error
+        // (corpus-pr3119:"H8 Html Globals Tests"/Variable_TwoSaves; assumption `report-html-save-init`).
+        if html && self.report.html_refused(inst) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlSaveInit);
+            if !result_used {
+                return Err(running::already_run());
+            }
             self.last_error = running::already_run_error();
             return Ok(Some(Value::Boolean(false)));
         }
