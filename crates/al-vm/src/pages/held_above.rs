@@ -148,7 +148,12 @@ impl Session {
     /// the first row of the view is the step-up of `previous_on_top_row_held`, as on a list (measured for 9 rows above, corpus
     /// PR 2038 WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_Ok). A second window, and every move but Next and Previous
     /// inside the rows held, are not measured: refused.
-    fn move_into_the_window_above(&mut self, st: &St, mut new_rows: Vec<WindowRow>, held: HeldAbove) -> Result<(), Signal> {
+    fn move_into_the_window_above(
+        &mut self,
+        st: &St,
+        mut new_rows: Vec<WindowRow>,
+        held: HeldAbove,
+    ) -> Result<(), Signal> {
         assume(Assumption::PartRefillWalkAndFirstRow);
         let at = new_rows.len() - 1;
         let (shown, stored) = {

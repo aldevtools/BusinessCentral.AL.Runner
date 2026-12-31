@@ -413,7 +413,12 @@ impl Session {
         let p = part.borrow();
         let state =
             h.still_as_opened() && h.cursor == Cursor::Row && !h.draft && !h.dirty && p.open && !p.draft && !p.dirty;
-        match (state, h.test_open_edit(), h.test_open_view(), h.static_run_modal_with_record()) {
+        match (
+            state,
+            h.test_open_edit(),
+            h.test_open_view(),
+            h.static_run_modal_with_record(),
+        ) {
             (true, true, _, _) => Some(Route::OpenEdit),
             (true, _, true, _) => Some(Route::OpenView),
             (true, _, _, true) => Some(Route::RunModal),
