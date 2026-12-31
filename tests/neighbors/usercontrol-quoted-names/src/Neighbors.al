@@ -100,6 +100,15 @@ codeunit 77303 "NB UQN Tests"
     Subtype = Test;
 
     [Test]
+    procedure Spaced_Reached()
+    var
+        P: Page "NB UQN Card";
+    begin
+        asserterror P.Spaced();
+        Check('NB Ctl');
+    end;
+
+    [Test]
     procedure Hyphen_Reached()
     var
         P: Page "NB UQN Card";
@@ -126,29 +135,12 @@ codeunit 77303 "NB UQN Tests"
     end;
 
     [Test]
-    procedure Spaced_Reached()
-    var
-        P: Page "NB UQN Card";
-    begin
-        asserterror P.Spaced();
-        Check('NB Ctl');
-    end;
-
-    [Test]
     procedure Mixed_Reached()
     var
         P: Page "NB UQN Card";
     begin
         asserterror P.Mixed();
         Check('_5N_a40xa41__q__é');
-    end;
-
-    [Test]
-    procedure Unmeasured_Reached()
-    var
-        P: Page "NB UQN Card";
-    begin
-        asserterror P.Unmeasured(true);
     end;
 
     [Test]
@@ -177,6 +169,14 @@ codeunit 77303 "NB UQN Tests"
         asserterror TP.ExtAct.Invoke();
         if StrPos(GetLastErrorText(), 'on control NBa46Ext on page') = 0 then
             Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Unmeasured_Reached()
+    var
+        P: Page "NB UQN Card";
+    begin
+        asserterror P.Unmeasured(true);
     end;
 
     [Test]

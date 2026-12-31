@@ -1,4 +1,7 @@
 # key	entry
+NB UQN Tests::Hyphen_NotReached	PINNED corpus:"LT AC ControlAddIn" a call that is not reached changes nothing
+NB UQN Tests::Unmeasured_NotReached	PINNED corpus:"LT AC ControlAddIn" a call that is not reached changes nothing
+NB UQN Tests::LowerCaseCurrPage_Reached	PINNED corpus:"LT AC ControlAddIn" the plain name's not-instantiated error
 NB UQN Tests::Hyphen_Reached	ASSUMED usercontrol-quoted-name (corpus PR 3167)
 NB UQN Tests::Hyphen_OtherCase	ASSUMED usercontrol-quoted-name (corpus PR 3167)
 NB UQN Tests::Mixed_Reached	ASSUMED usercontrol-quoted-name (corpus PR 3167)
