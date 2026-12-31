@@ -2,8 +2,9 @@
 //!
 //! The language is the one the caller set on the variable, else the one the report instance holds (`OnInitReport`), else the one
 //! `OnPreReport` assigns, else that of the report around the SaveAs, else the session's. A dataset with a `text_language` (1031,
-//! 2057 or 3079) asks [`Session::dataset_text`] for each of its texts; another dataset keeps the text the session reads
-//! (assumption `report-language-every-start`). `GlobalLanguage` itself does not change.
+//! 2057 or 3079, and an Xml dataset in 1033) reads each of its texts there: field captions, report labels, the report caption of
+//! the header and of `ObjectId`, all by one lookup (`query_captions.rs` `dataset_source_text`). Another dataset keeps the text
+//! the session reads (assumption `report-language-every-start`). `GlobalLanguage` itself does not change.
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -13,16 +14,21 @@ use super::format_region::language_culture;
 use crate::Session;
 use crate::dataset::Dataset;
 use crate::hostvalues::SYSTEM_ID;
-use crate::platform::language_names;
 use crate::reports::{Inst, Schema};
 use crate::state::ReportStart;
 
-/// The languages whose dataset texts are measured.
+/// The languages other than 1033 whose dataset texts are measured.
 fn measured(language: i32) -> bool {
     matches!(language, 1031 | 2057 | 3079)
 }
 
-/// The report itself, without its extensions, has a label or an IncludeCaption column.
+/// The language whose texts a dataset in `language` reads; `xml`: it is an Xml dataset, the only kind measured in 1033.
+pub(super) fn dataset_text_language(language: i32, xml: bool) -> Option<i32> {
+    Some(language).filter(|&n| measured(n) || (n == 1033 && xml))
+}
+
+/// The report itself, without its extensions, has a label or an IncludeCaption column: what a SaveAs in another language
+/// than 1033 refused before its texts were served, and still refuses for a text that is not measured.
 pub(super) fn report_writes_texts(schema: &Schema) -> bool {
     let report = schema.report();
     !report.labels.is_empty() || report.items.iter().any(|i| i.columns.iter().any(|c| c.include_caption))
@@ -69,12 +75,19 @@ impl Session {
             .filter(|&n| variable.is_none() && session == 1033 && measured(n));
         let from_report = held.or(surrounding);
         let language = variable.or(from_report).unwrap_or(session);
-        fresh.text_language = Some(language).filter(|&n| measured(n));
-        fresh.language = fresh.text_language.and_then(language_culture).map(str::to_string);
+        fresh.text_language = dataset_text_language(language, fresh.xml);
+        // 1033 names no culture on the data items.
+        fresh.language = fresh
+            .text_language
+            .filter(|&n| n != 1033)
+            .and_then(language_culture)
+            .map(str::to_string);
         fresh.language_fixed = variable.or(held).is_some();
         // A dataset in a held or surrounding language was written in the session's before: its unmeasured texts still are.
-        fresh.refuses_unmeasured_text =
-            from_report.is_none() && fresh.text_language.is_some() && (language != 1031 || refused_texts);
+        fresh.refuses_unmeasured_text = from_report.is_none()
+            && fresh.text_language.is_some()
+            && language != 1033
+            && (language != 1031 || refused_texts);
         // The culture of a dataset in session or variable language 1031 is pinned; its texts mark themselves.
         if from_report.is_some() || matches!(language, 2057 | 3079) {
             assume(Assumption::ReportLanguageEveryStart);
@@ -100,11 +113,10 @@ impl Session {
     }
 
     /// Whether an assignment of `n` in a trigger gives the texts of the dataset that language: before the data items, the first
-    /// language of an Xml dataset, in session 1033, and without the captions of the company in the header.
+    /// language of an Xml dataset, in session 1033.
     pub(super) fn trigger_language_measured(&self, n: i32) -> bool {
         self.global_language() == 1033
             && measured(n)
-            && !self.company_captions_in_header()
             && self
                 .report
                 .dataset
@@ -118,15 +130,16 @@ impl Session {
         let Some((language, refuses)) = ds.and_then(|d| Some((d.text_language?, d.refuses_unmeasured_text))) else {
             return session;
         };
-        // The session reads the text in that language itself, as it did before.
-        if !refuses && language == self.global_language() {
-            return session;
+        let text = read(self, language).unwrap_or_else(|why| {
+            if refuses {
+                self.refuse_dataset_text(format!("the SaveAs dataset in language {language}: {why}"));
+            }
+            session.clone()
+        });
+        if language != self.global_language() || text != session {
+            assume(Assumption::ReportLanguageEveryStart);
         }
-        assume(Assumption::ReportLanguageEveryStart);
-        read(self, language).unwrap_or_else(|why| {
-            self.refuse_dataset_text(format!("the SaveAs dataset in language {language}: {why}"));
-            session
-        })
+        text
     }
 
     /// The dataset has a text that is not measured in its language.
@@ -137,8 +150,8 @@ impl Session {
         }
     }
 
-    /// The text of the IncludeCaption label of field `pos` of `t`: the caption as a query column takes it
-    /// (`query_captions.rs`), except for a CaptionClass and a CaptionML with an entry of its own for 2057 or 3079.
+    /// The text of the IncludeCaption label of field `pos` of `t`. A CaptionClass, and a CaptionML with an entry of its own
+    /// for 1033, 2057 or 3079, are not served in a dataset language.
     pub(super) fn dataset_field_caption(&mut self, t: &TableDef, pos: usize) -> String {
         let session = self.field_caption(t, pos);
         self.dataset_text(session, |s, language| {
@@ -149,7 +162,7 @@ impl Session {
             {
                 return Err(format!("the caption of field {} (not pinned)", f.name));
             }
-            s.caption_in_languages(t, pos, &[language])
+            s.dataset_field_text(t, pos, language)
         })
     }
 
@@ -179,21 +192,19 @@ impl Session {
                     al_ir::xliff_part("Report", &base.name),
                     al_ir::xliff_part("ReportLabel", name)
                 );
-                s.unit_in_language(app as usize, &unit, text, language)
+                s.dataset_unit_text(app as usize, unit, text, language)
             });
             (name.clone(), written)
         };
         labels.iter().map(text).collect()
     }
 
-    /// The Caption `caption` of the report `inst` as its own SaveAs reads it (`ObjectId`). A caption nobody measured stays.
-    pub(super) fn dataset_report_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> String {
-        let own =
-            self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs) && self.innermost_run_is_of(inst);
-        let language = self.report.dataset.as_ref().and_then(|d| d.text_language);
-        let translated = language.filter(|_| own).and_then(|language| {
+    /// The Caption `caption` of report `o` in a dataset in `language`: what the header and `ObjectId` write. A caption that
+    /// cannot be looked up stays.
+    pub(super) fn dataset_report_caption(&self, o: &al_ir::Object, caption: String, language: Option<i32>) -> String {
+        let translated = language.and_then(|language| {
             let unit = crate::caption_in_force::object_caption_unit(o)?;
-            self.unit_in_language(o.app as usize, &unit, &caption, language).ok()
+            self.dataset_unit_text(o.app as usize, unit, &caption, language).ok()
         });
         match translated.filter(|t| *t != caption) {
             Some(text) => {
@@ -204,17 +215,11 @@ impl Session {
         }
     }
 
-    /// The text `source` of app `app` in `language`: the unit of the language's culture, else of its primary language's (a
-    /// de-AT dataset takes the de-DE unit), else `source`. An en-US unit under 2057 is not measured.
-    fn unit_in_language(&self, app: usize, unit: &str, source: &str, language: i32) -> Result<String, String> {
-        for (_, culture) in language_names(language).into_iter().flatten() {
-            if let Some(text) = self.culture_unit(app, unit, culture, Some(source))? {
-                if culture == "en-US" {
-                    return Err(format!("the en-US unit {unit} (not pinned)"));
-                }
-                return Ok(text);
-            }
-        }
-        Ok(source.to_string())
+    /// [`Self::dataset_report_caption`] for `ObjectId` of report `inst`: only inside its own SaveAs.
+    pub(super) fn object_id_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> String {
+        let own =
+            self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs) && self.innermost_run_is_of(inst);
+        let language = self.report.dataset.as_ref().and_then(|d| d.text_language);
+        self.dataset_report_caption(o, caption, language.filter(|_| own))
     }
 }

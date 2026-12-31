@@ -122,14 +122,8 @@ impl Session {
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
-        self.caption_in_languages(t, field, &self.caption_languages()?)
-    }
-
-    /// [`Self::caption_without_class`] of a field that is not a system field, searched in `languages`, first one first.
-    pub(crate) fn caption_in_languages(&self, t: &TableDef, field: usize, languages: &[i32]) -> Result<String, String> {
-        let f = &t.fields[field];
         let sources = self.caption_sources(t, field)?;
-        for &language in languages {
+        for language in self.caption_languages()? {
             let [own, primary] = language_names(language);
             for (code, culture) in [own, primary].into_iter().flatten() {
                 if let Some(text) = self.caption_entry(&sources, code, culture)? {
@@ -146,6 +140,43 @@ impl Session {
         }
         let english = self.caption_entry(&sources, "ENU", "en-US")?;
         Ok(english.unwrap_or_else(|| f.name.clone()))
+    }
+
+    /// The text a saved dataset in `language` shows, whatever kind of text it is: the first of `sources` that has one for the
+    /// language's culture, else for its primary language's (de-AT takes de-DE), else for en-US, also under en-US
+    /// (assumption `report-language-every-start`). `None`: the text as declared.
+    fn dataset_source_text(&self, sources: &[CaptionSource], language: i32) -> Result<Option<String>, String> {
+        let cultures = language_names(language).into_iter().flatten();
+        for (code, culture) in cultures.chain([("ENU", "en-US")]) {
+            if let Some(text) = self.caption_entry(sources, code, culture)? {
+                return Ok(Some(text));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The caption of field `field` of `t` in a saved dataset in `language`.
+    pub(crate) fn dataset_field_text(&self, t: &TableDef, field: usize, language: i32) -> Result<String, String> {
+        let text = self.dataset_source_text(&self.caption_sources(t, field)?, language)?;
+        Ok(text.unwrap_or_else(|| t.fields[field].name.clone()))
+    }
+
+    /// The text `source`, which app `app` declares under translation unit `unit`, in a saved dataset in `language`.
+    pub(crate) fn dataset_unit_text(
+        &self,
+        app: usize,
+        unit: String,
+        source: &str,
+        language: i32,
+    ) -> Result<String, String> {
+        let declared = CaptionSource {
+            app,
+            unit,
+            ml: false,
+            entries: vec![("ENU".into(), source.to_string())],
+        };
+        let text = self.dataset_source_text(&[declared], language)?;
+        Ok(text.unwrap_or_else(|| source.to_string()))
     }
 
     /// Whether a CaptionML of field `field` of `t` has an entry for `language` itself, not for its primary language.

@@ -249,7 +249,7 @@ impl Session {
             return Ok(());
         };
         let made = self
-            .dataset_header(schema)
+            .dataset_header(schema, dataset.text_language)
             .and_then(|header| dataset.finish_counted(&header));
         let Ok((bytes, rows, kinds)) = made else {
             return Ok(());

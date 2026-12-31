@@ -2390,8 +2390,7 @@ impl Session {
         let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
         let language = variable_language.unwrap_or(self.global_language());
         let saved = (format.as_str(), custom.is_some());
-        let gated = ((at == 0).then_some(&inst), &schema);
-        self.save_culture_refusals(gated, saved, variable_language, variable_region.as_deref())?;
+        self.save_culture_refusals((&inst, &schema), saved, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2500,7 +2499,7 @@ impl Session {
                 self.false_or_raise(e, result_used)
             }
             Ok(true) => {
-                let header = self.dataset_header(&schema)?;
+                let header = self.dataset_header(&schema, written.as_ref().and_then(|d| d.text_language))?;
                 let late = written.as_ref().is_some_and(dataset::Dataset::raises_after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {

@@ -233,7 +233,11 @@ impl Session {
     }
 
     /// The header of the dataset: what the report, its app, the session and the clock say.
-    pub(crate) fn dataset_header(&mut self, schema: &Schema) -> Result<dataset::Header, Signal> {
+    pub(crate) fn dataset_header(
+        &mut self,
+        schema: &Schema,
+        language: Option<i32>,
+    ) -> Result<dataset::Header, Signal> {
         let engine = &schema.engine;
         let object = &engine.program.objects[schema.object];
         let report = schema.report();
@@ -325,7 +329,12 @@ impl Session {
             extension_version: app.map(|a| a.version.clone()).unwrap_or_default(),
             report_id: object.id.map_or(String::new(), |i| i.to_string()),
             report_name: object.name.clone(),
-            report_caption: report.caption.clone().unwrap_or_else(|| object.name.clone()),
+            report_caption: {
+                let declared = report.caption.clone().unwrap_or_else(|| object.name.clone());
+                // Written with the company block only.
+                let language = language.filter(|_| self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock));
+                self.dataset_report_caption(object, declared, language)
+            },
             about_title: report.about_title.clone().unwrap_or_default(),
             about_text: report.about_text.clone().unwrap_or_default(),
             // The manifest of both apps the corpus measured states no contextSensitiveHelpUrl, and the

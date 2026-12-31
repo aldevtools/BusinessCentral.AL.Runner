@@ -318,7 +318,9 @@ impl Session {
         if same {
             return Ok(());
         }
-        self.set_dataset_text_language(&schema, texts_measured.then_some(n), labels)
+        // 1033 reads its texts too (the en-US translation unit), and refuses none.
+        let texts = (texts_measured || (n == 1033 && ds.xml)).then_some(n);
+        self.set_dataset_text_language(&schema, texts, labels && n != 1033)
     }
 }
 

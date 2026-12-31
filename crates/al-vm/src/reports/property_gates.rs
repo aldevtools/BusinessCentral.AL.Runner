@@ -48,10 +48,10 @@ impl crate::Session {
     }
 
     /// The languages and regions of a SaveAs that are pinned (`report_save_core` says where each is measured); `language`
-    /// and region are those the variable set. `variable`: the report variable's instance, `None` for the static SaveAs.
+    /// and region are those the variable set. `inst`: the instance of the run; a static SaveAs writes as a variable's does.
     pub(crate) fn save_culture_refusals(
         &self,
-        (variable, schema): (Option<&super::Inst>, &super::Schema),
+        (inst, schema): (&super::Inst, &super::Schema),
         (format, custom_layout): (&str, bool),
         variable_language: Option<i32>,
         variable_region: Option<&str>,
@@ -62,7 +62,7 @@ impl crate::Session {
             && !custom_layout
             && variable_region.is_none()
             && schema.report().format_region.is_none()
-            && variable.is_some_and(|inst| self.start_language_measured(inst, variable_language));
+            && self.start_language_measured(inst, variable_language);
         let pinned = texts_measured
             || matches!(
                 (self.global_language(), variable_language, variable_region),
@@ -101,10 +101,10 @@ impl crate::Session {
                 }
             )));
         }
-        if language != 1033 {
-            // What the dataset writes in German beyond the values: the Labels block of another start, and on BC 29 the report
-            // caption and the company captions of the header, are not pinned.
-            if !texts_measured && self.report_or_extension_writes_texts(schema) {
+        // What a dataset in another language writes beyond the values (the Labels block, and on BC 29 the report caption
+        // and the company captions of the header) is measured for the starts of `texts_measured` only.
+        if language != 1033 && !texts_measured {
+            if self.report_or_extension_writes_texts(schema) {
                 return Err(Signal::unsupported(format!(
                     "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
                 )));

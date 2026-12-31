@@ -746,7 +746,7 @@ impl Session {
             return Ok(false);
         }
         let output = self
-            .dataset_header(schema)
+            .dataset_header(schema, dataset.text_language)
             .and_then(|header| dataset.finish_counted(&header));
         let Ok((bytes, rows, _)) = output else {
             return Ok(false);
