@@ -217,7 +217,6 @@ codeunit 50122 "OF Tests"
 }
 "#;
 
-const REFUSED: &str = "CurrPage.Update on a";
 
 #[test]
 fn the_measured_filters_move_the_opened_row() {
