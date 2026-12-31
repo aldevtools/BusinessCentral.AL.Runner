@@ -560,7 +560,11 @@ impl Session {
             .next(cx, related, &scan)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         Ok(row.is_some_and(|row| {
-            !self.queue_holds_version(related.object, company, crate::version_entry::row_version(related, &row))
+            !self.queue_holds_version(
+                related.object,
+                company,
+                crate::version_entry::row_version(related, &row),
+            )
         }))
     }
 
