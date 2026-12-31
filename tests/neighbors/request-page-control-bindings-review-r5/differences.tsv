@@ -1,6 +1,6 @@
 # key	entry
 # The end of a test under TestIsolation = Function removes stored data item views and the values of an extension that changes the run.
-# T5 has the same answer as on main and is now flagged: the open after a test end put the page back.
+# Main still shows the stored filter or value in T2, T4, T5 and T6 (T5 on the request page). T1 and T7 answer the same on both.
 NB R5 Tests::T2_ViewWithoutAndOnRequestPage	ASSUMED page-save-values-function-isolation (corpus PR 3134)
 NB R5 Tests::T4_TwoDataItemsRunModal	ASSUMED page-save-values-function-isolation (corpus PR 3134)
 NB R5 Tests::T5_ExtensionAddsDataItem	ASSUMED page-save-values-function-isolation (corpus PR 3134)
