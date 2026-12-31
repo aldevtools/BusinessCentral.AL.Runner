@@ -22,7 +22,7 @@ EFN Cells::GermanRegionIntegerFormat1	ASSUMED evaluate-format-one-two,ran-after-
 EFN Cells::GlobalFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::LocalFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::PlatformOptionFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
-EFN Cells::RecordIdNameFormat0	ASSUMED ran-after-refused-step: false on main and head, only the earlier refused steps of the message differ
+EFN Cells::RecordIdNameFormat0	ASSUMED ran-after-refused-step (false on main and head, only the message of earlier steps differs)
 EFN Cells::RecordIdNameFormat1	ASSUMED evaluate-format-one-two,ran-after-refused-step (corpus PR 3064)
 EFN Cells::StatementFormat1	ASSUMED evaluate-format-one-two (corpus PR 3064)
 EFN Cells::VarParameterFormat2	ASSUMED evaluate-format-one-two (corpus PR 3064)
