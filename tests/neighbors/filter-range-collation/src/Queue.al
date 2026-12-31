@@ -374,6 +374,88 @@ codeunit 79721 "FRC Queue Tests"
         Batch(5, 5, 'relation', true);
     end;
 
+    // Behind a Get of a row read before, the count of five is unknown until a step BC sends at: BC may have sent the first
+    // row there or not, so every row that joins keeps main's answer (al-runner issue 12707). Rows new rows join behind the Get.
+    [Test]
+    procedure Main_OneRowBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(1, 1);
+    end;
+
+    [Test]
+    procedure Main_ThreeRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(3, 3);
+    end;
+
+    [Test]
+    procedure Main_FourthOfFourRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(4, 4);
+    end;
+
+    [Test]
+    procedure Main_FourthOfFiveRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(5, 4);
+    end;
+
+    [Test]
+    procedure Main_FifthOfFiveRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(5, 5);
+    end;
+
+    [Test]
+    procedure Main_FourthOfSixRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(6, 4);
+    end;
+
+    [Test]
+    procedure Main_FifthOfSixRowsBehindACachedGet()
+    begin
+        MainsAnswerBehindAGet(6, 5);
+    end;
+
+    // A step BC sends at gives the last row its version, however many rows joined behind the Get.
+    [Test]
+    procedure Kept_LastRowBehindACachedGetThenCount()
+    begin
+        BehindAGet('Straße', 'Strasse', 3, 3, 'count', true);
+        BehindAGet('AB', 'AB ', 6, 6, 'count', true);
+    end;
+
+    local procedure MainsAnswerBehindAGet(Rows: Integer; At: Integer)
+    begin
+        asserterror BehindAGet('Straße', 'Strasse', Rows, At, '', false);
+        if GetLastErrorText().Contains('got [') then
+            Error(GetLastErrorText());
+        BehindAGet('AB', 'AB ', Rows, At, '', false);
+    end;
+
+    // One row, a Get of a row read before, Rows more rows, then a Modify of new row At through the other spelling.
+    local procedure BehindAGet(Old: Text; New: Text; Rows: Integer; At: Integer; Step: Text; WantKept: Boolean)
+    var
+        First: Record "FRC TW Queue";
+        V: array[11] of Record "FRC TW Queue";
+        Other: Record "FRC TW Queue";
+        I: Integer;
+    begin
+        Clean();
+        Other.Get('zzlast');
+        First.K := 'first';
+        First.Insert();
+        Other.Get('zzlast');
+        for I := 1 to Rows do begin
+            V[I].K := CopyStr(Format(I) + Old, 1, 20);
+            V[I].Insert();
+        end;
+        if Step = 'count' then
+            if Other.Count() = 0 then;
+        Respell(V[At], Format(At) + Old, Format(At) + New, WantKept, StrSubstNo('%1 of %2 behind a Get %3', At, Rows, Step));
+    end;
+
     // Main's answer for a key spelled another way: the new trailing blank is written, another letter finds no row.
     local procedure MainsAnswer(Step: Text)
     begin

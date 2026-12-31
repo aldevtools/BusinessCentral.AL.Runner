@@ -3041,7 +3041,7 @@ impl Session {
             .collect();
         rec.borrow_mut().fields = unknown.clone().into();
         self.set_xrec_fields(st, unknown);
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         let mut s = st.borrow_mut();
         s.refresh.cancel();
         s.cursor = Cursor::None;

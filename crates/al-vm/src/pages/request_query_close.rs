@@ -122,7 +122,7 @@ impl Session {
             return false;
         }
         assume(Assumption::RequestPageQueryCloseFalseHandler);
-        self.last_error = state::veto_error();
+        self.replace_last_error(state::veto_error());
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());
         true

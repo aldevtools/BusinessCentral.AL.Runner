@@ -118,7 +118,7 @@ macro_rules! session_fields {
         $with! {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
-                last_error: al_builtins::native::AlError,
+                last_error: crate::LastError,
                 // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
                 // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
                 // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).
@@ -204,6 +204,8 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // Report text only, never read by AL code (`trapped_errors.rs`); emptied when a test starts.
+                trapped,
                 // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
                 // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
                 effect_log,
@@ -219,6 +221,9 @@ macro_rules! session_fields {
                 writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
+                // `records/flowfield_place.rs`: around the loop over one record's rows. A record that holds such a read is
+                // not imaged (`login_image/record.rs`).
+                latest_selects,
             }
             linked {
                 singletons,

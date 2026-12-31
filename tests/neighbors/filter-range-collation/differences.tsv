@@ -124,3 +124,13 @@ FRC Queue Tests::Kept_CachedGetThenAReadOutsideTheRecordMethods	ASSUMED latin-ac
 FRC Sent Tests::Main_SentByAGet	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Main_StepsBcDoesNotSendAt	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Queue Tests::Kept_FifthRowThenAStepBcDoesNotSendAt	ASSUMED latin-accent-order (corpus PR 3114)
+# Behind a Get of a row read before, with one to four rows counted, the count is unknown: main's answer, not measured,
+# issue 12707. The rows differ from main only in the flag. A step BC sends at gives the last row its version again.
+FRC Queue Tests::Kept_LastRowBehindACachedGetThenCount	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_OneRowBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_ThreeRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_FourthOfFourRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_FourthOfFiveRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_FifthOfFiveRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_FourthOfSixRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Main_FifthOfSixRowsBehindACachedGet	ASSUMED latin-accent-order (corpus PR 3114)
