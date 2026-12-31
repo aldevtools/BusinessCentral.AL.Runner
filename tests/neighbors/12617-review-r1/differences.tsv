@@ -23,4 +23,3 @@ NB SR Round 4 Tests::PageRange_HostMove_FindsFromLastRowRead	ASSUMED subform-kee
 NB SR Round 4 Tests::PageRangeInGroup4_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Main's answer: the host walk loads the part without serving it. BC walks the host records and shows line 40 (issue 12665).
 NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 3 Tests::DirtyBareHost_ActionAfterHostLeftRow	ASSUMED subform-keeps-shown-line (corpus PR 3123)

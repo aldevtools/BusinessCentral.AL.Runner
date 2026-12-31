@@ -17,4 +17,4 @@ sequence	cells	delete, then move host
 part link	cells	field() or const() without a Provider
 test move before a host move	cells	part with OnAfterGetCurrRecord
 action trigger	cells	no OnAction, page extension calls CurrPage.Update
-host edit	cells	no unsaved edit when an action on the row began
+host edit	cells	no action of the open page began with an unsaved edit
