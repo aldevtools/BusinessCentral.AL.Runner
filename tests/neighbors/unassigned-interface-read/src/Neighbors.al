@@ -35,6 +35,11 @@ codeunit 78621 "NB Events"
     procedure OnNobody(S: Interface "NB IShape")
     begin
     end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnAnything(V: Variant)
+    begin
+    end;
 }
 
 codeunit 78622 "NB Neighbors"
@@ -183,6 +188,64 @@ codeunit 78622 "NB Neighbors"
     begin
         I := 2;
         Check(I in [1, 2], 'in');
+    end;
+
+    [Test]
+    procedure Unset_VariantPublisherWithoutSubscriber()
+    var
+        S: Interface "NB IShape";
+        Events: Codeunit "NB Events";
+    begin
+        asserterror Events.OnAnything(S);
+        Check(GetLastErrorText() = 'Interface not initialized', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Unset_ListSearchInParentheses()
+    var
+        S: Interface "NB IShape";
+        L: List of [Interface "NB IShape"];
+    begin
+        asserterror if L.Contains((S)) then;
+        Check(StrPos(GetLastErrorText(), 'not supported on lists') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_LastIndexOf()
+    var
+        S: Interface "NB IShape";
+        L: List of [Interface "NB IShape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        L.Add(S);
+        asserterror if L.LastIndexOf(S) = 0 then;
+        Check(StrPos(GetLastErrorText(), 'not supported on lists') > 0, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InSetOfTwo()
+    var
+        S: Interface "NB IShape";
+        T: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        asserterror if S in [S, T] then;
+        Check(StrPos(GetLastErrorText(), 'Unable to compare operands') = 1, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Assigned_InExtendedElement()
+    var
+        W: Interface "NB IWide";
+        S: Interface "NB IShape";
+        Impl: Codeunit "NB Shape";
+    begin
+        S := Impl;
+        W := Impl;
+        asserterror if S in [W] then;
+        Check(StrPos(GetLastErrorText(), 'with NavInterfaceHandle.') > 0, GetLastErrorText());
     end;
 
     local procedure NoShape(): Interface "NB IShape"

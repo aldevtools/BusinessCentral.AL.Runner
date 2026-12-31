@@ -1,8 +1,8 @@
 # gate: al-sema/src/lower/interface_read.rs, reads_interface
 unset state	rule
 use	cells	value read|List search|CopyArray
-publisher parameter	cells	by value
-List search method	cells	Contains|IndexOf|Remove
-set size of in	cells	1
+publisher parameter	cells	by value of an interface
+List search method	cells	Contains|IndexOf|Remove|LastIndexOf
+set size of in	rule	1|2|5
 assigned format number	cells	0|1|2|9
 assigned format length	rule	0|3|10
