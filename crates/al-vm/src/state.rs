@@ -105,6 +105,9 @@ pub(crate) struct TxState {
     /// The records (their addresses) whose queued Insert put its row into the queue at the store write, before its After
     /// event ran; taken by `Session::note_insert_buffer`.
     pub(crate) queue_counted: Vec<usize>,
+    /// Whether the `Get` that just ran read a row a full `Get` had read (partial.rs `FullGetRows`): BC has it cached. Taken by
+    /// `Session::note_insert_buffer`.
+    pub(crate) got_row_again: bool,
     /// How many deferred duplicate-key Inserts have come out so far (a TestPage action wraps the code of one its own
     /// Insert left, `action_invoke`).
     pub(crate) deferred_raised: u32,
@@ -638,6 +641,7 @@ impl TxState {
             deferred_by: None,
             queue_pending: None,
             queue_counted: Vec::new(),
+            got_row_again: false,
             deferred_raised: 0,
             immediate_errors: ImmediateErrors::No,
             try_depth: 0,

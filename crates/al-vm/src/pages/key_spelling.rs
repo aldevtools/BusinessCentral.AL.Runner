@@ -35,6 +35,11 @@ impl KeySpelling {
         self.unsure.insert(version);
     }
 
+    /// BC has sent the row since: it has the row version `version`.
+    pub(crate) fn settle(&mut self, version: i64) {
+        self.unsure.remove(&version);
+    }
+
     /// Whether it is unknown that BC gave the Insert of the row version `version` that version.
     pub(crate) fn is_unsure(&self, version: i64) -> bool {
         self.unsure.contains(&version)

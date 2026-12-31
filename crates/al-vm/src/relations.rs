@@ -11,7 +11,7 @@
 //! `validate_relation`, `relation_error_code`.
 
 use crate::Session;
-use crate::records::ValidateSite;
+use crate::records::{SendStep, ValidateSite};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, RaisedBy, RelationShape, Signal, unsupported};
 use al_builtins::ops;
@@ -434,7 +434,7 @@ impl Session {
                 },
             });
         }
-        let cx = self.relation_read_cx(Some(rec), &related)?;
+        let cx = self.relation_read_cx(Some(rec), &related, &filters)?;
         let found = if flow_field_filters.is_empty() {
             self.store
                 .exists(&cx, &related, &filters)
@@ -501,25 +501,43 @@ impl Session {
     /// The access context of a TableRelation check's read of `related`, for the company of `rec` (`None`: the session's):
     /// a CRM source is refused, the rows an insert queue holds for that table are sent first, and the read is noted
     /// (`note_table_read`) whether it finds a row or not.
-    fn relation_read_cx(&mut self, rec: Option<&Rec>, related: &TableDef) -> Result<al_data::AccessContext, Signal> {
+    fn relation_read_cx(
+        &mut self,
+        rec: Option<&Rec>,
+        related: &TableDef,
+        filters: &[FieldFilter],
+    ) -> Result<al_data::AccessContext, Signal> {
         self.crm_source_refused(related, "the TableRelation check")?;
         // A check that finds its row returns before `unseeded_read`; the chains beside a RecordRef lock must see that read
         // too (review of PR 10898, round 4, HIGH 1).
         self.note_table_read(related.object);
         self.group1_table_read(related.object)?;
         let company = rec.and_then(|r| r.borrow().company.clone());
-        // BC sends nothing where the looked-up row is stored (al-runner issue 12689).
-        self.note_unsure_send(related.object, &company);
+        let waiting = self.waiting_rows(related.object, &company);
         self.note_indirect_read_of_queue(
             related.object as usize,
             company.as_deref(),
             false,
             "the TableRelation check",
         )?;
-        match rec {
-            Some(rec) => self.cx_for(rec, related),
-            None => Ok(self.cx.clone()),
+        let cx = match rec {
+            Some(rec) => self.cx_for(rec, related)?,
+            None => self.cx.clone(),
+        };
+        // BC sends nothing where the looked-up row is stored (al-runner issue 12689).
+        if let Some(waiting) = waiting {
+            let scan = al_data::Scan {
+                key: 0,
+                filters,
+                ascending: true,
+                after: None,
+            };
+            let found = (self.store.next(&cx, related, &scan))
+                .map_err(|e| Signal::unsupported(format!("store error {e}")))?
+                .map(|row| related.primary_key(&row));
+            self.note_unsure_send(waiting, SendStep::Relation { found: found.as_deref() });
         }
+        Ok(cx)
     }
 
     /// Whether `related` holds a row that passes `filters`, read as a TableRelation check reads it (`relation_read_cx`).
@@ -529,7 +547,7 @@ impl Session {
         related: &TableDef,
         filters: &[FieldFilter],
     ) -> Result<bool, Signal> {
-        let cx = self.relation_read_cx(rec, related)?;
+        let cx = self.relation_read_cx(rec, related, filters)?;
         self.store
             .exists(&cx, related, filters)
             .map_err(|e| Signal::unsupported(format!("{e}")))
@@ -546,7 +564,7 @@ impl Session {
         filters: &[FieldFilter],
         mut take: impl FnMut(&[Value]) -> Option<bool>,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        let cx = self.relation_read_cx(rec, related)?;
+        let cx = self.relation_read_cx(rec, related, filters)?;
         let mut after: Option<Vec<Value>> = None;
         loop {
             let scan = al_data::Scan {
