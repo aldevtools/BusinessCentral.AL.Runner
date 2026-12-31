@@ -28,8 +28,9 @@ pub enum OwedRound {
     /// `Ran`, while an action of the host or the part runs on a host opened for edit that is stored: the pass it makes looks
     /// for the part's line first, OnFindRecord(`=>`).
     RanInAction(Unmeasured),
-    /// The passes of a non-key field typed on a host opened for view ran: only host reads and Close are measured after it.
-    RanAtName(Unmeasured),
+    /// Only host reads and Close are measured from here: the passes of a non-key field typed on a host opened for view ran, or
+    /// the part is one whose passes are not measured (`Session::passes_measured`).
+    OnlyQuiet(Unmeasured),
 }
 
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
@@ -45,7 +46,7 @@ impl OwedRound {
     fn unmeasured(self) -> Option<Unmeasured> {
         match self {
             OwedRound::Nothing => None,
-            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanInAction(u) | OwedRound::RanAtName(u) => Some(u),
+            OwedRound::Owed(u) | OwedRound::Ran(u) | OwedRound::RanInAction(u) | OwedRound::OnlyQuiet(u) => Some(u),
         }
     }
 }
@@ -102,8 +103,8 @@ impl Session {
         self.engine.object_facts[host.borrow().object as usize].page_type_lower()
     }
 
-    /// Whether part `st` is of the shape whose passes after the host's `New()` are measured: a ListPart on a Card, Document,
-    /// ListPlus, List or Worksheet host that is no part, without a link or linked by at least one field, no Provider.
+    /// Whether part `st` is of the shape that the host's `New()` leaves alone: a ListPart on a Card, Document, ListPlus, List or
+    /// Worksheet host that is no part, no Provider.
     fn owed_round_shape(&self, st: &St) -> bool {
         let Some((host, control)) = Self::host_control_of(st) else {
             return false;
@@ -119,18 +120,29 @@ impl Session {
             && page_of(&self.engine, &host).controls[control]
                 .part_link
                 .as_ref()
-                .is_none_or(|l| l.provider.is_none() && (l.entries.is_empty() || self.part_is_linked(&host, st)))
+                .is_none_or(|l| l.provider.is_none())
             && (host.borrow().mode == PageMode::View || self.takes_lines_on_edit_host(st, &host, control))
     }
 
-    /// A part in the FactBoxes, or one whose page or control says by a literal that it takes no line, has another number of
-    /// rounds on a host opened for edit, at the open already: it keeps the answer it had without this module.
+    /// Whether the passes after that `New()` are measured too: a part without a link or linked by at least one field, on a host
+    /// opened for edit outside the FactBoxes.
+    fn passes_measured(&self, st: &St, host: &St, control: usize) -> bool {
+        let page = page_of(&self.engine, host);
+        let control = &page.controls[control];
+        (host.borrow().mode == PageMode::View || !control.factbox)
+            && control
+                .part_link
+                .as_ref()
+                .is_none_or(|l| l.entries.is_empty() || self.part_is_linked(host, st))
+    }
+
+    /// A part whose page or control says by a literal that it takes no line has another number of rounds on a host opened for
+    /// edit, at the open already: it keeps the answer it had without this module.
     fn takes_lines_on_edit_host(&self, st: &St, host: &St, control: usize) -> bool {
         let page = page_of(&self.engine, host);
         let control = &page.controls[control];
         let object = st.borrow().object as usize;
-        !control.factbox
-            && !crate::pages::part_field_gate::literal_false(control.prop("editable"))
+        !crate::pages::part_field_gate::literal_false(control.prop("editable"))
             && ["Editable", "InsertAllowed"].iter().all(|name| {
                 effective_prop(&self.engine, object, name)
                     .is_ok_and(|v| v.is_none_or(|v| !v.trim().eq_ignore_ascii_case("false")))
@@ -219,6 +231,7 @@ impl Session {
             return Ok(false);
         }
         let owed = child.borrow().owed_round;
+        let passes_measured = self.passes_measured(child, host, control);
         let unmeasured = match owed.unmeasured() {
             Some(u) => u,
             None => {
@@ -226,6 +239,9 @@ impl Session {
                 let Some(u) = self.new_without_this_module(host, child, from_row) else {
                     return Ok(false);
                 };
+                if !passes_measured && u != Unmeasured::Refused {
+                    return Ok(false);
+                }
                 let shown = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
                 let held = if shown {
                     Some(HeldXRec::read(rec.borrow().fields.to_vec()))
@@ -241,7 +257,11 @@ impl Session {
         if unmeasured == Unmeasured::Refused {
             assume(Assumption::HostNewEmptyPart);
         }
-        child.borrow_mut().owed_round = OwedRound::Owed(unmeasured);
+        child.borrow_mut().owed_round = if passes_measured {
+            OwedRound::Owed(unmeasured)
+        } else {
+            OwedRound::OnlyQuiet(unmeasured)
+        };
         Ok(true)
     }
 
@@ -343,7 +363,7 @@ impl Session {
                         }
                         let owed = part.borrow().owed_round;
                         if let (Step::OtherField, true, Some(u)) = (step, passes == 2, owed.unmeasured()) {
-                            part.borrow_mut().owed_round = OwedRound::RanAtName(u);
+                            part.borrow_mut().owed_round = OwedRound::OnlyQuiet(u);
                         }
                     }
                 }
@@ -429,7 +449,7 @@ impl Session {
         if step == Step::Quiet {
             return Due::Nothing;
         }
-        if has(|o| matches!(o, OwedRound::RanAtName(_))) {
+        if has(|o| matches!(o, OwedRound::OnlyQuiet(_))) {
             return Due::Unmeasured;
         }
         let owing = has(|o| matches!(o, OwedRound::Owed(_)));
@@ -510,7 +530,7 @@ impl Session {
             && !parts.is_empty()
             && parts
                 .iter()
-                .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::RanAtName(_)) && self.on_line_of_host_new(c))
+                .all(|(_, c)| matches!(c.borrow().owed_round, OwedRound::OnlyQuiet(_)) && self.on_line_of_host_new(c))
     }
 
     /// The insert of host `host`, on the line `New()` started, before a call on its part: with the key that was typed, or
