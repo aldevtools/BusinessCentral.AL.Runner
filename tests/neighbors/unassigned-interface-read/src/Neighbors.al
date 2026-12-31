@@ -171,26 +171,6 @@ codeunit 78622 "NB Neighbors"
     end;
 
     [Test]
-    procedure CodeunitList_Search()
-    var
-        L: List of [Codeunit "NB Shape"];
-        Impl: Codeunit "NB Shape";
-    begin
-        L.Add(Impl);
-        asserterror if L.Contains(Impl) then;
-        Check(GetLastErrorText() <> '', 'error');
-    end;
-
-    [Test]
-    procedure In_OtherTypes()
-    var
-        I: Integer;
-    begin
-        I := 2;
-        Check(I in [1, 2], 'in');
-    end;
-
-    [Test]
     procedure Unset_VariantPublisherWithoutSubscriber()
     var
         S: Interface "NB IShape";
@@ -264,6 +244,37 @@ codeunit 78622 "NB Neighbors"
 
     local procedure TakeByVar(var S: Interface "NB IShape")
     begin
+    end;
+
+    local procedure Check(Ok: Boolean; What: Text)
+    begin
+        if not Ok then
+            Error(What);
+    end;
+}
+
+codeunit 78623 "NB Other Types"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CodeunitList_Search()
+    var
+        L: List of [Codeunit "NB Shape"];
+        Impl: Codeunit "NB Shape";
+    begin
+        L.Add(Impl);
+        asserterror if L.Contains(Impl) then;
+        Check(GetLastErrorText() <> '', 'error');
+    end;
+
+    [Test]
+    procedure In_OtherTypes()
+    var
+        I: Integer;
+    begin
+        I := 2;
+        Check(I in [1, 2], 'in');
     end;
 
     local procedure Check(Ok: Boolean; What: Text)

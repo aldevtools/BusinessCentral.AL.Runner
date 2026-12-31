@@ -7,5 +7,3 @@ NB Neighbors::RemoveStatement_Assigned	ASSUMED assigned-interface-value (corpus 
 NB Neighbors::RemoveStatement_Unset	ASSUMED unassigned-interface-read (corpus PR 3163); main ran on without the error
 NB Neighbors::Unset_ListSearchInParentheses	ASSUMED unassigned-interface-read (corpus PR 3163); main ran on without the error
 NB Neighbors::Unset_VariantPublisherWithoutSubscriber	ASSUMED unassigned-interface-read (corpus PR 3163); main ran on without the error
-NB Neighbors::CodeunitList_Search	main behavior on head; main flagged it only because an earlier test of this codeunit was refused
-NB Neighbors::In_OtherTypes	main behavior on head; main flagged it only because an earlier test of this codeunit was refused
