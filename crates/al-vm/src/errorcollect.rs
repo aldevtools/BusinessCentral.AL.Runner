@@ -117,7 +117,8 @@ impl Session {
         let sc = &mut self.error_scopes;
         let start = sc.starts.pop().unwrap_or(0);
         if matches!(&outcome, Err(e) if !matches!(e, Signal::Exit(_) | Signal::Break | Signal::Continue)) {
-            sc.held.truncate(start);
+            let dropped = sc.held.split_off(start);
+            self.keep_collected(dropped);
             return mark_collection(outcome, Collection::Scope);
         }
         if !sc.starts.is_empty() || sc.held.len() <= start {
@@ -128,6 +129,7 @@ impl Session {
         // the summary is not measured.
         if al_builtins::errorinfo::is_internal(&held[0]) {
             if held.len() > 1 {
+                self.keep_collected(held);
                 return Err(Signal::Unsupported(
                     "several collected errors at the end of the scope, the first an Internal one (the summary text is not pinned)"
                         .into(),
@@ -150,10 +152,17 @@ impl Session {
             call_stack: String::new(),
             ..Default::default()
         }));
-        mark_collection(
-            Err(crate::field_error_flag::scope_end_error(&held, error)),
-            Collection::Scope,
-        )
+        let raised = crate::field_error_flag::scope_end_error(&held, error);
+        self.keep_collected(held);
+        mark_collection(Err(raised), Collection::Scope)
+    }
+
+    /// Drops what the innermost open scope holds (`ClearCollectedErrors`, `GetCollectedErrors(true)`).
+    fn clear_collected(&mut self) {
+        if let Some(&s) = self.error_scopes.starts.last() {
+            let dropped = self.error_scopes.held.split_off(s);
+            self.keep_collected(dropped);
+        }
     }
 
     /// The error-collection builtins; `None` when `id` is not one of them.
@@ -170,9 +179,7 @@ impl Session {
                 self.error_scopes.starts.is_empty() || !self.error_scopes.visible().is_empty(),
             )),
             ids::SYSTEM_CLEARCOLLECTEDERRORS_1 => {
-                if let Some(&s) = self.error_scopes.starts.last() {
-                    self.error_scopes.held.truncate(s);
-                }
+                self.clear_collected();
                 Ok(Value::Null)
             }
             ids::SYSTEM_GETCOLLECTEDERRORS_1 => {
@@ -196,9 +203,7 @@ impl Session {
                     .filter_map(al_builtins::errorinfo::copy_handed_out)
                     .collect();
                 if clear {
-                    if let Some(&s) = self.error_scopes.starts.last() {
-                        self.error_scopes.held.truncate(s);
-                    }
+                    self.clear_collected();
                 }
                 Ok(Value::List(Rc::new(RefCell::new(copies))))
             }

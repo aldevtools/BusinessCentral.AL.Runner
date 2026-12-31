@@ -393,6 +393,7 @@ impl Session {
         rec: &Rec,
         entry: Option<(&[Value], Option<&Value>, u64)>,
     ) -> Result<(), Signal> {
+        self.note_write_asked(rec, t);
         if self.pages.page_save
             == Some(crate::pages::modify_record_xrec::PageSave::BeforeAction(
                 Rc::as_ptr(rec) as usize,

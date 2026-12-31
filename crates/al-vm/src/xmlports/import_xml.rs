@@ -138,11 +138,11 @@ impl Session {
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
         // While the company opens it is the stopped transaction's error (corpus-pr2655:"LT COS Tests", assumption
         // `company-open-pending-transaction`).
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         if self.opening_company {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
             if let Signal::Error(e) = self.transaction_stopped() {
-                self.last_error = *e;
+                self.replace_last_error(*e);
             }
         }
         Ok(true)
