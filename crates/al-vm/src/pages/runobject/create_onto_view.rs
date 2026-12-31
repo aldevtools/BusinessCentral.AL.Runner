@@ -184,7 +184,7 @@ fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
 
 /// The page properties a measured target or host may state: those the pages of the probes state, and captions and teaching texts,
 /// which do not take part in a new row.
-const MEASURED_PAGE_PROPERTIES: [&str; 10] = [
+const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
     "PageType",
     "ApplicationArea",
     "UsageCategory",
@@ -194,16 +194,25 @@ const MEASURED_PAGE_PROPERTIES: [&str; 10] = [
     "CaptionML",
     "AboutTitle",
     "AboutText",
-    // No effect on the target or the host (corpus-pr3173 T04_Refresh, H04_Refresh).
-    "RefreshOnActivate",
 ];
 
-/// Whether every page property the target states is one of [`MEASURED_PAGE_PROPERTIES`].
-fn stated_properties_measured(engine: &Engine, target: usize) -> bool {
-    engine.program.objects[target]
-        .properties
-        .iter()
-        .all(|(name, _)| MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p)))
+/// Whether the action has a `RunPageLink` with entries and neither `RunPageView` nor `RunPageOnRec`: the actions of corpus PR 3173,
+/// which measured the hosts and targets no other action source has a cell for.
+fn link_alone(ro: &ir::RunObject) -> bool {
+    !ro.on_rec
+        && ro
+            .link
+            .as_ref()
+            .is_some_and(|link| !link.entries.is_empty() && link.view.is_none())
+}
+
+/// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
+/// for an action of [`link_alone`] (no effect there: corpus-pr3173 T04_Refresh, H04_Refresh).
+fn stated_properties_measured(engine: &Engine, page: usize, ro: &ir::RunObject) -> bool {
+    engine.program.objects[page].properties.iter().all(|(name, _)| {
+        MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
+            || link_alone(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
+    })
 }
 
 /// Whether the target states no `SourceTableView`, or one of the measured forms: `where` clauses only, or
@@ -248,7 +257,7 @@ fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
         && stored_table
         && page_type_measured(engine, target)
         && source_view_measured(engine, target)
-        && stated_properties_measured(engine, target)
+        && stated_properties_measured(engine, target, ro)
         && link_measured
 }
 
@@ -283,19 +292,20 @@ impl Session {
         let (rec, host) = (rec.borrow(), host.borrow());
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
-        (host.test_open_edit() || host.test_open_view())
+        // OpenView and a FlowFilter are measured for the link alone (corpus-pr3173 H01_OpenView, H05_FlowFilter).
+        let link_alone = link_alone(ro);
+        (host.test_open_edit() || link_alone && host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
             && !self.engine.object_facts[object].has_source_table_view
-            && stated_properties_measured(&self.engine, object)
+            && stated_properties_measured(&self.engine, object, ro)
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary
-            && rec
-                .filters
-                .iter()
-                .all(|f| self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter)
+            && rec.filters.iter().all(|f| {
+                link_alone && self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter
+            })
             && linked.all(|field| {
                 self.engine.field_facts[rec.table as usize][field].class == ir::FieldClass::Normal
                     && matches!(&rec.fields[field], Value::Code(code) if !code.is_empty())
