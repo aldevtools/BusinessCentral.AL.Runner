@@ -41,6 +41,48 @@ table 79713 "FRC TW Auto"
     }
 }
 
+// A global trigger subscriber makes BC run ModifyAll and DeleteAll row by row for this table.
+table 79714 "FRC TW Trig"
+{
+    fields
+    {
+        field(1; Name; Text[50]) { }
+        field(2; F; Integer) { }
+        field(3; S; Integer) { }
+    }
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
+// A temporary record of a table with an SQLTimestamp field takes no new row version.
+table 79715 "FRC TW Stamp"
+{
+    fields
+    {
+        field(1; Name; Text[50]) { }
+        field(2; F; Integer) { }
+        field(3; TS; BigInteger) { SQLTimestamp = true; }
+    }
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
+codeunit 79720 "FRC Trig Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"FRC TW Trig" then begin
+            OnDatabaseModify := true;
+            OnDatabaseDelete := true;
+        end;
+    end;
+}
+
 codeunit 79718 "FRC Empty Codeunit"
 {
     trigger OnRun()
@@ -120,7 +162,27 @@ codeunit 79719 "FRC Sent Tests"
         Respell(V, 'used Insert', 'Straße');
     end;
 
-    local procedure NotFound(var V: Record "FRC TW")
+    [Test]
+    procedure Kept_SentByModifyAllOfNoRow()
+    var
+        V: Record "FRC TW";
+        W: Record "FRC TW";
+    begin
+        Buffered(V);
+        W.SetRange(F, 99);
+        W.ModifyAll(S, 5);
+        Respell(V, 'ModifyAll', 'Straße');
+    end;
+
+    local procedure BufferedTrig(var V: Record "FRC TW Trig")
+    begin
+        V.DeleteAll();
+        Clear(V);
+        V.Name := 'Straße';
+        V.Insert();
+    end;
+
+    local procedure NotFound(var V: Record "FRC TW Trig")
     begin
         V.Name := 'Strasse';
         V.F := 2;
@@ -129,54 +191,70 @@ codeunit 79719 "FRC Sent Tests"
             Error('got [%1]', GetLastErrorText());
     end;
 
-    // Whether a ModifyAll sends is measured on BC on Linux only, so the other spelling keeps main's answer: no row.
+    // Row by row no cell says whether ModifyAll or DeleteAll sends, so the other spelling keeps main's answer: no row.
     [Test]
-    procedure Main_AfterModifyAllOfNoRow()
+    procedure Main_ModifyAllRowByRow()
     var
-        V: Record "FRC TW";
-        W: Record "FRC TW";
+        V: Record "FRC TW Trig";
+        W: Record "FRC TW Trig";
     begin
-        Buffered(V);
+        BufferedTrig(V);
         W.SetRange(F, 99);
         W.ModifyAll(S, 5);
         NotFound(V);
     end;
 
     [Test]
-    procedure Main_AfterModifyAllOfAnotherRow()
+    procedure Main_DeleteAllRowByRow()
     var
-        V: Record "FRC TW";
-        W: Record "FRC TW";
+        V: Record "FRC TW Trig";
+        W: Record "FRC TW Trig";
     begin
-        Buffered(V);
-        Zulu(W);
-        W.Insert();
-        W.SetRange(F, 7);
-        W.ModifyAll(S, 5);
+        BufferedTrig(V);
+        W.SetRange(F, 99);
+        W.DeleteAll();
         NotFound(V);
     end;
 
     [Test]
-    procedure Kept_SentByAReadOrAModifyAfterModifyAll()
+    procedure Kept_SentByAReadAfterModifyAllRowByRow()
     var
-        V: Record "FRC TW";
-        W: Record "FRC TW";
-        X: Record "FRC TW";
+        V: Record "FRC TW Trig";
+        W: Record "FRC TW Trig";
     begin
-        Buffered(V);
+        BufferedTrig(V);
         W.SetRange(F, 99);
         W.ModifyAll(S, 5);
-        if X.IsEmpty() then;
-        Respell(V, 'ModifyAll, IsEmpty', 'Straße');
-        Buffered(V);
-        Zulu(W);
-        W.Insert();
-        W.SetRange(F, 7);
-        W.ModifyAll(S, 5);
-        X.Get('Zulu');
-        X.S := 6;
-        X.Modify();
-        Respell(V, 'ModifyAll, Modify', 'Straße');
+        if W.IsEmpty() then;
+        V.Name := 'Strasse';
+        V.Modify();
+        W.Reset();
+        W.FindFirst();
+        if W.Name <> 'Straße' then
+            Error('got [%1]', W.Name);
+    end;
+
+    [Test]
+    procedure Kept_ThroughATemporaryOfAnSqlTimestampTable()
+    var
+        V: Record "FRC TW Stamp";
+        W: Record "FRC TW Stamp";
+        Temp: Record "FRC TW Stamp" temporary;
+    begin
+        V.DeleteAll();
+        V.Name := 'Straße';
+        if V.Insert() then;
+        V.Get('Straße');
+        Temp := V;
+        Temp.Insert();
+        Temp.Get('Straße');
+        W := Temp;
+        W.Name := 'Strasse';
+        W.Modify();
+        W.Reset();
+        W.FindFirst();
+        if W.Name <> 'Straße' then
+            Error('got [%1]', W.Name);
     end;
 
     [Test]

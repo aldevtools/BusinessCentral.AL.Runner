@@ -29,7 +29,7 @@ write xRec as a page gives it	no-shape	the gate reads the record variable and no
 write RecordRef read	cells	Get|FindFirst|FindSet|GetBySystemId|GetTable
 write RecordRef write	rule
 write version source of the variable	cells	read|own Modify|own Rename|own plain Insert, sent|copy of the inserting variable
-write send of a plain Insert	cells	used Insert of the table|read of the table|DeleteAll of no row|another plain Insert|another table|Codeunit.Run
+write send of a plain Insert	cells	used Insert of the table|read of the table|ModifyAll of no row|DeleteAll of no row|another plain Insert|another table|Codeunit.Run
 write table of a plain Insert	cells	Blob field|AutoIncrement field
 page shown spelling after SaveRecord	cells	Card
 page save that keeps the stored spelling	cells	OnModifyRecord Modify exit false|OnModifyRecord Modify exit true|OnModifyRecord assign|action SaveRecord|action Modify|field validate SaveRecord

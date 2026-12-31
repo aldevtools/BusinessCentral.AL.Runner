@@ -99,7 +99,7 @@ write version source of the variable	own plain Insert, sent	corpus-pr3114:"Write
 write version source of the variable	copy of the inserting variable	corpus-pr3114:"Write Buffered Spelling"/ACopyOfAPlainInsertKeepsOnceItIsSent
 write send of a plain Insert	used Insert of the table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
 write send of a plain Insert	read of the table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
-write send of a plain Insert	ModifyAll of no row	NOT MEASURED on Windows BC: measured on BC on Linux only (corpus PR 3114), main's answer
+write send of a plain Insert	ModifyAll of no row	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
 write send of a plain Insert	DeleteAll of no row	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsAfterDeleteAllOfNoRow
 write send of a plain Insert	another plain Insert	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
 write send of a plain Insert	another table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent

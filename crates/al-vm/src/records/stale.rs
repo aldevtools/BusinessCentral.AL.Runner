@@ -155,11 +155,11 @@ impl Session {
                 {
                     self.send_pending_insert(at, false);
                 }
-                // A Modify sends for the key spelling too, one of a running ModifyAll's rows does not (`store_write.rs`).
+                // A Modify sends for the key spelling too, one inside a running ModifyAll or DeleteAll does not (`store_write.rs`).
                 let open = &self.tx.open;
-                if !open.modify_all_over_inserts.is_empty()
+                if !open.by_row_bulk_over_inserts.is_empty()
                     && !open.writes.iter().any(|w| {
-                        w.kind == TxWriteKind::ModifyAll
+                        matches!(w.kind, TxWriteKind::ModifyAll | TxWriteKind::DeleteAll)
                             && w.bulk.is_none()
                             && w.table == table
                             && w.company == *company
@@ -292,7 +292,7 @@ impl Session {
         sends: bool,
         measured: bool,
     ) {
-        if sends && !self.tx.open.modify_all_over_inserts.is_empty() {
+        if sends && !self.tx.open.by_row_bulk_over_inserts.is_empty() {
             self.note_table_inserts_sent(table, company);
         }
         let rv = &mut self.tx.open.row_versions;
@@ -612,6 +612,7 @@ impl Session {
         // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
         // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
         if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
+            self.note_temporary_write(t, rec);
             return None;
         }
         self.next_row_version += 1;

@@ -180,9 +180,9 @@ impl crate::Session {
         let crate::state::OpenTx {
             rows_touched,
             tables_inserted,
-            // Say something only about rows of `tables_inserted`; a DeleteAll alone sets `inserts_sent`.
+            // Say something only about rows of `tables_inserted`.
             inserts_sent: _,
-            modify_all_over_inserts: _,
+            by_row_bulk_over_inserts: _,
             locked_tables,
             writes,
             writers_kept,

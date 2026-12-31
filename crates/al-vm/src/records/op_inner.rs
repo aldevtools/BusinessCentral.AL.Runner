@@ -2104,10 +2104,8 @@ impl Session {
                 self.note_tx_call(method, t, rec, args);
                 self.tx.phase = crate::transactions::TxPhase::Write;
             }
-            match method {
-                RecordOp::ModifyAll => self.note_modify_all_over_inserts(rec, t),
-                RecordOp::DeleteAll => self.note_inserts_sent(rec, t),
-                _ => {}
+            if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) {
+                self.note_bulk_over_inserts(rec, t, method, args)?;
             }
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {

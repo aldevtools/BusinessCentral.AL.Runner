@@ -59,7 +59,7 @@ impl Session {
     /// the row (`holds_current_version`). Every other Modify writes the buffer's spelling, and so does a temporary table
     /// (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByArrival, KeptSpellingTrailingBlank).
     ///
-    /// Of a row whose Insert only a ModifyAll may have sent (`sent_by_modify_all_alone`), a Modify through another spelling
+    /// Of a row whose Insert only a row-by-row ModifyAll or DeleteAll may have sent (`sent_by_row_bulk_alone`), a Modify through another spelling
     /// keeps main's answer: `false`, no such row, where the letters differ, and the buffer's spelling where only case or
     /// trailing blanks do.
     pub(super) fn keep_stored_parts(
@@ -73,7 +73,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
         if !self.pages.spelling.writes_new(rec) && t.keys[0].iter().any(|&i| respelled(&old[i], &stored[i])) {
-            if self.sent_by_modify_all_alone(rec, t, old) {
+            if self.sent_by_row_bulk_alone(rec, t, old) {
                 return Ok(!t.keys[0].iter().any(|&i| other_letters(&old[i], &stored[i])));
             }
             if self.holds_current_version(rec, t, old, stamped_over) {
@@ -159,9 +159,9 @@ impl Session {
         }
     }
 
-    /// An Insert whose result the code uses, or a DeleteAll, also one that finds no row, sent every row inserted so far into
-    /// the table `t` of `rec` (`insert_unsent`). Kept apart from `pending_inserts`, which also decides
-    /// `Database.LastUsedRowVersion`: what these do to that value is not measured.
+    /// An Insert whose result the code uses, or a set-based ModifyAll or DeleteAll (`note_bulk_over_inserts`), also one that
+    /// finds no row, sent every row inserted so far into the table `t` of `rec` (`insert_unsent`). Kept apart from
+    /// `pending_inserts`, which also decides `Database.LastUsedRowVersion`: what these do to that value is not measured.
     pub(super) fn note_inserts_sent(&mut self, rec: &Rec, t: &TableDef) {
         let r = rec.borrow();
         if !r.temporary {
@@ -170,34 +170,49 @@ impl Session {
     }
 
     /// `note_inserts_sent` by table and company, also for a read and a Modify of the table (`note_read_for_row_versions`,
-    /// `note_row_versions`): they end what `note_modify_all_over_inserts` noted.
+    /// `note_row_versions`): they end what `note_bulk_over_inserts` kept.
     pub(super) fn note_table_inserts_sent(&mut self, table: u32, company: &Option<String>) {
         *self.tx.open.inserts_sent.entry(table, company) = self.next_row_version;
     }
 
-    /// A ModifyAll of `t`, also one that finds no row, runs while rows inserted into it may be unsent. Whether it sends them is
-    /// measured on BC on Linux only, so their versions are kept here (`sent_by_modify_all_alone`).
-    pub(super) fn note_modify_all_over_inserts(&mut self, rec: &Rec, t: &TableDef) {
-        let r = rec.borrow();
-        if r.temporary || self.engine.table_facts[t.object as usize].insert_unqueued {
-            return;
+    /// A ModifyAll or DeleteAll of `t` runs, also one that finds no row. Set based, it sends the rows inserted into `t` that
+    /// are unsent: measured for a table without global trigger subscribers (corpus PR 3114). Row by row
+    /// (`bulk_goes_by_row`) no cell says whether it does, so their versions are kept here (`sent_by_row_bulk_alone`).
+    pub(super) fn note_bulk_over_inserts(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        method: RecordOp,
+        args: &[Value],
+    ) -> Result<(), Signal> {
+        let (temporary, company) = {
+            let r = rec.borrow();
+            (r.temporary, r.company.clone())
+        };
+        let of_table = |(o, c, _, _): &&(u32, Option<String>, i64, i64)| *o == t.object && *c == company;
+        // The route is asked only where it decides something: the question can run a setup subscriber.
+        if temporary || !self.tx.open.row_versions.pending_inserts.iter().any(|p| of_table(&p)) {
+            return Ok(());
         }
-        let open = &mut self.tx.open;
-        let pending = open.row_versions.pending_inserts.iter();
-        open.modify_all_over_inserts.extend(
-            pending
-                .filter(|(o, c, _, _)| *o == t.object && *c == r.company)
-                .cloned(),
-        );
+        if self.bulk_goes_by_row(rec, method, args)? {
+            let open = &mut self.tx.open;
+            let pending = open.row_versions.pending_inserts.iter();
+            open.by_row_bulk_over_inserts
+                .extend(pending.filter(of_table).cloned());
+        } else {
+            self.note_table_inserts_sent(t.object, &company);
+        }
+        Ok(())
     }
 
-    /// Whether only a ModifyAll may have sent the Insert that gave the stored row `old` its version: a ModifyAll ran over it
-    /// while it was unsent, and no other send of the table followed.
-    fn sent_by_modify_all_alone(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
+    /// Whether only a row-by-row ModifyAll or DeleteAll may have sent the Insert that gave the stored row `old` its version:
+    /// one ran over it while it was unsent, and no other send of the table followed.
+    fn sent_by_row_bulk_alone(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
         let version = crate::version_entry::row_version(t, old);
         let company = &rec.borrow().company;
         let open = &self.tx.open;
-        (open.modify_all_over_inserts.iter())
+        !self.engine.table_facts[t.object as usize].insert_unqueued
+            && (open.by_row_bulk_over_inserts.iter())
             .any(|(o, c, first, last)| *o == t.object && c == company && (*first..=*last).contains(&version))
             && version > open.inserts_sent.get(t.object, company).copied().unwrap_or(0)
     }
