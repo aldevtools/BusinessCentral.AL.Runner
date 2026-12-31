@@ -1104,7 +1104,12 @@ impl Session {
                     .iter()
                     .any(|t| self.engine().events.is_subscribed(object, t));
             if observes && c.borrow().cursor != Cursor::Row && self.has_source(&c) {
-                if !pinned && !worksheet && self.on_line_of_host_new(&c) {
+                // Only a part that owes, or ran, a round since that `New()`: one with OnNewRecord alone never does.
+                if !pinned
+                    && !worksheet
+                    && c.borrow().owed_round != crate::pages::open::OwedRound::Nothing
+                    && self.on_line_of_host_new(&c)
+                {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
                 } else if !pinned && !worksheet {
                     return unsupported(
