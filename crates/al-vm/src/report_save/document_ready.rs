@@ -65,6 +65,12 @@ pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
     al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
 }
 
+/// The "report was empty" error of a run that renders and gave no dataset row.
+pub(crate) fn empty_run() -> Signal {
+    let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
+    Signal::Error(Box::new(empty))
+}
+
 /// The document of a run that renders: a PDF placeholder whose content is refused.
 pub(crate) fn run_document(schema: &Schema) -> Result<BlobRef, Signal> {
     let document = al_builtins::stream::new_blob();
@@ -247,16 +253,16 @@ impl Session {
             }
             return handed;
         }
-        if !run.wrote_row.get() {
-            return Ok(());
+        if run.facts.served() {
+            return self.raise_run_events_after(run, schema, since);
         }
-        let mut replaced = false;
-        if self.run_document_is_seen(schema, at) {
+        if run.wrote_row.get() && self.run_document_is_seen(schema, at) {
             // `since` is the start of the run: a selection row a trigger has removed again still counts.
             self.refuse_rebound_run_events(schema, since)?;
-            replaced = self.raise_run_document(schema)?;
+            assume(Assumption::ReportDocumentReadyEvent);
+            self.raise_run_document(schema)?;
         }
-        self.raise_run_events_after(run, schema, replaced, since)
+        Ok(())
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
@@ -337,15 +343,13 @@ impl Session {
             ));
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
-        Err(Signal::Error(Box::new(empty)))
+        Err(empty_run())
     }
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
-    /// output, so a subscriber's Success (the answer) changes nothing here.
-    fn raise_run_document(&mut self, schema: &Schema) -> Result<bool, Signal> {
+    /// output, so a subscriber's Success (the answer) changes nothing here. The caller names the assumption.
+    pub(crate) fn raise_run_document(&mut self, schema: &Schema) -> Result<bool, Signal> {
         let document = run_document(schema)?;
-        assume(Assumption::ReportDocumentReadyEvent);
         let made = Document {
             blob: &document,
             documenttype: (schema.report().default_layout_kind == "rdlc").then(|| Format::Pdf.content_type()),

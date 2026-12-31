@@ -45,7 +45,7 @@ impl Session {
         }
         let at = self.bound_at();
         let since = self.since(at, false);
-        self.refuse_run_layout_events(schema, at)?;
+        self.plan_run_events(run, schema, since)?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             return unsupported(format!(
@@ -125,12 +125,14 @@ impl Session {
                 if rendered {
                     self.refuse_state_at_end_of_save(schema)?;
                 }
+            } else if run.facts.served() {
+                // BC read the layout and the printer before the triggers, and who is bound is asked at each event.
             } else if ran.is_ok() || rendered && self.report_management_state_unmeasured(schema, since)? {
                 // A run that ends normally asks for a subscriber bound on the way too.
                 self.refuse_rebound_run_events(schema, since)?;
             }
         }
-        if run.dataset {
+        if run.dataset || run.facts.heard() {
             return ran;
         }
         match ran {

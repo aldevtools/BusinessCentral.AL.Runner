@@ -220,14 +220,30 @@ impl Session {
     /// Whether "Report Layout Selection", "Custom Report Layout" or "Printer Selection" holds a row for the report (a
     /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
     pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.has_layout_row(schema)? || self.has_printer_row(schema)?)
+    }
+
+    fn has_layout_row(&self, schema: &Schema) -> Result<bool, Signal> {
         let id = self.report_id(schema)?;
-        let tables = [
-            (REPORT_LAYOUT_SELECTION, id),
-            (CUSTOM_REPORT_LAYOUT, id),
-            (PRINTER_SELECTION, id),
-            (PRINTER_SELECTION, 0),
-        ];
-        for (table, report) in tables {
+        self.has_row_of_report(&[(REPORT_LAYOUT_SELECTION, id), (CUSTOM_REPORT_LAYOUT, id)])
+    }
+
+    /// Whether ReportManagement's GetPrinterName may read a Printer Selection row for the report.
+    pub(crate) fn has_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        self.has_row_of_report(&[(PRINTER_SELECTION, id), (PRINTER_SELECTION, 0)])
+    }
+
+    /// Whether anything can select another layout for a run than the report's own: a design-time selection, a layout row of
+    /// the company, a custom layout or a tenant selection.
+    pub(crate) fn has_layout_selection(&mut self, schema: &Schema) -> Result<bool, Signal> {
+        Ok(self.design_time_selection().is_some()
+            || self.has_layout_row(schema)?
+            || self.tenant_selection_class(schema)?.0.is_some())
+    }
+
+    fn has_row_of_report(&self, tables: &[(u32, i32)]) -> Result<bool, Signal> {
+        for &(table, report) in tables {
             let Some(t) = self.table_def(table) else {
                 continue;
             };
@@ -363,18 +379,19 @@ impl Session {
         holds.then_some(design_time)
     }
 
-    /// The one subscriber the registry holds for `event` of Reporting Triggers in `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`
-    /// (it registers Base Application's ReportManagement only, `events::Registry::build`).
+    /// The subscriber of Base Application's ReportManagement to `event` of Reporting Triggers, one of
+    /// `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS`.
     fn report_management_subscriber(&self, event: &str) -> Option<(usize, usize)> {
-        let subs = self
-            .engine
-            .events
-            .subscribers
-            .get(&(crate::events::REPORTING_TRIGGERS, event.to_string()))?;
-        match subs.as_slice() {
-            [s] if !s.manual => Some((s.object, s.routine)),
-            _ => None,
-        }
+        let program = &self.engine.program;
+        let own = |object: usize| {
+            let o = &program.objects[object];
+            (program.apps.get(o.app as usize)).is_some_and(|a| al_ir::is_report_management(o.id, &o.name, &a.id))
+        };
+        (self.engine.events.subscribers)
+            .get(&(crate::events::REPORTING_TRIGGERS, event.to_string()))?
+            .iter()
+            .find(|s| !s.manual && own(s.object))
+            .map(|s| (s.object, s.routine))
     }
 
     /// Raises `event` of Reporting Triggers to subscriber `to` alone.
@@ -467,6 +484,6 @@ fn class_of(schema: &Schema, kind: &str, property_rdlc: bool) -> RowClass {
     }
 }
 
-fn layout_type(n: i32) -> Value {
+pub(crate) fn layout_type(n: i32) -> Value {
     Value::Option(n, LAYOUT_TYPES.iter().map(|m| m.to_string()).collect())
 }
