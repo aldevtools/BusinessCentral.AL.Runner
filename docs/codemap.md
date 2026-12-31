@@ -186,6 +186,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
+- `pages/new_row_links.rs`: What parts link from a Create page's unsaved row. Entry: `started_value`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.

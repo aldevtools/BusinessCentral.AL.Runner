@@ -27,9 +27,9 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
-    /// The host's new row was stored: as `Plain`, except a part that stands on a row of the values the new row started with, on a
-    /// page a measured Create action opened: its link did not change and it reads nothing (corpus-pr3173 "Obs Cell"
-    /// R01_RealActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
+    /// The host's new row was stored: as `Plain`, except a part that links set values the new row started with, on a page a
+    /// measured Create action opened: its link did not change and it reads nothing
+    /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
     Stored,
     /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
     /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs

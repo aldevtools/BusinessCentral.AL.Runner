@@ -237,7 +237,7 @@ impl Session {
     /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
     /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
     /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`). `Activate()` on a Card or Document raises it at once
-    /// and validates nothing (corpus-pr3173 O01_Activate, A01_ActivateOther).
+    /// and validates nothing (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ActivateLinkedField, _ActivateOtherField).
     pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());

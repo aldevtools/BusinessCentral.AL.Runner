@@ -1,6 +1,7 @@
 //! What the SubPageLink of a part reads from a host row that is new and not stored yet: the row as it started, after the filters
 //! stamped it and OnNewRecord ran (`PageState::draft_start`), when a measured action with `RunPageMode = Create` opened the page
-//! (corpus-pr3173 "Obs Cell" T02_Lines `lines:OnAfterGetCurrRecord [Order,]`, R00_Real `info:OnAfterGetCurrRecord [H2]`). What
+//! (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart `lines:OnAfterGetCurrRecord [Order,]`,
+//! corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether `info:OnAfterGetCurrRecord [H2]`). What
 //! the test typed since is not read. Every other new row links the blank value (`Session::link_filters`). On such a page a
 //! SetValue also makes a part read again whose link holds a blank value, though the field it set is not in the link
 //! (`Session::set_value_rereads_blank_link`).
@@ -37,9 +38,10 @@ impl Session {
 
     /// Whether a SetValue on the new row of `host` makes the part `control` read again though the field it set is not in the
     /// part's link: the part links a blank value. A part whose link values are all set reads only when one of them changes
-    /// (corpus-pr3173 "Obs Cell" R04_RealSetLinked: after `page:OnValidate` three `lines:OnAfterGetCurrRecord`).
+    /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherSetValue: after `page:OnValidate` three `lines:OnAfterGetCurrRecord`).
     pub(super) fn set_value_rereads_blank_link(&self, host: &St, control: usize) -> bool {
-        self.all_link_values(host, control, false).is_some_and(|all_set| !all_set)
+        self.all_link_values(host, control, false)
+            .is_some_and(|all_set| !all_set)
     }
 
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with

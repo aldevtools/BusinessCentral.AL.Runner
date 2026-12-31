@@ -21,8 +21,8 @@ use crate::{Engine, Session, Signal};
 pub(in crate::pages) const OUTSIDE_VIEW_OF_CREATE: &str =
     "a page an action opened with RunPageMode = Create after it inserted a new row outside its filters (not pinned)";
 
-/// The same after `Activate()` inserted the row there: only `Close` is measured (corpus-pr3173 O01_Activate,
-/// A01_ActivateOther: the error, then `OnQueryClosePage(OK)` and the row stays stored).
+/// The same after `Activate()` inserted the row there: only `Close` is measured
+/// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ActivateLinkedField, _ActivateOtherField: the error, then `OnQueryClosePage(OK)` and the row stays stored).
 pub(in crate::pages) const ACTIVATED_OUTSIDE_VIEW_OF_CREATE: &str = "a page an action opened with RunPageMode = Create after Activate() inserted a new row outside its filters (not pinned)";
 
 /// Whether `call` is a control value read, `Editable` or `Close` of a page in the state [`OUTSIDE_VIEW_OF_CREATE`]
@@ -188,7 +188,8 @@ fn reads_host_row(ro: &ir::RunObject) -> bool {
 }
 
 /// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
-/// for an action of [`reads_host_row`] (no effect there: corpus-pr3173 T04_Refresh, H04_Refresh).
+/// for an action of [`reads_host_row`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
+/// _HostRefreshOnActivate).
 fn stated_properties_measured(engine: &Engine, page: usize, ro: &ir::RunObject) -> bool {
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
@@ -252,7 +253,7 @@ impl Session {
     /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher
     /// (`"LT RCV Launcher"`): a Card the test opened with OpenEdit or OpenView, no part, mode not switched, not in lookup mode, which
     /// states no `SourceTableView` and only the properties of [`stated_properties_measured`]; it stands on a stored row
-    /// of a Rec that is not temporary and holds no filter but on a FlowFilter field (corpus-pr3173 H05_FlowFilter); a linked field is a Normal field that holds a non-blank Code.
+    /// of a Rec that is not temporary and holds no filter but on a FlowFilter field; a linked field is a Normal field that holds a non-blank Code.
     /// An action without both reads nothing of the host.
     fn create_onto_host_measured(&self, host: &St, ro: &ir::RunObject) -> bool {
         let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
@@ -273,7 +274,8 @@ impl Session {
         let (rec, host) = (rec.borrow(), host.borrow());
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
-        // Only a host the action reads gets here ([`reads_host_row`]): corpus-pr3173 H01_OpenView, H05_FlowFilter.
+        // Only a host the action reads gets here ([`reads_host_row`]):
+        // corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView, _HostFlowFilter.
         (host.test_open_edit() || host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
