@@ -142,6 +142,24 @@ impl Session {
         r
     }
 
+    /// `save_parts` of a close; the SQL range error of year 2 of a part's row at the test's Close is wrapped too.
+    pub(super) fn save_parts_at_close(
+        &mut self,
+        st: &St,
+        handler_close: Option<bool>,
+        test_close: bool,
+    ) -> Result<(), Signal> {
+        self.pages.close_save_year2 = (test_close && self.test_opened(st)).then_some(false);
+        let saved = self.save_parts(st, handler_close);
+        match (self.pages.close_save_year2.take(), saved) {
+            (Some(true), Err(Signal::Error(mut e))) => {
+                e.code = "TestWrapped".into();
+                Err(Signal::Error(e))
+            }
+            (_, saved) => saved,
+        }
+    }
+
     /// After the close of `page_close`: the error of a failed save of a page the test opened becomes TestWrapped, and the page
     /// enters the state of this module. `None` leaves the outcome to `page_close`.
     pub(super) fn after_failed_close_save(
@@ -339,11 +357,13 @@ impl Session {
 
     /// The page is at the top level (not modal, not run by a handler, no host) and no part holds an unsaved row.
     fn top_level(&self, st: &St) -> bool {
+        self.test_opened(st) && st.borrow().parts.iter().all(|(_, p)| !p.borrow().dirty)
+    }
+
+    /// The page the test itself opened: not modal, no part, no page handler running.
+    fn test_opened(&self, st: &St) -> bool {
         let s = st.borrow();
-        !s.modal
-            && s.host.is_none()
-            && self.ui_state.page_handler_depth == 0
-            && s.parts.iter().all(|(_, p)| !p.borrow().dirty)
+        !s.modal && s.host.is_none() && self.ui_state.page_handler_depth == 0
     }
 
     /// The close action of a page that saves nothing of its changed row at Close, clean or failing: a
