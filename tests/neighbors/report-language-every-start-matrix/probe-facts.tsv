@@ -1,9 +1,18 @@
 # axis	value	cell
 source of the language	none	corpus-pr3103:"Test Report Language Texts"/TextSources_NothingAssigned_SourceTexts
 source of the language	OnInitReport	corpus-pr3103:"Test Report Language Texts"/TextSources_Init1031_EveryTextInDeDE
+source of the language	OnPreReport	corpus-pr3103:"Test Report Language Units"/PreReport1031Only_TextsInDeDE
 source of the language	variable	corpus-pr3103:"Test Report Language Texts"/TextSources_Variable1031_TextsInDeDE
 source of the language	surrounding report	corpus-pr3103:"Test Report Language Texts"/NestedSaveAs_Outer1031_InnerNone_InnerTakesOuterLanguage
-source of the language	session	corpus-pr3103:"Test Report Language Texts"/TextSources_Session3079_CaptionClassGlobalLanguageIs1033
+source of the language	session	corpus-pr3103:"Test Report Language Units"/Session1031_TextsInDeDE
 dataset language	1031	corpus-pr3103:"Test Report Language Texts"/TextSources_Init1031_EveryTextInDeDE
-dataset language	2057	corpus-pr3103:"Test Report Language Texts"/TextSources_Init2057_NoTranslationFile_SourceAndENUTexts
+dataset language	2057	corpus-pr3103:"Test Report Language Units"/Session2057_TextsInEnGB
 dataset language	3079	corpus-pr3103:"Test Report Language Texts"/TextSources_Init3079_DeATUnitElseDeDEUnit
+dataset language	1033	corpus-pr3103:"Test Report Language Units"/Units_Session1033_EnUSUnitBeforeSource
+kind of SaveAs	variable	corpus-pr3103:"Test Report Language Texts"/TextSources_Variable1031_TextsInDeDE
+kind of SaveAs	static	corpus-pr3103:"Test Report Language Units"/StaticSaveAs_Session1031_TextsInDeDE
+translation unit taken	own culture	corpus-pr3103:"Test Report Language Units"/Units_Variable2057_EnGBUnitElseEnUSUnit
+translation unit taken	primary language	corpus-pr3103:"Test Report Language Units"/Units_Session3079_DeDEUnitBeforeEnUSUnit
+translation unit taken	en-US	corpus-pr3103:"Test Report Language Units"/Units_Session1031_DeDEUnitElseEnUSUnit
+FormatRegion with OnPreReport	none	corpus-pr3103:"Test Report Language Units"/PreReport1031Only_TextsInDeDE
+FormatRegion with OnPreReport	property	corpus-pr3103:"Test Report Language Units"/FormatRegionProperty_PreReport1031_TextsInDeDE

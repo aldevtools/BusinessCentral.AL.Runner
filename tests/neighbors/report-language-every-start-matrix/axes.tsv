@@ -1,5 +1,9 @@
-# gate: al-vm/src/reports/dataset_language.rs, start_dataset_language and dataset_text. The cells are a local run of the 28
-# series; their tests are committed for corpus PR 3103 and not pushed yet. OnPreReport and session 1031|2057 are measured
-# (cells M_0_1_0_E, M_0_0_0_1, M_0_0_0_2) and have no corpus test.
-source of the language	cells	none|OnInitReport|variable|surrounding report|session
-dataset language	cells	1031|2057|3079
+# gate: al-vm/src/reports/dataset_language.rs, start_dataset_language, trigger_language_measured and dataset_text; the lookup
+# is al-vm/src/query_captions.rs, dataset_source_text. The cells are local runs of the 28 series (the header: of the 29
+# series too); their tests are written for corpus PR 3103, codeunits "Test Report Language Texts" and
+# "Test Report Language Units".
+source of the language	cells	none|OnInitReport|OnPreReport|variable|surrounding report|session
+dataset language	cells	1031|2057|3079|1033
+kind of SaveAs	cells	variable|static
+translation unit taken	cells	own culture|primary language|en-US
+FormatRegion with OnPreReport	cells	none|property

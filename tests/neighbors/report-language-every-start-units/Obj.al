@@ -183,14 +183,15 @@ codeunit 50102 "N Run"
         exit(Read(Blob));
     end;
 
+    // One entry of the Labels block.
     procedure Has(Xml: Text; Name: Text; Value: Text)
     var
-        Want: Text;
+        Open: Text;
         P: Integer;
     begin
-        Want := '<' + Name + '>' + Value + '</' + Name + '>';
-        if StrPos(Xml, Want) = 0 then begin
-            P := StrPos(Xml, '<' + Name + '>');
+        Open := '<Label name="' + Name + '">';
+        if StrPos(Xml, Open + Value + '</Label>') = 0 then begin
+            P := StrPos(Xml, Open);
             if P = 0 then
                 Error('%1: missing', Name);
             Error('%1: want %2, got %3', Name, Value, CopyStr(Xml, P, 60));
@@ -221,6 +222,7 @@ codeunit 50102 "N Run"
         if StrPos(Xml, 'Report TxtCap-US') = 0 then
             Error('ObjectId: not TxtCap-US');
         if StrPos(Xml, '<ReportCaption>') > 0 then
-            Has(Xml, 'ReportCaption', 'TxtCap-US');
+            if StrPos(Xml, '<ReportCaption>TxtCap-US</ReportCaption>') = 0 then
+                Error('ReportCaption: not TxtCap-US');
     end;
 }
