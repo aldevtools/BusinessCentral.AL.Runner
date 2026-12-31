@@ -64,6 +64,5 @@ RE Tests::PrintReadySuccess	ASSUMED ran-after-refused-step,report-run-without-ou
 RE Tests::QuitInOnPreReport	ASSUMED ran-after-refused-step,report-run-without-output
 RE Tests::SuccessReachesThePlatformSubscriber	ASSUMED ran-after-refused-step,report-run-without-output
 RE Tests::TrayChangesNothing	ASSUMED ran-after-refused-step,report-run-without-output
-RE Unseen Tests::ServedRdlcRun	ASSUMED ran-after-refused-step,report-run-without-output
 RE User Printer Tests::Rdlc	ASSUMED report-run-without-output
 RE User Printer Tests::Word	ASSUMED report-run-without-output

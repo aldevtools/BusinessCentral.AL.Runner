@@ -56,9 +56,8 @@ pub(crate) enum ReadySeen {
 pub(crate) struct Since {
     /// The manual bindings the first check read.
     pub at: BoundAt,
-    /// ReportManagement's own subscribers are not exempt whatever the state is now: a save held a design-time layout
-    /// selection before its selection events, which clear it, or a run raises no events while somebody listens
-    /// (`report_placeholder::run_events`, `since_unserved`).
+    /// A save held a design-time layout selection before its selection events, which clear it. A run raises none before its
+    /// checks and passes `false`.
     pub held: bool,
     /// `ReportState::management_state_seen` then.
     pub seen: u64,

@@ -144,15 +144,7 @@ impl Session {
         if served {
             return self.refuse_unserved_layout_events(schema, since);
         }
-        self.refuse_run_layout_events(schema, self.since_unserved(since))
-    }
-
-    /// `since` for a run that is not served: BC calls the listeners of its events and this runtime does not, so while one
-    /// may run, ReportManagement's own subscribers refuse the run like any other
-    /// (corpus-pr3144:"Test Report Events"/Forwards_Excel_CalledPerRoute).
-    fn since_unserved(&self, since: Since) -> Since {
-        let held = since.held || SERVED.iter().any(|event| self.run_event_listened(event, since.at));
-        Since { held, ..since }
+        self.refuse_run_layout_events(schema, since.at)
     }
 
     /// The events before OnPreReport, for a run whose layout and printer the caller checked.
@@ -226,12 +218,7 @@ impl Session {
     /// Refuses a run that ends without a document (no dataset row, or a Quit) while the test sees a subscriber: no cell
     /// measures it for a run that is not served.
     pub(super) fn refuse_run_events_without_document(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
-        self.refuse_run_events(
-            schema,
-            NOT_SERVED,
-            "in a run without a document",
-            self.since_unserved(since),
-        )
+        self.refuse_run_events(schema, NOT_SERVED, "in a run without a document", since)
     }
 
     /// Where BC raises the events of a run that renders and is not served: the first check ran at `since`, so a subscriber
@@ -242,7 +229,6 @@ impl Session {
         if !rebound && !self.report_management_state_unmeasured(schema, since)? {
             return Ok(());
         }
-        let since = self.since_unserved(since);
         self.refuse_run_layout_subscribers(schema, since)?;
         let why = match rebound {
             true => "and a binding that changed during the run",
@@ -254,16 +240,15 @@ impl Session {
     /// Whether a subscriber of any loaded app, seen by the test or not (its body is compiled, al-sema `check::demand`), runs
     /// for one of the events now.
     fn run_events_heard(&self) -> bool {
-        let now = self.bound_at();
-        SERVED.iter().any(|event| self.run_event_listened(event, now))
+        SERVED.iter().any(|event| self.run_event_listened(event))
     }
 
-    /// Whether a subscriber other than ReportManagement's own runs when the event is raised, seen by the test or not. A
-    /// Manual one counts as [`Session::unraised_active`] says for `at`.
-    fn run_event_listened(&self, event: &RunEvent, at: crate::dispatch::BoundAt) -> bool {
+    /// Whether a subscriber other than ReportManagement's own runs when the event is raised now, seen by the test or not.
+    fn run_event_listened(&self, event: &RunEvent) -> bool {
+        let now = self.bound_at();
         let listens = |publisher: &str, name, but| {
             (self.engine.events)
-                .unraised_subscriber(publisher, Some(name), but, &|u| self.unraised_active(u, at))
+                .unraised_subscriber(publisher, Some(name), but, &|u| self.unraised_active(u, now))
                 .is_some()
         };
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
