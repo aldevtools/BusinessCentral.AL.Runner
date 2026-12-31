@@ -344,7 +344,8 @@ impl Session {
         let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
         let invokes = on_control && call == TestCall::Other(Invoke);
         let closes = call == TestCall::Page(Close);
-        if line.opened_row_left() && !line.answered_off_row(call, invokes, property_read) {
+        let sets_var = on_control && matches!(call, TestCall::Write(_)) && !types_field;
+        if line.opened_row_left() && !line.answered_off_row(call, invokes || sets_var, property_read) {
             return self.leave_filter_line(st);
         }
         let after_error_unruled =
@@ -1039,7 +1040,7 @@ impl Session {
         self.client_stand(st, line, view, at)?;
         let mut top = self.client_load(st, line, view, (at, -1), load_size())?;
         line.load_above = false;
-        if top > 0 && view.ends != Some(EndsAbove::FirstLoad) {
+        if top > 0 && matches!(view.ends, None | Some(EndsAbove::SecondLoad)) {
             self.client_stand(st, line, view, at)?;
             let first = top;
             let loads = if view.ends.is_some() { 2 } else { 1 };
@@ -1054,7 +1055,7 @@ impl Session {
             }
         }
         let mut to_end = true;
-        if view.ends.is_some() {
+        if matches!(view.ends, Some(EndsAbove::FirstLoad | EndsAbove::SecondLoad)) {
             assume(Assumption::ListFilterRefreshLongViewCalls);
             to_end = false;
         } else if last + 1 < view.rows.len() {

@@ -136,7 +136,10 @@ impl Session {
         };
         let mut view = self.client_view(&row)?;
         let at = view.at;
-        view.ends = Self::loads_end_above(st, &line, &view);
+        view.ends = match self.ends_on_last_row(st, &line, &view, !kept) {
+            true => Some(EndsAbove::LastRow),
+            false => Self::loads_end_above(st, &line, &view),
+        };
         // No cell: a page that held rows above its row, not after Next.
         if view.ends == Some(EndsAbove::SecondLoad) {
             return Ok(false);

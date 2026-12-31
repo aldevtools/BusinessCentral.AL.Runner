@@ -23,6 +23,8 @@ enum EmptyView {
 }
 
 /// The row triggers a page runs, in the order of `ROW_TRIGGERS`: OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord.
+const RUNS_NONE: [bool; 3] = [false; 3];
+const RUNS_NEW: [bool; 3] = [false, false, true];
 const READS_ROWS: [bool; 3] = [false, true, false];
 const READS_AND_NEW: [bool; 3] = [false, true, true];
 const READS_AND_CURRENT: [bool; 3] = [true, true, false];
@@ -34,6 +36,9 @@ struct FilterShape {
     row_rule: bool,
     /// The page of `row_rule` runs OnAfterGetRecord alone: its cells also open on a later row.
     any_row: bool,
+    /// The page of `row_rule` does not run OnAfterGetRecord. Only a view without rows has a rule: with rows the page shows the
+    /// right one without these rules (corpus PR 3115, "LT ORZ Tests": `J_Plain_*`, `J_Edit_*`, `J_N_*`).
+    only_empty: bool,
     /// The OnValidate removed the filter of a field.
     removes: bool,
 }
@@ -56,12 +61,13 @@ impl FilterLine {
         self.opened && self.main_refuses
     }
 
-    /// The test calls with a cell after the page left that row: a value read, a control's property (`property_read`), an
-    /// action (`invokes`) and Close (corpus PR 3099, "LT ORF Tests": Base03_Next), and on the empty view a SetValue back to
-    /// the opening view (the same codeunit, Base03_Empty). No cell moves the page, starts a row or types on a row from there.
-    pub(super) fn answered_off_row(&self, call: TestCall, invokes: bool, property_read: bool) -> bool {
+    /// The test calls with a cell after the page left that row: a value read, a control's property (`property_read`), Close
+    /// (corpus PR 3099, "LT ORF Tests": Base03_Next), and a call `runs_code`: an action (the same test) or a SetValue of a
+    /// control bound to a page variable (corpus PR 3115, "LT ORZ Tests": `H_dt_next_*`, `M_L_next`, `M_L_prev`); on the empty
+    /// view every SetValue (Base03_Empty). No cell moves the page, starts a row or types on a row from there.
+    pub(super) fn answered_off_row(&self, call: TestCall, runs_code: bool, property_read: bool) -> bool {
         call == TestCall::Page(PageMethod::Close)
-            || invokes
+            || runs_code
             || property_read
             || Session::call_reads_row(call)
             || (self.cursor.is_none() && matches!(call, TestCall::Write(_)))
@@ -99,7 +105,7 @@ impl Session {
             && (off
                 || s.open_editable == OpenEditable::Unset
                 || s.open_editable == OpenEditable::InOpenPage(true)
-                    && [READS_ROWS, READS_AND_NEW, READS_AND_CURRENT].contains(&runs))
+                    && [RUNS_NONE, RUNS_NEW, READS_ROWS, READS_AND_NEW, READS_AND_CURRENT].contains(&runs))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
             && (s.editable_preset.is_none() || s.modal && runs == READS_ROWS && s.editable_preset == Some(true));
@@ -136,6 +142,11 @@ impl Session {
         let Some(shape) = self.opened_row_filter(st, start) else {
             return Ok(false);
         };
+        if earlier.is_none() && shape.row_rule && self.opened_without_rows(st)? {
+            assume(Assumption::ListFilterRefreshOpenedRow);
+            self.show_new_line_of_empty_view(st, true, false)?;
+            return Ok(true);
+        }
         // A second filter on a row has a rule while the view is the opening one (the same value again, or back). A different
         // one, and a filter that goes away, have the cells of `row_rule` (corpus PR 3115, "LT ORZ Tests": the `H_`, `K_` and
         // `M_` cells).
@@ -157,7 +168,7 @@ impl Session {
         let back = line.on_row()
             || shape.row_rule
             || crate::records::same_filters(&line.opening_filters, &self.page_rec(st).borrow().filters);
-        if rows > 0 && !back {
+        if rows > 0 && (!back || shape.only_empty) {
             return Ok(false);
         }
         let shows = self.empty_view_shows(st);
@@ -280,9 +291,7 @@ impl Session {
             header_filter_group(f)
                 && key.last() == Some(&f.field)
                 && key.len() > 1
-                && others
-                    .iter()
-                    .any(|o| crate::records::same_filters(std::slice::from_ref(o), std::slice::from_ref(f)))
+                && crate::records::has_filter(others, f)
         };
         let measured = |f: &FieldFilter, others: &[FieldFilter]| field_ok(f) || stays(f, others);
         let group_kept =
@@ -290,11 +299,11 @@ impl Session {
         let list = !modal && matches!(page_type, Some(al_ir::PageType::List));
         // The pages: the List and the modal Worksheet with OnAfterGetRecord alone and `CurrPage.Update(false)`; the List also
         // with the two other save calls (`E_update_*`, `E_save_*`), and opened for edit with OnNewRecord or
-        // OnAfterGetCurrRecord beside it (`E_onnew_*`, `J_NG_*`, `E_curr_*`).
+        // OnAfterGetCurrRecord beside it (`E_onnew_*`, `J_NG_*`, `E_curr_*`), or without OnAfterGetRecord (`only_empty`).
         let update_only = matches!(ran.saves.as_slice(), [Update(false)]);
         let page_measured = match runs {
             READS_ROWS => list || sheet && update_only,
-            READS_AND_NEW | READS_AND_CURRENT => list && update_only && st.borrow().mode == PageMode::Edit,
+            RUNS_NONE | RUNS_NEW | READS_AND_NEW | READS_AND_CURRENT => list && update_only && st.borrow().mode == PageMode::Edit,
             _ => false,
         };
         let row_rule = page_measured
@@ -328,6 +337,7 @@ impl Session {
         served.then_some(FilterShape {
             row_rule,
             any_row: row_rule && runs == READS_ROWS,
+            only_empty: row_rule && [RUNS_NONE, RUNS_NEW].contains(&runs),
             removes,
         })
     }
@@ -371,6 +381,9 @@ impl Session {
     /// other pages keep the answer without these rules there: BC reads the rows of that open in another order (al-runner
     /// issue 12563).
     fn opened_row_has_cell(&mut self, st: &St, start: &ValidateStart, shape: FilterShape) -> Result<bool, Signal> {
+        if shape.only_empty {
+            return Ok(self.stands_where_opened(st, MoreCalls::VarWrites));
+        }
         let calls = match shape.row_rule && !st.borrow().modal {
             true => MoreCalls::GoToKeyFirst,
             false => MoreCalls::OtherTableDeleted,
@@ -459,7 +472,42 @@ impl Session {
         let rec = self.page_rec(st);
         let fresh = self.initial_fields(rec.borrow().table as usize);
         rec.borrow_mut().fields = fresh;
+        // xRec holds no row either (corpus PR 3115, "LT ORZ Tests": `D_first_none`, `E_view_none` `A0x0`).
+        self.set_xrec(st);
         Ok(())
+    }
+
+    /// A List that runs OnNewRecord and opened on a table without rows: the refresh shows the new-row line again (corpus PR
+    /// 3115, "LT ORZ Tests": `J_N_empty`, `J_NG_empty`, `J_NGEdit_empty` `V0x0;v0x0;N;N;`). With DelayedInsert
+    /// `filter_line_refresh` owns that (`J_Lic_empty`).
+    fn opened_without_rows(&mut self, st: &St) -> Result<bool, Signal> {
+        let runs = ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t));
+        let on_line = {
+            let s = st.borrow();
+            s.cursor == Cursor::NewLine && s.placeholder_line && s.new_line && !s.modal
+        };
+        if !on_line
+            || ![RUNS_NEW, READS_AND_NEW].contains(&runs)
+            || self.page_property_true(st, "DelayedInsert")
+            || self.empty_view_shows(st) != EmptyView::Line
+            || !self.var_control_written_after(st, false, MoreCalls::VarWrites)
+        {
+            return Ok(false);
+        }
+        let mut table = self.page_rec(st).borrow().clone();
+        table.filters = Vec::new().into();
+        Ok(self.view_rows(&Rc::new(RefCell::new(table)), 1)?.is_empty())
+    }
+
+    /// Whether the fill of a page with OnAfterGetRecord alone ends with its first load above although the view holds more rows
+    /// above: from the last row of the view, where a filter just took it (`moved`), and after an action on the modal
+    /// Worksheet (corpus PR 3115, "LT ORZ Tests": `G_L60_prev`, `G_W60_prev` `R29-9`; the List reads all after an action).
+    pub(super) fn ends_on_last_row(&self, st: &St, line: &FilterLine, view: &ClientView, moved: bool) -> bool {
+        line.opened
+            && !line.back_from_line
+            && (moved || line.main_refuses && st.borrow().modal)
+            && view.at + 1 == view.rows.len()
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
     }
 
     /// After an action on that line whose code left Rec, its filters and the page's table alone: the line shows again, and a

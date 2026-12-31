@@ -45,6 +45,8 @@ pub(super) enum MoreCalls {
     OtherTableDeleted,
     /// Those gaps, and a GoToKey that found its row as the first call (corpus PR 3115, "LT ORW Tests": the `L_` cells).
     GoToKeyFirst,
+    /// The calls of `GoToKeyFirst`, and SetValues of controls bound to page variables ("LT ORZ Tests": `J_*_same_none`).
+    VarWrites,
 }
 
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
@@ -570,9 +572,9 @@ impl Session {
             .iter()
             .filter(|c| !c.failed)
             .skip(usize::from(
-                more == MoreCalls::GoToKeyFirst && Self::went_to_key(earlier.first()),
+                matches!(more, MoreCalls::GoToKeyFirst | MoreCalls::VarWrites) && Self::went_to_key(earlier.first()),
             ))
-            .all(|c| c.call == TestCall::Read && !c.no);
+            .all(|c| (c.call == TestCall::Read && !c.no) || (more == MoreCalls::VarWrites && var_write(c.call)));
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

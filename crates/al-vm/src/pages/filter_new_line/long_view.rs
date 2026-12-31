@@ -14,6 +14,8 @@ use super::*;
 pub(super) enum EndsAbove {
     /// With the first load above.
     FirstLoad,
+    /// With the first load above, and the fill holds the last row of the view (`ends_on_last_row`).
+    LastRow,
     /// With a second load above, of up to two loads of rows.
     SecondLoad,
 }
@@ -292,7 +294,10 @@ impl Session {
         deleted: Option<usize>,
     ) -> Result<bool, Signal> {
         let mut view = self.client_view(row)?;
-        view.ends = Self::loads_end_above(st, line, &view);
+        view.ends = match self.ends_on_last_row(st, line, &view, false) {
+            true => Some(EndsAbove::LastRow),
+            false => Self::loads_end_above(st, line, &view),
+        };
         let at = view.at;
         if deleted.is_some() && at > 0 {
             return Ok(false);
