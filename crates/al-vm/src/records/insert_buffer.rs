@@ -826,6 +826,7 @@ impl Session {
             }
             None => false,
         };
+        let got_row_again = std::mem::take(&mut self.tx.got_row_again);
         // A worker of a page background task runs in a session of its own: its reads send nothing of the test session's queue
         // (pages/background-tasks/BgTaskInsertQueue.al:412).
         if self.pages.bg_worker.is_some() {
@@ -844,9 +845,10 @@ impl Session {
             return r;
         }
         // CalcFields reads the tables its FlowFields name, and one over the record's own table sends by that read
-        // (`note_indirect_read_of_queue`); over another table the rows stay queued (measured for corpus PR 3114). With an
-        // Insert's error pending it stays a send, which no cell measures.
-        if method == RecordOp::CalcFields && self.tx.open.deferred_insert.is_none() {
+        // (`note_indirect_read_of_queue`); over another table the rows stay queued. So they do at a `Get` of a row a `Get`
+        // read before, also after LockTable, and not after SelectLatestVersion (both measured for corpus PR 3114). With an
+        // Insert's error pending both stay a send, which no cell measures.
+        if (method == RecordOp::CalcFields || got_row_again) && self.tx.open.deferred_insert.is_none() {
             return r;
         }
         let (table, company) = {

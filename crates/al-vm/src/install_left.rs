@@ -499,6 +499,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         guarded_runs,
         guarded_bodies,
         xp_export_try_world,
+        got_row_again,
     } = tx;
     let fresh = crate::state::TxState::fresh();
     vec![
@@ -522,6 +523,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(deferred_by.is_none(), "tx.deferred_by"),
         reads::as_new(queue_pending.is_none(), "tx.queue_pending"),
         reads::as_new(queue_counted.is_empty(), "tx.queue_counted"),
+        reads::as_new(!got_row_again, "tx.got_row_again"),
         reads::elsewhere(
             *deferred_raised == 0,
             "tx.deferred_raised",

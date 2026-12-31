@@ -3,7 +3,8 @@
 //! An explicit `Rec.Modify`, a key assigned in OnModifyRecord and `CurrPage.SaveRecord` keep the stored spelling, and the
 //! page saves nothing more (corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling, ListSavesKeyOfOtherSpelling).
 //! After an action with a `Rec.Modify` the page shows the stored spelling, after one with `CurrPage.SaveRecord` the one the
-//! code assigned (measured for corpus PR 3114). BC saves a key the page code changed before that as a Rename
+//! code assigned, and the stored key stays at every later change and save of that page (both measured for corpus PR
+//! 3114). BC saves a key the page code changed before that as a Rename
 //! (CardFieldEditKeyOfOtherSpelling), which is not built: the page's own Modify writes Rec's spelling where the two differ
 //! only in trailing blanks, and every other such save is refused.
 //! Entry points: `modify_page_row` and `page_respells_key` (by `save_row`), `holds_kept_row` (by `saved_by_action`),

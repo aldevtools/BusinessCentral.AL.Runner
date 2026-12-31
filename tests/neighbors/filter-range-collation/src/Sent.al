@@ -1,5 +1,5 @@
 // A plain Insert is buffered: the variable holds the row's version once BC sent the row. Which steps send it, and that a Rename
-// and a used Insert give the version. Measured for corpus PR 3114.
+// and a used Insert give the version. A send gives it to the last queued row only (Queue.al). Measured for corpus PR 3114.
 table 79711 "FRC TW Child"
 {
     fields

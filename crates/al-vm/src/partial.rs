@@ -223,7 +223,7 @@ impl Session {
         let key = (t.object, version, self.commits, self.rollbacks);
         let Some(request) = r.load.list.request() else {
             drop(r);
-            self.full_get_rows.insert(key);
+            self.tx.got_row_again = !self.full_get_rows.insert(key);
             return None;
         };
         if !(fresh && r.key == 0 && self.full_get_rows.contains(&key)) {
