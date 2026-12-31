@@ -31,6 +31,20 @@ fn not_initialized() -> Signal {
     }))
 }
 
+/// `CopyArray` of interfaces, after the native filled `into`: BC copies element by element and raises at the first unset
+/// one, so the elements from there on keep what they held, `own` (corpus:"LT UNI CopyArray Tests"; assumption
+/// `unassigned-interface-read`).
+pub(crate) fn stop_at_unset_element(into: &RefCell<Vec<Value>>, own: Vec<Value>) -> Result<(), Signal> {
+    let Some(unset) = into.borrow().iter().position(|v| matches!(v, Value::Null)) else {
+        return Ok(());
+    };
+    for (cell, own) in into.borrow_mut().iter_mut().zip(own).skip(unset) {
+        *cell = own;
+    }
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+    Err(not_initialized())
+}
+
 impl Session {
     /// `value is I` / `value as I`: the instance the interface variable holds is a codeunit
     /// from `objects`. `is` is false, not an error, for an instance that does not implement `I` and
