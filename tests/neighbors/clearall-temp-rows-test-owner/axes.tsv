@@ -9,6 +9,8 @@ end of the item trigger	cells	goes on|exit|Skip|Quit
 data item of OnAfterGetRecord	cells	no column, no child item
 reportextension of the running report	cells	none|one, adds no column or data item
 reportextension trigger of the data item	cells	OnBeforePreDataItem|OnAfterPreDataItem|OnBeforeAfterGetRecord|OnAfterAfterGetRecord
+reportextensions with triggers on the item	no-shape	the gate does not count them; one and two answer alike (Ext_BaseAfterGet, and the standalone probe cells Two_*, not yet corpus cases)
+the base item's own trigger	no-shape	the gate does not read whether the base item declares it (standalone probe cells NoBase_*, not yet corpus cases)
 request page close action	cells	OK|Cancel
 return of OnQueryClosePage	cells	true
 report method that shows the request page	cells	Run|RunModal|RunRequestPage
