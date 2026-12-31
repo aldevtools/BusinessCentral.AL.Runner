@@ -387,6 +387,37 @@ codeunit 77450 "HFN Row Rule Open Tests"
         Done();
     end;
 
+    // The modal Worksheet with all three triggers and `CurrPage.Editable := false`: no row, then a second filter with rows.
+    // No cell for the way back.
+    [Test]
+    [HandlerFunctions('SheetNoRowThenRows')]
+    procedure Sheet_EditableFalse_NoRowThenRows()
+    var
+        Lines: Record "HFN Number" temporary;
+        P: Page "HFN Open Sheet";
+        I: Integer;
+    begin
+        Setup.Start(8, 0, 'false', '0');
+        for I := 1 to 8 do begin
+            Lines."No." := I;
+            Lines.Batch := I;
+            Lines.Insert();
+        end;
+        Lines.FindFirst();
+        P.SetLines(Lines);
+        P.RunModal();
+        Done();
+    end;
+
+    [ModalPageHandler]
+    procedure SheetNoRowThenRows(var P: TestPage "HFN Open Sheet")
+    begin
+        P.SelCtl.SetValue(1);
+        Note(P.NoCtl.Value());
+        P.AllCtl.SetValue(1);
+        Note(P.NoCtl.Value());
+    end;
+
     local procedure Note(Value: Text)
     begin
         Log.Add('[' + Value + ']');
@@ -399,4 +430,67 @@ codeunit 77450 "HFN Row Rule Open Tests"
         Observed := Log.Take();
         Error(Observed);
     end;
+}
+
+page 77453 "HFN Open Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "HFN Number";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(SelCtl; Sel)
+            {
+                trigger OnValidate()
+                begin
+                    Setup.Filter(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            field(AllCtl; Sel)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetFilter(Batch, '3..');
+                    CurrPage.Update(false);
+                end;
+            }
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable := false;
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Setup.Row('N', Rec);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Setup.Row('R', Rec);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Setup.Row('C', Rec);
+    end;
+
+    procedure SetLines(var Lines: Record "HFN Number" temporary)
+    begin
+        Rec.Copy(Lines, true);
+    end;
+
+    var
+        Setup: Codeunit "HFN Open Setup";
+        Sel: Integer;
 }
