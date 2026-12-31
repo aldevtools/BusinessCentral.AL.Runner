@@ -15,7 +15,7 @@ exists, when a crate has a section in two files, when this file passes 32,000 by
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, and
-lists its files after `Files:`. No `Entry:`: the symbol has the name of the file.
+counts its files and lists them after `Files:`. No `Entry:`: the symbol has the name of the file.
 
 ## Layers
 
@@ -25,7 +25,7 @@ Dependencies point down. Core crates do no OS access (ADR-006; seam: `al-host`).
 al-test-cli  corpus job: corpus, not-passing lists, pass rate    alrunner-cli  `al-runner test`
 al-testrun   test runner, install baseline, dependencies, sidecar host, explain
 al-vm        interpreter over the IR: Engine (immutable), Session (mutable state), test client
-al-sema      members -> check -> lower; produces al-ir; compile cache: provided.rs
+al-sema      members -> check (+ demand) -> lower; produces al-ir; compile cache: provided.rs
 al-cache     compile cache file (ADR-022): key, zstd blocks per object, index
 al-builtins  values, builtins by catalog overload id, filters, JSON/XML, platform tables
 al-data      Store trait, in-memory store         al-host     clock, identity, files, DotNet seam
@@ -95,7 +95,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value conversion, arithmetic, comparison. Entry: `convert`.
-- `ops_marked_text_tests.rs`: Tests of `ops::compare` on marked texts.
+- `ops_marked_text_tests.rs`: Tests of `ops::compare` on marked texts. Entry: none.
 - `ops/quotient.rs`: Number `/`; Duration `/`, `div`, `mod`. Entry: `whole_quotient`, `duration_divide`.
 - `option_members.rs`: Memberless Options. Entry: `memberless`.
 - `closing_date_days.rs`: Closing date plus or minus a whole number. Entry: `closing_date_moved`.
@@ -123,7 +123,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `stream_borrowed.rs`: .NET Blob position. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
-- `stream_position.rs`: Offset. Entry: `Position`.
+- `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
 - `stream_state.rs`: Position rule states. Entry: `state`, `use_stream`.
 - `blob_replaced.rs`: A record Blob buffer's origin. Entry: `Replaced`.
@@ -284,7 +284,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `json_vars.rs`: Json arrays; unnamed Json handles (`var` args). Entry: `ReceiverHandles`.
 - `exec/mod.rs`: Bytecode. `compile.rs`, `run.rs`, `open_branch.rs`, `types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
-- `capture.rs`: Values (ADR-030). Entry: `Session::enable_capture`.
+- `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
 - `profile_ops.rs`: Record ops per statement, shape. Entry: `OpStat`.
 - `debug.rs`: Debugger: `DebugHook`, `DebugView`. Entry: `DebugHook`.
 - `ctx.rs`: `Session` as the context natives call back into.
