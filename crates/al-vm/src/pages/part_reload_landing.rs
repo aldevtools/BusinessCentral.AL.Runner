@@ -313,12 +313,7 @@ impl Session {
     }
 
     /// The link filters `child` takes from the host's row now, and whether it stands under them.
-    pub(super) fn part_link_now(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-    ) -> Result<(Vec<FieldFilter>, bool), Signal> {
+    fn part_link_now(&mut self, host: &St, control: usize, child: &St) -> Result<(Vec<FieldFilter>, bool), Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok((Vec::new(), false));

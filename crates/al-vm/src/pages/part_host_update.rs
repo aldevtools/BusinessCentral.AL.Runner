@@ -286,25 +286,12 @@ impl Session {
             || !self.ext_after_action(st, idx).is_empty();
         let parts = st.borrow().parts.clone();
         let mut kept = Vec::new();
-        // The save of a host with both row triggers reads no part; when it changes the link, the load of a part with
-        // OnAfterGetRecord alone is the load of the action too (corpus PR 3123 cells `TA_m_ok`, `TA_m_ee`).
-        let mut relinked = Vec::new();
-        let bare = !self.declares_row_or_find_trigger(st);
-        let both = self.declares(st, "onaftergetrecord")
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord");
-        if reads && self.top_level_document_host(st) && (bare || both) {
+        if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
             for (control, child) in &parts {
                 if self.declares(child, "onaftergetrecord")
-                    && (bare || self.declares_only_after_get_record(child))
                     && self.part_held_line(st, *control, child)?.is_some()
                     && !self.part_needs_a_further_load(child)?
                 {
-                    if both {
-                        relinked.push((*control, child.clone()));
-                        continue;
-                    }
                     assume(Assumption::SubformKeepsShownLine);
                     child.borrow_mut().action_save = ActionSave::Saving(None);
                     kept.push(child.clone());
@@ -320,13 +307,7 @@ impl Session {
                 _ => ActionSave::None,
             };
         }
-        saved?;
-        for (control, child) in relinked {
-            if let (link, false) = self.part_link_now(st, control, &child)? {
-                child.borrow_mut().action_save = ActionSave::Saved(link);
-            }
-        }
-        Ok(())
+        saved
     }
 
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the
