@@ -39,3 +39,4 @@ HFN Tests::KeptThenNext_Main	ASSUMED list-filter-refresh-opened-row,ran-after-re
 HFN Tests::MovedThenType_Main	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row (corpus PR 3115)
 HFN Tests::RangeWithTwoEnds	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
 HFN Tests::SecondFilterAfterMove	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
+HFN Tests::RangeWithTwoEndsKept	ASSUMED list-filter-refresh-long-view-calls,list-filter-refresh-opened-row,ran-after-refused-step (corpus PR 3115)
