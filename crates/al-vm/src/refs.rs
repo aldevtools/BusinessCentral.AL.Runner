@@ -213,8 +213,6 @@ impl Session {
                 crate::state::RecordRefLock {
                     table: st.table,
                     company: st.company.clone(),
-                    plain: args.is_empty() && st.filters.is_empty(),
-                    positioned: st.position.is_some(),
                     at,
                 }
             };

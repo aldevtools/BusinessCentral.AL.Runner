@@ -259,7 +259,9 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
         }
         match e {
             Expr::Const(_) | Expr::BaseInstance | Expr::ThisInstance => (false, false),
-            Expr::Refused(_) | Expr::Fail { .. } | Expr::ControlAddInCall { .. } => (false, ctl),
+            Expr::Refused(_) | Expr::Fail { .. } => (false, ctl),
+            // The call always raises; its arguments run first.
+            Expr::ControlAddInCall { args, .. } => (false, args.iter().fold(ctl, |stops, a| self.expr(a).1 || stops)),
             Expr::Load(p) => self.place(p),
             Expr::VarSectionValue(a) | Expr::CompoundFieldValue(a) | Expr::Unary(UnOp::Not, a) => self.expr(a),
             Expr::TddFit { inner: a, .. }

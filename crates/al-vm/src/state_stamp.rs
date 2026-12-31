@@ -104,7 +104,7 @@ pub struct LeftStamp {
     state: StateStamp,
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
-    bindings: Vec<usize>,
+    pub(crate) bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
     random: RandomState,
