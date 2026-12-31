@@ -28,11 +28,19 @@ row meeting the other filters	unmarked, not fixed	corpus-pr3097:"GFS Key Find Fo
 row meeting the other filters	marked, not fixed	corpus-pr3097:"GFS Key Find Form Tests"/MarkedOnly_MatchingRow
 current key	primary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection
 current key	secondary	corpus-pr3097:"GFS Key Find Form Tests"/CurrentKeyAndDirection
-one value written as	V|V	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
-one value written as	V|V|V	NOT MEASURED no cell writes three or more alternatives
+one value written as	equal alternatives	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+one value written as	a range beside an equal value	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+one value written as	two different values	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
+sort fields	first fields of a longer key	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_TwoFieldKey
+sort fields	a whole declared key	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_ThreeFieldKey
+sort fields	no key starts with them	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_TwoFieldKey
+sort fields	a key that shares a primary key field	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_SharesPrimaryKeyFieldAtStart
+sort fields	two keys start with them	corpus-pr3097:"GFS Key Find Shape Tests"/CurrentKey_TwoKeysWithTheSameStart
+sort fields	a system field, or one named twice	NOT MEASURED not in the matrix
+SetAscending per field	any	NOT MEASURED not in the matrix
+key properties	Enabled = false and others	NOT MEASURED not in the matrix
 key field type	Integer	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_IntegerKey
 key field type	Code	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_CodeKey
 key field type	Guid	corpus-pr3097:"GFS Key Find Form Tests"/OneValue_SystemId
 key field type	other	NOT MEASURED no cell filters a key field of another type
-current key	sort on fields without a key	NOT MEASURED no cell sorts on fields that no key starts with
 row meeting the other filters	marked, left out	NOT MEASURED no cell marks a row the filters leave out

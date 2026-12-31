@@ -23,3 +23,6 @@ NB FO Tests::BareKeyRangeTextFindFirst	ASSUMED filter-list-class-order,missing-o
 NB FO Tests::BareMarkedRowFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097 "GFS Key Find Form Tests"/MarkedOnly_MatchingRow)
 NB FO Tests::BareKeyValueCurrentKeyFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Form Tests"/CurrentKeyAndDirection)
 NB FO Tests::BareMarkedOutsideRowFindEquals	ASSUMED filter-list-class-order (corpus PR 3085: a Find error names no MarkedOnly next to filters; the text is main's)
+NB FO Tests::BareKeyAlternativesCurrentKeyFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Form Tests"/OneValue_IntegerKey)
+NB FO Tests::BareKeylessSortFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Shape Tests"/CurrentKey_TwoFieldKey)
+NB FO Tests::BareDifferentAlternativesFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097 "GFS Key Find Form Tests"/OneValue_IntegerKey)

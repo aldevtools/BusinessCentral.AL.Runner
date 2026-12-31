@@ -352,8 +352,38 @@ codeunit 77302 "NB FO Tests"
         Head.Find('=');
     end;
 
-    // Not served, main's answer for the next three: alternatives, a sort on a field without a key, and a mark on a row
-    // the filters leave out.
+    // Served: equal alternatives fix the record, different ones do not, and a sort on a field without a key names it.
+    // Main's answer for range alternatives, a sort on a system field and a mark on a row the filters leave out.
+    [Test]
+    procedure BareDifferentAlternativesFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '55|56');
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareRangeAlternativesFindFirst()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetRange(Bare, 1);
+        Head.SetFilter(Id, '55..55|55..55');
+        Head.FindFirst();
+    end;
+
+    [Test]
+    procedure BareSystemFieldSortFindEquals()
+    var
+        Head: Record "NB FO Head";
+    begin
+        Head.SetCurrentKey(SystemCreatedAt);
+        Head.SetRange(Bare, 1);
+        Head.Find('=');
+    end;
+
     [Test]
     procedure BareKeyAlternativesCurrentKeyFindEquals()
     var
