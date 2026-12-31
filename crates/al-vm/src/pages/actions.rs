@@ -2605,9 +2605,7 @@ impl Session {
             return Ok(());
         };
         if !st.borrow().dirty {
-            self.ret_used = true;
-            let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
-            self.record_op(RecordOp::Get, &rec, &mut pk)?;
+            self.read_row_again(&rec)?;
         }
         self.moved_rec_row_before_host_refresh(st)?;
         let r = (|| {

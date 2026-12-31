@@ -2146,7 +2146,6 @@
 76433 CompanyOpen_CurrentCompany_UserLoginRows
 76601 StaleEdge_FailedGuardedRun
 76601 StaleEdge_LockThenRollback
-76601 StaleEdge_NoRowModifyAll
 76601 StaleEdge_RowDeletedAndInserted
 76601 StaleEdge_RowRenamed
 76601 StaleEdge_TruncateOtherTable
@@ -2851,11 +2850,7 @@
 77763 Return_VarParam_TempVar
 77801 AtFilter_Database_Accents
 77801 AtFilter_Temporary_Accents
-77801 Equality_Database_Expansions
 77801 Operators_Text_Compare
-77801 SetRange_Database_Ranges
-77801 SetRange_Temporary_Ranges
-77801 SortOrder_Database_TextAndCodeKey
 77803 SetFilter_DateTime_DigitTexts
 77803 SetFilter_DateTime_DigitTexts_GlobalLanguage1031
 77803 SetFilter_Date_DigitTexts
