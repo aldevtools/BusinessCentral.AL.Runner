@@ -169,10 +169,12 @@ impl Session {
     /// OnAfterGetRecord alone reads no row anew, so the row read last stays (assumed, corpus PR 3123 cells: the host moves
     /// after `GoToKey` find from it). No cell has another moving call of the part.
     pub(super) fn last_row_read_after_call(&self, st: &St, m: PageMethod) -> LastRowRead {
-        let goes_in_part = m == PageMethod::GoToKey && {
-            let s = st.borrow();
-            s.host.is_some() && s.cursor == Cursor::Row && !s.draft
-        } && self.declares_only_after_get_record(st);
+        let goes_in_part = m == PageMethod::GoToKey
+            && {
+                let s = st.borrow();
+                s.host.is_some() && s.cursor == Cursor::Row && !s.draft
+            }
+            && self.declares_only_after_get_record(st);
         if !goes_in_part {
             return LastRowRead::TestMoved;
         }
@@ -195,11 +197,7 @@ impl Session {
             s.cursor == Cursor::Row && !s.draft && !s.test_filters.is_empty()
         };
         let mut last_read = LastRowRead::TestMoved;
-        if set_filter
-            && filtered
-            && self.declares_only_after_get_record(st)
-            && !self.part_needs_a_further_load(st)?
-        {
+        if set_filter && filtered && self.declares_only_after_get_record(st) && !self.part_needs_a_further_load(st)? {
             let rec = self.page_rec(st);
             if let Some(last) = self.rows_from(&rec, 1, load_size() + 1)?.pop() {
                 last_read = LastRowRead::Row(last);
@@ -469,9 +467,14 @@ impl Session {
         let before = self.part_shown(child);
         child.borrow_mut().read_backwards = None;
         let landed = self.sync_part_landing(host, control, child, true);
-        let seen = ["onaftergetrecord", "onaftergetcurrrecord", "onfindrecord", "onnextrecord"]
-            .iter()
-            .any(|t| self.runs_row_trigger(child, t));
+        let seen = [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .iter()
+        .any(|t| self.runs_row_trigger(child, t));
         let (cursor, link, row) = self.part_shown(child);
         let as_before = cursor == before.0
             && same_link_filters(&before.1.iter().collect::<Vec<_>>(), &link)
