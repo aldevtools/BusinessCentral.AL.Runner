@@ -1912,7 +1912,7 @@ impl Session {
         let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
-        let free_read = self.free_read_of_load(&t, rec, version, via_get || via_sysid || via_find)?;
+        let free_read = self.free_read_of_load(&t, rec, version, via_get || via_sysid, via_find)?;
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);

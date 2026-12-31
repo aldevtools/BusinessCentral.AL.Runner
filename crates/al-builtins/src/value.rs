@@ -509,9 +509,10 @@ pub struct RecordState {
     /// `changed_system_id.rs`.
     pub row_id: Option<(i64, [u8; 16])>,
     /// The committed row version a read without a lock gave the buffer, before the open transaction had written or locked the
-    /// table. It counts only while the buffer holds that version. Set by every load, carried by every copy of the buffer
-    /// but a page's. Read only by al-vm `records/stale_rule.rs` `changed_since_free_read`.
-    pub free_read: Option<i64>,
+    /// table, and whether a Find gave it (a Next of that buffer is measured, `Session::free_read_after_next`). It counts only
+    /// while the buffer holds that version. Set by every load, carried by every copy of the buffer but a page's. Read only by
+    /// al-vm `records/stale_rule.rs`.
+    pub free_read: Option<(i64, bool)>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).

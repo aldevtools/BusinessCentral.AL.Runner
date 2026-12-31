@@ -1081,7 +1081,6 @@ impl Session {
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
                         self.find_load = None;
                         loaded?;
-                        self.free_read_of_walk(method, &t, rec)?;
                         Ok(Value::Boolean(true))
                     }
                     None if self.ret_used => Ok(Value::Boolean(false)),
@@ -1245,10 +1244,11 @@ impl Session {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
                             self.find_load = Some(self.next_version_how(rec, &t, forward && args.is_empty()));
+                            let from_find = rec.borrow().free_read.is_some_and(|(_, find)| find);
                             let loaded = self.load(rec, row);
                             self.find_load = None;
                             loaded?;
-                            self.free_read_of_walk(method, &t, rec)?;
+                            Self::free_read_after_next(rec, from_find);
                             moved += 1;
                         }
                         None => break,

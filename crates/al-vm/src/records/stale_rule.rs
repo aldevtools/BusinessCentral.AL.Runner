@@ -205,24 +205,38 @@ impl Session {
     /// `RecordState::free_read` of a load into `rec` that read `version`: the committed version, when the read took no lock
     /// (no level or ReadUncommitted on the variable, no FindSet(true) through it, no LockTable of the table) and the open
     /// transaction had not written the table (corpus PR 3180, "LT SW Tests" Source_*, Next_*, State_*). What another variable
-    /// locked by its own level or its FindSet(true) does not matter (State_OtherVariable*). `by_record_read`: a Get,
-    /// GetBySystemId, Find or Next. A read under another company or lock, or after a rollback, has no cell.
+    /// locked by its own level or its FindSet(true) does not matter (State_OtherVariable*). `by_get`: a Get or
+    /// GetBySystemId; `by_find`: a Find or a Next. AL code called it on the variable or through a RecordRef: a read of the
+    /// platform for a page or a report has no cell, nor has RecordRef.GetBySystemId. A read under another company or lock, or after a rollback, has no cell.
     pub(crate) fn free_read_of_load(
         &self,
         t: &TableDef,
         rec: &Rec,
         version: Option<&Value>,
-        by_record_read: bool,
-    ) -> Result<Option<i64>, Signal> {
+        by_get: bool,
+        by_find: bool,
+    ) -> Result<Option<(i64, bool)>, Signal> {
         let Some(Value::BigInteger(v)) = version else {
             return Ok(None);
         };
+        if rec.borrow().temporary {
+            // The row a buffer with the fact went into, read back (Moved_ThroughTemporary).
+            return Ok((rec.borrow().free_read).filter(|(held, _)| by_get && held == v));
+        }
+        let by_al = self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize);
+        if !by_al || !(by_get || by_find) {
+            return Ok(None);
+        }
+        Ok(self.is_free_read(t, rec, *v)?.then_some((*v, by_find)))
+    }
+
+    /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
+    /// ([`Self::free_read_of_load`]).
+    fn is_free_read(&self, t: &TableDef, rec: &Rec, v: i64) -> Result<bool, Signal> {
         let open = &self.tx.open;
         let free = {
             let r = rec.borrow();
-            by_record_read
-                && !r.temporary
-                && r.company.is_none()
+            r.company.is_none()
                 && matches!(
                     r.read_isolation.assigned(),
                     0 | crate::recmeta::ISOLATION_READ_UNCOMMITTED
@@ -236,20 +250,18 @@ impl Session {
             );
         if !free
             || !unlocked
-            || *v > self.tx.committed_row_version
+            || v > self.tx.committed_row_version
             || self.tx.rolled_back
             || open.writes.iter().any(|w| w.table == t.object)
         {
-            return Ok(None);
+            return Ok(false);
         }
-        let measured = !self.store.written_since_commit(&self.cx_for(rec, t)?, t) && self.free_read_measured(t, rec);
-        Ok(measured.then_some(*v))
+        Ok(!self.store.written_since_commit(&self.cx_for(rec, t)?, t) && self.free_read_measured(t, rec))
     }
 
     /// Whether the read that runs now on `rec` is one the cells of [`Self::free_read_of_load`] have; every other read leaves the
     /// record without the fact, so its write keeps main's answer:
     /// - code of a test method runs it: not install, upgrade, login, company-open or test runner event code;
-    /// - AL code called it on the variable or through a RecordRef: not a read of the platform for a page or a report;
     /// - `rec` is no page's Rec or xRec, also when the page's own code reads through it;
     /// - no write of the table runs, in whose trigger or subscriber the read would stand (a ModifyAll or DeleteAll is in the
     ///   write log already).
@@ -257,25 +269,17 @@ impl Session {
         let base = self.test_frame_base();
         let of_test = matches!((self.frames.get(base), self.call_stack.get(base)),
             (Some(&o), Some(f)) if !f.event && self.is_test_method(o, f.routine));
-        let by_al = self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize);
         of_test
-            && by_al
-            && !self.running_ops.borrow().iter().any(|o| o.table == t.object)
+            &&!self.running_ops.borrow().iter().any(|o| o.table == t.object)
             && self.every_page_holding_image(rec, true, |_| false)
     }
 
-    /// `method`, a Find or a Next, loaded `rec`: a FindSet or a Next with more rows in the table than one fetch may hold has no
-    /// cell.
-    pub(crate) fn free_read_of_walk(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if !matches!(method, RecordOp::FindSet | RecordOp::Next) {
-            return Ok(());
-        }
-        /// The fewest rows a fetch may hold: which row a later fetch reads, and when, is not measured.
-        const ONE_FETCH: usize = 50;
-        if rec.borrow().free_read.is_some() && self.store.committed_row_count_of(&self.cx_for(rec, t)?, t) > ONE_FETCH {
-            rec.borrow_mut().free_read = None;
-        }
-        Ok(())
+    /// A step of Next loaded `rec`. The cells have one step from the row a Find or FindSet read (`from_find`; corpus PR 3180,
+    /// "LT SW Tests" Next_Forward_WriteAfterNext, Next_Backward_WriteAfterNext). A row a loop reached by more steps, or by a
+    /// step from another read, leaves the record without the fact: which row a later fetch reads, and when, is not measured.
+    pub(crate) fn free_read_after_next(rec: &Rec, from_find: bool) {
+        let mut r = rec.borrow_mut();
+        r.free_read = r.free_read.filter(|_| from_find).map(|(version, _)| (version, false));
     }
 
     /// Whether a write through `rec` of the row `pk` raises DB:RecordChanged because the row changed since a free read gave the
@@ -294,13 +298,13 @@ impl Session {
     ) -> bool {
         let tx = &self.tx;
         let r = rec.borrow();
-        if r.free_read != Some(mine)
+        if r.free_read.is_none_or(|(version, _)| version != mine)
             || mine >= theirs
             || committed != Some(mine)
             || r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
             || r.company.is_some()
             || tx.rolled_back
-            || tx.after_none_test
+            || tx.none_tests[0]
             || !tx.lock_timeout
             || self.set_version(theirs)
         {
@@ -867,6 +871,14 @@ impl Session {
             && let Some(r) = &mut self.tx.open.reads.chain.first
         {
             r.source = ReadSource::RecordRefGet;
+        }
+        // The load does not see that AL code asked for the row (`free_read_of_load`; corpus PR 3180, "LT SW Tests"
+        // Source_RecordRefGet).
+        if matches!(got, Ok(Value::Boolean(true))) && !rec.borrow().temporary {
+            let t = self.table(rec)?;
+            let version = crate::version_entry::row_version(&t, &rec.borrow().fields);
+            let free = version != 0 && self.is_free_read(&t, rec, version)?;
+            rec.borrow_mut().free_read = free.then_some((version, false));
         }
         got
     }
