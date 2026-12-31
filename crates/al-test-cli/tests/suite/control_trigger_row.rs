@@ -410,7 +410,8 @@ const REFUSES: [(&str, &str, &str); 3] = [
     ("ASSIGN", "DD NEXT ERR SHOW CLOSE", "No SaveAbort 1:x / "),
 ];
 
-/// Cells LEmXD, LEmXX, NmXD, NmXX, CNmXX (record) and LEmID, LEmIX, NmID, NmIX, CNmID, CEmID (refuse).
+/// Cells LEmXD, LEmXX, NmXD, NmXX, CEmXD, CNmXD, CEmXX, CNmXX (record) and LEmID, LEmIX, NmID, NmIX, CNmID, CEmID, CEmIX, CNmIX
+/// (refuse).
 #[test]
 fn insert_allowed_decides_what_a_page_without_modify_does() {
     let all = "Editable = false; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;";
@@ -423,6 +424,23 @@ fn insert_allowed_decides_what_a_page_without_modify_does() {
         ),
         ("List", all, RECORDS),
         ("Card", all, RECORDS),
+        ("Card", "ModifyAllowed = false; InsertAllowed = false;", RECORDS),
+        (
+            "Card",
+            "Editable = false; ModifyAllowed = false; InsertAllowed = false;",
+            RECORDS,
+        ),
+        (
+            "Card",
+            "ModifyAllowed = false; InsertAllowed = false; DeleteAllowed = false;",
+            RECORDS,
+        ),
+        ("Card", "ModifyAllowed = false; DeleteAllowed = false;", REFUSES),
+        (
+            "Card",
+            "Editable = false; ModifyAllowed = false; DeleteAllowed = false;",
+            REFUSES,
+        ),
         ("List", "ModifyAllowed = false; DeleteAllowed = false;", REFUSES),
         ("List", "Editable = false; ModifyAllowed = false;", REFUSES),
         ("Card", "ModifyAllowed = false;", REFUSES),
@@ -430,7 +448,7 @@ fn insert_allowed_decides_what_a_page_without_modify_does() {
     ] {
         for (mode, steps, expected) in cells {
             // Without the held row a card that records at Close moves on the same way.
-            if page_type == "Card" && properties == all && steps.contains("NEXT") {
+            if page_type == "Card" && cells == RECORDS && steps.contains("NEXT") {
                 continue;
             }
             steps_end_with(

@@ -279,20 +279,13 @@ impl Session {
             Some(v) if v.eq_ignore_ascii_case("false") => false,
             Some(_) => return Ok(None),
         };
-        let deletes = !flag_denied(&engine, object, "DeleteAllowed")?;
-        // A page without modify asks InsertAllowed alone what to do (LEmXD, NmXD record; LEmIX, NmIX refuse). The cards were
-        // measured with DeleteAllowed at its default (CNmID, CEmID) and with all four flags false (CNmXX).
+        // A page without modify asks InsertAllowed alone what to do, whatever Editable and DeleteAllowed say: lists LEmXD and NmXD,
+        // cards CEmXD and CNmXD record; lists LEmIX and NmIX, cards CEmIX and CNmIX refuse.
         let rule = if !flag_denied(&engine, object, "ModifyAllowed")? {
             Rule::Saves
         } else if !flag_denied(&engine, object, "InsertAllowed")? {
-            if !list && !deletes {
-                return Ok(None);
-            }
             Rule::Refuses
         } else {
-            if !list && (editable || deletes) {
-                return Ok(None);
-            }
             Rule::RecordsAtClose
         };
         // Opened for edit (B0E, B2E) and with a part (B6): cells of pages that refuse the save only.
