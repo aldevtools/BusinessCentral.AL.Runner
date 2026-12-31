@@ -1,0 +1,9 @@
+# axis	value	cell
+source of the language	none	corpus-pr3103:"Test Report Language Texts"/TextSources_NothingAssigned_SourceTexts
+source of the language	OnInitReport	corpus-pr3103:"Test Report Language Texts"/TextSources_Init1031_EveryTextInDeDE
+source of the language	variable	corpus-pr3103:"Test Report Language Texts"/TextSources_Variable1031_TextsInDeDE
+source of the language	surrounding report	corpus-pr3103:"Test Report Language Texts"/NestedSaveAs_Outer1031_InnerNone_InnerTakesOuterLanguage
+source of the language	session	corpus-pr3103:"Test Report Language Texts"/TextSources_Session3079_CaptionClassGlobalLanguageIs1033
+dataset language	1031	corpus-pr3103:"Test Report Language Texts"/TextSources_Init1031_EveryTextInDeDE
+dataset language	2057	corpus-pr3103:"Test Report Language Texts"/TextSources_Init2057_NoTranslationFile_SourceAndENUTexts
+dataset language	3079	corpus-pr3103:"Test Report Language Texts"/TextSources_Init3079_DeATUnitElseDeDEUnit
