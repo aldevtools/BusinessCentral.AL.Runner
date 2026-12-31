@@ -1,0 +1,17 @@
+# axis	value	cell
+source field type	Code	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+source field type	Text	corpus-pr3151:"QCF Quoted Filter Tests"/CaseAtSignAndEmptyTextOnCodeAndText
+source field type	Integer	corpus-pr3151:"QCF Quoted Filter Tests"/OtherTypesReadTheTextWithTheFieldType
+source field type	Decimal	corpus-pr3151:"QCF Quoted Filter Tests"/OtherTypesReadTheTextWithTheFieldType
+source field type	Date	corpus-pr3151:"QCF Quoted Filter Tests"/OtherTypesReadTheTextWithTheFieldType
+source field type	Boolean	corpus-pr3151:"QCF Quoted Filter Tests"/OtherTypesReadTheTextWithTheFieldType
+source field type	Guid	corpus-pr3151:"QCF Quoted Filter Tests"/OtherTypesReadTheTextWithTheFieldType
+source field type	Option	corpus-pr3151:"QCF Quoted Filter Tests"/OptionValuesByNameCaptionAndOrdinal
+source field type	Enum	corpus-pr3151:"QCF Quoted Filter Tests"/OptionValuesByNameCaptionAndOrdinal
+source field type	BigInteger	NOT MEASURED no field of the probe has this type
+formula method	Sum	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+formula method	Count	corpus-pr3151:"QCF Quoted Filter Tests"/EveryFormulaMethodReadsTheQuotedText
+result of the text	rows of the filter	corpus-pr3151:"QCF Quoted Filter Tests"/RangeWildcardAndOperatorsInTheQuotedTextFilterCode
+result of the text	error at CalcFields	corpus-pr3151:"QCF Quoted Filter Tests"/TextThatIsNoValueOfTheFieldTypeRaisesAtCalcFields
+result of the text	error on length or syntax	corpus-pr3151:"QCF Quoted Filter Tests"/TooLongAndMalformedTextRaises
+session language	1033	corpus-pr3151:"QCF Quoted Filter Tests"/TextThatIsNoValueOfTheFieldTypeRaisesAtCalcFields

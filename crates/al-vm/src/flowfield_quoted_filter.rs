@@ -63,9 +63,12 @@ impl Session {
                 if *ty == RtType::Date && text.chars().any(|c| c.is_ascii_alphabetic()) {
                     return unsupported(format!("CalcFormula filter '{text}' with a date word (not measured)"));
                 }
-                // BC orders Guids otherwise than their text does, so `>{..}` would keep other rows.
-                if filter::orders_guids(&expr) {
-                    return unsupported(format!("CalcFormula filter '{text}' orders Guids (the order is not pinned)"));
+                // BC orders Guids otherwise than their text does (`>{..}` keeps other rows, cell GGT). A range or `>=`
+                // alone keeps the text order it always had here (cell GRNG agrees; the order: al-runner issue 11531).
+                if filter::orders_guids(&expr) && filter::quoted_content_marked(text) {
+                    return unsupported(format!(
+                        "CalcFormula filter '{text}' orders Guids (the order is not pinned)"
+                    ));
                 }
                 self.check_quoted_lengths(&expr, ty)?;
                 Ok(expr)
@@ -80,7 +83,10 @@ impl Session {
         let check = |v: &Value| match ops::convert(v.clone(), ty) {
             Err(Signal::Error(e)) if e.code == "StringLengthExceeded" && self.global_language() == 1033 => {
                 assume(Assumption::CalcFormulaQuotedFilterText);
-                Err(al_error_code(&e.message, "InvalidFilterExpression:StringLengthExceeded"))
+                Err(al_error_code(
+                    &e.message,
+                    "InvalidFilterExpression:StringLengthExceeded",
+                ))
             }
             _ => Ok(()),
         };
@@ -170,7 +176,11 @@ fn at_sign_error(ty: &RtType, text: &str) -> Result<String, Signal> {
         RtType::Decimal if measured => format!("{}Decimal\t{text}", filter::NOT_EVALUATED),
         RtType::Date if measured => format!("{}{text}", filter::INVALID_DATE),
         RtType::Option(_) if measured => format!("{}{text}", filter::OPTION_NOT_MEMBER),
-        _ => return unsupported(format!("CalcFormula filter '{text}' with `@` on this type (not measured)")),
+        _ => {
+            return unsupported(format!(
+                "CalcFormula filter '{text}' with `@` on this type (not measured)"
+            ));
+        }
     })
 }
 
@@ -182,7 +192,10 @@ fn is_one_value(text: &str) -> bool {
 fn is_iso_date_shape(text: &str) -> bool {
     let parts: Vec<&str> = text.split('-').collect();
     parts.len() == 3
-        && parts.iter().zip([4, 2, 2]).all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_digit()))
+        && parts
+            .iter()
+            .zip([4, 2, 2])
+            .all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The type and the value of the reader's error for a text that is no Integer or Decimal.
@@ -202,7 +215,10 @@ fn empty_right_side(text: &str) -> Option<&'static str> {
     let text = text.trim();
     let (value, reason) = match text.strip_suffix('|') {
         Some(value) => (value, filter::RIGHT_OF_OR_EMPTY),
-        None => (text.strip_suffix('&')?, "The right side of '&' operators cannot be empty."),
+        None => (
+            text.strip_suffix('&')?,
+            "The right side of '&' operators cannot be empty.",
+        ),
     };
     is_one_value(value).then_some(reason)
 }

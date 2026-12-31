@@ -8,6 +8,7 @@ table 83400 "NQ Row"
         field(4; B; Boolean) { }
         field(5; D; Date) { }
         field(6; Big; BigInteger) { }
+        field(7; G; Guid) { }
     }
     keys
     {
@@ -33,6 +34,14 @@ table 83401 "NQ Head"
         field(12; CodePercent; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where("No." = filter('A%|B'))); }
         field(13; BigUnion; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(Big = filter('1|2'))); }
         field(14; BigMore; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(Big = filter('>2'))); }
+        field(15; IntAt; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(W = filter('@4'))); }
+        field(16; OptAt; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(O = filter('@Beta'))); }
+        field(17; DateAt; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(D = filter('@2026-01-15'))); }
+        field(18; IntOpen; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(W = filter('(4'))); }
+        field(19; DateNoDay; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(D = filter('2026-13-01'))); }
+        field(20; GuidRange; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(G = filter('{00000000-0000-0000-0000-000000000001}..{00000000-0000-0000-0000-000000000002}'))); }
+        field(21; GuidMore; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(G = filter('>{00000000-0000-0000-0000-000000000001}'))); }
+        field(22; BoolAt; Integer) { FieldClass = FlowField; CalcFormula = sum("NQ Row".W where(B = filter('@Yes'))); }
     }
     keys
     {
@@ -68,6 +77,7 @@ codeunit 83402 "NQ Tests"
         Row.B := B;
         Row.D := D;
         Row.Big := Big;
+        Evaluate(Row.G, '{00000000-0000-0000-0000-00000000000' + Format(Big) + '}');
         Row.Insert();
     end;
 
@@ -112,6 +122,16 @@ codeunit 83402 "NQ Tests"
         Setup(Head);
         Head.CalcFields(CodeUnion);
         Same(9, Head.CodeUnion);
+    end;
+
+    [Test]
+    procedure GuidRangeKeepsMain()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        Head.CalcFields(GuidRange);
+        Same(3, Head.GuidRange);
     end;
 
     [Test]
@@ -206,6 +226,58 @@ codeunit 83402 "NQ Tests"
     end;
 
     [Test]
+    procedure IntegerAtSign()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        asserterror Head.CalcFields(IntAt);
+        Raised('InvalidFilterExpression:Evaluate', 'The value "@4" can''t be evaluated into type Integer.');
+    end;
+
+    [Test]
+    procedure OptionAtSign()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        asserterror Head.CalcFields(OptAt);
+        Raised('InvalidFilterExpression:InvalidOptionString', '''@Beta'' is not an option. The existing options are: First,Second,Third');
+    end;
+
+    [Test]
+    procedure DateAtSign()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        asserterror Head.CalcFields(DateAt);
+        if GetLastErrorCode() <> 'InvalidFilterExpression:Evaluate' then
+            Error('Got %1 %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
+    procedure IntegerOpenParenthesis()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        asserterror Head.CalcFields(IntOpen);
+        Raised('InvalidFilterExpression', 'A '')'' is missing.');
+    end;
+
+    [Test]
+    procedure DateNoDayRaises()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        asserterror Head.CalcFields(DateNoDay);
+        if GetLastErrorCode() <> 'InvalidFilterExpression:Evaluate' then
+            Error('Got %1 %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [Test]
     procedure BigIntegerGreaterKeepsMain()
     var
         Head: Record "NQ Head";
@@ -213,5 +285,23 @@ codeunit 83402 "NQ Tests"
         Setup(Head);
         Head.CalcFields(BigMore);
         Same(12, Head.BigMore);
+    end;
+
+    [Test]
+    procedure GuidGreaterRefused()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        Head.CalcFields(GuidMore);
+    end;
+
+    [Test]
+    procedure BooleanAtSignRefused()
+    var
+        Head: Record "NQ Head";
+    begin
+        Setup(Head);
+        Head.CalcFields(BoolAt);
     end;
 }

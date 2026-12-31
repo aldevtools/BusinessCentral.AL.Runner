@@ -1017,6 +1017,13 @@ pub fn media_guid_order(ty: &crate::value::RtType, e: &FilterExpr) -> bool {
     orders_guids(e)
 }
 
+/// Whether the content of a quoted `filter('...')` holds `.`, `<`, `>`, `=`, `@` or a parenthesis outside `<>`, `>=`
+/// and `..`: the contents a `CalcFormula` ran only once the filter reader served them (`'@'` and `'<>@'` apart).
+pub fn quoted_content_marked(inner: &str) -> bool {
+    let other = inner.replace("<>", "").replace(">=", "").replace("..", "");
+    other.contains(['.', '<', '>', '=', '@', '(', ')'])
+}
+
 /// Whether `e` compares Guids by order.
 pub fn orders_guids(e: &FilterExpr) -> bool {
     match e {

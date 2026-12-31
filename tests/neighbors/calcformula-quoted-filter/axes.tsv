@@ -1,0 +1,5 @@
+# gate: al-sema/src/quoted_filter.rs, calc_formula_read; errors: al-vm/src/flowfield_quoted_filter.rs, quoted_filter_error
+source field type	cells	Code|Text|Integer|Decimal|Date|Boolean|Guid|Option|Enum
+formula method	rule
+result of the text	rule
+session language	cells	1033

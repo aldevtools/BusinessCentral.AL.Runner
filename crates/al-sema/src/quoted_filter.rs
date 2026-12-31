@@ -51,8 +51,7 @@ pub(crate) fn calc_formula_read(inner: &str, ty: &Ty) -> CalcQuoted {
     if inner == "@" || inner == "<>@" {
         return CalcQuoted::AtSign;
     }
-    let other = inner.replace("<>", "").replace(">=", "").replace("..", "");
-    let marked = other.contains(['.', '<', '>', '=', '@', '(', ')']);
+    let marked = al_builtins::filter::quoted_content_marked(inner);
     let measured = match ty {
         Ty::Code(_) | Ty::Text(_) | Ty::Enum(_) => !inner.is_empty(),
         Ty::Date => !inner.is_empty() && !inner.chars().any(|c| c.is_ascii_alphabetic()),

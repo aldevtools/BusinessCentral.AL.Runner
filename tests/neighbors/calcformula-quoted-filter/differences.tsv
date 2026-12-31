@@ -5,3 +5,10 @@ NQ Tests::IntegerGreaterThan	ASSUMED calc-formula-quoted-filter-text (corpus PR 
 NQ Tests::IntegerNotAValue	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
 NQ Tests::IntegerParentheses	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
 NQ Tests::OptionByCaption	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::DateAtSign	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::DateNoDayRaises	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::IntegerAtSign	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::IntegerOpenParenthesis	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::OptionAtSign	ASSUMED calc-formula-quoted-filter-text (corpus PR 3151)
+NQ Tests::BooleanAtSignRefused	REFUSED CalcFormula filter '@Yes' with `@` on this type
+NQ Tests::GuidGreaterRefused	REFUSED CalcFormula filter '>{00000000-0000-0000-0000-000000000001}' orders Guids
