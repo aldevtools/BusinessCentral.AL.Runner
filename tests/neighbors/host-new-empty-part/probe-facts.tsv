@@ -121,3 +121,7 @@ moved view host	part action or key before; Next with lines; FindLast without lin
 kind of app	other than the test app	NOT MEASURED no probe cell
 page driver	client session	NOT MEASURED the probe uses TestPage only
 part page extension and subscriber entries	present	NOT MEASURED left to corpus pull request 2952
+host page type	Document	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartRead
+host page type	ListPlus	corpus-pr3171:"HNT Tests"/HostNewTiming_ListPlus_Edit_PartRead
+host page type	Worksheet	corpus-pr3171:"HNT Tests"/HostNewTiming_Worksheet_Edit_PartRead
+host page type	List	corpus-pr3171:"HNT Tests"/HostNewTiming_List_Edit_PartRead
