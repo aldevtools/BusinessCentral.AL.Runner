@@ -273,7 +273,7 @@ impl Session {
 }
 
 /// The text the closing error holds for `Error('')` in close code.
-const EMPTY_ERROR_TEXT: &str =
+pub(super) const EMPTY_ERROR_TEXT: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
 /// `Error('')`.

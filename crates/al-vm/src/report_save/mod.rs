@@ -33,6 +33,7 @@ mod cells_platform_first;
 mod cells_rgba_trees;
 mod errors;
 mod events;
+pub(crate) use events::ReadySeen;
 mod fact_report;
 mod fact_run;
 mod fact_selection;

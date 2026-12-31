@@ -96,12 +96,13 @@ impl Session {
         t: &Option<Arc<al_data::TableDef>>,
         c: &al_ir::ReportColumn,
     ) -> Result<String, Signal> {
-        // A parent's field (`MeasuredField::ParentField`) whose AutoFormatType a subscriber outside Microsoft's apps could
-        // write keeps main's rule for another item's field: no field, not flagged, no refusal.
+        // A parent's field (`MeasuredField::ParentField`) keeps main's rule for another item's field (no field, not
+        // flagged, no refusal) where `drops_parent_field_format` holds. A writer that counts only because it is bound
+        // does not drop it: the field stays and the check below refuses.
         let places_at = c.places_table.zip(c.places_field).filter(|&at| {
             c.measured_field != al_ir::MeasuredField::ParentField
                 || field_property(&self.engine.program, at, "AutoFormatType")
-                    .is_none_or(|k| self.auto_format_writer_refusal(&k, false).is_none())
+                    .is_none_or(|k| !self.drops_parent_field_format(&k))
         });
         let from_field = |name: &str| match (t, c.field, places_at) {
             (Some(t), Some(pos), _) => self.field_property(t, pos, name),
