@@ -1,0 +1,14 @@
+# axis	value	cell
+character	ascii-punctuation	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
+character	double-quote	corpus-pr3167:"LT CQN Tests"/CQN_DoubledQuote
+character	space	corpus-pr3167:"LT CQN Tests"/CQN_Punctuation
+character	underscore	corpus-pr3167:"LT CQN Tests"/CQN_AsciiPunctuationHigh
+character	ascii-alphanumeric	corpus-pr3167:"LT CQN Tests"/CQN_LeadingDigit
+character	non-ascii-letter	corpus-pr3167:"LT CQN Tests"/CQN_NonAscii
+character	non-ascii-other	NOT MEASURED no corpus cell, a local probe only
+leading digit	yes	corpus-pr3167:"LT CQN Tests"/CQN_LeadingDigit
+leading digit	no	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
+reference case	declared	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
+reference case	other	corpus-pr3167:"LT CQN Tests"/CQN_HyphenOtherCaseShowsDeclaredName
+declaring object	page	corpus-pr3167:"LT CQN Tests"/CQN_Hyphen
+declaring object	page extension	corpus-pr3167:"LT CQN Tests"/CQN_PageExtensionUserControl

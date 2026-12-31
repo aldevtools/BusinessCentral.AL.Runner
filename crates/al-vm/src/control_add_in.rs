@@ -3,10 +3,37 @@
 //! path that raises them). The page itself works as usual.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
 
 /// The error code of a call of a control add-in procedure.
 pub(crate) const NOT_CREATED: &str = "DotNetControlAddInNotCreated";
+
+/// The name the error shows for usercontrol `control`, as declared: BC shows the name of the compiled metadata, not the
+/// declared one (assumption `usercontrol-quoted-name`). `None`: the name holds a character whose conversion nobody measured.
+///
+/// A name of only letters, digits, `_` and spaces is shown as declared, unflagged. BC converts a space and a leading digit
+/// there too (al-runner issue 12773).
+fn shown_name(control: &str) -> Option<String> {
+    if control.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
+        return Some(control.to_string());
+    }
+    let mut shown = String::new();
+    if control.starts_with(|c: char| c.is_ascii_digit()) {
+        shown.push('_');
+    }
+    for c in control.chars() {
+        match c {
+            ' ' | '"' => shown.push('_'),
+            '_' => shown.push(c),
+            c if c.is_ascii_punctuation() => shown.push_str(&format!("a{}", u32::from(c))),
+            c if c.is_ascii_alphanumeric() || (!c.is_ascii() && c.is_alphabetic()) => shown.push(c),
+            _ => return None,
+        }
+    }
+    assume(Assumption::UsercontrolQuotedName);
+    Some(shown)
+}
 
 impl Session {
     /// A call of a procedure of the add-in of usercontrol `control` on page `page` (`ir::Expr::ControlAddInCall`).
@@ -27,8 +54,13 @@ impl Session {
                 "a call of a procedure of control add-in `{control}` on page `{page}`: what BC does with it before the major the gate names is not pinned"
             ));
         }
+        let Some(shown) = shown_name(control) else {
+            return Signal::unsupported(format!(
+                "a call of a procedure of control add-in `{control}` on page `{page}`: which name BC shows for it is not measured"
+            ));
+        };
         Signal::Error(Box::new(AlError {
-            message: format!("The control add-in on control {control} on page {page} has not been instantiated."),
+            message: format!("The control add-in on control {shown} on page {page} has not been instantiated."),
             code: NOT_CREATED.into(),
             ..Default::default()
         }))

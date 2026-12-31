@@ -1,0 +1,5 @@
+# key	entry
+NB UQN Tests::Hyphen_Reached	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB UQN Tests::Hyphen_OtherCase	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB UQN Tests::Mixed_Reached	ASSUMED usercontrol-quoted-name (corpus PR 3167)
+NB UQN Tests::Extension_Reached	ASSUMED usercontrol-quoted-name (corpus PR 3167)
