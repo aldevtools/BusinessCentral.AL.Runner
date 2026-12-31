@@ -532,6 +532,7 @@ impl Session {
             s.result = None;
             s.forget_editable_set_by_code();
             s.set_controls = Vec::new();
+            s.assist_writes = None;
             s.agr_xrec = None;
             s.agcr_xrec = None;
             s.row_vars = Default::default();
