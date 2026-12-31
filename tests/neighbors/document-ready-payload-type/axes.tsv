@@ -1,0 +1,5 @@
+# gate: al-builtins/src/json/var.rs, handle_reading
+payload read	cells	Get
+payload key	cells	documenttype
+format	rule
+source of the document	rule
