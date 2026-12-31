@@ -11,3 +11,8 @@ Update asker	cells	page-variable field OnValidate
 InsertAllowed	cells	false
 dependent parts	cells	one CardPart in FactBoxes by field()
 Provider row triggers but find	cells	none
+rows kept: Update argument	cells	false
+rows kept: host page type	cells	Card
+rows kept: Provider source	cells	temporary
+rows kept: OnFindRecord	cells	declared
+row stood on	cells	first of its rows|second of three|none with one row

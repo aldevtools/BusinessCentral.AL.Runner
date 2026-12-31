@@ -24,7 +24,7 @@ impl Session {
         host_refreshed: bool,
     ) -> Result<(), Signal> {
         // One `Update` of one part, with and without the save; more asks are not measured.
-        let &[(part_control, _)] = part_updates else {
+        let &[(part_control, save)] = part_updates else {
             return Ok(());
         };
         if host_refreshed || !self.host_of_measured_reread(host, control) {
@@ -42,7 +42,11 @@ impl Session {
         {
             return Ok(());
         }
-        if self.view_row_count(&part)? > MEASURED_ROWS {
+        let rows = self.view_row_count(&part)?;
+        if rows > MEASURED_ROWS
+            || (rows == 0 && part.borrow().cursor == Cursor::None)
+            || (rows > 0 && !self.measured_reread_with_rows(host, &part, save, rows)?)
+        {
             return Ok(());
         }
         al_builtins::assumptions::assume(ENTRY);
@@ -59,6 +63,23 @@ impl Session {
             linked.borrow_mut().find_first_after_no_row = false;
         }
         synced
+    }
+
+    /// A part that has rows after the host's trigger is measured only for `Update(false)` on a Card host, over a temporary
+    /// part with OnFindRecord: standing on the first row or the second of three, or on no row with one row to find.
+    fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
+        let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
+        let rec = self.page_rec(part);
+        if save || !card || !rec.borrow().temporary || !self.declares(part, "onfindrecord") {
+            return Ok(false);
+        }
+        if part.borrow().cursor != Cursor::Row {
+            return Ok(rows == 1);
+        }
+        let key = self.row_key(&rec)?;
+        let first = self.view_rows(&rec, 2)?;
+        let stands_on = |i: usize| first.get(i).is_some_and(|k| Self::same_key(k, &key));
+        Ok(stands_on(0) || (rows == 3 && stands_on(1)))
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {
