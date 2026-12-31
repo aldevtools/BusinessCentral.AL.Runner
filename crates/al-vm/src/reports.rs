@@ -2388,9 +2388,17 @@ impl Session {
         // 'de-DE' on the variable (:912). The language changes the dataset's language and Format, not the column values; the
         // region changes both. Every other combination is refused.
         let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
-        let language = variable_language.unwrap_or(self.global_language());
+        let session = self.global_language();
+        let language = variable_language.unwrap_or(session);
+        // The OnInitReport of a variable ran before; that of a static SaveAs runs here, so that one gate decides after both.
+        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        let init = match at {
+            0 => Ok(Ok(quit)),
+            _ => self.static_save_init(&inst, &failed),
+        };
         let saved = (format.as_str(), custom.is_some());
-        self.save_culture_refusals((&inst, &schema), saved, variable_language, variable_region.as_deref())?;
+        let start = (session, matches!(init, Ok(Ok(false))));
+        self.save_culture_refusals((&inst, &schema), saved, variable_language, variable_region.as_deref(), start)?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2415,13 +2423,9 @@ impl Session {
                 )
             })
         });
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-        let quit = match at {
-            0 => quit,
-            _ => match self.static_save_init(&inst, &failed)? {
-                Ok(quit) => quit,
-                Err(answer) => return Ok(answer),
-            },
+        let quit = match init? {
+            Ok(quit) => quit,
+            Err(answer) => return Ok(answer),
         };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
@@ -2450,7 +2454,7 @@ impl Session {
             .surrounding_report_language(&inst, variable_language)
             .filter(|_| at == 0);
         let refused_texts = self.report_or_extension_writes_texts(&schema);
-        self.start_dataset_language(&mut fresh, &inst, (variable_language, surrounding), refused_texts);
+        self.start_dataset_language(&mut fresh, &inst, (variable_language, surrounding, session), refused_texts);
         fresh.before_items = at == 0;
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
@@ -2499,7 +2503,7 @@ impl Session {
                 self.false_or_raise(e, result_used)
             }
             Ok(true) => {
-                let header = self.dataset_header(&schema, written.as_ref().and_then(|d| d.text_language))?;
+                let header = self.dataset_header(&schema, written.as_ref())?;
                 let late = written.as_ref().is_some_and(dataset::Dataset::raises_after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {

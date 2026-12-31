@@ -61,15 +61,20 @@ impl Session {
     }
 
     /// Sets the language the dataset `fresh` of `inst` starts in. A held language that is not measured keeps the session's.
-    /// `refused_texts`: the report has texts that were refused in the language of a variable or of the session.
+    /// `session`: the session's language when the save began. `refused_texts`: the report has texts that were refused in the
+    /// language of a variable or of the session.
     pub(super) fn start_dataset_language(
         &self,
         fresh: &mut Dataset,
         inst: &Inst,
-        (variable, surrounding): (Option<i32>, Option<i32>),
+        (variable, surrounding, session): (Option<i32>, Option<i32>, i32),
         refused_texts: bool,
     ) {
-        let session = self.global_language();
+        // Not measured: an OnInitReport that changed the session's language, or set the report's in another session language.
+        let held_elsewhere = session != 1033 && variable.is_none() && self.language_of_instance(inst).is_some();
+        if held_elsewhere || self.global_language() != session {
+            return;
+        }
         let held = self
             .language_of_instance(inst)
             .filter(|&n| variable.is_none() && session == 1033 && measured(n));
@@ -220,11 +225,17 @@ impl Session {
         }
     }
 
-    /// [`Self::dataset_report_caption`] for `ObjectId` of report `inst`: only inside its own SaveAs.
+    /// [`Self::dataset_report_caption`] for `ObjectId` of report `inst`: inside its own SaveAs in the dataset's language, while no
+    /// report runs in the session's, whatever Language the variable has. Any other call keeps `caption`.
     pub(super) fn object_id_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> String {
-        let own =
-            self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs) && self.innermost_run_is_of(inst);
-        let language = self.report.dataset.as_ref().and_then(|d| d.text_language);
-        self.dataset_report_caption(o, caption, language.filter(|_| own))
+        let session = self.global_language();
+        let language = match self.report.report_preview_pinned.last() {
+            None => Some(session).filter(|&n| n == 1033 || measured(n)),
+            Some(ReportStart::SaveAs) if self.innermost_run_is_of(inst) => {
+                self.report.dataset.as_ref().and_then(|d| d.text_language)
+            }
+            Some(_) => None,
+        };
+        self.dataset_report_caption(o, caption, language)
     }
 }

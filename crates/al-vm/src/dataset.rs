@@ -195,6 +195,8 @@ pub(crate) struct Header {
     pub about_text: String,
     pub help_link: String,
     pub company_name: String,
+    /// `CompanyName` of the company block; `None`: `company_name`, as `ReportRequest` writes it.
+    pub company_row_name: Option<String>,
     pub company_id: String,
     pub user_name: String,
     /// (year, month, day, hour, minute) of the clock.
@@ -319,7 +321,8 @@ impl Header {
             // own (text/PnBReportSaveAs.al:558-596, reports/W3ReportDataset.al:532-590). The captions
             // are the texts those probes read (en-US); the values are the fields of the Company Information record.
             out.push_str("    <CompanyMetadata>\r\n");
-            element(out, 6, "CompanyName", &self.company_name)?;
+            let row_name = self.company_row_name.as_ref().unwrap_or(&self.company_name);
+            element(out, 6, "CompanyName", row_name)?;
             element(out, 6, "CompanyDisplayName", &self.company_name)?;
             out.push_str("      <CompanyAddressLines>\r\n");
             for n in 1..=8 {

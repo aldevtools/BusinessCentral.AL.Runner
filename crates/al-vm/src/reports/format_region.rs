@@ -265,6 +265,7 @@ impl Session {
         let schema = self.report_schema(running)?;
         let labels = super::dataset_language::report_writes_texts(&schema);
         let texts_measured = self.trigger_language_measured(n);
+        let session = self.global_language();
         // A dataset in the language of the variable or of the instance does not follow a later assignment, the same language or
         // another (`reports/dataset_language.rs`).
         let Some(ds) = self.report.dataset.as_mut().filter(|d| !d.language_fixed) else {
@@ -318,8 +319,8 @@ impl Session {
         if same {
             return Ok(());
         }
-        // 1033 reads its texts too (the en-US translation unit), and refuses none.
-        let texts = (texts_measured || (n == 1033 && ds.xml)).then_some(n);
+        // 1033 in session 1033 reads its texts too (the en-US translation unit), and refuses none.
+        let texts = (texts_measured || (n == 1033 && session == 1033 && ds.xml)).then_some(n);
         self.set_dataset_text_language(&schema, texts, labels && n != 1033)
     }
 }
