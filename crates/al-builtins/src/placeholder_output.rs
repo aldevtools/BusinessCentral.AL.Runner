@@ -150,7 +150,7 @@ pub const EVENT_PDF_KIND: &str = "Pdf for print or download";
 
 /// The placeholder kind of the PDF a served run hands to the subscribers of OnDocumentReady. On top of what the PDF of a
 /// SaveAs answers, two reads of the UTF-8 stream of the event were measured: `ReadText` of the first five characters, and
-/// EOS after the fifth (standalone probe for corpus PR 3144; assumption `report-run-without-output`).
+/// EOS after the fifth (corpus-pr3144:"Test Report Run Cells"/DocumentReady_Rdlc_Run, assumption `report-run-without-output`).
 pub const READY_PDF_KIND: &str = "Pdf for document ready";
 
 /// Whether a mark is the PDF placeholder's.

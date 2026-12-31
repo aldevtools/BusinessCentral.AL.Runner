@@ -1,13 +1,13 @@
-# gate: al-vm/src/report_placeholder/run_events.rs run_is_served and plan_run_events (run), report_placeholder/file_name.rs raise_file_name (file name), report_save/custom_layout.rs broken_custom_layout and empty_custom_layout (custom layout)
+# gate: al-vm/src/report_placeholder/run_events.rs run_is_served and plan_run_events (run), report_placeholder/file_name.rs raise_file_name (file name), report_placeholder/printer_entry.rs check (run: printer entry), al-builtins/src/placeholder_output.rs pinned_start and pdf_read (ready), report_save/custom_layout.rs broken_custom_layout and empty_custom_layout (custom layout)
 run: layout kind	cells	rdlc|word
 run: request page shown	cells	no
 run: ReportManagement in the program	cells	present
 run: layout selection	cells	none
 run: subscriber to OnCustomDocumentMergerEx	cells	none
-run: start route	cells	Report.Run|report variable Run|Report.RunModal|Report.Execute|Report.Execute with parameters
+run: start route	cells	Report.Run|report variable Run|Report.RunModal|Report.Execute|Report.Execute with parameters|report variable RunModal
 run: printer name	rule
 run: printer row	rule
-run: printer entry	cells	none|empty payload
+run: printer entry	cells	none|empty payload|version 1 with one papertray|version 1 with several trays|two good entries|no version, no trays or an empty second entry|version 0 or 2|empty tray list
 run: dataset rows	rule
 run: CurrReport.Quit	rule
 run: trigger error	rule
@@ -17,9 +17,10 @@ run: OnDocumentReady sets Success	cells	no
 run: print-ready sets Success	rule
 run: download sets Success	rule
 run: read of the document stream	cells	four bytes|EOS|a CopyStream copy
-file name: caption	cells	no Caption property|own caption|230 characters or so|empty
+ready: read of the document stream	cells	five bytes|EOS before and after them|ReadText of five characters|a CopyStream copy
+file name: caption	cells	no Caption property|own caption|230 characters or so|empty|slash between two characters|246 to 250 characters|over 250 characters, a subscriber takes Caption
 file name: layout kind	rule
-file name: start	cells	static Run without a record|static Run with a filtered record|static Run with a placed record, no filter|report variable with SetTableView|report variable without a view|Execute without a RecordRef|Execute with a filtered RecordRef
+file name: start	cells	static Run without a record|static Run with a filtered record|static Run with a placed record, no filter|report variable with SetTableView|report variable without a view|Execute without a RecordRef|Execute with a filtered RecordRef|RunModal with a record|temporary record passed to Run|Execute with parameters and a RecordRef
 file name: data items	rule
 custom layout: record	rule
 custom layout: layout kind	cells	rdlc|word

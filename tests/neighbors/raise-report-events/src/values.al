@@ -201,7 +201,7 @@ codeunit 50451 "RE Value Tests"
     begin
         Seed('read');
         Report.Run(Report::"RE Rdlc");
-        Check(Subs.Take(), 'FN;false 3780687045 false;');
+        Check(Subs.Take(), 'FN;false %PDF- false;');
     end;
 
     [Test]
@@ -209,7 +209,7 @@ codeunit 50451 "RE Value Tests"
     begin
         Seed('read');
         Report.Run(Report::"RE Word");
-        Check(Subs.Take(), 'FN;false 3780687045 false;');
+        Check(Subs.Take(), 'FN;false %PDF- false;');
     end;
 
     [Test]
@@ -225,7 +225,7 @@ codeunit 50451 "RE Value Tests"
     begin
         Seed('copy');
         Report.Run(Report::"RE Rdlc");
-        Check(Subs.Take(), 'FN;false 3780687045 false;%PDF-');
+        Check(Subs.Take(), 'FN;false %PDF- false;%PDF-');
     end;
 
     // The length is the size of BC's rendering.

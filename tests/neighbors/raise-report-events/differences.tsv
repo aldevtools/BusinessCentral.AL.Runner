@@ -9,7 +9,6 @@ RE Tests::WordExecute	ASSUMED report-run-without-output
 RE Tests::AddedPrinterWordExecute	ASSUMED ran-after-refused-step,report-run-without-output
 RE Tests::SaveAsPdf	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-run-without-output
 RE Tests::RefusedDownloadAfterReadySuccess	REFUSED a run of report "RE Rdlc" with a subscriber to
-RE Tests::RefusedAddedPrinterWithPayload	REFUSED a run of report "RE Rdlc" with a subscriber to
 RE Tests::RefusedDownloadPayload	REFUSED the ObjectPayload of OnDocumentReady is not pinned
 RE App Tests::NoNameSet_AllRoutes	ASSUMED report-run-without-output
 RE App Tests::NameSet_PrintReadyFollows	ASSUMED report-run-without-output
@@ -20,8 +19,6 @@ RE Fn Tests::EmptyCaption	ASSUMED report-run-without-output
 RE Fn Tests::ExecutePlain	ASSUMED report-run-without-output
 RE Fn Tests::ExecuteWithRecordRef	ASSUMED report-run-without-output
 RE Fn Tests::NoCaption	ASSUMED report-run-without-output
-RE Fn Tests::RefusedCaptionWithASlash	REFUSED a run of report "RE Fn Slash" with a subscriber to getfilename
-RE Fn Tests::RefusedRunModalWithRecord	REFUSED a run of report "RE Fn Caption" with a subscriber to getfilename
 RE Fn Tests::RunWithRecord	ASSUMED report-run-without-output
 RE Fn Tests::RunWithRecordWithoutFilter	ASSUMED report-run-without-output
 RE Fn Tests::VariableWithView	ASSUMED report-run-without-output
