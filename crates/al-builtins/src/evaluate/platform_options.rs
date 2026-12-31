@@ -42,17 +42,17 @@ fn is_text_encoding(members: &[String]) -> bool {
     crate::sysenum::kind_of(members) == Some("textencoding")
 }
 
-/// Whether a platform type without a reader of its own reads `text` apart from the option readers: the empty text is
-/// its first member (TextEncoding, TableConnectionType, ExecutionMode, IsolationLevel, ClientType), and a number past its
-/// members is false. A statement keeps the option readers' answer for such a number, but TextEncoding's would succeed.
-pub(super) fn reads_blank_or_past_end(c: &dyn Ctx, members: &[String], text: &str) -> bool {
-    let named = ["tableconnectiontype", "executionmode", "isolationlevel", "clienttype"]
-        .iter()
-        .any(|name| is_named(members, name));
+/// Whether `text` is read here before the option readers: the empty text is the first member of TextEncoding,
+/// TableConnectionType, ExecutionMode, IsolationLevel and ClientType, and a number past the members of TextEncoding is
+/// false (the option readers would store it). A number past the members of the others stays with their readers.
+pub(super) fn reads_blank_or_past_end(members: &[String], text: &str) -> bool {
+    let blank = text.is_empty()
+        && ["tableconnectiontype", "executionmode", "isolationlevel", "clienttype"]
+            .iter()
+            .any(|name| is_named(members, name));
     let past_end =
         text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<usize>().map_or(true, |n| n >= members.len());
-    (named && (text.is_empty() || past_end && c.ret_used()))
-        || is_text_encoding(members) && (text.is_empty() || past_end)
+    blank || is_text_encoding(members) && (text.is_empty() || past_end)
 }
 
 /// `Evaluate` of a text `reads_blank_or_past_end` names (assumption `evaluate-format-one-two`).

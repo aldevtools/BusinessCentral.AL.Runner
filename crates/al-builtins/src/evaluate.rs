@@ -2362,10 +2362,10 @@ fn evaluate_with_max(
             }
         }
         Value::Enum(id, _) => enum_text::enum_text(c, id, &text, place, number)?,
-        Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
-        Value::Option(_, members) if platform_options::reads_blank_or_past_end(c, members, &text) => {
+        Value::Option(_, members) if platform_options::reads_blank_or_past_end(members, &text) => {
             platform_options::blank_or_past_end(c, members, &text)?
         }
+        Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
         // The blank-like texts store the empty formula; garbage fails and leaves the value
@@ -2860,14 +2860,14 @@ mod tests {
         // `duration` `1 hour` 1 = true, 3600000, and 2 = false).
         assert_eq!(ms("1 hour", 1), Some(3_600_000));
         assert_eq!(ms("1 hour", 2), None);
+        assert_eq!(ms("1.5 days", 0), Some(129_600_000));
+        assert_eq!(ms("-1.5", 0), Some(-5_400_000));
         // Forms no corpus test pins are refused.
         for (t, n) in [
             ("1 Hour", 0),
-            ("1.5 days", 0),
             ("1.5 minutes", 0),
             ("+5 hours", 0),
             ("1;5", 0),
-            ("-1.5", 0),
             ("1 h 1 hour", 0),
             ("5 ms 1 foo", 0),
             ("hour 1", 0),
