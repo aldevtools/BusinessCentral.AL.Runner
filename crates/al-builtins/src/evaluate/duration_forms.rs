@@ -16,6 +16,19 @@ pub(super) fn digits(t: &str) -> bool {
     !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// Digits, a comma and digits: `1,5`.
+pub(super) fn comma_number(t: &str) -> bool {
+    t.split_once(',').is_some_and(|(w, f)| digits(w) && digits(f))
+}
+
+/// The milliseconds of a whole number of them that fits a Duration.
+pub(super) fn whole_milliseconds(ms: Decimal) -> Option<i64> {
+    if !ms.fract().is_zero() {
+        return None;
+    }
+    i64::try_from(ms.mantissa() / 10i128.pow(ms.scale())).ok()
+}
+
 /// `7` and `1.5`.
 fn unsigned(t: &str) -> bool {
     digits(t) || t.split_once('.').is_some_and(|(w, f)| digits(w) && digits(f))
@@ -63,10 +76,7 @@ fn milliseconds(value: &str, rank: usize) -> Option<i64> {
         .parse::<Decimal>()
         .ok()?
         .checked_mul(Decimal::from(MILLISECONDS[rank]))?;
-    if !ms.fract().is_zero() {
-        return None;
-    }
-    i64::try_from(ms.mantissa() / 10i128.pow(ms.scale())).ok()
+    whole_milliseconds(ms)
 }
 
 fn duration_of(negative: bool, ms: i64) -> Parsed {
@@ -77,8 +87,7 @@ fn duration_of(negative: bool, ms: i64) -> Parsed {
 /// `- 3`), two numbers count days and hours (`1 4`, `1.5 3`, `-1 4`), three and more are rejected, and so is a second
 /// sign or a comma after the sign (`1 -1`, `-1,5`). `None`: not one of these.
 pub(super) fn numbers(text: &str) -> Option<Parsed> {
-    let comma = text.trim_matches(' ').strip_prefix('-').and_then(|t| t.split_once(','));
-    if comma.is_some_and(|(w, f)| digits(w) && digits(f)) {
+    if text.trim_matches(' ').strip_prefix('-').is_some_and(comma_number) {
         return Some(Parsed::Rejected);
     }
     let n = split(text)?;

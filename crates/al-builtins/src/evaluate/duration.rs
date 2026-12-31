@@ -1,6 +1,6 @@
 //! `Evaluate` into a Duration.
 
-use super::duration_forms::{self, NumberTwo, digits};
+use super::duration_forms::{self, NumberTwo, comma_number, digits, whole_milliseconds as ms_of};
 use super::{Parsed, unsupported};
 use crate::native::Signal;
 use crate::value::Value;
@@ -41,8 +41,7 @@ fn word_text(text: &str) -> bool {
 
 /// A plus sign before digits (`+3`), or digits around a comma with an optional `-` (`1,5`, `-1,5`).
 fn plus_or_comma(text: &str) -> bool {
-    let comma = text.strip_prefix('-').unwrap_or(text).split_once(',');
-    text.strip_prefix('+').is_some_and(digits) || comma.is_some_and(|(w, f)| digits(w) && digits(f))
+    text.strip_prefix('+').is_some_and(digits) || comma_number(text.strip_prefix('-').unwrap_or(text))
 }
 
 /// Format numbers 1 and 2 in an en-US session, for a text that is not a plain unsigned whole number. Format 1 reads as
@@ -102,12 +101,6 @@ pub(super) fn duration(text: &str, number: i64, language: i32, us: bool) -> Resu
         unsupported(format!(
             "Evaluate of `{text}` into Duration with format {number} (not pinned)"
         ))
-    };
-    let ms_of = |d: Decimal| -> Option<i64> {
-        if !d.fract().is_zero() {
-            return None;
-        }
-        i64::try_from(d.mantissa() / 10i128.pow(d.scale())).ok()
     };
     let lower_letters = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_lowercase());
     let hours = |t: &str| -> Result<Parsed, Signal> {
