@@ -1215,6 +1215,36 @@ codeunit 60599 "XS Tests"
     end;
 
     [Test]
+    procedure SourceHideNewRow()
+    var
+        P: TestPage "XS SourceHide";
+    begin
+        P.OpenEdit();
+        P.New();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure RepeaterHideNewRow()
+    var
+        P: TestPage "XS RepeaterHide";
+    begin
+        P.OpenEdit();
+        P.New();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
+    procedure RepeaterHideBlankLine()
+    var
+        P: TestPage "XS RepeaterHide";
+    begin
+        P.OpenEdit();
+        P.Next();
+        if P.Ctl.HideValue() then;
+    end;
+
+    [Test]
     procedure PartLinked()
     var
         P: TestPage "XS HostLinked";

@@ -6,7 +6,9 @@
 //! runs as AL code, HideValue refuses). The message is written by al-sema `xor_client_error` (`Control::client_xor`).
 //! Entry points: `client_xor_open`, `client_xor_hide_value`.
 use super::*;
+use crate::pages::pinned_shape::TestCall;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 
 impl Session {
@@ -46,18 +48,29 @@ impl Session {
     /// XorHide_* cells of ControlExpressionXorHide.al, corpus pull request 3120, for no or one action, 0, 1 and 2 rows and
     /// the second row). On a card with a source table also on a page opened with OpenView, and after the View and Edit
     /// actions that lead back to edit mode (XorHide_CardView_Read_Raises, XorHide_CardViewThenEdit_Read_Raises,
-    /// XorHide_CardEditViewEdit_Read_Raises); on every other page only after a plain OpenEdit.
+    /// XorHide_CardEditViewEdit_Read_Raises); on every other page only after a plain OpenEdit. A new row the test
+    /// made has no cell.
     pub(super) fn client_xor_hide_value(&self, st: &St, idx: usize) -> Result<Value, Signal> {
-        let (mode, opened, switched, by_test) = {
+        let (mode, opened, switched, by_test, new_row) = {
             let s = st.borrow();
-            (s.mode, s.opened_in(), s.mode_switched_since_open, s.opened_by_test)
+            let called = |method| s.tree_call_set.page_any(|c| *c == TestCall::Page(method));
+            // No cell reads on a row the test made: after `New()`, or on the blank line a `Next()` walked onto.
+            let new_row = called(PageMethod::New) || (s.cursor == Cursor::NewLine && called(PageMethod::Next));
+            (
+                s.mode,
+                s.opened_in(),
+                s.mode_switched_since_open,
+                s.opened_by_test,
+                new_row,
+            )
         };
         let card = self.engine().object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        let measured_route = if card && self.page_source_table(st).is_some() {
-            opened != PageMode::New && (mode == PageMode::Edit || !switched)
-        } else {
-            opened == PageMode::Edit && !switched
-        };
+        let measured_route = !new_row
+            && if card && self.page_source_table(st).is_some() {
+                opened != PageMode::New && (mode == PageMode::Edit || !switched)
+            } else {
+                opened == PageMode::Edit && !switched
+            };
         // The page's facts are those of the open in edit mode; the route is checked here.
         let mode = if measured_route { PageMode::Edit } else { PageMode::View };
         match self.client_xor_cell(st, mode, by_test && measured_route) {
