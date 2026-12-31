@@ -186,7 +186,7 @@ impl Session {
     }
 
     /// Whether each of `rows` was written since the write mark `since` (`row_writes.rs`).
-    fn every_row_written(&mut self, st: &St, rows: &[Vec<Value>], since: i64) -> Result<bool, Signal> {
+    pub(super) fn every_row_written(&mut self, st: &St, rows: &[Vec<Value>], since: i64) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         for row in rows {
