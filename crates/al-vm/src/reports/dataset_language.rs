@@ -136,7 +136,8 @@ impl Session {
             }
             session.clone()
         });
-        if language != self.global_language() || text != session {
+        // Noted only where main writes something else: main writes `session`, or refused the dataset (`refuses`).
+        if refuses || text != session {
             assume(Assumption::ReportLanguageEveryStart);
         }
         text
