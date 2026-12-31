@@ -3,7 +3,9 @@
 //!
 //! Entry points: `standard_month`, `code_name`, `closing_month_text`.
 
-use super::{FormatCtx, civil_from_day, language_closing_letter, region_in_force};
+use super::region::long_month;
+use super::{FormatCtx, civil_from_day, in_document, language_closing_letter, region_in_force};
+use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
 type Months = [&'static str; 12];
@@ -235,6 +237,17 @@ pub(super) fn standard_month(standard: i32, m: u32, length: i32, ctx: &dyn Forma
         (3082, 7) => &MONTHS_ES_SHORT,
         (1043 | 2067, 4) => &MONTHS_NL,
         (1043 | 2067, 7) => &MONTHS_NL_SHORT,
+        // The long date of 25 December (corpus PR 2444 "LT RLN Tests" RLN_Alone*, `d4=`) and of 25 March in a report.
+        (lang @ (2057 | 3079), 4)
+            if matches!(m, 3 | 12)
+                && length == 0
+                && ctx.measured_report_language() == Some(lang)
+                && region_in_force(ctx).is_none()
+                && !ctx.report_columns_left_out() =>
+        {
+            assume(Assumption::ReportLanguageEveryStart);
+            if lang == 2057 { &MONTHS } else { &MONTHS_DE_AT }
+        }
         _ if length != 0 || !session_language(ctx) => return None,
         (1030, 4) => &MONTHS_DA,
         (1035, 4) => &MONTHS_FI,
@@ -265,6 +278,31 @@ fn code_names(language: i32) -> Option<(&'static Months, &'static Weekdays)> {
     })
 }
 
+/// The names measured in a report, with no width and no format region, for a language set alone (corpus PR 2444 "LT RLN Tests"
+/// RLN_Alone*): December, January (`month`, `None` for the weekday) and Wednesday of 2057 and 3079, and Wednesday of 1031,
+/// which a report under the session language 1031 writes too.
+fn alone_name(
+    v: &Value,
+    language: i32,
+    month: Option<u32>,
+    weekday: usize,
+    ctx: &dyn FormatCtx,
+) -> Option<&'static str> {
+    if !matches!(v, Value::Date(_, false)) || !ctx.report_running() || region_in_force(ctx).is_some() {
+        return None;
+    }
+    let set = ctx.measured_report_language() == Some(language);
+    let name = match (language, month) {
+        (1031, None) if weekday == 2 => WEEKDAYS_DE[2],
+        (2057, Some(m @ (1 | 12))) if set => MONTHS[m as usize - 1],
+        (2057, None) if set && weekday == 2 => WEEKDAYS[2],
+        (3079, Some(m @ (1 | 12))) if set => MONTHS_DE_AT[m as usize - 1],
+        (3079, None) if set && weekday == 2 => WEEKDAYS_DE[2],
+        _ => return None,
+    };
+    (!ctx.report_columns_left_out()).then_some(name)
+}
+
 /// The name that `<Month Text>` or `<Weekday Text>` (`base`; `width` `Some(N)` for `<Month Text,N>`, before the cut) shows of
 /// `v`, a Date or DateTime in month `month` on `weekday` (Monday is 0).
 pub(crate) fn code_name(
@@ -288,11 +326,37 @@ pub(crate) fn code_name(
         let width = width.map_or_else(String::new, |w| format!(",{w}"));
         Err(format!("{base}{width} in the language {language} ({why})"))
     };
+    if width.is_none()
+        && let Some(name) = alone_name(v, language, is_month.then_some(month), weekday, ctx)
+    {
+        assume(Assumption::ReportLanguageEveryStart);
+        return Ok(name);
+    }
+    // March and Tuesday under a report document's pair, and in 2067 also without a region (corpus PR 3087).
+    let march_or_tuesday =
+        width.is_none() && matches!(v, Value::Date(_, false)) && if is_month { month == 3 } else { weekday == 1 };
+    let document = march_or_tuesday
+        && (region_in_force(ctx).is_some_and(|r| in_document(&r, ctx))
+            || language == 2067 && ctx.measured_report_language() == Some(2067));
+    let tuesday = match language {
+        2067 | 1043 => Some("dinsdag"),
+        2060 | 4108 => Some("mardi"),
+        2055 => Some("Dienstag"),
+        _ => None,
+    };
+    if document && let Some(tuesday) = tuesday {
+        assume(Assumption::ReportDocumentCulturePairs);
+        return match (is_month, long_month(language, month, true)) {
+            (true, Some(name)) => Ok(name),
+            (true, None) => refuse("the name is not pinned"),
+            (false, _) => Ok(tuesday),
+        };
+    }
     match language {
         1033 => return Ok(of((&MONTHS, &WEEKDAYS))),
         // `december woensdag` as a report's language (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067); no other name and no
         // width of them is pinned.
-        2067 if width.is_none() && ctx.dutch_report_language() => {
+        2067 if width.is_none() && ctx.measured_report_language() == Some(2067) => {
             return match (is_month, month, weekday) {
                 (true, 12, _) => Ok(MONTHS_NL[11]),
                 (false, _, 2) => Ok("woensdag"),
@@ -361,7 +425,8 @@ mod tests {
         }
     }
 
-    /// The name of `code` on `day` of `year`-`month` under `language`; `dutch` for [`FormatCtx::dutch_report_language`].
+    /// The name of `code` on `day` of `year`-`month` under `language`; `dutch`: a report set it
+    /// ([`FormatCtx::measured_report_language`]).
     fn name(code: &str, (y, m, d): (i32, u32, u32), language: i32, dutch: bool) -> Option<String> {
         struct Dutch(i32, bool);
         impl FormatCtx for Dutch {
@@ -371,8 +436,8 @@ mod tests {
             fn language(&self) -> i32 {
                 self.0
             }
-            fn dutch_report_language(&self) -> bool {
-                self.1
+            fn measured_report_language(&self) -> Option<i32> {
+                self.1.then_some(self.0)
             }
         }
         let day = Value::Date(day_from_civil(y, m, d), false);
@@ -394,15 +459,60 @@ mod tests {
         assert_eq!(of_stamp(16), None);
     }
 
-    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
-    // and days, and 2067 that is not a report's language, are refused.
+    // corpus PR 2444 "LT RLN Tests" RLN_AloneRun_*: December, January and Wednesday of a language set alone, and nothing else;
+    // none of them in a report whose columns the runner leaves out.
+    #[test]
+    fn names_of_a_language_set_alone() {
+        struct Alone(i32, bool);
+        impl FormatCtx for Alone {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                unreachable!()
+            }
+            fn language(&self) -> i32 {
+                self.0
+            }
+            fn measured_report_language(&self) -> Option<i32> {
+                Some(self.0)
+            }
+            fn report_running(&self) -> bool {
+                true
+            }
+            fn report_columns_left_out(&self) -> bool {
+                self.1
+            }
+        }
+        let of = |code: &str, (y, m, d), language, left_out| {
+            let day = Value::Date(day_from_civil(y, m, d), false);
+            format_with_string(&day, 0, code, &Alone(language, left_out)).ok()
+        };
+        let wed_dec = (2024, 12, 25);
+        for (language, december, january, wednesday) in [
+            (2057, "December", "January", "Wednesday"),
+            (3079, "Dezember", "J\u{E4}nner", "Mittwoch"),
+        ] {
+            assert_eq!(of("<Month Text>", wed_dec, language, false).unwrap(), december);
+            assert_eq!(of("<Month Text>", (2024, 1, 5), language, false).unwrap(), january);
+            assert_eq!(of("<Weekday Text>", wed_dec, language, false).unwrap(), wednesday);
+            assert_eq!(of("<Month Text>", (2024, 4, 13), language, false), None);
+            assert_eq!(of("<Weekday Text>", (2024, 12, 26), language, false), None);
+            assert_eq!(of("<Month Text>", wed_dec, language, true), None);
+        }
+        assert_eq!(of("<Weekday Text>", wed_dec, 1031, false).unwrap(), "Mittwoch");
+        assert_eq!(of("<Weekday Text>", wed_dec, 1031, true), None);
+    }
+
+    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language. March and Tuesday
+    // are `maart dinsdag` for 5 March 2024 (corpus PR 3087, `Docs_LanguageOnly`). The other months and days, and 2067 that is not
+    // a report's language, are refused.
     #[test]
     fn dutch_names_that_are_pinned() {
         let wed_dec = (2024, 12, 25);
         assert_eq!(name("<Month Text>", wed_dec, 2067, true).unwrap(), "december");
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, true).unwrap(), "woensdag");
-        assert_eq!(name("<Weekday Text>", (2024, 12, 24), 2067, true), None);
-        assert_eq!(name("<Month Text>", (2024, 3, 13), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 3, 5), 2067, true).unwrap(), "maart");
+        assert_eq!(name("<Weekday Text>", (2024, 3, 5), 2067, true).unwrap(), "dinsdag");
+        assert_eq!(name("<Weekday Text>", (2024, 12, 23), 2067, true), None);
+        assert_eq!(name("<Month Text>", (2024, 4, 13), 2067, true), None);
         assert_eq!(name("<Month Text,3>", wed_dec, 2067, true), None);
         assert_eq!(name("<Month Text>", wed_dec, 2067, false), None);
         assert_eq!(name("<Weekday Text>", wed_dec, 2067, false), None);

@@ -121,13 +121,15 @@ fn report_name_is_the_caption_of_a_report_that_declares_one() {
     assert_eq!(text(call(&mut b, "Captioned12")), "Another caption");
 }
 
-// Not pinned: CaptionML of a layout that declares one, Layout Status of a layout part, and Report Name of a report that
+// Not pinned: CaptionML of a layout that declares one, and Report Name of a report that
 // declares a CaptionML (corpus:"LT UG Report Layout List" reads reports without a caption and one with a Caption).
 #[test]
 fn the_columns_no_pin_covers_stay_refused() {
     let mut b = built();
     refused(call(&mut b, "Ml4"), "CaptionML");
-    refused(call(&mut b, "Part18"), "Layout Status");
+    // A report's own layout part reads Layout Status Approved (codeunit 97788):
+    // corpus:"LT RLE Layout List Tests"/ReportLayoutList_ReportLayoutParts_AllColumns
+    assert_eq!(text(call(&mut b, "Part18")), "Approved");
     refused(call(&mut b, "CaptionedMl12"), "Report Name");
 }
 

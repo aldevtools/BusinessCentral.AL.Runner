@@ -22,27 +22,54 @@ fn found(r: &Result<Value, Signal>) -> bool {
 /// loads every field of its row, so the row is the read's whatever came before: Get, FindLast, Find with one of the four
 /// directions of `A_Validate_HopRead_*` ('+', '-', '>', '<') are [`RowSource::Measured`]; FindFirst and FindSet (no argument
 /// or the ForUpdate flag, `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop` :2780) are [`RowSource::Forward`], the reads
-/// the cells move with Next (`_FindFirstThenNext`, the FindSet loops). A Next with no count keeps `Forward`; after any other
+/// the cells move with Next (`_FindFirstThenNext`, the FindSet loops). A Next with no count keeps `Forward`. A counted
+/// Integer Next that moved after a forward read has evidence for the validation pair only, also on later moves (corpus PRs 3027 and 3078). After any other
 /// read no cell has a Next that moves (a Get or Find('<') then Next), so it is `Unmeasured`.
 // Called for the seven reads of [`after_method`] only: GetBySystemId is the one read left for the last arm.
 #[allow(clippy::wildcard_enum_match_arm)]
-fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
+fn found_read(method: RecordOp, args: &[Value], prev: RowSource, pair_view: bool) -> RowSource {
+    let forward = if pair_view {
+        RowSource::Forward
+    } else {
+        RowSource::ForwardOutsidePair
+    };
     let direction = matches!(args, [Value::Text(w)] if matches!(w.as_str(), "+" | "-" | ">" | "<"));
     match method {
         RecordOp::Get | RecordOp::FindLast => RowSource::Measured,
-        RecordOp::FindFirst => RowSource::Forward,
-        RecordOp::FindSet if args.len() <= 1 => RowSource::Forward,
+        RecordOp::FindFirst => forward,
+        RecordOp::FindSet if args.len() <= 1 => forward,
+        RecordOp::Find if matches!(args, [Value::Text(w)] if w.as_str() == "=") => RowSource::ValidationPair,
         RecordOp::Find if direction => RowSource::Measured,
-        RecordOp::Next if args.is_empty() && prev == RowSource::Forward => RowSource::Forward,
+        RecordOp::Next
+            if pair_view
+                && matches!(prev, RowSource::Forward | RowSource::ForwardValidationPair)
+                && matches!(args, [Value::Integer(_)]) =>
+        {
+            RowSource::ForwardValidationPair
+        }
+        RecordOp::Next if pair_view && prev == RowSource::ForwardValidationPair && args.is_empty() => prev,
+        RecordOp::Next if args.is_empty() && prev == RowSource::Forward => forward,
+        RecordOp::Next
+            if args.is_empty() && matches!(prev, RowSource::ForwardOutsidePair | RowSource::PageXRecForward) =>
+        {
+            prev
+        }
         _ => RowSource::Unmeasured,
     }
 }
 
 /// What record method `method` called with `args` that returned `r` does to the source of the row `s` holds. A read that finds
 /// no row, and every method that leaves the row alone, leave the source alone. A `Clear` gives the variable a new one's.
-/// A method that writes or moves the row in a way no cell does before the hand-on (Rename, Delete, TransferFields, ...) leaves
-/// [`RowSource::Unmeasured`]. The match names every method: one added later fails to compile until it is classified.
-pub(crate) fn after_method(s: &mut RecordState, method: RecordOp, args: &[Value], r: &Result<Value, Signal>) {
+/// A successful Rename of a measured row or a same-table TransferFields from a measured permanent source gives
+/// [`RowSource::ValidationPair`]. Neither page Rec nor page xRec qualifies. Other unprobed writes leave [`RowSource::Unmeasured`].
+/// The match names every method: one added later fails to compile until it is classified.
+pub(crate) fn after_method(
+    session: &Session,
+    s: &mut RecordState,
+    method: RecordOp,
+    args: &[Value],
+    r: &Result<Value, Signal>,
+) {
     let prev = s.row_source;
     s.row_source = match method {
         RecordOp::Clear => RowSource::Measured,
@@ -54,11 +81,20 @@ pub(crate) fn after_method(s: &mut RecordState, method: RecordOp, args: &[Value]
         | RecordOp::Next
         | RecordOp::GetBySystemId => {
             if found(r) {
-                found_read(method, args, prev)
+                // PR 3078 uses the unfiltered primary ascending view at the initial
+                // read and at every move. A later SetRange before Validate cannot
+                // recover that evidence. Ordinary plain Next still works as on main.
+                let pair_view =
+                    s.filters.is_empty() && !s.marked_only && s.key == 0 && s.ascending && s.field_descending == 0;
+                found_read(method, args, prev, pair_view)
             } else {
                 prev
             }
         }
+        // Corpus PR 3027, P92SetTable.al. These rows have evidence only for
+        // the pair passed from OnValidate. They remain unmeasured for ordinary hand-ons.
+        RecordOp::Rename if prev.can_supply_pair() && found(r) => RowSource::ValidationPair,
+        RecordOp::TransferFields if r.is_ok() && session.measured_transfer_source(s, args) => RowSource::ValidationPair,
         RecordOp::CalcSums
         | RecordOp::Delete
         | RecordOp::DeleteAll
@@ -146,16 +182,34 @@ pub(crate) fn after_whole_write(s: &mut RecordState, assignment: bool) {
 }
 
 impl Session {
-    /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
-    /// the Rec of a page, whose row a page load or move left: every copy of a page's row is [`RowSource::Unmeasured`]. (No
-    /// cell's page passes its Rec on by value: the cells that do call another object, and a page of that shape keeps main,
-    /// `hand_on_page_shape.rs`.)
+    fn measured_transfer_source(&self, dest: &RecordState, args: &[Value]) -> bool {
+        let [Value::Record(src)] = args else { return false };
+        // The destination is already borrowed, so a transfer from itself cannot qualify.
+        let Ok(source) = src.try_borrow() else { return false };
+        source.table == dest.table
+            && !source.temporary
+            && source.row_source.can_supply_pair()
+            && self.every_page_holding_image(src, true, |_| false)
+    }
+
+    /// Keep main's source for the general hand-on. Page Rec copies are unmeasured.
+    /// A copy of page xRec loses only the evidence for the paired validation path.
     pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
-        // No page passes: a copy keeps the source only when `src` is the Rec of no page.
-        let no_page_measures_a_copy = |_: &_| false;
-        match self.every_page_holding_rec(src, no_page_measures_a_copy) {
-            true => src.borrow().row_source,
-            false => RowSource::Unmeasured,
+        if !self.every_page_holding_rec(src, |_| false) {
+            return RowSource::Unmeasured;
+        }
+        let source = src.borrow().row_source;
+        if self.every_page_holding_image(src, true, |_| false) {
+            return source;
+        }
+        match source {
+            RowSource::Measured | RowSource::PageXRec => RowSource::PageXRec,
+            RowSource::Forward | RowSource::ForwardOutsidePair | RowSource::PageXRecForward => {
+                RowSource::PageXRecForward
+            }
+            RowSource::ValidationPair | RowSource::ForwardValidationPair | RowSource::Unmeasured => {
+                RowSource::Unmeasured
+            }
         }
     }
 }

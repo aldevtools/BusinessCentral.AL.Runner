@@ -567,6 +567,8 @@ pub struct MovedSingles {
     /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
     /// single instances they bind replace the ones its own login made, so they are its login's bindings.
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Those of `bindings` a partner app's login subscriber made (`partner_bindings.rs`).
+    partner_bindings: Vec<crate::partner_bindings::PartnerBinding>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
@@ -576,6 +578,8 @@ pub struct MovedSingles {
     /// :133) and runs the codeunits in one (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit
     /// takes the answer and its insert asks nothing: corpus PR 2755, LgnHeldLoginAfterChange.al:586, :641, :696.
     setups: HashMap<usize, GlobalSetup>,
+    /// The filter group 1 sets, which BC's one session keeps for the next test codeunit (`group1_sessions.rs`).
+    group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
@@ -590,19 +594,8 @@ impl MovedSingles {
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
     pub fn take_single_instances(&mut self) -> MovedSingles {
-        // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
-        // that of a single instance, and that of an ordinary instance a single instance's global holds.
-        let mut held: HashSet<usize> = HashSet::new();
-        for inst in self.singletons.values() {
-            held.insert(Rc::as_ptr(inst) as *const () as usize);
-            if let Ok(i) = inst.try_borrow() {
-                for v in &i.globals {
-                    if let Value::Codeunit(c) = v {
-                        held.insert(Rc::as_ptr(c) as *const () as usize);
-                    }
-                }
-            }
-        }
+        // The bindings BC keeps for the next test codeunit (`partner_bindings.rs`).
+        let held = self.carried_by_singles();
         let bindings: Vec<crate::dispatch::Binding> = self
             .events
             .bindings
@@ -627,6 +620,7 @@ impl Session {
         let marks = self.marks_of_singles();
         MovedSingles {
             marks,
+            partner_bindings: crate::partner_bindings::moving(&self.events.partner_bindings, &bindings),
             bindings,
             login_bindings,
             singletons: std::mem::take(&mut self.singletons),
@@ -637,6 +631,7 @@ impl Session {
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
             setups: self.events.global_setups.clone(),
+            group1: self.global_group1.move_on(),
         }
     }
 
@@ -669,6 +664,7 @@ impl Session {
         self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
+        self.global_group1.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
         self.adopt_setups(moved.setups);
         self.events.bindings.splice(0..0, moved.bindings);
@@ -677,6 +673,7 @@ impl Session {
         // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
         self.events.login_bindings.retain(|l| l.strong_count() > 0);
         self.events.login_bindings.splice(0..0, moved.login_bindings);
+        crate::partner_bindings::adopt(&mut self.events.partner_bindings, moved.partner_bindings);
         self.sync_active_instances();
     }
 

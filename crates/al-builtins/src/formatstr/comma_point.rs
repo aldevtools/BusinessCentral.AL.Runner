@@ -256,7 +256,8 @@ pub(super) fn serve(
             return None;
         }
     }
-    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, Some(point), ctx)))
+    let places = (places.0, places.1, false);
+    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, Some(point), v, ctx)))
 }
 
 #[cfg(test)]

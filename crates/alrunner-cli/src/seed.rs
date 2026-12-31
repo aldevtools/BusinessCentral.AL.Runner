@@ -131,7 +131,8 @@ pub fn junit(xml: &str, s: RunSeed) -> String {
 /// The license of the run (ADR-060) as `license.<name>` properties on every `testsuite` of a JUnit file.
 pub fn junit_license(xml: &str, license: &al_testrun::license::LicenseUse) -> String {
     let esc = |v: &str| {
-        v.replace('&', "&amp;")
+        v.replace(al_testrun::junit::xml_forbidden, "")
+            .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
             .replace('"', "&quot;")
@@ -220,6 +221,14 @@ mod tests {
             "{y}"
         );
         assert!(y.contains("<testsuite name=\"C\" tests=\"0\"><properties>"), "{y}");
+    }
+
+    #[test]
+    fn the_license_properties_hold_nothing_xml_forbids() {
+        // Issue 8740.
+        let license = al_testrun::license::LicenseUse::none("a\u{ffff}b\u{fffe}c\u{1}d");
+        let y = junit_license("<testsuites><testsuite name=\"A\"></testsuite></testsuites>", &license);
+        assert!(y.contains("value=\"abcd\""), "{y:?}");
     }
 
     #[test]

@@ -137,6 +137,7 @@ fn environment(dependencies: &al_testrun::deps::Dependencies, bc_build: Option<&
             format!("{} {version} {content}", app.id.to_lowercase())
         })
         .collect();
+    out.extend(al_testrun::deps::unsourced_digest(&dependencies.unsourced));
     if let Some(b) = bc_build {
         out.push(format!("bc {b}"));
     }
@@ -404,6 +405,7 @@ impl Report {
                     cells: None,
                     skipped_by_option: false,
                     ran_after_refused: None,
+                    errors_before_failure: Vec::new(),
                     refusal: None,
                 }
             })
@@ -431,6 +433,7 @@ mod tests {
     fn a_dependency_apps_version_and_content_are_in_the_environment() {
         let of = |version: &str, text: &str| {
             let dependencies = al_testrun::deps::Dependencies {
+                unsourced: Default::default(),
                 apps: vec![al_sema::AppSource {
                     id: "d".into(),
                     name: "Dep".into(),
@@ -447,6 +450,7 @@ mod tests {
                 application_aggregate: Vec::new(),
                 lazy: vec![None],
                 paths: Vec::new(),
+                named_reads: Vec::new(),
                 skipped: Vec::new(),
                 skipped_details: Vec::new(),
             };

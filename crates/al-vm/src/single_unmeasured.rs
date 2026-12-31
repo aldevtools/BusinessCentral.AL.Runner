@@ -110,8 +110,11 @@ impl Session {
     /// that ask read of the company-open step's writes counts again, as the answer comes from it. Its reads of an instance
     /// with the mark [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's
     /// ask did not see), the watched tables it read (al-data `MemStore::note_again`), and its read of the session's identity.
+    /// The instances of a session `StartSession` started are its own (`Session::park_session`): an answer from before it read
+    /// none of them, and the answer of an ask it made itself carries the marks of its open (`GlobalSetup::open`).
     pub(crate) fn reads_again(&mut self, setup: &crate::globaltriggers::GlobalSetup) {
-        for o in &setup.uses.read {
+        al_builtins::assumptions::add_hit_bits(setup.open);
+        for o in setup.uses.read.iter().filter(|_| !self.background_session) {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {

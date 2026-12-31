@@ -1,9 +1,5 @@
-//! Where a filter's answer for a text value rests on an order or a match of letters no measurement covers (al-runner issues
-//! 8195 and 8196, review of al-runner PR 8220): the letters `Æ` and `æ` in an order or an equality, accented letters under `@`.
-//! A reader refuses such a value; every other value keeps the answer of [`FilterExpr::matches_checked`].
-//!
-//! Where a filter's answer for a text rests on `Æ`/`æ` or on accents under `@` that no measurement
-//! covers (`FilterExpr::collation_refusal`, `collation_open`), and the row checks built on it
+//! Where a filter's answer for a text rests on accents under `@` or on a blank at an end that no measurement covers (al-runner
+//! issue 8196): a reader refuses such a value; every other value keeps the answer of [`FilterExpr::matches_checked`]. The checks (`FilterExpr::collation_refusal`, `collation_open`), and the row checks built on it
 //! (`row_passes_collation` for the store, `all_match_on` for a record's own filters). Entry points:
 //! `collation_refusal`.
 
@@ -11,11 +7,9 @@ use crate::filter::{FieldFilter, FilterExpr, OR_GROUP, blank_if_spaces, like};
 use crate::value::Value;
 
 impl FilterExpr {
-    /// Why the answer of this filter for the text value `v` rests on an order or a match of letters no measurement covers: an
-    /// ordered comparison whose order rests on `Æ` or `æ` ([`crate::collation::ae_decides_order`]), an equality of two texts that
-    /// differ only in these letters ([`crate::collation::ae_equality_open`]; a range with two equal ends is an equality), or an
-    /// `@` filter whose answer changes when the accents are ignored ([`at_refusal`]). `normal_record`: the value is of a normal
-    /// record, the only kind either measurement covers.
+    /// Why the answer of this filter for the text value `v` rests on a match no measurement covers: an `@` filter whose answer
+    /// changes when the accents are ignored ([`at_refusal`]), or a wildcard with a blank at one end. `normal_record`: the value
+    /// is of a normal record, the only kind the measurement of `@` covers.
     pub fn collation_refusal(&self, v: &Value, normal_record: bool) -> Option<String> {
         // `<>'XYZ-* '` of a Text field (al-vm `placeholder_wildcard_edge`) is measured on rows without a blank at either end (corpus
         // PR 1503 rows `XYZ-1 `, ` XYZ-1` are not in its table), so it is read before `blank_if_spaces` trims the row.
@@ -33,36 +27,7 @@ impl FilterExpr {
         let (Value::Text(t) | Value::Code(t)) = v else {
             return None;
         };
-        let ordered = |x: &Value| {
-            let (Value::Text(b) | Value::Code(b)) = x else {
-                return None;
-            };
-            let both_text = matches!((v, x), (Value::Text(_), Value::Text(_)));
-            crate::collation::ae_decides_order(t, b, both_text, normal_record).then(|| {
-                format!(
-                    "the order of '{}' and '{}' in a filter (the letters Æ and æ are measured only in two Text values of a normal record, the capital Æ)",
-                    t.as_str(),
-                    b.as_str()
-                )
-            })
-        };
-        let equal = |x: &Value| {
-            let (Value::Text(b) | Value::Code(b)) = x else {
-                return None;
-            };
-            crate::collation::ae_equality_open(t, b).then(|| {
-                format!(
-                    "whether '{}' and '{}' are equal in a filter (the equality of the letters Æ and æ with AE and ae is not measured)",
-                    t.as_str(),
-                    b.as_str()
-                )
-            })
-        };
         match self {
-            FilterExpr::Range(Some(lo), Some(hi)) if same_text(lo, hi) => equal(lo),
-            FilterExpr::Range(lo, hi) => lo.iter().chain(hi.iter()).find_map(ordered),
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) | FilterExpr::Ne(x) => equal(x),
-            FilterExpr::Lt(x) | FilterExpr::Le(x) | FilterExpr::Gt(x) | FilterExpr::Ge(x) => ordered(x),
             FilterExpr::Like(p, true) | FilterExpr::NotLike(p, true) => {
                 let t = match raw {
                     Value::Text(s) if !p.is_empty() => s,
@@ -85,22 +50,10 @@ impl FilterExpr {
         }
     }
 
-    /// Whether [`FilterExpr::collation_refusal`] can refuse some value: an equality only when its value can tie with another text
-    /// ([`crate::collation::ae_equality_reachable`]), an ordered comparison and an `@` filter always. A store checks no row for the
-    /// other filters.
+    /// Whether [`FilterExpr::collation_refusal`] can refuse some value. A store checks no row for the other filters.
     pub fn collation_open(&self) -> bool {
-        let equal =
-            |x: &Value| matches!(x, Value::Text(b) | Value::Code(b) if crate::collation::ae_equality_reachable(b));
         match self {
-            FilterExpr::Range(Some(lo), Some(hi)) if same_text(lo, hi) => equal(lo),
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) | FilterExpr::Ne(x) => equal(x),
-            FilterExpr::Range(..)
-            | FilterExpr::Lt(_)
-            | FilterExpr::Le(_)
-            | FilterExpr::Gt(_)
-            | FilterExpr::Ge(_)
-            | FilterExpr::Like(_, true)
-            | FilterExpr::NotLike(_, true) => true,
+            FilterExpr::Like(_, true) | FilterExpr::NotLike(_, true) => true,
             FilterExpr::NotLike(..) => self.edge_blank_not_like().is_some(),
             FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(FilterExpr::collation_open),
             FilterExpr::NumCode(inner) | FilterExpr::UnpinnedText(inner) => inner.collation_open(),
@@ -128,7 +81,7 @@ impl FilterExpr {
         }
     }
 
-    /// Whether this filter holds an `@` comparison, the only kind other accents than `Æ` and `æ` can leave open.
+    /// Whether this filter holds an `@` comparison, the only kind accents can leave open.
     pub fn holds_at(&self) -> bool {
         match self {
             FilterExpr::Like(_, true) | FilterExpr::NotLike(_, true) => true,
@@ -137,38 +90,11 @@ impl FilterExpr {
             _ => false,
         }
     }
-
-    /// The text value an equality filter holds its field to: `Eq`, `RangeSame` and a range with two equal ends of a text.
-    pub fn text_equality(&self) -> Option<&str> {
-        match self {
-            FilterExpr::Ne(_) => None,
-            _ => self.tie_text(),
-        }
-    }
-
-    /// The text value of an equality or of `<>`: the only texts whose answer [`FilterExpr::collation_refusal`] can leave open
-    /// are those that tie with it ([`crate::collation::ae_equality_open`]).
-    pub fn tie_text(&self) -> Option<&str> {
-        match self {
-            FilterExpr::Ne(Value::Text(x) | Value::Code(x)) => Some(x.as_str()),
-            FilterExpr::Eq(Value::Text(x) | Value::Code(x))
-            | FilterExpr::RangeSame(Value::Text(x) | Value::Code(x)) => Some(x.as_str()),
-            FilterExpr::Range(Some(lo @ (Value::Text(x) | Value::Code(x))), Some(hi)) if same_text(lo, hi) => {
-                Some(x.as_str())
-            }
-            _ => None,
-        }
-    }
 }
 
 /// A blank at either end.
 fn edge_blank(s: &str) -> bool {
     s.starts_with(' ') || s.ends_with(' ')
-}
-
-/// Two text values of the same characters.
-fn same_text(a: &Value, b: &Value) -> bool {
-    matches!((a, b), (Value::Text(x) | Value::Code(x), Value::Text(y) | Value::Code(y)) if x.as_str() == y.as_str())
 }
 
 /// Why an `@` filter's answer for `text` is not measured: on a temporary record, a Text value with the capital `É` the
@@ -260,58 +186,31 @@ mod tests {
         }
     }
 
-    /// Review of al-runner PR 8220 round 2: an order rests on `Æ` or `æ` only where one stands against another letter at or before
-    /// the place that decides it; texts that agree there keep main's order.
+    /// corpus:"Filter Collation Nordic"/Equality_Database_Expansions: `Æ` finds `AE`; no equality and no range is open.
     #[test]
-    fn an_order_rests_on_ae_only_where_it_decides() {
-        use crate::collation::ae_decides_order as decides;
-        assert!(decides("Bæk", "Bak", true, true));
-        assert!(decides("ærø", "Bravo", true, true));
-        assert!(!decides("Bæk 1", "Bæk 2", true, true));
-        assert!(!decides("Bæk", "Alpha", true, true));
-        assert!(!decides("Bæk", "Bæ", true, true), "a text and its start");
-        assert!(!decides("Bæk-1", "Bæk2", true, true), "the hyphen does not count first");
-        // The capital Æ of the measured shape, and the same on a temporary record or a Code value.
-        assert!(!decides("Ærø", "Alpha", true, true));
-        assert!(decides("Ærø", "Alpha", true, false));
-        assert!(decides("ÆRØ", "ALPHA", false, true));
-        // The capital Æ read as AE against a small æ: refused where they meet.
-        assert!(decides("Ærø", "æble", true, true));
-        assert!(!decides("Ærø", "Bæk", true, true));
-        // Case of Æ against æ.
-        assert!(decides("Æble", "æble", false, true));
-        assert!(!decides("Alpha", "Bravo", true, false));
-    }
-
-    #[test]
-    fn an_equality_is_open_only_where_the_texts_tie_without_ae() {
-        use crate::collation::{ae_equality_open as open, ae_equality_reachable as reachable};
-        assert!(open("Bæk", "Baek"));
-        assert!(open("Ærø", "aerø"));
-        assert!(!open("Bæk", "Bæk "));
-        assert!(!open("Bæk", "Bak"));
-        assert!(!open("Adatum", "adatum"), "no Æ or æ: main's exact equality");
-        assert!(reachable("Baek") && reachable("Bæk") && !reachable("Adatum A/S"));
-        let same = |v: &str| FilterExpr::Range(Some(t(v)), Some(t(v)));
-        assert!(same("Baek").collation_open() && !same("Adatum A/S").collation_open());
+    fn ae_is_answered_in_an_equality_and_a_range() {
+        let same = FilterExpr::Eq(t("Baek"));
+        assert!(!same.collation_open() && same.matches_checked(&t("Bæk")));
+        assert!(!same.matches_checked(&t("Bak")) && !same.matches_checked(&t("BAEK")));
+        let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
+        assert!(!range.collation_open() && range.matches_checked(&t("ærø")));
         assert!(!FilterExpr::Like("a*".into(), false).collation_open());
-        assert!(same("Baek").collation_refusal(&t("Bæk"), true).is_some());
-        assert!(same("Bak").collation_refusal(&t("Bæk"), true).is_none());
     }
 
     /// A row that a measured filter keeps out is out; a row only an unmeasured answer could let in refuses; groups as
     /// `row_passes_checked` reads them.
     #[test]
     fn a_measured_filter_that_keeps_a_row_out_decides() {
-        let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
-        let row = [t("ærø"), t("X")];
+        // `@emile` on `émile`: whether `@` ignores the accent of a small letter is not measured.
+        let range = FilterExpr::Like("emile".into(), true);
+        let row = [t("émile"), t("X")];
         assert_eq!(
             row_passes_collation(&row, &[on(0, range.clone(), 0), on(1, FilterExpr::Eq(t("Y")), 0)], true),
             Ok(false)
         );
         assert!(row_passes_collation(&row, &[on(0, range.clone(), 0)], true).is_err());
         assert_eq!(
-            row_passes_collation(&[t("Alpha"), t("X")], &[on(0, range.clone(), 0)], true),
+            row_passes_collation(&[t("Emile"), t("X")], &[on(0, range.clone(), 0)], true),
             Ok(true)
         );
         // OR group: one member that matches for certain is enough; else the open member refuses.
@@ -319,9 +218,8 @@ mod tests {
         assert_eq!(row_passes_collation(&row, &or, true), Ok(true));
         let or = [on(0, range.clone(), OR_GROUP), on(1, FilterExpr::Eq(t("Y")), OR_GROUP)];
         assert!(row_passes_collation(&row, &or, true).is_err());
-        // all_match_on, as a record's own filters read a loaded row (al-runner issue 8195: `Ærø` in A..B of a normal record).
-        assert!(all_match_on(&[on(0, range.clone(), 0)], &[t("Ærø")], true).unwrap());
-        assert!(all_match_on(&[on(0, range.clone(), 0)], &[t("Ærø")], false).is_err());
+        // all_match_on, as a record's own filters read a loaded row.
+        assert!(all_match_on(&[on(0, range.clone(), 0)], &row, true).is_err());
         assert!(!all_match_on(&[on(0, range, 0), on(1, FilterExpr::Eq(t("Y")), 0)], &row, false).unwrap());
     }
 }

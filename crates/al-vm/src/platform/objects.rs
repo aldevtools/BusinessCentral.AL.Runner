@@ -10,7 +10,7 @@
 //! the rule used is stated at the column.
 
 use super::mat::Entry;
-use super::{Blank, Providers, ids, option};
+use super::{Blank, Providers, ids, object_names, option};
 use crate::Engine;
 use crate::platform::set;
 use crate::platform::{cell, columns};
@@ -216,6 +216,8 @@ pub(super) struct Catalog<'a> {
     /// The heads of the objects: what a pass over all of them reads, so a run over a compile cache makes no object
     /// for it (ADR-054).
     pub objects: &'a [ObjectHead],
+    /// The objects of the dependency packages without AL source: ids only, never among `objects`.
+    unsourced: &'a al_ir::UnsourcedObjects,
     /// The objects themselves, for what a head does not hold (made on first touch).
     pub full: &'a al_ir::Objects,
     pub apps: &'a [al_ir::AppInfo],
@@ -251,6 +253,7 @@ impl<'a> Catalog<'a> {
             objects: program.objects.heads(),
             full: &program.objects,
             apps: &program.apps,
+            unsourced: &engine.unsourced_objects,
             maps: &engine.catalog_maps,
             graph: &engine.events.apps,
         }
@@ -330,6 +333,36 @@ impl<'a> Catalog<'a> {
     /// The id of the object of `kind` that a property value names: a number, `Page::"X"` or a name.
     pub(super) fn id_of(&self, kind: al_ir::ObjKind, value: &str) -> Result<u32, String> {
         self.id_of_from(kind, value, None)
+    }
+
+    /// Whether no loaded object of `kind` is named `name`.
+    pub(super) fn names_no(&self, kind: al_ir::ObjKind, name: &str) -> bool {
+        !self.maps().names.contains_key(&(kind, name.to_lowercase()))
+    }
+
+    /// The id of the object `parts` names, as app `from` sees it, in a dependency package without AL source.
+    pub(super) fn unsourced_id(&self, from: u32, kind: al_ir::ObjKind, parts: &[String]) -> Option<u32> {
+        let (_, object) = self.graph.answer(|graph| {
+            let declared = self
+                .apps
+                .iter()
+                .enumerate()
+                .filter(|&(a, _)| a == from as usize || graph.depends(from as usize, a))
+                .flat_map(|(_, app)| &app.dependencies);
+            self.unsourced
+                .resolve_for(kind, parts, declared)
+                .map(|(p, o)| (p.app_id.as_str(), o.id))
+        })?;
+        u32::try_from(object).ok()
+    }
+
+    /// The ids of the loaded objects of `kind` that have a name, ascending.
+    pub(super) fn loaded_ids(&self, kind: al_ir::ObjKind) -> std::sync::Arc<[i32]> {
+        let names = &self.maps().names;
+        let of_kind = names.iter().filter(|((k, _), _)| *k == kind).flat_map(|(_, ids)| ids);
+        let mut ids: Vec<i32> = of_kind.filter_map(|&(id, _)| i32::try_from(id).ok()).collect();
+        ids.sort_unstable();
+        ids.into()
     }
 
     /// [`id_of`](Self::id_of) as the code of app `from` resolves the name: only objects of that app, of the apps it depends
@@ -470,7 +503,7 @@ pub(super) fn caption<O: ObjectInfo + ?Sized>(o: &O) -> String {
 
 /// [`caption`] as a column value, cut to `max` characters: unknown where a tableextension sets the table's caption over another
 /// (`al_ir::CAPTION_REFUSED`).
-fn caption_value<O: ObjectInfo + ?Sized>(o: &O, max: usize) -> Value {
+pub(super) fn caption_value<O: ObjectInfo + ?Sized>(o: &O, max: usize) -> Value {
     match o.properties().iter().find(|(k, _)| k == al_ir::CAPTION_REFUSED) {
         Some((_, why)) => Value::Unknown(why.clone().into()),
         None => Value::Text(truncate(&caption(o), max).into()),
@@ -547,7 +580,7 @@ pub(super) fn entries(
             set!(r, t, *id, v.clone());
         }
         match build(o, &mut r) {
-            Ok(()) => out.push(Entry::ok(r)),
+            Ok(()) => out.push(object_names::marked(t, o, Entry::ok(r))),
             Err(why) => {
                 let mut k = blank.row();
                 for (id, v) in key {
@@ -665,7 +698,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             set!(k, t, 1, option(t, 1, 0));
             set!(k, t, 3, Value::Integer(id as i32));
             fill(t, &mut k, ALL_OBJ, |col| all_obj_value(c.apps, o, col));
-            out.push(Entry::ok(k));
+            out.push(object_names::marked(t, o, Entry::ok(k)));
         }
     }
     out
@@ -688,7 +721,8 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
     // A scan that filters or orders on the column reads it in every row; one that does not, counts the row only.
     let marked = |e: Entry| match object_subtype_assumption(&engine, t, &e.row) {
-        Some(a) => e.assuming_only_in(a, columns(t, &[OBJECT_SUBTYPE])),
+        // Next to the row's other marks ([`object_names::marked`]), which it must not replace.
+        Some(a) => e.and_in(a, columns(t, &[OBJECT_SUBTYPE])),
         None => e,
     };
     out.into_iter().map(marked).collect()
@@ -697,7 +731,7 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
 /// What Object Subtype holds for a table with `TableType = CDS` (assumption `cds-table-object-subtype`).
 pub(super) const CDS_SUBTYPE: &str = "CRM";
 
-fn is_cds(table_type: &str) -> bool {
+pub(super) fn is_cds(table_type: &str) -> bool {
     member(&["CDS"], table_type).is_some()
 }
 
@@ -719,7 +753,7 @@ pub(super) fn object_subtype_assumption(engine: &Engine, t: &TableDef, row: &[Va
         .then_some(Assumption::CdsTableObjectSubtype)
 }
 
-const ALL_OBJ: u32 = 2_000_000_038;
+pub(super) const ALL_OBJ: u32 = 2_000_000_038;
 pub(crate) const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
 /// Object Subtype of AllObjWithCaption.
 pub(super) const OBJECT_SUBTYPE: u32 = 30;
@@ -753,6 +787,11 @@ fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Val
 /// has a row at all.
 fn name_value(o: &ObjectHead, measured: &[al_ir::ObjKind]) -> Value {
     let stub = gives_way(o);
+    if object_names::long_cds_table(o) {
+        let why = "the value of field 'Name' of the AllObj tables is not known for a table whose name is longer than 30 \
+                   characters: no corpus test pins it";
+        return Value::Unknown(why.into());
+    }
     if measured.contains(&o.kind) && !stub {
         return Value::Text(o.name.clone().into());
     }
@@ -787,7 +826,7 @@ const CAPTION_NAMES: &[al_ir::ObjKind] = &[
 /// What AllObj holds in column `col` for object `o`.
 fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
-        4 => Value::Text(o.name.clone().into()),
+        4 => object_names::cut(&o.name),
         NAME => name_value(o, ALL_OBJ_NAMES),
         60 => Value::Guid(package_of(apps, o)),
         61 => Value::Guid(runtime_package_id(apps, o)),
@@ -800,7 +839,7 @@ fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Va
 fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
         NAME => name_value(o, CAPTION_NAMES),
-        20 => caption_value(o, 249),
+        20 => object_names::object_caption(o),
         // A subtype the runtime has no text for leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
         OBJECT_SUBTYPE => match subtype_text(o) {
@@ -1098,6 +1137,19 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
             caption_value(o, 120)
         }
     );
+    // A CDS table: TableType reads CRM, and only the columns the probe reads are served (assumption
+    // `long-object-name`: corpus-pr3121:"Test Cds Long Table Names"/TableMetadataNameAndCaptionAreNotCut,
+    // corpus-pr3121:"Test Cds Long Table Names"/ShortNamedCdsTableIsOfTypeCrm).
+    if prop(o, "TableType").is_some_and(is_cds) {
+        set!(
+            r,
+            t,
+            11,
+            option(t, 11, ordinal_of(TABLE_TYPES, CDS_SUBTYPE).unwrap_or_default())
+        );
+        super::unknown_unmeasured(t, r, &[1, 2, 3, 11], &format!("the CDS table '{}'", o.name));
+        return Ok(());
+    }
     // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
     set!(r, t, 4, Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy)));
     set!(r, t, 5, Value::Integer(page("LookupPageId")?));
@@ -1226,6 +1278,19 @@ mod tests {
                 }
             }
             assert!(matches!(all_obj_value(&apps, &o, 4), Some(Value::Text(_))), "{kind}");
+        }
+        // Only a CDS table compiles with a name over 30, and no corpus case reads its "Name".
+        let long_cds = ObjectHead {
+            kind: al_ir::ObjKind::Table,
+            name: "X".repeat(31),
+            properties: vec![("TableType".into(), "CDS".into())],
+            ..Default::default()
+        };
+        for value in [
+            all_obj_value(&apps, &long_cds, NAME),
+            caption_column(&apps, &long_cds, NAME),
+        ] {
+            assert!(matches!(value, Some(Value::Unknown(why)) if why.contains("longer than 30")));
         }
         let removed = ObjectHead {
             kind: al_ir::ObjKind::Table,

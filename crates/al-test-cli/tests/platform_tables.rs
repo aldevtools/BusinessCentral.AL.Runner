@@ -176,22 +176,18 @@ fn engine_on_platform(
         dependencies: deps.iter().map(|d| d.to_string()).collect(),
         files,
     };
-    let deps: &[&str] = if dep.is_some() { &["dep"] } else { &[] };
+    let deps: &[&str] = if dep.is_some() { &[DEP_APP_ID] } else { &[] };
     let mut apps = vec![
         app(app_id, "main", deps, vec![("main.al".into(), main.into())]),
         app(al_sema::workspace::PLATFORM_APP_ID, "System", &[], system_app_files()),
     ];
     let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
     if let Some(dep) = dep {
-        apps.push(app("dep", "dep", &[], vec![("dep.al".into(), dep.into())]));
+        apps.push(app(DEP_APP_ID, "dep", &[], vec![("dep.al".into(), dep.into())]));
         kinds.push(AppKind::Dependency);
     }
     let (_, l) = al_sema::lower::compile_apps_with(apps, kinds, &symbols(), None, roots);
-    let blocked = l
-        .unsupported
-        .iter()
-        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
-        .collect();
+    let blocked = engine_blocked(&l);
     // The two sources above carry no manifest, so no version; the app tables list an app only with one.
     let mut program = (*l.program).clone();
     for a in program.apps.iter_mut().filter(|a| a.version.is_empty()) {
@@ -220,6 +216,14 @@ fn engine_on_platform(
         Some(al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap())),
     );
     (engine, l)
+}
+
+/// The routines of `l` that are not run, as the engine takes them.
+fn engine_blocked(l: &al_sema::lower::Lowered) -> Vec<Vec<Option<String>>> {
+    l.unsupported
+        .iter()
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect()
 }
 
 /// [`engine_over`] (BC 27.5, no dependency) with the manifest description of the app under test.
@@ -785,6 +789,248 @@ codeunit 50000 "T" { Subtype = Test;
   end; }"#,
     );
     passes(&o, "CopyNothing");
+}
+
+/// Corpus PR 2687, codeunit "WB6 Rename Company Tests": a `Rename` of a record that `ChangeCompany` or
+/// `RecordRef.Open` moved to another company moves that company's links of a per-company table, and every link of
+/// another table. Every pass is flagged.
+#[test]
+fn a_rename_in_another_company_moves_that_companys_links() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Shared" { DataPerCompany = false; fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Company() var C: Record Company; L: Record "Record Link"; H: Record "Host"; S: Record "Shared"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    L.DeleteAll(); H.DeleteAll(); S.DeleteAll(); H.ChangeCompany('OTHER CO'); H.DeleteAll(); end;
+  local procedure Other(var H: Record "Host") begin H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); end;
+  local procedure Link(Id: RecordId; Tag: Text; Co: Text) var L: Record "Record Link"; begin
+    L."Record ID" := Id; L.URL1 := Tag; L.Company := Co; L."Link ID" := 0; L.Insert(); end;
+  local procedure Keys() T: Text var L: Record "Record Link"; begin
+    if L.FindSet() then repeat T += L.URL1 + '@' + Format(L."Record ID") + ';'; until L.Next() = 0; end;
+  local procedure Expect(Want: Text) begin if Keys() <> Want then Error('links %1', Keys()); end;
+  [Test] procedure NoLinks() var H: Record "Host"; begin Company(); Other(H); H.Rename(2); Expect(''); end;
+  [Test] procedure EveryCompany() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert();
+    Link(H.RecordId(), 'o1', 'OTHER CO'); Link(Home.RecordId(), 'h', CompanyName()); Link(H.RecordId(), 'blank', ''); Link(H.RecordId(), 'o2', 'OTHER CO');
+    H.Rename(2); Expect('o1@Host: 2;h@Host: 1;blank@Host: 1;o2@Host: 2;'); H.Rename(3); Expect('o1@Host: 3;h@Host: 1;blank@Host: 1;o2@Host: 3;'); end;
+  [Test] procedure OnlyHomeLinks() var H, Home: Record "Host"; begin Company(); Other(H); Home."No." := 1; Home.Insert(); Home.AddLink('h', 'H');
+    H.Rename(2); Expect('h@Host: 1;'); end;
+  [Test] procedure SharedTable() var S: Record "Shared"; begin Company(); S.ChangeCompany('OTHER CO'); S."No." := 1; S.Insert();
+    Link(S.RecordId(), 'h', CompanyName()); Link(S.RecordId(), 'o', 'OTHER CO'); Link(S.RecordId(), 'blank', '');
+    S.Rename(2); Expect('h@Shared: 2;o@Shared: 2;blank@Shared: 2;'); end;
+  [Test] procedure ByRecordRef() var H: Record "Host"; R: RecordRef; K: FieldRef; begin Company(); Other(H); Link(H.RecordId(), 'o', 'OTHER CO');
+    R.Open(Database::"Host", false, 'OTHER CO'); K := R.Field(1); K.Value := 1; R.Find('='); R.Rename(2); Expect('o@Host: 2;'); R.Close();
+    R.Open(Database::"Host"); R.ChangeCompany('OTHER CO'); K := R.Field(1); K.Value := 2; R.Find('='); R.Rename(3); Expect('o@Host: 3;'); end;
+  [Test] procedure TemporaryNoLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert(); H.Rename(2); Expect(''); end;
+  [Test] procedure TemporaryWithLinks() var H: Record "Host" temporary; begin Company(); H.ChangeCompany('OTHER CO'); H."No." := 1; H.Insert();
+    Link(H.RecordId(), 'o', 'OTHER CO'); H.Rename(2); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const ID: &str = "rename-other-company-moves-links";
+    for t in [
+        "NoLinks",
+        "TemporaryNoLinks",
+        "EveryCompany",
+        "OnlyHomeLinks",
+        "SharedTable",
+        "ByRecordRef",
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(ids.contains(&ID), "{t} not flagged");
+    }
+    let (_, o, _) = get("TemporaryWithLinks");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("Rename of a temporary record in another company")),
+        "{o:?}"
+    );
+}
+
+/// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests": a `Rename` of a `DataPerCompany = false` row reaches the
+/// related rows of every company, and a related row whose primary key the rename changes takes its record links along,
+/// those of its own company for a per-company table and every one for another. A pass is flagged only when rows of
+/// another company exist, or a link moved.
+#[test]
+fn a_rename_takes_related_rows_of_every_company_and_their_links_along() {
+    let src = r#"table 50001 "Shared" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Shared"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50003 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50004 "Sub" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50005 "SharedSub" { DataPerCompany = false; fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50006 "Wide" { DataPerCompany = false; fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Narrow" { fields { field(1; E; Integer) { } field(2; Ref; Code[2]) { TableRelation = "Wide"; } } keys { key(PK; E) { Clustered = true; } } }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure KeyDoesNotConvert() var W: Record "Wide"; N: Record "Narrow"; C: Record Company; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    W.DeleteAll(); W."No." := 'A'; W.Insert(); N.ChangeCompany('OTHER CO'); N.DeleteAll(); N.E := 1; N.Ref := 'A'; N.Insert(); W.Rename('LONGKEY'); end;
+  local procedure Company() var C: Record Company; L: Record "Record Link"; P: Record "Shared"; N: Record "Line"; H: Record "Host"; S: Record "Sub"; X: Record "SharedSub"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end;
+    L.DeleteAll(); P.DeleteAll(); N.DeleteAll(); H.DeleteAll(); S.DeleteAll(); X.DeleteAll();
+    N.ChangeCompany('OTHER CO'); N.DeleteAll(); H.ChangeCompany('OTHER CO'); H.DeleteAll(); S.ChangeCompany('OTHER CO'); S.DeleteAll(); end;
+  local procedure Link(Id: RecordId; Tag: Text; Co: Text) var L: Record "Record Link"; begin
+    L."Record ID" := Id; L.URL1 := Tag; L.Company := Co; L."Link ID" := 0; L.Insert(); end;
+  local procedure Keys() T: Text var L: Record "Record Link"; begin
+    if L.FindSet() then repeat T += L.URL1 + '@' + Format(L."Record ID") + ';'; until L.Next() = 0; end;
+  local procedure Line(Co: Text) var N: Record "Line"; begin N.ChangeCompany(Co); N.Ref := 'A'; N."No." := 1; N.Insert(); end;
+  local procedure RefOf(Co: Text): Text var N: Record "Line"; begin N.ChangeCompany(Co); if N.FindFirst() then exit(N.Ref); end;
+  local procedure Shared(Switched: Boolean; Home: Boolean; Other: Boolean) var P: Record "Shared"; begin
+    Company(); P."No." := 'A'; P.Insert();
+    if Home then Line(CompanyName()); if Other then Line('OTHER CO');
+    if Switched then P.ChangeCompany('OTHER CO');
+    P.Get('A'); P.Rename('B');
+    if Home and (RefOf(CompanyName()) <> 'B') then Error('home %1', RefOf(CompanyName()));
+    if Other and (RefOf('OTHER CO') <> 'B') then Error('other %1', RefOf('OTHER CO')); end;
+  [Test] procedure SwitchedBoth() begin Shared(true, true, true); end;
+  [Test] procedure PlainHomeOnly() begin Shared(false, true, false); end;
+  local procedure ChildLinks(Switched: Boolean) var H: Record "Host"; S: Record "Sub"; X: Record "SharedSub"; Want: Text; begin
+    Company();
+    if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end;
+    H."No." := 'A'; H.Insert(); S.Ref := 'A'; S."No." := 1; S.Insert(); X.Ref := 'A'; X."No." := 1; X.Insert();
+    Link(S.RecordId(), 'h', CompanyName()); Link(S.RecordId(), 'o', 'OTHER CO'); Link(S.RecordId(), 'b', '');
+    Link(X.RecordId(), 'xh', CompanyName()); Link(X.RecordId(), 'xo', 'OTHER CO'); Link(X.RecordId(), 'xb', '');
+    H.Rename('B');
+    if Switched then Want := 'h@Sub: A,1;o@Sub: B,1;b@Sub: A,1;xh@SharedSub: B,1;xo@SharedSub: B,1;xb@SharedSub: B,1;'
+    else Want := 'h@Sub: A,1;o@Sub: A,1;b@Sub: A,1;xh@SharedSub: A,1;xo@SharedSub: A,1;xb@SharedSub: A,1;';
+    if Keys() <> Want then Error('links %1', Keys()); end;
+  [Test] procedure ChildLinksOwn() begin ChildLinks(false); end;
+  [Test] procedure ChildLinksSwitched() begin ChildLinks(true); end;
+  [Test] procedure ChildWithoutLinks() var H: Record "Host"; S: Record "Sub"; begin
+    Company(); H."No." := 'A'; H.Insert(); S.Ref := 'A'; S."No." := 1; S.Insert(); H.Rename('B');
+    if not S.Get('B', 1) then Error('not followed'); end;
+  [Test] procedure PlainBoth() begin Shared(false, true, true); end;
+  [Test] procedure PlainOtherOnly() begin Shared(false, false, true); end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const WALK: &str = "rename-shared-row-walks-every-company";
+    const LINKS: &str = "rename-followed-row-moves-links";
+    for t in ["PlainBoth", "PlainOtherOnly"] {
+        let (_, o, _) = get(t);
+        assert!(
+            matches!(&o, Outcome::NotRun(why) if why.contains("holds rows in another company")),
+            "{t}: {o:?}"
+        );
+    }
+    for (t, walk, links) in [
+        ("SwitchedBoth", true, false),
+        ("PlainHomeOnly", false, false),
+        ("ChildLinksOwn", false, false),
+        ("ChildLinksSwitched", false, true),
+        ("ChildWithoutLinks", false, false),
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert_eq!((ids.contains(&WALK), ids.contains(&LINKS)), (walk, links), "{t}");
+    }
+    let (_, o, _) = get("KeyDoesNotConvert");
+    assert!(
+        matches!(&o, Outcome::NotRun(why) if why.contains("holds rows in another company")),
+        "{o:?}"
+    );
+}
+
+/// Corpus PR 2687, codeunit "WB7 Rename Cascade Tests" (Triggers_*): a table extension's `OnAfterRename` runs while the
+/// related rows still hold the old value; then each related row raises `OnAfterModifyEvent` (xRec with the new value) or,
+/// when its key changes, `OnAfterRenameEvent` (xRec with the old key), RunTrigger false; then the renamed table's
+/// `OnAfterRenameEvent`. The Before events of related rows are not measured: none is raised, and only a subscriber of one flags the pass.
+#[test]
+fn a_rename_raises_the_related_rows_events_after_the_extensions_on_after_rename() {
+    let src = r#"table 50001 "Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50002 "Sub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Host"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50003 "Line" { fields { field(1; Ref; Code[10]) { TableRelation = "Host"; } field(2; "No."; Integer) { } } keys { key(PK; Ref, "No.") { Clustered = true; } } }
+table 50004 "Log" { fields { field(1; "No."; Integer) { AutoIncrement = true; } field(2; T; Text[100]) { } } keys { key(PK; "No.") { } } }
+table 50005 "Quiet" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50006 "QuietSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Quiet"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50007 "Early" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50008 "EarlySub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Early"; } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50009 "Both" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50010 "BothLine" { fields { field(1; Ref; Code[10]) { TableRelation = "Both"; } } keys { key(PK; Ref) { Clustered = true; } } }
+tableextension 50000 "Host Ext" extends "Host" {
+  trigger OnAfterRename() var S: Record "Sub"; L: Codeunit "Logs"; begin S.ChangeCompany(Rec.CurrentCompany()); if S.FindFirst() then L.Add('ext ' + S.Ref) else L.Add('ext'); end; }
+codeunit 50001 "Logs" {
+  procedure Add(T: Text) var L: Record "Log"; begin L.T := CopyStr(T, 1, 100); L.Insert(); end;
+  [EventSubscriber(ObjectType::Table, Database::"Sub", OnAfterModifyEvent, '', false, false)] local procedure Modified(var Rec: Record "Sub"; var xRec: Record "Sub"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('modify ' + xRec.Ref + '>' + Rec.Ref + ' ' + Format(Rec."No.")); end;
+  [EventSubscriber(ObjectType::Table, Database::"Line", OnAfterRenameEvent, '', false, false)] local procedure Renamed(var Rec: Record "Line"; var xRec: Record "Line"; RunTrigger: Boolean)
+  begin if RunTrigger then Add('trigger'); Add('rename ' + xRec.Ref + '>' + Rec.Ref); end;
+  [EventSubscriber(ObjectType::Table, Database::"Host", OnAfterRenameEvent, '', false, false)] local procedure Hosted(var Rec: Record "Host"; var xRec: Record "Host")
+  begin Add('after ' + xRec."No." + '>' + Rec."No."); end;
+  [EventSubscriber(ObjectType::Table, Database::"EarlySub", OnBeforeModifyEvent, '', false, false)] local procedure Before(var Rec: Record "EarlySub")
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnBeforeRenameEvent, '', false, false)] local procedure BeforeKey(var Rec: Record "BothLine")
+  begin Add('before'); end;
+  [EventSubscriber(ObjectType::Table, Database::"BothLine", OnAfterRenameEvent, '', false, false)] local procedure AfterKey(var Rec: Record "BothLine"; var xRec: Record "BothLine")
+  begin Add('rename ' + xRec.Ref + '>' + Rec.Ref); end; }
+codeunit 50000 "T" { Subtype = Test;
+  local procedure Log() T: Text var L: Record "Log"; begin if L.FindSet() then repeat T += L.T + ';'; until L.Next() = 0; L.DeleteAll(); end;
+  local procedure Company() var C: Record Company; L: Record "Log"; begin
+    if not C.Get('OTHER CO') then begin C.Name := 'OTHER CO'; C.Insert(); end; L.DeleteAll(); end;
+  local procedure Run(Switched: Boolean; Rows: Boolean; Want: Text) var H: Record "Host"; S: Record "Sub"; N: Record "Line"; Got: Text; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); N.ChangeCompany('OTHER CO'); end;
+    H.DeleteAll(); S.DeleteAll(); N.DeleteAll(); H."No." := 'A'; H.Insert();
+    if Rows then begin S."No." := 1; S.Ref := 'A'; S.Insert(); S."No." := 2; S.Insert(); N.Ref := 'A'; N."No." := 1; N.Insert(); end;
+    H.Rename('B'); Got := Log(); if Got <> Want then Error('%1', Got); end;
+  [Test] procedure Own() begin Run(false, true, 'ext B;after A>B;'); end;
+  [Test] procedure Switched() var L: Record "Record Link"; begin Run(true, true, 'ext A;modify B>B 1;modify B>B 2;rename A>B;after A>B;'); end;
+  local procedure Shape(Switched: Boolean; NewNo: Code[10]) var H: Record "Acting"; S: Record "ActingSub"; begin
+    Company(); if Switched then begin H.ChangeCompany('OTHER CO'); S.ChangeCompany('OTHER CO'); end;
+    H.DeleteAll(); S.DeleteAll(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename(NewNo); end;
+  [Test] procedure OwnRewrite() begin Shape(false, 'REWRITE'); end;
+  [Test] procedure OwnDelete() begin Shape(false, 'DELETE'); end;
+  [Test] procedure OwnRaise() begin Shape(false, 'RAISE'); end;
+  [Test] procedure SwitchedRaise() begin asserterror Shape(true, 'RAISE'); if GetLastErrorText() <> 'found' then Error('%1', GetLastErrorText()); end;
+  [Test] procedure SwitchedRead() begin Shape(true, 'READ'); end;
+  [Test] procedure NoRows() begin Run(false, false, 'ext;after A>B;'); end;
+  [Test] procedure NoListeners() var H: Record "Quiet"; S: Record "QuietSub"; begin
+    H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); S.Get(1); if S.Ref <> 'B' then Error('not followed'); end;
+  [Test] procedure BeforeAndAfter() var H: Record "Both"; N: Record "BothLine"; Got: Text; begin
+    Company(); H."No." := 'A'; H.Insert(); N.Ref := 'A'; N.Insert(); H.Rename('B'); Got := Log(); if Got <> '' then Error('%1', Got); end;
+  [Test] procedure OnlyBefore() var H: Record "Early"; S: Record "EarlySub"; begin
+    Company(); H."No." := 'A'; H.Insert(); S."No." := 1; S.Ref := 'A'; S.Insert(); H.Rename('B'); if Log() <> '' then Error('raised'); end;
+  [Test] procedure SwitchedRewrite() begin Shape(true, 'REWRITE'); end;
+  [Test] procedure SwitchedDelete() begin Shape(true, 'DELETE'); end;
+  [Test] procedure SwitchedAgain() begin Shape(true, 'AGAIN'); end;
+  [Test] procedure SwitchedWriteRaise() begin asserterror Shape(true, 'WRITERAISE'); end; }
+table 50011 "Acting" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+table 50012 "ActingSub" { fields { field(1; "No."; Integer) { } field(2; Ref; Code[10]) { TableRelation = "Acting"; } field(3; Note; Code[10]) { } } keys { key(PK; "No.") { Clustered = true; } } }
+tableextension 50001 "Acting Ext" extends "Acting" {
+  trigger OnAfterRename() var S: Record "ActingSub"; begin S.ChangeCompany(Rec.CurrentCompany()); S.SetRange(Ref, xRec."No.");
+    case Rec."No." of 'REWRITE': S.ModifyAll(Note, 'X'); 'DELETE': S.DeleteAll(); 'RAISE': if not S.IsEmpty() then Error('found'); 'AGAIN': Rec.Rename('C');
+      'WRITERAISE': begin S.ModifyAll(Note, 'X'); Error('found'); end; end; end; }"#;
+    let out = ext_event_hits(src, None);
+    let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
+    const EVENTS: &str = "rename-raises-related-row-events";
+    const ORDER: &str = "rename-ext-after-runs-before-related-rows";
+    // The session company keeps what it did: clean, the related rows first and no event of theirs.
+    for t in [
+        "Own",
+        "OwnRewrite",
+        "OwnDelete",
+        "OwnRaise",
+        "NoRows",
+        "NoListeners",
+        "OnlyBefore",
+        "BeforeAndAfter",
+    ] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert!(ids.is_empty(), "{t}: {ids:?}");
+    }
+    for (t, events) in [("Switched", true), ("SwitchedRaise", false), ("SwitchedRead", false)] {
+        let (_, o, ids) = get(t);
+        assert_eq!(o, Outcome::Pass, "{t}");
+        assert_eq!((ids.contains(&EVENTS), ids.contains(&ORDER)), (events, true), "{t}");
+    }
+    for t in [
+        "SwitchedRewrite",
+        "SwitchedDelete",
+        "SwitchedAgain",
+        "SwitchedWriteRaise",
+    ] {
+        let (_, o, _) = get(t);
+        assert!(
+            matches!(&o, Outcome::NotRun(why) if why.contains("OnAfterRename wrote")),
+            "{t}: {o:?}"
+        );
+    }
 }
 
 #[test]
@@ -2359,7 +2605,7 @@ fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
     assert_eq!(o.len(), 3);
 }
 
-/// A mark made while a kept listing is built (here the order of a capital `Æ` in a layout name) is every reader's, the one
+/// A mark made while a kept listing is built (here the order of `Á` and `À` in layout names) is every reader's, the one
 /// that built it included (al-runner issue 11152).
 #[test]
 fn every_reader_of_a_kept_listing_takes_the_marks_of_its_build() {
@@ -2368,13 +2614,13 @@ fn every_reader_of_a_kept_listing_takes_the_marks_of_its_build() {
   [Test] procedure FirstReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end;
   [Test] procedure SecondReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end; }
 report 50001 "R" { DefaultRenderingLayout = "Alpha"; dataset { dataitem(I; Integer) { } }
-  rendering { layout("Alpha") { Type = RDLC; LayoutFile = './a.rdlc'; } layout("Ærø") { Type = RDLC; LayoutFile = './b.rdlc'; } } }"#,
+  rendering { layout("Alpha") { Type = RDLC; LayoutFile = './a.rdlc'; } layout("Á") { Type = RDLC; LayoutFile = './b.rdlc'; } layout("À") { Type = RDLC; LayoutFile = './c.rdlc'; } } }"#,
         None,
         "27.5.0.0",
     );
     for (name, outcome, hits) in &o {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
-        assert!(hits.contains(&"text-key-ae-sorts-as-ae"), "{name}: {hits:?}");
+        assert!(hits.contains(&"latin-accent-order"), "{name}: {hits:?}");
     }
     assert_eq!(o.len(), 2);
 }
@@ -3476,6 +3722,643 @@ codeunit 50000 "T" { Subtype = Test; var H: Codeunit "H"; N: Guid;
     ] {
         not_run(&run(body), "P");
     }
+}
+
+// NavUserAccountHelper.GetPermissionSetRelations walks the Metadata Permission Set Rel. rows on real BC as an open corpus probe
+// measured it (issue 10439, corpus PR 2029; assumption `permission-set-relations`): depth first, each node's relations in the
+// order of the related Role ID, App ID and scope, a set that two parents include listed under both, a negative depth and an
+// unknown role answering none, a scope other than System and Tenant failing, and every measured item field. A Tenant edge back
+// onto the path is left out (measured); a Metadata one refuses, since only an extension merge can form it (the separate test
+// below). The corpus cells are not in the pinned tree, so this test registers the shapes on the runtime's own app.
+const PERMISSION_SET_RELATION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A", "LTPS MID", "LTPS Z"; ExcludedPermissionSets = "LTPS X"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50003 "LTPS MID" { IncludedPermissionSets = "LTPS ALEAF", "LTPS DEEP"; }
+permissionset 50004 "LTPS DEEP" { IncludedPermissionSets = "LTPS ALEAF", "LTPS DEEPLEAF"; }
+permissionset 50005 "LTPS ALEAF" { }
+permissionset 50006 "LTPS X" { }
+permissionset 50007 "LTPS Z" { }
+permissionset 50008 "LTPS DEEPLEAF" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Demand() var R: Record "Metadata Permission Set Rel."; begin if R.Count() < 0 then; end;
+  local procedure Call(App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+      S: Text; I: Integer;
+  begin
+    Demand();
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Scope) + '/' + Format(Rel.RelatedScope) + '/' + Format(Rel.RelationType) + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  local procedure Echo(App: Guid): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+  begin
+    Demand();
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', App, 0, 1);
+    if Arr.Length = 0 then exit('n=0');
+    Rel := Arr.GetValue(0);
+    if Rel.AppId = App then exit('echo') else exit('stored');
+  end;
+  [Test] procedure DepthZero() var N: Guid; S: Text; begin S := Call(N, 0, 0); if S <> 'n=4|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure DepthOne() var N: Guid; S: Text; begin S := Call(N, 0, 1); if S <> 'n=6|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS MID>LTPS ALEAF/0/0/0/1|LTPS MID>LTPS DEEP/0/0/0/1|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure DepthTwo() var N: Guid; S: Text; begin S := Call(N, 0, 2); if S <> 'n=8|LTPS ROOT>LTPS A/0/0/0/0|LTPS ROOT>LTPS MID/0/0/0/0|LTPS MID>LTPS ALEAF/0/0/0/1|LTPS MID>LTPS DEEP/0/0/0/1|LTPS DEEP>LTPS ALEAF/0/0/0/2|LTPS DEEP>LTPS DEEPLEAF/0/0/0/2|LTPS ROOT>LTPS X/0/0/1/0|LTPS ROOT>LTPS Z/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure NegativeDepth() var N: Guid; S: Text; begin S := Call(N, 0, -1); if S <> 'n=0' then Error('%1', S); end;
+  [Test] procedure UnknownScope() var N: Guid; begin
+    asserterror Call(N, 2, 0);
+    if GetLastErrorCode() <> 'DotNetInvoke:NotImplemented' then Error('code %1', GetLastErrorCode());
+    if GetLastErrorText() <> 'A call to Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations failed with this message: Scope' then Error('%1', GetLastErrorText());
+    asserterror Call(N, -1, 0); end;
+  [Test] procedure NullAppIdEchoesTheArgument() var N, S: Guid; begin
+    Evaluate(S, '63ca2fa4-4f03-4f2b-a480-172fef340d3f');
+    if Echo(N) <> 'echo' then Error('null %1', Echo(N));
+    if Echo(S) <> 'echo' then Error('system app %1', Echo(S)); end;
+  [Test] procedure NullAppIdWithAnUnmeasuredAppRefuses() var O: Guid; begin
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    Call(O, 0, 0); end;
+  [Test] procedure StatusRefuses() var N: Guid; H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation; S: Text;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0); Rel := Arr.GetValue(0); S := Format(Rel.Status); end;
+  [Test] procedure GetValueOutOfRangeRefuses() var N: Guid; H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0); Rel := Arr.GetValue(9); end;
+  [Test] procedure TenantRowsUnderTwoAppIds_Refused() var N, A1, A2: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    Evaluate(A1, '11111111-1111-1111-1111-111111111111'); Evaluate(A2, '22222222-2222-2222-2222-222222222222');
+    R."App ID" := A1; R."Role ID" := 'LTPS ROOT'; R."Related App ID" := A1; R."Related Role ID" := 'NB39 X'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."App ID" := A2; R."Role ID" := 'LTPS ROOT'; R."Related App ID" := A2; R."Related Role ID" := 'NB39 Y'; R."Related Scope" := 1; R.Insert();
+    Call(N, 1, 1); end;
+  [Test] procedure Order_UnmeasuredCharacter_Refused() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS ROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A@'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."Role ID" := 'LTPS ROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A!'; R."Related Scope" := 1; R.Insert();
+    Call(N, 1, 1); end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_walks_as_the_probe_measured_and_refuses_the_rest() {
+    let o = outcomes(PERMISSION_SET_RELATION_SOURCE);
+    for t in [
+        "DepthZero",
+        "DepthOne",
+        "DepthTwo",
+        "NegativeDepth",
+        "UnknownScope",
+        "NullAppIdEchoesTheArgument",
+    ] {
+        passes(&o, t);
+    }
+    assert!(not_run(&o, "NullAppIdWithAnUnmeasuredAppRefuses").contains("null App ID"));
+    assert!(not_run(&o, "StatusRefuses").contains("permission math"));
+    assert!(not_run(&o, "GetValueOutOfRangeRefuses").contains("out of range"));
+    assert!(not_run(&o, "TenantRowsUnderTwoAppIds_Refused").contains("two App IDs"));
+    assert!(not_run(&o, "Order_UnmeasuredCharacter_Refused").contains("sort position was not measured"));
+}
+
+/// The App ID argument of a Metadata set that is not the set's app: 27.5 and 28.5 ignore it and echo it on the root items,
+/// 29.0 answers none (corpus PR 2029 M_AppMismatch; `al_version::permission_set_relations_ignore_app_id`).
+#[test]
+fn get_permission_set_relations_serves_the_app_id_argument_by_version() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let source = |want: &str| {
+        format!(
+            r#"dotnet {{ assembly("Microsoft.Dynamics.Nav.NavUserAccount") {{
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") {{ }}
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") {{ }}
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") {{ }} }} }}
+permissionset 50001 "LTPS ROOT" {{ IncludedPermissionSets = "LTPS A"; }}
+permissionset 50002 "LTPS A" {{ }}
+codeunit 50000 "T" {{ Subtype = Test; TestPermissions = Disabled;
+  [Test] procedure Mismatch() var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray;
+      Rel: DotNet NavPermissionSetRelation; O: Guid; R: Record "Metadata Permission Set Rel.";
+  begin
+    if R.Count() < 0 then;
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', O, 0, 1);
+    if Arr.Length = 0 then begin if '{want}' <> 'n=0' then Error('none'); exit; end;
+    Rel := Arr.GetValue(0);
+    if ('{want}' = 'echo') <> (Rel.AppId = O) then Error('app id');
+  end; }}"#
+        )
+    };
+    let roots = al_sema::check::Roots::default();
+    passes(
+        &outcomes_bc(APP, &source("echo"), roots.clone(), "27.5.0.0"),
+        "Mismatch",
+    );
+    passes(
+        &outcomes_bc(APP, &source("echo"), roots.clone(), "28.5.0.0"),
+        "Mismatch",
+    );
+    passes(&outcomes_bc(APP, &source("n=0"), roots, "29.0.0.0"), "Mismatch");
+}
+
+// A Metadata permission set that extensions of another app extend (corpus PR 2029, LtPsOtherAppExtensions.al, cells X_*): the
+// extension's includes are listed with the set's own, one item per include, the set's own exclude stays, and only the set with
+// a row the pins do not cover refuses. The direct read of the table keeps refusing such a set. The sets live in a dependency
+// app; the extensions live in the app under test.
+const OTHER_APP_EXTENSION_SETS: &str = r#"permissionset 50100 "EX ROOT" { IncludedPermissionSets = "EX A", "EX DEEP"; ExcludedPermissionSets = "EX X"; }
+permissionset 50101 "EX A" { }
+permissionset 50102 "EX DEEP" { IncludedPermissionSets = "EX A"; }
+permissionset 50103 "EX X" { }
+permissionset 50104 "EX CLEAN" { IncludedPermissionSets = "EX A"; }
+permissionset 50105 "EX BROKEN" { IncludedPermissionSets = "EX MISSING"; }
+permissionset 50106 "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50107 "EX LEAF" { }
+permissionset 50108 "EX DUP2" { IncludedPermissionSets = "EX LEAF"; }
+permissionset 50109 "EX ADD1" { }
+permissionset 50110 "EX DUPX" { ExcludedPermissionSets = "EX ADD1"; }
+permissionset 50111 "EX ADD2" { }
+permissionset 50113 "EX TWOONE" { IncludedPermissionSets = "EX A"; }
+permissionset 50114 "EX THREE" { IncludedPermissionSets = "EX A"; }
+permissionsetextension 50112 "EX EXT SAME DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }"#;
+
+/// The id of the dependency app the other-app extension tests depend on (a real Guid, so a relation row can name it).
+const DEP_APP_ID: &str = "33333333-3333-3333-3333-333333333333";
+
+const OTHER_APP_EXTENSION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionsetextension 50200 "EX EXT MAIN ROOT" extends "EX ROOT" { IncludedPermissionSets = "EX A", "EX ADD2"; }
+permissionsetextension 50201 "EX EXT MAIN DUPB" extends "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
+permissionsetextension 50202 "EX EXT MAIN DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50203 "EX EXT MAIN DUPX" extends "EX DUPX" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50204 "EX EXT MAIN TWOONE A" extends "EX TWOONE" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50205 "EX EXT MAIN TWOONE B" extends "EX TWOONE" { IncludedPermissionSets = "EX ADD2"; }
+permissionsetextension 50206 "EX EXT MAIN THREE A" extends "EX THREE" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50207 "EX EXT MAIN THREE B" extends "EX THREE" { IncludedPermissionSets = "EX ADD2"; }
+permissionsetextension 50208 "EX EXT MAIN THREE C" extends "EX THREE" { IncludedPermissionSets = "EX ADD1"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
+      S: Text; I: Integer; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Scope) + '/' + Format(Rel.RelatedScope) + '/' + Format(Rel.RelationType) + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  [Test] procedure ExtendedRoot() var N: Guid; S: Text; begin
+    S := Walk('EX ROOT', N, 0, 2);
+    if S <> 'n=5|EX ROOT>EX A/0/0/0/0|EX ROOT>EX ADD2/0/0/0/0|EX ROOT>EX DEEP/0/0/0/0|EX DEEP>EX A/0/0/0/1|EX ROOT>EX X/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure IncludeNamedTwice() var N: Guid; S: Text; begin
+    S := Walk('EX DUPB', N, 0, 1);
+    if S <> 'n=1|EX DUPB>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure ExcludedStays() var N: Guid; S: Text; begin
+    S := Walk('EX DUPX', N, 0, 1);
+    if S <> 'n=1|EX DUPX>EX ADD1/0/0/1/0' then Error('%1', S); end;
+  [Test] procedure TwoExtensionsOneInclude() var N: Guid; S: Text; begin
+    S := Walk('EX DUP2', N, 0, 1);
+    if S <> 'n=2|EX DUP2>EX ADD1/0/0/0/0|EX DUP2>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure TwoExtensionsOneOtherApp() var N: Guid; S: Text; begin
+    S := Walk('EX TWOONE', N, 0, 1);
+    if S <> 'n=3|EX TWOONE>EX A/0/0/0/0|EX TWOONE>EX ADD1/0/0/0/0|EX TWOONE>EX ADD2/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure ThreeExtensionsServed() var N: Guid; S: Text; begin
+    S := Walk('EX THREE', N, 0, 1);
+    if S <> 'n=3|EX THREE>EX A/0/0/0/0|EX THREE>EX ADD1/0/0/0/0|EX THREE>EX ADD2/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; D: Guid;
+  begin
+    Evaluate(D, '33333333-3333-3333-3333-333333333333');
+    R."Role ID" := 'EX TEN'; R."Related App ID" := D; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
+    S := Walk('EX TEN', N, 1, 2);
+    if S <> 'n=6|EX TEN>EX ROOT/1/0/0/0|EX ROOT>EX A/0/0/0/1|EX ROOT>EX ADD2/0/0/0/1|EX ROOT>EX DEEP/0/0/0/1|EX DEEP>EX A/0/0/0/2|EX ROOT>EX X/0/0/1/1' then Error('%1', S); end;
+  [Test] procedure UnrelatedSetStillServed() var N: Guid; S: Text; begin
+    S := Walk('EX CLEAN', N, 0, 1);
+    if S <> 'n=1|EX CLEAN>EX A/0/0/0/0' then Error('%1', S);
+    S := Walk('EX BROKEN', N, 0, 1); end;
+  [Test] procedure DirectReadRefused() var N: Guid; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'EX ROOT'); if R.Count() < 0 then; end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let o = outcomes_over(
+        APP,
+        OTHER_APP_EXTENSION_SOURCE,
+        Some(OTHER_APP_EXTENSION_SETS),
+        al_sema::check::Roots::default(),
+        "27.5.0.0",
+    );
+    for t in [
+        "ExtendedRoot",
+        "IncludeNamedTwice",
+        "ExcludedStays",
+        "TenantSetIncludesExtendedSet",
+        "TwoExtensionsOneInclude",
+        "TwoExtensionsOneOtherApp",
+        "ThreeExtensionsServed",
+    ] {
+        passes(&o, t);
+    }
+    assert!(not_run(&o, "UnrelatedSetStillServed").contains("which is not one set"));
+    assert!(not_run(&o, "DirectReadRefused").contains("has an extension in another app"));
+}
+
+// The role argument the walk compares with the stored keys. Only an ASCII name in another case was measured
+// (corpus PR 2029 M_Role_LowerCase). The Unicode case folding of a non-ASCII name, the Code comparison of a leading or trailing
+// blank and the truncation of a 31 or 40 character argument were not probed, so the walk refuses them at both scopes; cells
+// for these shapes are proposed in corpus PR 2029 (review of PR 10443).
+const ROLE_ARGUMENT_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50003 "LTPS ÄRGER" { IncludedPermissionSets = "LTPS A"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, N, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId;
+    end;
+    exit(S);
+  end;
+  [Test] procedure AsciiLowerCaseServed() begin
+    if Call('ltps root', 0, 0) <> 'n=1|LTPS ROOT>LTPS A' then Error('ascii lower case'); end;
+  [Test] procedure NonAsciiLowerCaseAtSystem() begin Call('ltps ärger', 0, 0); end;
+  [Test] procedure NonAsciiLowerCaseAtTenant() begin Call('ltps ärger', 1, 0); end;
+  [Test] procedure LeadingBlankAtSystem() begin Call(' LTPS ROOT', 0, 0); end;
+  [Test] procedure TrailingBlankAtTenant() begin Call('LTPS ROOT ', 1, 0); end;
+  [Test] procedure ThirtyOneAtSystem() begin Call('LTPS ROOT0123456789012345678901', 0, 0); end;
+  [Test] procedure ThirtyOneAtTenant() begin Call('LTPS ROOT0123456789012345678901', 1, 0); end;
+  [Test] procedure FortyAtSystem() begin Call('LTPS ROOT0123456789012345678901234567890123456789', 0, 0); end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_the_unmeasured_role_arguments() {
+    let o = outcomes(ROLE_ARGUMENT_SOURCE);
+    passes(&o, "AsciiLowerCaseServed");
+    for t in ["NonAsciiLowerCaseAtSystem", "NonAsciiLowerCaseAtTenant"] {
+        assert!(not_run(&o, t).contains("non-ASCII character"), "{t}");
+    }
+    for t in ["LeadingBlankAtSystem", "TrailingBlankAtTenant"] {
+        assert!(not_run(&o, t).contains("leading or trailing blank"), "{t}");
+    }
+    for t in ["ThirtyOneAtSystem", "ThirtyOneAtTenant", "FortyAtSystem"] {
+        assert!(not_run(&o, t).contains("longer than 30 characters"), "{t}");
+    }
+}
+
+// The cells of corpus PR 2029 ran under TestPermissions = Disabled without an active mock. A Restrictive test codeunit,
+// an active mock and any grant shape (direct, indirect, missing) refuse until measured (review of PR 10443, HIGH 2).
+const RESTRICTIVE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Restrictive;
+  [Test] procedure ServedUnderRestrictive()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+      R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+const PERMISSIONS_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } }
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+      type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50010 "LTPS PTREAD" { Assignable = true; Permissions = tabledata "Metadata Permission Set Rel." = R, tabledata "Tenant Permission Set Rel." = R; }
+codeunit 131006 "Permissions Mock" { SingleInstance = true;
+  var P: DotNet PermissionTestHelper; Started: Boolean;
+  procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
+  procedure Set(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure ServedUnderMock()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+      Mock: Codeunit "Permissions Mock"; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'LTPS NO SUCH SET'); if R.Count() < 0 then;
+    Mock.Start();
+    Mock.Set('LTPS PTREAD');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    Mock.Stop();
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_restrictive_and_a_permissions_mock_session() {
+    let why = not_run(&outcomes(RESTRICTIVE_SOURCE), "ServedUnderRestrictive");
+    assert!(why.contains("restricted permission session"), "{why}");
+    let why = not_run(&outcomes(PERMISSIONS_MOCK_SOURCE), "ServedUnderMock");
+    assert!(why.contains("restricted permission session"), "{why}");
+    assert!(why.contains("direct Read"), "{why}");
+}
+
+// A Metadata cycle that only the merge of another app's extension forms: the extension adds a set that includes the base set.
+// The Tenant chain cycle was measured and is left out; the Metadata one was not, so it refuses (review of PR 10443).
+const METADATA_CYCLE_SETS: &str = r#"permissionset 50100 "CY BASE" { }
+permissionset 50101 "CY ADD" { IncludedPermissionSets = "CY BASE"; }"#;
+
+const METADATA_CYCLE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionsetextension 50200 "CY EXT" extends "CY BASE" { IncludedPermissionSets = "CY ADD"; }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation; R: Record "Metadata Permission Set Rel.";
+  begin
+    R.SetRange("Role ID", 'CY NO SUCH SET'); if R.Count() < 0 then;
+    Arr := H.GetPermissionSetRelations(Role, App, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I);
+      S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId + '/' + Format(Rel.Indent);
+    end;
+    exit(S);
+  end;
+  [Test] procedure CycleThroughExtension() var N: Guid; begin Walk('CY BASE', N, 0, 5); end;
+  [Test] procedure TenantCycleStillLeftOut() var N: Guid; S: Text; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'CY TEN A'; R."Related App ID" := N; R."Related Role ID" := 'CY TEN B'; R."Related Scope" := 1; R.Insert();
+    R.Init(); R."Role ID" := 'CY TEN B'; R."Related App ID" := N; R."Related Role ID" := 'CY TEN A'; R."Related Scope" := 1; R.Insert();
+    S := Walk('CY TEN A', N, 1, 4);
+    if S <> 'n=1|CY TEN A>CY TEN B/0' then Error('%1', S);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_metadata_cycle_through_an_extension() {
+    const APP: &str = "11111111-1111-1111-1111-111111111111";
+    let o = outcomes_over(
+        APP,
+        METADATA_CYCLE_SOURCE,
+        Some(METADATA_CYCLE_SETS),
+        al_sema::check::Roots::default(),
+        "27.5.0.0",
+    );
+    passes(&o, "TenantCycleStillLeftOut");
+    assert!(
+        not_run(&o, "CycleThroughExtension").contains("cycle no probe measured"),
+        "{:?}",
+        o
+    );
+}
+
+// A caller whose only access is the member: it never reads a Metadata Permission Set Rel. record, so demand does not compile
+// the virtual table. The member builds the rows from the catalog, so it must still answer (review of PR 10443, HIGH 1).
+const MEMBER_ONLY_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  [Test] procedure ServedWithoutTheTableCompiled()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid;
+  begin
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    if Arr.Length <> 1 then Error('%1', Arr.Length);
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_serves_when_only_the_member_is_used() {
+    passes(&outcomes(MEMBER_ONLY_SOURCE), "ServedWithoutTheTableCompiled");
+}
+
+// The shapes the review of PR 10443 names as unmeasured: a bad scope beside another argument whose precedence was not
+// measured (HIGH 4), a stored Relation Type or Related Scope outside the measured ordinals (HIGH 5), a shared unmeasured
+// character before a sibling difference (HIGH 7), and maxLevel -2147483648 (HIGH 8). Each refuses.
+const REFUSAL_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+permissionset 50010 "LTPS L1" { IncludedPermissionSets = "LTPS L2"; }
+permissionset 50011 "LTPS L2" { IncludedPermissionSets = "LTPS L3"; }
+permissionset 50012 "LTPS L3" { IncludedPermissionSets = "LTPS L4"; }
+permissionset 50013 "LTPS L4" { IncludedPermissionSets = "LTPS L5"; }
+permissionset 50014 "LTPS L5" { IncludedPermissionSets = "LTPS L6"; }
+permissionset 50015 "LTPS L6" { IncludedPermissionSets = "LTPS L7"; }
+permissionset 50016 "LTPS L7" { }
+codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
+  local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
+      Rel: DotNet NavPermissionSetRelation;
+  begin
+    Arr := H.GetPermissionSetRelations(Role, N, Scope, Depth);
+    S := 'n=' + Format(Arr.Length);
+    for I := 0 to Arr.Length - 1 do begin
+      Rel := Arr.GetValue(I); S += '|' + Rel.RoleId + '>' + Rel.RelatedRoleId;
+    end;
+    exit(S);
+  end;
+  [Test] procedure ScopeWithEmptyRoleRefuses() begin Call('', 2, 0); end;
+  [Test] procedure ScopeWithNegativeDepthRefuses() begin Call('LTPS ROOT', 2, -1); end;
+  [Test] procedure ScopeOrdinalThreeRefuses() begin Call('LTPS ROOT', 3, 0); end;
+  [Test] procedure ScopeDepthOneRefuses() begin Call('LTPS ROOT', 2, 1); end;
+  [Test] procedure ScopeAbsentRoleRefuses() begin Call('LTPS NOSUCH', 2, 0); end;
+  [Test] procedure ScopeNonNilAppRefuses() var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; A: Guid;
+  begin
+    Evaluate(A, '22222222-2222-2222-2222-222222222222');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', A, 2, 0);
+  end;
+  [Test] procedure DepthFourServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 4);
+    if S <> 'n=5|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6' then Error('%1', S);
+  end;
+  [Test] procedure DepthFiveServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 5);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+  end;
+  [Test] procedure DepthSixAndLargeServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 6);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+    S := Call('LTPS L1', 0, 2147483647);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+  end;
+  [Test] procedure TenantDepthFiveServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; I: Integer;
+  begin
+    for I := 1 to 6 do begin
+      R.Init();
+      R."Role ID" := CopyStr('LTPS TL' + Format(I), 1, 30);
+      R."Related App ID" := N;
+      R."Related Role ID" := CopyStr('LTPS TL' + Format(I + 1), 1, 30);
+      R."Related Scope" := 1;
+      R.Type := 0;
+      R.Insert();
+    end;
+    S := Call('LTPS TL1', 1, 5);
+    if S <> 'n=6|LTPS TL1>LTPS TL2|LTPS TL2>LTPS TL3|LTPS TL3>LTPS TL4|LTPS TL4>LTPS TL5|LTPS TL5>LTPS TL6|LTPS TL6>LTPS TL7' then Error('%1', S);
+  end;
+  [Test] procedure TenantBadRelatedScopeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 2; R.Type := 0; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantBadTypeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 1; R.Type := 2; R.Insert();
+    Call('LTPS BAD', 1, 1);
+  end;
+  [Test] procedure TenantSharedUnmeasuredPrefixRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@A'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    Call('LTPS PAR', 1, 1);
+  end;
+  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel."; Seen: Codeunit "Rel Insert Seen";
+  begin
+    Seen.Reset();
+    R."Role ID" := 'LTPS NS'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 0;
+    asserterror R.Insert();
+    if GetLastErrorCode <> 'DB:Ok' then Error('code %1', GetLastErrorCode);
+    if GetLastErrorText <> 'The field ''App ID'' cannot be empty for permission sets of scope ''System''.' then Error('text %1', GetLastErrorText);
+    if Seen.Count() <> 1 then Error('before events %1', Seen.Count());
+  end;
+  [Test] procedure TenantNullSystemRowOtherShapes() var N: Guid; R: Record "Tenant Permission Set Rel."; T: Record "Tenant Permission Set Rel." temporary;
+  begin
+    R."Role ID" := 'LTPS NO'; R."Related App ID" := N; R."Related Scope" := 0; R.Type := 0;
+    R."Related Role ID" := 'SUPER'; R.Insert();
+    R."Related Role ID" := 'SECURITY'; R.Insert();
+    R."Related Role ID" := 'LTPS B'; R.Type := 1; R.Insert();
+    T := R; T.Type := 0; T.Insert();
+    R."Related Role ID" := 'LTPS C'; R.Type := 0; if not R.Insert() then Error('result');
+    GlobalLanguage(1031);
+    R."Related Role ID" := 'LTPS A'; R.Type := 0; R.Insert();
+  end;
+  [Test] procedure TenantNullSystemRowWalkRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
+  begin
+    R."Role ID" := 'LTPS NW'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 1; R.Insert();
+    Call('LTPS NW', 1, 1);
+  end;
+  [Test] procedure TenantEqualNamesBothTenantServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; O: Guid;
+  begin
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    R."Role ID" := 'LTPS EQROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS EQ'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS EQROOT'; R."Related App ID" := O; R."Related Role ID" := 'LTPS EQ'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    S := Call('LTPS EQROOT', 1, 0);
+    if S <> 'n=2|LTPS EQROOT>LTPS EQ|LTPS EQROOT>LTPS EQ' then Error('%1', S);
+  end;
+}
+codeunit 50098 "Rel Insert Seen" { SingleInstance = true;
+  var N: Integer;
+  [EventSubscriber(ObjectType::Table, Database::"Tenant Permission Set Rel.", 'OnBeforeInsertEvent', '', false, false)]
+  local procedure Before() begin N += 1; end;
+  procedure Count(): Integer begin exit(N); end;
+  procedure Reset() begin N := 0; end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes() {
+    let o = outcomes(REFUSAL_SOURCE);
+    assert!(
+        not_run(&o, "ScopeWithEmptyRoleRefuses").contains("empty Role ID"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "ScopeWithNegativeDepthRefuses").contains("negative maxLevel"),
+        "{:?}",
+        o
+    );
+    let why = not_run(&o, "ScopeOrdinalThreeRefuses");
+    assert!(why.contains("scope 3 at maxLevel 0"), "{why}");
+    let why = not_run(&o, "ScopeDepthOneRefuses");
+    assert!(why.contains("scope 2 at maxLevel 1"), "{why}");
+    let why = not_run(&o, "ScopeAbsentRoleRefuses");
+    assert!(why.contains("absent Role ID"), "{why}");
+    let why = not_run(&o, "ScopeNonNilAppRefuses");
+    assert!(why.contains("non-null App ID"), "{why}");
+    for t in [
+        "DepthFourServed",
+        "DepthFiveServed",
+        "DepthSixAndLargeServed",
+        "TenantDepthFiveServed",
+        "TenantEqualNamesBothTenantServed",
+    ] {
+        passes(&o, t);
+    }
+    passes(&o, "TenantNullSystemRowRefuses");
+    // Not this error on BC (SUPER, SECURITY: another text, al-runner issue 10493) or not measured: the insert is accepted.
+    passes(&o, "TenantNullSystemRowOtherShapes");
+    let why = not_run(&o, "TenantNullSystemRowWalkRefuses");
+    assert!(why.contains("Related Scope System and no Related App ID"), "{why}");
+    assert!(
+        not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
+        "{:?}",
+        o
+    );
+    assert!(not_run(&o, "TenantBadTypeRefuses").contains("Type 2"), "{:?}", o);
+    assert!(
+        not_run(&o, "TenantSharedUnmeasuredPrefixRefuses").contains("sort position was not measured"),
+        "{:?}",
+        o
+    );
+}
+
+// The member answers the same under a mock session only when its sets grant everything (None, as `SUPER` does). A mock that
+// assigns a set lacking the metadata and tenant grants leaves a restricted session, whose result the probe did not measure:
+// the member refuses (review of PR 10443, HIGH 6).
+const RESTRICTED_MOCK_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
+    type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } }
+    assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+      type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
+permissionset 50002 "LTPS A" { }
+codeunit 131006 "Permissions Mock" { SingleInstance = true;
+  var P: DotNet PermissionTestHelper; Started: Boolean;
+  procedure Start() begin P := P.PermissionTestHelper(); Started := true; end;
+  procedure SetLimited(RoleID: Code[30]) begin if not Started then exit; P.Clear(); P.AddEffectivePermissionSet(RoleID); end;
+  procedure Stop() begin if not Started then exit; Started := false; P.Dispose(); end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure RefusesUnderARestrictedSession()
+  var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; Mock: Codeunit "Permissions Mock";
+  begin
+    Mock.Start();
+    Mock.SetLimited('LTPS ROOT');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', N, 0, 0);
+    Mock.Stop();
+    if Arr.Length <> 0 then Error('served');
+  end;
+}"#;
+
+#[test]
+fn get_permission_set_relations_refuses_a_restricted_mock_session() {
+    let why = not_run(&outcomes(RESTRICTED_MOCK_SOURCE), "RefusesUnderARestrictedSession");
+    assert!(why.contains("restricted"), "{why}");
 }
 
 // Page Control Field reports a Visible, Enabled or Editable expression as text: a page variable as p<id>p<id><Name>, a source
@@ -4931,7 +5814,8 @@ fn hits_as(src: &str, dep: Option<&str>, bc: &str) -> Vec<(String, Outcome, Vec<
 }
 
 /// The Microsoft Tests-Misc cell `extension_event_subscription_row_of_a_page_in_another_app`: the reads codeunit 134299 makes,
-/// a filter on Active = No and on a non-blank Error Information that rules the row out, pass through assumption `extension-event-subscriber-active`; a read that counts the row stays refused.
+/// a filter on Active = No and on a non-blank Error Information that rules the row out, pass through assumption
+/// `extension-event-subscriber-active` alone; a read that counts the row rests on the rule of any app too.
 fn assert_tests_misc_cell(out: &[(String, Outcome, Vec<&'static str>)]) {
     let get = |n: &str| out.iter().find(|(x, _, _)| x == n).cloned().expect(n);
     for n in ["Inactive", "NoErrors"] {
@@ -4939,7 +5823,22 @@ fn assert_tests_misc_cell(out: &[(String, Outcome, Vec<&'static str>)]) {
         assert_eq!(o, Outcome::Pass, "{n}");
         assert_eq!(ids, ["extension-event-subscriber-active"], "{n} must be a flagged pass");
     }
-    assert!(matches!(get("Counted").1, Outcome::NotRun(_)), "Counted");
+    let (_, o, ids) = get("Counted");
+    assert_eq!(o, Outcome::Pass, "Counted");
+    assert_eq!(
+        ids,
+        ["extension-event-row-of-any-app", "extension-event-subscriber-active"],
+        "Counted"
+    );
+}
+
+/// Every test passes, and only through assumption `extension-event-row-of-any-app`.
+fn assert_rows_of_any_app(out: &[(String, Outcome, Vec<&'static str>)]) {
+    assert!(!out.is_empty());
+    for (n, o, ids) in out {
+        assert_eq!(*o, Outcome::Pass, "{n}");
+        assert_eq!(*ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+    }
 }
 
 /// The test procedure `name` that checks the row of subscriber `routine` of codeunit `id` against `want` (the columns of
@@ -5057,39 +5956,23 @@ codeunit 50111 "EE Plain Sub" {
 
 /// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (ExtensionEventSubscriptionRows.al
 /// :14-24), a Card page (:26-29), a ProcessingOnly report (:41-44), local event procedures (:52-94), subscriber codeunits without
-/// Subtype or SingleInstance (:96-150), and the event's name as declared. A Temporary table, a Worksheet page, a report that is not
-/// ProcessingOnly, an event procedure that is not local, a SingleInstance or Test subscriber codeunit and a subscriber that
-/// writes the name in other case keep main's refusal.
+/// Subtype or SingleInstance (:96-150), and the event's name as declared. A Temporary table, a Test subscriber codeunit and a
+/// subscriber that writes the name in other case keep main's refusal: no cell of corpus PRs 3116 and 3117 has them.
 #[test]
 fn extension_event_subscription_row_of_unmeasured_objects_stays_refused() {
     let objects = r#"
 table 50200 "EE Temp" { TableType = Temporary; fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
 tableextension 50200 "EE Temp Ext" extends "EE Temp" {
   [IntegrationEvent(false, false)] local procedure OnTempExtEvent(Code: Code[10]) begin end; }
-page 50201 "EE List" { PageType = Worksheet; SourceTable = "EE Row"; layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } } }
-pageextension 50201 "EE List Ext" extends "EE List" {
-  [IntegrationEvent(false, false)] local procedure OnListExtEvent(Code: Code[10]) begin end; }
-report 50202 "EE Printed" { dataset { dataitem(I; Integer) { } } }
-reportextension 50202 "EE Printed Ext" extends "EE Printed" {
-  [IntegrationEvent(false, false)] local procedure OnPrintedExtEvent(Code: Code[10]) begin end; }
-tableextension 50203 "EE Row Public Ext" extends "EE Row" {
-  [IntegrationEvent(false, false)] procedure OnPublicExtEvent(Code: Code[10]) begin end; }
 codeunit 50201 "EE Temp Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Temp", 'OnTempExtEvent', '', false, false)] local procedure OnTemp(Code: Code[10]) begin end; }
-codeunit 50202 "EE List Sub" {
-  [EventSubscriber(ObjectType::Page, Page::"EE List", 'OnListExtEvent', '', false, false)] local procedure OnList(Code: Code[10]) begin end; }
-codeunit 50203 "EE Printed Sub" {
-  [EventSubscriber(ObjectType::Report, Report::"EE Printed", 'OnPrintedExtEvent', '', false, false)] local procedure OnPrinted(Code: Code[10]) begin end; }
-codeunit 50204 "EE Public Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnPublicExtEvent', '', false, false)] local procedure OnPublic(Code: Code[10]) begin end; }
-codeunit 50205 "EE Single Sub" { SingleInstance = true;
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
 codeunit 50206 "EE Test Sub" { Subtype = Test;
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnTest(Code: Code[10]) begin end; }
 codeunit 50207 "EE Case Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'ontableextevent', '', false, false)] local procedure OnCase(Code: Code[10]) begin end; }
 "#;
-    let tests = (50201..=50207)
+    let tests = [50201, 50206, 50207]
+        .into_iter()
         .map(|id| {
             format!(
                 "  [Test] procedure Sub{id}() var E: Record \"Event Subscription\"; begin E.SetRange(\"Subscriber Codeunit ID\", {id}); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;\n"
@@ -5098,8 +5981,64 @@ codeunit 50207 "EE Case Sub" {
         .collect::<String>();
     let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
     let out = ext_event_outcomes(&src, None);
-    assert_eq!(out.len(), 7);
+    assert_eq!(out.len(), 3);
     assert_refused(&out);
+}
+
+/// al-runner #8557 (corpus PR 3116, codeunits "EVT EVR Row Matrix Tests" and "EVT EVR Row Access Tests"): a manual
+/// subscriber with a Skip flag, one that is also SingleInstance, and business events of any access follow the rule of the
+/// row, on a page, a table and a report with a dataset
+/// (corpus-pr3116:"EVT EVR Row Access Tests"/ReportExtensionBusinessEvents).
+#[test]
+fn extension_event_subscription_row_of_manual_and_business_subscribers() {
+    let objects = r#"
+page 50201 "EE Center" { PageType = RoleCenter; }
+pageextension 50201 "EE Center Ext" extends "EE Center" {
+  [BusinessEvent(false)] procedure OnOpen() begin end;
+  [BusinessEvent(false)] internal procedure OnInside() begin end;
+  [BusinessEvent(false)] protected procedure OnDerived() begin end; }
+codeunit 50202 "EE Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnOpen', '', false, false)] local procedure OnOpen() begin end; }
+codeunit 50203 "EE Manual Skip Sub" { EventSubscriberInstance = Manual;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', true, true)] local procedure OnSkip(Code: Code[10]) begin end; }
+codeunit 50204 "EE Manual Single Sub" { EventSubscriberInstance = Manual; SingleInstance = true;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
+codeunit 50205 "EE Internal Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnInside', '', false, false)] local procedure OnInside() begin end; }
+codeunit 50206 "EE Protected Business Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Center", 'OnDerived', '', false, false)] local procedure OnDerived() begin end; }
+report 50202 "EE Printed" { dataset { dataitem(I; Integer) { } } }
+reportextension 50202 "EE Printed Ext" extends "EE Printed" {
+  [BusinessEvent(false)] local procedure OnPrinted() begin end; }
+codeunit 50207 "EE Printed Sub" {
+  [EventSubscriber(ObjectType::Report, Report::"EE Printed", 'OnPrinted', '', false, false)] local procedure OnPrinted() begin end; }
+page 50203 "EE Plain" { SourceTable = "EE Row"; layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } } }
+pageextension 50203 "EE Plain Ext" extends "EE Plain" {
+  [BusinessEvent(false)] local procedure OnPlain() begin end; }
+codeunit 50208 "EE Plain Sub" { SingleInstance = false;
+  [EventSubscriber(ObjectType::Page, Page::"EE Plain", 'OnPlain', '', true, false)] local procedure OnPlain() begin end; }
+"#;
+    let served = [
+        (50202, "OnOpen", "Business;Page;50201;OnOpen;Yes;;Static-Automatic"),
+        (50203, "OnSkip", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
+        (50204, "OnSingle", "Integration;Table;50100;OnTableExtEvent;Yes;;Manual"),
+        (50205, "OnInside", "Business;Page;50201;OnInside;Yes;;Static-Automatic"),
+        (
+            50206,
+            "OnDerived",
+            "Business;Page;50201;OnDerived;Yes;;Static-Automatic",
+        ),
+        (
+            50207,
+            "OnPrinted",
+            "Business;Report;50202;OnPrinted;Yes;;Static-Automatic",
+        ),
+        (50208, "OnPlain", "Business;Page;50203;OnPlain;Yes;;Static-Automatic"),
+    ]
+    .map(|(id, routine, want)| ext_event_row_test(&format!("Sub{id}"), id, routine, &format!("{want};0"), Some(1)))
+    .concat();
+    let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{served}}}");
+    assert_rows_of_any_app(&ext_event_hits(&src, None));
 }
 
 /// al-runner #8060, the reporter's shape (corpus:"LT EER Rows"/EER_TableExtIntegration_BaseTableInOtherApp): a table extension of a table of another
@@ -5125,56 +6064,172 @@ codeunit 50000 "T" {{ Subtype = Test;
     assert_clean_passes(&ext_event_outcomes(&main, Some(dep)));
 }
 
-/// al-runner #8060, neighbors of the measured cells keep main's refusal, also for a filter on Active: an integration event with
-/// GlobalVarAccess, a business event with IncludeSender, an internal event, a subscriber with one Skip flag true, a manual
-/// subscriber to a page extension's event, a page extension of a page of another app with both Skip flags false, and a
-/// subscriber in another app than the extension.
+/// al-runner #8557, the whole row and the number of rows in one app: a Worksheet page
+/// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_WorksheetPage_Local_Plain_Active), a SingleInstance subscriber
+/// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_Table_Local_SingleInstance_Active), a manual subscriber to a Card page's event
+/// (corpus-pr3117:"EVT EPK Row Tests"/EventRow_CardPage_Local_Manual_Active), and one Skip flag true
+/// (corpus-pr3116:"EVT EVR Row Tests"/EventRow_Document_SkipFlags_PlainSubscriber).
 #[test]
-fn extension_event_subscription_row_outside_the_measured_cells_stays_refused() {
-    let subs = r#"
-codeunit 50101 "EE Global Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtGlobalEvent', '', false, false)] local procedure OnGlobal(Code: Code[10]) begin end; }
-codeunit 50102 "EE Business Sender Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtBusinessSenderEvent', '', false, false)] local procedure OnBusiness(var Sender: Record "EE Row"; Code: Code[10]) begin end; }
-codeunit 50103 "EE Internal Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtInternalEvent', '', false, false)] local procedure OnInternal(Code: Code[10]) begin end; }
+fn extension_event_subscription_row_of_the_measured_kinds() {
+    let objects = r#"
+page 50201 "EE Sheet" { PageType = Worksheet; SourceTable = "EE Row"; layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } } }
+pageextension 50201 "EE Sheet Ext" extends "EE Sheet" {
+  [IntegrationEvent(false, false)] local procedure OnSheetExtEvent(Code: Code[10]) begin end; }
+codeunit 50202 "EE Sheet Sub" {
+  [EventSubscriber(ObjectType::Page, Page::"EE Sheet", 'OnSheetExtEvent', '', false, false)] local procedure OnSheet(Code: Code[10]) begin end; }
+codeunit 50205 "EE Single Sub" { SingleInstance = true;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnSingle(Code: Code[10]) begin end; }
 codeunit 50104 "EE License Sub" {
   [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', true, false)] local procedure OnLicense(Code: Code[10]) begin end; }
 codeunit 50105 "EE Manual Page Sub" { EventSubscriberInstance = Manual;
   [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnPageExtEvent', '', false, false)] local procedure OnManual(Code: Code[10]) begin end; }
 "#;
-    let tests = (50101..=50105)
-        .map(|id| {
-            format!(
-                "  [Test] procedure Sub{id}() var E: Record \"Event Subscription\"; begin E.SetRange(\"Subscriber Codeunit ID\", {id}); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;\n"
-            )
-        })
-        .collect::<String>();
-    let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
+    let tests = [
+        (50202, "OnSheet", "Page;50201;OnSheetExtEvent;Yes;;Static-Automatic"),
+        (50205, "OnSingle", "Table;50100;OnTableExtEvent;Yes;;Static-Automatic"),
+        (50104, "OnLicense", "Table;50100;OnTableExtEvent;Yes;;Static-Automatic"),
+        (50105, "OnManual", "Page;50100;OnPageExtEvent;Yes;;Manual"),
+    ]
+    .map(|(id, routine, want)| ext_event_row_test(routine, id, routine, &format!("Integration;{want};0"), Some(1)))
+    .concat();
+    let src = format!("{EXT_EVENT_OBJECTS}{objects}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
+    assert_rows_of_any_app(&ext_event_hits(&src, None));
+}
+
+/// al-runner #8060, an integration event with GlobalVarAccess has no cell and keeps main's refusal, also for a filter on
+/// Active.
+#[test]
+fn extension_event_subscription_row_outside_the_measured_cells_stays_refused() {
+    let subs = r#"
+codeunit 50101 "EE Global Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtGlobalEvent', '', false, false)] local procedure OnGlobal(Code: Code[10]) begin end; }
+"#;
+    let test = "  [Test] procedure Global() var E: Record \"Event Subscription\"; begin E.SetRange(\"Subscriber Codeunit ID\", 50101); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;\n";
+    let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{test}}}");
     assert_refused(&ext_event_outcomes(&src, None));
-    // A page extension of a page of another app, both flags false; a subscriber in another app than the table extension (the
-    // table and its extension in the dependency).
+}
+
+/// al-runner #8557: internal events and business events with IncludeSender follow the rule of the row
+/// (corpus-pr3116:"EVT EVR Row Access Tests"/TableExtensionBusinessAndInternalEvents).
+#[test]
+fn extension_event_subscription_row_of_internal_and_sender_events() {
+    let subs = r#"
+codeunit 50102 "EE Business Sender Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtBusinessSenderEvent', '', false, false)] local procedure OnBusiness(var Sender: Record "EE Row"; Code: Code[10]) begin end; }
+codeunit 50103 "EE Internal Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtInternalEvent', '', false, false)] local procedure OnInternal(Code: Code[10]) begin end; }
+"#;
+    let tests = [
+        (
+            50102,
+            "OnBusiness",
+            "Business;Table;50100;OnTableExtBusinessSenderEvent",
+        ),
+        (50103, "OnInternal", "Internal;Table;50100;OnTableExtInternalEvent"),
+    ]
+    .map(|(id, routine, want)| {
+        ext_event_row_test(
+            routine,
+            id,
+            routine,
+            &format!("{want};Yes;;Static-Automatic;0"),
+            Some(1),
+        )
+    })
+    .concat();
+    let src = format!("{EXT_EVENT_OBJECTS}{subs}codeunit 50000 \"T\" {{ Subtype = Test;\n{tests}}}");
+    assert_rows_of_any_app(&ext_event_hits(&src, None));
+}
+
+/// al-runner #8557: the access modifier, IncludeSender, the subscriber's app and the base object's app do not change the row
+/// (corpus PR 2787). The table and report extensions are in the dependency, the subscribers in the main app; the page
+/// extension is in the main app, over a page of the dependency.
+#[test]
+fn extension_event_subscription_row_of_a_subscriber_in_another_app() {
     let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
 page 50100 "EE Card" { PageType = Card; SourceTable = "EE Row"; layout { area(Content) { field(Code; Rec.Code) { } } } }
+report 50100 "EE Report" { ProcessingOnly = true; dataset { dataitem(I; Integer) { } } }
 tableextension 50120 "EE Row Ext" extends "EE Row" {
-  [IntegrationEvent(false, false)] local procedure OnTableExtEvent(Code: Code[10]) begin end; }"#;
-    let main = r#"pageextension 50150 "EE Card Ext" extends "EE Card" {
-  [IntegrationEvent(false, false)] local procedure OnPageExtEvent(Code: Code[10]) begin end; }
-codeunit 50151 "EE Other App Sub" {
-  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnTableExtEvent', '', false, false)] local procedure OnInt(Code: Code[10]) begin end; }
-codeunit 50152 "EE Flags False Sub" {
-  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnPageExtEvent', '', false, false)] local procedure OnPageExt(Code: Code[10]) begin end; }
-codeunit 50000 "T" { Subtype = Test;
-  [Test] procedure PageFlagsFalse() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50152); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end;
-  [Test] procedure SubscriberInOtherApp() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end; }"#;
-    assert_refused(&ext_event_outcomes(main, Some(dep)));
+  [IntegrationEvent(true, false)] internal procedure OnInternalSender(Code: Code[10]) begin end;
+  [IntegrationEvent(false, false)] procedure OnPublicEvent(Code: Code[10]) begin end;
+  [BusinessEvent(false)] local procedure OnBusinessEvent(Code: Code[10]) begin end; }
+reportextension 50120 "EE Report Ext" extends "EE Report" {
+  [IntegrationEvent(false, false)] local procedure OnReportExtEvent(Code: Code[10]) begin end; }"#;
+    let row = |kind: &str, object: &str, id: u32, event: &str| {
+        format!("{kind};{object};{id};{event};Yes;;Static-Automatic;0")
+    };
+    let main = format!(
+        r#"pageextension 50120 "EE Card Ext" extends "EE Card" {{
+  [IntegrationEvent(false, false)] internal procedure OnCardEvent(Code: Code[10]) begin end; }}
+codeunit 50151 "EE Other App Sub" {{
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnInternalSender', '', false, false)] local procedure OnSender(var Sender: Record "EE Row"; Code: Code[10]) begin end;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnPublicEvent', '', true, true)] local procedure OnPub(Code: Code[10]) begin end;
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnBusinessEvent', '', false, false)] local procedure OnBusiness(Code: Code[10]) begin end; }}
+codeunit 50152 "EE Card Sub" {{
+  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnCardEvent', '', false, false)] local procedure OnCard(Code: Code[10]) begin end; }}
+codeunit 50153 "EE Report Sub" {{
+  [EventSubscriber(ObjectType::Report, Report::"EE Report", 'OnReportExtEvent', '', false, false)] local procedure OnReport(Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}{}{}  [Test] procedure ReportExt() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50153); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end; }}"#,
+        ext_event_row_test(
+            "InternalSender",
+            50151,
+            "OnSender",
+            &row("Integration", "Table", 50100, "OnInternalSender"),
+            Some(3)
+        ),
+        ext_event_row_test(
+            "Business",
+            50151,
+            "OnBusiness",
+            &row("Business", "Table", 50100, "OnBusinessEvent"),
+            None
+        ),
+        ext_event_row_test(
+            "Card",
+            50152,
+            "OnCard",
+            &row("Integration", "Page", 50100, "OnCardEvent"),
+            Some(1)
+        ),
+    );
+    let out = ext_event_hits(&main, Some(dep));
+    assert_eq!(out.len(), 4);
+    assert_rows_of_any_app(&out);
+}
+
+/// al-runner #8557: a table of another app, an extension with an `internal` event with IncludeSender, a subscriber of the
+/// extension's app.
+#[test]
+fn extension_event_subscription_row_of_an_internal_sender_event_on_a_table_of_another_app() {
+    let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }"#;
+    let main = format!(
+        r#"tableextension 50150 "EE Row Ext" extends "EE Row" {{
+  [IntegrationEvent(true, false)] internal procedure OnInternalSender(Code: Code[10]) begin end; }}
+codeunit 50151 "EE Table Sub" {{
+  [EventSubscriber(ObjectType::Table, Database::"EE Row", 'OnInternalSender', '', false, false)] local procedure OnSender(var Sender: Record "EE Row"; Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}}}"#,
+        ext_event_row_test(
+            "InternalSender",
+            50151,
+            "OnSender",
+            "Integration;Table;50100;OnInternalSender;Yes;;Static-Automatic;0",
+            Some(1)
+        )
+    );
+    for (n, o, ids) in ext_event_hits(&main, Some(dep)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+    }
 }
 
 /// al-runner #8060, a cell only Microsoft's Tests-Misc measures and no probe holds: a page extension of a dependency's page
 /// declares the event, a subscriber of the same app with SkipOnMissingLicense and SkipOnMissingPermission true (Base
 /// Application's "Serv. Integration Mgt." on System Application's ListPart "Retention Policy Setup Lines"). The reads codeunit
-/// 134299 makes are flagged passes ([`assert_tests_misc_cell`]); a read that counts the row stays refused, and so do a Card
-/// page of another app and a page of the same app with both flags true, which no probe and no Microsoft test hold.
+/// 134299 makes are flagged passes ([`assert_tests_misc_cell`]). A Card page of another app and a Card page of the same app,
+/// both flags true, follow the rule of any app: the page type and the apps are cells of corpus PR 3117, the flags of corpus
+/// PR 2787 (corpus-pr2787:"EVT ESX Row Tests"/EventRow_XaTable_SkipFlags_Active).
 #[test]
 fn extension_event_subscription_row_of_a_page_in_another_app() {
     let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
@@ -5189,7 +6244,7 @@ codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Counted() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50151); if E.Count() <> 1 then Error('count'); end; }"#;
     assert_tests_misc_cell(&ext_event_hits(main, Some(dep)));
     let card = dep.replace("PageType = ListPart", "PageType = Card");
-    assert_refused(&ext_event_outcomes(main, Some(&card))[..1]);
+    assert_rows_of_any_app(&ext_event_hits(main, Some(&card)));
     let src = format!(
         r#"{EXT_EVENT_OBJECTS}
 codeunit 50101 "EE Page Sub" {{
@@ -5197,7 +6252,7 @@ codeunit 50101 "EE Page Sub" {{
 codeunit 50000 "T" {{ Subtype = Test;
   [Test] procedure OneAppFlagsTrue() var E: Record "Event Subscription"; begin E.SetRange("Subscriber Codeunit ID", 50101); E.SetRange(Active, false); if not E.IsEmpty() then Error('inactive'); end; }}"#
     );
-    assert_refused(&ext_event_outcomes(&src, None));
+    assert_rows_of_any_app(&ext_event_hits(&src, None));
 }
 
 /// al-runner #8060 and #9625: a page extension of a List page of the same app declares the event, a subscriber of that app with
@@ -5219,6 +6274,43 @@ codeunit 50000 "T" { Subtype = Test;
     for (n, o, ids) in ext_event_hits(src, None) {
         assert_eq!(o, Outcome::Pass, "{n}");
         assert_eq!(ids, ["extension-event-subscriber-active"], "{n} must be a flagged pass");
+    }
+}
+
+/// al-runner issue 8557: a page extension of a dependency app declares the event and nothing else uses the page, so only the
+/// read of Event Subscription asks for the extension's shape (corpus PR 2787, codeunit 80094).
+#[test]
+fn extension_event_subscription_row_of_a_dependency_page_extension_of_an_unused_page() {
+    let dep = r#"table 50100 "EE Row" { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { Clustered = true; } } }
+page 50100 "EE Card" { PageType = Card; SourceTable = "EE Row"; layout { area(Content) { field(Code; Rec.Code) { } } } }
+pageextension 50150 "EE Card Ext" extends "EE Card" {
+  [IntegrationEvent(false, false)] procedure OnDepPageEvent(Code: Code[10]) begin end; }"#;
+    let main = format!(
+        r#"codeunit 50151 "EE Page Sub" {{
+  [EventSubscriber(ObjectType::Page, Page::"EE Card", 'OnDepPageEvent', '', false, false)] local procedure OnDep(Code: Code[10]) begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+{}}}"#,
+        ext_event_row_test(
+            "DependencyPage",
+            50151,
+            "OnDep",
+            "Integration;Page;50100;OnDepPageEvent;Yes;;Static-Automatic;0",
+            Some(1)
+        )
+    );
+    for (n, o, ids) in ext_event_hits(&main, Some(dep)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(ids, ["extension-event-row-of-any-app"], "{n} must be a flagged pass");
+    }
+    // A List page's cell rests on corpus PR 1947 too: every read of the row carries both ids.
+    let list = dep.replace("PageType = Card", "PageType = List");
+    for (n, o, ids) in ext_event_hits(&main, Some(&list)) {
+        assert_eq!(o, Outcome::Pass, "{n}");
+        assert_eq!(
+            ids,
+            ["extension-event-row-of-any-app", "extension-event-subscriber-active"],
+            "{n}"
+        );
     }
 }
 
@@ -5827,5 +6919,357 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
         "RecordRefGetOfUnknownId",
     ] {
         passes(&o, t);
+    }
+}
+
+/// The objects a package without AL source lists: kind, name (`Namespace.Name` for one in a namespace), id.
+type Listed<'a> = &'a [(al_ir::ObjKind, &'a str, i32)];
+
+/// A run whose app under test depends on the packages without AL source `packages` (name, their objects).
+fn engine_beside_packages(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    engine_beside_packages_and(main_source, packages, &[])
+}
+
+/// [`engine_beside_packages`] with the loaded apps `loaded` (app id, source, whether the app under test depends on it).
+/// The compile knows
+/// the packages, as the compile of a run does (`Workspace::set_unsourced`).
+fn engine_beside_packages_and(
+    main_source: &str,
+    packages: &[(&str, Listed)],
+    loaded: &[(&str, &str, bool)],
+) -> (std::sync::Arc<Engine>, al_sema::lower::Lowered) {
+    use al_sema::workspace::{AppKind, AppSource, Workspace};
+    let mut unsourced = al_ir::UnsourcedObjects::default();
+    for (name, objects) in packages {
+        unsourced.packages.push(al_ir::UnsourcedPackage {
+            app_id: (*name).into(),
+            name: (*name).into(),
+            publisher: "Vendor".into(),
+            objects: objects
+                .iter()
+                .map(|&(kind, full, id)| {
+                    let (namespace, name) = full.rsplit_once('.').unwrap_or(("", full));
+                    al_ir::UnsourcedObject {
+                        kind,
+                        namespace: namespace.into(),
+                        name: name.into(),
+                        id,
+                    }
+                })
+                .collect(),
+        });
+    }
+    let app = |id: &str, deps: Vec<String>, files: Vec<(String, String)>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files,
+    };
+    let depends = packages
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .chain(loaded.iter().filter(|l| l.2).map(|l| l.0.to_string()))
+        .collect();
+    let mut apps = vec![
+        app("main", depends, vec![("main.al".into(), main_source.into())]),
+        app(al_sema::workspace::PLATFORM_APP_ID, Vec::new(), system_app_files()),
+    ];
+    let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
+    for (id, source, _) in loaded {
+        apps.push(app(id, Vec::new(), vec![(format!("{id}.al"), (*source).into())]));
+        kinds.push(AppKind::Dependency);
+    }
+    let unsourced = std::sync::Arc::new(unsourced);
+    let mut ws = Workspace::load_apps(apps, kinds, &symbols());
+    ws.set_unsourced(unsourced.clone());
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27.5.0.0").unwrap());
+    let catalog = al_builtins::catalog::Catalog::for_target(&target);
+    let (_, l) = al_sema::lower::compile_loaded(ws, Default::default(), &catalog, Default::default());
+    let blocked = engine_blocked(&l);
+    let mut engine = Engine::with_target(l.program.clone(), blocked, Some(target));
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a new engine")
+        .unsourced_objects = unsourced;
+    (engine, l)
+}
+
+/// Subscribers to a publisher of the run (`Own`), to a codeunit and a table no loaded app has (`Far`, `Row`).
+const BESIDE_A_PACKAGE: &str = r#"codeunit 50001 "Pub" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+page 50003 "Own Page" { PageType = Card; }
+codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Pub", 'OnThing', '', false, false)] local procedure Own() begin end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Vendor Events", 'OnThing', '', false, false)] local procedure Far() begin end; }
+"#;
+
+/// Al-runner issue 12091 (ADR-013, amendment 2026-12-26): the publisher's ID comes from the package's symbol file.
+#[test]
+fn an_event_subscription_row_has_the_publisher_id_of_a_package_without_source() {
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50004 "Sub Rows" {{
+  [EventSubscriber(ObjectType::Table, Database::"Vendor Rows", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Trigger() var E: Record "Event Subscription"; begin
+    E.Get(50004, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByOwnId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Codeunit::"Pub"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure ByItsId() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", 50340); if E.FindFirst() then; end; }}"#
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Codeunit, "Vendor Events", 50340),
+        (al_ir::ObjKind::Table, "Vendor Rows", 50341),
+    ];
+    let (engine, l) = engine_beside_packages(&main, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    passes(&o, "Trigger");
+    passes(&o, "ByOwnId");
+    assert!(not_run(&o, "ByItsId").contains("Vendor Events"), "{o:?}");
+
+    // The same program in a run with no package: the listing of the run before is not this run's.
+    let e = Engine::with_target(engine.program.clone(), engine_blocked(&l), engine.target.clone());
+    let o = run_all(&e, &l);
+    assert!(not_run(&o, "Trigger").contains("Vendor Rows"), "{o:?}");
+}
+
+/// Al-runner issue 12091: a publisher no package declares, or that two declare, has no known ID. An equality on the ID
+/// of an object the run holds cannot match its row; every other read that reaches the row is refused.
+#[test]
+fn a_filter_on_a_loaded_object_leaves_out_the_row_of_an_unknown_publisher() {
+    let filters: &[(&str, &str)] = &[
+        ("Own", r#"E.SetRange("Publisher Object ID", Codeunit::"Pub");"#),
+        (
+            "Typed",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit); E.SetRange("Publisher Object ID", 50001);"#,
+        ),
+        ("Text", r#"E.SetFilter("Publisher Object ID", '50001');"#),
+    ];
+    let refused: &[(&str, &str)] = &[
+        ("All", ""),
+        (
+            "TypeOnly",
+            r#"E.SetRange("Publisher Object Type", E."Publisher Object Type"::Codeunit);"#,
+        ),
+        ("NotLoaded", r#"E.SetRange("Publisher Object ID", 50999);"#),
+        ("PageId", r#"E.SetRange("Publisher Object ID", Page::"Own Page");"#),
+        ("Either", r#"E.SetFilter("Publisher Object ID", '50001|50999');"#),
+        ("Range", r#"E.SetRange("Publisher Object ID", 50000, 50001);"#),
+        ("Not", r#"E.SetFilter("Publisher Object ID", '<>50340');"#),
+    ];
+    let tests: String = filters
+        .iter()
+        .map(|(name, f)| {
+            format!(
+                r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f}
+  if E.Count() <> 1 then Error('count %1', E.Count()); if not E.FindSet() then Error('none'); E.TestField("Subscriber Function", 'Own'); if E.Next() <> 0 then Error('next'); end;
+"#
+            )
+        })
+        .chain(refused.iter().map(|(name, f)| {
+            format!(r#"[Test] procedure {name}() var E: Record "Event Subscription"; begin {f} if E.Count() = 0 then; end;
+"#)
+        }))
+        .collect();
+    let main = format!(
+        r#"{BESIDE_A_PACKAGE}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure ByKey() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+{tests} }}"#
+    );
+    let twice: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50340)];
+    let again: Listed = &[(al_ir::ObjKind::Codeunit, "Vendor Events", 50343)];
+    for packages in [&[][..], &[("One", twice), ("Two", again)][..]] {
+        let (engine, l) = engine_beside_packages(&main, packages);
+        let o = run_all(&engine, &l);
+        for (name, _) in filters {
+            passes(&o, name);
+        }
+        for name in refused.iter().map(|r| r.0).chain(["ByKey"]) {
+            let why = not_run(&o, name);
+            assert!(
+                why.contains("publisher no codeunit named `Vendor Events`"),
+                "{name}: {why}"
+            );
+        }
+    }
+}
+
+/// Al-runner issue 12091: the row and `Codeunit::"X"` name one publisher. A loaded app that the subscriber's app does not
+/// depend on declares a codeunit of the same name as the package the app depends on: the app's code, and so BC's binding,
+/// sees only the package's (ADR-013, amendment 2026-12-26).
+#[test]
+fn an_event_subscription_row_names_the_publisher_the_subscribers_app_sees() {
+    let tests = r#"codeunit 50002 "Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"X", 'OnAfterInsertEvent', '', false, false)] local procedure Row() begin end; }
+codeunit 50004 "Own Events Sub" {
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Y", 'OnThing', '', false, false)] local procedure Far() begin end; }
+table 50005 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50006 "Own Sub" {
+  [EventSubscriber(ObjectType::Table, Database::"Z", 'OnAfterInsertEvent', '', false, false)] local procedure Own() begin end; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure OwnBesideNamesake() var E: Record "Event Subscription"; begin
+    E.Get(50006, 'Own'); if E."Publisher Object ID" <> Database::"Z" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure Literal() var Id: Integer; begin
+    Id := Database::"X"; if Id <> 50341 then Error('id %1', Id); end;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> Database::"X" then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::"X"); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure UnknownKind() var E: Record "Event Subscription"; begin E.Get(50004, 'Far'); end; }"#;
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "X", 50341),
+        (al_ir::ObjKind::Codeunit, "Y", 50340),
+    ];
+    let other = r#"table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }
+table 60002 "Z" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }"#;
+    let (engine, l) = engine_beside_packages_and(tests, &[("Vendor", objects)], &[("other", other, false)]);
+    let o = run_all(&engine, &l);
+    for t in ["Literal", "Row", "ByLiteral", "OwnBesideNamesake"] {
+        passes(&o, t);
+    }
+    // The row is the package's codeunit's, so the loaded namesake's event attribute does not answer for it.
+    let why = not_run(&o, "UnknownKind");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// A loaded app with a table and a codeunit whose names a subscriber writes in another namespace.
+const NAMESAKES: &str = r#"namespace Other;
+table 60000 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 60001 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+
+/// Subscribers to `Vendor.X` and `Vendor.Y`, the second `manual` or not, which write what they were raised by.
+fn subscribers_to_vendor(manual: &str) -> String {
+    format!(
+        r#"table 50008 "Log" {{ fields {{ field(1; "No."; Integer) {{ }} }} keys {{ key(PK; "No.") {{ }} }} }}
+codeunit 50002 "Sub" {{ {manual}
+  [EventSubscriber(ObjectType::Table, Database::Vendor.X, 'OnAfterInsertEvent', '', false, false)] local procedure Row() var L: Record "Log"; begin L."No." := 1; L.Insert(); end;
+  [EventSubscriber(ObjectType::Codeunit, Codeunit::Vendor.Y, 'OnThing', '', false, false)] local procedure Far() var L: Record "Log"; begin L."No." := 2; L.Insert(); end; }}"#
+    )
+}
+
+/// Al-runner issue 12091: a written namespace names the publisher, as it does in `Database::Vendor.X`. A loaded object of
+/// the same name in another namespace is not the package's: its events do not reach the subscriber, and the row has the
+/// package's ID (ADR-013, amendment 2026-12-26).
+#[test]
+fn a_qualified_publisher_of_a_package_is_not_a_loaded_namesake() {
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure Row() var E: Record "Event Subscription"; begin
+    E.Get(50002, 'Row'); if E."Publisher Object ID" <> 50341 then Error('id %1', E."Publisher Object ID"); end;
+  [Test] procedure ByLiteral() var E: Record "Event Subscription"; begin
+    E.SetRange("Publisher Object ID", Database::Vendor.X); if E.Count() <> 1 then Error('count %1', E.Count()); end;
+  [Test] procedure CodeunitRow() var E: Record "Event Subscription"; begin E.Get(50002, 'Far'); end;
+  [Test] procedure NotRun() var R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end; }}"#,
+        subscribers_to_vendor("")
+    );
+    let objects: Listed = &[
+        (al_ir::ObjKind::Table, "Vendor.X", 50341),
+        (al_ir::ObjKind::Codeunit, "Vendor.Y", 50340),
+    ];
+    let (engine, l) = engine_beside_packages_and(&main, &[("Vendor", objects)], &[("other", NAMESAKES, true)]);
+    let o = run_all(&engine, &l);
+    for t in ["Row", "ByLiteral", "NotRun"] {
+        passes(&o, t);
+    }
+    // The package's codeunit is the publisher, so the kind of its event is not known.
+    let why = not_run(&o, "CodeunitRow");
+    assert!(why.contains("the kind of event `OnThing` of codeunit `Y`"), "{why}");
+}
+
+/// The same program with `Vendor` loaded from source: the written namespace picks among the two objects of each name
+/// (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, qualified names of codeunits; a table's pick is the
+/// assumption the twin cells run through).
+#[test]
+fn a_qualified_publisher_loaded_from_source_is_not_run_by_its_namesake() {
+    let vendor = r#"namespace Vendor;
+table 50341 "X" { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
+codeunit 50340 "Y" { [IntegrationEvent(false, false)] procedure OnThing() begin end; }"#;
+    let main = format!(
+        r#"{}
+codeunit 50000 "T" {{ Subtype = Test;
+  [Test] procedure NotRun() var S: Codeunit "Sub"; R: Record Other.X; C: Codeunit Other.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if not L.IsEmpty() then Error('ran'); end;
+  [Test] procedure Runs() var S: Codeunit "Sub"; R: Record Vendor.X; C: Codeunit Vendor.Y; L: Record "Log"; begin
+    BindSubscription(S); R.Insert(true); C.OnThing(); if L.Count() <> 2 then Error('ran %1', L.Count()); end; }}"#,
+        subscribers_to_vendor("EventSubscriberInstance = Manual;")
+    );
+    let loaded = &[("vendor", vendor, true), ("other", NAMESAKES, true)];
+    let (engine, l) = engine_beside_packages_and(&main, &[], loaded);
+    let o = run_all(&engine, &l);
+    passes(&o, "NotRun");
+    passes(&o, "Runs");
+}
+
+/// Al-runner issue 12091: the page trigger, field validate and action event rows of a page only a package lists. Each
+/// column that is served is what the same subscriber gives for a loaded page; the control number in Published Function
+/// is not in a symbol file, so that column is refused.
+#[test]
+fn the_page_event_rows_of_a_package_page_match_a_loaded_page() {
+    let events: &[(&str, &str, &str)] = &[
+        ("Open", "OnOpenPageEvent", ""),
+        ("Validate", "OnAfterValidateEvent", "Name"),
+        ("Action", "OnAfterActionEvent", "Act"),
+    ];
+    let subscribers: String = events
+        .iter()
+        .flat_map(|(name, event, element)| {
+            [("Own", "Own Card"), ("Far", "Vendor Card")].map(|(side, page)| {
+                format!(
+                    r#"  [EventSubscriber(ObjectType::Page, Page::"{page}", '{event}', '{element}', false, false)] local procedure {name}{side}() begin end;
+"#
+                )
+            })
+        })
+        .collect();
+    let tests: String = events
+        .iter()
+        .map(|(name, _, _)| {
+            format!(
+                r#"[Test] procedure {name}Columns() var L, P: Record "Event Subscription"; begin
+  L.Get(50002, '{name}Own'); P.Get(50002, '{name}Far');
+  if P."Publisher Object ID" <> 50350 then Error('id %1', P."Publisher Object ID");
+  P.TestField("Publisher Object Type", L."Publisher Object Type"); P.TestField("Event Type", L."Event Type");
+  P.TestField(Active, L.Active); P.TestField("Error Information", L."Error Information");
+  P.TestField("Subscriber Instance", L."Subscriber Instance");
+  P.TestField("Originating App Name", L."Originating App Name");
+  P.TestField("Originating Package ID", L."Originating Package ID");
+  P.TestField("Number of Calls", L."Number of Calls");
+  P.TestField("Active Manual Instances", L."Active Manual Instances"); end;
+[Test] procedure {name}Function() var P: Record "Event Subscription"; T: Text; begin
+  P.Get(50002, '{name}Far'); T := P."Published Function"; Error('%1', T); end;
+"#
+            )
+        })
+        .collect();
+    let main_source = format!(
+        r#"table 50010 "Row" {{ fields {{ field(1; "Name"; Text[10]) {{ }} }} keys {{ key(PK; "Name") {{ }} }} }}
+page 50003 "Own Card" {{ PageType = Card; SourceTable = "Row";
+  layout {{ area(Content) {{ field(Name; Rec."Name") {{ }} }} }}
+  actions {{ area(Processing) {{ action(Act) {{ }} }} }} }}
+codeunit 50002 "Sub" {{
+{subscribers} }}
+codeunit 50000 "T" {{ Subtype = Test;
+{tests} }}"#
+    );
+    let objects: Listed = &[(al_ir::ObjKind::Page, "Vendor Card", 50350)];
+    let (engine, l) = engine_beside_packages(&main_source, &[("Vendor", objects)]);
+    let o = run_all(&engine, &l);
+    for (name, _, _) in events {
+        passes(&o, &format!("{name}Columns"));
+    }
+    let failed = |test: &str| match o.iter().find(|(n, _)| n == test) {
+        Some((_, Outcome::Fail(why))) => why.clone(),
+        other => panic!("{test}: {other:?}"),
+    };
+    assert!(failed("OpenFunction").starts_with("OnOpenPageEvent"), "{o:?}");
+    for test in ["ValidateFunction", "ActionFunction"] {
+        let why = not_run(&o, test);
+        assert!(why.contains("the number in `"), "{test}: {why}");
     }
 }

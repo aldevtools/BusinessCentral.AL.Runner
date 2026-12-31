@@ -30,6 +30,7 @@ use crate::Session;
 use crate::dispatch::EventCall;
 use crate::records::Rec;
 use crate::records::delete_all_order::RowPlace;
+use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
@@ -58,7 +59,15 @@ pub(crate) struct GlobalSetup {
     pub tables: std::collections::BTreeSet<u32>,
     /// The ask read the session's identity ([`Session::identity_read_in`]).
     pub identity: bool,
+    /// The marks of the company open of a started session the answer rests on ([`Session::asked_of_open`]).
+    pub open: HitBits,
 }
+
+/// The answers and the failed asks the session holds, per table (`EventState::global_setups`, `EventState::failed_asks`).
+pub(crate) type Asked = (
+    std::collections::HashMap<usize, GlobalSetup>,
+    std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
+);
 
 impl GlobalSetup {
     /// What a later codeunit of the BC session takes of this answer: without what is known in this session only (`uses`,
@@ -85,7 +94,7 @@ impl GlobalSetup {
     }
 
     /// Whether a write `op` of the table raises an event.
-    fn raises(&self, op: GlobalOp) -> bool {
+    pub(crate) fn raises(&self, op: GlobalOp) -> bool {
         match op {
             GlobalOp::Insert => self.insert,
             GlobalOp::Modify => self.modify,
@@ -115,6 +124,15 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
 }
 
+impl crate::Engine {
+    /// Whether the table object at `object` is one an app declares, of the normal TableType.
+    pub(crate) fn is_normal_table_of_an_app(&self, object: usize) -> bool {
+        let of_an_app = self.program.objects[object].id.is_some_and(|id| id < 2_000_000_000);
+        let table_type = &self.object_facts[object].table_type;
+        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+    }
+}
+
 impl Session {
     /// Raises a `Global Triggers` event. While the SQL counters log record methods, its AL code is not logged: it is part
     /// of the record method that raised it (sqlcount.rs, `SqlCounters::mute_begin`). Its start and end are boundaries of
@@ -140,6 +158,16 @@ impl Session {
         self.events.failed_asks.clear();
     }
 
+    /// The trigger setups the session asked for so far ([`Session::put_back_trigger_setups`]).
+    pub(crate) fn trigger_setups_asked(&self) -> Asked {
+        (self.events.global_setups.clone(), self.events.failed_asks.clone())
+    }
+
+    /// The asks made since [`Session::trigger_setups_asked`] gave `asked` are undone: the next write of such a table asks again.
+    pub(crate) fn put_back_trigger_setups(&mut self, asked: Asked) {
+        (self.events.global_setups, self.events.failed_asks) = asked;
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
@@ -151,12 +179,24 @@ impl Session {
         let again = self.second_ask(table);
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
+        let before = take_hit_bits();
         self.store.watch_record_begin();
-        let ((asked, uses), identity) = self.identity_read_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), identity) = self.identity_read_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         let tables = self.store.watch_record_end();
+        let made = take_hit_bits();
+        add_hit_bits(before | made);
         match asked {
             Ok(own) => {
+                let open = self.asked_of_open(made);
+                if self.runner_steps == 0 {
+                    add_hit_bits(open);
+                }
+                // The instances of a started session end with it, and `open` has their marks: a later take reads none of them.
+                if self.background_session {
+                    uses.read.clear();
+                }
                 let own = GlobalSetup {
+                    open,
                     answered: true,
                     uses,
                     tables,
@@ -263,9 +303,7 @@ impl Session {
 
     /// Whether `t` is a table an app declares, of the normal TableType: the tables whose row code corpus:"DRO Probe" measures.
     pub(crate) fn normal_table_of_an_app(&self, t: &TableDef) -> bool {
-        let of_an_app = (self.engine.program.objects[t.object as usize].id).is_some_and(|id| id < 2_000_000_000);
-        let table_type = &self.engine.object_facts[t.object as usize].table_type;
-        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+        self.engine.is_normal_table_of_an_app(t.object as usize)
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.
@@ -286,6 +324,12 @@ impl Session {
             .global_setups
             .get(&(t.object as usize))
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
+    }
+
+    /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
+    /// on neither side, is [`Self::global_known_off`]).
+    pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
     }
 
     /// Whether the setup was asked for table `t` and turned `op` on.

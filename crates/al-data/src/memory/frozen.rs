@@ -30,7 +30,6 @@ pub struct FrozenStore {
     dropped_backed_companies: crate::pmap::PMap<std::sync::Arc<str>, ()>,
     unknown_cols: std::collections::HashMap<u32, Vec<usize>>,
     accent_cols: std::collections::HashMap<u32, Vec<usize>>,
-    ae_cols: std::collections::HashMap<u32, Vec<usize>>,
     counter: u64,
     /// The tables whose rows hold a value that is not [`shareable`], as bytes (see the module comment).
     held: Vec<Held>,
@@ -59,8 +58,10 @@ struct Held {
 // roots (atomic count increments). The thawed store's writes go through `Arc::make_mut` / `Arc::try_unwrap`, which copy
 // the spine, chunk or entry whenever another owner holds it, and the `FrozenStore` holds every one of them for as long
 // as it lives; so no thread ever mutates a shared spine, chunk or entry in place. What remains shared and mutable is
-// thread-safe by type: the text hint atomics, and a Blob's buffer behind its `RwLock` (a read copies a Blob before
-// anything can write to it, `copy_blob_db_row`; ADR-069 risk 1, checked by `Baseline::fingerprint` at the end of a run).
+// thread-safe by type: the text hint atomics, and a Blob's buffer behind its `RwLock`. A record gets its own copy of a
+// Blob before anything can write to it: `copy_blob_db_row` for a read, `own_row_blobs` for a row that a `ModifyAll`,
+// `DeleteAll` or `Rename` takes from the store (al-vm, `blob_copy.rs`; ADR-069 risk 1, checked by
+// `Baseline::fingerprint` at the end of a run).
 // Dropping the last reference to an entry on any thread drops only such `Send` contents.
 unsafe impl Send for FrozenStore {}
 unsafe impl Sync for FrozenStore {}
@@ -214,7 +215,6 @@ impl FrozenStore {
             dropped_backed_companies: store.committed_dropped_backed_companies.clone(),
             unknown_cols: store.unknown_cols.clone(),
             accent_cols: store.accent_cols.clone(),
-            ae_cols: store.ae_cols.clone(),
             counter: store.counter,
         })
     }
@@ -254,7 +254,6 @@ impl FrozenStore {
             committed_dropped_backed_companies: self.dropped_backed_companies.clone(),
             unknown_cols: self.unknown_cols.clone(),
             accent_cols: self.accent_cols.clone(),
-            ae_cols: self.ae_cols.clone(),
             counter: self.counter,
             ..Default::default()
         }

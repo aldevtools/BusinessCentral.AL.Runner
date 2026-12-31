@@ -22,6 +22,22 @@ fn outcomes_through_isolated(
     bc: Option<&str>,
     isolation: TestIsolation,
 ) -> Vec<(String, Outcome)> {
+    run_through(src, test, runner, bc, isolation).0
+}
+
+/// The report lines about the errors before the failure of method `test` of codeunit `codeunit`, run through `runner`.
+fn errors_shown(src: &str, codeunit: u32, runner: u32, test: &str) -> Vec<String> {
+    let (_, scratch) = run_through(src, codeunit, Some(runner), None, TestIsolation::Codeunit);
+    scratch.errors_before_of(test)
+}
+
+fn run_through(
+    src: &str,
+    test: u32,
+    runner: Option<u32>,
+    bc: Option<&str>,
+    isolation: TestIsolation,
+) -> (Vec<(String, Outcome)>, Scratch) {
     let (ws, l) = al_sema::lower::compile(
         vec![AppSource {
             id: "a".into(),
@@ -49,7 +65,7 @@ fn outcomes_through_isolated(
         runner: runner.map(index),
         ..Scratch::new(crate::host::RunClock::begin())
     };
-    run::run_codeunit_core(
+    let outcomes = run::run_codeunit_core(
         &engine,
         &l,
         index(test),
@@ -62,7 +78,8 @@ fn outcomes_through_isolated(
         &mut scratch,
         None,
         false,
-    )
+    );
+    (outcomes, scratch)
 }
 
 const LOGGING_RUNNER: &str = "
@@ -688,4 +705,64 @@ fn a_runner_codeunit_records_the_method_attribute_for_the_report_gates() {
     };
     assert_eq!(by("Plain"), Outcome::Pass);
     assert_eq!(by("Restrictive"), Outcome::Pass);
+}
+
+/// Both runner triggers catch an error of their own, and the test one before it fails on an unhandled page.
+const CATCHING_RUNNER: &str = r#"
+page 60500 "Shown" { }
+codeunit 60501 "Catching Runner"
+{
+    Subtype = TestRunner;
+
+    trigger OnRun()
+    begin
+        Codeunit.Run(60502);
+    end;
+
+    trigger OnBeforeTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions): Boolean
+    begin
+        if not Fail('before step') then;
+        exit(true);
+    end;
+
+    trigger OnAfterTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions; IsSuccess: Boolean)
+    begin
+        if not Fail('after step') then;
+    end;
+
+    [TryFunction]
+    local procedure Fail(Why: Text)
+    begin
+        Error(Why);
+    end;
+}
+codeunit 60502 "Catching Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CaughtThenPage()
+    begin
+        if not Fail() then;
+        Page.RunModal(Page::"Shown");
+    end;
+
+    [TryFunction]
+    local procedure Fail()
+    begin
+        Error('the test caught this');
+    end;
+}
+"#;
+
+// al-runner issue 12632. The report lists what the test caught: the newest one too, which the runner's step after the
+// method overwrites, and nothing that the runner's own steps caught.
+#[test]
+fn a_runner_codeunit_keeps_the_errors_the_test_caught() {
+    let lines = errors_shown(CATCHING_RUNNER, 60502, 60501, "CaughtThenPage");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with("caught before the failure: the test caught this"),
+        "{lines:?}"
+    );
 }

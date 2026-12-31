@@ -523,12 +523,16 @@ table 2000000110 "Active Session"
     // corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest).
     #[test]
     fn background_sessions_of_two_runner_codeunits_take_distinct_ids() {
-        let l = al_testkit::compile("codeunit 50100 Worker { trigger OnRun() begin end; }");
+        // Each keys a row on its id, so a shared id is an error; the first one starts a session too.
+        let l = al_testkit::compile(
+            "table 50100 Ids { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } codeunit 50100 Worker { trigger OnRun() var S: Record Ids; I: Integer; begin S.Id := SessionId(); S.Insert(); Commit(); if S.Count() = 1 then StartSession(I, Codeunit::Worker); end; }",
+        );
         let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
         let own = OwnLogin::after(1);
         let in_own = |s: &mut Session| {
             s.session_id_override = Some(own.id);
             s.set_own_login(Some(own));
+            s.hub_disabled = true;
         };
         let mut first = Session::new(engine.clone());
         first.hold_login(Err("none".into()), Box::new(()));

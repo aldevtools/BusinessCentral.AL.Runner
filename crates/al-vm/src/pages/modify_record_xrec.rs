@@ -26,8 +26,19 @@ use al_builtins::record_op::RecordOp;
 /// The xRec the save of a page hands the table's triggers.
 pub(crate) struct SavedRowXRec {
     pub(crate) fields: Vec<Value>,
-    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it too.
+    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it under
+    /// `xrec-ext-triggers-part-caller` (`records/page_insert_xrec.rs` `page_write_proc_xrec`).
     pub(crate) read_on_rec: bool,
+}
+
+/// The save of a page that runs now, with the address of the Rec it writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageSave {
+    /// The client's save before an action: a duplicate Insert left waiting comes out before that write
+    /// (`Session::before_row_write`).
+    BeforeAction(usize),
+    /// The save at `TestPage.Close()` of the edit such a save left when it failed (`records/own_rolled_back_modify.rs`).
+    LeftEdit(usize),
 }
 
 /// The page's Rec (by address) whose OnModifyRecord runs now, the page object, its OnModifyRecord routine, whether the page is of the
@@ -52,10 +63,14 @@ impl Session {
             fields: self.page_xrec_fields(st),
             read_on_rec: own_page || self.linked_list_part(st),
         });
-        let outer = std::mem::take(&mut self.pages.saved_row_xrec);
+        self.pages.stopped_before_any_write = false;
+        let outer = self.pages.page_save;
+        if self.saves_before_action(st) {
+            self.pages.page_save = Some(PageSave::BeforeAction(Rc::as_ptr(rec) as usize));
+        }
         let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
+        self.pages.page_save = outer;
         self.pages.page_xrec = None;
-        self.pages.saved_row_xrec = outer;
         modified
     }
 

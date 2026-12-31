@@ -303,10 +303,8 @@ fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
     });
     assert!(left.tables.is_empty());
     // A later codeunit outside the carry chain that reads the table runs from the carry, where it gets the mark.
-    assert_eq!(
-        super::carry_after::leak(Some(&left)).as_deref(),
-        Some(&[login_row].into())
-    );
+    let leak = super::carry_after::leak(Some(&left)).expect("what the carry left");
+    assert_eq!(leak.tables, [login_row].into());
     let changed = left.baseline.expect("a baseline").held_logins.onrun_changed;
     assert_eq!(*changed, [login_row].into());
 }
@@ -397,14 +395,15 @@ fn the_last_error_of_the_held_login_marks_only_a_codeunit_with_an_onrun() {
     for has_onrun in [true, false] {
         let mut session = with_login_row(&l, &engine);
         session.hold_login(Err("none".into()), Box::new(login_opened(&l)));
-        session.last_error = al_builtins::native::AlError {
+        let left = al_builtins::native::AlError {
             message: "left by the login".into(),
             ..Default::default()
         };
+        al_builtins::native::Ctx::set_last_error(&mut session, left);
         let language = session.global_language();
         let hits = before_onrun(&mut session, true, TestIsolation::Disabled, false, language, has_onrun);
         assert_eq!(hits.has(Assumption::LoginStateBeforeOnRun), has_onrun);
-        assert!(session.last_error == Default::default());
+        assert_eq!(session.last_error.message, "");
     }
 }
 
