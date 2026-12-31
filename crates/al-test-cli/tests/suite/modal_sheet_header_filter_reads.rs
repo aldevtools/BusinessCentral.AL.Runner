@@ -5,7 +5,7 @@ use crate::record_copy_reports::{PASS, check, run};
 
 /// The page with all three row triggers. `R3-9` is a run of OnAfterGetRecord, `C` OnAfterGetCurrRecord, `V` and `v` the start
 /// and the end of the OnValidate, `A` the action.
-const SOURCE: &str = r#"
+pub(crate) const SOURCE: &str = r#"
 table 50120 "MSR Row"
 {
     fields
@@ -242,7 +242,7 @@ codeunit 50123 "MSR Tests"
 "#;
 
 /// `SOURCE` with OnAfterGetRecord alone and `InsertAllowed = false`, and the page triggers `extra`.
-fn reads_only(extra: &str) -> String {
+pub(crate) fn reads_only(extra: &str) -> String {
     let current = "    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n        Log.Trg('C', Rec.\"No.\");\n    end;\n";
     assert!(SOURCE.contains(current));
     SOURCE.replace(current, extra).replace(

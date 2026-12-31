@@ -505,8 +505,7 @@ impl Session {
             s.open && !s.dirty && acted && s.filter_line.as_ref().is_some_and(row)
         };
         if after_action
-            && self.is_modal_sheet(st)
-            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+            && self.reads_only_sheet(st)
             && !close_code("onqueryclosepage")
             && !close_code("onclosepage")
         {
@@ -535,16 +534,9 @@ impl Session {
     /// `D_*_none`, and `I_*_none` for the filters of the destination, after each save call).
     pub(in crate::pages) fn selection_after_opened_row_left(&self, st: &St) -> bool {
         let left = (st.borrow().filter_line.as_ref()).is_some_and(|l| l.opened_row_left() && !l.on_row());
-        let object = st.borrow().object as usize;
-        let list = matches!(
-            self.engine().object_facts[object].page_type,
-            Some(al_ir::PageType::List)
-        );
         let served = left
-            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
-            && (self.is_modal_sheet(st)
-                || list
-                    && !st.borrow().modal
+            && (self.reads_only_sheet(st)
+                || self.reads_only_list(st)
                     && (st.borrow().mode == PageMode::View || self.empty_view_shows(st) == EmptyView::Line));
         if served {
             assume(Assumption::ListFilterRefreshOpenedRow);
@@ -635,6 +627,17 @@ impl Session {
         self.is_modal_sheet(st) && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
     }
 
+    /// A List that does not run modal, with OnAfterGetRecord alone.
+    fn reads_only_list(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        !st.borrow().modal
+            && matches!(
+                self.engine().object_facts[object].page_type,
+                Some(al_ir::PageType::List)
+            )
+            && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS
+    }
+
     /// What a filter reads around the row it leaves the page on, `view.at`. `None`: the shape has no cell, and the page
     /// answers as without these rules. A filter that `FilterLine::value_changes` covers then reads two loads above.
     ///
@@ -681,9 +684,7 @@ impl Session {
         if self.rows_from(&left, 1, load_size() + 1)?.len() > load_size() {
             // A view that was filtered has these cells on the List with OnAfterGetRecord alone (`F7_18` to `F7_63`, the vprev
             // and vskip rows).
-            let reads_only_list =
-                !st.borrow().modal && ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)) == READS_ROWS;
-            let measured = !kept && (before.is_empty() || reads_only_list);
+            let measured = !kept && (before.is_empty() || self.reads_only_list(st));
             return Ok(if measured { Some(one_load) } else { no_cell });
         }
         let on_first = self.rows_from(&left, -1, 2)?.len() == 1;

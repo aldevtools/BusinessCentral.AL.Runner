@@ -18,6 +18,7 @@ codeunit 77454 "HFN Modal Log"
     var
         Trace: Text;
         Expr: Text;
+        OpenExpr: Text;
         Pos: Integer;
         Kind: Text;
         FromNo: Integer;
@@ -78,6 +79,16 @@ codeunit 77454 "HFN Modal Log"
     procedure GetPos(): Integer
     begin
         exit(Pos);
+    end;
+
+    procedure OpenWith(NewExpr: Text)
+    begin
+        OpenExpr := NewExpr;
+    end;
+
+    procedure GetOpenExpr(): Text
+    begin
+        exit(OpenExpr);
     end;
 }
 

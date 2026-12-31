@@ -129,6 +129,7 @@ mod gone_card_modal_close_action;
 mod gone_card_no_query_modal;
 mod group1_runtime_reads;
 mod handed_card_row;
+mod header_filter_reads_without_cell;
 mod held_page_part_after_close;
 mod held_row_read_neighbors;
 mod hidden_part_update;

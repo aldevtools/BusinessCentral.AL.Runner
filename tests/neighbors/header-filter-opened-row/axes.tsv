@@ -33,3 +33,8 @@ table at the open	cells	empty
 close triggers of a modal sheet	cells	none
 last call before the platform close	cells	action
 held rows of a modal sheet at the filter	cells	to the end of the view|not to the end
+rows after the row, more than one load of rows above	cells	0|1 on the modal Worksheet with OnAfterGetRecord alone|2 on that Worksheet
+the row and the view before the filter, a full load of rows after the row	cells	dropped, no filter|dropped, filtered List with OnAfterGetRecord alone
+the row and the view before the filter, fewer rows after the row	cells	first row, dropped|later row, no filter
+rows from the row on, sheet held to the end	cells	less than two loads
+rows of a modal sheet at the platform close	cells	14 or more
