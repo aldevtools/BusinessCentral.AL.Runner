@@ -172,6 +172,7 @@ codeunit 58702 "NB FC Tests"
     end;
 
     // The subscriber's error does not reach the test: the answer before the rule.
+    // The query subscriber's error is a message; no handler takes it, so BC raises it.
     [Test]
     procedure Card_SubscriberRaises()
     var
@@ -180,10 +181,60 @@ codeunit 58702 "NB FC Tests"
         Rows(1);
         Card.OpenEdit();
         Trace.SetRaise(true);
-        Card.Delete.Invoke();
+        asserterror Card.Delete.Invoke();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
         Error(Trace.Get());
     end;
 
+    [Test]
+    procedure Card_CloseSubscriberRaises()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(1);
+        Card.OpenEdit();
+        Trace.SetRaiseClose(true);
+        asserterror Card.Delete.Invoke();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
+        Error(Trace.Get());
+    end;
+
+    // A taken message keeps the page open; the later Close() shows it again and returns.
+    [Test]
+    [HandlerFunctions('ShownHandler')]
+    procedure Card_TakenRaiseThenClose()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(2);
+        Card.OpenEdit();
+        Trace.SetRaise(true);
+        Card.Delete.Invoke();
+        Trace.Add(GetLastErrorCode());
+        Card.Close();
+        Trace.Add(GetLastErrorCode() + '|' + GetLastErrorText());
+        Error(Trace.Get());
+    end;
+
+    [MessageHandler]
+    procedure ShownHandler(Message: Text[1024])
+    begin
+        Trace.Add('message ' + Message);
+    end;
+
+    // The action is a RunObject one: no cell, the answer before the rule.
+    [Test]
+    procedure Card_RunObjectDeletes()
+    var
+        Card: TestPage "NB FC Card";
+    begin
+        Rows(2);
+        Card.OpenEdit();
+        Card.DeleteByObject.Invoke();
+        Error(Trace.Get());
+    end;
+
+    // Main refuses this one; it runs last, so no test runs after a refused one.
     [Test]
     procedure TrigPart_VetoRereadsPartAndKeepsError()
     var
@@ -196,18 +247,6 @@ codeunit 58702 "NB FC Tests"
         Trace.Add(GetLastErrorCode());
         Doc.Close();
         Trace.Add(GetLastErrorCode());
-        Error(Trace.Get());
-    end;
-
-    // The action is a RunObject one: no cell, the answer before the rule.
-    [Test]
-    procedure Card_RunObjectDeletes()
-    var
-        Card: TestPage "NB FC Card";
-    begin
-        Rows(2);
-        Card.OpenEdit();
-        Card.DeleteByObject.Invoke();
         Error(Trace.Get());
     end;
 }

@@ -15,12 +15,24 @@ codeunit 58700 "NB FC Log"
         Log: Text;
         VetoNow: Boolean;
         RaiseNow: Boolean;
+        RaiseCloseNow: Boolean;
 
     procedure Reset()
     begin
         Log := '';
         VetoNow := false;
         RaiseNow := false;
+        RaiseCloseNow := false;
+    end;
+
+    procedure SetRaiseClose(Value: Boolean)
+    begin
+        RaiseCloseNow := Value;
+    end;
+
+    procedure RaiseClose(): Boolean
+    begin
+        exit(RaiseCloseNow);
     end;
 
     procedure Add(Entry: Text)
@@ -417,7 +429,7 @@ page 58709 "NB FC Trig Part"
     end;
 
     var
-        Trace: Codeunit "NB FC Trace";
+        Trace: Codeunit "NB FC Log";
 }
 
 page 58710 "NB FC Trig Doc"
@@ -463,7 +475,7 @@ codeunit 58706 "NB FC Trig Subs"
     end;
 
     var
-        Trace: Codeunit "NB FC Trace";
+        Trace: Codeunit "NB FC Log";
 }
 
 pageextension 58700 "NB FC Base Card Ext" extends "NB FC Base Card"
@@ -500,6 +512,8 @@ codeunit 58701 "NB FC Subs"
     local procedure CloseCard(var Rec: Record "NB FC Row")
     begin
         Trace.Add('event close ' + Format(Rec.Id));
+        if Trace.RaiseClose() then
+            Error('close subscriber raised');
     end;
 
     [EventSubscriber(ObjectType::Page, Page::"NB FC Doc Plain Part", 'OnClosePageEvent', '', false, false)]

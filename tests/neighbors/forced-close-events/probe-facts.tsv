@@ -23,3 +23,15 @@ extension close triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEv
 parts	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 find triggers	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
 subscriber error	none	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+parts	without close code	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell Many_Modal_First
+parts	one with both close triggers	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell CTrig_Modal_First
+action route	OnAction	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+action route	RunObject	NOT MEASURED no cell runs a RunObject action
+subscriber compiled	yes	corpus-pr3152:"EVT GoneClose Tests"/GoneRowCloseEvents_Card_Edit_Only_Delete_RaisesBothEvents
+subscriber compiled	no	NOT MEASURED a subscriber without compiled code cannot run here
+subscriber error	Error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell NoneE_Q2
+subscriber error	empty Error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell ZEmE_Q
+subscriber error	TestField	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell A_TfE_Q
+subscriber error	Confirm	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell B_CfE_Q
+subscriber error	handler error	corpus-pr3152:NO-CORPUS-CASE-YET standalone cell F_HeE_Q
+subscriber error	Message or StrMenu or page	NOT MEASURED an unhandled dialog other than Confirm in the subscriber

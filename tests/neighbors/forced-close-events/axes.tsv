@@ -10,6 +10,8 @@ AllowClose	rule
 subscriber	cells	listens
 source record	cells	database
 extension close triggers	cells	none
-parts	cells	none
+parts	cells	none|without close code|one with both close triggers
+action route	cells	OnAction
+subscriber compiled	cells	yes
 find triggers	cells	none
-subscriber error	cells	none
+subscriber error	cells	none|Error|empty Error|TestField|Confirm|handler error
