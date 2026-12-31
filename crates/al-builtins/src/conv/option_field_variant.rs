@@ -187,6 +187,23 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
     read(v, false)
 }
 
+/// [`into_field`] for the value of a `Record.SetRange` or `Record.SetFilter('%1', ..)`, which also goes into a Text or Code
+/// field as text where the caption is the member name (corpus PR 3166, `LT EFV Tests` `VariantOption_IntoText`; assumption
+/// `held-value-record-filter-text`).
+pub fn into_record_filter(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
+    if let Value::CaptionedOption(c) = &v
+        && matches!(ty, RtType::Text(_) | RtType::Code(_))
+        && let Some(captions) = captions_or_main(ctx, c.table, c.field)
+        && let Ok(i) = usize::try_from(c.ordinal)
+        && let Some(caption) = captions.texts.get(i)
+        && c.members.get(i) == Some(caption)
+    {
+        assume(Assumption::HeldValueRecordFilterText);
+        return Value::Text(caption.as_str().into());
+    }
+    into_field(ctx, ty, v)
+}
+
 /// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field,
 /// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`).
 pub(super) fn conversion_error(
