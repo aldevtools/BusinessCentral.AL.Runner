@@ -208,7 +208,8 @@ impl Session {
 
     /// What a successful `ModifyAll` or `DeleteAll` that began at `since` adds to the set of rows of a loop. Over no row,
     /// BC sends one set statement, which closes it, or goes row by row and finds nothing, which leaves it open:
-    /// [`Self::bulk_goes_by_row_known`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_...`, `..._DeleteAllOfNoRow_...`).
+    /// [`Self::bulk_goes_by_row_known`] says which (corpus PR 2876 `FlowFieldSort_NextInLoop_...OfNoRow...`:
+    /// `_TakesTheCalculatedPlace` the set statement, `_KeepsTheReadPlace` each row-by-row route).
     /// `Some(false)` also where there is nothing to add: a row was written, a temporary record, a table without a Decimal
     /// `lookup` FlowField. `None`, main's answer: MarkedOnly, a route that depends on a database trigger setup nobody
     /// asked yet (asking here would run AL code after the write), and a DeleteAll that only a table extension's Media
