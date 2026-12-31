@@ -2091,12 +2091,14 @@ impl Session {
             }
             self.user_bulk_refusal(t, rec.borrow().temporary, method)?;
             // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
-            self.moment_db_call(method, true);
-            self.note_tx_call(method, t, rec, args);
-            // A write call starts the transaction, also a DeleteAll that finds no row
+            // It starts the transaction, also a DeleteAll that finds no row
             // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
             // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
-            self.tx.phase = crate::transactions::TxPhase::Write;
+            if !(method == RecordOp::Truncate && self.truncate_answers_without_write(t, rec)?) {
+                self.moment_db_call(method, true);
+                self.note_tx_call(method, t, rec, args);
+                self.tx.phase = crate::transactions::TxPhase::Write;
+            }
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
             self.note_tx_call(method, t, rec, args);
