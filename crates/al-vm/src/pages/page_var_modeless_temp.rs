@@ -26,7 +26,7 @@ impl Session {
         if !rec.borrow().temporary {
             return Ok(());
         }
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         all.borrow_mut().filters.clear();
         self.record_op(RecordOp::DeleteAll, &all, &mut [Value::Boolean(false)])?;
         let table = rec.borrow().table as usize;
