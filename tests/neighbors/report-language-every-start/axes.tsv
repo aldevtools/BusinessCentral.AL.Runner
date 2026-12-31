@@ -1,8 +1,8 @@
-# gate: al-vm/src/reports/format_region.rs, language_alone_served and run_variable_language; al-vm/src/reports/property_gates.rs, session_pdf
+# gate: al-vm/src/reports/format_region.rs, report_variable_language and language_of_new_instance; al-vm/src/reports.rs, report_init_by and the RunModal arm; al-vm/src/reports/property_gates.rs, session_pdf
 session language	cells	1033|1031
 variable Language	cells	none|1031
 trigger language	cells	none|1031|1033|2057|3079|1036|2067
-# An OnInitReport language is served only in Run or Execute of a variable with a Language; every other start keeps main's answer.
+# The state of one report instance (assumption report-language-every-start); no start leaves the caller another language.
 trigger	cells	OnInitReport|OnPreReport|OnAfterGetRecord
 start	cells	SaveAs variable|Run variable|Execute variable|SaveAs|Run|Print
 format of the SaveAs	cells	Xml|Pdf|Word|Excel|Html|Word layout
@@ -16,3 +16,9 @@ labels	cells	none
 read after the run	cells	Execute|RunModal|Run
 OnInitReport assigns a language, at a read after Run	cells	none
 variables initialized before either runs	cells	one|two
+instance Language before the start	cells	1031|never set|read before
+start of the instance	cells	Run|RunModal|Execute|static Run/RunModal/Execute|procedure call only
+ending of the run	cells	normal|error OnPreReport|cancelled request page
+second start	cells	already run
+CurrReport.Language assigned by	cells	nobody|OnInitReport|OnPreReport|both
+read of the instance	cells	after the run|after Clear

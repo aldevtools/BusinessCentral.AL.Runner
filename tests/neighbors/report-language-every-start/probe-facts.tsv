@@ -51,6 +51,24 @@ read after the run	Run	corpus-pr3103:"Test Report Two Variables"/C102_Run_ReadAf
 read after the run	Print	NOT MEASURED for a served variable: a Print of a variable is refused
 read after the run	SaveAs	NOT MEASURED in the runner: kept refused as on main (measured corpus-pr3103:"Test Report Two Variables"/C502_SaveAs_CallerLanguage, not served)
 OnInitReport assigns a language, at a read after Run	none	corpus-pr3103:"Test Report Two Variables"/C102_Run_ReadAfter_CallerLanguage
-OnInitReport assigns a language, at a read after Run	assigns	NOT MEASURED in the runner: OnInitReport does not run again at the read; refused
+OnInitReport assigns a language, at a read after Run	assigns	NOT MEASURED in the runner: OnInitReport does not run again at this read
 variables initialized before either runs	one	corpus-pr3103:"Test Report Two Variables"/A12_FirstNeverRun_SecondRun
 variables initialized before either runs	two	corpus-pr3103:"Test Report Two Variables"/A01_Two_1031_1031
+instance Language before the start	1031	corpus-pr3103:"Test Report Language State"/S11_Execute_VarLanguage_PreAssign
+instance Language before the start	never set	corpus-pr3103:"Test Report Language State"/S04_Execute_NothingAssigned
+instance Language before the start	read before	corpus-pr3103:"Test Report Language State"/S14_RunModal_ReadBefore_PreAssign
+start of the instance	Run	corpus-pr3103:"Test Report Language State"/S08_Run_InitAssign
+start of the instance	RunModal	corpus-pr3103:"Test Report Language State"/S05_RunModal_PreAssign
+start of the instance	Execute	corpus-pr3103:"Test Report Language State"/S02_Execute_PreAssign
+start of the instance	static Run/RunModal/Execute	corpus-pr3103:"Test Report Language State"/S16_StaticRun_ThenStaticRun
+start of the instance	procedure call only	corpus-pr3103:"Test Report Language State"/S19_ProcedureCall_ThenRunOfAnotherVariable
+ending of the run	normal	corpus-pr3103:"Test Report Language State"/S02_Execute_PreAssign
+ending of the run	error OnPreReport	corpus-pr3103:"Test Report Language State"/S03_Execute_PreAssign_ErrorInOnPreReport
+ending of the run	cancelled request page	corpus-pr3103:"Test Report Language State"/S07_RunModal_InitAssign_RequestPageCancelled
+second start	already run	corpus-pr3103:"Test Report Language State"/S05_RunModal_PreAssign
+CurrReport.Language assigned by	nobody	corpus-pr3103:"Test Report Language State"/S04_Execute_NothingAssigned
+CurrReport.Language assigned by	OnInitReport	corpus-pr3103:"Test Report Language State"/S08_Run_InitAssign
+CurrReport.Language assigned by	OnPreReport	corpus-pr3103:"Test Report Language State"/S02_Execute_PreAssign
+CurrReport.Language assigned by	both	corpus-pr3103:"Test Report Language State"/S01_Execute_BothTriggersAssign
+read of the instance	after the run	corpus-pr3103:"Test Report Language State"/S05_RunModal_PreAssign
+read of the instance	after Clear	corpus-pr3103:"Test Report Language State"/S02_Execute_PreAssign
