@@ -6,3 +6,7 @@ List search method	cells	Contains|IndexOf|Remove|LastIndexOf
 set size of in	rule	1|2|5
 assigned format number	cells	0|1|2|9
 assigned format length	rule	0|3|10
+in first element interface	cells	same|extends
+in interface spelling	rule	as declared|other case|qualified
+format string code	cells	0|1|2|9
+format string length	rule	0|2|8
