@@ -156,7 +156,7 @@ Small PRs, each red/green. Outcomes do not change in steps 1 to 3 except where t
 
 ## Amendment 1 (2026-12-31): the order probes run first
 
-- Status: Proposed
+- Status: Accepted (accepted by the supervisor, 2026-12-31)
 - Amends: decision 5 (how a corpus run runs the codeunits of `metrics/strict-order-codeunits.txt`).
 - Scope: the corpus test run (`RunOptions::strict_after`, set by `al-test-cli` only). The default order and
   `--strict-order` of `al-runner` do not change.
