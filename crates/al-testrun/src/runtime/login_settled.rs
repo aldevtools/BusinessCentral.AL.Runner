@@ -13,23 +13,23 @@
 
 use crate::install::NotOpened;
 use al_sema::lower::Lowered;
-use al_vm::{Baseline, COUNTS_LOGINS, Session};
+use al_vm::{Baseline, COUNTS_LOGINS, Session, TimeAt};
 
 const DAY_MS: i64 = 86_400_000;
 
 /// A login of another session before the test session's.
-pub(super) struct OtherLogin {
+struct OtherLogin {
     session_id: i32,
     /// How long before the test session, in milliseconds.
     earlier_ms: i64,
     /// The session has no client, as one that installs an app (al-vm `Session::set_install_without_client`).
-    pub(super) without_client: bool,
+    without_client: bool,
     guid_seed: i32,
 }
 
 /// The one other login of the first run, then the two of the second. The ids are far from those of install sessions
 /// (al-vm `install_session.rs`) and of the session runner 130450 runs its codeunits in.
-const OTHERS: [OtherLogin; 3] = [
+static OTHERS: [OtherLogin; 3] = [
     OtherLogin {
         session_id: 900_000_000,
         earlier_ms: 1_000,
@@ -62,19 +62,41 @@ impl al_host::Clock for Behind {
     }
 }
 
-impl OtherLogin {
+/// The session a login that runs aside stands for: the other one, or the test session (`None`).
+pub(super) struct LoginAs {
+    other: Option<&'static OtherLogin>,
+    /// Where the time of the test session stands before its login.
+    at: TimeAt,
+}
+
+impl LoginAs {
+    /// `own`, the codeunit's own login session: another session has its own id ([`LoginAs::host`]).
+    pub(super) fn own(&self, own: Option<al_vm::OwnLogin>) -> Option<al_vm::OwnLogin> {
+        own.filter(|_| self.other.is_none())
+    }
+
     /// `host`, the test session's, as this session has it.
     pub(super) fn host(&self, host: al_host::Host) -> al_host::Host {
+        let Some(other) = self.other else {
+            return host;
+        };
         let mut host = host.with_identity_overrides(al_host::IdentityOverrides {
-            session_id: Some(self.session_id),
+            session_id: Some(other.session_id),
             ..Default::default()
         });
-        host.guid_seed = Some(self.guid_seed);
+        host.guid_seed = Some(other.guid_seed);
         host.clock = Box::new(Behind {
             clock: host.clock,
-            by: self.earlier_ms,
+            by: other.earlier_ms,
         });
         host
+    }
+
+    /// Before the login of `session`, which has its data: the data of a login before it holds later stamps, which
+    /// would move the clock on.
+    pub(super) fn begin(&self, session: &mut Session) {
+        session.set_install_without_client(self.other.is_some_and(|other| other.without_client));
+        session.set_time(self.at, self.other.map_or(0, |other| other.earlier_ms));
     }
 }
 
@@ -83,7 +105,7 @@ pub(super) enum Before {
     /// No partner app subscribes to the login.
     NoPartner,
     /// What the install left: no login of a test session ran on it.
-    Installed(Box<Baseline>),
+    Installed(Box<Baseline>, TimeAt),
     /// What an earlier codeunit left, its login's writes among it: what was there before that login is not kept.
     AfterACodeunit,
 }
@@ -96,20 +118,20 @@ impl Before {
         } else if session.starts_from_what_a_codeunit_left() || session.login_held().is_some() {
             Before::AfterACodeunit
         } else {
-            Before::Installed(Box::new(session.capture_baseline()))
+            Before::Installed(Box::new(session.capture_baseline()), session.time_stands_at())
         }
     }
 
     /// Settles `session`, whose login just ran, where its codeunit can read the isolated storage the login changed
     /// (`partner_login::login_storage_unsettled`): the storage (al-vm `Session::settle_login_storage`), and the
     /// SingleInstance codeunits, whose reads are refused where one of the two runs left other globals than the session's.
-    /// `login`: a new session on the data given, after its login, as the other session given or as the test session;
-    /// `None`: the login did not end. `Err`, main's answer: the codeunit is not run.
+    /// `login`: a new session on the data given, after its login, as the session given; `None`: the login did not end.
+    /// `Err`, main's answer: the codeunit is not run.
     pub(super) fn settle(
         &self,
         lowered: &Lowered,
         session: &mut Session,
-        login: impl Fn(&Baseline, Option<&OtherLogin>) -> Option<Session>,
+        login: impl Fn(&Baseline, &LoginAs) -> Option<Session>,
     ) -> Result<(), NotOpened> {
         if !crate::partner_login::login_storage_unsettled(lowered, session) {
             return Ok(());
@@ -119,16 +141,16 @@ impl Before {
                 "OnAfterLogin raised to the login subscribers of the partner dependency apps ran before the first test and changed isolated storage, which this test codeunit can read and which is not a row the run can watch: what BC leaves there is not pinned".to_string(),
             )
         };
-        let Before::Installed(installed) = self else {
+        let Before::Installed(installed, at) = self else {
             return Err(not_run());
         };
-        let after = |others: &[OtherLogin]| {
+        let after = |others: &'static [OtherLogin]| {
             let mut last: Option<Session> = None;
-            for other in others {
+            for other in others.iter().map(Some).chain([None]) {
                 let data = last.as_mut().map(Session::capture_baseline);
-                last = Some(login(data.as_ref().unwrap_or(installed), Some(other))?);
+                last = Some(login(data.as_ref().unwrap_or(installed), &LoginAs { other, at: *at })?);
             }
-            login(&last?.capture_baseline(), None)
+            last
         };
         let (one, two) = OTHERS.split_at(1);
         let (Some(mut one), Some(mut two)) = (after(one), after(two)) else {

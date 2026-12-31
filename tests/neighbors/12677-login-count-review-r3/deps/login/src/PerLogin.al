@@ -42,6 +42,8 @@ codeunit 88647 "LCR Per Login"
         CountRow.Logins += 1;
         CountRow.Modify();
         Api.Put('Rows', Format(CountRow.Logins));
+        if not Api.Has('FirstStamp') then
+            Api.Put('FirstStamp', Format(CountRow.SystemCreatedAt, 0, 9));
 
         if GuiAllowed() then
             Api.Put('Gui', 'yes')

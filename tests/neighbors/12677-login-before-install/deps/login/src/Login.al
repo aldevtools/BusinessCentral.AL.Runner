@@ -7,6 +7,7 @@ codeunit 88620 "LIS2 Login"
     begin
         Append(SessionKey());
         IsolatedStorage.Set('LisConst', 'vLogin', DataScope::Module);
+        IsolatedStorage.Set('LisCopy', ReadKey('LisConst'), DataScope::Module);
     end;
 
     local procedure Append(KeyName: Text)

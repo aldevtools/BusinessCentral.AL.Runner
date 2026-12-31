@@ -22,6 +22,16 @@ codeunit 81150 "LIS2 Reads"
             Error('read %1', Login.ReadKey('LisConst'));
     end;
 
+    // The login read the value it had stored again unchanged.
+    [Test]
+    procedure Test_ReadCopyOfConstantKey()
+    var
+        Login: Codeunit "LIS2 Login";
+    begin
+        if Login.ReadKey('LisCopy') <> 'vLogin' then
+            Error('read %1', Login.ReadKey('LisCopy'));
+    end;
+
     [Test]
     procedure Test_InstallSessionHasItsOwnId()
     var

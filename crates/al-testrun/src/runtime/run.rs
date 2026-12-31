@@ -319,8 +319,9 @@ fn open_company(
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
     aside(|| {
-        before_login.settle(steps.lowered, session, |data, other| {
-            fresh_login(start, data, other, skipped_installs, scratch, after_refusal).map(|(session, _)| session)
+        before_login.settle(steps.lowered, session, |data, login_as| {
+            fresh_login(start, data, Some(login_as), skipped_installs, scratch, after_refusal)
+                .map(|(session, _)| session)
         })
     })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
@@ -369,20 +370,22 @@ fn aside<T>(work: impl FnOnce() -> T) -> T {
 fn fresh_login(
     start: &Start,
     data: &al_vm::Baseline,
-    other: Option<&super::login_settled::OtherLogin>,
+    login_as: Option<&super::login_settled::LoginAs>,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
     after_refusal: bool,
 ) -> Option<(Session, crate::install::CompanyOpenWrites)> {
     let steps = &start.steps;
-    let host = session_host(scratch);
-    let host = match other {
-        Some(other) => other.host(host),
-        None => host,
+    let (host, own) = (session_host(scratch), steps.own_session);
+    let (host, own) = match login_as {
+        Some(login_as) => (login_as.host(host), login_as.own(own)),
+        None => (host, own),
     };
-    let mut fresh = session_on(steps.engine, host, steps.own_session, Some(data), None);
+    let mut fresh = session_on(steps.engine, host, own, Some(data), None);
     scratch.flags.apply(&mut fresh);
-    fresh.set_install_without_client(other.is_some_and(|other| other.without_client));
+    if let Some(login_as) = login_as {
+        login_as.begin(&mut fresh);
+    }
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
     started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;
