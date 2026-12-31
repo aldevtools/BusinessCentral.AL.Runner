@@ -1,0 +1,12 @@
+{
+  "id": "5b0d7c2e-1272-4c5a-9a53-000000012760",
+  "name": "Probe GoneClose R9",
+  "publisher": "AL Language",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "dependencies": [],
+  "idRanges": [{ "from": 93300, "to": 93349 }],
+  "runtime": "14.0",
+  "target": "Cloud"
+}
