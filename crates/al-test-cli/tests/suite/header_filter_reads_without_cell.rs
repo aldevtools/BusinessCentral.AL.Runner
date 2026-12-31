@@ -1,5 +1,6 @@
-//! Shapes next to the read rule of a header filter (`filter_fill`) that have no cell in corpus PR 3115: the rows the page reads,
-//! and whether the runner refuses, stay as without that rule. The pages are those of `modal_sheet_header_filter_reads`.
+//! Shapes next to the read rule of a header filter (`read_rule.rs`) that have no case in corpus PR 3115. Each expected value
+//! is a standalone BC 28 run of these pages (2026-12-31), except the two left-row shapes, where BC reads more than the rule
+//! names and the runner keeps its refusal. The pages are those of `modal_sheet_header_filter_reads`.
 
 use crate::modal_sheet_header_filter_reads::{SOURCE, reads_only};
 use crate::record_copy_reports::{PASS, check, run};
@@ -48,10 +49,16 @@ fn not_modal(source: &str, page_type: &str, open: &str) -> String {
         "    [ModalPageHandler]\n    procedure Sheet(var P: TestPage \"MSR Sheet\")\n    var\n",
         "    local procedure Show()\n    var\n        P: TestPage \"MSR Sheet\";\n",
     );
-    with(
+    let source = with(
         &source,
         "        foreach No in Go do\n",
         "        P.OpenEdit();\n        foreach No in Go do\n",
+    );
+    // The test closes the page: BC closes it when the variable goes out of scope, the runner does not.
+    with(
+        &source,
+        "        P.Look.Invoke();\n",
+        "        P.Look.Invoke();\n        P.Close();\n",
     )
 }
 
@@ -65,10 +72,10 @@ fn expect(source: &str, outcome: &str, flagged: bool) {
     check(&run(source, "MSR Tests"), &[("Shape", outcome, flagged)]);
 }
 
-/// 15 rows after the row and 44 above: the rule of the last row does not hold.
+/// 15 rows after the row and 44 above: two runs of reads at the filter and at the action.
 #[test]
 fn a_modal_sheet_with_rows_after_its_row() {
-    let reads = "|F;R45;V45;v45;R45-60;R45-25;R45;R25-8;R6-5;R45;R5-1;|A;R45;R45;A45;R45;";
+    let reads = "|F;R45;V45;v45;R45-60;R45-25;|A;R45;R45;A45;R45;R45-60;R45-25;R45;";
     expect(&one_test(&reads_only(""), 60, &[45], "<>7", reads), PASS, true);
 }
 
@@ -79,28 +86,28 @@ fn a_modal_sheet_held_to_the_end_with_two_loads_below() {
     expect(&one_test(SOURCE, 60, &[60, 1], "<>7", reads), PASS, false);
 }
 
-/// The shortest view with a cell for the read at the close has 14 rows.
+/// The close reads the row once more, also on views of 8 and 14 rows.
 #[test]
-fn a_close_after_an_action_on_a_shorter_view_reads_nothing() {
-    let eight = "|F;R5;V5;v5;R5-6;R8;R5-1;|A;R5;R5;A5;R5;R5-6;R8;R5-1;";
+fn a_close_after_an_action_on_a_short_view_reads_the_row() {
+    let eight = "|F;R5;V5;v5;R5-6;R8;R5-1;|A;R5;R5;A5;R5;R5-6;R8;R5-1;R5;";
     expect(&one_test(&reads_only(""), 8, &[5], "<>7", eight), PASS, true);
-    let thirteen = "|F;R5;V5;v5;R5-6;R8-14;R5-1;|A;R5;R5;A5;R5;R5-6;R8-14;R5-1;";
+    let thirteen = "|F;R5;V5;v5;R5-6;R8-14;R5-1;|A;R5;R5;A5;R5;R5-6;R8-14;R5-1;R5;";
     expect(&one_test(&reads_only(""), 14, &[5], "<>7", thirteen), PASS, true);
 }
 
 /// The row stays with 10 rows after it.
 #[test]
 fn a_list_with_rows_after_the_kept_row() {
-    let reads = "|F;R45;V45;v45;R45;|A;R45;A45;R45;R45-55;R45-25;R45;R25-6;R45;R6-1;";
+    let reads = "|F;R45;V45;v45;R45-55;R45-25;|A;R45;R45;A45;R45;R45-55;R45-25;R45;R25-1;R45;";
     expect(&list("", 80, 45, "..55", reads), PASS, true);
 }
 
 /// The row stays as the last one, with a full load behind it before the filter, or as the first row of the old view.
 #[test]
 fn a_list_whose_kept_row_becomes_the_last() {
-    let reads = "|F;R26;V26;v26;R26;|A;R26;A26;R26;R26-6;R26;R6-1;";
+    let reads = "|F;R26;V26;v26;R26-6;|A;R26;R26;A26;R26;R26-6;R26;R6-1;R26;";
     expect(&list("", 60, 26, "..26", reads), PASS, true);
-    let reads = "|F;V30;v30;R30;|A;R30;A30;R30;R30-10;R30;R10-1;";
+    let reads = "|F;V30;v30;R30-10;|A;R30;R30;A30;R30;R30-10;R30;R10-1;R30;";
     expect(&list("30..", 60, 30, "..30", reads), PASS, true);
 }
 
@@ -114,20 +121,21 @@ fn a_list_whose_row_leaves_the_view() {
 /// Opened with a filter and a full load of rows after the row, without and with OnNewRecord.
 #[test]
 fn a_list_opened_filtered_with_a_full_load_after_the_row() {
-    expect(&list("..60", 80, 30, "..29", ""), LEFT_ROW, true);
-    let new = "    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n";
+    let reads = "|F;R30;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;R9-1;R29;";
+    expect(&list("..60", 80, 30, "..29", reads), PASS, true);
+    let new ="    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Trg('N', Rec.\"No.\");\n    end;\n";
     let source = with(&reads_only(new), "    InsertAllowed = false;\n", "");
-    let source = one_test(&source, 80, &[30], "..29", "");
-    expect(&not_modal(&source, "List", "..60"), LEFT_ROW, true);
+    let source = one_test(&source, 80, &[30], "..29", reads);
+    expect(&not_modal(&source, "List", "..60"), PASS, true);
 }
 
-/// A Worksheet that does not run modal is served for a new filter value only, with two loads above: from row 30, the first of
-/// its view, to row 29, the last of the rows with the other value.
+/// A Worksheet that does not run modal, from row 30, the first of its view, to row 29, the last of the rows with the other
+/// value: one load above.
 #[test]
-fn a_worksheet_that_is_not_modal_reads_two_loads() {
+fn a_worksheet_that_is_not_modal_reads_one_load() {
     let source = with(&reads_only(""), "    InsertAllowed = false;\n", "");
     let source = with(&source, "Row.Batch := I;", "Row.Batch := I div 30;");
-    let reads = "|F;V30;v30;R29-9;R29;R9-1;|A;R29;R29;A29;R29;R29-9;R29;R9-1;";
+    let reads = "|F;V30;v30;R29-9;|A;R29;R29;A29;R29;R29-9;R29;";
     let source = one_test(&source, 59, &[], "0", reads);
     expect(&not_modal(&source, "Worksheet", "1"), PASS, true);
 }
