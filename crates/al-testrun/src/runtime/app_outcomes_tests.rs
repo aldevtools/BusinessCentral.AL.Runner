@@ -6,15 +6,15 @@ use al_sema::AppSource;
 /// Microsoft's app Library Assert, which has no code that runs uncalled (`second_login::apps_with_own_code`).
 pub(super) const LIBRARY_ASSERT: &str = "dd0be2ea-f733-4d65-bb34-a28f4624fb14";
 
-/// Stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft), each with code on the way to the
-/// login: a subscriber that does nothing.
+/// Stand-ins for Microsoft's apps with the ids `ids` (no publisher counts as Microsoft), each with code of its own that
+/// runs uncalled: a subscriber that does nothing.
 pub(super) fn stand_ins(ids: &[&'static str]) -> Vec<(&'static str, &'static [&'static str], &'static str)> {
-    const ON_THE_WAY: [&str; 3] = [
+    const OWN_CODE: [&str; 3] = [
         "codeunit 201 \"Stand-in 1\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
         "codeunit 202 \"Stand-in 2\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
         "codeunit 203 \"Stand-in 3\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() begin end; }",
     ];
-    (ids.iter().zip(ON_THE_WAY))
+    (ids.iter().zip(OWN_CODE))
         .map(|(&id, code)| (id, &[][..], code))
         .collect()
 }
