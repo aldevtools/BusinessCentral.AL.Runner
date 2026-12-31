@@ -25,3 +25,12 @@ NB SR Round 4 Tests::PageRange_HostMove_FindsFromLastRowRead	ASSUMED subform-kee
 NB SR Round 4 Tests::PageRangeInGroup4_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Main's answer: the host walk loads the part without serving it. BC walks the host records and shows line 40 (issue 12665).
 NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Main's answer for the values: an action that fails after it saved the host. The id is on the part's reads before it.
+NB SR Round 5 Tests::EmptyError_ActionChangesTheLinkField_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::EmptyError_ChangedLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::EmptyError_DeletesTheFirstLine_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::EmptyError_SameLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::FailingActionTwice_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::FailingAction_ChangedLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::FailingAction_DeletesTheFirstLine_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 5 Tests::FailingAction_SameLink_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
