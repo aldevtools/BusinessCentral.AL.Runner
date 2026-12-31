@@ -1298,9 +1298,9 @@ pub struct Session {
     /// Media objects a Modify or Delete removed from Tenant Media: `.0` since the last commit (a rollback puts them back),
     /// `.1` committed since the test runner's checkpoint (its restore puts them back). See `Session::release_media`.
     pub(crate) media_removed: (Vec<RemovedMedia>, Vec<RemovedMedia>),
-    /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
-    /// does not change (recmeta.rs `modify_all`).
-    pub(crate) bulk_modify: bool,
+    /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
+    /// value does not change (recmeta.rs `modify_all`).
+    pub(crate) bulk_modify: Option<bool>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1727,7 +1727,7 @@ impl Session {
             adhoc_tables: Default::default(),
             media,
             media_removed: Default::default(),
-            bulk_modify: false,
+            bulk_modify: None,
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
