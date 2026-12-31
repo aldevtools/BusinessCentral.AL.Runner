@@ -187,15 +187,19 @@ impl Session {
             site,
             Some(ValidateSite::AlRecordValidate | ValidateSite::AlRecordValidateVariant | ValidateSite::FieldRef)
         );
-        let blank = crate::recmeta::is_blank(value)?;
         // Only `Record.Validate` and a TestPage control are measured with the new value.
         let measured = matches!(
             site,
             Some(ValidateSite::AlRecordValidate | ValidateSite::TestPageControl { .. })
         );
+        // Both new readings are for a non-blank Code value. Asked here for no other: `is_blank` refuses some values, and
+        // main asks it only once an arm applies.
+        let live = measured
+            && matches!(t.fields[pos].ty, RtType::Code(_))
+            && matches!(crate::recmeta::is_blank(value), Ok(false));
         let reading = Reading {
-            entered: (measured && !blank).then_some((pos, value)),
-            quotes: measured && !blank,
+            entered: live.then_some((pos, value)),
+            quotes: live,
         };
         match field {
             Some(f) if from_al && !f.relation_mixed.is_empty() => {
@@ -230,21 +234,20 @@ impl Session {
                 let stored = &r.fields[c.field];
                 let quotes = reading.quotes && quote_value_shape(arms, pos, c);
                 let ok = match reading.entered {
-                    Some((_, value))
-                        if c.field == pos
-                            && own_field_shape(arms, pos)
-                            && matches!(t.fields[pos].ty, RtType::Code(_)) =>
-                    {
+                    Some((_, value)) if c.field == pos && own_field_shape(arms, pos) => {
                         let ok = self.relation_cond_holds(t, field_name, c, value, quotes)?;
-                        // Marked only where main, which tests the stored value as written, would answer otherwise.
-                        if let Ok((held, reread)) = self.relation_cond_answer(t, field_name, c, stored, quotes) {
-                            use al_builtins::assumptions::Assumption;
-                            if held != ok {
-                                al_builtins::assumptions::assume(Assumption::RelationConditionOwnField);
+                        // Marked where main, which tests the stored value as written, would answer otherwise or refuse.
+                        use al_builtins::assumptions::Assumption;
+                        match self.relation_cond_answer(t, field_name, c, stored, quotes) {
+                            Ok((held, reread)) => {
+                                if held != ok {
+                                    al_builtins::assumptions::assume(Assumption::RelationConditionOwnField);
+                                }
+                                if reread && (held != reread) != ok {
+                                    al_builtins::assumptions::assume(Assumption::RelationConditionQuoteValue);
+                                }
                             }
-                            if reread && (held != reread) != ok {
-                                al_builtins::assumptions::assume(Assumption::RelationConditionQuoteValue);
-                            }
+                            Err(_) => al_builtins::assumptions::assume(Assumption::RelationConditionOwnField),
                         }
                         ok
                     }
