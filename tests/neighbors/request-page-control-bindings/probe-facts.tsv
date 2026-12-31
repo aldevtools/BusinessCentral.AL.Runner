@@ -39,5 +39,12 @@ object	xmlport	NOT MEASURED not probed
 ProcessingOnly	true	corpus-pr3134:"LT RqM Tests"/G01Text
 source table on request page	none	corpus-pr3134:"LT RqM Tests"/G01Text
 table field OnValidate	absent	corpus-pr3134:"LT RqM Tests"/R03Integer
-property	ApplicationArea	corpus-pr3134:"LT RqM Tests"/G01Text
-property	Caption	NOT MEASURED no cell has a Caption on the control
+property	ApplicationArea	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithCaption
+property	Caption	corpus-pr3134:"LT PQ Source Tests"/ControlCaptionOnRecordFieldActs
+property	OptionCaption	corpus-pr3134:"LT PQ Source Tests"/ControlOptionCaptionOnRecordFieldActs
+property	ToolTip	corpus-pr3134:"LT PQ Source Tests"/CodeArrayElementWithToolTip
+property	OnLookup	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithOnLookup
+Editable	true	corpus-pr3134:"LT PQ Source Tests"/CodeRecordFieldWithEditable
+Editable	false	NOT MEASURED no cell has Editable = false
+Visible	true	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithVisible
+Visible	false	NOT MEASURED no cell has Visible = false
