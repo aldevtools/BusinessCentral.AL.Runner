@@ -1081,9 +1081,7 @@ impl Session {
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
                         self.find_load = None;
                         loaded?;
-                        if method == RecordOp::FindSet {
-                            self.free_read_of_walk(&t, rec)?;
-                        }
+                        self.free_read_of_walk(method, &t, rec)?;
                         Ok(Value::Boolean(true))
                     }
                     None if self.ret_used => Ok(Value::Boolean(false)),
@@ -1250,7 +1248,7 @@ impl Session {
                             let loaded = self.load(rec, row);
                             self.find_load = None;
                             loaded?;
-                            self.free_read_of_walk(&t, rec)?;
+                            self.free_read_of_walk(method, &t, rec)?;
                             moved += 1;
                         }
                         None => break,

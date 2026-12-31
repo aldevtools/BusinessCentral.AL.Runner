@@ -264,8 +264,12 @@ impl Session {
             && self.every_page_holding_image(rec, true, |_| false)
     }
 
-    /// A FindSet or a Next loaded `rec`: with more rows in the table than one fetch may hold, the read has no cell.
-    pub(crate) fn free_read_of_walk(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+    /// `method`, a Find or a Next, loaded `rec`: a FindSet or a Next with more rows in the table than one fetch may hold has no
+    /// cell.
+    pub(crate) fn free_read_of_walk(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        if !matches!(method, RecordOp::FindSet | RecordOp::Next) {
+            return Ok(());
+        }
         /// The fewest rows a fetch may hold: which row a later fetch reads, and when, is not measured.
         const ONE_FETCH: usize = 50;
         if rec.borrow().free_read.is_some() && self.store.committed_row_count_of(&self.cx_for(rec, t)?, t) > ONE_FETCH {
