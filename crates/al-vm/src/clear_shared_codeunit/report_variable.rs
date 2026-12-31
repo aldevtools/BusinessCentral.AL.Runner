@@ -225,26 +225,43 @@ impl Session {
         };
         let program = &self.engine.program;
         let object = &program.objects[inst.object as usize];
-        let trigger =
-            |f: &crate::CallFrame| Some((f.serial, f.routine, object.routines.get(f.routine).filter(|r| r.is_trigger)?));
+        let trigger = |f: &crate::CallFrame| {
+            Some((
+                f.serial,
+                f.routine,
+                object.routines.get(f.routine).filter(|r| r.is_trigger)?,
+            ))
+        };
         let Some((serial, routine, t)) = self.call_stack.iter().rev().filter(base).find_map(trigger) else {
             // A procedure that a request page handler calls is not measured.
-            return if of_request_page { Stage::Kept } else { Stage::Runs(first.serial, Ends::Call) };
+            return if of_request_page {
+                Stage::Kept
+            } else {
+                Stage::Runs(first.serial, Ends::Call)
+            };
         };
         if t.name.eq_ignore_ascii_case("onqueryclosepage") {
             return Stage::Runs(serial, Ends::QueryClose);
         }
-        let Some(report) = &object.report else { return Stage::Kept };
+        let Some(report) = &object.report else {
+            return Stage::Kept;
+        };
         let at = Some(routine);
         // OnInitReport keeps main's answer: it runs at the variable's first use, and the run that follows goes on with
         // that instance (Site_Init, End_Init_Exit; a finished Run() gives the new one).
         if report.on_post == at {
             return Stage::Runs(serial, Ends::Call);
         }
-        let item_trigger = report.items.iter().enumerate().any(|(i, item)| {
-            item.on_pre == at || item.on_after_get == at && after_get_runs_on(program, report, i)
-        });
-        if item_trigger { Stage::Runs(serial, Ends::ItemTrigger) } else { Stage::Kept }
+        let item_trigger = report
+            .items
+            .iter()
+            .enumerate()
+            .any(|(i, item)| item.on_pre == at || item.on_after_get == at && after_get_runs_on(program, report, i));
+        if item_trigger {
+            Stage::Runs(serial, Ends::ItemTrigger)
+        } else {
+            Stage::Kept
+        }
     }
 
     /// Runs `call`, the handler `kind` that has the report `inst`.
@@ -266,9 +283,8 @@ impl Session {
     #[cold]
     pub(crate) fn cleared_report_call_ends(&mut self, left: Option<crate::CallFrame>, returned: bool) {
         let Some(left) = left else { return };
-        let ended = (self.report.cleared_running).take(|p| {
-            p.serial == left.serial && (p.ends == Ends::Call || p.ends == Ends::QueryClose && !returned)
-        });
+        let ended = (self.report.cleared_running)
+            .take(|p| p.serial == left.serial && (p.ends == Ends::Call || p.ends == Ends::QueryClose && !returned));
         for p in ended.into_iter().filter(|p| returned && p.ends == Ends::Call) {
             self.give_new_instance(&p);
         }
