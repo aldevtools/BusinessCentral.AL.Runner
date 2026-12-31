@@ -962,6 +962,9 @@ pub struct RowOrigin {
     pub own_modified: bool,
     /// A read by a Find, FindFirst, FindLast, FindSet or Next, not by Get, gave the buffer its committed version.
     pub from_find: bool,
+    /// Whether a Get gave the version under LockTable, RecordRef.LockTable or the variable's own UpdLock. `None`: under
+    /// another locking ReadIsolation, which no cell has (al-vm `records/bulk_written_stale.rs`).
+    pub locked: Option<bool>,
     /// Which read gave the buffer its version, committed or written in the open transaction. Read by the xRec rule of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`) and by the lock in another
     /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
@@ -1014,6 +1017,7 @@ impl PartialEq for RowOrigin {
             lock_only,
             own_modified,
             from_find,
+            locked: _,
             read_by: _,
             read_at: _,
         } = *self;
@@ -1050,6 +1054,7 @@ impl RowOrigin {
             lock_only: false,
             own_modified: false,
             from_find: false,
+            locked: Some(false),
             read_by: ReadBy::NoRead,
             read_at: None,
         }

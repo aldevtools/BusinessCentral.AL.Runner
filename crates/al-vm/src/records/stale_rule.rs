@@ -29,7 +29,7 @@
 
 use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::state::{ReadSource, TxWrite, TxWriteKind};
+use crate::state::{ReadSource, TxWrite, TxWriteKind, WriteLogMark};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{ReadBy, RowOrigin};
 
@@ -53,6 +53,23 @@ pub(crate) enum TrappedRollback {
     AssertError,
     /// A failed `if Codeunit.Run` whose rollback undid no write (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
     GuardedRun,
+}
+
+/// Why the rule has no cell for the open transaction, with the text the refusal gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoCell {
+    /// A one-statement or row-by-row ModifyAll or DeleteAll alone: it matched no row or included the row, which the bulk
+    /// rule's cells measure (`records/bulk_written_stale.rs`).
+    BulkWrite(&'static str),
+    Other(&'static str),
+}
+
+impl NoCell {
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Self::BulkWrite(why) | Self::Other(why) => why,
+        }
+    }
 }
 
 /// What the open transaction did to a stale buffer's row and table, as the rule reads it.
@@ -101,6 +118,22 @@ impl Session {
                 Some(Value::BigInteger(n)) => Some(*n),
                 _ => None,
             });
+        let row = super::bulk_written_stale::StaleRow {
+            company: &company,
+            pk,
+            mine,
+            theirs,
+            committed,
+            origin,
+        };
+        // A buffer that the last Commit left behind, and that no lock or one-statement ModifyAll concerns, keeps the rule
+        // below; `bulk_stale_verdict` answers only where that one refuses.
+        let left_behind = committed.is_some_and(|c| mine < c);
+        if (!left_behind || self.set_version(theirs) || origin.is_some_and(|o| o.locked == Some(true)))
+            && let Some(verdict) = self.bulk_stale_verdict(t, rec, &row, write)?
+        {
+            return Ok(verdict);
+        }
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.
         if mine >= theirs || !committed.is_some_and(|c| mine < c) {
             return Ok(StaleVerdict::Fresh);
@@ -122,10 +155,19 @@ impl Session {
             Some(o) if o.own_write => match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                 Ok(Contact::Row | Contact::Table) => Ok(StaleVerdict::Written),
                 Ok(Contact::Nothing) => Ok(StaleVerdict::Refused),
-                Err(why) => unsupported(format!(
-                    "a stale {} buffer from its own write, {why} (not pinned)",
-                    t.name
-                )),
+                Err(why) => {
+                    // The bulk rule answers only for the reasons its cells measure.
+                    if matches!(why, NoCell::BulkWrite(_))
+                        && let Some(verdict) = self.bulk_stale_verdict(t, rec, &row, write)?
+                    {
+                        return Ok(verdict);
+                    }
+                    unsupported(format!(
+                        "a stale {} buffer from its own write, {} (not pinned)",
+                        t.name,
+                        why.text()
+                    ))
+                }
             },
             // Rule step 1 is measured without a rollback since the last Commit only (corpus:"REC StaleMx Probe" Rollback has own-write
             // buffers only).
@@ -171,10 +213,21 @@ impl Session {
         o: RowOrigin,
         theirs: i64,
         write: StaleWrite,
+    ) -> Result<Contact, NoCell> {
+        let table_written = self.table_writes_known((t, company, pk), o.read_at)?;
+        self.contact_beside_writes((t, company, pk), (o, theirs, write), table_written)
+            .map_err(NoCell::Other)
+    }
+
+    /// [`Session::open_tx_contact`] once the writes of the log are known.
+    fn contact_beside_writes(
+        &self,
+        (t, company, pk): (&TableDef, &Option<String>, &[Value]),
+        (o, theirs, write): (RowOrigin, i64, StaleWrite),
+        table_written: bool,
     ) -> Result<Contact, &'static str> {
         let tx = &self.tx;
         let row_touched = self.row_touched(t, company, pk);
-        let table_written = self.table_writes_known(t, company, pk)?;
         // The row written in the open transaction by something that is not a Record Modify of it (a page, a write the
         // runtime does not note): not measured.
         if theirs > tx.committed_row_version && !row_touched {
@@ -306,7 +359,7 @@ impl Session {
                 ["onbeforemodifyevent", "onaftermodifyevent"],
                 run_trigger,
             ),
-            StaleWrite::Delete => (
+            StaleWrite::Delete { .. } => (
                 ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
                 ["onbeforedeleteevent", "onafterdeleteevent"],
                 true,
@@ -412,45 +465,72 @@ impl Session {
     /// Whether the open transaction wrote another row of `t` by a write the rule knows. `Err` for a write it does not know: one
     /// the runtime did not note, a Truncate, a Rename that rewrote related rows, an Insert, Delete or Rename of the row itself, a
     /// ModifyAll or DeleteAll of `t` that stopped, matched no row or included the row (the file header of corpus:"Test Record Stale Buffer Write" notes a
-    /// Windows and Linux difference for a ModifyAll of the row itself).
-    fn table_writes_known(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> Result<bool, &'static str> {
+    /// Windows and Linux difference for a ModifyAll of the row itself). The text is that of the first such write; the kind is
+    /// [`NoCell::BulkWrite`] only when every one is a bulk write, or an Insert of the row that the buffer was read after
+    /// (`read_at`; corpus-pr3137:"Test Bulk Write Held Buffer" inserts the row, reads it, then writes it in bulk).
+    pub(super) fn table_writes_known(
+        &self,
+        (t, company, pk): (&TableDef, &Option<String>, &[Value]),
+        read_at: Option<WriteLogMark>,
+    ) -> Result<bool, NoCell> {
         if !self.stale_writes_noted() {
-            return Err("after a write of the open transaction the runtime does not track");
+            return Err(NoCell::Other(
+                "after a write of the open transaction the runtime does not track",
+            ));
         }
         let writes = &self.tx.open.writes;
+        let read = (read_at.and_then(|m| self.tx.writes_since(m))).map_or(0, |after| writes.len() - after.len());
         let of_table = |w: &TxWrite| w.table == t.object && w.company == *company;
         let mut table_written = false;
+        let (mut bulk, mut first) = (false, None);
         for (i, w) in writes.iter().enumerate() {
-            match w.kind {
-                TxWriteKind::Truncate => return Err("after a Truncate in the open transaction"),
-                TxWriteKind::Other => return Err("after a Rename that rewrote related rows"),
+            let why = match w.kind {
+                TxWriteKind::Truncate => "after a Truncate in the open transaction",
+                TxWriteKind::Other => "after a Rename that rewrote related rows",
                 TxWriteKind::ModifyAll | TxWriteKind::DeleteAll => {
                     let Some(end) = w.bulk else {
-                        return Err("after a ModifyAll or DeleteAll that stopped with an error");
+                        let why = "after a ModifyAll or DeleteAll that stopped with an error";
+                        return Err(NoCell::Other(first.unwrap_or(why)));
                     };
                     if !of_table(w) {
                         continue;
                     }
-                    if end.counter == w.before {
-                        return Err("after a ModifyAll or DeleteAll of its table that matched no row");
-                    }
                     let rows = &writes[i + 1..i + 1 + end.entries];
-                    if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
-                        return Err("after a ModifyAll or DeleteAll that included its row");
-                    }
-                    // corpus:"REC StaleMx Probe" BulkSameTable_1C, BulkSameTable_2C (Linux CI).
-                    table_written = true;
+                    let why = if end.counter == w.before {
+                        "after a ModifyAll or DeleteAll of its table that matched no row"
+                    } else if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
+                        "after a ModifyAll or DeleteAll that included its row"
+                    } else {
+                        // corpus:"REC StaleMx Probe" BulkSameTable_1C, BulkSameTable_2C (Linux CI).
+                        table_written = true;
+                        continue;
+                    };
+                    bulk = true;
+                    first.get_or_insert(why);
+                    continue;
                 }
                 TxWriteKind::Insert | TxWriteKind::Delete | TxWriteKind::Rename
                     if of_table(w) && same_key(&w.pk, pk) =>
                 {
-                    return Err("after an Insert, Delete or Rename of its row");
+                    let why = "after an Insert, Delete or Rename of its row";
+                    if w.kind == TxWriteKind::Insert && i < read {
+                        first.get_or_insert(why);
+                        continue;
+                    }
+                    why
                 }
-                _ if of_table(w) && !same_key(&w.pk, pk) => table_written = true,
-                _ => {}
-            }
+                _ => {
+                    table_written |= of_table(w) && !same_key(&w.pk, pk);
+                    continue;
+                }
+            };
+            return Err(NoCell::Other(first.unwrap_or(why)));
         }
-        Ok(table_written)
+        match first {
+            Some(why) if bulk => Err(NoCell::BulkWrite(why)),
+            Some(why) => Err(NoCell::Other(why)),
+            None => Ok(table_written),
+        }
     }
 
     /// Whether every write to the database store since the last Commit or rollback is in `tx.open.writes`, a DeleteAll the store did in

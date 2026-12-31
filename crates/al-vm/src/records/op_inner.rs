@@ -2172,7 +2172,7 @@ impl Session {
                     if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
                 {
                     locks.isolation_lock = true;
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone(), rec);
                 }
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK => {
                     if !locks.lock_tx && !pinned_read {
@@ -2181,7 +2181,7 @@ impl Session {
                     // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
                     // only cause (see `read_of_others_only` in the stale-buffer decision).
                     locks.note_unpinned(UnpinnedLock::LockingRead);
-                    locks.note_isolation_lock(t.object, rec.borrow().company.clone());
+                    locks.note_isolation_lock(t.object, rec.borrow().company.clone(), rec);
                 }
                 _ => {}
             }
