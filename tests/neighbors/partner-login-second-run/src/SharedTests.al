@@ -138,8 +138,8 @@ codeunit 60973"PL Shared Tests"
     var
         Holder: Codeunit "PL Deep Counter";
     begin
-        if Holder.Get() = '' then
-            Error('empty');
+        if Holder.Get() < 0 then
+            Error('count');
     end;
 
     local procedure Expect(Actual: Text; Expected: Text)

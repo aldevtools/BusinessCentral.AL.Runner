@@ -202,7 +202,23 @@ codeunit 60961 "PL Link"
 {
     var
         V: Text;
+        N: Integer;
         Next: Codeunit "PL Link";
+
+    procedure Add(Deeper: Integer)
+    begin
+        if Deeper = 0 then
+            N += 1
+        else
+            Next.Add(Deeper - 1);
+    end;
+
+    procedure Count(Deeper: Integer): Integer
+    begin
+        if Deeper = 0 then
+            exit(N);
+        exit(Next.Count(Deeper - 1));
+    end;
 
     procedure Set(Deeper: Integer; NewV: Text)
     begin
@@ -245,15 +261,21 @@ codeunit 60916 "PL Deep Counter"
 
     var
         First: Codeunit "PL Link";
+        Marker: Dictionary of [Text, Text];
+
+    procedure Open()
+    begin
+        Marker.Add('K', 'A');
+    end;
 
     procedure Bump()
     begin
-        First.Set(8, First.Get(8) + 'x');
+        First.Add(8);
     end;
 
-    procedure Get(): Text
+    procedure Get(): Integer
     begin
-        exit(First.Get(8));
+        exit(First.Count(8));
     end;
 }
 
@@ -399,8 +421,10 @@ codeunit 60966 "PL Shared Login"
         SevenRead: Codeunit "PL Seven Deep Read";
         RingOne: Codeunit "PL Ring One";
         RingTwo: Codeunit "PL Ring Two";
+        DeepCounter: Codeunit "PL Deep Counter";
     begin
         Gate.Open();
+        DeepCounter.Open();
         SevenRead.Set('A');
         RingOne.Keep(RingTwo);
         RingTwo.Keep(RingOne);
