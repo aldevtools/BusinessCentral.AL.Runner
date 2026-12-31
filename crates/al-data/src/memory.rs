@@ -1293,6 +1293,11 @@ impl MemStore {
         out
     }
 
+    /// Whether `company` was deleted with its rows ([`Self::drop_company`]): a company of the name is then a new one.
+    pub fn company_was_dropped(&self, company: &str) -> bool {
+        self.dropped_backed_companies.contains_key(&std::sync::Arc::from(company))
+    }
+
     /// Removes every row of `company`'s tables, as deleting the company does. Part of the open
     /// transaction: a rollback puts the rows back.
     pub fn drop_company(&mut self, company: &str) {

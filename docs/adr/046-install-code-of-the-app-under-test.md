@@ -1434,3 +1434,21 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
    (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
+
+## Amendment 11 (Proposed, 2027-01-01): the empty tables of "My Company" on W1
+
+Status: Proposed. al-runner issue 12177. It would replace the last sentence of amendment 4, "Without test data" ("Every
+other table there stays refused"). Amendment 4 stays as it is for a run with test data.
+
+1. **W1 only.** On a run without test data that is known to use Microsoft's W1 apps, a table of "My Company" that a sweep
+   of the corpus CI database looked at and found without rows is answered as empty. A run of another country, or one whose
+   country is not known (the Base Application came from a folder of packages), keeps the refusal.
+2. **Per version.** 27.5, 28.5 and 29.0 each have their own sweep: 1,375, 1,392 and 1,404 tables looked at, 17, 22 and 25 of
+   them with rows. A table with rows, and a table the sweep did not see, stay refused.
+3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
+4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
+   tables corpus tests pin stay clean answers.
+
+Evidence: corpus PR 3181 (the sweep) and corpus PR 3187 (a session started in "My Company" changes no row count; a company
+made again is empty). The same sweep on a DE database of 28.5 found rows in 197 tables and 22 tables that W1 does not have,
+so the W1 answer does not hold for another country.

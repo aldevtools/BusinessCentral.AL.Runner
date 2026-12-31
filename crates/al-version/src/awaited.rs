@@ -378,36 +378,6 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
-/// The per-company tables that hold rows in "My Company" of the corpus CI database, as a sweep of "Table Metadata" there
-/// found them on the target's major (al-runner issue 12177, assumption `other-company-empty-tables`, al-vm
-/// `companies/corpus_other_company.rs`): 27.5, 28.5 and 29.0 each have their own list, out of 1,375, 1,392 and 1,404
-/// tables (open corpus PR 3181). Another major inherits the nearest measured one ([`resolve`]); no target is `None`.
-pub fn other_company_tables_with_rows(target: Option<&Target>) -> Option<Resolved<&'static [u32]>> {
-    const TABLE: &[(Span, &[u32])] = &[
-        (
-            Span::major(27),
-            &[
-                77, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901, 3903, 3905, 9701,
-            ],
-        ),
-        (
-            Span::major(28),
-            &[
-                61, 77, 308, 309, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901, 3903,
-                3905, 9701, 130452, 130454,
-            ],
-        ),
-        (
-            Span::major(29),
-            &[
-                61, 77, 244, 245, 308, 309, 471, 472, 1222, 1223, 1224, 1225, 1227, 1237, 1505, 1990, 3712, 3900, 3901,
-                3903, 3905, 9701, 130452, 130454, 99000765,
-            ],
-        ),
-    ];
-    target.map(|t| resolve(TABLE, Key::of(t, 0)))
-}
-
 /// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
 /// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
 /// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all

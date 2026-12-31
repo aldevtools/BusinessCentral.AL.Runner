@@ -1,9 +1,9 @@
 //! What the apps of the corpus CI database hold in "My Company", its company other than the session company (ADR-046
 //! amendment 4, al-runner issue 12177): the one owner of which of their per-company tables a run without test data
-//! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). Every other normal
-//! table of the measured apps is empty too, unless it is one of the tables a sweep of that database found with rows on the
-//! version of the run (`al_version::other_company_tables_with_rows`): assumption `other-company-empty-tables`. The rest
-//! stays refused (decision 5).
+//! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). On a run known to be of W1
+//! (`Engine::w1_database`) each other table that a sweep of that database looked at and found without rows, on the version
+//! of the run (`al_version::other_company_tables`), is empty too: assumption `other-company-empty-tables`. After AL code
+//! deleted the company and inserted it again, so are the swept tables that held rows. The rest stays refused (decision 5).
 //!
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
@@ -11,7 +11,6 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
-use std::ops::RangeInclusive;
 
 /// The company of the corpus CI database other than the session company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
 pub(super) const CORPUS_OTHER_COMPANY: &str = "My Company";
@@ -50,10 +49,6 @@ const MEASURED_APPS: [&str; 5] = [
     "23de40a6-dfe8-4f80-80db-d70f83ce8caf",
 ];
 
-/// The table ids the sweep read (`corpus-pr3181:"LT OC Company Table Tests"`/OtherCompany_PlatformTables_ThoseWithRows).
-/// A table outside them was not looked at.
-const SWEPT_IDS: [RangeInclusive<u32>; 3] = [1..=49999, 100000..=196855, 12586757..=2147483647];
-
 impl Session {
     /// Whether the per-company table `t` of a dependency app holds no row in `company` of the corpus CI database, which a
     /// run without test data models. An answer the sweep alone gives marks its assumption.
@@ -71,21 +66,27 @@ impl Session {
             return true;
         }
         let facts = &self.engine.object_facts[t.object as usize];
-        let looked_at = SWEPT_IDS.iter().any(|ids| ids.contains(&id))
+        let of_the_sweep = self.engine.w1_database
             && MEASURED_APPS.into_iter().any(of)
             && matches!(facts.table_type, None | Some(TableType::Normal))
             && !(facts.moved || facts.removed);
-        if !looked_at {
+        if !of_the_sweep {
             return false;
         }
         let target = self.engine.target.as_ref();
-        let Some(with_rows) = al_version::other_company_tables_with_rows(target) else {
+        let Some(sweep) = al_version::other_company_tables(target) else {
             return false;
         };
-        if with_rows.value.contains(&id) {
+        // Deleted and inserted again, the company is a new one: each swept table is empty there, also those that held rows
+        // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
+        let empty = match self.store.company_was_dropped(company) {
+            true => sweep.value.looked_at(id),
+            false => sweep.value.found_empty(id),
+        };
+        if !empty {
             return false;
         }
-        inherited_in(target, with_rows);
+        inherited_in(target, sweep);
         assume(Assumption::OtherCompanyEmptyTables);
         true
     }

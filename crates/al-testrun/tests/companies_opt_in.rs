@@ -492,23 +492,64 @@ fn crm_connection_setup_starts_empty_in_my_company() {
 /// The outcomes, with the assumptions each run relied on, of one test that reads table `name` in "My Company" on a run of
 /// version `bc` (none: a run without a version). `base` declares the table in Base Application.
 fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec<&'static str>) {
+    read_after("", base, name, bc, true)
+}
+
+/// Statements that delete "My Company" and insert it again.
+const REMAKE: &str = "C.Get('My Company'); C.Delete(); C.Init(); C.Name := 'My Company'; C.Insert();";
+
+/// [`read_in_my_company`] after the statements `first` (`C`: the Company table), on a run that knows its database for one
+/// of W1 (`w1`) or not.
+fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -> (Outcome, Vec<&'static str>) {
     let main = format!(
         "{COMPANY_TABLE}
         codeunit 60102 T {{ Subtype = Test;
-            [Test] procedure Read() var R: Record \"{name}\"; begin
+            [Test] procedure Read() var C: Record Company; R: Record \"{name}\"; begin
+                {first}
                 R.ChangeCompany('My Company');
                 if not R.IsEmpty() then Error('not empty');
                 if R.Count() <> 0 then Error('count %1', R.Count());
             end; }}"
     );
     let (mut engine, l, _, oi) = compiled(&[(BASE_APP, &[], base), ("main", &[BASE_APP], &main)], None, false);
-    Arc::get_mut(&mut engine).expect("a new engine").target =
-        bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    let e = Arc::get_mut(&mut engine).expect("a new engine");
+    e.target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    e.w1_database = w1;
     let mut hits = Vec::new();
     let isolation = al_testrun::isolation::TestIsolation::Codeunit;
     let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
     let marks = hits.into_iter().flat_map(|(_, marks)| marks);
     (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+fn refused_as_not_known(o: &Outcome) -> bool {
+    matches!(o, Outcome::NotRun(r) if r.contains("decision 5"))
+}
+
+// A run not known to be of W1 keeps the refusal: the same sweep of a DE database found rows in 197 tables, not in 22.
+// So does a table no sweep of the major saw: 11000 is one of DE alone, 57 came with 29.
+#[test]
+fn a_table_the_w1_sweep_did_not_see_stays_refused_in_my_company() {
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("28.5"), false);
+    assert!(refused_as_not_known(&o), "not W1: {o:?}");
+    for (id, bc) in [(11000, "28.5"), (57, "28.5"), (290, "29.0")] {
+        let (o, _) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{id} on {bc}: {o:?}");
+    }
+    let (o, _) = read_in_my_company(&base_table(57, ""), "Some Table", Some("29.0"));
+    assert_eq!(o, Outcome::Pass);
+}
+
+// Deleted and inserted again, "My Company" is a new company: each swept table is empty there, also those that had rows
+// (corpus PR 3187; table 1222 has rows before). Outside W1 and for a table no sweep saw nothing is known.
+#[test]
+fn a_remade_my_company_holds_no_row_in_a_swept_table() {
+    let (o, marks) = read_after(REMAKE, &base_table(1222, ""), "Some Table", Some("28.5"), true);
+    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
+    for (id, w1) in [(1222, false), (11000, true)] {
+        let (o, _) = read_after(REMAKE, &base_table(id, ""), "Some Table", Some("28.5"), w1);
+        assert!(refused_as_not_known(&o), "{id}: {o:?}");
+    }
 }
 
 /// A table of the app under the id of Base Application that has nothing but a key.

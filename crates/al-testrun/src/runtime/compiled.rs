@@ -98,6 +98,8 @@ pub struct RunOptions {
     /// The emit version of the run's build, which the missing-object error names (`crate::emit_version`). Default: none
     /// known, and that error's text is not read.
     pub emit_version: al_vm::emit_version::EmitVersion,
+    /// The Microsoft apps of the run are known to be those of W1 (`Dependencies::w1_database`). Default `false`.
+    pub w1_database: bool,
     /// Use the compile cache of the dependency apps (ADR-022). `None`: the demand-driven compile
     /// of every run, which is the reference path.
     pub compile_cache: Option<crate::compile_cache::CompileCache>,

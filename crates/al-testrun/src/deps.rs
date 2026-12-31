@@ -48,6 +48,22 @@ pub struct Dependencies {
     pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
 }
 
+impl Dependencies {
+    /// Whether the run is known to use the Microsoft apps of W1: the artifact of a build supplied them for W1, and the
+    /// Base Application, when there is one, is the artifact's too. A Base Application from a folder of packages can be of
+    /// any country, which its manifest does not say.
+    pub fn w1_database(&self) -> bool {
+        let Some(used) = self.build.as_ref().filter(|u| al_deps::artifact::is_w1(&u.country)) else {
+            return false;
+        };
+        let build = used.build.to_string();
+        let of_the_artifact = |path: &Path| path.components().any(|c| c.as_os_str() == build.as_str());
+        (self.apps.iter().zip(&self.paths))
+            .filter(|(app, _)| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+            .all(|(_, path)| of_the_artifact(path))
+    }
+}
+
 /// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
 /// run has none, so such a key stays as it was.
 pub fn unsourced_digest(unsourced: &al_ir::UnsourcedObjects) -> Option<String> {

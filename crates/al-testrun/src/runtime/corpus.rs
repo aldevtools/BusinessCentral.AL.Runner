@@ -1908,6 +1908,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     (e.test_data, e.private_test_rows) = (opts.test_data.clone(), opts.private_baseline);
     e.license = opts.license.clone();
     e.emit_version = opts.emit_version.clone();
+    e.w1_database = opts.w1_database;
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
