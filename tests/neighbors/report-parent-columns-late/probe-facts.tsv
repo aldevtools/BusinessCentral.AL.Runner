@@ -1,0 +1,76 @@
+# axis	value	cell
+save call	report variable SaveAs	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+save call	Report.SaveAs	corpus-pr3142:"PCol Tests"/D1PrintOnlyIfDetailReadsParentAtFirstChildRow
+save format	Xml	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+save target	stream	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+request parameters	empty	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+RecordRef	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+report extensions	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested data items	present	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested item columns	all have columns	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nested PrintOnlyIfDetail	false	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent PrintOnlyIfDetail	false	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent PrintOnlyIfDetail	true	corpus-pr3142:"PCol Tests"/D1PrintOnlyIfDetailReadsParentAtFirstChildRow
+first child outcome	writes a record	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+first child outcome	no records	corpus-pr3142:"PCol Tests"/T02ChildWithoutRecordsReadsParentAfterItsOnPreDataItem
+first child outcome	skips the first	corpus-pr3142:"PCol Tests"/T04FirstChildRowSkipped
+first child outcome	skips all	corpus-pr3142:"PCol Tests"/T05AllChildRowsSkippedReadsParentAfterChildOnPostDataItem
+first child outcome	breaks at the first	corpus-pr3142:"PCol Tests"/T06BreakAtFirstChildRow
+first child outcome	breaks in OnPreDataItem	corpus-pr3142:"PCol Tests"/T07BreakInChildOnPreDataItem
+later sibling	none	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+later sibling	present	corpus-pr3142:"PCol Tests"/T09LaterSiblingDoesNotChangeParent
+nesting depth	2	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+nesting depth	3	corpus-pr3142:"PCol Tests"/T08GrandchildRowsReadParentAndChildAtFirstGrandchild
+parent records	1	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+parent records	2	corpus-pr3142:"PCol Tests"/T11TwoParentsCallColumnFunctionOncePerParent
+column source	variable	corpus-pr3142:"PCol Tests"/T01ParentReadAtFirstGrandchildEndOfFirstChild
+column source	function	corpus-pr3142:"PCol Tests"/T11TwoParentsCallColumnFunctionOncePerParent
+column source	Blob and Media of a record variable	corpus-pr3142:"PCol Tests"/T15BlobAndMediaColumnsOfParentReadAtFirstChildRow
+request parameters	filled	corpus-pr3142:"PCol Tests"/F04RequestParameters
+RecordRef	of the first data item	corpus-pr3142:"PCol Tests"/F01RecordRefOfParentTable
+RecordRef	of the first data item, filtered	corpus-pr3142:"PCol Tests"/F02FilteredRecordRefOfParentTable
+RecordRef	of the nested item table	corpus-pr3142:"PCol Tests"/F03FilteredRecordRefOfChildTable
+nested trigger before the late read	clears the column variables	corpus-pr3142:"PCol Tests"/E04ClearInChildOnPreDataItemShowsClearedValues
+nested trigger before the late read	ClearAll	corpus-pr3142:"PCol Tests"/E01ClearAllInChildOnPreDataItemClearsDivisor
+nested trigger before the late read	raises an error	corpus-pr3142:"PCol Tests"/E21ChildErrorComesBeforeParentColumnError
+error of a late read	DivideByZero	corpus-pr3142:"PCol Tests"/E14ParentColumnDivisionByZeroWhenReadLate
+error of a late read	IndexOutOfBounds	corpus-pr3142:"PCol Tests"/E13ParentColumnIndexOutOfBoundsWhenReadLate
+error of a late read	raised by a procedure column	corpus-pr3142:"PCol Tests"/E22ParentColumnErrorIsRaisedAtTheChildRow
+error of a late read	Integer div	corpus-pr3142:"PColE Tests"/K01IntegerDivByZeroSetByChild
+error of a late read	mod	corpus-pr3142:"PColE Tests"/K02ModByZero
+error of a late read	Decimal division	corpus-pr3142:"PColE Tests"/K03DecimalDivideByZero
+error of a late read	Duration quotient	corpus-pr3142:"PColE Tests"/K04DurationByDurationZero
+error of a late read	Duration by Integer	corpus-pr3142:"PColE Tests"/K05DurationByIntegerZero
+error of a late read	array index	corpus-pr3142:"PColE Tests"/K06ArrayIndex
+error of a late read	JsonArray past end	corpus-pr3142:"PColE Tests"/K07JsonArrayPastItsEnd
+error of a late read	MediaSet.Item(0)	corpus-pr3142:"PColE Tests"/K08MediaSetItemZero
+error of a late read	XmlNodeList.Get as value	corpus-pr3142:"PColE Tests"/K09XmlNodeListGetPastItsEndIsFalse
+error of a late read	List.Get	corpus-pr3142:"PColE Tests"/K10ListGetPastItsEnd
+error of a late read	Evaluate as value	corpus-pr3142:"PColE Tests"/K11EvaluateThatFailsIsFalse
+error of a late read	CalcDate	corpus-pr3142:"PColE Tests"/K12CalcDateWithInvalidFormula
+error of a late read	JsonValue conversion	corpus-pr3142:"PColE Tests"/K13JsonValueConversion
+error of a late read	overflow	corpus-pr3142:"PColE Tests"/K14IntegerOverflow
+error of a late read	field of a missing record	corpus-pr3142:"PColE Tests"/K15FieldOfARecordNotFoundIsBlank
+error of a late read	unknown FieldRef	corpus-pr3142:"PColE Tests"/K16FieldRefUnknownField
+error of a late read	CopyStr position 0	corpus-pr3142:"PColE Tests"/K17CopyStrPositionZero
+error of a late read	SelectStr index	corpus-pr3142:"PColE Tests"/K18SelectStrIndexPastItsEnd
+erroring column's item	top-level	corpus-pr3142:"PColE Tests"/K01IntegerDivByZeroSetByChild
+nested data items	none	corpus-pr3142:"PColE Tests"/A03ErrorInADataItemWithoutChildren
+error of a late read	source fails earlier only	corpus-pr3142:"PColE Tests"/R01ChildRecordRepairsTheOperands
+error of a late read	two failing columns	corpus-pr3142:"PColE Tests"/R07FirstDeclaredColumnReportsItsError
+nested trigger before the late read	an earlier function column repairs	corpus-pr3142:"PColE Tests"/S04EarlierFunctionColumnRepairsTheOperands
+erroring column's item	nested	corpus-pr3142:"PColN Tests"/DivSpoiledByGrandchildRecord
+erroring column's item	top-level	corpus-pr3142:"PColS Tests"/ErrorInOnePlusFnSetByParent
+column source	an operator over a procedure call	corpus-pr3142:"PColS Tests"/ErrorInOnePlusFnSetByParent
+column source	a table method on the item record	corpus-pr3142:"PColS Tests"/ErrorInRecordMethodSetByParent
+nested trigger before the late read	a grandchild spoils	corpus-pr3142:"PColN Tests"/DivSpoiledByGrandchildRecord
+nested trigger before the late read	a grandchild pre-item trigger with no row spoils	corpus-pr3142:"PColN Tests"/DivSpoiledByGrandchildWithoutRecords
+nested trigger before the late read	a grandchild repairs	corpus-pr3142:"PColN Tests"/DivRepairedByGrandchild
+nested trigger before the late read	the item's own trigger spoils	corpus-pr3142:"PColN Tests"/DivSpoiledByChildWithGrandchild
+nested trigger before the late read	no child item	corpus-pr3142:"PColN Tests"/DivInNestedItemWithoutChildren
+error of a column source with no own procedure call	Error	corpus-pr3142:"PColS Tests"/ErrorInOnePlusFnSetByParent
+error of a column source with no own procedure call	TestField	corpus-pr3142:"PColS Tests"/TestFieldInOnePlusFnSetByParent
+error of a column source with no own procedure call	FieldError	corpus-pr3142:"PColS Tests"/FieldErrorInOnePlusFnSetByParent
+error of a column source with no own procedure call	Get of a missing row	corpus-pr3142:"PColS Tests"/MissingRowInOnePlusFnSetByParent
+error of a column source with no own procedure call	Modify of a stale row	corpus-pr3142:"PColS Tests"/StaleModifyInOnePlusFnSetByParent
+error of a column source with no own procedure call	duplicate Insert	corpus-pr3142:"PColS Tests"/DuplicateInsertInOnePlusFnSetByParent
