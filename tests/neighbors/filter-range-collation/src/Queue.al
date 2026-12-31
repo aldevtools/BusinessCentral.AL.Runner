@@ -337,35 +337,28 @@ codeunit 79721 "FRC Queue Tests"
         Respell(V, 'Straße', 'Strasse', true, 'import before');
     end;
 
-    // Tables with OnInsert or an SQLTimestamp field: a step's batch of 1 and 3 and the full five are measured, 2 and 4 are
-    // not and keep main's answer. A Media table keeps it for every batch.
+    // Tables with OnInsert, an SQLTimestamp or a Media field queue like a plain table, in every batch size
+    // (corpus PR 3114, "Write Collation Send Kinds").
     [Test]
-    procedure Kept_MeasuredBatchesOfATriggerAndATimestampTable()
+    procedure Kept_BatchesOfATriggerTable()
+    var
+        Rows: Integer;
     begin
-        Trg(1, true);
-        Trg(3, true);
-        Trg(5, true);
-        Stamp(1, true);
-        Stamp(3, true);
-        Stamp(5, true);
+        for Rows := 1 to 5 do
+            Trg(Rows);
     end;
 
     [Test]
-    procedure New_UnmeasuredBatchesOfATriggerTable()
+    procedure Kept_BatchesOfATimestampTable()
+    var
+        Rows: Integer;
     begin
-        Trg(2, false);
-        Trg(4, false);
+        for Rows := 1 to 5 do
+            Stamp(Rows);
     end;
 
     [Test]
-    procedure New_UnmeasuredBatchesOfATimestampTable()
-    begin
-        Stamp(2, false);
-        Stamp(4, false);
-    end;
-
-    [Test]
-    procedure New_AMediaTable()
+    procedure Kept_AMediaTable()
     var
         V: Record "FRC TW Queue Media";
         R: Record "FRC TW Queue Media";
@@ -378,16 +371,15 @@ codeunit 79721 "FRC Queue Tests"
         V.F := 2;
         V.Modify();
         R.FindFirst();
-        if R.K <> 'Strasse' then
+        if R.K <> 'Straße' then
             Error('media: got [%1]', R.K);
     end;
 
-    local procedure Trg(Rows: Integer; WantKept: Boolean)
+    local procedure Trg(Rows: Integer)
     var
         V: array[5] of Record "FRC TW Queue Trg";
         R: Record "FRC TW Queue Trg";
         I: Integer;
-        Want: Text;
     begin
         R.DeleteAll();
         for I := 1 to Rows do begin
@@ -398,21 +390,17 @@ codeunit 79721 "FRC Queue Tests"
         V[Rows].K := 'Strasse' + Format(Rows);
         V[Rows].F := 2;
         V[Rows].Modify();
-        Want := 'Strasse' + Format(Rows);
-        if WantKept then
-            Want := 'Straße' + Format(Rows);
         R.SetRange(F, 2);
         R.FindFirst();
-        if R.K <> Want then
+        if R.K <> 'Straße' + Format(Rows) then
             Error('trigger table %1: got [%2]', Rows, R.K);
     end;
 
-    local procedure Stamp(Rows: Integer; WantKept: Boolean)
+    local procedure Stamp(Rows: Integer)
     var
         V: array[5] of Record "FRC TW Queue Stamp";
         R: Record "FRC TW Queue Stamp";
         I: Integer;
-        Want: Text;
     begin
         R.DeleteAll();
         for I := 1 to Rows do begin
@@ -423,12 +411,9 @@ codeunit 79721 "FRC Queue Tests"
         V[Rows].K := 'Strasse' + Format(Rows);
         V[Rows].F := 2;
         V[Rows].Modify();
-        Want := 'Strasse' + Format(Rows);
-        if WantKept then
-            Want := 'Straße' + Format(Rows);
         R.SetRange(F, 2);
         R.FindFirst();
-        if R.K <> Want then
+        if R.K <> 'Straße' + Format(Rows) then
             Error('timestamp table %1: got [%2]', Rows, R.K);
     end;
 

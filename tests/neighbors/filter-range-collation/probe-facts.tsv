@@ -105,47 +105,56 @@ write send of a plain Insert	another plain Insert	corpus-pr3114:"Write Buffered 
 write send of a plain Insert	another table	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
 write send of a plain Insert	Codeunit.Run	corpus-pr3114:"Write Buffered Spelling"/PlainInsertKeepsOnceItIsSent
 write table of a plain Insert	Blob field	corpus-pr3114:"Write Buffered Spelling"/PlainInsertWithABlobFieldKeeps
-write table of a plain Insert	AutoIncrement field	corpus:"LT DB Duplicate Buffer"
+write table of a plain Insert	AutoIncrement field	corpus-pr3114:"Write Collation Send Kinds"/AutoIncrementInsertIsSentAtOnce
 page shown spelling after SaveRecord	Card	corpus-pr3114:"Write Buffered Spelling"/PageActionSaveRecordThenAnotherRecord
-queued rows at the send	1	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	2	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	3	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	4	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	5	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	6	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
+queued rows at the send	1	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+queued rows at the send	2	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+queued rows at the send	3	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+queued rows at the send	4	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+queued rows at the send	5	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+queued rows at the send	6	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
 queued rows at the send	7	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued rows at the send	9	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
+queued rows at the send	9	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
 queued rows at the send	10	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
 queued rows at the send	11	corpus-pr3114:"Write Buffered Spelling" (r8 and r9 Count series; local BC)
-queued row that is modified	last queued at the send	corpus-pr3114:"Write Buffered Spelling" (r9 rules 1 and 2; local BC)
-queued row that is modified	earlier queued at the send	corpus-pr3114:"Write Buffered Spelling" (r9 rules 1 and 2; local BC)
-queued row that is modified	fifth	corpus-pr3114:"Write Buffered Spelling" (r9 rules 1 and 2; local BC)
-send step of queued rows	fifth Insert	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	Count	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	FindFirst	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	Next	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	Commit	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	ModifyAll of no row	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-send step of queued rows	Rename of another row	corpus-pr3114:"Write Buffered Spelling" (r9 cells, step columns; local BC)
-Get as a step	row never read	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, sends; local BC)
-Get as a step	missing key	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, sends; local BC)
-Get as a step	first queued row	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, sends; local BC)
-Get as a step	after SelectLatestVersion	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, sends; local BC)
-Get that sends nothing	row read before the Inserts	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, does not send; local BC)
-Get that sends nothing	row read before the Inserts, after LockTable	corpus-pr3114:"Write Buffered Spelling" (r9 follow-up, does not send; local BC)
-table kind of queued rows	plain	corpus-pr3114:"Write Buffered Spelling" (r8 S1 cells, r9 rule 4; local BC)
-table kind of queued rows	OnInsert	corpus-pr3114:"Write Buffered Spelling" (r8 S1 cells, r9 rule 4; local BC)
-table kind of queued rows	SQLTimestamp	corpus-pr3114:"Write Buffered Spelling" (r8 S1 cells, r9 rule 4; local BC)
-bulk write as a send	set based	corpus-pr3114:"Write Buffered Spelling" (r8 D1_bulk and D2_bulk; local BC)
+queued row that is modified	last queued at the send	corpus-pr3114:"Write Collation Sends"/CountSendsAndOnlyTheLastRowKeeps
+queued row that is modified	earlier queued at the send	corpus-pr3114:"Write Collation Sends"/CountSendsAndOnlyTheLastRowKeeps
+queued row that is modified	fifth	corpus-pr3114:"Write Collation Sends"/QueuedRowsWithoutAStepOnlyTheFifthKeeps
+send step of queued rows	fifth Insert	corpus-pr3114:"Write Collation Sends"/QueuedRowsWithoutAStepOnlyTheFifthKeeps
+send step of queued rows	Count	corpus-pr3114:"Write Collation Sends"/CountSendsAndOnlyTheLastRowKeeps
+send step of queued rows	FindFirst	corpus-pr3114:"Write Collation Sends"/FindFirstSendsAndOnlyTheLastRowKeeps
+send step of queued rows	Next	corpus-pr3114:"Write Collation Sends"/NextSendsAndOnlyTheLastRowKeeps
+send step of queued rows	Commit	corpus-pr3114:"Write Collation Sends"/CommitSendsAndOnlyTheLastRowKeeps
+send step of queued rows	ModifyAll of no row	corpus-pr3114:"Write Collation Sends"/ModifyAllOverNoRowSendsAndOnlyTheLastRowKeeps
+send step of queued rows	Rename of another row	corpus-pr3114:"Write Collation Sends"/RenameOfAnotherRowSendsAndOnlyTheLastRowKeeps
+Get as a step	row never read	corpus-pr3114:"Write Collation Sends"/GetOfARowNeverReadSends
+Get as a step	missing key	corpus-pr3114:"Write Collation Sends"/GetOfAMissingKeySendsAQueue
+Get as a step	first queued row	corpus-pr3114:"Write Collation Sends"/GetOfTheFirstQueuedRowSends
+Get as a step	after SelectLatestVersion	corpus-pr3114:"Write Collation Sends"/GetOfAReadRowAfterSelectLatestVersionSends
+Get that sends nothing	row read before the Inserts	corpus-pr3114:"Write Collation Sends"/GetOfARowReadBeforeTheInsertsDoesNotSend
+Get that sends nothing	row read before the Inserts, after LockTable	corpus-pr3114:"Write Collation Sends"/GetOfAReadRowAfterLockTableDoesNotSend
+table kind of queued rows	plain	corpus-pr3114:"Write Collation Send Kinds"/PlainTableBatches
+table kind of queued rows	OnInsert	corpus-pr3114:"Write Collation Send Kinds"/OnInsertTableBatches
+table kind of queued rows	SQLTimestamp	corpus-pr3114:"Write Collation Send Kinds"/SqlTimestampTableBatches
+table kind of queued rows	Media	corpus-pr3114:"Write Collation Send Kinds"/MediaTableBatches
+table event subscriber on the queued table	Insert events	corpus-pr3114:"Write Collation Send Kinds"/TableEventSubscribersDoNotChangeTheQueue
+database insert trigger on the queued table	on	corpus-pr3114:"Write Collation Send Kinds"/DatabaseInsertTriggerDoesNotChangeTheQueue
+Insert form of a queued row	Insert()	corpus-pr3114:"Write Collation Send Kinds"/InsertTrueAndFalseQueueTheSameWay
+Insert form of a queued row	Insert(true) and Insert(false)	corpus-pr3114:"Write Collation Send Kinds"/InsertTrueAndFalseQueueTheSameWay
+AutoIncrement table, respelled Modify	BC raises an error	corpus-pr3114:"Write Collation Send Kinds"/AutoIncrementTableRefusesARespelledKey
+who inserts beside queued rows	XmlPort	corpus-pr3114:"Write Collation Send Kinds"/XmlPortTriggerInsertsFillTheQueue
+who inserts beside queued rows	card page	corpus-pr3114:"Write Collation Send Kinds"/APageInsertDoesNotStayInTheQueue
+page opened while rows are queued	on the same table	corpus-pr3114:"Write Collation Send Kinds"/OpeningAPageOnTheSameTableSendsTheQueue
+page opened while rows are queued	on another table	corpus-pr3114:"Write Collation Send Kinds"/OpeningAPageOnAnotherTableDoesNotSendTheQueue
+bulk write as a send	set based	corpus-pr3114:"Write Collation Sends"/ModifyAllOverNoRowSends
 bulk write as a send	row by row	corpus-pr3114:"Write Buffered Spelling" (r8 D1_bulk and D2_bulk; local BC)
-step over other rows that sends nothing	CalcFields of a FlowField over another table	corpus-pr3114:"Write Buffered Spelling" (r8 T1a and T1b; local BC)
-step over other rows that sends nothing	Validate with a TableRelation to a stored row	corpus-pr3114:"Write Buffered Spelling" (r8 T1a and T1b; local BC)
+step over other rows that sends nothing	CalcFields of a FlowField over another table	corpus-pr3114:"Write Collation Sends"/CalcFieldsOnAnotherTableDoesNotSend
+step over other rows that sends nothing	Validate with a TableRelation to a stored row	corpus-pr3114:"Write Collation Sends"/ValidateOfARelationOnAnotherTableDoesNotSend
 page kind after SaveRecord	Card	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
 page kind after SaveRecord	List	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
 page kind after SaveRecord	Worksheet	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
-later step after SaveRecord	setval	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
-later step after SaveRecord	modify	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
-later step after SaveRecord	save2	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
-later step after SaveRecord	close	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
+later step after SaveRecord	setval	corpus-pr3114:"Write Collation Sends"/EditAfterAPageSaveKeepsTheStoredKey
+later step after SaveRecord	modify	corpus-pr3114:"Write Collation Sends"/ModifyAfterAPageSaveKeepsTheStoredKey
+later step after SaveRecord	save2	corpus-pr3114:"Write Collation Sends"/PageSecondSaveKeepsTheStoredKey
+later step after SaveRecord	close	corpus-pr3114:"Write Collation Sends"/PageSaveKeepsTheStoredKey
 later step after SaveRecord	nav	corpus-pr3114:"Write Buffered Spelling" (r8 B1 cells; local BC)
-rows a page or an XmlPort inserts beside queued rows	yes	NOT MEASURED no probe row

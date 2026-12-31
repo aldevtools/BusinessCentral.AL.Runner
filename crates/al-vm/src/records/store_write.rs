@@ -85,8 +85,12 @@ impl Session {
     ) -> Result<bool, Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
         if !self.pages.spelling.writes_new(rec) && t.keys[0].iter().any(|&i| respelled(&old[i], &stored[i])) {
+            // On a table with an AutoIncrement field BC raises an error instead, which is not built (al-runner issue
+            // 12682): main's answer (corpus-pr3114:"Write Collation Send Kinds"/AutoIncrementTableRefusesARespelledKey).
+            let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+            let auto_increment = schema.is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
             let given = self.holds_current_version(rec, t, old, stamped_over);
-            if given == Given::Unmeasured {
+            if given == Given::Unmeasured || auto_increment {
                 return Ok(!t.keys[0].iter().any(|&i| other_letters(&old[i], &stored[i])));
             }
             if given == Given::Yes {

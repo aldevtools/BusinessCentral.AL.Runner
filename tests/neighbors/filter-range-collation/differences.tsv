@@ -109,5 +109,7 @@ FRC Resp Kept Tests::SaveRecordThenEditKeepsStored	ASSUMED latin-accent-order (c
 FRC Sent Tests::Kept_SentByDeleteAllOfNoRow	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Kept_ThroughATemporaryOfAnSqlTimestampTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Sent Tests::Kept_PlainInsertBlobTable	ASSUMED latin-accent-order (corpus PR 3114)
-FRC Sent Tests::Kept_PlainInsertAutoIncrementTable	ASSUMED latin-accent-order (corpus PR 3114)
 FRC Resp Kept Tests::ModifyInActionThenOtherRecord	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_BatchesOfATriggerTable	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_BatchesOfATimestampTable	ASSUMED latin-accent-order (corpus PR 3114)
+FRC Queue Tests::Kept_AMediaTable	ASSUMED latin-accent-order (corpus PR 3114)

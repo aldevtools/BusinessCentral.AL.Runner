@@ -253,7 +253,8 @@ codeunit 79719 "FRC Sent Tests"
         Respell(V, 'DeleteAll', 'Straße');
     end;
 
-    // The Insert into a table with a Blob or an AutoIncrement field is not buffered.
+    // The Insert into a table with a Blob or an AutoIncrement field is not buffered. BC refuses the Modify of the
+    // AutoIncrement table (al-runner issue 12682), so the runner keeps main's answer there.
     [Test]
     procedure Kept_PlainInsertBlobTable()
     var
@@ -272,7 +273,7 @@ codeunit 79719 "FRC Sent Tests"
     end;
 
     [Test]
-    procedure Kept_PlainInsertAutoIncrementTable()
+    procedure Main_PlainInsertAutoIncrementTable()
     var
         V: Record "FRC TW Auto";
         S: Record "FRC TW Auto";
@@ -281,10 +282,18 @@ codeunit 79719 "FRC Sent Tests"
         V.Insert();
         V.Name := 'Strasse';
         V.F := 2;
+        asserterror V.Modify();
+        if StrPos(GetLastErrorText(), 'does not exist') = 0 then
+            Error('got [%1]', GetLastErrorText());
+
+        V.Name := 'AB';
+        V.Insert();
+        V.Name := 'AB ';
+        V.F := 3;
         V.Modify();
-        S.SetRange(F, 2);
+        S.SetRange(F, 3);
         S.FindFirst();
-        if S.Name <> 'Straße' then
+        if S.Name <> 'AB ' then
             Error('got [%1]', S.Name);
     end;
 
