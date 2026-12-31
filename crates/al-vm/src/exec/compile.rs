@@ -545,6 +545,20 @@ impl<'a> Compiler<'a> {
         self.emit(Op::Fault { k });
     }
 
+    /// A control add-in call (`ir::Expr::ControlAddInCall`): the arguments run, then the add-in's error is raised.
+    fn add_in_call(&mut self, control: &str, page: &str, as_declared: bool, args: &'a [ir::Expr]) -> R<()> {
+        for a in args {
+            self.expr_any(a)?;
+        }
+        self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
+            control: control.to_string(),
+            page: page.to_string(),
+            as_declared,
+            evaluated: !args.is_empty(),
+        }));
+        Ok(())
+    }
+
     fn expr_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
         self.mark_measured_args(e);
         use ir::Expr as E;
@@ -837,17 +851,7 @@ impl<'a> Compiler<'a> {
                 page,
                 as_declared,
                 args,
-            } => {
-                for a in args {
-                    self.expr_any(a)?;
-                }
-                self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
-                    control: control.clone(),
-                    page: page.clone(),
-                    as_declared: *as_declared,
-                    evaluated: !args.is_empty(),
-                }));
-            }
+            } => self.add_in_call(control, page, *as_declared, args)?,
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
         }
