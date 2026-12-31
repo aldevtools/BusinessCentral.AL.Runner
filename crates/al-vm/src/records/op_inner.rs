@@ -1153,6 +1153,9 @@ impl Session {
                             }
                             let id = if bare == Some(BareFind::KeyText) {
                                 let named = crate::filter_order::key_text_fields(&t.keys, rec.borrow().key);
+                                if named != t.keys[0] {
+                                    crate::filter_order::mark();
+                                }
                                 self.identification_of(&t, &fields, &named)?
                             } else {
                                 self.identification(&t, &fields)?

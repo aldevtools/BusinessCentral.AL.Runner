@@ -19,3 +19,6 @@ NB FO Tests::FormulaLessFlowFieldFindError	ASSUMED filter-list-class-order,missi
 NB FO Tests::BareKeyValueFindNotBefore	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Bare Find Form Tests"/BareFind_SingleRecordFilter)
 NB FO Tests::BareMarkedOnlyFindFromHere	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Bare Find Form Tests"/BareFind_MarkedOnly)
 NB FO Tests::BarePairFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Bare Find Form Tests"/BareFind_ObjectZero)
+NB FO Tests::BareKeyRangeTextFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097 "GFS Key Find Form Tests"/OneValue_IntegerKey)
+NB FO Tests::BareMarkedRowFindFirst	ASSUMED filter-list-class-order,missing-object-emit-version-from-artifact (corpus PR 3097 "GFS Key Find Form Tests"/MarkedOnly_MatchingRow)
+NB FO Tests::BareKeyValueCurrentKeyFindEquals	ASSUMED filter-list-class-order (corpus PR 3097 "GFS Key Find Form Tests"/CurrentKeyAndDirection)
