@@ -194,7 +194,7 @@ codeunit 50255 "CAP Cells"
         Run(0, 0, 'en-US|AmtCap|Alpha|1033');
     end;
 
-    // A CaptionML in a held language is not measured: its ENU entry stays, as main writes it.
+    // A CaptionML gives its DEU entry in a held 1031.
     [Test]
     procedure Held_1031_CaptionML()
     var
@@ -207,7 +207,7 @@ codeunit 50255 "CAP Cells"
         Clear(Tmp);
         Tmp.Data.CreateOutStream(Out, TextEncoding::UTF8);
         Report.SaveAs(Report::"CAP Ml Report", '', ReportFormat::Xml, Out);
-        Expect('de-DE|MlCap||1031', Dataset('AmtCaption'));
+        Expect('de-DE|MlCap-DE||1031', Dataset('AmtCaption'));
     end;
 
     [Test]
