@@ -381,7 +381,7 @@ impl Session {
         let mut f = ControlFormat {
             decimal_places: field_precision.or_else(|| {
                 lit("decimalplaces")
-                    .or_else(|| from_format_field("decimalplaces"))
+                    .or_else(|| from_format_field("decimalplaces").filter(|_| self.table_field_properties_act(st, idx)))
                     .and_then(|p| pagefmt::parse_decimal_places(&p))
             }),
             shown_in_control: true,
@@ -1000,6 +1000,11 @@ impl Session {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
+        let refused_option = match &expected {
+            Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
+            _ => None,
+        };
+        let actual_text = refused_option.unwrap_or(actual_text);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
         let expected_text = match &expected {

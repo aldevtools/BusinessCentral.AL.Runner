@@ -822,6 +822,9 @@ impl Session {
         }
         let parsed = match blank_enum {
             Some(v) => Ok(v),
+            None if self.request_refuses_member_name(st, idx, &ty, &text) => {
+                Err(al_builtins::pagefmt::ParseError::Invalid)
+            }
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }

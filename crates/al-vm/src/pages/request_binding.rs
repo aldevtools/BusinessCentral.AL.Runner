@@ -12,8 +12,14 @@ use al_builtins::value::Instance;
 const SECTION_PREFIX: &str = "requestpage.";
 
 /// The name a variable of the `requestpage` section is declared with, for a slot of one.
-pub(super) fn section_name(slot: &ir::Slot) -> Option<&str> {
+fn section_name(slot: &ir::Slot) -> Option<&str> {
     slot.name.strip_prefix(SECTION_PREFIX)
+}
+
+/// The name of the variable `slot` in a parameters text, for the writer and the reader: as declared, also for a variable of the
+/// `requestpage` section (corpus pull request 3134, "LT RqM Tests" M4Parameters).
+pub(super) fn parameter_name(slot: &ir::Slot) -> &str {
+    section_name(slot).unwrap_or(&slot.name)
 }
 
 /// The part of a global a control is bound to.
@@ -71,18 +77,6 @@ fn measured_type(ty: &RtType) -> bool {
     )
 }
 
-/// The report's own field control without a change by an extension, with no trigger but OnValidate (S03Integer; M1Shapes
-/// without it) and no property but ApplicationArea, the one property measured. Whether it stands in a group does not
-/// matter (M1Shapes).
-fn measured_control(ctl: &ir::Control) -> bool {
-    ctl.kind == ir::ControlKind::Field
-        && ctl.owner.is_none()
-        && ctl.ext_triggers.is_empty()
-        && ctl.ext_modifies.is_empty()
-        && (ctl.triggers.iter()).all(|(n, _)| n == "onvalidate" || n == "__sourceset")
-        && (ctl.props.iter()).all(|(n, _)| n == "applicationarea")
-}
-
 /// The record field or array element behind the control `ctl` of report `object`, and its declared type. A field of a data
 /// item is not measured.
 fn place_of(program: &ir::Program, object: usize, ctl: &ir::Control) -> Option<(Place, RtType)> {
@@ -120,9 +114,65 @@ impl Session {
         }
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let (_, ty) = place_of(&engine.program, st.borrow().object as usize, ctl).filter(|_| measured_control(ctl))?;
+        let (_, ty) = place_of(&engine.program, st.borrow().object as usize, ctl)?;
         assume(Assumption::RequestPageControlBinding);
         Some(ty)
+    }
+
+    /// Whether a parameters text names the control `ctl` of `report` by its source with the quotes kept (`R."Cd"`): a field of a
+    /// global record on a request page without a source record.
+    pub(super) fn request_place_named_by_source(&self, report: usize, ctl: &ir::Control) -> bool {
+        let engine = self.engine();
+        let named = engine.program.objects[report].rec_slot.is_none()
+            && place_of(&engine.program, report, ctl).is_some_and(|(place, _)| matches!(place.part, Part::Field(_)));
+        if named {
+            assume(Assumption::RequestPageControlBinding);
+        }
+        named
+    }
+
+    /// The text `AssertEquals` of a Text compares on an Option control of a request page without a source record that refused an
+    /// entry: the ordinal, as `Value()` shows it.
+    pub(super) fn request_refused_option_text(&self, st: &St, idx: usize, actual: &Value) -> Option<String> {
+        let Value::Option(ordinal, _) = actual else {
+            return None;
+        };
+        if !self.sourceless_request_page(st) || !st.borrow().errors.iter().any(|(i, _)| *i == idx) {
+            return None;
+        }
+        assume(Assumption::RequestPageControlBinding);
+        Some(ordinal.to_string())
+    }
+
+    /// Whether `text` is a member name that an Option control with its own OptionCaption refuses, on a request page without a
+    /// source record: such a control takes its captions only.
+    pub(super) fn request_refuses_member_name(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> bool {
+        let RtType::Option(members) = ty else {
+            return false;
+        };
+        let engine = self.engine();
+        let Some(ir::PropVal::Lit(captions)) = page_of(&engine, st).controls[idx].prop("optioncaption") else {
+            return false;
+        };
+        let is_text = |x: &str| x.trim().eq_ignore_ascii_case(text.trim());
+        let refused = !text.trim().is_empty()
+            && self.sourceless_request_page(st)
+            && members.iter().any(|m| is_text(m))
+            && !captions.trim_matches('\'').split(',').any(is_text);
+        if refused {
+            assume(Assumption::RequestPageControlBinding);
+        }
+        refused
+    }
+
+    /// Whether the properties of the table field behind control `idx` act on it. Not on a request page without a source record:
+    /// there a control over a field of a global record shows a value of the field's type and only its own properties act.
+    pub(super) fn table_field_properties_act(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        !(self.sourceless_request_page(st)
+            && place_of(&engine.program, st.borrow().object as usize, ctl)
+                .is_some_and(|(place, _)| matches!(place.part, Part::Field(_))))
     }
 
     /// Whether `AssertEquals` of a text on the Code control `idx` compares the letter case: 'abc' against 'ABC' fails on a
@@ -160,16 +210,15 @@ impl Session {
         section_name(global).map(|_| global.ty.clone())
     }
 
-    /// A request page with a control over a section variable opens only when every such control is of the measured shape,
-    /// and without a parameters text (not measured).
+    /// A request page with a control over a section variable opens only without a source record and when the variable has a
+    /// measured type.
     pub(super) fn check_section_variables(&self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
-        let seeded = st.borrow().request_seed.as_deref().is_some_and(|s| !s.is_empty());
-        for (idx, ctl) in page_of(&engine, st).controls.iter().enumerate() {
+        for idx in 0..page_of(&engine, st).controls.len() {
             let Some(ty) = self.section_variable_type(st, idx) else {
                 continue;
             };
-            if seeded || self.has_source(st) || !measured_type(&ty) || !measured_control(ctl) {
+            if self.has_source(st) || !measured_type(&ty) {
                 return unsupported(
                     "a request page control of this shape over a variable of the requestpage section (not pinned)",
                 );
@@ -188,18 +237,18 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         (page_of(&engine, st).controls.iter())
-            .filter(|ctl| measured_control(ctl))
             .filter_map(|ctl| place_of(&engine.program, object, ctl))
             .map(|(place, _)| (place, place.read(inst)))
             .collect()
     }
 
-    /// Puts the stored values back into the record fields and array elements of `inst` (M3SaveValues).
-    pub(super) fn restore_places(&self, inst: &Rc<RefCell<Instance>>, places: Vec<(Place, Value)>) {
+    /// Puts the stored values back into the record fields and array elements of `inst` (M3SaveValues), on every route that
+    /// puts back a report variable's.
+    pub(super) fn restore_places(&self, inst: &Rc<RefCell<Instance>>, places: &[(Place, Value)]) {
         for (place, v) in places {
-            if !same_value(&place.read(inst), &v) {
+            if !same_value(&place.read(inst), v) {
                 assume(Assumption::RequestPageControlBinding);
-                place.write(inst, v);
+                place.write(inst, v.clone());
             }
         }
     }
