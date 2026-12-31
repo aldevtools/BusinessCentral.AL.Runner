@@ -915,7 +915,7 @@ impl Session {
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         // A run again after a raised one (`rerun_raised_init`) that quits is kept as a mark, and the use goes on.
-        let again = first && self.report.init_raised(inst);
+        let again = first && self.raised_before(inst);
         if first {
             self.report.forget_run_marks(inst);
         }

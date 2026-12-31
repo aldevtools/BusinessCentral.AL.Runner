@@ -88,6 +88,7 @@ impl ReportState {
             self.init_raised.push(Rc::downgrade(inst));
         }
         if quit_again {
+            assume(Assumption::ReportHtmlSaveInit);
             self.quit_rerun.push(Rc::downgrade(inst));
         }
     }
@@ -120,16 +121,17 @@ impl Session {
     /// ends initialization too (corpus-pr3119:"H8 Init State Tests"/Rdlc_RaiseThenQuits, `report_instance_after_quit`).
     /// Every other use keeps the instance as it is (`report_instance`).
     pub(crate) fn rerun_raised_init(&mut self, inst: &Inst) {
-        let object = inst.borrow().object as usize;
-        if inst.borrow().rerun {
-            // After a Run or CLEAR the variable starts again anyway.
-            self.report.keep_raised_init(inst);
-        } else if self.report.init_raised(inst)
-            && html_layout(&self.engine.program, object) == Some(HtmlLayout::Unsupported)
-        {
+        // With the rerun flag set (a Run or CLEAR, also a RunModal that raised) the variable starts again anyway.
+        if !inst.borrow().rerun && self.raised_before(inst) {
             assume(Assumption::ReportHtmlSaveInit);
             inst.borrow_mut().initialized = false;
         }
+    }
+
+    /// Whether the last OnInitReport of `inst` raised, for a declaration the rerun is measured on.
+    pub(crate) fn raised_before(&self, inst: &Inst) -> bool {
+        let object = inst.borrow().object as usize;
+        self.report.init_raised(inst) && html_layout(&self.engine.program, object) == Some(HtmlLayout::Unsupported)
     }
 
     /// [`Session::rerun_raised_init`] of a report method on the variable `receiver`, when `measured`.

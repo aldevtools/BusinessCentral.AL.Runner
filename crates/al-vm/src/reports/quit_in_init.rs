@@ -51,7 +51,7 @@ impl Session {
                 }
                 self.refuse_after_kept_quit(&rc)?;
                 // Still initialized here after OnInitReport raised: this use did not run it again, and no later one does.
-                if rc.borrow().initialized {
+                if rc.borrow().initialized && !rc.borrow().rerun {
                     self.report.keep_raised_init(&rc);
                 }
                 // Used again after a Run, it is a new instance: OnInitReport runs.
