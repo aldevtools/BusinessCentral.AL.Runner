@@ -24,6 +24,9 @@ pub(super) struct OutsideFilters {
     /// The page's own events, by the raises in the code of the page and of its extensions (corpus PR 2870
     /// `TestFilter_SetFilter_SubEvent*`).
     pub own: Vec<String>,
+    /// `own`, and the page's local events that no code raises (corpus PR 3128 "XA R3 WFM Tests", the event OnRaised of every
+    /// page).
+    pub own_or_unraised: Vec<String>,
     /// The events of the page and of its extensions, by the raises in the whole program.
     pub all: Vec<String>,
 }
@@ -39,15 +42,17 @@ pub(super) fn events_outside_filters(engine: &Engine, object: usize) -> Arc<Outs
         .entry(object)
         .or_insert_with(|| {
             Arc::new(OutsideFilters {
-                own: find(engine, object, true),
-                all: find(engine, object, false),
+                own: find(engine, object, true, false),
+                own_or_unraised: find(engine, object, true, true),
+                all: find(engine, object, false, false),
             })
         })
         .clone()
 }
 
-/// `own`: only the events that the page itself declares, and only the callers on the page and its extensions.
-fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
+/// `own`: only the events that the page itself declares, and only the callers on the page and its extensions. `unraised`: a
+/// local event without a caller counts too.
+fn find(engine: &Engine, object: usize, own: bool, unraised: bool) -> Vec<String> {
     let program = &engine.program;
     let Some(page) = program.objects[object].page.as_ref() else {
         return Vec::new();
@@ -74,9 +79,8 @@ fn find(engine: &Engine, object: usize, own: bool) -> Vec<String> {
         own.then(|| std::iter::once(object).chain(page.extensions.iter().copied()).collect());
     let raises = raised_by.values().flatten().copied().collect();
     let callers = Callers::of(engine, raises, &entries, on_page.as_deref());
-    // No code raises a local event without a caller (corpus PR 3128 "XA R3 WFM Tests", the event OnRaised of every page).
     let never_raised = |at: RoutineAt| {
-        program.objects[at.0].routines[at.1].local && callers.by_routine.get(&at).is_none_or(Vec::is_empty)
+        unraised && program.objects[at.0].routines[at.1].local && callers.by_routine.get(&at).is_none_or(Vec::is_empty)
     };
     let outside = |sites: &Vec<RoutineAt>| {
         sites

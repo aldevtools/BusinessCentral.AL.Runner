@@ -350,7 +350,7 @@ impl Session {
         st: &St,
         rec: &Rec,
         filter: &al_builtins::filter::FieldFilter,
-    ) -> Option<String> {
+    ) -> Option<(String, Assumption)> {
         let s = st.borrow();
         let r = rec.borrow();
         let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet);
@@ -374,8 +374,7 @@ impl Session {
             }
             _ => return None,
         };
-        al_builtins::assumptions::assume(Assumption::TestfilterEqTextExtendedWorksheet);
-        Some(text)
+        Some((text, Assumption::TestfilterEqTextExtendedWorksheet))
     }
 
     /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
@@ -462,11 +461,24 @@ impl Session {
         let invoke = TestCall::Other(PageMethod::Invoke);
         let steps = &calls[writes..];
         let extension_write = steps.iter().any(|c| self.writes_extension_variable(st, *c));
-        // An action may also run later or not at all (corpus PR 3128 "XA R3 WFM Tests"/Kept_Replaced_Bool, NewEmpty_*); after a
-        // write of the test it comes first.
-        (steps.first() == Some(&invoke) || (writes == 0 && !extension_write))
-            && steps.iter().all(|c| *c == invoke || step(c))
-            && !(unserved && extension_write)
+        if unserved && extension_write {
+            return false;
+        }
+        if matches!(steps, [first, rest @ ..] if *first == invoke && rest.iter().all(step)) {
+            return true;
+        }
+        if writes > 0 || extension_write {
+            return false;
+        }
+        // Behind a trapped Run() an action may also run later or not at all (corpus PR 3128 "XA R3 WFM Tests"/
+        // Kept_Replaced_Bool, RowTemp_*); on a page the test opened without OnOpenPage the text may be the first call, after
+        // the `P.Filter` it is typed on (NewEmpty_*_Edit).
+        if st.borrow().trapped_variable_run_edit() {
+            steps.iter().all(|c| *c == invoke || step(c))
+        } else {
+            steps.iter().all(|c| *c == TestCall::Page(PageMethod::Filter))
+                && !self.declares_or_ext_declares(st, "onopenpage")
+        }
     }
 
     /// Whether page `st` with Rec `rec` is as the Worksheets of corpus PR 2822 (`HxfXaObjects.al`, extended by
@@ -545,8 +557,8 @@ impl Session {
         self.unwatched_reads(st, false)
     }
 
-    /// `extended_reads_measured`; with `inserts`, a page that allows inserts may have static subscribers to its own events too
-    /// (a Boolean or trapped '=' text: corpus PR 3128 "XA R3 WFM Tests"/New_InsSub_Edit, New_InsSub_Trap).
+    /// `extended_reads_measured`; with `inserts`, a page that allows inserts may have static subscribers to its own events too,
+    /// and a local event of the page that no code raises counts (a Boolean or trapped '=' text: corpus PR 3128 "XA R3 WFM Tests"/New_InsSub_Edit, New_InsSub_Trap).
     pub(super) fn unwatched_reads(&self, st: &St, inserts: bool) -> bool {
         let engine = self.engine();
         let within =
@@ -560,7 +572,12 @@ impl Session {
         let page_as_bc = st.borrow().validation_left != ValidationLeft::Unserved;
         let events_no_filter_raises = || {
             let outside = super::event_raise_sites::events_outside_filters(&engine, object);
-            let own: Vec<&str> = outside.own.iter().map(String::as_str).collect();
+            let own = if inserts {
+                &outside.own_or_unraised
+            } else {
+                &outside.own
+            };
+            let own: Vec<&str> = own.iter().map(String::as_str).collect();
             let all: Vec<&str> = outside.all.iter().map(String::as_str).collect();
             engine.events.only_subscribed_to(object, &own, |s| !s.manual)
                 || (no_insert && page_as_bc && engine.events.only_subscribed_to(object, &all, |_| true))
