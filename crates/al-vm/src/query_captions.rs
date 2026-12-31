@@ -122,8 +122,19 @@ impl Session {
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
+        self.caption_in_languages(t, field, &self.caption_languages()?)
+    }
+
+    /// [`Self::caption_without_class`] of a field that is not a system field, searched in `languages`, first one first.
+    pub(crate) fn caption_in_languages(
+        &self,
+        t: &TableDef,
+        field: usize,
+        languages: &[i32],
+    ) -> Result<String, String> {
+        let f = &t.fields[field];
         let sources = self.caption_sources(t, field)?;
-        for language in self.caption_languages()? {
+        for &language in languages {
             let [own, primary] = language_names(language);
             for (code, culture) in [own, primary].into_iter().flatten() {
                 if let Some(text) = self.caption_entry(&sources, code, culture)? {

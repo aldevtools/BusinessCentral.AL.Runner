@@ -535,9 +535,8 @@ pub(crate) struct Dataset {
     /// The culture name of the run's language when it is not the session's en-US (`de-DE` for 1031: report/
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031), written in the header and on the top data items.
     pub language: Option<String>,
-    /// The language the report instance held at the start of this SaveAs, when the dataset is in it
-    /// (`reports/held_language.rs`): no later assignment changes the dataset.
-    pub held_language: Option<i32>,
+    /// What gave the dataset `language` (`reports/dataset_language.rs`).
+    pub language_source: crate::reports::dataset_language::LanguageSource,
     /// An element written, whatever its kind.
     pub rows: usize,
     /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).

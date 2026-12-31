@@ -750,6 +750,9 @@ pub struct Report {
     /// The `labels` section: (name, text) in declaration order. An empty text reads as the name.
     #[serde(default)]
     pub labels: Vec<(String, String)>,
+    /// The `labels` section has a `label(Name; ENU = ...)`, which `labels` leaves out.
+    #[serde(default)]
+    pub unread_labels: bool,
     /// Why `Report.SaveAs(.., Xml, ..)` cannot write this report's dataset (a section or property
     /// whose effect on the dataset no test pins); empty = it can.
     #[serde(default)]
@@ -944,6 +947,9 @@ pub struct ReportExt {
     /// The `labels` section of the extension: (name, text) in declaration order.
     #[serde(default)]
     pub labels: Vec<(String, String)>,
+    /// As `Report::unread_labels`.
+    #[serde(default)]
+    pub unread_labels: bool,
 }
 
 /// The columns an `add(Item)` block of a reportextension gives a data item.

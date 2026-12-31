@@ -2443,7 +2443,8 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
-        self.hold_dataset_language(&mut fresh, &inst, variable_language.is_some());
+        let surrounding = self.surrounding_report_language(&inst, variable_language);
+        self.start_dataset_language(&mut fresh, &inst, variable_language, surrounding);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -2461,7 +2462,8 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language(&inst, variable_language, variable_language.is_some());
+        let around = variable_language.or(surrounding);
+        let outer_language = self.begin_report_language(&inst, around, variable_language.is_some());
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
@@ -3242,9 +3244,9 @@ impl Session {
                 push(label, &mut labels);
             }
         }
-        for label in &schema.report().labels {
-            labels.push((self.dataset_report_label(schema.object, label), false));
-        }
+        let base = schema.report();
+        let declared = self.dataset_report_labels(schema, schema.object, &base.labels, base.unread_labels);
+        labels.extend(declared.into_iter().map(|l| (l, false)));
         let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
@@ -3258,7 +3260,8 @@ impl Session {
             for label in captions {
                 push(label, &mut labels);
             }
-            labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
+            let declared = self.dataset_report_labels(schema, e, &x.labels, x.unread_labels);
+            labels.extend(declared.into_iter().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
         if contributing > 1 && !one_label_each {
@@ -3556,7 +3559,7 @@ mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]
 mod header_tests;
-mod held_language;
+pub(crate) mod dataset_language;
 mod html_record;
 pub(crate) mod item_view;
 mod object_id;
