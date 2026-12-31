@@ -48,7 +48,7 @@ CTX Clock Route Tests::RequestPage_TimeTexts	ASSUMED evaluate-time-separated-for
 CTX Clock Route Tests::RequestPage_YearTwo	ASSUMED testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
 NB Clock Shapes Tests::Lookup_CardFieldRefused	ASSUMED testpage-typed-clock-text (corpus PR 3118)
 NB Clock Shapes Tests::Lookup_ListRepeaterVariable	ASSUMED testpage-typed-clock-text (corpus PR 3118)
-NB Clock Shapes Tests::Lookup_RequestPageWithTableEmptyText	ASSUMED ran-after-refused-step,testpage-typed-clock-text (corpus PR 3118)
+NB Clock Shapes Tests::Lookup_RequestPageWithTableEmptyText	ASSUMED testpage-typed-clock-text (corpus PR 3118)
 NB Clock Shapes Tests::Typed_FourBlanks	ASSUMED evaluate-time-separated-forms,ran-after-refused-step,testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
 NB Clock Shapes Tests::Typed_IsoDate	ASSUMED evaluate-time-separated-forms,ran-after-refused-step,testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
 NB Clock Shapes Tests::Typed_NoBlankTwoDigitYear	ASSUMED ran-after-refused-step,testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
@@ -59,3 +59,4 @@ NB Clock Shapes Tests::Typed_TimeHour24Refused	ASSUMED testpage-typed-clock-text
 NB Clock Shapes Tests::Typed_WithoutDateColonIsDate	ASSUMED ran-after-refused-step,testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
 NB Clock Shapes Tests::Typed_WithoutDateDayOfMonth	ASSUMED ran-after-refused-step,testpage-typed-clock-text,testpage-typed-date-text (corpus PR 3118)
 NB Clock Tests::PageTime_ThreeDigits_Refused	ASSUMED testpage-typed-clock-text (corpus PR 3118)
+NB Clock Shapes Tests::Typed_DateWordTabAloneKeepsMain	ASSUMED ran-after-refused-step (the same refusal as on main; only the list of earlier refused tests differs)
