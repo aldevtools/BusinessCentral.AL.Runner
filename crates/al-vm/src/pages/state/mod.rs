@@ -22,6 +22,7 @@ pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
+mod editable_left;
 mod list_view;
 mod lookup_left;
 mod marked_action;
@@ -38,8 +39,9 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
+pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, RowGoneBy, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use editable_left::{EditableLeft, LeftValue};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -474,6 +476,12 @@ pub struct PageState {
     /// The save of a changed row failed on a page whose ModifyAllowed is false (`SaveAbort`): the change stays shown, nothing is
     /// stored and a Next no longer moves (corpus:"LT Y80 Modify Denied Tests" Y80_MD_List_Set_Next_Next).
     pub save_aborted: bool,
+    /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
+    /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
+    pub save_failed_beside_action: bool,
+    /// A TestField error ended the save before an action of this page: its later actions do not run (`dirty_step.rs`
+    /// `hold_save_error`), until a SetValue.
+    pub test_field_holds_actions: bool,
     /// `Visible` of each control as it was when the page opened (the property is frozen then,
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged).
     pub frozen_visible: Vec<bool>,
@@ -682,6 +690,8 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// What OnInit and the opens before this one left for the OK of a lookup run (`lookup_ok_assigned.rs`).
+    pub editable_left: EditableLeft,
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
@@ -803,6 +813,9 @@ pub struct PageState {
     /// The call depth (`Session::frames`) at which the client's save of this page's row last failed, cleared before each step
     /// the client saves for: tells the save before a step from a save the step's own code made.
     pub save_failure_depth: Option<usize>,
+    /// The call depth of the client's save before an action whose every error is held (`dirty_step.rs` `saves_before_action`);
+    /// set only while that save can run.
+    pub save_before_action_depth: Option<usize>,
     /// The client's save of this page's row before a step failed (pages/actions/Y45SaveBeforeAction.al:1808
     /// Card_ModifyError_Action_PageState): the page keeps the edit and one validation error; see `pages/dirty_step.rs`.
     pub save_failed: bool,
@@ -947,6 +960,7 @@ pub struct PageState {
     pub part_kept_view: PartKeptView,
     /// What a part without a source table shows after its host moved (`part_shown_vars.rs`).
     pub shown_vars: crate::pages::part_shown_vars::ShownVars,
+    pub hidden_ask: crate::pages::hidden_part_update::HiddenAsk,
     /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
     /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
     pub part_open_row: Option<Vec<Value>>,
@@ -1120,6 +1134,8 @@ pub struct PageState {
     pub updates_asked: u32,
     /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
     pub saves_asked: u32,
+    /// The header refill of the OnValidate running now, when the page stood in a measured shape before it (`header_refill.rs`).
+    pub header_refill: Option<crate::pages::header_refill::HeaderRefill>,
     /// The client's place on this part after a host action moved `Rec` and replaced no filter (`client_part_filters.rs`).
     pub client_place: Option<crate::pages::client_part_filters::ClientPlace>,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
@@ -1401,6 +1417,9 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
+    /// The page is caught by a trap: the Page variable that ran it had an instance already, so code of the page ran on it
+    /// before `Run()` (a procedure of the page, which `code_calls` does not count).
+    pub trapped_built_variable: bool,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
@@ -1961,8 +1980,10 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
+        self.keep_editable_left();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
+        self.close.refusal_if_query_raises = None;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
@@ -2024,23 +2045,32 @@ pub enum OpenEditable {
     Unset,
     /// One assignment, in OnOpenPage, of this value.
     InOpenPage(bool),
-    /// An assignment in OnInit, or more than one.
+    /// At most one assignment in OnInit, then any number in OnOpenPage: the OnInit value and the last OnOpenPage one.
+    Assigned { init: Option<bool>, open: Option<bool> },
+    /// More than one assignment in OnInit.
     Other,
 }
 
 impl OpenEditable {
     /// Page code assigns `on` while the page opens.
     pub(crate) fn assigned(self, on: bool) -> Self {
+        let open = Some(on);
         match self {
             OpenEditable::Unset => OpenEditable::InOpenPage(on),
-            _ => OpenEditable::Other,
+            OpenEditable::InOpenPage(_) => OpenEditable::Assigned { init: None, open },
+            OpenEditable::Assigned { init, .. } => OpenEditable::Assigned { init, open },
+            OpenEditable::Other => OpenEditable::Other,
         }
     }
 
-    /// OnInit has run: an assignment made in it is `Other`.
+    /// OnInit has run: what was assigned so far was assigned in it.
     pub(crate) fn after_init(self) -> Self {
         match self {
             OpenEditable::Unset => OpenEditable::Unset,
+            OpenEditable::InOpenPage(on) => OpenEditable::Assigned {
+                init: Some(on),
+                open: None,
+            },
             _ => OpenEditable::Other,
         }
     }

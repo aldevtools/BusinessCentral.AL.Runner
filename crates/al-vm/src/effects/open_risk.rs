@@ -94,7 +94,7 @@ fn fixed_length(ty: &RtType) -> bool {
 }
 
 /// The class and method of builtin `id` (`Text.StrSubstNo#1` gives `("Text", "StrSubstNo")`).
-fn class_method(id: BuiltinId) -> (&'static str, &'static str) {
+pub(crate) fn class_method(id: BuiltinId) -> (&'static str, &'static str) {
     let id = id.written_base();
     let name = id.name().split('#').next().unwrap_or(id.name());
     name.split_once('.').unwrap_or(("", name))
@@ -163,6 +163,39 @@ impl Engine {
         known.insert((object, routine), found.clone());
         found
     }
+
+    fn local_ty(&self, at: (usize, usize), slot: usize) -> Option<&RtType> {
+        self.program.objects[at.0].routines[at.1]
+            .locals
+            .get(slot)
+            .map(|s| &s.ty)
+    }
+
+    /// The declared type of `place` in routine `at`: a local, a global of the routine's object, an element of an array of
+    /// those, or a field of a record held in one.
+    pub(crate) fn place_ty(&self, place: &Place, at: (usize, usize)) -> Option<&RtType> {
+        let objects = &self.program.objects;
+        match place {
+            Place::Local(n) => self.local_ty(at, *n),
+            Place::Global(n) => objects[at.0].globals.get(*n).map(|g| &g.ty),
+            Place::RecGlobal(_, o, n) => objects.get(*o)?.globals.get(*n).map(|g| &g.ty),
+            Place::Index(inner, _) => match self.place_ty(inner, at)? {
+                RtType::Array(_, el) => Some(el),
+                _ => None,
+            },
+            Place::Field(inner, pos) => match self.place_ty(inner, at)? {
+                RtType::Record(t, _) => objects
+                    .get(*t as usize)?
+                    .table
+                    .as_ref()?
+                    .fields
+                    .get(*pos)
+                    .map(|f| &f.ty),
+                _ => None,
+            },
+            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
+        }
+    }
 }
 
 impl Walk<'_> {
@@ -190,45 +223,12 @@ impl Walk<'_> {
         Ok(())
     }
 
-    fn local_ty(&self, at: (usize, usize), slot: usize) -> Option<&RtType> {
-        self.engine.program.objects[at.0].routines[at.1]
-            .locals
-            .get(slot)
-            .map(|s| &s.ty)
-    }
-
-    /// The declared type of `place` in routine `at`: a local, a global of the routine's object, an element of an array of
-    /// those, or a field of a record held in one.
-    fn place_ty(&self, place: &Place, at: (usize, usize)) -> Option<&RtType> {
-        let objects = &self.engine.program.objects;
-        match place {
-            Place::Local(n) => self.local_ty(at, *n),
-            Place::Global(n) => objects[at.0].globals.get(*n).map(|g| &g.ty),
-            Place::RecGlobal(_, o, n) => objects.get(*o)?.globals.get(*n).map(|g| &g.ty),
-            Place::Index(inner, _) => match self.place_ty(inner, at)? {
-                RtType::Array(_, el) => Some(el),
-                _ => None,
-            },
-            Place::Field(inner, pos) => match self.place_ty(inner, at)? {
-                RtType::Record(t, _) => objects
-                    .get(*t as usize)?
-                    .table
-                    .as_ref()?
-                    .fields
-                    .get(*pos)
-                    .map(|f| &f.ty),
-                _ => None,
-            },
-            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
-        }
-    }
-
     /// Whether `e` is known to give a Text or Code: a text constant or label, a Text or Code variable or field, a listed
     /// Text or Record method or Format, a call of a procedure that returns Text or Code, or a `+` of two such.
     fn text_valued(&self, e: &Expr, at: (usize, usize)) -> bool {
         match e {
             Expr::Const(Const::Text(_)) => true,
-            Expr::Load(p) => matches!(self.place_ty(p, at), Some(RtType::Text(_) | RtType::Code(_))),
+            Expr::Load(p) => matches!(self.engine.place_ty(p, at), Some(RtType::Text(_) | RtType::Code(_))),
             Expr::Convert(RtType::Text(_) | RtType::Code(_), inner) => self.text_valued(inner, at),
             Expr::Binary(BinOp::Add, a, b) => self.text_valued(a, at) && self.text_valued(b, at),
             Expr::Builtin { id, .. } => match class_method(*id) {
@@ -251,7 +251,7 @@ impl Walk<'_> {
     /// A write: only to a local of routine `at` of a type without a length.
     pub(super) fn strict_place(&self, place: &Place, at: (usize, usize)) -> Found {
         match place {
-            Place::Local(n) if self.local_ty(at, *n).is_some_and(|t| !fixed_length(t)) => Ok(()),
+            Place::Local(n) if self.engine.local_ty(at, *n).is_some_and(|t| !fixed_length(t)) => Ok(()),
             Place::Local(_) => Err("writes a local Text or Code of a fixed length".into()),
             _ => Err("writes a variable that outlives the call, or an element or field of one".into()),
         }
@@ -428,7 +428,7 @@ impl Walk<'_> {
             Some(Arg::Ref(p) | Arg::Value(Expr::Load(p))) => p,
             _ => return Err(()),
         };
-        let Some(RtType::Record(t, _)) = self.place_ty(place, at) else {
+        let Some(RtType::Record(t, _)) = self.engine.place_ty(place, at) else {
             return Err(());
         };
         let schema = self

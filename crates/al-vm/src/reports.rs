@@ -581,7 +581,11 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, id_alone);
+                let run = |s: &mut Self| {
+                    s.report_start_gate(&inst, &schema, permission_gates::StartKind::Run, id_alone)?;
+                    let enters = s.report_enter_world(&schema, window, ReportCall::of_static(modal, id_alone))?;
+                    s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
+                };
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), id_alone, run)
                     .map(|()| Value::Null)
             }
@@ -641,7 +645,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None, false)
+                self.report_run_unshown(&inst, &schema, Entry::Print, None)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -1291,29 +1295,24 @@ impl Session {
 
     // ------------------------------------------------------------------ the run
 
-    /// `record_ref`: the RecordRef of an Execute with parameters, whose view the run applies after them (`report_body`). `id_alone`: the
-    /// start is `Report.Run(Id)` or `Report.RunModal(Id)` with nothing else (`report_start_gate`).
-    fn report_run(
+    /// The run of an Execute or a Print, which show no request page. `record_ref`: the RecordRef of an Execute with parameters, whose
+    /// view the run applies after them (`report_body`).
+    fn report_run_unshown(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         entry: Entry,
-        window: bool,
         record_ref: Option<Value>,
-        id_alone: bool,
     ) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, id_alone)?;
-        self.report.print_only_if_detail = false;
-        // `window` says whether the request page opens: the instance's UseRequestPage, which falls
-        // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
-        // request page "defaults to true"), or a static call's RequestWindow. A report without a
-        // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
-        let shows_page = entry == Entry::Run && window;
-        let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
-        self.report_run_entered(inst, schema, entry, window, enters, record_ref)
+        self.report_start_gate(inst, schema, permission_gates::StartKind::Run, false)?;
+        let enters = self.report_enter_world(schema, false, ReportCall::Other)?;
+        self.report_run_entered(inst, schema, entry, false, enters, record_ref)
     }
 
-    /// `report_run` once the transaction world is decided (`enters`).
+    /// The run once its transaction world is decided (`enters`). `window` says whether the request page opens: the instance's
+    /// UseRequestPage, which falls back on the report's property (the file header of corpus:"Test TxModel Report Run",
+    /// corpus:"Test TxModel Report Run"/BaseExists: a report with a request page "defaults to true"), or a static call's RequestWindow. A
+    /// report without a requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
     fn report_run_entered(
         &mut self,
         inst: &Inst,
@@ -1602,6 +1601,11 @@ impl Session {
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
                     match (self.no_valid_layout(schema)?, closed) {
                         (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
+                        // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
+                        (None, _) if schema.report().excel_rendering_default() => {
+                            let why = schema.report().output.first().cloned().unwrap_or_default();
+                            self.run_without_output(schema, &why)?;
+                        }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
                             return unsupported(format!(
@@ -2470,8 +2474,13 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
-        let plain_call = parameters.is_empty() && record_ref.is_none();
-        let mut fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
+        let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
+        if matches!(kind, dataset::SaveKind::WordPdfRecordRef)
+            && !self.word_pdf_input(schema.object, schema.report(), record_ref)
+        {
+            kind = dataset::SaveKind::Other;
+        }
+        let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         let outer = self.report.dataset.replace(fresh);
@@ -2534,8 +2543,8 @@ impl Session {
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let failed = failed.after((&output, layout), changes);
-                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
-                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                let ready = (custom.is_none(), self.document_ready_seen(document_ready, bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, ready), written)? {
                     return self.false_or_raise(e, result_used);
                 }
                 self.save_trigger_error(e, &schema, failed)
@@ -3435,7 +3444,6 @@ impl Session {
         let mut schema_type = None;
         let mut data = dataset::DataFileText::Same;
         let region = self.report.dataset.as_ref().and_then(|d| d.region.clone());
-        // A column of the report itself, not one a reportextension adds (`blob_column.rs`, `media_field`).
         let own = self.engine.program.objects[object].report.is_some();
         let (regional, media) = (region.is_some(), self.media_field(&t, c, own));
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
@@ -3480,7 +3488,14 @@ impl Session {
             Value::Text(s) | Value::TextConst(s, _) | Value::Code(s) => {
                 schema_type = Some("xs:string");
                 let own_field = c.field.filter(|_| own).and_then(|f| t.as_ref()?.fields.get(f));
-                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field)?
+                let own_source = (own && s.contains("\r\n"))
+                    .then(|| {
+                        let report = &self.engine.program.objects[object];
+                        let source = report.routines[routine].body.stmts().as_slice();
+                        dataset::word_global::measured(report, source).then_some(source)
+                    })
+                    .flatten();
+                Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field, own_source)?
             }
             // A SaveAsXml data file writes a Boolean as `xs:boolean`, `true` or `false`, and a Date as `xs:dateTime` at midnight
             // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).

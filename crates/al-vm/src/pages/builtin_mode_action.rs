@@ -75,7 +75,7 @@ impl Session {
             PageMethod::Invoke => {
                 if applies {
                     let mode = if edit { PageMode::Edit } else { PageMode::View };
-                    return self.switch_mode(st, mode);
+                    return self.switch_mode_and_read(st, mode);
                 }
                 Ok(Value::Null)
             }

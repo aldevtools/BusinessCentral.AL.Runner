@@ -23,6 +23,14 @@ use rust_decimal::Decimal;
 /// FormatLengthNumberRegion.al, not yet pinned); the named character groups the digits, as on `<Integer>`.
 const THOUSAND_AND_CHARACTER: &str = "<Integer Thousand><1000Character,,>";
 
+/// The strings measured with a `<1000Character>` before `<Integer Thousand>`: the character changes nothing, the groups keep the
+/// default separator (`1,234.5678`) or the region's (assumption `decimal-field-format-string`, on a Decimal variable, a field
+/// and a FieldRef; regions: `region::measured`).
+const CHARACTER_BEFORE_THOUSAND: [&str; 2] = [
+    "<1000Character,.><Integer Thousand><Decimals>",
+    "<1000Character, ><Integer Thousand><Decimals>",
+];
+
 /// One code of a template of this family.
 enum Code {
     Sign,
@@ -33,11 +41,13 @@ enum Code {
 }
 
 /// The text of `value` for `template`, or `None` when the template is not one of this family (the caller refuses or reads it
-/// otherwise). `Some(Err(()))` is the invalid-format error.
+/// otherwise). `Some(Err(()))` is the invalid-format error. A field's `min_decimals` show in `<Decimals>`, its `negative_zero`
+/// in `<Sign>` (assumption `decimal-field-format-string`).
 pub(super) fn format(
     value: Decimal,
     whole_number_type: bool,
     template: &str,
+    (min_decimals, negative_zero, _): super::FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, ()>> {
     let mut codes = Vec::new();
@@ -80,6 +90,10 @@ pub(super) fn format(
     if thousand.is_none() && comma.is_none() {
         return None;
     }
+    if CHARACTER_BEFORE_THOUSAND.contains(&template) && !whole_number_type && super::region::measured(ctx) {
+        assume(Assumption::DecimalFieldFormatString);
+        thousand = None;
+    }
     let integers = codes
         .iter()
         .filter(|c| matches!(c, Code::Integer | Code::IntegerThousand))
@@ -101,6 +115,7 @@ pub(super) fn format(
     if both {
         assume(Assumption::FormatLengthNumberString);
     }
+    let (thousands, region_point) = crate::format::region_separators(!whole_number_type, ctx);
     let named_point = match comma {
         Some((c, true)) => Some(c),
         _ => None,
@@ -112,7 +127,7 @@ pub(super) fn format(
         let mut out = String::new();
         for c in &codes {
             match c {
-                Code::Sign if value.is_sign_negative() && !value.is_zero() => out.push('-'),
+                Code::Sign if negative_zero || (value.is_sign_negative() && !value.is_zero()) => out.push('-'),
                 Code::Sign => {}
                 Code::Integer => out.push_str(&grouped(abs.trunc(), thousand)),
                 Code::IntegerThousand => {
@@ -122,11 +137,11 @@ pub(super) fn format(
                     let digits = abs.fract().normalize().to_string();
                     let digits = digits.strip_prefix("0.").unwrap_or("");
                     match width {
-                        None if !digits.is_empty() => {
+                        None if digits.is_empty() && min_decimals == 0 => {}
+                        None => {
                             out.push(point);
-                            out.push_str(digits);
+                            out.push_str(&format!("{digits:0<width$}", width = min_decimals as usize));
                         }
-                        None => {}
                         Some(w) if digits.len() > w - 1 => out.push_str(&"*".repeat(*w)),
                         Some(w) => {
                             out.push(point);
@@ -138,10 +153,9 @@ pub(super) fn format(
         }
         out
     };
-    let (thousands, point) = crate::format::region_separators(ctx);
-    let out = write(thousands, point);
+    let out = write(thousands, region_point);
     // A text the region changes is assumed.
-    super::assume_region_text(&out, &write(',', '.'));
+    super::assume_region_text(&out, &write(',', '.'), ctx);
     Some(Ok(out))
 }
 

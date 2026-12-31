@@ -258,6 +258,7 @@ mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
 mod param_read;
+mod part_close_order;
 mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;
@@ -299,6 +300,7 @@ pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;
+mod close_without_row;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
@@ -370,6 +372,7 @@ mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
+mod lookup_ok_assigned;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
@@ -377,6 +380,7 @@ mod marked_only_action;
 mod marked_refill_goto;
 mod modal_after_action;
 mod modal_answer;
+mod modify_code_reports;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
@@ -386,6 +390,7 @@ mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
+pub(crate) use open::PageOpenDenial;
 pub(crate) mod pinned_shape;
 pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;
@@ -404,8 +409,10 @@ mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
+pub(crate) mod header_refill;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
+pub(crate) mod hidden_part_update;
 mod host_moved_part_rec;
 mod list_card_action;
 mod moved_rec_actions;
@@ -452,6 +459,8 @@ pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
+pub(crate) use modify_code_reports::ModifyCode;
+pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -519,6 +528,16 @@ impl Session {
     /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
     /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        self.every_page_holding_image(rc, false, measured)
+    }
+
+    /// The same check for TransferFields also considers the page's previous record.
+    pub(crate) fn every_page_holding_image(
+        &self,
+        rc: &Rec,
+        include_previous: bool,
+        measured: impl Fn(&PageState) -> bool,
+    ) -> bool {
         let objects = &self.engine.program.objects;
         self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
@@ -530,7 +549,8 @@ impl Session {
             let Ok(inst) = inst.try_borrow() else {
                 return false;
             };
-            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let same = |i| matches!(inst.globals.get(i), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let holds = same(slot) || (include_previous && objects[s.object as usize].xrec_slot.is_some_and(same));
             !holds || measured(&s)
         })
     }
