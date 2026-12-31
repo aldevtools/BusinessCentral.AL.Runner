@@ -202,7 +202,7 @@ impl Session {
             let found = self
                 .link_filters(st, control, &part, link)
                 .and_then(|(filters, fields)| {
-                    let probe = Rc::new(RefCell::new(self.page_rec(&part).borrow().clone()));
+                    let probe = Rc::new(RefCell::new(self.page_rec(&part).borrow().working_copy()));
                     {
                         let mut p = probe.borrow_mut();
                         p.filters
@@ -390,7 +390,7 @@ impl Session {
         let Some(id) = self.system_id_field(rec)? else {
             return Ok(None);
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         self.ret_used = true;
         Ok(
@@ -611,7 +611,7 @@ impl Session {
     /// neither.
     pub(super) fn row_beside_gone_row(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         for direction in ["<", ">"] {
-            let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+            let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
             probe.borrow_mut().position = None;
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text(direction.into())])?;

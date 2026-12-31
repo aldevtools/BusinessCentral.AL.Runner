@@ -213,7 +213,7 @@ pub struct MovedRecOpen {
     /// names it.
     pub changes: u64,
     /// Rec's view: filters, key, order and MarkedOnly.
-    pub view: RecordState,
+    pub view: std::rc::Rc<RecordState>,
     /// The row is the first of the view: the mark lasts through the calls the cells made on row 1 alone
     /// (`moved_rec_actions.rs` `moved_rec_unmark_row_one`).
     pub row_one: bool,
@@ -250,7 +250,7 @@ pub enum CodeInsertedSave {
 /// (`code_inserted_coded.rs`) the code may write other tables, so `rows` holds every stored row of the page's table instead.
 #[derive(Debug, Clone)]
 pub struct SavedView {
-    pub rec: RecordState,
+    pub rec: std::rc::Rc<RecordState>,
     pub writes: (i64, u64),
     pub rows: Option<Vec<Vec<Value>>>,
     /// The save ran code that is not a pinned page's under the effect gate of `code_inserted_extra.rs`: between the save and

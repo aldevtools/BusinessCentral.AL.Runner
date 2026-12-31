@@ -576,7 +576,7 @@ impl Session {
         };
         let (a, b) = (rc.try_borrow().ok()?, f.try_borrow().ok()?);
         // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
-        let mut with_filters = b.clone();
+        let mut with_filters = b.working_copy();
         with_filters.filters = a.filters.clone();
         with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
