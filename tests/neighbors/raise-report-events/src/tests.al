@@ -164,6 +164,17 @@ codeunit 50410 "RE Tests"
             Error('got %1, want %2', Got, Want);
     end;
 
+    // First, so that no earlier test of this codeunit can flag it on a binary that refuses one.
+    [Test]
+    procedure ProcessingOnlyRunRunModalExecute()
+    begin
+        Seed('');
+        Report.Run(Report::"RE Processing");
+        Report.RunModal(Report::"RE Processing");
+        Report.Execute(Report::"RE Processing", '');
+        Check('');
+    end;
+
     // corpus PR 3144, Forwards_Rdlc_CalledPerRoute; the triggers between them: corpus PR 2136, R9_ERun_X_vs_N
     [Test]
     procedure RdlcRun()
@@ -221,16 +232,6 @@ codeunit 50410 "RE Tests"
         Seed('');
         Report.Execute(Report::"RE Word", '');
         Check('PN;TR0/0/0;DLfalse;');
-    end;
-
-    [Test]
-    procedure ProcessingOnlyRunRunModalExecute()
-    begin
-        Seed('');
-        Report.Run(Report::"RE Processing");
-        Report.RunModal(Report::"RE Processing");
-        Report.Execute(Report::"RE Processing", '');
-        Check('');
     end;
 
     [Test]
@@ -472,6 +473,16 @@ codeunit 50421 "RE App Tests"
         Row.Insert();
     end;
 
+    // First, so that no earlier test of this codeunit can flag it on a binary that refuses one.
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure NoNameSet_ShownPage()
+    begin
+        Seed();
+        Commit();
+        Report.Run(Report::"RE With Page");
+    end;
+
     [Test]
     procedure NoNameSet_AllRoutes()
     begin
@@ -483,15 +494,6 @@ codeunit 50421 "RE App Tests"
         Report.RunModal(Report::"RE Word");
         Report.Execute(Report::"RE Word", '');
         Report.Run(Report::"RE Processing");
-    end;
-
-    [Test]
-    [HandlerFunctions('PageOk')]
-    procedure NoNameSet_ShownPage()
-    begin
-        Seed();
-        Commit();
-        Report.Run(Report::"RE With Page");
     end;
 
     [Test]

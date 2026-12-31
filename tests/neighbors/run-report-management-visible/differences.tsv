@@ -37,3 +37,4 @@ RV PaperTray Tests::SubscriberToForwardOfPaperTray	REFUSED a run of report "RV R
 RV PrinterName Tests::SubscriberToForwardOfPrinterName	REFUSED a run of report "RV Report" with a subscriber to
 RV Printers Tests::SubscriberToForwardOfSetupPrinters	REFUSED a run of report "RV Report" with a subscriber to
 RV SelectCode Tests::SubscriberToForwardOfSelectLayoutCode	REFUSED a run of report "RV Report" with a subscriber to
+RV PrintReady Tests::SubscriberToUnmeasuredForwardPrintReady	ASSUMED report-run-without-output

@@ -1,0 +1,30 @@
+# test	status
+RE Tests::RdlcRun	ASSUMED report-run-without-output
+RE Tests::RdlcRunModal	ASSUMED report-run-without-output
+RE Tests::RdlcExecute	ASSUMED report-run-without-output
+RE Tests::RdlcRunByVariable	ASSUMED report-run-without-output
+RE Tests::WordRun	ASSUMED report-run-without-output
+RE Tests::WordRunModal	ASSUMED report-run-without-output
+RE Tests::WordExecute	ASSUMED report-run-without-output
+RE Tests::ExcelRun	ASSUMED report-run-without-output
+RE Tests::NameRdlcRun	ASSUMED report-run-without-output
+RE Tests::NameRdlcRunModal	ASSUMED report-run-without-output
+RE Tests::NameRdlcExecute	ASSUMED report-run-without-output
+RE Tests::NameWordRun	ASSUMED report-run-without-output
+RE Tests::NameWordExecute	ASSUMED report-run-without-output
+RE Tests::TrayChangesNothing	ASSUMED report-run-without-output
+RE Tests::SuccessReachesThePlatformSubscriber	ASSUMED report-run-without-output
+RE Tests::PlatformSubscribersSeeTheirEvents	ASSUMED report-run-without-output
+RE Tests::RefusedAddedPrinterWithEmptyPayload	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::AddedPrinterWordExecute	ASSUMED ran-after-refused-step,report-run-without-output
+RE Tests::SaveAsPdf	ASSUMED ran-after-refused-step,report-pdf-placeholder,report-run-without-output
+RE Tests::RefusedNoRow	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedQuitInOnPreReport	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedBindingInOnPreReport	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedPrintReadySuccess	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedDownloadAfterReadySuccess	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedAddedPrinterWithPayload	REFUSED a run of report "RE Rdlc" with a subscriber to
+RE Tests::RefusedDownloadPayload	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+RE Tests::RefusedDownloadBesideOnPostReport	REFUSED a run of report "RE With Post" with a subscriber to
+RE App Tests::NoNameSet_AllRoutes	ASSUMED report-run-without-output
+RE App Tests::NameSet_PrintReadyFollows	ASSUMED report-run-without-output
