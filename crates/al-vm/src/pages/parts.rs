@@ -1371,7 +1371,11 @@ impl Session {
                     _ => Ok(false),
                 };
                 match landed {
-                    Ok(false) => self.load_first_row(child, mode, from_row).map(|()| false),
+                    Ok(false) => {
+                        let loaded = self.load_first_row(child, mode, from_row).map(|()| false);
+                        self.note_read_passed_by(host, child, moved);
+                        loaded
+                    }
                     r => r,
                 }
             }

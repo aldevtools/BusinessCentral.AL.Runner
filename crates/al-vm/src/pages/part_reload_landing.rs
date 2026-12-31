@@ -29,6 +29,9 @@ pub(crate) enum LastRowRead {
     Row(Vec<Value>),
     /// A test call moved in the part since its rows were read: the shown row is not it.
     TestMoved,
+    /// A read of the host's walk to another record loaded the part without serving it ([`Session::note_read_passed_by`]): the
+    /// shown row is not the one BC finds from at the record the host arrives on.
+    PassedBy,
 }
 
 /// A linked part around the save of a host edit that an action makes first (`part_host_update.rs`).
@@ -206,6 +209,28 @@ impl Session {
         Ok(())
     }
 
+    /// A part with OnAfterGetCurrRecord and a test filter of several values, loaded by a host read that passes a record by
+    /// (`GoToKey`): BC finds from the held line on each of those records and this load does not, so the record the host
+    /// arrives on would give neither BC's line nor main's. Main's answer stays for it.
+    pub(super) fn note_read_passed_by(&self, host: &St, child: &St, moved: bool) {
+        if !moved
+            || self.part_landing_measured(host, true)
+            || host.borrow().running_action.is_some()
+            || !self.declares(child, "onaftergetcurrrecord")
+        {
+            return;
+        }
+        let rec = self.page_rec(child);
+        let filtered = rec.borrow().filters.iter().any(|f| {
+            f.group != LINK_GROUP
+                && !names_one_value(f)
+                && child.borrow().test_filters.iter().any(|t| t.field == f.field)
+        });
+        if filtered {
+            child.borrow_mut().last_row_read = LastRowRead::PassedBy;
+        }
+    }
+
     /// The reload is one the cells hold: the host moved to another record, or it stayed and runs an action.
     pub(super) fn part_landing_measured(&self, host: &St, host_moved: bool) -> bool {
         match host_moved {
@@ -363,7 +388,10 @@ impl Session {
         // row it read, not from the one the test moved to (lines 10, 20, 30, on 20: 15 among 15, 25, 35, with
         // OnAfterGetRecord and with no row trigger; a local observation, not a corpus case). Main's answer stays.
         let curr_record = self.declares(child, "onaftergetcurrrecord");
-        if host_moved && matches!(held.last_read, LastRowRead::TestMoved) && !curr_record {
+        if host_moved
+            && (matches!(held.last_read, LastRowRead::PassedBy)
+                || matches!(held.last_read, LastRowRead::TestMoved) && !curr_record)
+        {
             return Ok(false);
         }
         let rec = self.page_rec(child);
