@@ -1,0 +1,5 @@
+# key	entry
+# Expected values: BC 28.5, standalone sweep of "My Company", al-runner issue 12177. The corpus PR number is still missing.
+NB ET Tests::Swept_Empty_Table	ASSUMED other-company-empty-tables,version-inherits-nearest-measured (corpus PR TBD)	29
+NB ET Tests::Swept_Empty_Table_Written_First	ASSUMED other-company-empty-tables,version-inherits-nearest-measured (corpus PR TBD)	29
+NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company,version-inherits-nearest-measured (corpus PR TBD)	29
