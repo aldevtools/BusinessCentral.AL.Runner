@@ -117,16 +117,8 @@ Enum members and typed ordinal	ordinals 1 2 3, =1	corpus-pr3128:"XA R3 WFM Tests
 # Round 5 (corpus PR 3128, "XA R5K Tests", "XA R5T Tests" and "XA R5L Tests", the 28 series only). Actions that filter or move,
 # a FactBox, a page extension and SourceTableView filters are in "XA R5L Tests". Also measured, and refused by main and here: a
 # static subscriber to the page's OnNewRecordEvent behind the =0 text (XA R5T Tests, S_Sub*).
-source of the trapped page	temporary	corpus-pr3128:"XA R4O Tests"/Open_TDesc_3_blank
-source of the trapped page	stored	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
-Rec before the trapped Run	blank, stored source	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_blank
-Rec before the trapped Run	blank, temporary source	corpus-pr3128:"XA R4O Tests"/Open_TDesc_3_blank
-Rec before the trapped Run	blank after SetCurrentKey	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_setkey
-Rec before the trapped Run	blank after Ascending(false)	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_ascfalse
-Rec before the trapped Run	blank after a filter	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_filter
-Rec before the trapped Run	blank through a page variable	corpus-pr3128:"XA R4O Tests"/Open_SDesc_3_pagevar
-Rec before the trapped Run	primary key assigned without a read	corpus-pr3128:"XA R4O Tests"/Open_SGrp_3_keyonly
-Rec before the trapped Run	a key no row has	corpus-pr3128:"XA R4O Tests"/Open_SNone_3_gone
+source of the trapped page	temporary	corpus-pr3128:"XA R5T Tests"/T_NewIns_Rows
+source of the trapped page	stored	corpus-pr3128:"XA R5T Tests"/S_OnOpenPage_Rows
 earlier filter, stored source	none	corpus-pr3128:"XA R4F Tests"/Text_S_NoFilter
 earlier filter, stored source	single value	corpus-pr3128:"XA R4F Tests"/Text_S_Single1
 earlier filter, stored source	range	corpus-pr3128:"XA R4F Tests"/Text_S_Range
@@ -164,23 +156,12 @@ code filter read by GetFilter	range by SetTableView	corpus-pr3128:"XA R5L Tests"
 code filter read by GetFilter	list of two by a procedure	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_ListOfTwo
 code filter read by GetFilter	range of two by a procedure	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_RangeOfTwo
 code filter read by GetFilter	list by SetTableView	corpus-pr3128:"XA R5L Tests"/GetFilter_S_SetTableView_List
-source of an assigned primary key	stored	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-source of an assigned primary key	temporary	corpus-pr3128:"XA R5K Tests"/AssignedKey_Temp_View_BoolAsc
-view of an assigned primary key	SourceTableView	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-view of an assigned primary key	code	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_Code_BoolAsc
-sorting of an assigned primary key	Boolean ascending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-sorting of an assigned primary key	Boolean descending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolDesc
-sorting of an assigned primary key	Integer ascending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_IntAsc
-sorting of an assigned primary key	Integer descending	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_IntDesc
-shape of an assigned primary key	composite primary key	NOT MEASURED not in the probe
-shape of an assigned primary key	Code, Text, Enum or Date sorting key	NOT MEASURED not in the probe
-shape of an assigned primary key	view filter on the sorting field	NOT MEASURED not in the probe
-shape of an assigned primary key	view set by SetTableView	NOT MEASURED not in the probe
-shape of an assigned primary key	Ascending(false) over a SourceTableView	NOT MEASURED not in the probe
-shape of an assigned primary key	descending key of the table	NOT MEASURED not in the probe
-shape of an assigned primary key	Integer primary key, Id range view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-row an assigned primary key names	below the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-row an assigned primary key names	in a gap of the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-row an assigned primary key names	above the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-row an assigned primary key names	inside the view	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
-row an assigned primary key names	no row has the key	corpus-pr3128:"XA R5K Tests"/AssignedKey_Stored_View_BoolAsc
+Enum member of a GetFilter	caption differs from the name	corpus-pr3128:"XA R5L Tests"/GetFilter_S_Procedure_ListOfTwo
+Enum member of a GetFilter	CaptionML	corpus-pr3128:"XA R5L Tests"/TestFilter_S_CaptionML
+Enum member of a GetFilter	enum extension value	corpus-pr3128:"XA R5L Tests"/TestFilter_S_ExtensionValue
+Enum member of a GetFilter	empty caption	corpus-pr3128:"XA R5L Tests"/TestFilter_S_EmptyCaption
+Enum member of a GetFilter	caption, a typed text	corpus-pr3128:"XA R5L Tests"/TestFilter_S_Caption
+# Stored source, trapped Run(), static subscriber to the page's integration event raised in OnOpenPage, OnNewRecord and an
+# action, rows and empty (standalone run, the 28 series, round 6): S_InsTrap_*, S_NoInsTrap_Rows* as BC. S_NoInsTrap_Empty*:
+# BC runs OnNewRecord after the action on the empty page before the text, the runner does not; the text itself as BC.
+# The row a trapped Worksheet opens on is not part of this change (al-runner issue 12646).
