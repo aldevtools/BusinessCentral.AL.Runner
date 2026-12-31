@@ -3,10 +3,11 @@
 //! value it holds then; `exit(value)` answers the value.
 //!
 //! The end of the body and the plain reads of a named return value are pinned (corpus:"LT QCR Branch Tests",
-//! corpus:"LT QCR Named Tests"). Only a plain `exit;` without a named return value, and a statement that hands a named one
-//! on by reference before a `:=` gave it a value, carry the mark.
+//! corpus:"LT QCR Named Tests"). A statement that hands a named one on by reference before a `:=` gave it a value carries
+//! the mark. A plain `exit;` without a named return value stays an exit without a value: al-vm `query_close_answer`
+//! (pages.rs) answers Yes for it and sets the mark where that decides the close.
 //!
-//! Entry point: `Lowerer::start_query_close_answer`, on the lowered body.
+//! Entry point: `start`, on the lowered body.
 
 use super::*;
 use al_builtins::assumptions::Assumption;
@@ -25,12 +26,8 @@ pub(super) fn applies(r: &ast::Routine, ret: Option<&RtType>) -> bool {
 }
 
 /// `body` with the answer that starts as Yes; `ret` is the local of a named return value.
-pub(super) fn start(body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>) -> Vec<S> {
+pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>) -> Vec<S> {
     let Some(ret) = ret else {
-        let mut body = rewrite(body, &mut |s, out| match s {
-            S::Exit(None) => out.extend([MARK, S::Exit(Some(yes()))]),
-            other => out.push(other),
-        });
         body.push(S::Exit(Some(yes())));
         return body;
     };
