@@ -2409,6 +2409,16 @@ mod tests {
     }
 
     #[test]
+    fn a_label_with_a_caption_ml_is_marked_unread() {
+        // The label is not read into the Labels block, so the dataset knows that one of its texts is missing.
+        let l = layout_of("report 1 R { dataset { } labels { A = 'x'; label(B; ENU = 'y', DEU = 'z'); } }");
+        assert!(l.unread_labels);
+        assert_eq!(l.labels, vec![("A".to_string(), "x".to_string())]);
+        let l = layout_of("report 1 R { dataset { } labels { A = 'x'; } }");
+        assert!(!l.unread_labels);
+    }
+
+    #[test]
     fn procedures_next_to_added_data_items_and_variables_are_accepted() {
         // Pinned by corpus:"W3 ExtProc Probe": a procedure called through a report variable runs on the
         // extension's instance of that variable.
