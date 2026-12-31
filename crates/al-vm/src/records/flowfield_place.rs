@@ -1,10 +1,11 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
-//! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that is refused or
-//! that a rollback takes back), `LockTable` on it, a new filter, a value assigned to the FlowField and `SelectLatestVersion`
-//! close the set, and then the FlowField's value in the buffer counts (assumption
-//! `flowfield-key-place-of-read`). A write that ends in any other error is not measured and keeps main's answer
-//! (`note_refused_write`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
+//! `CalcFields` changed the buffer. A stored write of the record's own table in the company it reads (also one that a rollback
+//! takes back), a `ModifyAll` or `DeleteAll` that finds no row, the measured refusals of a write, `LockTable` on the table, a
+//! new filter, a value assigned to the FlowField and `SelectLatestVersion` close the set, and then the FlowField's value in the
+//! buffer counts (assumption `flowfield-key-place-of-read`). A write that ends in any other error is not measured and keeps
+//! main's answer (`note_write_end`). A loop that changes nothing is pinned:
+//! corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
 //! corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder. Entry points: `place_of_read`, `note_key_read`.
 
 use super::*;
@@ -121,8 +122,8 @@ impl Session {
     }
 
     /// Notes that a write of `rec`'s table is asked of the database: its triggers have run, and whether the write finds a row
-    /// and may be stored is not decided yet. A write that is refused closes the set of rows of a loop as one that is stored
-    /// does; a trigger that raises first leaves it open. `ModifyAll` and `DeleteAll` note each row they write.
+    /// and may be stored is not decided yet. A write noted here closes the set of rows of a loop, stored or not; how a write
+    /// that fails after it counts is decided by [`Self::note_write_end`].
     pub(crate) fn note_write_asked(&mut self, rec: &Rec, t: &TableDef) {
         if !rec.borrow().temporary
             && let Ok(cx) = self.cx_for(rec, t)
@@ -131,10 +132,10 @@ impl Session {
         }
     }
 
-    /// Called once, with the result `r` of the writing record method `method`: what a write that ends in an error does to
-    /// the set of rows of a loop. Only the measured causes are listed here. Every other error leaves the loop unmeasured,
-    /// which keeps main's answer.
-    pub(super) fn note_refused_write(
+    /// Called once, with the result `r` of the writing record method `method`: what its end does to the set of rows of a
+    /// loop beyond the rows it stored, so an error, or a bulk write that may have found no row. Only measured causes close the
+    /// set or keep it open. Every other error leaves the loop unmeasured, which keeps main's answer.
+    pub(super) fn note_write_end(
         &mut self,
         method: RecordOp,
         rec: &Rec,
@@ -172,6 +173,11 @@ impl Session {
                 changed_system_id::CHANGED_SYSTEM_ID_CODE,
             ]
             .contains(&e.code.as_str()),
+            // A `ModifyAll` or `DeleteAll` that finds no row closes the set as a stored write does (corpus PR 2876
+            // `FlowFieldSort_NextInLoop_ModifyAllOfNoRow_TakesTheCalculatedPlace`, `..._DeleteAllOfNoRow_...`).
+            Ok(_) if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) => true,
+            // `Truncate` is not measured, with or without rows.
+            Ok(_) if method == RecordOp::Truncate => false,
             // An Insert of a date out of range raises only at the next access.
             Ok(_)
                 if method == RecordOp::Insert

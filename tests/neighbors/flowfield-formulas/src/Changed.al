@@ -581,7 +581,39 @@ codeunit 50110 "NFF Changed"
         G.SetRange("Code", 'ZZ');
         G.ModifyAll(Rank, 7);
         H.CalcFields(NLook);
-        Assert('1H2', Format(H.Next()) + H."Code");
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopDeleteAllOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.DeleteAll();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopTruncateOfNoRow()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.SetRange("Code", 'ZZ');
+        G.Truncate();
+        H.CalcFields(NLook);
+        Assert('?', Format(H.Next()) + H."Code");
     end;
 
     [Test]

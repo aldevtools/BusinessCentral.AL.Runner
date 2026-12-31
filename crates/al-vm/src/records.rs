@@ -2497,7 +2497,7 @@ impl Session {
             e.note_raised_on(&rec.borrow());
         }
         if method.writes() {
-            self.note_refused_write(method, rec, args, &r);
+            self.note_write_end(method, rec, args, &r);
         }
         if recorded {
             self.cap_write_close(rec, &r);
