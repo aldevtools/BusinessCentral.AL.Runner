@@ -199,11 +199,11 @@ codeunit 50432 "RE Run Driver"
 {
     var
         L: Codeunit "RE Run Log";
-        Subs: Codeunit "RE Run Subs";
 
     procedure Go(Kind: Text; Change: Text; Rows: Integer) Got: Text
     var
         Row: Record "RE Row";
+        Subs: Codeunit "RE Run Subs";
         I: Integer;
     begin
         Row.DeleteAll();
@@ -218,8 +218,6 @@ codeunit 50432 "RE Run Driver"
             Got := L.Take()
         else
             Got := L.Take() + ' ' + GetLastErrorText();
-        if Change <> 'bind' then
-            UnbindSubscription(Subs);
     end;
 
     [TryFunction]
