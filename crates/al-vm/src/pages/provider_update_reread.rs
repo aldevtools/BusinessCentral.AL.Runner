@@ -24,6 +24,9 @@ impl Session {
         host_refreshed: bool,
     ) -> Result<(), Signal> {
         // One `Update` of one part, with and without the save; more asks are not measured.
+        if part_updates.is_empty() && !host_refreshed {
+            return self.show_row_inserted_without_update(host);
+        }
         let &[(part_control, save)] = part_updates else {
             return Ok(());
         };
@@ -113,11 +116,54 @@ impl Session {
             .map(|(_, part)| part.clone())
     }
 
+    /// A part without OnFindRecord that a reread left without a row, whose Rec the host's trigger put on one (an Insert):
+    /// it shows that row and the FactBox follows, without an `Update`
+    /// (corpus-pr3183 "FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_First).
+    fn show_row_inserted_without_update(&mut self, host: &St) -> Result<(), Signal> {
+        for (control, part) in self.shown_and_hidden_parts(host) {
+            if !part.borrow().update_reread_no_row
+                || part.borrow().cursor != Cursor::None
+                || self.declares(&part, "onfindrecord")
+                || !self.rec_holds_a_row(&part)?
+            {
+                continue;
+            }
+            al_builtins::assumptions::assume(ENTRY);
+            part.borrow_mut().update_reread_no_row = false;
+            self.read_rows_around_found(&part, false)?;
+            self.find_first_after_no_row(host, control);
+            let synced = self.sync_dependents(&part);
+            for (_, linked) in self.shown_and_hidden_parts(host) {
+                linked.borrow_mut().find_first_after_no_row = false;
+            }
+            synced?;
+        }
+        Ok(())
+    }
+
+    /// Whether the part's Rec, blank since the reread, is on a row again.
+    fn rec_holds_a_row(&mut self, part: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(part);
+        let table = self.table(&rec)?;
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        let holds = !Self::same_key(&self.row_key(&rec)?, &table.primary_key(&blank));
+        Ok(holds && self.view_row_count(part)? > 0)
+    }
+
     /// OnFindRecord `=>` from the row the part stands on, then `=><` when nothing is found (`=><` alone on no row), and the
     /// window from the row found. Rec keeps its position between the two finds (`set0` `L.find(=><)=false:10000`).
     fn read_provider_from_its_row(&mut self, part: &St) -> Result<(), Signal> {
         let stands = part.borrow().cursor == Cursor::Row;
-        let found = (stands && self.nav_find(part, "=>")?) || self.nav_find(part, "=><")?;
+        let mut found = stands && self.nav_find(part, "=>")?;
+        if !found {
+            // With several rows the second find starts on the last row of the view (corpus-pr3183 "FPE Provider Empty
+            // Tests"/UpdateFalse_TwoRowProviderHidesAll_FactBoxFollows `L.find(=><)=false:20000`, four rows `40000`).
+            let rec = self.page_rec(part);
+            if stands && let Some(last) = self.view_rows(&rec, MEASURED_ROWS as usize)?.pop() {
+                rec.borrow_mut().fields = last.into();
+            }
+            found = self.nav_find(part, "=><")?;
+        }
         {
             let mut p = part.borrow_mut();
             p.window.clear();
@@ -242,8 +288,11 @@ impl Session {
     }
 
     /// Whether part `st` shows no row since the read of its `Update`.
-    pub(super) fn stays_without_row_after_update(st: &St) -> bool {
-        let s = st.borrow();
-        s.update_reread_no_row && s.cursor == Cursor::None
+    pub(super) fn stays_without_row_after_update(&mut self, st: &St) -> Result<bool, Signal> {
+        let flagged = {
+            let s = st.borrow();
+            s.update_reread_no_row && s.cursor == Cursor::None
+        };
+        Ok(flagged && !self.rec_holds_a_row(st)?)
     }
 }

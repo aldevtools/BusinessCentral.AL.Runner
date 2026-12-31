@@ -16,3 +16,4 @@ more than one row kept	cells	Update(false) on a temporary Card part with find
 FactBox shape	cells	temporary with OnFindRecord|stored without OnFindRecord
 Provider area	cells	Content
 Provider layout	cells	repeater
+rows return without Update	cells	shown again|filter removed|row inserted
