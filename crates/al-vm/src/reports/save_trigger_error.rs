@@ -155,6 +155,20 @@ fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
+/// Whether the answer of a SaveAs whose OnPostReport failed with `e`, once its output was written, is measured
+/// ([`Session::false_or_raise`]; assumptions `saveas-init-and-post-report-error`, `report-document-ready-event`).
+pub(super) fn answered_after_output(e: &AlError) -> bool {
+    is_cancel(&e.code) || literal_error(e)
+}
+
+/// Whether the answer is measured for a save whose document the event had before OnPostReport raised `e`: the outputs of
+/// [`measured_output`], and Pdf and Word of an RDLC report
+/// (corpus-pr3091:"Test Report Ready Triggers"/ExtendedReport_PostReportError_SkipsExtensionPostReport).
+pub(super) fn answered_after_event(e: &AlError, schema: &Schema, format: &str) -> bool {
+    let rdlc = matches!(format, "Pdf" | "Word") && schema.report().default_layout_kind == "rdlc";
+    answered_after_output(e) && (rdlc || measured_output(e, schema, format))
+}
+
 /// The outputs of the OnPostReport cells of `saveas-init-and-post-report-error`: the Xml dataset (no layout and an RDLC, a Word
 /// and an Excel layout, with and without an extension; corpus PR 2582 MDO_Excel_Xml_Post, MDO_ExcelExt_Xml_Post for Excel),
 /// Word, Pdf and Html of a report with a Word layout (Word also
@@ -690,9 +704,10 @@ impl Session {
         }
     }
 
-    /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
+    /// After the document event, before the OnPostReport of `run` and of its extensions (`end_of_run`). Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
+        run.items_done.set(true);
         if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             dataset.items_done = true;
         }
@@ -701,9 +716,11 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout; `ready`: with a
-    /// subscriber to OnDocumentReady the test codeunit names nothing is written, with one it only sees because it is bound
-    /// the save is refused where the output would be written (no cell says what BC leaves). Answers whether the output was written: then the error is answered as those cells
+    /// in an earlier trigger or in a column leaves the stream alone. A document the event served went to its subscriber
+    /// before OnPostReport ran (`hand_over_document`). `standard`: no Custom layout; `ready`: with a subscriber to
+    /// OnDocumentReady the test codeunit names nothing is written, with one it only sees because it is bound the save is
+    /// refused where the output would be written (no cell says what BC leaves). Answers whether the output was written:
+    /// then the error is answered as those cells
     /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
     /// is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
@@ -721,7 +738,7 @@ impl Session {
             && ready != ReadySeen::Named
             && call.plain_stream
             && measured_output(e, schema, call.format)
-            && (is_cancel(&e.code) || literal_error(e));
+            && answered_after_output(e);
         if !measured {
             return Ok(false);
         }
