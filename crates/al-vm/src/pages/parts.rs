@@ -6,6 +6,7 @@ use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
 use super::part_held_row::HeldXRec;
 use super::part_new_row_update::{NewLineStart, NewRowUpdate};
+use super::part_reload_landing::{ActionSave, same_link_filters};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
 use super::*;
@@ -588,7 +589,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.provider.is_some())
         };
-        // The parts that landed from the line they held: a part linked through such a Provider reads its rows as after a load,
+        // The parts that keep their line after a host action: a part linked through such a Provider reads its rows,
         // also when the Provider's row did not change (rule 4 of the cells of issue 12617: `p p q` after the walk).
         let mut landed: Vec<usize> = Vec::new();
         for pass in [false, true] {
@@ -668,11 +669,12 @@ impl Session {
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
                         self.note_held_row(child);
                     }
-                    let r = self.sync_part_landing(st, *i, child);
+                    let r = self.sync_part_landing(st, *i, child, provider_landed);
                     self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
-                    // Served for a Provider in its ascending primary key, without a view, on its first row (corpus PR 3123 cells).
-                    if r? && self.part_without_view(child) && self.part_on_later_row(child)?.is_none() {
+                    // A Provider that kept its line after a host action, in its ascending primary key without a view: a part
+                    // linked through it loads by its new link from its own row (assumed, corpus PR 3123 cells).
+                    if r? && self.part_without_view(child) {
                         landed.push(*i);
                     }
                     if kept_view_back {
@@ -1236,11 +1238,12 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        self.sync_part_landing(host, control, child).map(|_| ())
+        self.sync_part_landing(host, control, child, false).map(|_| ())
     }
 
-    /// [`Self::sync_part`]; `true` when the part landed from the line it held (`part_reload_landing.rs`).
-    fn sync_part_landing(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+    /// [`Self::sync_part`]; `true` when the part keeps its line after a host action (`part_reload_landing.rs`).
+    /// `from_own_row`: the part finds `=><` from the row it stands on in its own view.
+    fn sync_part_landing(&mut self, host: &St, control: usize, child: &St, from_own_row: bool) -> Result<bool, Signal> {
         // Any read ends what the part's OnOpenPage left on Rec (`host_moved_part_rec.rs`), also one that returns before it reads.
         let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
@@ -1269,20 +1272,24 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
-        if child.borrow().kept_over_action_save {
+        if matches!(child.borrow().action_save, ActionSave::Saving) {
             return Ok(false);
         }
         let held_line = self.part_held_line(host, control, child)?;
         if held_line.is_some() && self.part_stays_over_host_move(host, control, child)? {
             return Ok(false);
         }
+        // What `Provider` parts follow: the line is kept after a host action, also a first line.
+        let kept_after_action =
+            held_line.is_some() && self.host_move_running.is_none() && host.borrow().running_action.is_some();
         child.borrow_mut().last_row_read = Default::default();
         let mut same_link = true;
+        let mut by_saved_link = false;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
-            let mut const_entry = false;
+            let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
             same_link = {
                 let r = rec.borrow();
                 let old: Vec<&FieldFilter> = r
@@ -1290,24 +1297,11 @@ impl Session {
                     .iter()
                     .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
                     .collect();
-                old.len() == fresh.len()
-                    && old.iter().zip(&fresh).all(|(a, b)| {
-                        a.field == b.field
-                            && match (&a.expr, &b.expr) {
-                                (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                    Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                        && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                }
-                                // Both name no row: the Provider still passes none.
-                                (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                (FilterExpr::Eq(x), FilterExpr::Eq(y)) => {
-                                    const_entry = true;
-                                    Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
-                                }
-                                _ => false,
-                            }
-                    })
+                same_link_filters(&old, &fresh)
             };
+            if let ActionSave::Saved(saved) = std::mem::take(&mut child.borrow_mut().action_save) {
+                by_saved_link = !same_link && same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh);
+            }
             if keeps_link.is_some() && !child.borrow().dirty {
                 // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
                 if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
@@ -1326,6 +1320,7 @@ impl Session {
             let c = child.borrow();
             c.cursor == Cursor::Row && !c.draft
         } && (inserted_before
+            || from_own_row
             || page.controls[control]
                 .part_link
                 .as_ref()
@@ -1360,9 +1355,10 @@ impl Session {
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows).map(|()| false),
             None => {
+                let moved = !same_link && !by_saved_link;
                 let landed = match held_line {
-                    Some(held) if self.part_landing_measured(host, !same_link) => {
-                        self.land_part_from_held_line(host, control, child, held, !same_link)
+                    Some(held) if self.part_landing_measured(host, moved) => {
+                        self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),
                 };
@@ -1384,7 +1380,8 @@ impl Session {
         if no_row && loaded.is_ok() {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
-        loaded
+        loaded?;
+        Ok(kept_after_action && !self.part_needs_a_further_load(child)?)
     }
 
     /// A link filter on part field `field`.

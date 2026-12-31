@@ -84,11 +84,17 @@ impl Session {
                 "action {element} without OnAction or RunObject on a page with row triggers (the reads after it are not pinned)"
             ));
         }
-        // An extension's action trigger makes this an action of the part reads too: a part with OnAfterGetRecord alone reads
-        // its later line before it (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). With no trigger at all nothing
-        // is measured and main's reads stay.
+        // An extension's action trigger makes this an action for the linked parts as one with OnAction is: a part with
+        // OnAfterGetRecord alone reads its later line before it, and each part loads again as the action ends, with or without
+        // a CurrPage.Update (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). With no trigger at all nothing is
+        // measured and main's reads stay.
+        let mut part_served = false;
         if !before_ext.is_empty() || !after_ext.is_empty() {
             self.read_later_part_rows_before_action(st, false)?;
+            let parts = st.borrow().parts.clone();
+            for (control, child) in &parts {
+                part_served |= self.part_held_line(st, *control, child)?.is_some();
+            }
         }
         let run = self
             .page_action_event(st, "onbeforeactionevent", element)
@@ -103,16 +109,10 @@ impl Session {
             }
             Err(other) => Err(other),
             Ok(()) => {
-                // A CurrPage.Update of the extension's trigger runs when the action ends, as after an OnAction, so the part
-                // loads again (assumed, corpus PR 3123 cells `r20 A E r20 r30 r20 r10`). Only where a part read its line
-                // above: a host whose parts stand on their first line keeps main's answer.
-                let part_read = st
-                    .borrow()
-                    .parts
-                    .iter()
-                    .any(|(_, c)| c.borrow().read_before_host_action);
-                if part_read && st.borrow().refresh.asked() {
-                    self.ask_refresh_after_action(st, true, false)?;
+                if part_served {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubformKeepsShownLine);
+                    let asked = st.borrow().refresh.asked();
+                    self.ask_refresh_after_action(st, asked, false)?;
                     self.run_refresh(st)?;
                 }
                 Ok(Value::Null)

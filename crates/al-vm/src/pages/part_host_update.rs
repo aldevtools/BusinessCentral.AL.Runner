@@ -10,6 +10,7 @@
 //! another such part stands on a later row is refused (`refuse_update_in_action`). A part that opened on the row its
 //! OnOpenPage left Rec on and stands there still counts as on its first row here.
 
+use super::part_reload_landing::ActionSave;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::state::{TxWriteKind, WriteLogMark};
@@ -287,22 +288,30 @@ impl Session {
         let mut kept = Vec::new();
         if reads && self.top_level_document_host(st) && !self.declares_row_or_find_trigger(st) {
             for (control, child) in &parts {
-                if self.declares_only_after_get_record(child)
+                if self.declares(child, "onaftergetrecord")
                     && self.part_held_line(st, *control, child)?.is_some()
                     && !self.part_needs_a_further_load(child)?
                     && self.part_on_later_row(child)?.is_some()
                 {
                     assume(Assumption::SubformKeepsShownLine);
-                    child.borrow_mut().kept_over_action_save = true;
-                    kept.push(child.clone());
+                    child.borrow_mut().action_save = ActionSave::Saving;
+                    kept.push((*control, child.clone()));
                 }
             }
         }
         let saved = self.save_edit_and_refresh(st);
-        for child in kept {
-            child.borrow_mut().kept_over_action_save = false;
+        for (_, child) in &kept {
+            child.borrow_mut().action_save = ActionSave::None;
         }
-        saved
+        saved?;
+        // The load after the action is by the link values the save left, from the held line (`part_reload_landing.rs`).
+        for (control, child) in kept {
+            if let Some(link) = page_of(&engine, st).controls[control].part_link.as_ref() {
+                let (fresh, _) = self.link_filters(st, control, &child, link)?;
+                child.borrow_mut().action_save = ActionSave::Saved(fresh);
+            }
+        }
+        Ok(())
     }
 
     /// Before an action of the host runs, and before the host's own read, each part with only OnAfterGetRecord whose line the

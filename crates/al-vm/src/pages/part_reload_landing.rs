@@ -15,6 +15,7 @@ use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
 /// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
@@ -27,6 +28,36 @@ pub(crate) enum LastRowRead {
     Row(Vec<Value>),
     /// A test call moved in the part since its rows were read: the shown row is not it.
     TestMoved,
+}
+
+/// A linked part around the save of a host edit that an action makes first (`part_host_update.rs`).
+#[derive(Debug, Clone, Default)]
+pub(crate) enum ActionSave {
+    #[default]
+    None,
+    /// The save does not read the part again.
+    Saving,
+    /// The link filters the save left. A load by them is still the load of the action, not a move of the host.
+    Saved(Vec<FieldFilter>),
+}
+
+/// Whether two sets of link filters name the same rows.
+pub(super) fn same_link_filters(old: &[&FieldFilter], fresh: &[FieldFilter]) -> bool {
+    let same = Session::same_values;
+    old.len() == fresh.len()
+        && old.iter().zip(fresh).all(|(a, b)| {
+            a.field == b.field
+                && match (&a.expr, &b.expr) {
+                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                        same(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                            && same(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                    }
+                    // Both name no row: the Provider still passes none.
+                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                    (FilterExpr::Eq(x), FilterExpr::Eq(y)) => same(std::slice::from_ref(x), std::slice::from_ref(y)),
+                    _ => false,
+                }
+        })
 }
 
 /// The line a part holds before a reload.
@@ -69,12 +100,14 @@ impl Session {
                     && (l.entries.iter().enumerate())
                         .all(|(n, e)| matches!(e, ir::LinkEntry::Field(..)) || l.consts.contains(&n))
             });
-        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
-        // of the part's own that names more than one value. A filter the test set changes nothing at a host action, whatever
-        // it names (assumed, corpus PR 3123 cells); over a move of the host only `<>X` on a part with OnAfterGetCurrRecord is
-        // measured (BC walks the host records, which is not modelled for the other filters).
-        let current_record = self.declares(child, "onaftergetcurrrecord");
-        let mut action_only = false;
+        // Not measured: a temporary source, marks, and the reads of a part in another key with OnAfterGetRecord alone. A
+        // filter outside the link group, the test's or the page's own, keeps the line of a part with OnAfterGetRecord at a
+        // host action; over a move of the host it does so on a `const()` link and on a part with OnAfterGetCurrRecord too
+        // (assumed, corpus PR 3123 cells). A link or SubPageView condition naming more than one value has no cell.
+        let after_get_record = self.declares(child, "onaftergetrecord");
+        let link_keeps_on_move =
+            self.declares(child, "onaftergetcurrrecord") || self.link_by_consts_only(host, control);
+        let mut own_filter = false;
         let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
@@ -85,17 +118,16 @@ impl Session {
                 && r.filters.iter().all(|f| {
                     // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
                     // range or a list.
-                    if f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field) {
-                        action_only |= !(current_record && matches!(f.expr, al_builtins::filter::FilterExpr::Ne(_)));
-                        return true;
-                    }
-                    match &f.expr {
+                    let one_value = match &f.expr {
                         al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
                             Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
                         }
                         al_builtins::filter::FilterExpr::Eq(_) => true,
                         _ => false,
-                    }
+                    };
+                    let outside_link = f.group != LINK_GROUP;
+                    own_filter |= outside_link && (!one_value || c.test_filters.iter().any(|t| t.field == f.field));
+                    one_value || outside_link && (after_get_record || c.test_filters.iter().any(|t| t.field == f.field))
                 })
         };
         let stands = {
@@ -119,7 +151,7 @@ impl Session {
             fields: self.page_rec(child).borrow().fields.to_vec(),
             blank: child.borrow().cursor != Cursor::Row,
             last_read: child.borrow().last_row_read.clone(),
-            action_only,
+            action_only: own_filter && !link_keeps_on_move,
         }))
     }
 
@@ -131,13 +163,20 @@ impl Session {
         }
     }
 
+    /// The link of host control `control` has `const()` values only.
+    fn link_by_consts_only(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        (page_of(&engine, host).controls[control].part_link.as_ref())
+            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))))
+    }
+
     /// The host moved and the link of `child` names no field of the host, only `const()` values: the part keeps its line and
     /// reads nothing. Measured on a later line; a part on its first line reads as a part that opens.
     pub(super) fn part_stays_over_host_move(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        let engine = self.engine();
-        let by_const = (page_of(&engine, host).controls[control].part_link.as_ref())
-            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))));
-        if self.host_move_running.is_none() || !by_const || self.part_on_later_row(child)?.is_none() {
+        if self.host_move_running.is_none()
+            || !self.link_by_consts_only(host, control)
+            || self.part_on_later_row(child)?.is_none()
+        {
             return Ok(false);
         }
         assume(Assumption::SubformKeepsShownLine);

@@ -555,8 +555,8 @@ pub struct PageState {
     /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
     /// (`part_host_update.rs`); cleared as the action ends.
     pub read_before_host_action: bool,
-    /// The save before the host action that runs now does not read the part again (`part_host_update.rs`).
-    pub kept_over_action_save: bool,
+    /// The save before a host action: the part kept out of it, then the link it loads by (`part_host_update.rs`).
+    pub action_save: crate::pages::ActionSave,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,
