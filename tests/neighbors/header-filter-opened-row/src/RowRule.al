@@ -364,10 +364,10 @@ codeunit 77442 "HFN Row Rule Tests"
         RunHeader('line', '', true);
     end;
 
-    // A filter with only a lower end has no cell.
+    // A filter with only a lower end.
     [Test]
     [HandlerFunctions('HeaderHandler')]
-    procedure Header_OpenRange_Main()
+    procedure Header_OpenRange()
     begin
         RunHeader('from', '', true);
     end;
@@ -412,10 +412,10 @@ codeunit 77442 "HFN Row Rule Tests"
         RunLines('doc', '', 2, false);
     end;
 
-    // OnAfterGetRecord sets a value of the header and the page opens on a later row: the filter is refused, as on main.
+    // OnAfterGetRecord sets a value of the header and the page opens on a later row: served.
     [Test]
     [HandlerFunctions('HeaderHandler')]
-    procedure Header_LaterRow_Main()
+    procedure Header_LaterRow()
     begin
         RunHeader('doc', 'later', true);
     end;

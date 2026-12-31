@@ -25,7 +25,8 @@ page 77445 "HFN Step List"
                             'openend':
                                 Rec.SetFilter(Batch, '%1..', 3);
                         end;
-                        CurrPage.Update(CopyStr(Step, 1, 4) = 'save');
+                        if Step <> 'noupdate' then
+                            CurrPage.Update(CopyStr(Step, 1, 4) = 'save');
                     end;
                 }
             }
@@ -143,38 +144,38 @@ codeunit 77445 "HFN Row Rule Edge Tests"
 
     // The OnValidate calls CurrPage.Update(false) and sets no filter.
     [Test]
-    procedure List_NoFilter_Main()
+    procedure List_NoFilter()
     begin
         RunList('', 3, '', 'plain', false);
     end;
 
     [Test]
-    procedure List_OrWithGreater_Main()
+    procedure List_OrWithGreater()
     begin
         RunList('', 3, '', 'orgreater', false);
     end;
 
     [Test]
-    procedure List_OpenRange_Main()
+    procedure List_OpenRange()
     begin
         RunList('', 3, '', 'openend', false);
     end;
 
     // The page opened on its last row, and the test goes to the second one.
     [Test]
-    procedure List_LaterRowThenGoToKey_Main()
+    procedure List_LaterRowThenGoToKey()
     begin
         RunList('last', 3, 'K002', 'three', false);
     end;
 
     [Test]
-    procedure List_View_Main()
+    procedure List_View()
     begin
         RunList('', 3, '', 'three', true);
     end;
 
     [Test]
-    procedure List_41Rows_Main()
+    procedure List_41Rows()
     begin
         RunList('', 41, '', 'three', false);
     end;
@@ -188,7 +189,7 @@ codeunit 77445 "HFN Row Rule Edge Tests"
 
     // CurrPage.Update(true) with CurrPage.Editable := true in OnOpenPage.
     [Test]
-    procedure List_EditableWithSave_Main()
+    procedure List_EditableWithSave()
     begin
         RunList('editable', 3, '', 'savethree', false);
     end;
@@ -209,7 +210,7 @@ codeunit 77445 "HFN Row Rule Edge Tests"
     // The OnValidate writes the Blob of Rec, then filters.
     [Test]
     [HandlerFunctions('SheetHandler')]
-    procedure Sheet_BlobWritten_Main()
+    procedure Sheet_BlobWritten()
     begin
         RunSheet('blob');
     end;
@@ -223,7 +224,7 @@ codeunit 77445 "HFN Row Rule Edge Tests"
 
     [Test]
     [HandlerFunctions('SheetHandler')]
-    procedure Sheet_NoFilter_Main()
+    procedure Sheet_NoFilter()
     begin
         RunSheet('plain');
     end;

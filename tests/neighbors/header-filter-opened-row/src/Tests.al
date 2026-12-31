@@ -284,13 +284,13 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure Back_OtherView_Main()
+    procedure Back_OtherView()
     begin
         Back('', 3, 3);
     end;
 
     [Test]
-    procedure SecondFilterAfterMove_Main()
+    procedure SecondFilterAfterMove()
     var
         P: TestPage "HFN Base";
     begin
@@ -352,7 +352,7 @@ codeunit 77431 "HFN Tests"
     end;
 
     [Test]
-    procedure RangeWithTwoEnds_Main()
+    procedure RangeWithTwoEnds()
     begin
         Base('', 3, 7);
     end;
