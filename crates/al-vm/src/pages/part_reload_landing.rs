@@ -28,17 +28,18 @@ impl Session {
                     && !l.entries.is_empty()
                     && (l.entries.iter()).all(|e| matches!(e, ir::LinkEntry::Field(..) | ir::LinkEntry::Filter(..)))
             });
-        // Not measured: a temporary source, another key or direction, and a filter beside the link (a view, a test's filter).
-        let plain_view = self.has_source(child) && {
+        // Not measured: a temporary source, marks, the reads of a part in another key with OnAfterGetRecord alone, and a filter
+        // of the part's own that names more than one value.
+        let measured_view = self.has_source(child) && {
             let rec = self.page_rec(child);
             let r = rec.borrow();
+            let c = child.borrow();
             !r.temporary
-                && r.key == 0
-                && r.adhoc.is_none()
-                && r.ascending
                 && !r.marked_only
+                && (r.key == 0 || !self.declares_only_after_get_record(child))
                 && r.filters.iter().all(|f| {
-                    // One value each: a `field()` or `const()` link (corpus PR 3086), not a `filter()` of a range or a list.
+                    // One value each: a `field()` or `const()` of the link or of a view (corpus PR 3086), not a `filter()` of a
+                    // range or a list. The test's own filter may name any.
                     let one_value = match &f.expr {
                         al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => {
                             Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
@@ -46,7 +47,7 @@ impl Session {
                         al_builtins::filter::FilterExpr::Eq(_) => true,
                         _ => false,
                     };
-                    f.group == LINK_GROUP && one_value
+                    one_value || f.group != LINK_GROUP && c.test_filters.iter().any(|t| t.field == f.field)
                 })
         };
         let stands = {
@@ -55,13 +56,14 @@ impl Session {
         };
         if !linked
             || !stands
-            || !plain_view
+            || !measured_view
             || !self.top_level_document_host(host)
             || !self.is_list(child)
             || self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord")
             || self.declares(child, "onfindrecord")
             || self.declares(child, "onnextrecord")
             || self.moved_rec_part_kept(child)?
+            || !self.part_in_order_of_its_views(child)?
         {
             return Ok(None);
         }
