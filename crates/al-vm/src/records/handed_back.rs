@@ -61,9 +61,8 @@ fn tests_an_unmarked_field(method: RecordOp, rec: &Rec, args: &[Value]) -> bool 
         && (rec.borrow().buffer_assumption.as_ref()).is_some_and(|m| m.read(Some(*pos as usize)).is_none())
 }
 
-/// Marked here, or by an XmlPort export that left another row in the record (xmlports `held_row`): the same reads flag the test.
 fn is_marked(d: &RecordState) -> bool {
-    d.buffer_assumption.as_ref().is_some_and(|m| m.under == HANDED_BACK) || crate::xmlports::held_row::is_marked(d)
+    d.buffer_assumption.as_ref().is_some_and(|m| m.under == HANDED_BACK)
 }
 
 /// The buffer of `d` holds other values now. The mark of another assumption stays.

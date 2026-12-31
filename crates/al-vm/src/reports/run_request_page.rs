@@ -59,7 +59,7 @@ impl Session {
             (inst, schema, args.get(1), args.len() == 1 && number.is_none())
         };
         self.request_ok_only_call(schema.object, pinned_call)?;
-        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1)?;
+        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1);
         // Only the empty string and the text this runtime produced are understood; how BC
         // loads a parameters string into the page is pinned only by its result
         // (reports/TestReportInstanceRunReqPage.al:SeededWithParameters_StillRunsTheHandler).
@@ -70,7 +70,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::RequestPage)?;
         let call = PageCall {
             seed,
             form: match id {
@@ -139,7 +139,7 @@ impl Session {
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
+            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }

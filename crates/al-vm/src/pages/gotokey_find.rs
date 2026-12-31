@@ -75,6 +75,16 @@ impl Session {
         Err(row_not_found())
     }
 
+    /// The miss of a page that neither moves nor reads after it (`part_save_swallowed.rs`): no walk and no gone row, and
+    /// no card is a measured one.
+    pub(super) fn go_to_key_miss_in_place(&self, st: &St, from: &MissFrom, result_used: bool) -> Result<Value, Signal> {
+        self.refuse_statement_miss_off_list(st, from, Some(GoneRowEnd::NotMeasured), result_used)?;
+        if result_used {
+            return Ok(Value::Boolean(false));
+        }
+        Err(row_not_found())
+    }
+
     /// The walk of a card for a lowercase text on a Code key or a value of another type. A card reads its rows for such a key as for any
     /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` pins a key of the right type;
     /// assumption card-statement-key-miss has these two). A card without them has no mark: [`Session::miss_page`]
@@ -206,14 +216,7 @@ impl Session {
                     Some(&ir::PropVal::Ext(e, r)) => (e, r),
                     _ => return false,
                 };
-                let mut calls = false;
-                al_ir::types::for_each_expr_post(
-                    engine.program.objects[owner].routines[routine].body.stmts(),
-                    &mut |e| {
-                        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
-                    },
-                );
-                calls
+                calls_a_procedure(engine.program.objects[owner].routines[routine].body.stmts())
             })
         })
     }
@@ -256,6 +259,7 @@ impl Session {
         if Self::same_key(&cur, want) && !on_first {
             return Ok(None);
         }
+        let walk = self.stepped_walk_reads_parts(st, &cur, want)?;
         let origin_fields = rec.borrow().fields.clone();
         let mut found = false;
         let mut at = true;
@@ -266,6 +270,9 @@ impl Session {
                 let r = self.arrive(st);
                 self.torn_down_on_error(st, r)?;
                 found = Self::same_key(&self.row_key(&rec)?, want);
+                if !found {
+                    self.sync_parts_passed(st, walk)?;
+                }
             }
         }
         while at && !found {
@@ -277,7 +284,7 @@ impl Session {
             self.torn_down_on_error(st, r)?;
             found = Self::same_key(&self.row_key(&rec)?, want);
             if !found {
-                self.sync_parts_stepped(st)?;
+                self.sync_parts_passed(st, walk)?;
             }
         }
         if !found {
@@ -455,7 +462,16 @@ impl Session {
     }
 }
 
-/// The two triggers the measured pages declare: `Some(false)` none, `Some(true)` both, `None` anything else.
+/// Whether `stmts`, the routine of a control property, call a procedure.
+pub(super) fn calls_a_procedure(stmts: &[ir::Stmt]) -> bool {
+    let mut calls = false;
+    al_ir::types::for_each_expr_post(stmts, &mut |e| {
+        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
+    });
+    calls
+}
+
+/// The two triggers the measured pages declare:`Some(false)` none, `Some(true)` both, `None` anything else.
 fn both_row_triggers(mut names: Vec<&str>) -> Option<bool> {
     names.sort_unstable();
     match names.as_slice() {

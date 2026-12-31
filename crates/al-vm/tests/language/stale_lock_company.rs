@@ -85,6 +85,8 @@ codeunit 69741 C
                 'lockotherthird': begin InThird.ChangeCompany('SLC C'); InThird.LockTable(); end;
                 'find': begin Any.SetRange("No.", 1); Any.FindFirst(); end;
                 'count': N := Any.Count();
+                'forupdate': if Side.FindSet(true) then;
+                'forupdateother': begin SideInOther.ChangeCompany('SLC B'); if SideInOther.FindSet(true) then; end;
                 'findset': if Any.FindSet() then repeat until Any.Next() = 0;
                 'side': begin Side."No." := 2; Side.Insert(false); end;
                 'sidetrue': begin Side."No." := 3; Side.Insert(true); end;
@@ -104,6 +106,11 @@ codeunit 69741 C
                 'locksiderefother': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side", false, 'SLC B'); RR.LockTable(); end;
                 'lockrefothertrue': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.LockTable(true); end;
                 'lockrefotherfiltered': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row", false, 'SLC B'); RR.Field(1).SetRange(1); RR.LockTable(); end;
+                'lockreffiltered': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.Field(1).SetRange(1); RR.LockTable(); end;
+                'lockreftrue': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.LockTable(true); end;
+                'lockrefgroup': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.FilterGroup(2); RR.Field(1).SetRange(1); RR.FilterGroup(0); RR.LockTable(true); end;
+                'lockrefmarked': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Row"); RR.FindFirst(); RR.Mark(true); RR.MarkedOnly(true); RR.LockTable(); end;
+                'locksidereffiltered': begin if RR.Number() <> 0 then RR.Close(); RR.Open(Database::"SLC Side"); RR.Field(1).SetRange(1); RR.LockTable(); end;
                 'renameother': begin Any.Get(2); Any.Rename(3); end;
                 'deleteother': begin Any.Get(2); Any.Delete(); end;
                 'modifyallother': begin Any.SetRange("No.", 2); Any.ModifyAll(Body, 'all'); Any.Reset(); end;
@@ -391,6 +398,18 @@ fn a_shape_without_a_cell_beside_a_lock_in_another_company_is_refused() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A `FindSet(true)` of the buffer's company beside an UpdLock read is served (corpus PR 3018,
+/// StaleFindSetTrueLockingReads.Codeunit.al). One in another company has no cell and keeps main's refusal.
+#[test]
+fn a_findset_true_in_another_company_beside_a_locking_read_is_refused() {
+    let wrong = wrong(&[
+        ("forupdate getupdlock", "modify", "raised"),
+        ("forupdateother getupdlock", "modify", "not pinned"),
+        ("getupdlock forupdateother", "modify", "not pinned"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A write that runs a table extension's trigger or that an event subscriber of the table hears, beside a RecordRef lock of the
 /// table in the other company: corpus PR 2335 has the table's own OnModify only, so it keeps main's refusal (review of PR 10898,
 /// round 1, HIGH 1).
@@ -407,24 +426,36 @@ fn a_recordref_lock_beside_an_extension_trigger_or_a_subscriber_is_refused() {
     }
 }
 
-/// A RecordRef lock in a shape corpus PR 2335 does not have keeps main's refusal: a LockTable with a Wait argument or on a
-/// filtered RecordRef (2335 opens or GetTables and locks at once), a write of another row of the table other than a Modify
-/// (2335 has a Modify of another row only) (review of PR 10898, round 1, HIGH 1), and a RecordRef with a current row when it
-/// locks (round 3, MED 1).
+/// A write of another row of the table other than a Modify, beside a RecordRef lock, keeps main's refusal: corpus PR 2335 has a
+/// Modify of another row only (review of PR 10898, round 1, HIGH 1).
 #[test]
-fn a_recordref_lock_in_a_shape_corpus_pr_2335_does_not_have_is_refused() {
+fn a_recordref_lock_beside_a_write_no_cell_has_is_refused() {
     let wrong = wrong(&[
-        ("lockrefothertrue", "modify", "beside a RecordRef lock"),
-        ("lockrefotherfiltered", "modify", "beside a RecordRef lock"),
         ("lockref renameother", "modify", "beside a RecordRef lock"),
         ("lockref deleteother", "modify", "beside a RecordRef lock"),
         ("lockref modifyallother", "modify", "beside a RecordRef lock"),
         ("lockref deleteallother", "modify", "beside a RecordRef lock"),
-        // A RecordRef that holds a current row when it locks: by Get, by FindFirst, by GetTable of a record that read its row
-        // (review of PR 10898, round 3, MED 1).
-        ("getreflock", "modify", "beside a RecordRef lock"),
-        ("findreflock", "modify", "beside a RecordRef lock"),
-        ("gettablereadlock", "modify", "beside a RecordRef lock"),
+    ]);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What the RecordRef holds when it locks does not matter: a filter, marks, a row it read or took from a record by GetTable, and
+/// a Wait argument of true (corpus PRs 3135, StaleWriteFilteredRefLock.al, and 3139, StaleWriteLockHeldState.al; the Get and
+/// the FindFirst also corpus PR 2335). A lock of another table or in another company alone stays no contact.
+#[test]
+fn what_a_recordref_holds_when_it_locks_does_not_matter() {
+    let wrong = wrong(&[
+        ("lockreffiltered", "modify", "written"),
+        ("lockreffiltered", "delete", "written"),
+        ("lockreftrue", "modify", "written"),
+        ("lockrefgroup", "modify", "written"),
+        ("lockrefmarked", "delete", "written"),
+        ("getreflock", "modify", "written"),
+        ("findreflock", "modify", "written"),
+        ("gettablereadlock", "modify", "written"),
+        ("locksidereffiltered", "modify", "raised"),
+        ("lockrefotherfiltered", "modify", "raised"),
+        ("lockrefothertrue", "modify", "raised"),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

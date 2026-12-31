@@ -68,7 +68,8 @@
 //! Modify after a failed Insert of such a row has a rule of its own (`followed_target.rs`).
 
 use super::*;
-use crate::state::WriteOfAl;
+use crate::pages::key_spelling::KeySpelling;
+use crate::state::{ImmediateErrors, WriteOfAl};
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Rows the queue holds when it is sent.
@@ -106,6 +107,10 @@ pub(crate) struct InsertQueue {
     /// record/crud/FailedInsertBatchShapes.al). The imported rows are not in `keys`: whether one brings a pending duplicate out is
     /// not measured.
     batched: usize,
+    /// Set while BC's count is not certain: a read it may not send at sent the queue here (`Session::send_queue_unsure`). Every
+    /// row that joins is unsure until a send that BC is measured to make (`Session::settle_queue`), or a page's row. The value
+    /// is the row version of the row that joined last (0: none), which such a send gives to its variable.
+    unsure: Option<i64>,
 }
 
 impl InsertQueue {
@@ -120,6 +125,7 @@ impl InsertQueue {
             doubt: false,
             versions: None,
             batched: 0,
+            unsure: None,
         }
     }
 
@@ -179,7 +185,11 @@ impl InsertQueue {
     }
 
     /// AL code or an import inserted the row with the row version `version`, the newest but in a nested Insert of the same table.
-    fn al_row(&mut self, version: i64) {
+    fn al_row(&mut self, version: i64, spelling: &mut KeySpelling) {
+        if let Some(last) = &mut self.unsure {
+            *last = version.max(*last);
+            spelling.note_unsure(version);
+        }
         self.versions = Some(
             self.versions
                 .map_or((version, version), |(a, b)| (a.min(version), b.max(version))),
@@ -193,12 +203,13 @@ impl InsertQueue {
 
     /// The platform inserted the row with the row version `version`. The row of an XmlPort import is one of the batch, also its first
     /// (Q4 to Q6 of corpus PR 2327). The row of a page ends the batch and is none of it (Q7, and P1 of corpus PR 2331).
-    fn platform_row(&mut self, version: i64, import: bool, followed: &mut FollowedRows) {
+    fn platform_row(&mut self, version: i64, import: bool, followed: &mut FollowedRows, spelling: &mut KeySpelling) {
         if import {
-            self.al_row(version);
+            self.al_row(version, spelling);
             self.batched += 1;
             self.end_full_batch(followed);
         } else {
+            self.unsure = None;
             self.end_batch(followed);
         }
     }
@@ -404,6 +415,8 @@ pub(crate) struct DeferredInsert {
     pub(crate) table: usize,
     pub(crate) error: AlError,
     pub(crate) kind: DeferredKind,
+    /// The host page (its address) whose save at a part call left the error (`pages/part_call_stores_pending.rs`).
+    pub(crate) left_by_page: Option<usize>,
     /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
     /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
     pub(crate) frames: usize,
@@ -482,6 +495,7 @@ impl Session {
         self.tx.get_from_al = method == RecordOp::Get && !self.through_recordref;
         self.tx.write_of_al = match method {
             RecordOp::Modify if self.through_recordref => Some(WriteOfAl::RecordRefModify),
+            RecordOp::Insert | RecordOp::Delete if self.through_recordref => Some(WriteOfAl::RecordRefWrite),
             _ if self.through_recordref => None,
             RecordOp::Insert => Some(WriteOfAl::Insert),
             RecordOp::Modify => Some(WriteOfAl::Modify),
@@ -492,7 +506,7 @@ impl Session {
         };
         let al_read = self.mark_al_record_read(method, false);
         let r = self.record_op(method, rec, args);
-        super::row_source::after_method(&mut rec.borrow_mut(), method, args, &r);
+        super::row_source::after_method(self, &mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
         self.cap_al_end(method, rec, args, &r);
@@ -520,6 +534,7 @@ impl Session {
                 table: object as usize,
                 error: e,
                 kind,
+                left_by_page: None,
                 frames: self.call_stack.len(),
             });
             self.note_insert_deferred(rec);
@@ -581,21 +596,31 @@ impl Session {
         read: &str,
     ) -> Result<(), Signal> {
         let worker = self.pages.bg_worker.is_some();
-        let name = &self.engine.program.objects[table].name;
-        for q in self
-            .tx
-            .open
-            .insert_buffer
-            .iter_mut()
-            .filter(|q| q.table as usize == table && q.company.as_deref() == company && q.waits())
-        {
-            if !worker {
-                q.send(&mut self.tx.followed);
-                q.restarted_by = Some(Assumption::BgTaskInsertQueue);
-            } else if !view && !q.keys.is_empty() {
-                return unsupported(format!(
-                    "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
-                ));
+        for i in 0..self.tx.open.insert_buffer.len() {
+            let q = &self.tx.open.insert_buffer[i];
+            if q.table as usize != table || q.company.as_deref() != company {
+                continue;
+            }
+            if q.waits() {
+                if !worker {
+                    // BC may send nothing at a TableRelation check (`!view`).
+                    if view {
+                        self.tx.open.insert_buffer[i].send(&mut self.tx.followed);
+                    } else {
+                        self.send_queue_unsure(i);
+                    }
+                    let q = &mut self.tx.open.insert_buffer[i];
+                    q.restarted_by = Some(Assumption::BgTaskInsertQueue);
+                } else if !view && !q.keys.is_empty() {
+                    let name = &self.engine.program.objects[table].name;
+                    return unsupported(format!(
+                        "{read} of {name} by a page background task's worker while the test session's insert queue holds rows of it (not measured)"
+                    ));
+                }
+            }
+            // A FlowField, query, CountApprox or GetBySystemId read is a send BC makes, also of a queue an earlier step sent.
+            if view && !worker {
+                self.settle_queue(i);
             }
         }
         // Whether such a read sends the rows of the table that wait for other companies, as a record method does (O1 and O2 of corpus
@@ -636,6 +661,11 @@ impl Session {
             .map_or(&[], |q| q.hidden.as_slice())
     }
 
+    /// Whether a row of `table` and `company` with the row version `version` still waits in the insert queue.
+    pub(super) fn queue_holds_version(&self, table: u32, company: &Option<String>, version: i64) -> bool {
+        (self.tx.open.insert_buffer.iter()).any(|q| q.holds(table, company, version))
+    }
+
     /// Whether the test session's insert queue of `table` (object index) holds rows: Inserts it counts since it was last sent.
     pub(crate) fn queue_holds_rows(&self, table: u32) -> bool {
         self.tx
@@ -645,13 +675,22 @@ impl Session {
             .any(|q| q.table == table && !q.keys.is_empty())
     }
 
+    /// Whether the error of a duplicate Insert that runs now is raised at once (`TxState::immediate_errors`).
+    pub(super) fn insert_error_at_once(&self) -> bool {
+        match self.tx.immediate_errors {
+            ImmediateErrors::No => false,
+            ImmediateErrors::All => true,
+            ImmediateErrors::OwnInsert(depth) => self.call_stack.len() == depth,
+        }
+    }
+
     /// Whether an unguarded Insert of AL code into `rec`'s table is queued by the platform: a database table without a Blob or
     /// AutoIncrement field (`TableFacts::insert_unqueued`), outside the page client (which raises a duplicate at once).
     pub(super) fn insert_is_queued(&mut self, rec: &Rec) -> bool {
         let r = rec.borrow();
         !r.temporary
             && !r.crm
-            && !self.tx.immediate_errors
+            && !self.insert_error_at_once()
             && !self.engine.table_facts[r.table as usize].insert_unqueued
     }
 
@@ -680,13 +719,36 @@ impl Session {
         }
         q.queue_key(key.clone());
         q.hidden.push(key);
-        q.al_row(version);
+        q.al_row(version, &mut self.pages.spelling);
         self.tx.queue_counted.push(own);
     }
 
-    /// Sends the insert queue at `i`.
+    /// Sends the insert queue at `i` at a read that BC may serve without sending it: a `Get`, `LoadFields`, `CalcFields` or
+    /// TableRelation check. With rows counted in an unfinished batch (a full one BC has sent), BC's count is then unknown: the
+    /// last row and every row that joins ([`InsertQueue::unsure`]) keep main's answer at a Modify through another spelling. Which
+    /// of these reads do send is al-runner issue 12707.
+    fn send_queue_unsure(&mut self, i: usize) {
+        let q = &mut self.tx.open.insert_buffer[i];
+        if (1..SEND_AT).contains(&q.batched) {
+            let last = q.versions.map(|v| v.1).or(q.unsure).unwrap_or(0);
+            q.unsure = Some(last);
+            self.pages.spelling.note_unsure(last);
+        }
+        q.send(&mut self.tx.followed);
+    }
+
+    /// Sends the insert queue at `i` at a step BC sends at.
     fn send_queue(&mut self, i: usize) {
         self.tx.open.insert_buffer[i].send(&mut self.tx.followed);
+        self.settle_queue(i);
+    }
+
+    /// BC makes a send of the queue at `i`: the count is certain again, and the variable of the row that joined last has its row
+    /// version (corpus PR 3114, "Write Collation Sends": CountSendsAndOnlyTheLastRowKeeps). The rows before it stay unsure.
+    fn settle_queue(&mut self, i: usize) {
+        if let Some(version) = self.tx.open.insert_buffer[i].unsure.take() {
+            self.pages.spelling.settle(version);
+        }
     }
 
     /// A Commit sends every queue (session-system/row-version-writes/RowVersionCommitSend.al:29 of the corpus).
@@ -837,7 +899,8 @@ impl Session {
                 let def = self.table(rec)?;
                 let version = crate::version_entry::row_version(&def, &rec.borrow().fields);
                 let i = self.insert_queue_of(table, company);
-                self.tx.open.insert_buffer[i].platform_row(version, import, &mut self.tx.followed);
+                let q = &mut self.tx.open.insert_buffer[i];
+                q.platform_row(version, import, &mut self.tx.followed, &mut self.pages.spelling);
             }
             return r;
         }
@@ -852,8 +915,12 @@ impl Session {
         if insert != InsertKind::Queued || r.is_err() {
             // A read or a write of the table sends what is queued, with a row or without one, through a Record or a RecordRef (corpus PR 2314
             // N1 to N6 and H1 to H7, corpus PR 2316), and so does a guarded Insert or a failed one.
+            // BC may send nothing at a Get, LoadFields or CalcFields (`send_queue_unsure`).
             if let Some(i) = self.tx.open.insert_buffer.iter().position(of_table) {
-                self.send_queue(i);
+                match method {
+                    RecordOp::Get | RecordOp::LoadFields | RecordOp::CalcFields => self.send_queue_unsure(i),
+                    _ => self.send_queue(i),
+                }
             }
             return r;
         }
@@ -915,7 +982,7 @@ impl Session {
     /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
     pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
-        if rec.borrow().temporary || !deferred {
+        if rec.borrow().temporary || !deferred || self.page_reads_past_waiting_insert() {
             return Ok(());
         }
         let e = self.tx.open.deferred_insert.take().expect("checked").error;
@@ -1071,7 +1138,7 @@ impl Session {
 
 #[cfg(test)]
 mod followed_tests {
-    use super::{FollowedBatch, FollowedRows, InsertQueue};
+    use super::{FollowedBatch, FollowedRows, InsertQueue, KeySpelling};
 
     fn batch(first: i64, last: i64) -> FollowedBatch {
         FollowedBatch {
@@ -1101,14 +1168,32 @@ mod followed_tests {
     fn a_page_row_ends_the_batch() {
         let mut rows = FollowedRows::default();
         let mut q = InsertQueue::new(7, None);
-        q.al_row(5);
-        q.al_row(6);
-        q.platform_row(7, false, &mut rows);
-        q.al_row(8);
-        q.al_row(9);
+        let spelling = &mut KeySpelling::default();
+        q.al_row(5, spelling);
+        q.al_row(6, spelling);
+        q.platform_row(7, false, &mut rows, spelling);
+        q.al_row(8, spelling);
+        q.al_row(9, spelling);
         q.send(&mut rows);
         assert_eq!(followed(&rows, 0..20), [5, 8]);
         assert!(certain(&rows, 5) && certain(&rows, 8));
+    }
+
+    /// While the count is unknown, every row that joins is unsure, also the 5th; a page's row ends that for later rows.
+    #[test]
+    fn rows_behind_a_send_bc_may_not_make_are_unsure() {
+        let mut rows = FollowedRows::default();
+        let mut q = InsertQueue::new(7, None);
+        let spelling = &mut KeySpelling::default();
+        q.unsure = Some(0);
+        for version in 1..=5 {
+            q.al_row(version, spelling);
+        }
+        assert!((1..=5).all(|v| spelling.is_unsure(v)));
+        assert_eq!(q.unsure, Some(5));
+        q.platform_row(6, false, &mut rows, spelling);
+        q.al_row(7, spelling);
+        assert!(!spelling.is_unsure(7) && spelling.is_unsure(5));
     }
 
     /// A rewritten row is followed under the version it has now, with the doubt of its batch. The version after it belongs to no batch.

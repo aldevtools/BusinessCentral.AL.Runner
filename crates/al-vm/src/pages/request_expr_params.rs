@@ -102,7 +102,7 @@ impl Session {
         // An Option field of the report's own global record or of an element of its record array, on a control of the pinned
         // shape (`choice_entry::record_choice_field`), may be quoted too (`MySetup."Logo Position"`, `SetupArr[2]."Logo
         // Position"`: corpus:"RPT RpOpt Tests"/RequestPage_FieldsOfGlobalRecord_ParametersText, RequestPage_FieldsOfGlobalRecord_
-        // ParametersText). A quoted field of another type is not pinned.
+        // ParametersText). A quoted field of another type: `request_binding::request_place_named_by_source`.
         let option_field = || {
             let engine = self.engine();
             matches!(
@@ -110,7 +110,10 @@ impl Session {
                 Some(RtType::Option(_))
             )
         };
-        let quoted = c.owner.is_some() || option_field();
+        let mut quoted = c.owner.is_some() || option_field();
+        if !quoted && !pinned_shape(text, false) && self.request_place_named_by_source(report, c) {
+            quoted = true;
+        }
         if !pinned_shape(text, quoted) {
             return refuse();
         }

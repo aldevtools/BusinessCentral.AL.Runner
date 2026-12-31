@@ -1,10 +1,7 @@
 //! Table element passes of an export: the row loop, key snapshots, link filters.
 
-use super::held_row::{self, OncePass};
 use super::linked_rows::Taken;
 use super::*;
-use crate::records::XP_ROW_AFTER_BREAK;
-use crate::records::write_call_xrec::note_buffer_read;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
@@ -23,7 +20,8 @@ impl Session {
         if unlinked {
             self.xp_unlinked_pass_start(inst, schema, node)?;
         }
-        let result = self.xp_export_table_pass(inst, schema, node, out);
+        let rec = self.xp_record(inst, schema.node(node))?;
+        let result = self.xp_in_pass(&rec, |me| me.xp_export_table_pass(inst, schema, node, out));
         if unlinked && result.is_ok() {
             self.xp_unlinked_pass_end(inst, schema, node)?;
         }
@@ -182,23 +180,82 @@ impl Session {
             None
         };
         // MaxOccurs = Once writes the first row only (xmlports/shapes-properties/SgXmlPortOccurs.al:259 SG_OnceTemp_Export_TwoRowsEach,
-        // :390 SG_OnceReal_Export `two`), with one OnAfterGetRecord (corpus:"LT QR XP Container Tests" TR_Booking_TwoReplyRows,
-        // TS_Again_TrMember, TT_Confirm_Export_NoPreFilter), and reads the row after it (`held_row`).
-        let rows_read = rows.len();
-        let once = OncePass::of(schema, node, &mut rows);
+        // :390 SG_OnceReal_Export `two`). Pinned without export triggers; whether a trigger sees the rows after the first is not.
+        // With export triggers and two rows (corpus:"LT QR XP Container Tests" TR_Booking_TwoReplyRows on branch al-runtime-rs-staging-tr):
+        // only the first row's OnAfterGetRecord runs and the record holds the second row afterwards. With three rows only the
+        // first is written, with one OnAfterGetRecord (TS_Again_TrMember on branch al-runtime-rs-staging-pub-ts); the row the
+        // record holds afterwards is not pinned, so its buffer is marked ([`crate::records::XP_ROW_AFTER_ONCE`]).
+        let mut ends_on = None;
+        let mut read_ahead = false;
+        let mut ends_unpinned = false;
+        let mut nested_after = false;
         let once_zero_root = once_zero_root(schema, node);
         root_lines::assume_min_once_line_source(schema, node)?;
+        let rows_read = rows.len();
         let mut flowed = false;
-        let rec = self.xp_record(inst, n)?;
-        // The group 1 set the rows were read with.
-        let mut set = self.xp_group1_now(&rec)?;
-        if rows.is_empty() && !n.min_zero {
-            if rec.borrow().unpinned_buffer == Some(XP_ROW_AFTER_BREAK) {
-                return unsupported(format!(
-                    "XmlPort export of a table element without rows that writes its record as it is: {XP_ROW_AFTER_BREAK}"
-                ));
+        let nested_once = n.max_unbounded == Some(false) && nested_table(schema, node) && n.link_node.is_some();
+        if nested_once {
+            // A linked one below another table element (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests"
+            // TT_Confirm_Export_NoPreFilter: five rows, `get detail 1` only): the first row of each pass, one OnAfterGetRecord; the row
+            // the record holds afterwards is not pinned.
+            // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_NoPreFilter (was assumption `xmlport-linked-once`).
+            // With LinkFields, MinOccurs = Once and no export triggers, the record holds the second of two rows afterwards and a
+            // later pass without rows writes it; a first pass without rows writes the record blank (corpus PR 896,
+            // corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10`,
+            // _TwoRowsThenNone `<Line head="1" no="10">` under heads 2 and 3, _OneRowThenNone). Of three or more rows it is not
+            // pinned.
+            let pinned_two =
+                rows.len() == 2 && !n.link_fields.is_empty() && !n.min_zero && !export_triggers_below(schema, node);
+            if pinned_two {
+                ends_on = rows.pop();
+            } else if rows.len() > 1 {
+                rows.truncate(1);
+                nested_after = true;
             }
-            note_buffer_read(&rec, None);
+        } else if once_zero_root {
+            // The root with MaxOccurs = Once and MinOccurs = Zero (xmlports/shapes-properties/XpRootTableOnceZeroExport.al:204-274):
+            // the first row is written; the record OnPostXmlPort reads is the last row read, the row after the first when there are
+            // two or more (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016,
+            // XpRootTableOnceZeroRows.al ROR_NoTrigger_ZeroToThreeRows, ROR_LoggingTrigger_ZeroToThreeRows, assumption
+            // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
+            // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
+            // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
+            // With a line element below it the rule is the same for any number of heads: the first head is written and the rest
+            // are read ahead (ROZM_Existing_ThreeHeads with Encoding = UTF8; the UTF-16 cells ROZL_Utf16*_TwoHeads, NoHead, OneHead*).
+            read_ahead = true;
+            rows.truncate(1);
+        } else if n.max_unbounded == Some(false) && rows.len() > 1 {
+            // Without export triggers, a table element without LinkTable below another one with MinOccurs = Once holds the second of
+            // two rows afterwards: the next pass without rows writes it (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows
+            // NP4_XmlPort_OnceOnce_TwoRows `<Child cid="12">` under head 2, corpus master), and the second of three as well (corpus
+            // PR 896, corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_OnceOnce_ThreeRowsThenNone `<Child cid="12">`). Of four or more it is not pinned.
+            let once_once = unlinked_below_table(schema, node) && !n.min_zero && !export_triggers_below(schema, node);
+            if once_once && (rows.len() == 2 || rows.len() == 3) {
+                ends_on = Some(rows[1].clone());
+            } else if once_once {
+                ends_unpinned = true;
+            } else if export_triggers_below(schema, node) {
+                if rows.len() > 2 && unlinked_below_table(schema, node) {
+                    // Below another table element without LinkTable the record holds the second row afterwards, also of six
+                    // (corpus:"LT QR XP Container Tests" TU_NestedReal_SlotNoFilter on writer TU's branch: `get slot 101;get item 12;pre slot
+                    // f= at=102`).
+                    // Pinned by corpus:"LT QR XP Container Tests" TU_NestedReal_ItemFilterFirstPass, TU_NestedReal_SlotNoFilter, TU_NestedTemp_TwoTwoNoneFiltered (was assumption `xmlport-nested-unlinked`).
+                    ends_on = Some(rows[1].clone());
+                } else if rows.len() > 2 {
+                    // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
+                    ends_unpinned = true;
+                } else {
+                    ends_on = rows.pop();
+                }
+            }
+            rows.truncate(1);
+        }
+        let rec = self.xp_record(inst, n)?;
+        if rows.is_empty() && !n.min_zero && rec.borrow().unpinned_buffer == Some(crate::records::XP_ROW_AFTER_ONCE) {
+            return unsupported(format!(
+                "XmlPort export of a table element without rows that writes its record as it is: {}",
+                crate::records::XP_ROW_AFTER_ONCE
+            ));
         }
         // A table element without rows still passes its fields once, without a row: OnBeforePassField runs and no
         // OnAfterGetRecord (corpus:"LT P94 Xp Path"/Export_PathsNoRows). Unless it is optional, the element is written once with the
@@ -250,20 +307,35 @@ impl Session {
                 },
             };
             self.load(&rec, row)?;
-            held_row::row_loaded(&rec);
             Self::mark_pass_read(&rec);
+            if matches!(
+                rec.borrow().unpinned_buffer,
+                Some(crate::records::XP_ROW_AFTER_ONCE | crate::records::XP_NESTED_ROW_AFTER_ONCE)
+            ) {
+                rec.borrow_mut().unpinned_buffer = None;
+            }
             self.xp_calc_listed_fields(schema, node, &rec)?;
             // Skip leaves the row out, Break ends the rows; BreakUnbound ends the trigger and the row goes on (P112_Export_Skip,
             // _Break, _BreakUnbound at getRec2).
-            let skipped = match self.xp_site(inst, schema, node, "onaftergetrecord") {
-                Ok(Some(Flow::Break)) => {
+            match self.xp_site(inst, schema, node, "onaftergetrecord") {
+                Ok(Some(Flow::Break | Flow::Skip)) if (ends_on.is_some() && !once_zero_root) || nested_after => {
+                    return unsupported(
+                        "XmlPort export of a table element with MaxOccurs = Once and two rows whose first OnAfterGetRecord skips or breaks (not pinned)",
+                    );
+                }
+                // Skip and Break at the first row of the root leave the declaration alone (XpRootTableOnceZeroRows.al ROR_Skip_FirstRow,
+                // ROR_Break_FirstRow); after a Break the record holds the first row, after a Skip the second.
+                Ok(Some(Flow::Break)) if once_zero_root => {
+                    read_ahead = false;
                     flowed = true;
-                    if let Some(pass) = once.as_ref().filter(|_| !once_zero_root) {
-                        pass.broken(&rec)?;
-                    }
                     break;
                 }
-                Ok(Some(Flow::Skip)) => true,
+                Ok(Some(Flow::Skip)) if once_zero_root => {
+                    flowed = true;
+                    continue;
+                }
+                Ok(Some(Flow::Break)) => break,
+                Ok(Some(Flow::Skip)) => continue,
                 // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
                 Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
                     if once_zero_root {
@@ -272,46 +344,33 @@ impl Session {
                     return Ok(());
                 }
                 Err(e) => return Err(e),
-                Ok(_) => false,
-            };
-            flowed |= skipped;
-            if !skipped {
-                let mut e = Elem::new(&doc_name(schema, node));
-                let r = self.xp_export_content(inst, schema, node, &mut e);
-                out.push(e);
-                match r {
-                    Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
-                    other => other?,
-                }
-                if Self::xp_quit(inst) {
-                    return Ok(());
-                }
+                Ok(_) => {}
             }
-            if let Some(pass) = &once {
-                // The root with MinOccurs = Zero has an assumption of its own (`assume_once_zero_rows`). It reads ahead the same way,
-                // and sees the table and the record as the body left them (corpus PR 2016, XpRootTableOnceZeroRows.al
-                // ROR_NoTrigger_ZeroToThreeRows, ROR_Skip_FirstRow, ROR_Write_*). A Break ends the read at the first row
-                // (ROR_Break_FirstRow).
-                if once_zero_root {
-                    self.xp_step(&rec)?;
-                } else {
-                    self.xp_read_ahead(&rec, pass, skipped)?;
-                }
-                break;
+            let mut e = Elem::new(&doc_name(schema, node));
+            let r = self.xp_export_content(inst, schema, node, &mut e);
+            out.push(e);
+            match r {
+                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(()),
+                other => other?,
             }
-            // Another set of group 1 than the rows were read with: the next row is the one after the position the record holds now,
-            // in the set as it is now.
-            let now = self.xp_group1_now(&rec)?;
-            if now != set {
-                let t = self.table(&rec)?;
-                let r = rec.borrow();
-                rows = Vec::new().into_iter();
-                more = Some(position(&t, r.key, &r.fields));
-                set = now;
+            if Self::xp_quit(inst) {
+                return Ok(());
             }
+        }
+        if read_ahead && rows_read > 0 {
+            self.xp_step(&rec)?;
+        }
+        if let Some(row) = ends_on {
+            self.load(&rec, row)?;
         }
         if once_zero_root {
             assume_once_zero_rows(schema, node, rows_read, flowed);
+        }
+        if ends_unpinned {
+            rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_ROW_AFTER_ONCE);
+        }
+        if nested_after {
+            rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_NESTED_ROW_AFTER_ONCE);
         }
         Ok(())
     }
@@ -533,7 +592,6 @@ impl Session {
     ) -> Result<Vec<(Value, FieldFilter)>, Signal> {
         let mut link = Vec::new();
         for &(own, other) in &n.link_fields {
-            note_buffer_read(parent, Some(other));
             let v = self.assumed_value_field(parent, other);
             let value = v.clone();
             self.ret_used = false;
@@ -670,30 +728,19 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
-        self.xp_group1_now(&rec)?;
-        let asc = rec.borrow().ascending;
-        self.xp_scan_rows(&rec, &t, asc, None, cap, rows)?;
-        Self::xp_noted_read_end(&rec, note);
-        Ok(())
-    }
-
-    /// Adds the rows of `rec`'s view after position `after` to `rows`, until it has `cap` of them.
-    pub(super) fn xp_scan_rows(
-        &mut self,
-        rec: &Rec,
-        t: &al_data::TableDef,
-        ascending: bool,
-        mut after: Option<Vec<Value>>,
-        cap: usize,
-        rows: &mut Vec<Vec<Value>>,
-    ) -> Result<(), Signal> {
-        let key = rec.borrow().key;
+        self.group1_export_view(&rec)?;
+        let (key, asc) = {
+            let r = rec.borrow();
+            (r.key, r.ascending)
+        };
+        let mut after = None;
         while rows.len() < cap
-            && let Some(row) = self.scan(rec, t, ascending, after.take())?
+            && let Some(row) = self.scan(&rec, &t, asc, after.take())?
         {
-            after = Some(position(t, key, &row));
+            after = Some(position(&t, key, &row));
             rows.push(row);
         }
+        Self::xp_noted_read_end(&rec, note);
         Ok(())
     }
 }
@@ -820,12 +867,22 @@ impl RowsRead {
     }
 }
 
-/// Runs `body` on each row of a text-format export's table element `node`.
-///
+/// Runs `body` on each row of a text-format export's table element `node`, as one pass ([`Session::xp_in_pass`]).
+pub(super) fn for_each_row(
+    me: &mut Session,
+    inst: &Inst,
+    schema: &Schema,
+    node: usize,
+    body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
+) -> Result<RowsRead, Signal> {
+    let rec = me.xp_record(inst, schema.node(node))?;
+    me.xp_in_pass(&rec, |me| for_each_row_of_pass(me, inst, schema, node, body))
+}
+
 /// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after
 /// a Skip; a Break ends the reading. With `MaxOccurs = Once` it stops after that first step, so it holds the second record
 /// afterwards (assumption `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
-pub(super) fn for_each_row(
+fn for_each_row_of_pass(
     me: &mut Session,
     inst: &Inst,
     schema: &Schema,
@@ -850,9 +907,7 @@ pub(super) fn for_each_row(
         return Ok(RowsRead::NoRecord);
     };
     me.load(&rec, first)?;
-    let mut read = me.xp_read_with(&rec);
     loop {
-        let at = rec.borrow().position.clone();
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
             flow => flow == Some(Flow::Skip),
@@ -860,24 +915,11 @@ pub(super) fn for_each_row(
         if !skipped {
             body(me, inst, schema)?;
         }
-        let left = me.xp_left(&rec, &read, at.as_deref())?;
         // The step is compared with the row read before the triggers, not with a Next() in the other view (`xport_view`).
         let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
         let more = me.xp_step(&rec);
         Session::xp_noted_read_end(&rec, Some(note));
         let more = more?;
-        if left.is_some_and(|left| left.only_set_changed(&rec)) {
-            // The step is the read of the next row in the set as it is now, and the rows after that one are others.
-            if once && more {
-                assume(Assumption::XmlportTextOnceElement);
-            }
-            if once || !more {
-                return Ok(RowsRead::Read);
-            }
-            rows = me.xp_rows_after(&rec)?.into_iter();
-            read = me.xp_read_with(&rec);
-            continue;
-        }
         let as_before = rows.next();
         let changed = match &as_before {
             Some(then) => !me.xp_same_stored_values(&rec, then)?,
@@ -912,15 +954,15 @@ impl Session {
     /// (XpRootTableOnceZeroRows.al ROR_Write_W6b: Next in the body, then the read ahead, gives post C3; W3, W5: it reads the table as
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
-    pub(super) fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        self.xp_group1_now(rec)?;
+    fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.group1_export_view(rec)?;
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
     }
 
     /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own
     /// unloaded copy of each Blob (`Session::load`), so a Blob is the same when its bytes are.
-    pub(super) fn xp_same_stored_values(&self, rec: &Rec, row: &[Value]) -> Result<bool, Signal> {
+    fn xp_same_stored_values(&self, rec: &Rec, row: &[Value]) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let r = rec.borrow();
         Ok(r.fields.iter().zip(row).enumerate().all(|(pos, (now, then))| {

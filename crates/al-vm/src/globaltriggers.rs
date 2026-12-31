@@ -59,6 +59,12 @@ pub(crate) struct GlobalSetup {
     pub held: crate::held_login::AskReads,
 }
 
+/// The answers and the failed asks the session holds, per table (`EventState::global_setups`, `EventState::failed_asks`).
+pub(crate) type Asked = (
+    std::collections::HashMap<usize, GlobalSetup>,
+    std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
+);
+
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
     pub(crate) fn answer(&self) -> [bool; 6] {
@@ -73,7 +79,7 @@ impl GlobalSetup {
     }
 
     /// Whether a write `op` of the table raises an event.
-    fn raises(&self, op: GlobalOp) -> bool {
+    pub(crate) fn raises(&self, op: GlobalOp) -> bool {
         match op {
             GlobalOp::Insert => self.insert,
             GlobalOp::Modify => self.modify,
@@ -103,6 +109,15 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
 }
 
+impl crate::Engine {
+    /// Whether the table object at `object` is one an app declares, of the normal TableType.
+    pub(crate) fn is_normal_table_of_an_app(&self, object: usize) -> bool {
+        let of_an_app = self.program.objects[object].id.is_some_and(|id| id < 2_000_000_000);
+        let table_type = &self.object_facts[object].table_type;
+        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+    }
+}
+
 impl Session {
     /// Raises a `Global Triggers` event. While the SQL counters log record methods, its AL code is not logged: it is part
     /// of the record method that raised it (sqlcount.rs, `SqlCounters::mute_begin`). Its start and end are boundaries of
@@ -128,6 +143,16 @@ impl Session {
         self.events.failed_asks.clear();
     }
 
+    /// The trigger setups the session asked for so far ([`Session::put_back_trigger_setups`]).
+    pub(crate) fn trigger_setups_asked(&self) -> Asked {
+        (self.events.global_setups.clone(), self.events.failed_asks.clone())
+    }
+
+    /// The asks made since [`Session::trigger_setups_asked`] gave `asked` are undone: the next write of such a table asks again.
+    pub(crate) fn put_back_trigger_setups(&mut self, asked: Asked) {
+        (self.events.global_setups, self.events.failed_asks) = asked;
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
@@ -138,10 +163,14 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
                 self.carry_ask_marks(&held);
+                // The instances of a started session end with it, and `held` has their marks: a later take reads none of them.
+                if self.background_session {
+                    uses.read.clear();
+                }
                 let setup = GlobalSetup {
                     answered: true,
                     uses,
@@ -257,9 +286,7 @@ impl Session {
 
     /// Whether `t` is a table an app declares, of the normal TableType: the tables whose row code corpus:"DRO Probe" measures.
     pub(crate) fn normal_table_of_an_app(&self, t: &TableDef) -> bool {
-        let of_an_app = (self.engine.program.objects[t.object as usize].id).is_some_and(|id| id < 2_000_000_000);
-        let table_type = &self.engine.object_facts[t.object as usize].table_type;
-        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+        self.engine.is_normal_table_of_an_app(t.object as usize)
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.

@@ -64,10 +64,14 @@ pub(crate) struct RecordNode {
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
+    get_table_lookup_key: bool,
+    key_walk: al_builtins::key_walk::Stand,
     view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::value::BufferAssumption>,
+    innermost_xrec_assumed: bool,
     auto_calc_dropped: bool,
     row_source: RowSource,
+    request_page_source: bool,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -261,17 +265,22 @@ impl Walker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
+            get_table_lookup_key,
+            key_walk,
             view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             failed_insert_id,
             run_page_link,
             page_view,
             rolled_read,
+            flow_key_read,
             auto_calc_dropped,
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
             row_source,
+            request_page_source,
             // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
             uncreated_import: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
@@ -298,6 +307,9 @@ impl Walker<'_> {
             return Err(refuse("Record with a page's view mark"));
         }
         // The variable's own read of a row holding a rolled Time (al-vm `records/time_rollover.rs`) is not imaged.
+        if flow_key_read.is_some() {
+            return Err(refuse("Record holding its own read in the order of a FlowField"));
+        }
         if rolled_read.0.is_some() {
             return Err(refuse("Record holding its own read of a rolled Time"));
         }
@@ -307,7 +319,9 @@ impl Walker<'_> {
         }
         let temp = match temp_id.as_ref().map(|t| (t, t.image_parts())) {
             Some((_, p)) if p.by_value_copy => return Err(refuse("temporary Record of a by-value copy's table")),
-            Some((_, p)) if p.rows_unmeasured => return Err(refuse("temporary Record whose rows are not measured")),
+            Some((t, _)) if t.rows_watched() => {
+                return Err(refuse("temporary Record whose rows rest on an assumption"));
+            }
             Some((t, _)) => Some(self.handle(Holder::TempTable(t.clone()), 1, format!("{path} temporary table"))),
             None => None,
         };
@@ -391,10 +405,17 @@ impl Walker<'_> {
             by_value_ref_source: by_value_ref_source.0,
             globals,
             unpinned_buffer: *unpinned_buffer,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: match key_walk.stand.read == fields.read_id() {
+                true => key_walk.stand.clone(),
+                false => Default::default(),
+            },
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
             auto_calc_dropped: *auto_calc_dropped,
             row_source: *row_source,
+            request_page_source: *request_page_source,
             methods: *methods,
         })
     }
@@ -590,10 +611,14 @@ impl Maker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
+            get_table_lookup_key,
+            key_walk,
             view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             auto_calc_dropped,
             row_source,
+            request_page_source,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -607,7 +632,11 @@ impl Maker<'_> {
             crm: false,
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
-            fields: self.field_values(fields).into(),
+            fields: {
+                let mut fields = al_builtins::record_fields::Fields::from(self.field_values(fields));
+                fields.set_read_id(key_walk.read);
+                fields
+            },
             filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
@@ -662,15 +691,20 @@ impl Maker<'_> {
             by_value_ref_source: ByValueRefSource(*by_value_ref_source),
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g)),
             unpinned_buffer: *unpinned_buffer,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: key_walk.clone().into(),
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
             uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: *row_source,
+            request_page_source: *request_page_source,
             value_marks: Default::default(),
             rolled_read: Default::default(),
+            flow_key_read: None,
             failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

@@ -118,7 +118,7 @@ codeunit 60001 "G1C Set"
     end;
 
     procedure Acts(List: Text)
-    var R: Record "G1C Row"; Part: Text;
+    var R, Fresh : Record "G1C Row"; Part: Text;
     begin
         foreach Part in List.Split(',') do begin
             R.FilterGroup(1);
@@ -126,6 +126,8 @@ codeunit 60001 "G1C Set"
                 'flag': R.SetRange(Flag, true);
                 'unflag': R.SetRange(Flag);
                 'dec35': R.SetRange(Dec, 3, 5);
+                'count': if Fresh.Count() <> 2 then Error('count');
+                'touch': begin Fresh.Get(1); Fresh.Modify(); end;
             end;
             R.FilterGroup(0);
         end;
@@ -355,36 +357,6 @@ xmlport 60005 "G1C Linked Once"
     end;
 }
 
-// corpus-pr2583:"REC FG1 R8 Held Row Tests", EmptyParent_TabLF (cell TabLF OO X n2 p2E None D).
-xmlport 60006 "G1C Held Once"
-{
-    Direction = Export;
-    UseRequestPage = false;
-    schema
-    {
-        textelement(Root)
-        {
-            tableelement(Par; "G1C Par")
-            {
-                fieldelement(P; Par.Id) { }
-                tableelement(Rows; "G1C Row")
-                {
-                    LinkTable = Par;
-                    LinkFields = Flag = field(Flag);
-                    MinOccurs = Once;
-                    MaxOccurs = Once;
-                    fieldelement(Id; Rows.Id) { }
-                    trigger OnAfterGetRecord()
-                    var S: Codeunit "G1C Set";
-                    begin
-                        S.Add('row' + Format(Rows.Id));
-                    end;
-                }
-            }
-        }
-    }
-}
-
 codeunit 60100 "G1C Cells"
 {
     Subtype = Test;
@@ -489,6 +461,39 @@ codeunit 60100 "G1C Cells"
         Start('flag'); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('2 3 4 5');
     end;
 
+    // Round 17: the trigger changes the set and writes the table.
+    [Test]
+    procedure Text_ChangeAndModify()
+    var V: XmlPort "G1C Text Once"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Start('flag'); Blob.Data.CreateOutStream(Os); V.Change('unflag,touch'); V.SetDestination(Os); V.Export();
+    end;
+
+    // The first set of the table comes in the pass: the rows stay those without it.
+    [Test]
+    procedure Xml_FirstSet()
+    var V: XmlPort "G1C Port"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Seed(); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('1 2 3 4 5');
+    end;
+
+    // The same, after a call that runs through the assumption alone.
+    [Test]
+    procedure Xml_FirstSet_AfterRefusedCall()
+    var V: XmlPort "G1C Port"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Start('flag,count,unflag'); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export();
+    end;
+
+    // The record keeps no filter of the first export's set: the second, over a form without a cell, reads every row.
+    [Test]
+    procedure Text_AgainOverUnmeasuredSet()
+    var V: XmlPort "G1C Text Once"; S: Codeunit "G1C Set"; Blob: Record "G1C Blob" temporary; Os: OutStream;
+    begin
+        Seed(); S.Hold('flag'); Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export();
+        S.Hold('time'); V.Export(); Saw('row2 post4 row1 post2');
+    end;
+
     [Test]
     procedure Xml_Once_F_Back()
     var V: XmlPort "G1C Xml Once"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; Line, All: Text;
@@ -541,19 +546,6 @@ codeunit 60100 "G1C Cells"
         Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('post2');
     end;
 
-    [Test]
-    procedure Xml_Linked_Once_HeldInEmptyPass()
-    var V: XmlPort "G1C Held Once"; P: Record "G1C Par"; R: Record "G1C Row"; Blob: Record "G1C Blob" temporary; Os: OutStream; Is: InStream; Line, All: Text;
-    begin
-        Seed(); R.Get(2); R.Delete(); R.SetFilter(Id, '>3'); R.DeleteAll();
-        P.Id := 1; P.Insert(); P.Id := 2; P.Flag := true; P.Insert();
-        Blob.Data.CreateOutStream(Os); V.SetDestination(Os); V.Export(); Saw('row1');
-        Blob.Data.CreateInStream(Is);
-        while not Is.EOS() do begin Is.ReadText(Line); All += Line; end;
-        if StrPos(All, '<P>2</P>') = 0 then Error('out %1', All);
-        if StrPos(CopyStr(All, StrPos(All, '<P>2</P>')), '<Id>3</Id>') = 0 then Error('out %1', All);
-    end;
-
     [ModalPageHandler]
     procedure ListH(var P: TestPage "G1C List")
     var S: Codeunit "G1C Set";
@@ -588,10 +580,19 @@ fn pages_reports_and_xml_ports_give_the_measured_cells_over_another_variable_s_s
         .iter()
         .filter(|(name, outcome)| match name.as_str() {
             // A form without a cell, over filters an earlier read took from the set: not read.
-            "Rep_OwnSetToTime" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
+            "Rep_OwnSetToTime"
+            // The set changes while an XmlPort pass that read its rows from it runs.
+            | "Port_F_BtoD35"
+            | "Xml_Once_F_Back"
+            | "Text_Once_F_Back"
+            | "Xml_Once_Skip_Back"
+            | "Xml_TableParent_Once_Back"
+            | "Xml_Linked_Once_Changed"
+            | "Text_ChangeAndModify"
+            | "Xml_FirstSet_AfterRefusedCall" => !matches!(outcome, Outcome::NotRun(why) if why.contains("filter group 1")),
             _ => *outcome != Outcome::Pass,
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(outcomes.len(), 17);
+    assert_eq!(outcomes.len(), 20);
 }

@@ -104,7 +104,7 @@ pub struct LeftStamp {
     state: StateStamp,
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
-    bindings: Vec<usize>,
+    pub(crate) bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
     random: RandomState,
@@ -545,13 +545,7 @@ impl Session {
             c.probed_source = Default::default();
             content(&c)
         };
-        never_written
-            && alone
-            && !t.is_by_value_copy()
-            && !t.rows_unmeasured()
-            && own(a)
-            && own(b)
-            && rest(a) == rest(b)
+        never_written && alone && !t.is_by_value_copy() && !t.rows_flagged() && own(a) && own(b) && rest(a) == rest(b)
     }
 }
 
@@ -796,7 +790,7 @@ impl Session {
             self.next_row_version,
             self.tx.committed_row_version
         ));
-        let autoinc: BTreeMap<&(String, u32), &i64> = self.autoinc.iter().collect();
+        let autoinc: BTreeMap<_, _> = self.autoinc.iter().collect();
         out.lines.push(format!("autoincrement {}", content(&autoinc)));
         out.lines.push(format!("last error {}", content(&self.last_error)));
         self.fact_lines(&mut out.lines, &mut out.opaque);

@@ -41,6 +41,8 @@ pub enum RelationOrigin {
     /// A field of a List the test opened with OpenEdit, for a lookup whose handler only closes the page
     /// (`relation_lookup_close_only.rs`, its only gate); `relation_origin` has no pin for it.
     List,
+    /// A control bound to a page variable (`relation_lookup_variable.rs`, its only gate).
+    Variable,
 }
 
 /// What closed the relation's list page.
@@ -156,7 +158,7 @@ impl Session {
     ) -> Result<Option<RelationOrigin>, Signal> {
         let origin = match self.relation_host(st) {
             Some(origin @ (RelationOrigin::Card | RelationOrigin::DocumentListPart)) => origin,
-            Some(RelationOrigin::List) | None => return Ok(None),
+            Some(RelationOrigin::List | RelationOrigin::Variable) | None => return Ok(None),
         };
         if !self.relation_control_plain(st, idx) {
             return Ok(None);
@@ -198,6 +200,10 @@ impl Session {
         if origin == RelationOrigin::List {
             return (calls.as_slice() == [Page(Close)]).then_some(origin);
         }
+        // A variable control's cells walk the list and close it in each way (LookupRelationVariable.al, handler `Pick`).
+        if origin == RelationOrigin::Variable {
+            return Self::variable_handler_calls(&calls).then_some(origin);
+        }
         let rest = match calls.as_slice() {
             [Page(GoToKey), rest @ ..] => rest,
             all => all,
@@ -211,6 +217,21 @@ impl Session {
                 | [Page(Cancel), Other(Invoke)]
         )
         .then_some(origin)
+    }
+
+    /// Reads and First and Next on the list, then nothing, `Close()`, `OK()`, or OK or Cancel with its `Invoke`.
+    fn variable_handler_calls(calls: &[TestCall]) -> bool {
+        use PageMethod::{Cancel, Close, Editable, First, Invoke, Next, OK};
+        use TestCall::{Other, Page, Read};
+        let walked = calls
+            .iter()
+            .position(|c| !matches!(c, Read | Page(First | Next | Editable)))
+            .unwrap_or(calls.len());
+        matches!(
+            &calls[walked..],
+            // A lone `OK()` is the empty list, where it raises (TestField_Lookup_CardNoRows_OffersNoOk).
+            [] | [Page(Close)] | [Page(OK)] | [Page(OK), Other(Invoke)] | [Page(Cancel), Other(Invoke)]
+        )
     }
 
     /// OnQueryClosePage of the relation's list page `st` from a pinned place refused the close: no pin has a veto (every
@@ -301,6 +322,12 @@ impl Session {
     /// - From a ListPart field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`, _HandlerPicksC2Ok
     ///   `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`).
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Option<bool> {
+        // A part's error at the OK reached the handler: the field stays (corpus PR 2985, "LT MXS Close Matrix" Field_TS, Field_SA,
+        // Field_SR, a table field). A variable control's lookup never gets here: it takes no list with a part
+        // (`variable_lookup_list`).
+        if related.borrow().close.closed_by_part_raise() {
+            return Some(false);
+        }
         let origin = Self::pinned_origin(related)?;
         let s = related.borrow();
         let closed = matches!(outcome, Value::Option(..)) && !s.open;
@@ -308,7 +335,7 @@ impl Session {
         Some(
             closed
                 && match origin {
-                    RelationOrigin::Card => how != RelationClose::Cancel,
+                    RelationOrigin::Card | RelationOrigin::Variable => how != RelationClose::Cancel,
                     RelationOrigin::DocumentListPart => how == RelationClose::Ok,
                     // The handler only closes: nothing is written (corpus PR 2349, `relation_lookup_close_only.rs`).
                     RelationOrigin::List => false,
@@ -375,7 +402,7 @@ impl Session {
             // What the last error is then is not pinned: every pin raises its own error right after the lookup. Measured on
             // the runner before this rule (PR 7816 review round 2): the message of OnQueryClosePage, or the error before the
             // lookup after an error of OnClosePage; neither is BC's, so the last error refuses to be read.
-            self.last_error = al_builtins::native::unpinned_error();
+            self.replace_last_error(al_builtins::native::unpinned_error());
             return Ok(Value::Null);
         }
         e.code = match e.code.as_str() {

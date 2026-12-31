@@ -284,6 +284,6 @@ fn forms_call(op: Group1Op, (temporary, events): (bool, bool), args: usize) -> O
             ("Insert" | "Modify" | "Delete", 0) => Some(Rows),
             _ => None,
         },
-        Group1Op::Page | Group1Op::RowRead => None,
+        Group1Op::Page | Group1Op::RowRead | Group1Op::OwnRead => None,
     }
 }

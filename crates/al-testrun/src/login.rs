@@ -220,6 +220,12 @@ struct LoginLeaves {
 /// The login events an app under test subscribes to automatically, in the order the login raises them, each with its
 /// publisher routine and its subscribers in apps under test in the order the session runs them.
 pub(crate) fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> {
+    events_raised_to(lowered, events, |o| !lowered.dependency[o])
+}
+
+/// Each of the [`LOGIN_EVENTS`] with its automatic subscribers in the objects `takes` selects, if any: the test session's
+/// ([`own_events`]) and a started session's ([`crate::started_open`]).
+pub(crate) fn events_raised_to(lowered: &Lowered, events: &Registry, takes: impl Fn(usize) -> bool) -> Vec<OwnEvent> {
     let objects = &lowered.program.objects;
     let mut out = Vec::new();
     for &(id, name, event) in LOGIN_EVENTS {
@@ -244,7 +250,7 @@ pub(crate) fn own_events(lowered: &Lowered, events: &Registry) -> Vec<OwnEvent> 
                 .get(&(i, event.to_string()))
                 .into_iter()
                 .flatten()
-                .filter(|s| !s.manual && !lowered.dependency[s.object])
+                .filter(|s| !s.manual && takes(s.object))
                 .map(|s| (s.object, s.routine))
                 .collect();
             if !subs.is_empty() {
