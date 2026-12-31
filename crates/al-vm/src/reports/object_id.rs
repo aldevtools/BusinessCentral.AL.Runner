@@ -24,7 +24,7 @@ impl Session {
         }
         let caption = match o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
             Some((_, v)) => match crate::recmeta::string_literal(v) {
-                Some(c) => c,
+                Some(c) => self.object_id_caption(&inst, o, c)?,
                 None => return unsupported("Report.ObjectId of a report whose Caption is not a literal"),
             },
             None => o.name.clone(),

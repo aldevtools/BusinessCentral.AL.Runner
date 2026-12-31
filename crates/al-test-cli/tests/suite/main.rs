@@ -321,6 +321,7 @@ mod reportext_request_triggers;
 mod reportext_xapp_order;
 mod request_caption_on_init;
 mod request_close_table_code_refused;
+mod request_page_enum_bindings;
 mod request_page_left_open;
 mod request_page_record_choice;
 mod request_parameters_bindings;
