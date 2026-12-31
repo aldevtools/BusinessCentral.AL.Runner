@@ -555,9 +555,12 @@ pub struct PageState {
     /// The part read its line before the host action that runs now, so `CurrPage.Update` in that action is served
     /// (`part_host_update.rs`); cleared as the action ends.
     pub read_before_host_action: bool,
-    /// An action of this page began with an unsaved edit: its parts do not keep their line from then on
-    /// (`part_reload_landing.rs` `part_held_line`).
-    pub parts_loaded_by_action_save: bool,
+    /// The save of an unsaved edit before an action with OnAction refreshes this page: a part that keeps its line reads
+    /// nothing then (`part_reload_landing.rs` `part_stays_over_action_save`).
+    pub saving_before_action: bool,
+    /// The link filters the save before the running host action gave the part, when they are not those of its rows
+    /// (`part_reload_landing.rs` `note_links_saved_before_action`); cleared as the action ends.
+    pub link_saved_before_action: Option<Vec<al_builtins::filter::FieldFilter>>,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

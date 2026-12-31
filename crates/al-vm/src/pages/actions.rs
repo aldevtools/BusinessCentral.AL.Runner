@@ -898,8 +898,8 @@ impl Session {
         }
     }
 
-    /// Saves the edit before an action and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+    /// Saves the edit before an action (`on_action`: one with an OnAction trigger) and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St, on_action: bool) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -908,10 +908,10 @@ impl Session {
         if doc {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
         }
-        // This refresh loads the parts as they open, before the action runs: they keep no line from here on.
-        st.borrow_mut().parts_loaded_by_action_save = true;
         self.save_edit_before_action_read(st)?;
+        st.borrow_mut().saving_before_action = on_action;
         let r = self.run_refresh(st);
+        st.borrow_mut().saving_before_action = false;
         if doc {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
         }
@@ -1006,7 +1006,9 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            self.save_edit_and_refresh(st)?;
+            let on_action = page_of(&engine, st).controls[idx].run_object.is_none()
+                && page_of(&engine, st).controls[idx].trigger("onaction").is_some();
+            self.save_edit_and_refresh(st, on_action)?;
             st.borrow_mut().refresh.cancel();
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
@@ -1041,6 +1043,9 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            if was_dirty {
+                self.note_links_saved_before_action(st)?;
+            }
             self.read_later_part_rows_before_action(st, true)?;
         }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
@@ -1417,7 +1422,14 @@ impl Session {
                 st.borrow_mut().refresh.ask_after_action();
             }
             if !find_pinned {
+                // Of a page with OnFindRecord or OnNextRecord only the refresh of a CurrPage.Update with row triggers reads the parts.
+                let reads_parts = !find_page
+                    || st.borrow().refresh.asked()
+                        && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"));
                 self.run_refresh(st)?;
+                if !reads_parts {
+                    self.load_parts_after_find_host_action(st)?;
+                }
             }
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in
             // another way is refused.

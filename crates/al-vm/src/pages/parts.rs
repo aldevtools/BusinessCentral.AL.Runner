@@ -6,7 +6,6 @@ use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
 use super::part_held_row::HeldXRec;
 use super::part_new_row_update::{NewLineStart, NewRowUpdate};
-use super::part_reload_landing::same_link_filters;
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
 use super::*;
@@ -1249,7 +1248,10 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, host);
         let held_line = self.part_held_line(host, control, child)?;
-        if held_line.is_some() && self.part_stays_over_host_move(host, control, child)? {
+        if held_line.is_some()
+            && (self.part_stays_over_action_save(host, child)?
+                || self.part_stays_over_host_move(host, control, child)?)
+        {
             return Ok(());
         }
         child.borrow_mut().last_row_read = Default::default();
@@ -1259,15 +1261,7 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
-            same_link = {
-                let r = rec.borrow();
-                let old: Vec<&FieldFilter> = r
-                    .filters
-                    .iter()
-                    .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                    .collect();
-                same_link_filters(&old, &fresh)
-            };
+            same_link = Self::rows_have_link(&rec, &fresh, &fields);
             if keeps_link.is_some() && !child.borrow().dirty {
                 // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
                 if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
@@ -1322,7 +1316,7 @@ impl Session {
             None => {
                 let moved = !same_link;
                 let landed = match held_line {
-                    Some(held) if self.part_landing_measured(host, moved) => {
+                    Some(held) if self.part_landing_measured(host, child, moved) => {
                         self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),
