@@ -366,6 +366,7 @@ impl Session {
                         })
                     })
                 });
+                let result = result.and_then(|v| self.round_after_part_action(method, &page).map(|()| v));
                 self.test_call_ended(method, &page, &result);
                 self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);

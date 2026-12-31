@@ -43,6 +43,22 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_none_or(|link| link.provider.is_none() && link.entries.len() <= 1)
+            && (host.borrow().mode == PageMode::View || self.three_rounds_at_open(st, &host, control))
+    }
+
+    /// Whether BC runs the three rounds of the editable landing for part `st`. A part in the FactBoxes, or one whose page or
+    /// control says that it takes no line, runs fewer, which the landing does not count yet: such a part keeps the answer it
+    /// had without this module.
+    fn three_rounds_at_open(&self, st: &St, host: &St, control: usize) -> bool {
+        let page = page_of(&self.engine, host);
+        let control = &page.controls[control];
+        let object = st.borrow().object as usize;
+        !control.factbox
+            && !crate::pages::part_field_gate::literal_false(control.prop("editable"))
+            && ["Editable", "InsertAllowed"].iter().all(|name| {
+                effective_prop(&self.engine, object, name)
+                    .is_ok_and(|v| v.is_none_or(|v| !v.trim().eq_ignore_ascii_case("false")))
+            })
     }
 
     /// Whether part `st` is linked afresh by the running `New()` of its host, which runs none of its triggers.
@@ -98,8 +114,28 @@ impl Session {
             let rec = self.page_rec(&part);
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
+            // On a host opened for view the round sees a blank xRec too, on an editable one the line of before.
+            if st.borrow().mode == PageMode::View {
+                self.set_xrec(&part);
+            }
         }
         Ok(())
+    }
+
+    /// After an action of part `st` on the line its host's `New()` started, on a host opened for view: the part runs its
+    /// round once more. An action of the host is followed by none.
+    pub(in crate::pages) fn round_after_part_action(&mut self, method: PageOp, st: &St) -> Result<(), Signal> {
+        let host = st.borrow().host.clone().and_then(|(h, c)| h.upgrade().map(|h| (h, c)));
+        let Some((host, control)) = host.filter(|_| method == PageOp::TestActionInvoke) else {
+            return Ok(());
+        };
+        let view = host.borrow().mode == PageMode::View;
+        if !view || st.borrow().cursor == Cursor::Row || !self.on_line_of_host_new(st) || !self.observes_owed_round(st)
+        {
+            return Ok(());
+        }
+        assume(Assumption::HostNewEmptyPart);
+        self.sync_part(&host, control, st)
     }
 
     /// Whether code of the part can see that the round is missing where `New()` went on without this module. A part with
