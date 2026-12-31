@@ -191,6 +191,41 @@ codeunit 80700 "NB SR Round 16 Tests"
         Check('4', Host.Lines."Line No.".Value());
     end;
 
+    [Test]
+    procedure CommitThenError_LastLoadsOnlyWhereTheSaveDidBefore()
+    var
+        Host: TestPage "NB SR First Call Host";
+        RowsHost: TestPage "NB SR First Call Curr Host";
+        Bare: Text;
+    begin
+        OpenAndEdit(Host);
+        asserterror Host.CommitFail.Invoke();
+        Host.Lines.Last();
+        Bare := Host.Lines."Line No.".Value();
+        Host.Close();
+        // This host has a row trigger: its save before the action loads no part, so Last stays on the old link.
+        OpenAndEditCurr(RowsHost);
+        asserterror RowsHost.CommitFail.Invoke();
+        RowsHost.Lines.Last();
+        Check('6 5', Bare + ' ' + RowsHost.Lines."Line No.".Value());
+    end;
+
+    [Test]
+    procedure CommitThenError_FindFirstFieldLoadsOnlyWhereTheSaveDidBefore()
+    var
+        Host: TestPage "NB SR First Call Host";
+        RowsHost: TestPage "NB SR First Call Curr Host";
+        Bare: Text;
+    begin
+        OpenAndEdit(Host);
+        asserterror Host.CommitFail.Invoke();
+        Bare := Format(Host.Lines.FindFirstField("Line No.", 6)) + ' ' + Host.Lines."Line No.".Value();
+        Host.Close();
+        OpenAndEditCurr(RowsHost);
+        asserterror RowsHost.CommitFail.Invoke();
+        Check('Yes 6 No 3', Bare + ' ' + Format(RowsHost.Lines.FindFirstField("Line No.", 6)) + ' ' + RowsHost.Lines."Line No.".Value());
+    end;
+
     local procedure OpenAndEdit(var Host: TestPage "NB SR First Call Host")
     begin
         Initialize();

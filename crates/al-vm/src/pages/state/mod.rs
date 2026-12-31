@@ -562,8 +562,11 @@ pub struct PageState {
     /// (`part_reload_landing.rs` `note_links_saved_before_action`); cleared as the action ends.
     pub link_saved_before_action: Option<Vec<al_builtins::filter::FieldFilter>>,
     /// An error ended the host action before this part loaded by the link its save changed (`part_load_after_error.rs`);
-    /// cleared as the part reads again and as the next host action ends.
-    pub link_lost_to_error: bool,
+    /// cleared as the part reads again and as the next host action ends. Holds `load_skipped_over_save` of that action.
+    pub link_lost_to_error: Option<bool>,
+    /// The save before the running host action loaded nothing of this part, which main loads there
+    /// (`part_reload_landing.rs` `part_stays_over_action_save`); cleared as the action ends.
+    pub load_skipped_over_save: bool,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,

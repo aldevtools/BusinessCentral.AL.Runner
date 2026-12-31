@@ -4,7 +4,7 @@
 //! several, loads it and the parts behind it: by the new link when the action committed the save, else by the old one. A read
 //! of the part itself loads nothing. A test move in it loads it when the save was committed: `First`, `Next` and `Previous`
 //! are used up by the load, which finds from the held line, and in a part with OnAfterGetCurrRecord from the line the move
-//! reached by the old link. All of it is assumed (`subform-keeps-shown-line`). Entry point:
+//! reached by the old link. Its other moves load it only where the save would have; else they keep main's answer. All of it is assumed (`subform-keeps-shown-line`). Entry point:
 //! [`Session::load_part_after_failed_action`], before each test call.
 
 use super::*;
@@ -31,9 +31,15 @@ impl Session {
         let moves = used_up
             || matches!(
                 method.method(),
-                PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord
+                PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord | PageMethod::FindFirstField
             );
         if !moves {
+            return Ok(None);
+        }
+        // `Last` and the finds load only where the save would have: else main's answer, which leaves the old link. What BC
+        // does with them there is not explained.
+        if !used_up && part.borrow().link_lost_to_error == Some(false) {
+            part.borrow_mut().link_lost_to_error = None;
             return Ok(None);
         }
         if !used_up || !self.declares(&part, "onaftergetcurrrecord") {
@@ -41,9 +47,9 @@ impl Session {
             return Ok((loaded && used_up).then_some(Value::Boolean(true)));
         }
         // The move runs by the old link, with the mark off, and the load finds from the line it reached.
-        part.borrow_mut().link_lost_to_error = false;
+        let mark = part.borrow_mut().link_lost_to_error.take();
         let moved = self.test_page_op_held(method, st, &mut [])?;
-        part.borrow_mut().link_lost_to_error = true;
+        part.borrow_mut().link_lost_to_error = mark;
         self.load_by_stored_host_row(&host, from, &part, false)?;
         Ok(Some(moved))
     }
@@ -56,7 +62,7 @@ impl Session {
             .find_map(|c| {
                 parts
                     .iter()
-                    .find(|(i, p)| *i == c && p.borrow().link_lost_to_error)
+                    .find(|(i, p)| *i == c && p.borrow().link_lost_to_error.is_some())
                     .cloned()
             })
     }

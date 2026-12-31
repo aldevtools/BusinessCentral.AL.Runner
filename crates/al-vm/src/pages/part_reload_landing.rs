@@ -95,7 +95,7 @@ impl Session {
     pub(super) fn part_held_line(&mut self, host: &St, control: usize, child: &St) -> Result<Option<HeldLine>, Signal> {
         let only_curr_record =
             self.declares(child, "onaftergetcurrrecord") && !self.declares(child, "onaftergetrecord");
-        if only_curr_record && !child.borrow().link_lost_to_error {
+        if only_curr_record && child.borrow().link_lost_to_error.is_none() {
             return Ok(None);
         }
         self.part_line(host, control, child)
@@ -223,7 +223,9 @@ impl Session {
         for (_, child) in s.parts.iter().chain(&s.closed_parts) {
             let mut c = child.borrow_mut();
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && error.is_some();
-            c.link_lost_to_error = c.link_saved_before_action.take().is_some() && error == Some(true);
+            let skipped = std::mem::take(&mut c.load_skipped_over_save);
+            let lost = c.link_saved_before_action.take().is_some() && error == Some(true);
+            c.link_lost_to_error = lost.then_some(skipped);
         }
         if unserved {
             return unsupported(UPDATE_IN_ACTION);
@@ -286,6 +288,7 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::SubformKeepsShownLine);
+        child.borrow_mut().load_skipped_over_save = true;
         Ok(true)
     }
 
