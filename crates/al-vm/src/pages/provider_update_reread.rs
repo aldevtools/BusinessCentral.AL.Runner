@@ -65,21 +65,27 @@ impl Session {
         synced
     }
 
-    /// A part that has rows after the host's trigger is measured only for `Update(false)` on a Card host, over a temporary
-    /// part with OnFindRecord: standing on the first row or the second of three, or on no row with one row to find.
+    /// Where a part with rows in its view is measured: standing on the first row, or on any of three. On no row it is
+    /// measured only as the rows come back after an earlier reread left it so: one row, `Update(false)`, a Card host, a
+    /// temporary part with OnFindRecord.
     fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
-        let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
         let rec = self.page_rec(part);
-        if save || !card || !rec.borrow().temporary || !self.declares(part, "onfindrecord") {
-            return Ok(false);
-        }
         if part.borrow().cursor != Cursor::Row {
-            return Ok(rows == 1);
+            let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
+            let emptied = part.borrow().update_reread_no_row;
+            return Ok(rows == 1
+                && emptied
+                && !save
+                && card
+                && rec.borrow().temporary
+                && self.declares(part, "onfindrecord"));
+        }
+        if rows == 3 {
+            return Ok(true);
         }
         let key = self.row_key(&rec)?;
-        let first = self.view_rows(&rec, 2)?;
-        let stands_on = |i: usize| first.get(i).is_some_and(|k| Self::same_key(k, &key));
-        Ok(stands_on(0) || (rows == 3 && stands_on(1)))
+        let first = self.view_rows(&rec, 1)?;
+        Ok(first.first().is_some_and(|k| Self::same_key(k, &key)))
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {

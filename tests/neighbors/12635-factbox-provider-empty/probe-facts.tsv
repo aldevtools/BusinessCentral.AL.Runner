@@ -27,15 +27,13 @@ host open	OpenView or run by a handler	NOT MEASURED the probe header says so
 Update asker	page action or another trigger	NOT MEASURED the probe header says so
 InsertAllowed	allows insert	NOT MEASURED the probe header says so
 rows held at the Update	five or more	NOT MEASURED the probe header says so
-rows kept: Update argument	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderKeepsItsRow_ProviderReadsAgainFactBoxRunsNothing
-rows kept: host page type	Card	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderKeepsItsRow_ProviderReadsAgainFactBoxRunsNothing
-rows kept: Provider source	temporary	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderKeepsItsRow_ProviderReadsAgainFactBoxRunsNothing
-rows kept: OnFindRecord	declared	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderKeepsItsRow_ProviderReadsAgainFactBoxRunsNothing
-row stood on	first of its rows	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProvider_ReadsItsRowsAgainFromTheFirst
+Update argument	true	corpus-pr3158:"FPE Provider Empty Tests"/UpdateTrue_ProviderKeepsItsRow
+host page type	Document	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse_DocumentHost_ProviderKeepsItsRow
+Provider source	stored	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse_StoredProviderKeepsItsRow
+OnFindRecord with OnNextRecord	neither	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithoutFindKeepsItsRow
+row stood on	first	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_FourRowProvider_ReadsItsRowsAgain
 row stood on	second of three	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProviderOnSecondRow_ReadsFromThatRow
-row stood on	none with one row	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
-rows kept: Update argument	true	NOT MEASURED the probe header says so or has no cell
-rows kept: host page type	Document	NOT MEASURED the probe header says so or has no cell
-rows kept: Provider source	stored	NOT MEASURED the probe header says so or has no cell
-rows kept: OnFindRecord	not declared	NOT MEASURED the probe header says so or has no cell
-row stood on	third or fourth	NOT MEASURED the probe header says so or has no cell
+row stood on	third of three	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProviderOnThirdRow_ReadsFromThatRow
+rows come back	one row on a temporary Card part with find after Update(false)	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
+row stood on	another than the first of two or four	NOT MEASURED the probe header says so
+rows come back	other shapes	NOT MEASURED the probe header says so
