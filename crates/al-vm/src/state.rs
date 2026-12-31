@@ -143,9 +143,12 @@ pub(crate) struct OpenTx {
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
-    /// The highest row version handed out when a used Insert or a ModifyAll last sent the table's inserted rows
-    /// (`Session::note_inserts_sent`).
+    /// The highest row version handed out when a used Insert or a DeleteAll last sent the table's inserted rows
+    /// (`Session::note_inserts_sent`); after a ModifyAll also at a read or a Modify of the table.
     pub(crate) inserts_sent: ByTableCompany<i64>,
+    /// (table, company, first, last): the `RowVersionTx::pending_inserts` a ModifyAll ran over
+    /// (`Session::note_modify_all_over_inserts`).
+    pub(crate) modify_all_over_inserts: Vec<(u32, Option<String>, i64, i64)>,
     /// The tables a LockTable locked since the last Commit or rollback.
     pub(crate) locked_tables: Vec<LockedTable>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
@@ -1451,8 +1454,9 @@ impl OpenTx {
         let OpenTx {
             rows_touched,
             tables_inserted,
-            // Says something only about rows of `tables_inserted`; a ModifyAll alone sets it.
+            // Say something only about rows of `tables_inserted`; a DeleteAll alone sets `inserts_sent`.
             inserts_sent: _,
+            modify_all_over_inserts: _,
             locked_tables,
             writes,
             writers_kept,

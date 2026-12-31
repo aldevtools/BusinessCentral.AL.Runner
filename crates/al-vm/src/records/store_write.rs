@@ -13,6 +13,15 @@ use al_builtins::value::VersionHow;
 use al_data::memory::RowMark;
 use al_data::{AccessContext, StoreError};
 
+/// Whether two spellings of a key value differ in more than case and trailing blanks, so that the database main has finds no
+/// row by the other one (`SS` for `ß`, `AE` for `Æ`).
+fn other_letters(a: &Value, b: &Value) -> bool {
+    let ((Value::Text(a), Value::Text(b)) | (Value::Code(a), Value::Code(b))) = (a, b) else {
+        return false;
+    };
+    a.trim_end().to_lowercase() != b.trim_end().to_lowercase()
+}
+
 fn refused(e: StoreError) -> Signal {
     Signal::unsupported(format!("{e}"))
 }
@@ -49,6 +58,10 @@ impl Session {
     /// (`sqltime::keep_rolled`), and the spelling of a Code or Text of the primary key when `rec` holds the current version of
     /// the row (`holds_current_version`). Every other Modify writes the buffer's spelling, and so does a temporary table
     /// (corpus-pr3114:"Write Collation Pairs"/KeptSpellingByArrival, KeptSpellingTrailingBlank).
+    ///
+    /// Of a row whose Insert only a ModifyAll may have sent (`sent_by_modify_all_alone`), a Modify through another spelling
+    /// keeps main's answer: `false`, no such row, where the letters differ, and the buffer's spelling where only case or
+    /// trailing blanks do.
     pub(super) fn keep_stored_parts(
         &mut self,
         rec: &Rec,
@@ -57,20 +70,22 @@ impl Session {
         stored: &mut [Value],
         read_rolled: bool,
         stamped_over: Option<&(usize, Value)>,
-    ) -> Result<(), Signal> {
+    ) -> Result<bool, Signal> {
         crate::sqltime::keep_rolled(old, stored, read_rolled)?;
-        if !self.pages.spelling.writes_new(rec)
-            && t.keys[0].iter().any(|&i| respelled(&old[i], &stored[i]))
-            && self.holds_current_version(rec, t, old, stamped_over)
-        {
-            assume(Assumption::LatinAccentOrder);
-            let key = t.keys[0].iter().map(|&i| stored[i].clone()).collect();
-            self.pages.spelling.note_kept(rec, key);
-            for &i in &t.keys[0] {
-                stored[i] = old[i].clone();
+        if !self.pages.spelling.writes_new(rec) && t.keys[0].iter().any(|&i| respelled(&old[i], &stored[i])) {
+            if self.sent_by_modify_all_alone(rec, t, old) {
+                return Ok(!t.keys[0].iter().any(|&i| other_letters(&old[i], &stored[i])));
+            }
+            if self.holds_current_version(rec, t, old, stamped_over) {
+                assume(Assumption::LatinAccentOrder);
+                let key = t.keys[0].iter().map(|&i| stored[i].clone()).collect();
+                self.pages.spelling.note_kept(rec, key);
+                for &i in &t.keys[0] {
+                    stored[i] = old[i].clone();
+                }
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Whether the variable `rec` got the version the stored row `old` has now from a read or from its own write
@@ -144,14 +159,47 @@ impl Session {
         }
     }
 
-    /// An Insert whose result the code uses, or a ModifyAll or DeleteAll, also one that finds no row, sent every row inserted
-    /// so far into the table `t` of `rec` (`insert_unsent`). Kept apart from `pending_inserts`, which also decides
+    /// An Insert whose result the code uses, or a DeleteAll, also one that finds no row, sent every row inserted so far into
+    /// the table `t` of `rec` (`insert_unsent`). Kept apart from `pending_inserts`, which also decides
     /// `Database.LastUsedRowVersion`: what these do to that value is not measured.
     pub(super) fn note_inserts_sent(&mut self, rec: &Rec, t: &TableDef) {
         let r = rec.borrow();
         if !r.temporary {
-            *self.tx.open.inserts_sent.entry(t.object, &r.company) = self.next_row_version;
+            self.note_table_inserts_sent(t.object, &r.company);
         }
+    }
+
+    /// `note_inserts_sent` by table and company, also for a read and a Modify of the table (`note_read_for_row_versions`,
+    /// `note_row_versions`): they end what `note_modify_all_over_inserts` noted.
+    pub(super) fn note_table_inserts_sent(&mut self, table: u32, company: &Option<String>) {
+        *self.tx.open.inserts_sent.entry(table, company) = self.next_row_version;
+    }
+
+    /// A ModifyAll of `t`, also one that finds no row, runs while rows inserted into it may be unsent. Whether it sends them is
+    /// measured on BC on Linux only, so their versions are kept here (`sent_by_modify_all_alone`).
+    pub(super) fn note_modify_all_over_inserts(&mut self, rec: &Rec, t: &TableDef) {
+        let r = rec.borrow();
+        if r.temporary || self.engine.table_facts[t.object as usize].insert_unqueued {
+            return;
+        }
+        let open = &mut self.tx.open;
+        let pending = open.row_versions.pending_inserts.iter();
+        open.modify_all_over_inserts.extend(
+            pending
+                .filter(|(o, c, _, _)| *o == t.object && *c == r.company)
+                .cloned(),
+        );
+    }
+
+    /// Whether only a ModifyAll may have sent the Insert that gave the stored row `old` its version: a ModifyAll ran over it
+    /// while it was unsent, and no other send of the table followed.
+    fn sent_by_modify_all_alone(&self, rec: &Rec, t: &TableDef, old: &[Value]) -> bool {
+        let version = crate::version_entry::row_version(t, old);
+        let company = &rec.borrow().company;
+        let open = &self.tx.open;
+        (open.modify_all_over_inserts.iter())
+            .any(|(o, c, first, last)| *o == t.object && c == company && (*first..=*last).contains(&version))
+            && version > open.inserts_sent.get(t.object, company).copied().unwrap_or(0)
     }
 
     /// Writes `row` over the stored row with its primary key.

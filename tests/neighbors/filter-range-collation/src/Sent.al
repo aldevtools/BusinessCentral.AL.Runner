@@ -120,8 +120,18 @@ codeunit 79719 "FRC Sent Tests"
         Respell(V, 'used Insert', 'Straße');
     end;
 
+    local procedure NotFound(var V: Record "FRC TW")
+    begin
+        V.Name := 'Strasse';
+        V.F := 2;
+        asserterror V.Modify();
+        if GetLastErrorCode() <> 'DB:RecordNotFound' then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    // Whether a ModifyAll sends is measured on BC on Linux only, so the other spelling keeps main's answer: no row.
     [Test]
-    procedure Kept_SentByModifyAllOfNoRow()
+    procedure Main_AfterModifyAllOfNoRow()
     var
         V: Record "FRC TW";
         W: Record "FRC TW";
@@ -129,7 +139,44 @@ codeunit 79719 "FRC Sent Tests"
         Buffered(V);
         W.SetRange(F, 99);
         W.ModifyAll(S, 5);
-        Respell(V, 'ModifyAll', 'Straße');
+        NotFound(V);
+    end;
+
+    [Test]
+    procedure Main_AfterModifyAllOfAnotherRow()
+    var
+        V: Record "FRC TW";
+        W: Record "FRC TW";
+    begin
+        Buffered(V);
+        Zulu(W);
+        W.Insert();
+        W.SetRange(F, 7);
+        W.ModifyAll(S, 5);
+        NotFound(V);
+    end;
+
+    [Test]
+    procedure Kept_SentByAReadOrAModifyAfterModifyAll()
+    var
+        V: Record "FRC TW";
+        W: Record "FRC TW";
+        X: Record "FRC TW";
+    begin
+        Buffered(V);
+        W.SetRange(F, 99);
+        W.ModifyAll(S, 5);
+        if X.IsEmpty() then;
+        Respell(V, 'ModifyAll, IsEmpty', 'Straße');
+        Buffered(V);
+        Zulu(W);
+        W.Insert();
+        W.SetRange(F, 7);
+        W.ModifyAll(S, 5);
+        X.Get('Zulu');
+        X.S := 6;
+        X.Modify();
+        Respell(V, 'ModifyAll, Modify', 'Straße');
     end;
 
     [Test]

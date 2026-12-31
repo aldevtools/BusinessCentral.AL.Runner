@@ -819,8 +819,9 @@ impl Session {
                     }
                 }
                 let mut stored = Self::to_store(rec, view);
+                let mut row_found = true;
                 if let (false, Some(old)) = (rec.borrow().temporary, stored_row.as_deref()) {
-                    self.keep_stored_parts(rec, &t, old, &mut stored, read_rolled, old_version.as_ref())?;
+                    row_found = self.keep_stored_parts(rec, &t, old, &mut stored, read_rolled, old_version.as_ref())?;
                 }
                 if let Some(bad) =
                     self.sql_columns(rec, &t, &mut stored, crate::decimal_column::Write::Modify { run })?
@@ -831,7 +832,11 @@ impl Session {
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
-                match self.store_modify(rec, &cx, &t, stored, mark)? {
+                let written = match row_found {
+                    true => self.store_modify(rec, &cx, &t, stored, mark)?,
+                    false => WriteOutcome::NotFound,
+                };
+                match written {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
                         self.note_row_written(rec, &t);
@@ -2099,8 +2104,10 @@ impl Session {
                 self.note_tx_call(method, t, rec, args);
                 self.tx.phase = crate::transactions::TxPhase::Write;
             }
-            if matches!(method, RecordOp::ModifyAll | RecordOp::DeleteAll) {
-                self.note_inserts_sent(rec, t);
+            match method {
+                RecordOp::ModifyAll => self.note_modify_all_over_inserts(rec, t),
+                RecordOp::DeleteAll => self.note_inserts_sent(rec, t),
+                _ => {}
             }
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
