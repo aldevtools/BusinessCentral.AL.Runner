@@ -188,9 +188,8 @@ impl Session {
 
     /// The Caption `caption` of the report `inst` as its own SaveAs reads it (`ObjectId`). A caption nobody measured stays.
     pub(super) fn dataset_report_caption(&self, inst: &Inst, o: &al_ir::Object, caption: String) -> String {
-        let running = self.report.report_running.last().and_then(|r| r.inst.upgrade());
-        let own = self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs)
-            && running.is_some_and(|r| std::rc::Rc::ptr_eq(&r, inst));
+        let own =
+            self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs) && self.innermost_run_is_of(inst);
         let language = self.report.dataset.as_ref().and_then(|d| d.text_language);
         let translated = language.filter(|_| own).and_then(|language| {
             let unit = crate::caption_in_force::object_caption_unit(o)?;
