@@ -25,3 +25,5 @@ SFT Rollback Between::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-f
 SFT Rollback Row Reads::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
 SFT Steps Between::Z_Reads	ASSUMED runner-function-failed-test,runner-function-range-commit,runner-function-report-steps
 SFT Trap In Run::Z_Reads	ASSUMED runner-function-trapped-error
+SFT Idle Rollback Between::Z_Reads	ASSUMED runner-function-auto-rollback-row,runner-function-range-commit
+SFT Quiet Report Between::Z_Reads	ASSUMED runner-function-range-commit,runner-function-report-steps

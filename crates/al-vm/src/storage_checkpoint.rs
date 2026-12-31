@@ -627,13 +627,18 @@ impl Session {
     }
 
     /// The sequences the rule serves (`runner_rollback::SERVED_BY_RULE`) pass through `between` too, but those in `served_again`: they have the
-    /// forms of the test already.
+    /// forms of the test already. Those without a mark of `runner_rollback::RULE_MARKS` are served after every test, as on main: they pass
+    /// through the mark of a failed test alone.
     fn assume_between(&mut self, between: &BTreeSet<Assumption>, served_again: &[Key]) {
         let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
         for (key, marks) in &mut self.unmeasured.assumed {
-            if !again.contains(key) && runner_rollback::SERVED_BY_RULE.iter().any(|rule| marks.contains(rule)) {
-                marks.extend(between);
+            let has = |rules: &[Assumption]| rules.iter().any(|rule| marks.contains(rule));
+            if again.contains(key) || !has(&runner_rollback::SERVED_BY_RULE) {
+                continue;
             }
+            let ended_by_tests = has(&runner_rollback::RULE_MARKS);
+            let adds = |a: &&Assumption| ended_by_tests || **a == Assumption::RunnerFunctionFailedTest;
+            marks.extend(between.iter().filter(adds));
         }
     }
 

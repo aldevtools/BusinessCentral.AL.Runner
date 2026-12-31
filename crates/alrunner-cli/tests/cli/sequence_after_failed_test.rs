@@ -21,6 +21,10 @@ struct Cell {
 const FAILED: Result<&str, &str> = Ok("runner-function-failed-test");
 const STEPS: Result<&str, &str> = Ok("runner-function-report-steps");
 const ROW: Result<&str, &str> = Ok("runner-function-auto-rollback-row");
+/// A sequence a run or a trapped error serves: no mark of a form ([`FORMS`]) beside it.
+const RUN: Result<&str, &str> = Ok("runner-function-codeunit-run");
+const TRAP: Result<&str, &str> = Ok("runner-function-trapped-error");
+const FORMS: [Result<&str, &str>; 3] = [FAILED, STEPS, ROW];
 const PAGE: Result<&str, &str> = Err("has a page or TestPage operation");
 const MODEL: Result<&str, &str> = Err("no cell has a step under a TransactionModel other than AutoCommit");
 
@@ -312,13 +316,63 @@ const CELLS: &[Cell] = &[
         "Report.Run(Report::\"SF Quiet\", false); Report.Run(Report::\"SF Commits\", false);",
         cell("Reports Between", "RANGE", 104, STEPS),
     ),
-    // An asserterror inside a run, alone and inside a report.
-    cell(
-        "Trap In Run",
-        "RANGE Codeunit.Run(Codeunit::\"SF Traps\");",
-        103,
-        Ok("runner-function-trapped-error"),
+    // No test ends a sequence that a run or a trapped error serves, on main too: these tests add no mark.
+    Cell {
+        rollback: "C_Between",
+        ..between(
+            "",
+            cell(
+                "Run Idle Rollback Between",
+                "Codeunit.Run(Codeunit::\"SF Writes\"); RANGE",
+                103,
+                RUN,
+            ),
+        )
+    },
+    Cell {
+        rollback: "C_Between",
+        ..between(
+            "ROW",
+            cell(
+                "Run Rollback Row Between",
+                "Codeunit.Run(Codeunit::\"SF Writes\"); RANGE",
+                103,
+                RUN,
+            ),
+        )
+    },
+    between(
+        "Report.Run(Report::\"SF Quiet\", false);",
+        cell(
+            "Run Report Between",
+            "Codeunit.Run(Codeunit::\"SF Writes\"); RANGE",
+            103,
+            RUN,
+        ),
     ),
+    Cell {
+        rollback: "C_Between",
+        ..between(
+            "ROW",
+            cell(
+                "Trap Rollback Row Between",
+                "RANGE asserterror Error('trapped');",
+                103,
+                TRAP,
+            ),
+        )
+    },
+    between(
+        "Report.Run(Report::\"SF Quiet\", false);",
+        cell("Trap Report Between", "RANGE asserterror Error('trapped');", 103, TRAP),
+    ),
+    // Main refused the read after an empty test under AutoRollback here: it has the mark.
+    Cell {
+        rollback: "C_Between",
+        ..between("", cell("Idle Rollback Between", "RANGE", 103, ROW))
+    },
+    // An asserterror inside a run, alone and inside a report.
+    cell("Trap In Run", "RANGE Codeunit.Run(Codeunit::\"SF Traps\");", 103, TRAP),
     cell(
         "Report Trap In Run",
         "RANGE Report.Run(Report::\"SF Runs Trap\", false);",
@@ -606,7 +660,12 @@ fn no_number_is_undone_beside_a_failed_test_a_report_with_steps_or_a_rolled_back
             let ids = xml.lines().find(|l| l.contains(&case)).unwrap_or_default();
             let refused = read["status"] == "error" && read.to_string().contains("not measured");
             let right = match c.read_is {
-                Ok(id) => read["status"] == "pass" && ids.contains(id),
+                Ok(id) => {
+                    let form = |f: &Result<&str, &str>| f.is_ok_and(|f| ids.contains(f));
+                    read["status"] == "pass"
+                        && ids.contains(id)
+                        && (FORMS.contains(&c.read_is) || !FORMS.iter().any(form))
+                }
                 Err(text) => refused && read.to_string().contains(text),
             };
             if !right {

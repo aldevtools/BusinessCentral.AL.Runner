@@ -61,6 +61,10 @@ codeunit 50100 "SFT Install"
         NumberSequence.Insert('SFT27', 100, 1); if NumberSequence.Next('SFT27') = 0 then;
         NumberSequence.Insert('SFT28', 100, 1); if NumberSequence.Next('SFT28') = 0 then;
         NumberSequence.Insert('SFT29', 100, 1); if NumberSequence.Next('SFT29') = 0 then;
+        NumberSequence.Insert('SFT30', 100, 1); if NumberSequence.Next('SFT30') = 0 then;
+        NumberSequence.Insert('SFT31', 100, 1); if NumberSequence.Next('SFT31') = 0 then;
+        NumberSequence.Insert('SFT32', 100, 1); if NumberSequence.Next('SFT32') = 0 then;
+        NumberSequence.Insert('SFT33', 100, 1); if NumberSequence.Next('SFT33') = 0 then;
     end;
 }
 
@@ -83,6 +87,12 @@ codeunit 50104 "SFT Reports" { trigger OnRun() begin Report.Run(Report::"SFT Com
 codeunit 50105 "SFT Traps" { trigger OnRun() begin asserterror Error('trapped in a run'); end; }
 
 codeunit 50106 "SFT Commits And Fails" { trigger OnRun() var Row: Record "SFT Row"; begin Row.Insert(); Commit(); Error('the run fails'); end; }
+
+report 50103 "SFT Quiet"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
 
 codeunit 50101 "SFT Empty" { trigger OnRun() begin end; }
 
@@ -851,6 +861,112 @@ codeunit 50139 "SFT Rollback Between"
     procedure Z_Reads()
     begin
         if NumberSequence.Current('SFT29') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Idle Rollback Between: an empty test under AutoRollback between the draws and the read.
+codeunit 50140 "SFT Idle Rollback Between"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT30', 3) = 0 then;
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B_Second()
+    begin
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT30') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Run Idle Rollback: the same after a run beside the draws: as on main, without a new mark.
+codeunit 50141 "SFT Run Idle Rollback"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT31', 3) = 0 then;
+        Codeunit.Run(Codeunit::"SFT Writes");
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure B_Second()
+    begin
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT31') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Quiet Report Between: a report that does nothing between the draws and the read.
+codeunit 50142 "SFT Quiet Report Between"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT32', 3) = 0 then;
+    end;
+
+    [Test]
+    procedure B_Second()
+    begin
+        Report.Run(Report::"SFT Quiet", false);
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT32') <> 103 then
+            Error('a number was undone');
+    end;
+}
+
+// Run Quiet Report: the same after a run beside the draws: as on main, without a new mark.
+codeunit 50143 "SFT Run Quiet Report"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure A_First()
+    begin
+        if NumberSequence.Range('SFT33', 3) = 0 then;
+        Codeunit.Run(Codeunit::"SFT Writes");
+    end;
+
+    [Test]
+    procedure B_Second()
+    begin
+        Report.Run(Report::"SFT Quiet", false);
+    end;
+
+    [Test]
+    procedure Z_Reads()
+    begin
+        if NumberSequence.Current('SFT33') <> 103 then
             Error('a number was undone');
     end;
 }
