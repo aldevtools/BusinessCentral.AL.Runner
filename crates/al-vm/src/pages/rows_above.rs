@@ -153,7 +153,7 @@ impl Session {
         // `*_25Rows_RecOnRow6_LastThenPrevious`: Last() reads nothing).
         let mut below = !end_reached;
         if below && let Some(last) = forward.last() {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().fields = last.stored.clone().into();
             self.ret_used = true;
             let mut steps = [Value::Integer(1)];

@@ -78,7 +78,7 @@ impl Session {
         let rows = self.view_row_count(st)?;
         let below = |s: &mut Self, which: &str| -> Result<bool, Signal> {
             let Some(anchor) = &anchor else { return Ok(false) };
-            let probe = Rc::new(RefCell::new(s.page_rec(st).borrow().clone()));
+            let probe = Rc::new(RefCell::new(s.page_rec(st).borrow().working_copy()));
             s.ret_used = true;
             let op = if which == "-" {
                 RecordOp::FindFirst
@@ -161,7 +161,7 @@ impl Session {
             Some(true) => {}
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let table = self.table(&rec)?;
             let mut p = probe.borrow_mut();
