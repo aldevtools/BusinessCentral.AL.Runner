@@ -29,4 +29,5 @@ Line format and rules: the head of `docs/codemap.md`.
 - `workspace/dump.rs`: Workspace layer's equality dump. Entry: `canonical_dump`.
 - `workspace/implied_use.rs`: Apps that used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
 - `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
+- `xmlports/empty_prefix.rs`: XmlPort `NamespacePrefix = ''` read as the omitted property, and the root of an export with a `""` entry in `Namespaces`, written without its prefix. Entry: `serve`.
 - `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
