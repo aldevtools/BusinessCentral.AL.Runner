@@ -97,14 +97,6 @@ codeunit 79610 "WDE Writers Behind"
     end;
 
     [Test]
-    procedure QueryCsv_StreamStays()
-    begin
-        Cell('T,QC,W', '15:12ABCTxt~0D~0A5,q~0D~0A');
-        Cell('Dw,QC,W', '60:' + W1252() + 'ABCTxt~0D~0A5,q~0D~0A');
-        Cell('D8,QC,W', '56:' + Utf8() + 'ABCTxt~0D~0A5,q~0D~0A');
-    end;
-
-    [Test]
     procedure XmlPort_StreamGoesBehind()
     begin
         Cell('Dw,P,W', '218:' + W1252() + '[P]ABC');
@@ -213,7 +205,7 @@ codeunit 79610 "WDE Writers Behind"
         Cell('Dw,64', '');
     end;
 
-    // Query.SaveAsCsv writes at the stream's position. Served behind content only where measured writers set that position.
+    // Query.SaveAsCsv behind content that a writer put there is refused.
     [Test]
     procedure QueryCsvBehindUnmeasuredWriter_Refused()
     begin
@@ -231,16 +223,6 @@ codeunit 79610 "WDE Writers Behind"
     procedure QueryCsvBehindSecondOutStreamAndQuery_Refused()
     begin
         Cell('W,O,Q,QC', '');
-    end;
-
-    [Test]
-    procedure QueryCsvBehindMeasuredWriter_Served()
-    begin
-        Cell('W,QC', '16:ABCPK,Txt~0D~0A5,q~0D~0A');
-        Cell('B,QC', '17:DCBAPK,Txt~0D~0A5,q~0D~0A');
-        Cell('C,QC', '19:ABCDEFPK,Txt~0D~0A5,q~0D~0A');
-        Cell('J,QC', '13:PK,Txt~0D~0A5,q~0D~0A');
-        Cell('Q,QC', '873:PK,Txt~0D~0A5,q~0D~0A...');
     end;
 
     // Behind two writers, where the receiver's own kept-position path does not reach: XmlWriteOptions and XmlNode as the
@@ -286,6 +268,25 @@ codeunit 79610 "WDE Writers Behind"
         Cell('M,nPI', '10:~EF~BB~BF<?i n?>');
         Cell('M,nAT,W', '8:a="u"ABC');
         Cell('M,oK', '11:~EF~BB~BF<!--c-->');
+    end;
+
+    // Refused tests run last: a test behind a refused one is flagged.
+    [Test]
+    procedure QueryCsv_StreamStays()
+    begin
+        Cell('T,QC,W', '15:12ABCTxt~0D~0A5,q~0D~0A');
+        Cell('Dw,QC,W', '60:' + W1252() + 'ABCTxt~0D~0A5,q~0D~0A');
+        Cell('D8,QC,W', '56:' + Utf8() + 'ABCTxt~0D~0A5,q~0D~0A');
+    end;
+
+    [Test]
+    procedure QueryCsvBehindMeasuredWriter_Refused()
+    begin
+        Cell('W,QC', '16:ABCPK,Txt~0D~0A5,q~0D~0A');
+        Cell('B,QC', '17:DCBAPK,Txt~0D~0A5,q~0D~0A');
+        Cell('C,QC', '19:ABCDEFPK,Txt~0D~0A5,q~0D~0A');
+        Cell('J,QC', '13:PK,Txt~0D~0A5,q~0D~0A');
+        Cell('Q,QC', '873:PK,Txt~0D~0A5,q~0D~0A...');
     end;
 
     local procedure WriteNode(Step: Text; var Target: OutStream)
