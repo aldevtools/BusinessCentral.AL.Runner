@@ -13,7 +13,7 @@ fn lower_pos(src: &str) -> (Workspace, Lowered) {
     lower_files(&[("f.al", src)], true)
 }
 
-fn lower_files(files: &[(&str, &str)], positions: bool) -> (Workspace, Lowered) {
+pub(super) fn lower_files(files: &[(&str, &str)], positions: bool) -> (Workspace, Lowered) {
     let ws = Workspace::load(
         vec![AppSource {
             id: "a".into(),

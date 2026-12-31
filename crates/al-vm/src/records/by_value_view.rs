@@ -158,6 +158,13 @@ pub(crate) struct EventPublisher {
     item_row: bool,
 }
 
+impl EventPublisher {
+    /// The publisher's object and routine.
+    pub(crate) fn routine_ids(&self) -> (usize, usize) {
+        (self.object, self.routine)
+    }
+}
+
 /// Where the Record arguments of one publisher call come from (`Session::raise_args`, asked by `finish_call`).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct RaiseArgs {
