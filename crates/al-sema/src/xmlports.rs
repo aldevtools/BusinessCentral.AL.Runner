@@ -1026,12 +1026,16 @@ fn nested_text_shape(layout: &Layout, i: usize) -> Option<usize> {
     }
 }
 
+/// The port as it is built without the namespace rule, for a layout that takes it (`ir::XmlPort::without_rule`).
+fn build_without_rule(cx: &Context, reasons: &[String]) -> Option<Box<ir::XmlPort>> {
+    let layout = cx.layout.without_rule.as_deref()?;
+    let cx = Context { layout, ..*cx };
+    Some(Box::new(build(&cx, reasons.to_vec())))
+}
+
 pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
     let layout = cx.layout;
-    let without_rule = layout.without_rule.as_deref().map(|layout| {
-        let cx = Context { layout, ..*cx };
-        Box::new(build(&cx, reasons.clone()))
-    });
+    let without_rule = build_without_rule(cx, &reasons);
     let mut run_reasons = layout.run_reasons.clone();
     let mut export_reasons = layout.export_reasons.clone();
     let mut import_reasons: Vec<String> = Vec::new();
