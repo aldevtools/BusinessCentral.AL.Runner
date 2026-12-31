@@ -616,3 +616,109 @@ codeunit 80058 "NB PR HeaderValue"
         Error('%1', T);
     end;
 }
+
+page 80019 "NB PR KeyThenNext"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80059 "NB PR KeyThenNext"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR KeyThenNext";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.GoToKey('O144');
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80020 "NB PR KeyLastHeld"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 21 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80060 "NB PR KeyLastHeld"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR KeyLastHeld";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.GoToKey('O120');
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}

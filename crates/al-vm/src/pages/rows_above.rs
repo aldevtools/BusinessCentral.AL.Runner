@@ -197,4 +197,14 @@ impl Session {
         });
         Ok(())
     }
+
+    /// Before a GoToKey or GoToRecord: a list that opened on row 1 with rows left below holds them as one block. No cell
+    /// moves on from a GoTo there, so it forgets the unread rows and answers as a list that never tracked them. The cells
+    /// of the moves straight after the open are the probe's `*_RecOnRow1_*`.
+    pub(super) fn forget_row_one_unread_rows(st: &St) {
+        let mut s = st.borrow_mut();
+        if s.moved_rec_open_partial.is_some_and(|e| e.stood_first && !e.above) && !s.window.holds_over_a_load() {
+            s.moved_rec_open_partial = None;
+        }
+    }
 }
