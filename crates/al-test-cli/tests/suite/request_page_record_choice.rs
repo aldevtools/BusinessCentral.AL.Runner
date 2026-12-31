@@ -268,11 +268,7 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
 /// without OnValidate (R13Option, M1Shapes `tv2`), a temporary record field (M1Shapes `tmp`), no group (M1Shapes `bareR`).
 #[test]
 fn a_group_a_trigger_and_a_temporary_record_do_not_matter() {
-    for name in [
-        "TemporaryRecordField",
-        "ControlWithOnValidate",
-        "ControlInGroup",
-    ] {
+    for name in ["TemporaryRecordField", "ControlWithOnValidate", "ControlInGroup"] {
         assert_eq!(outcome(name), Outcome::Pass, "{name}");
     }
 }
