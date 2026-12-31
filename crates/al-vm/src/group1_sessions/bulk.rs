@@ -6,7 +6,8 @@
 //! - Every next row is read with the set the table has at that moment, whatever a subscriber did to it: it appeared, got
 //!   another filter, was replaced or taken back (`SetReplaced_*`, `SetTakenBack*`, `*_ReadsSetPerRow`;
 //!   corpus-pr2953:"LT G1N Multi Filter Tests"). A filter it adds in a form outside [`Session::event_form_measured`] refuses a
-//!   statement over the set of another variable; any other statement keeps the rows it found.
+//!   statement over the set of another variable; any other statement keeps the rows it found. There a FlowFilter given to the
+//!   set in such an event is refused at the call.
 //! - The RecordRef shows the view of the statement's variable: its filters of every group, its marks, and for `DeleteAll` its
 //!   key (`OwnGroupsKeyMarks_DeleteAll`, `DeleteAll_RecordRefOnWritersKey`), for `ModifyAll` the first key
 //!   (`OwnGroupsMarks_ModifyAll`, `ModifyAll_RecordRefOnFirstKey`). A write of another variable inside the event shows its own
@@ -47,6 +48,8 @@ pub(crate) struct BulkRows {
 pub(crate) struct EventWrites {
     /// The row of a `DeleteAll` or `ModifyAll` whose write runs, while a database event shows the statement's view.
     row: Option<EventRow>,
+    /// The table of each such row, at any depth, whose statement is over the set of another variable.
+    other_set_tables: Vec<u32>,
     /// The RecordRef of the `Delete` or `Rename` event that runs.
     handed_ref: Option<HandedRef>,
     /// Table and new primary key of each marked row that kept its mark over a Rename.
@@ -56,7 +59,7 @@ pub(crate) struct EventWrites {
 impl EventWrites {
     /// No statement or event of one runs, and no mark followed a Rename.
     pub(crate) fn is_fresh(&self) -> bool {
-        self.row.is_none() && self.handed_ref.is_none() && self.renamed_marks.borrow().is_empty()
+        self.row.is_none() && self.other_set_tables.is_empty() && self.handed_ref.is_none() && self.renamed_marks.borrow().is_empty()
     }
 }
 
@@ -242,9 +245,34 @@ impl Session {
             view: view.clone(),
         });
         let outer = std::mem::replace(&mut self.event_writes.row, this);
+        let tables = self.event_writes.other_set_tables.len();
+        if b.over_other_set && b.view.is_some() {
+            self.event_writes.other_set_tables.push(row.borrow().table);
+        }
         let r = write(self);
+        self.event_writes.other_set_tables.truncate(tables);
         self.event_writes.row = outer;
         r
+    }
+
+    /// Refuses a `SetRange` or `SetFilter` in filter group 1 on a FlowFilter of `table` while a row of a statement over the set
+    /// of another variable is written. BC gives the FlowFields of that event the new filter at once (cells B3_FlowFlt_*
+    /// of standalone-lg4-round-3-cells-3aca46f5acd6.json), the runtime does not.
+    pub(super) fn refuse_flow_filter_in_bulk_row(&self, table: u32, args: &[Value]) -> Result<(), Signal> {
+        let schema = self.engine.program.objects[table as usize].table.as_ref();
+        let flow_filter = match args.first() {
+            Some(Value::Integer(p)) => (usize::try_from(*p).ok())
+                .and_then(|p| schema.and_then(|s| s.fields.get(p)))
+                .is_some_and(|f| f.flow_filter),
+            _ => false,
+        };
+        if flow_filter && self.event_writes.other_set_tables.contains(&table) {
+            return unsupported(
+                "a filter in filter group 1 (the global group) on a FlowFilter in a database event of a DeleteAll or \
+                 ModifyAll over the set of another record",
+            );
+        }
+        Ok(())
     }
 
     /// The view that the event of the write of `rec` shows, where `rec` is the row of the statement that runs.

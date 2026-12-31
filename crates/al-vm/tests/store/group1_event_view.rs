@@ -17,6 +17,7 @@ table 50100 "G1V Item"
         field(5; Amt; Integer) { }
         field(6; Name; Text[20]) { }
         field(4; Twins; Integer) { FieldClass = FlowField; CalcFormula = count("G1V Item" where(Qty = field(Qty))); }
+        field(7; Flt; Integer) { FieldClass = FlowFilter; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -106,6 +107,11 @@ codeunit 50102 "G1V Subs"
                     O.FilterGroup(1);
                     O.SetRange(Note, 0);
                     O.SetFilter(Qty, '3|5');
+                end;
+            'flowfilter':
+                begin
+                    O.FilterGroup(1);
+                    O.SetRange(Flt, 1, 3);
                 end;
             'group2':
                 begin
@@ -311,6 +317,28 @@ codeunit 50103 C
         exit(Result());
     end;
 
+    procedure FlowFilterGivenInTheModifyEvent(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '9');
+        Log.Arm('flowfilter');
+        W.ModifyAll(Note, 1, true);
+        exit(Result());
+    end;
+
+    procedure FlowFilterGivenBeforeModifyAll(): Text
+    var S: Record "G1V Item"; W: Record "G1V Item";
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '9');
+        S.SetRange(Flt, 1, 3);
+        W.ModifyAll(Note, 1, true);
+        exit(Result());
+    end;
+
     procedure DeleteAllFlowFieldFilter(): Text
     var S: Record "G1V Item"; W: Record "G1V Item";
     begin
@@ -448,6 +476,15 @@ fn delete_all_goes_on_with_a_set_whose_or_filter_appears() {
 fn delete_all_over_a_set_changed_to_an_unmeasured_form_is_refused() {
     let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllGreaterSet"));
     assert!(why.contains("to a filter of a form that is not measured"), "{why}");
+}
+
+/// Cells B3_FlowFlt_*: BC gives the FlowFields of the event that changes the set the new FlowFilter at once. Refused at
+/// that call, also where no further row follows; the set the statement starts with is served.
+#[test]
+fn a_flowfilter_given_to_the_set_in_a_database_event_is_refused() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "FlowFilterGivenInTheModifyEvent"));
+    assert!(why.contains("on a FlowFilter in a database event"), "{why}");
+    assert!(run("FlowFilterGivenBeforeModifyAll").contains("9:1"));
 }
 
 /// Not measured: `DeleteAll` with a filter on a FlowField has a route of its own (`records/delete_all_flow.rs`), which refuses

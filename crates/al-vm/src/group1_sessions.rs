@@ -763,6 +763,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.worker_set_measured(rec, table, method, args)?;
+        self.refuse_flow_filter_in_bulk_row(table, args)?;
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
         let set = self.group1_set(rec, table, method, args)?;
