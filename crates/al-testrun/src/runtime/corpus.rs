@@ -2310,7 +2310,7 @@ fn take_kept_engines(
 /// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or
 /// without an `OnRun` trigger (with: corpus:"LT RQ Codeunit A", corpus:"LT RQ Function A", corpus:"LT RQ Disabled A";
 /// without: corpus:"LT RQ Codeunit B", corpus:"LT RQ Function B", corpus:"LT RQ Disabled B"); the rest is refused, with the reason.
-fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, String> {
+fn hub_isolation(lowered: &Lowered, oi: usize, by_ci_script: bool) -> Result<Option<TestIsolation>, String> {
     let o = &lowered.program.objects[oi];
     let Some(value) = o
         .properties
@@ -2330,8 +2330,14 @@ fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, 
         }
     };
     // A codeunit the hub does not run is under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation,
-    // and StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version).
-    if !routed_to_hub(lowered, oi) {
+    // and StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version). A codeunit
+    // with handlers is one; on the CI script's route so is one without TestPermissions = Disabled.
+    let reaches = if by_ci_script {
+        ci_script_takes_hub(lowered, oi)
+    } else {
+        !super::carry_after::has_handlers(lowered, oi)
+    };
+    if !reaches {
         return Ok(None);
     }
     // An OnRun trigger runs once, before the first test, with no write open; under Function its writes are part of the
@@ -2438,7 +2444,9 @@ fn unit_runner(
     opts: &RunOptions,
 ) -> Result<(TestIsolation, bool, Option<usize>), String> {
     let this = match isolation {
-        Ok(i) if hub_path => hub_isolation(lowered, oi).map(|h| h.map_or((*i, false), |h| (h, true))),
+        Ok(i) if hub_path => {
+            hub_isolation(lowered, oi, opts.hub_by_ci_script).map(|h| h.map_or((*i, false), |h| (h, true)))
+        }
         Ok(i) => Ok((opts.isolation.unwrap_or(*i), false)),
         Err(why) => Err(why.clone()),
     };
@@ -2451,13 +2459,14 @@ fn unit_runner(
 /// Whether the hub runs its codeunits before runner 130450 runs the others is not pinned (the file header of
 /// corpus:"LT RQ Codeunit A" states it in the header only; corpus issue #1559; `strict_walk.rs` `Unpinned`).
 fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
-    hub || (hub_path && routed_to_hub(lowered, oi))
+    hub || (hub_path && ci_script_takes_hub(lowered, oi))
 }
 
-/// Which leg of BC's CI runs test codeunit `oi`: the TestRunnerHub one without handlers and with TestPermissions =
-/// Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A", lines 10-16). Its
-/// RequiredTestIsolation has no part in it.
-fn routed_to_hub(lowered: &Lowered, oi: usize) -> bool {
+/// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers and with
+/// TestPermissions = Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A",
+/// lines 10-16). `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for
+/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`).
+fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
     !super::carry_after::has_handlers(lowered, oi)
         && lowered.program.objects[oi]
             .properties
