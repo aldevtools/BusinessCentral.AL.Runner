@@ -257,9 +257,10 @@ codeunit 79707 "FRC Kept Tests"
         Other(V, 'Strasse', 'Straße');
     end;
 
-    // Not measured: a version a RecordRef read, or a Modify through a RecordRef, keeps main's answer (the record's).
+    // A RecordRef read gives the row's version, also to a Modify through the RecordRef: the stored spelling stays
+    // (ModifyAfterARecordRefRead of "Write Collation Routes", corpus PR 3114).
     [Test]
-    procedure Unmeasured_RecordRefReadSetTable()
+    procedure Kept_RecordRefReadSetTable()
     var
         V: Record "FRC TW";
         R: RecordRef;
@@ -268,11 +269,11 @@ codeunit 79707 "FRC Kept Tests"
         R.Open(Database::"FRC TW");
         R.FindFirst();
         R.SetTable(V);
-        Other(V, 'AB ', 'AB ');
+        Other(V, 'AB ', 'AB');
     end;
 
     [Test]
-    procedure Unmeasured_RecordRefModify()
+    procedure Kept_RecordRefModify()
     var
         S: Record "FRC TW";
         R: RecordRef;
@@ -285,8 +286,8 @@ codeunit 79707 "FRC Kept Tests"
         R.Modify();
         S.SetRange(F, 2);
         S.FindFirst();
-        if S.Name <> 'AB ' then
-            Error('got [%1], want [AB ]', S.Name);
+        if S.Name <> 'AB' then
+            Error('got [%1], want [AB]', S.Name);
     end;
 
     [Test]

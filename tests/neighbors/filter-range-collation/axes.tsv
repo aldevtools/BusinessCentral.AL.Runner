@@ -25,7 +25,12 @@ write RunTrigger	rule
 write sibling row	no-shape	the gate reads only the row the key finds
 write related table fields after a write changes the key spelling	no-shape	the gate copies the primary key of the written table only
 write SystemId	no-shape	the gate does not read the SystemId
-write page and RecordRef routes, xRec as a page gives it	no-shape	the gate reads the record variable and not the route that called Modify
+write xRec as a page gives it	no-shape	the gate reads the record variable and not the route that called Modify
+write RecordRef read	cells	Get|FindFirst|FindSet|GetBySystemId|GetTable
+write RecordRef write	rule
+page save that keeps the stored spelling	cells	OnModifyRecord Modify exit false|OnModifyRecord Modify exit true|OnModifyRecord assign|action SaveRecord|action Modify|field validate SaveRecord
+page kind	rule
+page key difference	rule
 write error text of a failed Modify/Delete after a read and a key change to another key	no-shape	the gate runs only when the key finds a row
 write Windows, BC 27.5 and 29.0 (corpus CI)	no-shape	the runner does not read a server platform, and the gate has no version condition
 write: the variable inserted the row, then assigns the other spelling	no-shape	the gate reads the last key of the variable and not how it got it; the answer is flagged

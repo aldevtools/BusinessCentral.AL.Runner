@@ -71,7 +71,24 @@ write RunTrigger	false	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
 write sibling row	one other row	corpus-pr3114:"Write Collation Pairs"/TextKeyWrites
 write related table fields after a write changes the key spelling	yes	NOT MEASURED no probe row
 write SystemId	yes	NOT MEASURED no probe row
-write page and RecordRef routes, xRec as a page gives it	yes	NOT MEASURED no probe row
+write xRec as a page gives it	yes	NOT MEASURED no probe row
+write RecordRef read	Get	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef read	FindFirst	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef read	FindSet	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef read	GetBySystemId	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef read	GetTable	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef write	Ref.Modify	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+write RecordRef write	SetTable then Modify	corpus-pr3114:"Write Collation Routes"/ModifyAfterARecordRefRead
+page save that keeps the stored spelling	OnModifyRecord Modify exit false	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page save that keeps the stored spelling	OnModifyRecord Modify exit true	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page save that keeps the stored spelling	OnModifyRecord assign	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page save that keeps the stored spelling	action SaveRecord	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page save that keeps the stored spelling	action Modify	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page save that keeps the stored spelling	field validate SaveRecord	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page kind	Card	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page kind	List	corpus-pr3114:"Write Collation Routes"/ListSavesKeyOfOtherSpelling
+page key difference	other spelling	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
+page key difference	trailing blank	corpus-pr3114:"Write Collation Routes"/CardSavesKeyOfOtherSpelling
 write error text of a failed Modify/Delete after a read and a key change to another key	yes	NOT MEASURED no probe row
 write Windows, BC 27.5 and 29.0 (corpus CI)	yes	NOT MEASURED no probe row
 write: the variable inserted the row, then assigns the other spelling	yes	NOT MEASURED no probe row
