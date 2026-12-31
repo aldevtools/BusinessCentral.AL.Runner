@@ -14,7 +14,7 @@
 
 use super::filter_eq_text::EqCell;
 use super::*;
-use al_builtins::filter::FieldFilter;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -200,6 +200,28 @@ impl Session {
             s.test_open_view() || s.test_open_edit()
         };
         opened && self.enum_field_of_the_cells(st, rec, table, pos)
+    }
+
+    /// What GetFilter reads for the list `of` of Enum values when one of them has an empty caption: that one reads empty,
+    /// the others as one value of a text (corpus PR 3128 "XA R4 Line Tests"/T_Proc_List, S_Proc_List_Text). `None`: any other
+    /// list.
+    pub(super) fn enum_list_with_empty_caption(&self, of: &[FilterExpr]) -> Option<String> {
+        let mut empty_seen = false;
+        let parts: Option<Vec<String>> = of
+            .iter()
+            .map(|e| {
+                let FilterExpr::Eq(Value::Enum(id, ordinal)) = e else {
+                    return None;
+                };
+                let members = Members::of(&self.engine.program.objects[*id as usize]);
+                if members.with_caption("").is_some_and(|m| m.ordinal == *ordinal) {
+                    empty_seen = true;
+                    return Some(String::new());
+                }
+                self.filter_text(e).ok()
+            })
+            .collect();
+        parts.filter(|_| empty_seen).map(|p| p.join("|"))
     }
 
     /// Whether `=rest` on the Enum field at `pos` is a text of a trapped `Run()` (corpus PR 3128 "XA R3 WFM Tests"/Member_*):

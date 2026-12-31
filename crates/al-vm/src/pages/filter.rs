@@ -169,7 +169,7 @@ impl Session {
                 // not give.
                 let read = first.as_ref().and_then(|f| {
                     self.filter_reading_text(st, &table, f)
-                        .or_else(|| self.trapped_boolean_read(st, &rec, f))
+                        .or_else(|| self.trapped_kept_read(st, &rec, f))
                 });
                 let plain = self.plain_filter_text(st, &rec, &table, pos, first.as_ref());
                 if let Some((text, under)) = read {

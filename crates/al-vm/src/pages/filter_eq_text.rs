@@ -342,10 +342,12 @@ impl Session {
         fits
     }
 
-    /// What GetFilter reads for a filter that AL code set on a Boolean field of a trapped temporary Worksheet, before and after
-    /// a '=' text: numbers for one value, `<>` and a range, words for a list (corpus PR 3128 "XA R3 WFM Tests"/Kept_True_Bool,
-    /// Kept_Text_Bool, Kept_NotEqual_Bool, Kept_Range_Bool, Kept_Or_Bool). `None`: the read of any other filter.
-    pub(super) fn trapped_boolean_read(
+    /// What GetFilter reads for a filter that AL code set on a Boolean or Enum field of a trapped Worksheet, temporary or
+    /// stored, before and after a '=' text: numbers for one value, `<>` and a range (corpus PR 3128 "XA R3 WFM
+    /// Tests"/Kept_True_Bool, Kept_Text_Bool, Kept_NotEqual_Bool, Kept_Range_Bool; "XA R4 Line Tests"/S_Proc_Eq,
+    /// S_Proc_Ne, S_Proc_Name_Text), words for a list, empty for an empty caption in it (T_Proc_List). `None`: the read
+    /// of any other filter.
+    pub(super) fn trapped_kept_read(
         &self,
         st: &St,
         rec: &Rec,
@@ -355,7 +357,6 @@ impl Session {
         let r = rec.borrow();
         let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet);
         if !worksheet
-            || !r.temporary
             || filter.group != 0
             || !s.trapped_variable_run_edit()
             || s.test_typed_filter(&r, filter.field).is_some()
@@ -372,6 +373,7 @@ impl Session {
             FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b))) => {
                 format!("{}..{}", number(a), number(b))
             }
+            FilterExpr::Or(of) => self.enum_list_with_empty_caption(of)?,
             _ => return None,
         };
         Some((text, Assumption::TestfilterEqTextExtendedWorksheet))
