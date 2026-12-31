@@ -387,6 +387,56 @@ codeunit 50644 "HandlerReader"
     );
 }
 
+/// Codeunit A, whose OnRun and first test each write a row, and the next codeunit, which reads both; `header` stands in A.
+fn on_run_and_test_rows(header: &str) -> String {
+    r#"
+codeunit 50645 "Route A"
+{
+    Subtype = Test;
+    HEADER
+    var Rows: Codeunit "Rows";
+    trigger OnRun() begin Rows.Put('RUN'); end;
+    [Test] procedure A1_Writes() begin Rows.Put('TAIL'); end;
+    [Test] procedure A2_SeesTheTest() var R: Record "Row"; begin R.Get('TAIL'); end;
+}
+codeunit 50646 "Route B"
+{
+    Subtype = Test;
+    [Test] procedure B1_OnRunRow() var R: Record "Row"; begin R.Get('RUN'); end;
+    [Test] procedure B2_NoTestRow() var R: Record "Row"; begin if R.Get('TAIL') then Error('the row of the test is there'); end;
+}
+"#
+    .replace("HEADER", header)
+}
+
+// BC's CI runs a codeunit on the hub only with TestPermissions = Disabled; any other runs under runner 130450, which gives it
+// Codeunit isolation whatever its RequiredTestIsolation says (the file header of corpus:"LT RQ Codeunit A", lines 10-16).
+// The rows: codeunits 89678 and 89679 of corpus PR 2655 (testing/requiredtestisolation/CarryClock.al:15-16, :32-33).
+#[test]
+fn without_test_permissions_disabled_the_required_isolation_has_no_effect() {
+    for permissions in ["", "TestPermissions = NonRestrictive;", "TestPermissions = Restrictive;"] {
+        for isolation in ["Disabled", "Function"] {
+            let header = format!("RequiredTestIsolation = {isolation}; {permissions}");
+            let o = run(&on_run_and_test_rows(&header), true);
+            assert_eq!(o.len(), 4, "{header}: {o:?}");
+            for (_, test, outcome) in &o {
+                assert_eq!(outcome, &Outcome::Pass, "{header}: {test}: {o:?}");
+            }
+        }
+    }
+    // On the hub the row of the test stays under Disabled, and the next test does not see it under Function.
+    let o = run(
+        &on_run_and_test_rows("RequiredTestIsolation = Disabled; TestPermissions = Disabled;"),
+        true,
+    );
+    assert!(matches!(outcome(&o, "B2_NoTestRow"), Outcome::Fail(_)), "{o:?}");
+    let o = run(
+        &on_run_and_test_rows("RequiredTestIsolation = Function; TestPermissions = Disabled;"),
+        true,
+    );
+    assert!(matches!(outcome(&o, "A2_SeesTheTest"), Outcome::Fail(_)), "{o:?}");
+}
+
 // A Disabled codeunit that is not run left something on BC that is not known here: a later codeunit that names a table
 // it names is not run. One that changed isolated storage makes every later codeunit not run, as who reads that is not
 // followed.
