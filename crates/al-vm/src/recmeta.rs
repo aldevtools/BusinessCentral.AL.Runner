@@ -1071,7 +1071,11 @@ impl Session {
         }
         let (s, holder) = {
             let src = src.borrow();
-            let as_copy = if share { Transfer::RecordCopyShared } else { Transfer::RecordCopy };
+            let as_copy = if share {
+                Transfer::RecordCopyShared
+            } else {
+                Transfer::RecordCopy
+            };
             (src.transfer(as_copy), self.holder(&src))
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company

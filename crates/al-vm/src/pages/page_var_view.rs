@@ -404,7 +404,9 @@ impl Session {
             al_builtins::value::RecordState::copy_buffer(&view, r);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().transfer(al_builtins::marks::Transfer::PageSetRecord)));
+        let copy = Rc::new(RefCell::new(
+            r.borrow().transfer(al_builtins::marks::Transfer::PageSetRecord),
+        ));
         copy.borrow_mut().crm_opened.into_new_record();
         // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
         // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).

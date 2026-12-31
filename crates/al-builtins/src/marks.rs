@@ -151,7 +151,7 @@ pub fn on_transfer(mark: &Mark, transfer: Transfer) -> OnTransfer {
             | Transfer::BlobCopy
             | Transfer::StreamCopy
             | Transfer::VariantUnbox
-            | Transfer::WorkingCopy =>OnTransfer::Carry,
+            | Transfer::WorkingCopy => OnTransfer::Carry,
         },
         #[cfg(test)]
         Mark::TestLost => match transfer {
@@ -179,7 +179,7 @@ pub fn on_transfer(mark: &Mark, transfer: Transfer) -> OnTransfer {
             | Transfer::BlobCopy
             | Transfer::StreamCopy
             | Transfer::VariantUnbox
-            | Transfer::WorkingCopy =>OnTransfer::Drop,
+            | Transfer::WorkingCopy => OnTransfer::Drop,
         },
     }
 }

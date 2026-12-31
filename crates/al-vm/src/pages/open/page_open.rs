@@ -288,7 +288,9 @@ impl Session {
         st.borrow_mut().open_changes = self.store.change_counter();
         st.borrow_mut().open_stamp = self.last_stamp;
         let handed = self.data_caption_handed(st, record.as_ref());
-        let handed_record = record.as_ref().map(|r| r.borrow().transfer(al_builtins::marks::Transfer::PageRun));
+        let handed_record = record
+            .as_ref()
+            .map(|r| r.borrow().transfer(al_builtins::marks::Transfer::PageRun));
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
         self.note_open_new_line_landings(st);

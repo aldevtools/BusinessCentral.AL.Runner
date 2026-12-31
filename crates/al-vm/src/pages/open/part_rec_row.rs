@@ -302,7 +302,8 @@ impl Session {
         let Some((now_pk, now_read, now_on_row, _)) = self.part_rec_mark(st, true)? else {
             return Ok(());
         };
-        st.borrow_mut().part_view_set_by_onopenpage = own_order_before.then(|| self.page_rec(st).borrow().working_copy());
+        st.borrow_mut().part_view_set_by_onopenpage =
+            own_order_before.then(|| self.page_rec(st).borrow().working_copy());
         let same_read = match (&read, &now_read) {
             (None, None) => true,
             (Some(a), Some(b)) => Self::same_key(a, b),
