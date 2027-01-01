@@ -1043,7 +1043,12 @@ mod tests {
         let v = verdict("a", &keys, std::slice::from_ref(&listed), &[]);
         assert!(!v.blocks(), "{v:?}");
         assert!(!message(&entry("a", "2026-10-24"), &v, "29.1").contains("on no not-passing list"));
-        let v = verdict("a", &keys, &[listed, case(2, Outcome::Fail("e".into()), false, &["a"])], &[]);
+        let v = verdict(
+            "a",
+            &keys,
+            &[listed, case(2, Outcome::Fail("e".into()), false, &["a"])],
+            &[],
+        );
         assert!(v.blocks());
         let Verdict::Contradicted { cases, unlisted } = v else {
             panic!("{v:?}")
@@ -1145,7 +1150,10 @@ mod tests {
         ));
         // A real failure of the oracle is not a skip: the runtime passing it still blocks.
         let failed27 = on("27.5", case(1, Outcome::Pass, true, &[]));
-        assert!(matches!(verdict("a", &keys, &[failed27], &[]), Verdict::Contradicted { .. }));
+        assert!(matches!(
+            verdict("a", &keys, &[failed27], &[]),
+            Verdict::Contradicted { .. }
+        ));
         assert!(matches!(
             verdict("a", &keys, &[skipped("27.5")], &[]),
             Verdict::NoOracleCase { .. }

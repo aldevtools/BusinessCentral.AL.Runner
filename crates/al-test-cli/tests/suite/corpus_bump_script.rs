@@ -821,8 +821,7 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
     assert!(report < at("[ \"$dry\" = 1 ] || old_pin_report\n  python3 -I \"$here/corpus_bump_pr.py\""));
     assert!(at("old_pin_report\ngit -C \"$corpus\" checkout -q \"$sha\"") > report);
     assert!(
-        script.contains(r#"loss=(--pass-loss-before "$before")"#)
-            && script.contains(r#"--baseline-diff "${loss[@]}""#)
+        script.contains(r#"loss=(--pass-loss-before "$before")"#) && script.contains(r#"--baseline-diff "${loss[@]}""#)
     );
     // ADR-081 amendment 2, point 2: no flag exempts a lost pass, in the hand path and in the bot.
     let bot = std::fs::read_to_string(root().join("tools/corpus_bump_bot.sh")).unwrap();

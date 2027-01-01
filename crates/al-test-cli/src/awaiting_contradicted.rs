@@ -119,7 +119,11 @@ mod tests {
         let r = rows(&[("linked", Some(7)), ("open", None)]);
         assert_eq!(problem("F", &r, "linked"), None);
         assert!(problem("F", &r, "open").unwrap().contains("names no issue"));
-        assert!(problem("F", &r, "absent").unwrap().contains("has no `absent contradicted"));
+        assert!(
+            problem("F", &r, "absent")
+                .unwrap()
+                .contains("has no `absent contradicted")
+        );
     }
 
     #[test]

@@ -190,7 +190,7 @@ fn a_test_real_bc_skipped_is_not_measured_on_that_version() {
     let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        out.contains("Awaited test(s) that end otherwise than on real BC: ")
+        out.contains("1 awaited test(s) end otherwise than on real BC.")
             && out.contains("Fixture_AlsoPasses on BC 27.5"),
         "{out}{err}"
     );

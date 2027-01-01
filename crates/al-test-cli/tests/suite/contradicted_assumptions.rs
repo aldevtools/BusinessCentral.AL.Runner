@@ -77,7 +77,10 @@ fn a_contradicted_case_on_no_not_passing_list_fails() {
     for listed in [&[][..], &[27, 28][..]] {
         let (code, out) = awaiting_with(&contradicted(listed), &format!("{ID} contradicted 7\n"));
         assert_eq!(code, 1, "{out}");
-        let line = out.lines().find(|l| l.contains(UNLISTED)).unwrap_or_else(|| panic!("{out}"));
+        let line = out
+            .lines()
+            .find(|l| l.contains(UNLISTED))
+            .unwrap_or_else(|| panic!("{out}"));
         assert!(line.contains("on BC 29"), "{line}");
         assert_eq!(line.contains("on BC 27"), listed.is_empty(), "{line}");
         assert!(!out.contains(NO_ROW) && !out.contains(NO_ISSUE), "{out}");
@@ -126,7 +129,13 @@ fn baseline_diff(fx: &Fixture, report: &Path) -> (i32, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
         .arg("--root")
         .arg(fx.root())
-        .args(["--no-deps", "--bc-version", "29", "--baseline-diff", "--pass-loss-before"])
+        .args([
+            "--no-deps",
+            "--bc-version",
+            "29",
+            "--baseline-diff",
+            "--pass-loss-before",
+        ])
         .arg(before.path().join("pass-rate.json"))
         .arg("--json")
         .arg(report)
@@ -147,6 +156,8 @@ fn baseline_diff(fx: &Fixture, report: &Path) -> (i32, String) {
 #[test]
 fn a_lost_flagged_pass_of_a_contradicted_assumption_blocks() {
     let fx = contradicted(&[27, 28]);
+    // The fixture's case that needs Base Application never passed: only the contradicted case is lost.
+    std::fs::write(fx.root().join("metrics/29/not-passing.txt"), "50101 NeedsApp_One\n").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (code, out) = baseline_diff(&fx, &dir.path().join("report.json"));
     assert_eq!(code, 1, "{out}");
@@ -179,7 +190,11 @@ fn a_contradicted_case_never_counts_as_a_pass() {
 fn script(rows: &str, awaiting: Option<&str>, issue: Option<&str>) -> (i32, String, String, String) {
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
-    std::fs::write(at("list"), format!("corpus 0123\n# a comment contradicted 1\nserving\n{rows}")).unwrap();
+    std::fs::write(
+        at("list"),
+        format!("corpus 0123\n# a comment contradicted 1\nserving\n{rows}"),
+    )
+    .unwrap();
     if let Some(text) = awaiting {
         std::fs::write(at("awaiting"), text).unwrap();
     }
@@ -192,7 +207,14 @@ fn script(rows: &str, awaiting: Option<&str>, issue: Option<&str>) -> (i32, Stri
     };
     let gh = format!("#!/bin/sh\necho \"$*\" >> {}\n{answer}\n", at("calls").display());
     std::fs::write(at("gh"), gh).unwrap();
-    assert!(Command::new("chmod").arg("+x").arg(at("gh")).status().unwrap().success());
+    assert!(
+        Command::new("chmod")
+            .arg("+x")
+            .arg(at("gh"))
+            .status()
+            .unwrap()
+            .success()
+    );
     let out = Command::new("python3")
         .arg("-I")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
@@ -227,7 +249,8 @@ fn issue(state: &str, label: &str, body: &str, kind: &str) -> String {
 }
 
 const ROW: &str = "a contradicted 7\n";
-const BY_PIN: &str = "assumption `a` (al-runner #1): the pin contradicts it\ncontradicted-by-pin a: corpus:\"X\"/One on BC 29.1\n";
+const BY_PIN: &str =
+    "assumption `a` (al-runner #1): the pin contradicts it\ncontradicted-by-pin a: corpus:\"X\"/One on BC 29.1\n";
 const COUNT: &str = "Text\r\nPasses that rest on `a`: 224 (BC 27.5: 224, BC 28.5: 206)\r\n";
 
 #[test]
@@ -252,10 +275,19 @@ fn an_open_labelled_issue_with_the_count_passes_and_the_summary_warns() {
 fn an_issue_that_is_closed_unlabelled_uncounted_or_unreadable_fails() {
     let other_count = COUNT.replace("`a`", "`ab`");
     let cases = [
-        (Some(issue("CLOSED", "wrong-result", COUNT, "issues")), "issue #7 is not open"),
-        (Some(issue("OPEN", "wrong", COUNT, "issues")), "has no label `wrong-result`"),
+        (
+            Some(issue("CLOSED", "wrong-result", COUNT, "issues")),
+            "issue #7 is not open",
+        ),
+        (
+            Some(issue("OPEN", "wrong", COUNT, "issues")),
+            "has no label `wrong-result`",
+        ),
         (Some(issue("OPEN", "wrong-result", "Text", "issues")), "has no line"),
-        (Some(issue("OPEN", "wrong-result", &other_count, "issues")), "has no line"),
+        (
+            Some(issue("OPEN", "wrong-result", &other_count, "issues")),
+            "has no line",
+        ),
         (Some(issue("OPEN", "wrong-result", COUNT, "pull")), "is a pull request"),
         (None, "cannot be read: HTTP 403: no access"),
     ];
