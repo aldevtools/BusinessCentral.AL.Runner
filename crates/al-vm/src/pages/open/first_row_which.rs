@@ -10,7 +10,8 @@
 //!
 //! A part of a measured cell of its host's open asks `=>` too when its OnOpenPage left Rec on a row, whichever row, also
 //! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`). The load lines of a
-//! ListPlus host have a gate of their own (`load_lines_which.rs`).
+//! ListPlus host have a gate of their own (`load_lines_which.rs`). The further hosts of a part that asks `=>` (a
+//! Document, a ListPlus, a Card whose OnAfterGetRecord asks the part's Update) are `first_row_hosts.rs`.
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -973,10 +974,7 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("sourcetabletemporary") && v.trim().eq_ignore_ascii_case("true"));
-        let properties = o.properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
-        });
+        let properties = self.plain_properties(object);
         let controls = p.controls.iter().all(|c| {
             plain_control(c)
                 && match c.kind {

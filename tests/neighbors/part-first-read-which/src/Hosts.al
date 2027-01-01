@@ -372,6 +372,35 @@ page 54630 "PFR Doc FactBox Host"
     end;
 }
 
+page 54632 "PFR Card Fresh Host"
+{
+    PageType = Card;
+    SourceTable = "PFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "PFR Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskUpdate();
+    end;
+}
+
 page 54631 "PFR Doc Update Host"
 {
     PageType = Document;

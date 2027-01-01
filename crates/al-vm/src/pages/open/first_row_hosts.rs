@@ -54,12 +54,7 @@ impl Session {
         let object = host.borrow().object as usize;
         let part = st.borrow().object as usize;
         let program = &self.engine.program;
-        let properties_plain = [object, part].iter().all(|&o| {
-            program.objects[o].properties.iter().all(|(k, _)| {
-                let k = k.to_ascii_lowercase();
-                crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
-            })
-        });
+        let properties_plain = [object, part].iter().all(|&o| self.plain_properties(o));
         let factbox = program.objects[object]
             .page
             .as_ref()
@@ -80,6 +75,14 @@ impl Session {
             Some(PageType::Document) => host_is(&|_| false),
             _ => false,
         }
+    }
+
+    /// Page `object` declares no property but the plain ones and SourceTableTemporary.
+    pub(super) fn plain_properties(&self, object: usize) -> bool {
+        self.engine.program.objects[object].properties.iter().all(|(k, _)| {
+            let k = k.to_ascii_lowercase();
+            crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
+        })
     }
 
     /// Routine `r` of host `object` only calls a procedure of page `part` that logs a text and asks `CurrPage.Update(false)`.

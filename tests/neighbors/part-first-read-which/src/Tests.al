@@ -228,6 +228,17 @@ codeunit 54650 "PFR Tests"
         Kept(Log.Take());
     end;
 
+    // The session's first open of this Card: no cell of this route.
+    [Test]
+    procedure CardUpdateFirstOpen_Kept()
+    var
+        H: TestPage "PFR Card Fresh Host";
+    begin
+        Log.Clear();
+        H.OpenView();
+        Kept(Log.Take());
+    end;
+
     local procedure AsksForward(Got: Text)
     begin
         if not Got.StartsWith('F:=>=Yes;') then

@@ -1,0 +1,20 @@
+# axis	value	cell
+host page	Document	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+host page	ListPlus	corpus-pr2107:"LT NRH Tests"/ListPlusHostRow_OpenView_SelfFilledPart
+host page	Card whose OnAfterGetRecord asks the part Update(false)	corpus-pr2072:"LT OFR Tests"/HostUpdatesPart_OpenView_PartFirstRow
+part OnAfterGetCurrRecord on a Document	none	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+part OnAfterGetCurrRecord on a Document	declared	corpus-pr2151:"LT NRX Tests"/DocHostRow_OpenView_CurrRecordPart_ThenSetFilter
+host open mode	OpenView	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+host Rec	on a row	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+parts on the host	1	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+part source	temporary	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+host source	temporary	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+part filters at the read	none	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+whole part view in one load	yes	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+OnFindRecord body	finds with the Which	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+properties of host and part	plain	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+part area	content	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+page extensions	none	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+earlier open on a Document or ListPlus	none	corpus-pr2151:"LT NRX Tests"/FirstOpen_DocHostRow_OpenView_SelfFilledPart
+earlier open on a Document or ListPlus	one	corpus-pr2107:"LT NRH Tests"/DocHostRow_OpenView_SelfFilledPart
+earlier open on the Card host	one	corpus-pr2072:"LT OFR Tests"/HostUpdatesPart_OpenView_PartFirstRow
