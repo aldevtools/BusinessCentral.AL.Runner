@@ -18,9 +18,25 @@ codeunit 81330 "LCR OnRun First"
     var
         Once: Codeunit "LCR Once";
     begin
-        // It reaches isolated storage, so the other logins run. It reads no value that counts them.
+        // It reaches isolated storage, so the other logins run. The key `First` holds the id of the first of them: not run.
         if Once.HasOther() then
             Error('other');
+    end;
+}
+
+/// Reads no isolated storage: it runs beside the login of the other two codeunits.
+codeunit 81333 "LCR No Storage"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Test_Left3_NoStorage()
+    var
+        Row: Record "LCR Row";
+    begin
+        Row."Entry No." := 2;
+        if Row."Entry No." <> 2 then
+            Error('row');
     end;
 }
 
