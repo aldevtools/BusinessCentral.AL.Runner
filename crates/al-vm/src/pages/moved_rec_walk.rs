@@ -32,6 +32,7 @@ impl Session {
             below: bottom_unread,
             stood_first,
             above_read,
+            ..
         } = edges;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;

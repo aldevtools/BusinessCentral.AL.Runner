@@ -722,3 +722,449 @@ codeunit 80060 "NB PR KeyLastHeld"
         Error('%1', T);
     end;
 }
+
+page 80021 "NB PR WalkThenKey"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80061 "NB PR WalkThenKey"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR WalkThenKey";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        for I := 1 to 20 do
+            P.Next();
+        Log.Clear();
+        P.GoToKey('O140');
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80022 "NB PR ActionGet"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Get('O120');
+                end;
+            }
+        }
+    }
+
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80062 "NB PR ActionGet"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR ActionGet";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.Act.Invoke();
+        P.Next();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80023 "NB PR ActionDesc"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Ascending(false);
+                end;
+            }
+        }
+    }
+
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80063 "NB PR ActionDesc"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR ActionDesc";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.Act.Invoke();
+        P.Previous();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80024 "NB PR FindActionGet"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Get('O120');
+                end;
+            }
+        }
+    }
+
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80064 "NB PR FindActionGet"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR FindActionGet";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.Act.Invoke();
+        P.Next();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80025 "NB PR FindKeyThenNext"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80065 "NB PR FindKeyThenNext"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR FindKeyThenNext";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P.GoToKey('O144');
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80026 "NB PR FindWalkThenKey"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80066 "NB PR FindWalkThenKey"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR FindWalkThenKey";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        for I := 1 to 20 do
+            P.Next();
+        Log.Clear();
+        P.GoToKey('O140');
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}
+
+page 80027 "NB PR Asserted"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80067 "NB PR Asserted"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR Asserted";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        P."No.".AssertEquals('O101');
+        for I := 1 to 19 do
+            P.Next();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Next();
+        T += '|next ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Last();
+        P.Previous();
+        T += '|last previous ' + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}

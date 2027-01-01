@@ -1,7 +1,9 @@
 //! The rows above the row a list opened on (`read_rows_above_the_moved_rec`, `fill_temp_list_from_rec`).
 
 use super::*;
+use crate::pages::pinned_shape::TestCall;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -83,6 +85,7 @@ impl Session {
             below: !end_reached,
             stood_first: false,
             above_read: false,
+            row_one: false,
         });
         drop(s);
         Ok(())
@@ -186,6 +189,7 @@ impl Session {
         rec.borrow_mut().fields = forward[0].shown.clone().into();
         self.set_xrec_fields(st, forward[0].stored.clone());
         above.extend(forward);
+        let finds = self.declares(st, "onfindrecord");
         let mut s = st.borrow_mut();
         s.window.set_rows(above);
         // From row 1 the window is one block, with rows left below (the probe's `*_45Rows_RecOnRow1_*`).
@@ -194,16 +198,24 @@ impl Session {
             below,
             stood_first: true,
             above_read: false,
+            row_one: !finds && !s.window.holds_over_a_load(),
         });
         Ok(())
     }
 
-    /// Before a GoToKey or GoToRecord: a list that opened on row 1 with rows left below holds them as one block. No cell
-    /// moves on from a GoTo there, so it forgets the unread rows and answers as a list that never tracked them. The cells
-    /// of the moves straight after the open are the probe's `*_RecOnRow1_*`.
-    pub(super) fn forget_row_one_unread_rows(st: &St) {
-        let mut s = st.borrow_mut();
-        if s.moved_rec_open_partial.is_some_and(|e| e.stood_first && !e.above) && !s.window.holds_over_a_load() {
+    /// A list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`) is measured for First, Last, Next,
+    /// Previous and value reads alone (the probe's `*_RecOnRow1_*`). Any other test call forgets the unread rows, also after
+    /// moves read more of them, and the list answers as one that never tracked them.
+    pub(super) fn forget_row_one_unread_rows(s: &mut PageState, call: TestCall, method: PageMethod) {
+        use PageMethod as M;
+        if call != TestCall::Read
+            && !matches!(method, M::First | M::Last | M::Next | M::Previous)
+            && !matches!(
+                method,
+                M::AssertEquals | M::AsBoolean | M::AsDate | M::AsDateTime | M::AsDecimal | M::AsInteger | M::AsTime
+            )
+            && s.moved_rec_open_partial.is_some_and(|e| e.row_one)
+        {
             s.moved_rec_open_partial = None;
         }
     }

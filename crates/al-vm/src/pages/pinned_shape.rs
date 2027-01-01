@@ -501,6 +501,7 @@ impl Session {
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
+        Self::forget_row_one_unread_rows(&mut s, call, m);
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {

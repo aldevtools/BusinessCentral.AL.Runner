@@ -2079,7 +2079,6 @@ impl Session {
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        Self::forget_row_one_unread_rows(st);
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }

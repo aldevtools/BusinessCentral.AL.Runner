@@ -70,6 +70,8 @@ pub struct UnreadEdges {
     /// The open read was `fill_temp_list_from_rec`'s: a First or Last past the rows held reads the row the cursor stands on
     /// first, and not the row it lands on again.
     pub stood_first: bool,
+    /// A temporary list without OnFindRecord opened on row 1 and held one block (`forget_row_one_unread_rows`).
+    pub row_one: bool,
     /// A block of the rows above was read since the open (`moved_rec_walk.rs`, `read_a_block`).
     pub above_read: bool,
 }
