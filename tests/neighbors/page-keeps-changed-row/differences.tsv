@@ -58,4 +58,6 @@ NU Tests::L_cA_U_OK	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3253 "L
 NU Tests::L_cA_U_NEW	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3253 "LT FZS Tests"/L_cA_U_NEW)
 NU Tests::G_U_OK	ASSUMED page-keeps-row-of-control-trigger (chain: a control trigger and OK run after the read, corpus PR 3253 "LT FZT Tests"/G_cA_U_DN)
 NU Tests::G_U_AE	ASSUMED page-keeps-row-of-control-trigger (chain: a control trigger and OK run after the read, corpus PR 3253 "LT FZT Tests"/G_cA_U_DN)
+NU Tests::D_Z_U_N	ASSUMED page-keeps-row-of-control-trigger (same answer as main from Ascending on; the refused move before it, corpus PR 3253 "LT FZU Tests"/D_Z_U_N, is flagged)
+NU Tests::D_U_Z_N	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3253 "LT FZU Tests"/D_U_Z_N: BC runs OnAfterGetRecord once more than the runner here, main's answer is further off; issue follows)
 NU Tests::H_DU_GO	ASSUMED page-keeps-row-of-control-trigger (the run reaches the entry and main's refusal stays: no cell has an action after the row is gone with OnAfterGetRecord only on an extension)
