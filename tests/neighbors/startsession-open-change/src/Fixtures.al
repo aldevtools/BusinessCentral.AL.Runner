@@ -6,11 +6,93 @@ table 50100 "NB SOC Row"
     {
         field(1; PK; Code[10]) { }
         field(2; Val; Text[30]) { }
+        field(3; Amt; Decimal) { }
     }
     keys
     {
         key(PK; PK) { Clustered = true; }
     }
+}
+
+// FlowFields over the changed table.
+table 50114 "NB SOC Holder"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; PK; Code[10]) { }
+        field(2; Looked; Text[30])
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("NB SOC Row".Val where(PK = field(PK)));
+        }
+        field(3; Summed; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("NB SOC Row".Amt);
+        }
+        field(4; Counted; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB SOC Row");
+        }
+        field(5; There; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = exist("NB SOC Row" where(PK = field(PK)));
+        }
+        field(6; Averaged; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = average("NB SOC Row".Amt);
+        }
+        field(7; Least; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = min("NB SOC Row".Amt);
+        }
+        field(8; Most; Decimal)
+        {
+            FieldClass = FlowField;
+            CalcFormula = max("NB SOC Row".Amt);
+        }
+    }
+    keys
+    {
+        key(PK; PK) { Clustered = true; }
+    }
+}
+
+// Lets the company open of the started session fail when the committed row MODE says so.
+codeunit 50115 "NB SOC Open"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure OnOpen()
+    var
+        Tool: Codeunit "NB SOC Tool";
+    begin
+        if CurrentClientType() <> ClientType::Background then
+            exit;
+        case Tool.Take('MODE') of
+            'OPENERROR':
+                Error('planned in the open');
+            'OPENWRITEERROR':
+                begin
+                    Tool.Put('GONE', 'not committed');
+                    Error('planned in the open');
+                end;
+            'OPENCOMMITERROR':
+                begin
+                    Tool.Put('READ', 'open');
+                    Commit();
+                    Error('planned in the open');
+                end;
+            'OPENREADERROR':
+                if Tool.Val('A') <> '' then
+                    Error('planned in the open');
+        end;
+    end;
 }
 
 table 50101 "NB SOC Log"
@@ -174,6 +256,20 @@ codeunit 50104 "NB SOC Ran"
                     Tool.Put('READ', Tool.Val('A'));
                     Commit();
                     Tool.Put('GONE', 'not committed');
+                    Error('planned in the session');
+                end;
+            'FAILNOW':
+                begin
+                    Tool.Put('GONE', 'not committed');
+                    Error('planned in the session');
+                end;
+            'GETAFAILNOW':
+                begin
+                    S := Tool.Val('A');
+                    Tool.Put('READ', S);
+                    // Only a session that reads another value keeps what it logged.
+                    if S <> 'old' then
+                        Commit();
                     Error('planned in the session');
                 end;
             'LOGTHENGET':

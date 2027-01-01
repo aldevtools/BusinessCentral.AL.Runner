@@ -9,10 +9,11 @@
 //!
 //! Entry points: `Session::hold_open_change` and `Session::put_back_open_change` (called by `bgsession.rs`),
 //! `Session::held_get_begin` and `Session::held_get_end` (around a Get of AL code, `records/insert_buffer.rs`),
-//! `Session::reads_held_row` (`usertable.rs`, for `SessionSettings.Init`).
+//! `Session::reads_held_row` (`usertable.rs`, for `SessionSettings.Init`), `Session::note_flowfield_read` (`flowfields.rs`).
 
 use crate::Session;
 use crate::records::Rec;
+use crate::started_open::Opened;
 use crate::state::{ByTableCompany, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{RecordState, RtType, Value};
@@ -69,9 +70,25 @@ impl OpenChange {
 }
 
 impl Session {
-    /// The rows the open transaction changed, when it is one the cells measure: it changed one row of each table, by Insert,
-    /// Modify or Delete of a Record, each after one Record.Get of that row, the only read of the table; it holds no lock and
-    /// nothing else that is not committed.
+    /// A FlowField of `holder` reads the rows of `source`, `depth` FlowFields deep: every such read of AL code passes here. The
+    /// measured one changes no answer of the started session, before the Get, between it and the write, and after the write
+    /// (the FlowField cells of the assumption); any other is a read no cell measured.
+    pub(crate) fn note_flowfield_read(&mut self, holder: &Rec, source: u32, depth: usize) {
+        let r = holder.borrow();
+        let measured = depth == 1
+            && r.company.is_none()
+            && r.filters.is_empty()
+            && !r.marked_only
+            && r.read_isolation.assigned() == 0
+            && r.security_filtering == 0;
+        if !measured {
+            self.tx.open.reads.by_table.entry(source, &r.company).note(None);
+        }
+    }
+
+    /// The rows the open transaction changed, when it is one the cells measure: it changed one row of each table, by any
+    /// number of Inserts, Modifies and Deletes of a Record, after one Record.Get of that row, the only read of the table but
+    /// for those of [`Session::note_flowfield_read`]; it holds no lock and nothing else that is not committed.
     fn open_change_rows(&self) -> Option<Vec<HeldRow>> {
         let open = &self.tx.open;
         let mut rows: Vec<HeldRow> = Vec::new();
@@ -79,7 +96,15 @@ impl Session {
             let single = matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete);
             let read_first = matches!(open.reads.by_table.get(w.table, &w.company),
                 Some(TableReads::OneGet(key)) if crate::records::same_key(key, &w.pk));
-            if !single || !read_first || w.bulk.is_some() || w.through_recordref || w.company.is_some() {
+            // No cell reads the table through ChangeCompany, which reaches the same rows when it has one set for all companies.
+            let read_elsewhere = open.reads.by_table.iter().any(|(t, c, _)| t == w.table && c.is_some());
+            if !single
+                || !read_first
+                || read_elsewhere
+                || w.bulk.is_some()
+                || w.through_recordref
+                || w.company.is_some()
+            {
                 return None;
             }
             if !rows.iter().any(|(t, _)| *t == w.table) {
@@ -164,8 +189,9 @@ impl Session {
     }
 
     /// The session started under [`Session::hold_open_change`] ended: lays the open change over what it committed. Whether
-    /// the session is a measured one.
-    pub(crate) fn put_back_open_change(&mut self, held: MemStore) -> bool {
+    /// the session is a measured one: its company `opened` or a subscriber's error stopped it, and its codeunit `ended`, or
+    /// failed with an error AL code can catch.
+    pub(crate) fn put_back_open_change(&mut self, held: MemStore, opened: Opened, ended: bool) -> bool {
         let hit = self.store.watch_window_end().is_some();
         self.store.watch_window_end();
         let Some(change) = self.started_open.change.take() else {
@@ -174,7 +200,8 @@ impl Session {
         let store = self.store.clone().with_open_tables(&held, &change.tables());
         self.store.restore(store);
         assume(Assumption::StartsessionOpenChange);
-        !hit && !change.reached
+        let open_measured = matches!(opened, Opened::Ran | Opened::NoSubscriber | Opened::Failed);
+        open_measured && ended && !hit && !change.reached
     }
 
     /// Whether the running code is the codeunit of a session started over an open change and reads the changed row `key` of

@@ -629,4 +629,487 @@ codeunit 50106 "NB SOC Tests"
         P.Close();
         Check(true, 'old', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
     end;
+
+    // The session fails to open its company, or fails before a Commit.
+
+    [Test]
+    procedure OpenFails_Function_Commit()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        LaunchFails();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    local procedure LaunchFails()
+    begin
+        if StartSession(Id, Codeunit::"NB SOC Ran") then
+            Error('started');
+        WaitForEnd();
+    end;
+
+    // What the subscriber committed before its error stays.
+    [Test]
+    procedure OpenFails_Function_AfterACommit()
+    begin
+        Arm('OPENCOMMITERROR', true);
+        Tool.SetRow('A', 'new');
+        LaunchFails();
+        Check(false, 'open', 'new none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure OpenFails_Function_Rollback()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        LaunchFails();
+        Check(false, 'nothing', 'new none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure OpenFails_Function_AfterAWrite()
+    begin
+        Arm('OPENWRITEERROR', true);
+        Tool.SetRow('A', 'new');
+        LaunchFails();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    // Refused: the subscriber reads the changed row.
+    [Test]
+    procedure OpenFails_ReadsTheChangedRow()
+    begin
+        Arm('OPENREADERROR', true);
+        Tool.SetRow('A', 'new');
+        LaunchFails();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure OpenFails_Function_Timeout()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        if StartSession(Id, Codeunit::"NB SOC Ran", 60000) then
+            Error('started');
+        WaitForEnd();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    // The asserterror takes back the change of the starter.
+    [Test]
+    procedure OpenFails_Statement_Asserterror()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        asserterror StartSession(Id, Codeunit::"NB SOC Ran");
+        Check(true, 'nothing', 'old none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure OpenFails_Statement_TryFunction_Commit()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        if TryStatement() then
+            Error('the statement raised no error');
+        WaitForEnd();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure OpenFails_Statement_TryFunction_Rollback()
+    begin
+        Arm('OPENERROR', true);
+        Tool.SetRow('A', 'new');
+        if TryStatement() then
+            Error('the statement raised no error');
+        WaitForEnd();
+        Check(false, 'nothing', 'new none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [TryFunction]
+    local procedure TryStatement()
+    begin
+        StartSession(Id, Codeunit::"NB SOC Ran");
+    end;
+
+    [Test]
+    procedure SessionFailsBeforeACommit_Function_Commit()
+    begin
+        Arm('FAILNOW', true);
+        Tool.SetRow('A', 'new');
+        Launch();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure SessionFailsBeforeACommit_Function_Rollback()
+    begin
+        Arm('FAILNOW', true);
+        Tool.SetRow('A', 'new');
+        Launch();
+        Check(false, 'nothing', 'new none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure SessionFailsBeforeACommit_Statement()
+    begin
+        Arm('FAILNOW', true);
+        Tool.SetRow('A', 'new');
+        StartSession(Id, Codeunit::"NB SOC Ran");
+        WaitForEnd();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure SessionFailsBeforeACommit_AfterTheGet()
+    begin
+        Arm('GETAFAILNOW', true);
+        Tool.SetRow('A', 'new');
+        Launch();
+        Check(true, 'nothing', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    // More than one write of the row after its one Get: each letter of Steps is an Insert, a Modify or a Delete, which writes
+    // the value w1, w2 and so on.
+    local procedure Writes(PK: Code[10]; Steps: Text)
+    var
+        R: Record "NB SOC Row";
+        I: Integer;
+    begin
+        if not R.Get(PK) then
+            R.PK := PK;
+        for I := 1 to StrLen(Steps) do begin
+            R.Val := CopyStr('w' + Format(I), 1, MaxStrLen(R.Val));
+            case Steps[I] of
+                'I':
+                    R.Insert();
+                'M':
+                    R.Modify();
+                'D':
+                    R.Delete();
+            end;
+        end;
+    end;
+
+    local procedure WritesOfA(Steps: Text; Commits: Boolean; Own: Text)
+    var
+        Pers: Text;
+        AtEnd: Text;
+    begin
+        Pers := ' none 1033/1033/UTC';
+        AtEnd := 'old';
+        if Commits then
+            AtEnd := Own;
+        Arm('GETA', true);
+        Writes('A', Steps);
+        Launch();
+        Check(Commits, 'old', Own + Pers, AtEnd + Pers);
+    end;
+
+    local procedure WritesOfC(Steps: Text; Commits: Boolean; Own: Text)
+    var
+        AtEnd: Text;
+    begin
+        AtEnd := 'none';
+        if Commits then
+            AtEnd := Own;
+        Arm('GETC', true);
+        Writes('C', Steps);
+        Launch();
+        Check(Commits, 'none', 'old ' + Own + ' 1033/1033/UTC', 'old ' + AtEnd + ' 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure Writes_ModifyModify_Rollback()
+    begin
+        WritesOfA('MM', false, 'w2');
+    end;
+
+    [Test]
+    procedure Writes_ModifyDelete_Commit()
+    begin
+        WritesOfA('MD', true, 'none');
+    end;
+
+    [Test]
+    procedure Writes_ModifyDelete_Rollback()
+    begin
+        WritesOfA('MD', false, 'none');
+    end;
+
+    [Test]
+    procedure Writes_DeleteInsert_Commit()
+    begin
+        WritesOfA('DI', true, 'w2');
+    end;
+
+    [Test]
+    procedure Writes_DeleteInsert_Rollback()
+    begin
+        WritesOfA('DI', false, 'w2');
+    end;
+
+    [Test]
+    procedure Writes_InsertModify_Commit()
+    begin
+        WritesOfC('IM', true, 'w2');
+    end;
+
+    [Test]
+    procedure Writes_InsertModify_Rollback()
+    begin
+        WritesOfC('IM', false, 'w2');
+    end;
+
+    [Test]
+    procedure Writes_InsertDelete_Commit()
+    begin
+        WritesOfC('ID', true, 'none');
+    end;
+
+    [Test]
+    procedure Writes_InsertDelete_Rollback()
+    begin
+        WritesOfC('ID', false, 'none');
+    end;
+
+    [Test]
+    procedure Writes_ModifyModifyModify()
+    begin
+        WritesOfA('MMM', true, 'w3');
+    end;
+
+    [Test]
+    procedure Writes_ModifyDeleteInsert()
+    begin
+        WritesOfA('MDI', true, 'w3');
+    end;
+
+    [Test]
+    procedure Writes_DeleteInsertModify()
+    begin
+        WritesOfA('DIM', true, 'w3');
+    end;
+
+    [Test]
+    procedure Writes_DeleteInsertDelete()
+    begin
+        WritesOfA('DID', true, 'none');
+    end;
+
+    [Test]
+    procedure Writes_InsertModifyDelete()
+    begin
+        WritesOfC('IMD', true, 'none');
+    end;
+
+    [Test]
+    procedure Writes_InsertDeleteInsert()
+    begin
+        WritesOfC('IDI', true, 'w3');
+    end;
+
+    // The starter reads the changed table through a FlowField of another table.
+
+    local procedure ArmHolder(var H: Record "NB SOC Holder")
+    var
+        R: Record "NB SOC Row";
+    begin
+        H.DeleteAll();
+        H.PK := 'A';
+        H.Insert();
+        Arm('GETA', true);
+        R.Get('A');
+        R.Amt := 2;
+        R.Modify();
+        Commit();
+    end;
+
+    local procedure Same(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('FlowField <%1>, expected <%2>', Actual, Expected);
+    end;
+
+    local procedure CheckHolder(Commits: Boolean)
+    begin
+        if Commits then
+            Check(true, 'old', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC')
+        else
+            Check(false, 'old', 'new none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure FlowField_BeforeTheGet()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        H.CalcFields(Looked);
+        Tool.SetRow('A', 'new');
+        Launch();
+        Same(H.Looked, 'old');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_BetweenGetAndModify()
+    var
+        H: Record "NB SOC Holder";
+        R: Record "NB SOC Row";
+    begin
+        ArmHolder(H);
+        R.Get('A');
+        H.CalcFields(Looked);
+        R.Val := 'new';
+        R.Modify();
+        Launch();
+        Same(H.Looked, 'old');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_AfterTheModify_Commit()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.CalcFields(Looked);
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_AfterTheModify_Rollback()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.CalcFields(Looked);
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(false);
+    end;
+
+    [Test]
+    procedure FlowField_EveryMethod_BeforeTheModify()
+    var
+        H: Record "NB SOC Holder";
+        R: Record "NB SOC Row";
+    begin
+        ArmHolder(H);
+        R.Get('A');
+        H.CalcFields(Summed, Counted, There, Averaged, Least, Most);
+        R.Val := 'new';
+        R.Amt := 6;
+        R.Modify();
+        Launch();
+        Same(Methods(H), '2 2 Yes 1 0 2');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_EveryMethod_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+        R: Record "NB SOC Row";
+    begin
+        ArmHolder(H);
+        R.Get('A');
+        R.Val := 'new';
+        R.Amt := 6;
+        R.Modify();
+        H.CalcFields(Summed, Counted, There, Averaged, Least, Most);
+        Launch();
+        Same(Methods(H), '6 2 Yes 3 0 6');
+        CheckHolder(true);
+    end;
+
+    local procedure Methods(H: Record "NB SOC Holder"): Text
+    begin
+        exit(
+            Format(H.Summed) + ' ' + Format(H.Counted) + ' ' + Format(H.There) + ' ' + Format(H.Averaged) + ' ' +
+            Format(H.Least) + ' ' + Format(H.Most));
+    end;
+
+    [Test]
+    procedure FlowField_AutoCalc_BeforeTheModify()
+    var
+        H: Record "NB SOC Holder";
+        R: Record "NB SOC Row";
+    begin
+        ArmHolder(H);
+        R.Get('A');
+        H.SetAutoCalcFields(Looked);
+        H.Get('A');
+        R.Val := 'new';
+        R.Modify();
+        Launch();
+        Same(H.Looked, 'old');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_AutoCalc_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetAutoCalcFields(Looked);
+        H.Get('A');
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_OfATemporaryRecord()
+    var
+        H: Record "NB SOC Holder";
+        Temp: Record "NB SOC Holder" temporary;
+    begin
+        ArmHolder(H);
+        Temp.PK := 'A';
+        Temp.Insert();
+        Tool.SetRow('A', 'new');
+        Temp.CalcFields(Looked);
+        Launch();
+        Same(Temp.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    // Refused: something is set on the record that holds the FlowField.
+    [Test]
+    procedure FlowField_OfAFilteredRecord()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetRange(Looked, 'new');
+        H.FindFirst();
+        Launch();
+        CheckHolder(true);
+    end;
+
+    // Refused: the FlowField is the only read of the table.
+    [Test]
+    procedure FlowField_WithoutAGet()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        H.CalcFields(Looked);
+        Tool.AddRow('C', 'new');
+        Launch();
+        Same(H.Looked, 'old');
+        Check(true, 'old', 'old new 1033/1033/UTC', 'old new 1033/1033/UTC');
+    end;
 }

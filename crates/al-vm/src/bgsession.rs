@@ -352,7 +352,7 @@ impl Session {
         self.bg_write_check();
         let held_measured = held.is_none_or(|h| {
             self.put_back_open_tx(h) && opened == Opened::Ran && matches!(ran, Ok(Value::Boolean(true)))
-        }) && held_change.is_none_or(|h| self.put_back_open_change(h));
+        }) && held_change.is_none_or(|h| self.put_back_open_change(h, opened, ran.is_ok()));
         self.background_session = starter_in_background;
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.
