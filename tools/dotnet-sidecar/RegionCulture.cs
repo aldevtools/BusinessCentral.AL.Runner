@@ -37,11 +37,6 @@ public sealed class RegionCulture
         Forget();
     }
 
-    /// The region's culture while it is the current one and has the formats it was made with.
-    public CultureInfo? Unchanged =>
-        region != null && ReferenceEquals(CultureInfo.CurrentCulture, region) && SessionGuard.Formats(region).SequenceEqual(formats)
-            ? region : null;
-
     /// The end of a session: `SessionGuard.Reset` puts the culture back.
     public void Forget() => region = null;
 }

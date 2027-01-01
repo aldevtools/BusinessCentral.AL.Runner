@@ -2417,14 +2417,12 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
     let mut a = h.open_session(&DotNetSessionConfig::default());
     a.set_region_culture(Some("en-US")).unwrap();
     assert_eq!(pattern(&mut *a), narrow);
-    assert!(a.formatting_at_start(), "the culture of the place, unchanged");
     a.set_region_culture(None).unwrap();
     assert!(a.formatting_at_start(), "the start culture is back");
     a.set_region_culture(Some("en-US")).unwrap();
     let format = current_format(&mut *a);
     a.set_property(format, "ShortDatePattern", DotNetValue::Str("yyyy".into()))
         .unwrap();
-    assert!(!a.formatting_at_start(), "AL code changed a format of it");
     a.set_region_culture(None).unwrap();
     assert_eq!(pattern(&mut *a), narrow, "a format AL code changed there stays");
     a.set_region_culture(Some("de-DE")).unwrap();

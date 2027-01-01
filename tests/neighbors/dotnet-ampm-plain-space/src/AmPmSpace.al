@@ -871,6 +871,32 @@ codeunit 77312 "Nb AmPm Kept"
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
+    [ReportHandler]
+    procedure Handled(var R: Report "Nb AmPm Unshown")
+    begin
+        Log.Add('handler ' + F.ThreePm());
+    end;
+
+    // Last: on main and here the language stays set after the run, and the tests after it are refused.
+    [Test]
+    procedure Language1031_InOnInitReport()
+    begin
+        Log.Start('init language');
+        Report.Run(Report::"Nb AmPm Places", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+}
+
+// Report code outside a started run, on the assumption `dotnet-time-text-outside-report-run` (corpus pull request 3143).
+codeunit 77319 "Nb AmPm Places Outside"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+
     [Test]
     procedure Unshown_SaveAsXmlProcessingOnly()
     var
@@ -881,44 +907,6 @@ codeunit 77312 "Nb AmPm Kept"
         Tmp.Content.CreateOutStream(Os);
         if Report.SaveAs(Report::"Nb AmPm Unshown", '', ReportFormat::Xml, Os) then;
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handled')]
-    procedure ReportHandler_RunRequestPage()
-    begin
-        Log.Take();
-        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    procedure ReportVariable_Procedure_ToString()
-    var
-        R: Report "Nb AmPm Request";
-    begin
-        F.Want(R.Show(), '1/15/2023 3:04:05 PM|3:04 PM');
-    end;
-
-    [ReportHandler]
-    procedure Handled(var R: Report "Nb AmPm Unshown")
-    begin
-        Log.Add('handler ' + F.ThreePm());
-    end;
-
-    [Test]
-    [HandlerFunctions('HandledDe')]
-    procedure RegionDe_ReportHandler_RunRequestPage()
-    begin
-        Log.Take();
-        if Report.RunRequestPage(Report::"Nb AmPm De Page") = '' then;
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [ReportHandler]
-    procedure HandledDe(var R: Report "Nb AmPm De Page")
-    begin
-        Log.Add('handler ' + F.ThreePm());
     end;
 
     [Test]
@@ -933,7 +921,32 @@ codeunit 77312 "Nb AmPm Kept"
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
-    // The request page's OnInit runs at the first use of the variable.
+    [Test]
+    [HandlerFunctions('Handled')]
+    procedure ReportHandler_RunRequestPage()
+    begin
+        Log.Take();
+        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledDe')]
+    procedure RegionDe_ReportHandler_RunRequestPage()
+    begin
+        Log.Take();
+        if Report.RunRequestPage(Report::"Nb AmPm De Page") = '' then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure ReportVariable_Procedure_ToString()
+    var
+        R: Report "Nb AmPm Request";
+    begin
+        F.Want(R.Show(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
     [Test]
     procedure RegionDe_ReportVariable_Procedure()
     var
@@ -944,12 +957,15 @@ codeunit 77312 "Nb AmPm Kept"
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;show 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
-    // Last: on main and here the language stays set after the run, and the tests after it are refused.
-    [Test]
-    procedure Language1031_InOnInitReport()
+    [ReportHandler]
+    procedure Handled(var R: Report "Nb AmPm Unshown")
     begin
-        Log.Start('init language');
-        Report.Run(Report::"Nb AmPm Places", false);
-        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+        Log.Add('handler ' + F.ThreePm());
+    end;
+
+    [ReportHandler]
+    procedure HandledDe(var R: Report "Nb AmPm De Page")
+    begin
+        Log.Add('handler ' + F.ThreePm());
     end;
 }

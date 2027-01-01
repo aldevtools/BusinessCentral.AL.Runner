@@ -3,8 +3,8 @@
 //!
 //! Pinned with a plain space: the session (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture) and a report without a region
 //! (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion). Not measured, so .NET's text stays: a report with a `FormatRegion`
-//! or `Language`, from the property, the variable or a trigger (its OnInitReport too), a request page, shown or not, the
-//! handlers of both, and report code outside a started run (`dotnet/datetime_text.rs` has one form of it).
+//! or `Language`, from the property, the variable or a trigger (its OnInitReport too), a request page, shown or not, and the
+//! handlers of both. Report code outside a started run is the session's, on an assumption (`dotnet/time_text.rs`).
 
 use super::*;
 
@@ -37,8 +37,15 @@ impl Session {
         self.in_unmeasured_culture(self.report.region_in_init.is_some(), f)
     }
 
+    /// `f`, code of a report beside its triggers: the triggers of a request page that is not shown, or a [ReportHandler]. Outside a
+    /// started run the code is the session's (`report_code_outside_run`).
+    pub(crate) fn beside_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_unmeasured_culture(!self.report.report_preview_pinned.is_empty(), f)
+    }
+
     /// Report code runs and no run has started: a procedure of a report variable, or what a call of a report builtin runs before a
-    /// run or without one (the request page's OnInit, a [ReportHandler] that answers `RunRequestPage`, an event subscriber).
+    /// run or without one (the request page's OnInit, a [ReportHandler] that answers `RunRequestPage`). It has the session's
+    /// culture, a time text there on an assumption (`dotnet/time_text.rs`).
     pub(crate) fn report_code_outside_run(&self) -> bool {
         self.report.report_preview_pinned.is_empty() && self.report_code_runs()
     }
@@ -60,8 +67,6 @@ impl Session {
 
     /// The region whose .NET culture counts in place of the session's.
     pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
-        let unmeasured =
-            self.report.dotnet_culture_unmeasured || self.region_or_language_now() || self.report_code_outside_run();
-        unmeasured.then_some("en-US")
+        (self.report.dotnet_culture_unmeasured || self.region_or_language_now()).then_some("en-US")
     }
 }

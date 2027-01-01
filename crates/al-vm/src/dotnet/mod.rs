@@ -9,7 +9,6 @@
 mod blob_stream;
 mod blob_stream_position;
 pub mod compression;
-mod datetime_text;
 mod drawing;
 mod exception_frames;
 mod generic_dictionary;
@@ -29,6 +28,7 @@ mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
+mod time_text;
 use al_builtins::stream_borrowed::{Route, to_mains_place, write_routed};
 use pure::CONSTRUCT;
 mod business_chart_data;
@@ -841,7 +841,7 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
-                let v = self.datetime_reply_text(&target, kind, &member, &values, v);
+                self.assume_time_text(&clr_type, &values, &v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }

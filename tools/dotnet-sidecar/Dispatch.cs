@@ -62,7 +62,7 @@ public sealed class Server
                 regionCulture.Set(req["name"]?.GetValue<string>());
                 return Ok(null);
             case "formatting":
-                return Ok(guard?.FormattingAtStart(regionCulture.Unchanged) ?? false);
+                return Ok(guard?.FormattingAtStart() ?? false);
             case "release":
                 marshal.Release(req["handles"]!.AsArray());
                 return Ok(null);

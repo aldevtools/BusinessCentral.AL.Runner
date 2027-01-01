@@ -1,4 +1,10 @@
 # key	entry
+Nb AmPm Places Outside::RegionDe_ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::RegionDe_ReportVariable_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::RegionDe_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::ReportVariable_Procedure_ToString	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::Unshown_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Tests Refused::ParseExact_CurrentCulture_Plain	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_shorttimepattern' .NET parses with the pinned pattern
 Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
 Nb AmPm Tests::CodeunitRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the same code in Codeunit.Run
