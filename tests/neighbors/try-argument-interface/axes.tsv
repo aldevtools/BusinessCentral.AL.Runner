@@ -1,0 +1,13 @@
+# gate: al-vm/src/exec/run.rs, op_try_args (the trap); al-vm/src/exec/compile/late_interface_args.rs, waits (the late read)
+result of the TryFunction	rule
+callee is a TryFunction	rule
+nested in the arguments of another used TryFunction	cells	no
+source of the error in the argument	cells	unset interface
+use of the unset interface	rule
+argument source	cells	variable|array element|procedure result
+argument source interface	cells	the parameter's own
+parameter type	cells	interface
+parameter passing	cells	by value
+callee object kind	cells	codeunit
+caller object kind	cells	codeunit
+later argument	rule

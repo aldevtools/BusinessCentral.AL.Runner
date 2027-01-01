@@ -1,0 +1,30 @@
+# axis	value	cell
+result of the TryFunction	used	corpus-pr3226:"TAE Unset Interface Tests"/Returned_IsFalseWithText
+result of the TryFunction	dropped	corpus-pr3226:"TAE Unset Interface Tests"/Statement_Raises
+callee is a TryFunction	yes	corpus-pr3226:"TAE Later Argument Tests"/Later_TryStatement
+callee is a TryFunction	no	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+nested in the arguments of another used TryFunction	no	corpus-pr3226:"TAE Unset Interface Tests"/Returned_IsFalseWithText
+nested in the arguments of another used TryFunction	yes	NOT MEASURED BC on Linux crashes the test
+source of the error in the argument	unset interface	corpus-pr3226:"TAE Unset Interface Tests"/Local_IgnoringBody
+source of the error in the argument	arithmetic written in the argument	corpus-pr3226:"TAE Argument Error Tests"/Argument_DivisionByZero
+source of the error in the argument	builtin or conversion	corpus-pr3226:"TAE Argument Error Tests"/ArrayIndex
+use of the unset interface	read	corpus-pr3226:"TAE Unset Interface Tests"/Local_IgnoringBody
+use of the unset interface	call on it	corpus-pr3226:"TAE Unset Interface Tests"/Deeper_CallOnUnset
+use of the unset interface	search in a List	corpus-pr3226:"TAE Unset Interface Tests"/Deeper_ListContains
+argument source	variable	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+argument source	array element	corpus-pr3226:"TAE Later Argument Tests"/Later_TryArrayElement
+argument source	procedure result	corpus-pr3226:"TAE Later Argument Tests"/Later_TryFunctionResult
+argument source	dictionary value	NOT MEASURED late read of it
+argument source interface	the parameter's own	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+argument source interface	one that extends it	NOT MEASURED late read of it
+parameter type	interface	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+parameter type	Variant	corpus-pr3226:"TAE Later Argument Tests"/Later_PlainVariant
+parameter passing	by value	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+parameter passing	var	corpus-pr3226:"TAE Unset Interface Tests"/ByVar_UsingBody
+callee object kind	codeunit	corpus-pr3226:"TAE Later Argument Tests"/Later_PlainOtherCodeunit
+callee object kind	table	NOT MEASURED late read of a table procedure
+caller object kind	codeunit	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+later argument	raises	corpus-pr3226:"TAE Later Argument Tests"/Later_TryRaises
+later argument	divides by zero	corpus-pr3226:"TAE Later Argument Tests"/Later_TryDividesByZero
+later argument	sets the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TrySetsTheVariable
+later argument	clears the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TryClearsTheVariable
