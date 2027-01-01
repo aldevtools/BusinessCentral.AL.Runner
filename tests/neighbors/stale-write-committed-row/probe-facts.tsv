@@ -110,7 +110,12 @@ writer session	the session of B	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRec
 page kind	Card without parts or code, opened by OpenEdit	corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
 TestPermissions of the codeunit after a None test	absent	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
 content of the None test	reads and writes	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
-content of the None test	empty, under Disabled: BC raises, the head keeps main	corpus-pr3204:"SWN Empty None Tests"/E3_AutoCommit_AfterEmptyNone
+content of the None test	empty	corpus-pr3204:"SWN Empty None Tests"/E3_AutoCommit_AfterEmptyNone
+content of the None test	a write that raises, under Disabled: accepted	NOT MEASURED in the corpus: standalone run on 28.5, codeunit 55451
+codeunit of the None test	the same codeunit	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
+codeunit of the None test	the codeunit before: raises in all four cells	NOT MEASURED in the corpus: standalone run on 28.5, codeunits 55430 to 55437
+who writes B	AL code	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
+who writes B	the platform, a page's save	NOT MEASURED to raise
 TransactionModel attribute of the test after a None test	none declared, under Disabled: accepted	corpus-pr3204:"SWN Default Model Tests"/M3_DefaultModel_AfterNone
 TestPermissions of the codeunit after a None test	Disabled	corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written
 route of the ModifyAll of A	one statement	corpus-pr3204:"SWT Row Tests"/All_FindFirst

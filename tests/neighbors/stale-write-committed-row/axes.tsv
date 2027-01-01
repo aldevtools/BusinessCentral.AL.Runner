@@ -37,5 +37,7 @@ TestPermissions of the codeunit after a None test	cells	absent
 route of the ModifyAll of A	cells	one statement
 save of the page	cells	TestPage.Close
 code the stale Modify runs in	cells	the test method|a page action
-content of the None test	rule
+content of the None test	cells	empty|reads and writes
+codeunit of the None test	cells	the same codeunit
+who writes B	cells	AL code
 TransactionModel attribute of the test after a None test	no-shape	the gate reads the model of the test before, not an attribute of this one; the cell (accepted under Disabled) keeps main

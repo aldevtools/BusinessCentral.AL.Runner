@@ -117,12 +117,12 @@ codeunit 50124 "SWN None Disabled Tests"
     end;
 
     [Test]
-    procedure C_AfterNoneDisabled_Kept()
+    procedure C_AfterNoneDisabled_Changed()
     var
         B: Record "SWN Row";
     begin
         B.Get('A');
         Cells.AWrite('A');
-        Cells.BWrite(B);
+        Cells.ExpectChanged(B);
     end;
 }

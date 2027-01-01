@@ -222,12 +222,24 @@ impl Session {
             // The row a buffer with the fact went into, read back (Moved_ThroughTemporary).
             return Ok((rec.borrow().free_read).filter(|held| (by_get || by_sysid) && held == v));
         }
-        let by_al = self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize);
         // Only AL code calls GetBySystemId; a RecordRef's runs without `through_recordref`.
-        if !(by_sysid || by_al && (by_get || by_find)) {
+        if !(by_sysid || self.by_al(rec) && (by_get || by_find)) {
             return Ok(None);
         }
         Ok(self.is_free_read(t, rec, *v)?.then_some(*v))
+    }
+
+    /// Whether the record operation that runs now on `rec` is AL code's, on the variable or through a RecordRef, and not the
+    /// platform's own (a page's).
+    fn by_al(&self, rec: &Rec) -> bool {
+        self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize)
+    }
+
+    /// Whether AL code writes through `rec`, whose buffer has the version `v` from a free read. A write by the platform (a
+    /// page's save) of a Rec that got such a buffer is not measured to raise: only [`Self::plain_card_saves`] decides there
+    /// (the cells on a Card with code and a List, corpus PR 3204, are writes by AL code).
+    fn al_writes_free_read(&self, rec: &Rec, v: i64) -> bool {
+        self.by_al(rec) && rec.borrow().free_read == Some(v)
     }
 
     /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
@@ -304,7 +316,7 @@ impl Session {
         };
         let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
         let versions = (mine, theirs, committed);
-        let free = rec.borrow().free_read == Some(mine);
+        let free = self.al_writes_free_read(rec, mine);
         if free && self.swept_since(t, rec, versions) {
             assume(Assumption::StaleWriteAfterFreeRead);
             return Err(Self::row_just_updated());
@@ -366,7 +378,7 @@ impl Session {
         versions: (i64, i64, Option<i64>),
         written: usize,
     ) -> bool {
-        rec.borrow().free_read == Some(versions.0) && self.row_changed_since(t, rec, pk, versions, written)
+        self.al_writes_free_read(rec, versions.0) && self.row_changed_since(t, rec, pk, versions, written)
     }
 
     /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the
@@ -402,9 +414,12 @@ impl Session {
     }
 
     /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
-    /// the cells have: no rollback, another LockTimeout or company. After a TransactionModel::None test only a test codeunit
-    /// without TestPermissions (Restrictive) is measured to raise (a local BC of the 28 series); with Disabled BC accepts the
-    /// write (corpus PR 3180, "LT SW Model Tests" M13), and every other value keeps main's answer.
+    /// the cells have: no rollback, another LockTimeout or company. After a TransactionModel::None test of the same codeunit BC
+    /// raises in a codeunit without TestPermissions (Restrictive), and for every TestPermissions value when that test was empty
+    /// (corpus PR 3204, "SWN Default Perm Tests" P3_AutoCommit_AfterNone_RaisesRecordChanged, "SWN Empty None Tests"
+    /// E3_AutoCommit_AfterEmptyNone). After one that reads and writes, a Disabled codeunit's write is accepted (corpus PR 3180,
+    /// "LT SW Model Tests" M13), and every other value keeps main's answer. A None test of the codeunit before does not count:
+    /// BC raises there (a local BC of the 28 series, standalone, no corpus case).
     fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
         let r = rec.borrow();
         mine < theirs
@@ -412,7 +427,9 @@ impl Session {
             && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
             && r.company.is_none()
             && !self.tx.rolled_back
-            && (!self.tx.none_tests[0] || self.codeunit_test_permissions().eq_ignore_ascii_case("Restrictive"))
+            && (!self.tx.none_tests[0]
+                || self.tx.empty_none_before
+                || self.codeunit_test_permissions().eq_ignore_ascii_case("Restrictive"))
             && self.tx.lock_timeout
     }
 
