@@ -1,0 +1,17 @@
+ByIdBaseApplicationCodeunit => {
+    id: "by-id-base-application-codeunit",
+    assumed: r#"A subscriber written with a bare object id to an integration event of any codeunit of Base Application is called as the subscriber that names the codeunit is, in the same order, with the same var parameters (al-vm `events::by_id_codeunit::microsoft_event`): the compiler writes the object id for either form, and the codeunit's number is no fact of the rule. Covered, each fact by equality: the publisher is a codeunit of Base Application (its app id); the event is declared there as IntegrationEvent with IncludeSender false, GlobalVarAccess false and not isolated; the subscriber is static (not `EventSubscriberInstance = Manual`), in the app under test or in a dependency app, with any of the four pairs of SkipOnMissingLicense and SkipOnMissingPermission. Format Address with equal flags stays `by-id-format-address`. Not served, so refused: a manual subscriber, a BusinessEvent, IncludeSender, GlobalVarAccess or an isolated event, and another Microsoft app's codeunit. A subscriber the user may not execute refuses as the name form does. A test that reads or writes a table that install code reaches such a subscriber from is marked by `by-id-codeunit-from-install`."#,
+    tests: "No Microsoft test. Corpus PR 3273 measures codeunits 415, 414 and 365; the reporter of al-runner issue 12978 read the same results on a local BC of the 28 series. A standalone app on a local BC of the 28 series gave each subscriber once, by id and by name, in codeunit id order, for events of codeunits 415, 414, 365, 5402 and 368.",
+    probe: "Corpus PR 3273 (commit fa7050b06): tests/al-language/events/subscriber-by-id/SbrReleaseDocumentTests.al, codeunit \"LT SBR Release Tests\". Not measured: a manual subscriber, a BusinessEvent, IncludeSender, GlobalVarAccess or an isolated event, a missing license.",
+    awaiting: Awaiting {
+        issues: &[12978],
+        cases: &[
+            r#"corpus-pr3273:"LT SBR Release Tests"/Purchase_BeforeReopen_AllSubscribersOnce"#,
+            r#"corpus-pr3273:"LT SBR Release Tests"/Purchase_AfterRelease_AllSubscribersOnce"#,
+            r#"corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce"#,
+            r#"corpus-pr3273:"LT SBR Release Tests"/Sales_AfterRelease_AllSubscribersOnce"#,
+            r#"corpus-pr3273:"LT SBR Release Tests"/FormatAddress_Before_AllSubscribersOnce"#,
+        ],
+        since: "2027-01-01",
+    },
+}
