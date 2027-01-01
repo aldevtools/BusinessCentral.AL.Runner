@@ -107,6 +107,14 @@ step after refused move	SetValue	corpus-pr3198:"LT CRN Tests"/CRN_SV_Next
 step after refused move	page action	corpus-pr3198:"LT CRN Tests"/CRN_ACT_Next
 step after refused move	FindPreviousField	corpus-pr3198:"LT CRN Tests"/CRN_FP1_Mid_Next
 step after refused move	unused result of FindNextField or FindPreviousField	corpus-pr3198:"LT CRN Tests"/CRN_FN3U_Mid_Close
+step after refused move	control trigger that stores the row again	corpus-pr3224:"LT CRN Tests"/LR_DM_Close
+step after refused move	control trigger that assigns the row again	corpus-pr3224:"LT CRN Tests"/LR_DU_Close
+step after refused move	control trigger that changes nothing	corpus-pr3224:"LT CRN Tests"/LR_DN_Close
+step after refused move	unused result of Filter.Ascending(false)	corpus-pr3224:"LT CRN Tests"/LR_ASC_Next
+step after refused move	unused result of FindFirstField, GoToRecord or GoToKey that misses	corpus-pr3224:"LT CRN Tests"/LR_FFU2_Next
+step after refused move	unused result of FindFirstField, GoToRecord or GoToKey that finds the held row	corpus-pr3224:"LT CRN Tests"/LR_GRU1_Next
+step after refused move	move of the ListPart	corpus-pr3224:"LT CRN Tests"/PR_PNEXT_Next
+step after refused move	SetValue on the ListPart	NOT MEASURED the host field of the same name shows the typed value with and without the held row (LT CRN Tests/PR_PSV_Ctl)
 step after refused move	View on a list	NOT MEASURED BC crashes (NullReferenceException)
 read before Close	none	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 read before Close	GetFilter	corpus-pr3177:"LT CRM Tests"/CR_Rd_GF

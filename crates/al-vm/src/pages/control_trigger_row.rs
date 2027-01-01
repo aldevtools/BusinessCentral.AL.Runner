@@ -160,7 +160,7 @@ impl Session {
         let page_saved = st.borrow().saves_asked != before.saves_asked;
         let changed = self.trigger_changed_row(st, before);
         if !page_saved && !changed {
-            return Ok(self.shown_changed_row(st)?.is_some());
+            return Ok(self.refused_row_stays(st) || self.shown_changed_row(st)?.is_some());
         }
         let next = match changed {
             true => self.row_after_trigger(st, before, watch.modified, page_saved, m)?,
@@ -188,6 +188,12 @@ impl Session {
         let Some(rule) = self.changed_row_rule(st)? else {
             return Ok(None);
         };
+        let refused = Self::holds_refused_row(st)
+            .then(|| st.borrow().changed_row.clone())
+            .flatten();
+        if refused.is_some() && !self.refused_row_stays(st) {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         let fields = rec.borrow().fields.to_vec();
         let table = self.table(&rec)?;
@@ -196,7 +202,10 @@ impl Session {
         }
         let stored = self.stored_row(&rec)?;
         let is_stored = (stored.as_ref()).is_some_and(|row| Self::same_but_unwritten_blobs(&fields, row));
-        let as_read = (stored.as_ref()).is_some_and(|row| same_beside_blobs(&before.fields, row));
+        let found = (refused.as_ref())
+            .and_then(|h| h.stored.as_ref())
+            .unwrap_or(&before.fields);
+        let as_read = (stored.as_ref()).is_some_and(|row| same_beside_blobs(found, row));
         let any_writer = rule == Rule::Saves && rec.borrow().temporary && self.is_list_page(st);
         let rule = if any_writer && (page_saved && is_stored || !page_saved && stored.is_none()) {
             Rule::Shows
@@ -211,8 +220,9 @@ impl Session {
             fields,
             stored,
             rule,
-            phase: Phase::Shown,
-            refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
+            phase: refused.as_ref().map_or(Phase::Shown, |h| h.phase),
+            refuses_other_steps: refused.is_some_and(|h| h.refuses_other_steps)
+                || m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
             is_stored,
         }))
     }
@@ -310,17 +320,17 @@ impl Session {
         Ok(measured.then_some(rule))
     }
 
-    /// The page as the test opened it, with nothing pending of its own.
+    /// The page as the test opened it, with nothing pending of its own; a refused move drops what is typed after it.
     fn settled_on_test_page(st: &St) -> bool {
+        let refused = Self::holds_refused_row(st);
         let s = st.borrow();
         s.opened_by_test
             && !s.modal
             && !s.caught_by_trap
             && matches!(s.mode, PageMode::View | PageMode::Edit)
             && s.host.is_none()
-            && !s.dirty
+            && (refused || !s.dirty && !s.save_aborted)
             && !s.stale
-            && !s.save_aborted
             && !s.refresh.asked()
             && matches!(s.open_editable, state::OpenEditable::Unset)
             && !s.editable_set_after_open
@@ -520,6 +530,20 @@ impl Session {
         matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused)
     }
 
+    /// Whether a control trigger that changes the row again, and Filter.Ascending(false), leave the refused state as it is: the
+    /// row shows the new change and Close still runs no trigger (corpus-pr3224:"LT CRN Tests"/LR_DM_Close, LR_DU_Close,
+    /// CR_AU_Close, LR_ASC_Next). Measured with OpenView over temporary rows, without a part or code that reads or saves a row.
+    fn refused_row_stays(&self, st: &St) -> bool {
+        Self::holds_refused_row(st)
+            && st.borrow().mode == PageMode::View
+            && st.borrow().parts.is_empty()
+            && st.borrow().hidden_parts.is_empty()
+            && self.page_rec(st).borrow().temporary
+            && self.reads_run_no_code(st)
+            && !self.declares(st, "onmodifyrecord")
+            && !self.ext_declares(st, &["onmodifyrecord"])
+    }
+
     /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
     /// (corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next, CRN_GK1_Next, CRN_FF2_Next, CRN_FN3_Next, CRN_VIEW_Next, CRN_ACT_Next,
     /// CRN_FL23_Next, GRN_Ref_Ok, GRN_Ref_New, GRN_Ref_Key). `None`: the step runs on the held row (reads, SetValue, Expand,
@@ -532,8 +556,8 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
         use PageMethod::{
-            FindFirstField, FindNextField, FindPreviousField, First, GoToKey, GoToRecord, Invoke, Last, New, Next,
-            Previous, SetCurrentKey, SetFilter,
+            Ascending, FindFirstField, FindNextField, FindPreviousField, First, GoToKey, GoToRecord, Invoke, Last, New,
+            Next, Previous, SetCurrentKey, SetFilter,
         };
         use state::ControlTarget;
         let target = match recv {
@@ -557,8 +581,14 @@ impl Session {
             },
             // Without an error when the result is not used (CRN_FN3U_Mid_Close, CRN_FP1U_Mid_Close).
             (None, FindNextField | FindPreviousField) => Value::Boolean(false),
-            (None, New) | (Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => Value::Null,
-            (Some(ControlTarget::Control(_)), Invoke) => Value::Null,
+            (None, New)
+            | (Some(ControlTarget::Filter), SetFilter | SetCurrentKey)
+            | (Some(ControlTarget::Control(_)), Invoke) => Value::Null,
+            (Some(ControlTarget::Filter), Ascending)
+                if matches!(args, [Value::Boolean(false)]) && !self.pages.result_used && self.refused_row_stays(st) =>
+            {
+                Value::Null
+            }
             (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {
                 "OK" => Value::Null,
                 "View" if !self.is_list_page(st) => Value::Null,

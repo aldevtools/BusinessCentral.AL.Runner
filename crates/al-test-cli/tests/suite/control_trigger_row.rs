@@ -826,6 +826,46 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
     );
 }
 
+/// Corpus PR 3224, cells {LR,CR}_{DM,DU,ASC}_{Next,Close}: a drill-down that changes the row again and Filter.Ascending(false)
+/// leave the refused state, so Next stays and Close runs no OnClosePage. A page with OnAfterGetRecord is not measured.
+#[test]
+fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused() {
+    let go = GO.replace(
+        "'OPEN': P.OpenView();",
+        "'TOASSIGN': L.Start('ASSIGN'); 'TOMODIFY': L.Start('MODIFY'); 'ASC': P.Filter.Ascending(false);",
+    );
+    for page_type in ["List", "Card"] {
+        let reads = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "")
+            .replace("'ASSIGN': Rec.Status := 'x';", "'ASSIGN': Rec.Status += 'x';");
+        let page = reads.replace("trigger OnAfterGetRecord() begin end;", "");
+        for (page, mode, steps, expected) in [
+            (&page, "MODIFY", "DD NEXT TOASSIGN DD NEXT SHOW CLOSE", "No No 1:xx / "),
+            (
+                &page,
+                "MODIFY",
+                "DD NEXT TOASSIGN DD DD NEXT SHOW CLOSE",
+                "No No 1:xxx / ",
+            ),
+            (
+                &page,
+                "ASSIGN",
+                "DD NEXT TOMODIFY DD NEXT SHOW CLOSE",
+                "No No 1:x / TM1=x|",
+            ),
+            (&page, "MODIFY", "DD NEXT ASC SHOW NEXT CLOSE", "No 1:x No / TM1=x|"),
+            (
+                &reads,
+                "ASSIGN",
+                "DD NEXT TOMODIFY DD CLOSE",
+                "No / TM1=x|1=x 2=n2 3=n3 |",
+            ),
+        ] {
+            let seen = observed_with(page, &go, &format!("begin Go('{mode}', '{steps}'); end;"));
+            assert_eq!(seen, (format!("OBS<{expected}>"), true), "{page_type} {mode} {steps}");
+        }
+    }
+}
+
 /// BC crashes at Edit, and at View of a List (corpus PR 3198, pages LR, CR and LRN), so no answer is pinned past that step:
 /// the held row ends there, and the next move leaves the row as it does without one.
 #[test]
