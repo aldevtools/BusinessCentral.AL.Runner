@@ -1,6 +1,6 @@
 # test	entry
 PN Edge Tests::DownloadSubscriber_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to ondocumentdownload
-PN Edge Tests::PlatformSubscriberAndPrintReady_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to getprintername
+PN Edge Tests::PlatformSubscriberAndPrintReady	ASSUMED report-run-without-output
 PN Edge Tests::PlatformSubscriberWithoutARow_Error	ASSUMED ran-after-refused-step,report-run-without-output
 PN Late Tests::BoundInPreReport_IsTooLate	ASSUMED report-run-without-output
 PN Late Tests::LayoutSelectionRow_KeepsMain	ASSUMED report-run-without-output

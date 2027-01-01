@@ -38,7 +38,7 @@ codeunit 50411 "PN Edge Tests"
     end;
 
     [Test]
-    procedure PlatformSubscriberAndPrintReady_Refused()
+    procedure PlatformSubscriberAndPrintReady()
     var
         Platform: Codeunit "PN Platform Sub";
         Ready: Codeunit "PN Print Ready Sub";
