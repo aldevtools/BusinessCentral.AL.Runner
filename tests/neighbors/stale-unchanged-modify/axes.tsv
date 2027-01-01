@@ -1,0 +1,9 @@
+# gate: al-vm/src/records/stale_rule.rs, note_rewritten and accepts_as_rewritten (the free read itself: tests/neighbors/stale-write-committed-row)
+step between the read of B and the other write	rule
+buffer that ran the unchanged Modify	rule
+Commit	rule
+other write	cells	Modify by another variable|Modify by a RecordRef made from B|Rename away and back|Delete and Insert|a subscriber of the unchanged Modify
+write of B	rule
+OnRename trigger	cells	no
+temporary table between	rule
+load fields	cells	all|N only, N changed, Modify

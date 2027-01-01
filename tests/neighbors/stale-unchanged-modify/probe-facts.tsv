@@ -1,0 +1,26 @@
+# axis	value	cell
+step between the read of B and the other write	none	corpus-pr3276:"LT SWO Own Write Tests"/Trig_None_Ref_RefModify_Refused
+step between the read of B and the other write	Modify() with no field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+step between the read of B and the other write	Modify(true) with no field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifyTrueSame_Var_Modify_Accepted
+step between the read of B and the other write	Modify with a field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifyChanged_Var_Modify_Accepted
+step between the read of B and the other write	unchanged Modify, then a Get	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySameReadAgain_Var_Modify_Accepted
+buffer that ran the unchanged Modify	B	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+buffer that ran the unchanged Modify	a copy of B	corpus-pr3276:"LT SWO Own Write Tests"/Row_CopyModifySame_Var_Modify_Refused
+buffer that ran the unchanged Modify	a RecordRef made from B	corpus-pr3276:"LT SWO Own Write Tests"/Row_RefModifySame_Var_Modify_Refused
+Commit	none	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+Commit	between the unchanged Modify and the other write	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySameCommit_Var_Modify_Refused
+other write	Modify by another variable	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+other write	Modify by a RecordRef made from B	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Ref_Modify_Accepted
+other write	Rename away and back	local BC of the 28 series, test Same_RenameBack_Modify
+other write	Delete and Insert	local BC of the 28 series, test Same_DeleteInsert_Modify
+other write	a subscriber of the unchanged Modify	local BC of the 28 series, test AfterEvent_ChangesRow
+other write	ModifyAll	local BC of the 28 series, test Same_ModifyAll_Modify
+write of B	Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+write of B	RecordRef.Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_RefModify_Accepted
+write of B	Delete	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Delete_Accepted
+write of B	Rename	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
+OnRename trigger	no	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
+temporary table between	assigned to a temporary record and back	local BC of the 28 series, test TempAssign_Modify
+temporary table between	inserted into a temporary table and back	local BC of the 28 series, test TempInsert_Modify
+load fields	all	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+load fields	N only, N changed, Modify	local BC of the 28 series, test Partial_Same_N_Modify
