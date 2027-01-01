@@ -585,7 +585,7 @@ codeunit 51807 "Stopped Starter"
 }
 
 /// A partial codeunit that did not reach its Rename, of a parent of each kind of related row. `{objects}` holds the record
-/// that is renamed and `{renames}` leads to it; "Switcher" can have made that record name another company.
+/// that is renamed. One codeunit per reader: a test after a refused one of its codeunit is refused with it.
 const RENAMES: &str = r#"
 table 2000000068 "Record Link" { fields { field(1; "Link ID"; Integer) { } } keys { key(PK; "Link ID") { } } }
 table 51850 "Parent" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
@@ -611,13 +611,25 @@ codeunit 51806 "Partial Renamer"
     var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
     begin if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then; Error('stop'); Holder.Renames(); end;
 }
-codeunit 51846 "Audit Reader"
+codeunit 51846 "Key Audit Reader"
 {
     Subtype = Test;
     TestPermissions = Disabled;
     RequiredTestIsolation = Function;
     [Test] procedure ReadsKeyAudit() var A: Record "Key Audit"; begin if A.IsEmpty() then; end;
+}
+codeunit 51847 "Field Audit Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
     [Test] procedure ReadsFieldAudit() var A: Record "Field Audit"; begin if A.IsEmpty() then; end;
+}
+codeunit 51848 "No Audit Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
     [Test] procedure ReadsNoAudit() var A: Record "No Audit"; begin if A.IsEmpty() then; end;
 }
 "#;
@@ -646,10 +658,11 @@ fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscr
         codeunit 51852 Holder { SingleInstance = true; var C: Record Carrier;
         procedure Switch() begin C.Switch(); end;
         procedure Renames() begin C.Renames(); end; }"#;
-    for (shape, objects) in [
-        ("helper", format!("{helper}\n{held_instance}")),
-        ("manual subscriber", bound.to_string()),
-        ("table global", table_global.to_string()),
+    // The own reach is not measured when it writes a global of a manual subscriber: every table the codeunit names counts.
+    for (shape, objects, measured) in [
+        ("helper", format!("{helper}\n{held_instance}"), true),
+        ("manual subscriber", bound.to_string(), false),
+        ("table global", table_global.to_string(), true),
     ] {
         let o = outcomes_of("Partial Row", "", "", &RENAMES.replace("{objects}", &objects));
         assert_eq!(
@@ -661,7 +674,8 @@ fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscr
             let read = outcome(&o, test);
             assert!(matches!(read, Outcome::NotRun(_)), "{shape}, {test}: {read:?}");
         }
-        assert_eq!(outcome(&o, "ReadsNoAudit"), &Outcome::Pass, "{shape}: {o:?}");
+        let control = outcome(&o, "ReadsNoAudit");
+        assert_eq!(control == &Outcome::Pass, measured, "{shape}: {control:?}");
     }
 }
 

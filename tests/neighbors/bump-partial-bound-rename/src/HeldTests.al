@@ -1,5 +1,6 @@
 // "PR W Switch" leaves the other company in the held records. Each writer names its audit tables and fails before its
 // Rename; each reader then reads them. ReadsKey: the related field is in the primary key. ReadsField: it is not.
+// One codeunit per reader: a test after a refused one of its codeunit is refused with it.
 
 codeunit 78710 "PR W Switch"
 {
@@ -107,6 +108,13 @@ codeunit 78721 "PR R Hlp"
     begin
         if A.IsEmpty() then;
     end;
+}
+
+codeunit 78725 "PR R Hlp Field"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
 
     [Test]
     procedure ReadsFieldHlp()
@@ -130,6 +138,13 @@ codeunit 78722 "PR R Ctl"
     begin
         if A.IsEmpty() then;
     end;
+}
+
+codeunit 78726 "PR R Ctl Field"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
 
     [Test]
     procedure ReadsFieldCtl()
@@ -153,6 +168,13 @@ codeunit 78723 "PR R Man"
     begin
         if A.IsEmpty() then;
     end;
+}
+
+codeunit 78727 "PR R Man Field"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
 
     [Test]
     procedure ReadsFieldMan()
@@ -176,6 +198,13 @@ codeunit 78724 "PR R Tab"
     begin
         if A.IsEmpty() then;
     end;
+}
+
+codeunit 78728 "PR R Tab Field"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
 
     [Test]
     procedure ReadsFieldTab()

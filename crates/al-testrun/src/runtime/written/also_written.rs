@@ -164,4 +164,20 @@ mod tests {
             }
         }
     }
+
+    /// The walk of the database event subscribers (`login.rs` asks it around every test) enters no related row's
+    /// subscriber for a Rename one of them makes: what such a subscriber does would refuse a test codeunit.
+    #[test]
+    fn a_rename_of_a_database_event_subscriber_enters_no_related_rows_subscribers() {
+        let log = r#"codeunit 50114 Log {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+            local procedure OnInsert(RecRef: RecordRef) var R: Record P; begin R.Rename('N'); end; }"#;
+        let l = lowered(&format!("{APP}\n{RECORD_LINK}\n{log}"));
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let f = super::super::global_triggers_reach_facts(&events, &l, &index, &[]);
+        let heads = l.program.objects.heads();
+        let written: Vec<&str> = f.writes.iter().map(|&t| heads[t as usize].name.as_str()).collect();
+        assert_eq!(written, ["P"]);
+    }
 }
