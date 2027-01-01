@@ -252,7 +252,10 @@ fn a_change_of_the_row_version_the_login_reads() {
 // The database counter behind the row versions is not data: the logins here read alike what BC's would not.
 #[test]
 fn a_login_that_reads_the_last_used_row_version() {
-    assert_not_run(&run("IsolatedStorage.Set('V', Format(Database.LastUsedRowVersion()));", ""));
+    assert_not_run(&run(
+        "IsolatedStorage.Set('V', Format(Database.LastUsedRowVersion()));",
+        "",
+    ));
 }
 
 // What a login stores of its own session, and a row it makes only once, do not depend on the logins before it.
@@ -265,6 +268,61 @@ fn a_login_that_stores_its_own_session_runs() {
         panic!("one test");
     };
     assert_eq!(result.outcome, Outcome::Pass);
+}
+
+fn assert_passes(rt: &CorpusRuntime) {
+    let [result] = rt.results() else {
+        panic!("one test: {}", rt.results().len());
+    };
+    assert_eq!(result.outcome, Outcome::Pass);
+}
+
+// Each login before the test session's leaves a key of its own. AL cannot list the keys, and no code knows those ids.
+#[test]
+fn a_key_named_by_the_session_runs() {
+    assert_passes(&run("IsolatedStorage.Set('Sid-' + Format(SessionId()), 'x');", ""));
+    assert_passes(&run(
+        "IsolatedStorage.Set(Format(SessionId(), 0, 9) + '-Sid', Format(CurrentDateTime(), 0, 9), DataScope::User);",
+        "",
+    ));
+}
+
+// The id of an earlier login stays in a row, in another key's value or in a key that has no id in its name.
+#[test]
+fn a_key_named_by_the_session_whose_id_is_kept() {
+    let key = "IsolatedStorage.Set('Sid-' + Format(SessionId()), 'x');";
+    for kept in [
+        "R.K := Format(SessionId()); if R.Insert() then;",
+        "R.K := 'FIRST'; R.V := SessionId(); if R.Insert() then;",
+        "if IsolatedStorage.Get('Last', T) then IsolatedStorage.Set('Before', T); IsolatedStorage.Set('Last', Format(SessionId()));",
+        "if IsolatedStorage.Get('All', T) then; IsolatedStorage.Set('All', T + ',' + Format(SessionId()));",
+    ] {
+        assert_not_run(&run(&format!("{key} {kept}"), ""));
+    }
+}
+
+// A number made from the id is not the id: a longer number, the next one, one without its last digit.
+#[test]
+fn a_key_named_by_another_number() {
+    for number in [
+        "'1' + Format(SessionId())",
+        "Format(SessionId()) + '0'",
+        "Format(SessionId() + 1)",
+        "Format(SessionId() div 10)",
+        "CreateGuid()",
+    ] {
+        assert_not_run(&run(&format!("IsolatedStorage.Set('Sid-' + {number}, 'x');"), ""));
+    }
+}
+
+// The key has the id, and the login branches on how many logins there were.
+#[test]
+fn a_key_named_by_the_session_beside_a_count() {
+    let login = format!(
+        "IsolatedStorage.Set('Sid-' + Format(SessionId()), 'x'); {}",
+        counts_in_a_row("N")
+    );
+    assert_not_run(&run(&login, ""));
 }
 
 // A login without a client is one that ran aside: the test session's login does not take this assumption itself, and what

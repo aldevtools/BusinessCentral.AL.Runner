@@ -1,5 +1,5 @@
 # axis	kind	values
-# gate: al-testrun/src/partner_login.rs, login_storage_copied
+# gate: al-testrun/src/partner_login.rs, login_storage_unsettled
 copy holder	rule
 app of the copying code	rule
 order of the copying login subscriber	cells	after the writing one

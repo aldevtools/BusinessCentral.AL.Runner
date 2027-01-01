@@ -215,6 +215,14 @@ impl LeftStamp {
             .copied()
             .collect()
     }
+
+    /// The names of the isolated storage keys only `later` holds; `None` when a key of `self` is gone or holds another value.
+    pub fn isolated_storage_added<'a>(&self, later: &'a LeftStamp) -> Option<Vec<&'a str>> {
+        let (before, after) = (&self.state.isolated_storage, &later.state.isolated_storage);
+        let kept = before.iter().all(|(slot, value)| after.get(slot) == Some(value));
+        let added = after.keys().filter(|slot| !before.contains_key(*slot));
+        kept.then(|| added.map(|(_, key)| key.as_str()).collect())
+    }
 }
 
 /// The globals (index) of codeunit `o`'s instance with `count` globals that [`Session::singles_of`] stamps: all of them, or with

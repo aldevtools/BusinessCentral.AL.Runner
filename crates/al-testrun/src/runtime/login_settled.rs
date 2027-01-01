@@ -15,6 +15,12 @@
 //! what one stores of its own id, clock or Guids is alike. A login that counts logins anywhere, or moves a row version at
 //! each login, is not settled: the codeunit is not run (main's answer).
 //!
+//! One difference is none: an isolated storage key only the further logins left whose name holds the session id of one of
+//! them ([`holds_number`]). BC keeps one such key per login
+//! (corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest, key `o-<id>`), but AL cannot list the keys, so
+//! only code that knows that id reads it. An id a login keeps where a test reads it (a row, the value of another key) is a
+//! difference by itself, and the ids of [`FIRST`] and [`SECOND`] are in no name by chance.
+//!
 //! Session state, of the test session's own login and its login aside: SingleInstance globals start new in each session, and
 //! a read of one that differs is refused. Manual bindings, the group 1 filters, the session language and WorkDate must be
 //! alike. A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
@@ -24,8 +30,9 @@
 //! moves it, which is no data here.
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
-//! here meets; a copy made before the first test by a test runner event subscriber, in a codeunit whose own reach does
-//! not use isolated storage (main's answer).
+//! here meets; code that computes the id of an earlier session, or reads it from the platform table Session Event, and asks
+//! for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose own
+//! reach does not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!
@@ -153,15 +160,23 @@ impl Data {
         })
     }
 
-    /// Whether the data is the same, the session state apart.
-    fn same(&self, other: &Data) -> bool {
-        let stamp = self.stamp.changed(&other.stamp);
-        !stamp.isolated_storage
-            && !stamp.number_sequences
+    /// Whether the data is the same as `other`, which the logins `extra` ran before, the session state apart. A key named by
+    /// the session id of one of these is no difference (module header).
+    fn same(&self, other: &Data, extra: &[&OtherLogin]) -> bool {
+        let named = |key: &&str| extra.iter().any(|login| holds_number(key, login.session_id));
+        let keys = self.stamp.isolated_storage_added(&other.stamp);
+        keys.is_some_and(|added| added.iter().all(named))
+            && !self.stamp.changed(&other.stamp).number_sequences
             && self.rows == other.rows
             && self.marks == other.marks
             && self.auto_increment.tables_differing(&other.auto_increment).is_empty()
     }
+}
+
+/// Whether `text` holds `number` in its decimal digits, not as a part of a longer number.
+fn holds_number(text: &str, number: i32) -> bool {
+    let digits = number.to_string();
+    text.split(|c: char| !c.is_ascii_digit()).any(|part| part == digits)
 }
 
 /// The logins that ran aside.
@@ -260,7 +275,9 @@ impl Before {
         }
         .ok_or_else(not_run)?;
         let last = others.last.as_ref().ok_or_else(not_run)?;
-        let own = Data::of(session).filter(|own| own.same(last)).ok_or_else(not_run)?;
+        let own = Data::of(session)
+            .filter(|own| own.same(last, &[&FIRST, &SECOND]))
+            .ok_or_else(not_run)?;
         let differ = own.stamp.changed(&last.stamp);
         if differ.session.is_some() || !own.stamp.group1_changed(&last.stamp).is_empty() {
             return Err(not_run());
@@ -296,7 +313,7 @@ fn run_others(
     let alone = Data::of(&mut run(installed, Some(&SECOND))?)?;
     let first = run(installed, Some(&FIRST))?.capture_baseline();
     let mut second = run(&first, Some(&SECOND))?;
-    let last = if Data::of(&mut second)?.same(&alone) {
+    let last = if alone.same(&Data::of(&mut second)?, &[&FIRST]) {
         Some(Data::of(&mut run(&second.capture_baseline(), None)?)?)
     } else {
         None
@@ -310,6 +327,16 @@ mod tests {
     use super::{Key, Others, RunLogins};
     use crate::isolation::TestIsolation;
     use al_vm::{Engine, Session};
+
+    #[test]
+    fn a_number_in_a_name_is_a_whole_one() {
+        for name in ["5", "Sid-5", "5-Sid", "a5b", "15-5"] {
+            assert!(super::holds_number(name, 5), "{name}");
+        }
+        for name in ["", "Sid", "15", "Sid-50", "05"] {
+            assert!(!super::holds_number(name, 5), "{name}");
+        }
+    }
 
     /// Codeunits that start from equal data run the other logins once; other data runs them again, and so does a
     /// result another codeunit may not take.
