@@ -9,16 +9,17 @@
 //! Filter and view text: SetView, GetFilters, filter group text, AL property views (`property_view`),
 //! the one reader of a view's parts (`view_parts`, `view_clauses`: which of SORTING, ORDER, WHERE a
 //! view has). Entry points: `parse_filter_text`, `filter_text`, `get_filters`, `property_view`,
-//! `view_clauses`. `get_filters_order`: the order of a FlowField filter and a FlowFilter filter in
-//! GetFilters, RecordRef.GetFilters and a Find error text (the one shape
-//! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
+//! `view_clauses`. `get_filters_order`: the order of GetFilters, RecordRef.GetFilters and a Find error text
+//! (`filter_order.rs`). `formula_less_find`: BC's error for a Find with a filter on a FlowField without a formula.
 
 use crate::Session;
+use crate::filter_order::BareFind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -42,6 +43,11 @@ fn equal_sign(v: &Value) -> &'static str {
     }
 }
 
+/// Whether `ordered` lists the fields in another order than `positions`.
+fn moved(positions: &[FieldFilter], ordered: &[FieldFilter]) -> bool {
+    positions.iter().zip(ordered).any(|(a, b)| a.field != b.field)
+}
+
 /// Who reads the list of filters (`Session::get_filters`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FiltersOf {
@@ -49,11 +55,117 @@ pub(crate) enum FiltersOf {
     Record,
     /// `RecordRef.GetFilters`.
     RecordRef,
-    /// The text of a Find error.
-    FindError,
+    /// The text of a Find error. `hides_lone_mark`: the Find form is one whose error was measured on a record with
+    /// MarkedOnly and no field filter (FindFirst, FindLast, FindSet, `Find` with `=`, `-` or `+`).
+    /// `bare`: see [`Session::formula_less_find`].
+    FindError {
+        hides_lone_mark: bool,
+        bare: Option<BareFind>,
+    },
+}
+
+impl FiltersOf {
+    /// The reader of the error of `method`, a Find form with the search string `which`.
+    pub(crate) fn find_error(method: RecordOp, which: &str, bare: Option<BareFind>) -> Self {
+        let hides_lone_mark = method != RecordOp::Find || matches!(which, "=" | "-" | "+");
+        Self::FindError { hides_lone_mark, bare }
+    }
 }
 
 impl Session {
+    /// The record states BC's Find errors on a FlowField without a CalcFormula were measured in: a Record variable of a
+    /// database table with filters in filter group 0 alone, sorted by stored fields, of a declared key or not
+    /// ([`crate::filter_order::sort_measured`]; corpus PR 3097).
+    fn formula_less_find_state(&self, rec: &Rec, t: &TableDef, fields: &[al_ir::Field]) -> bool {
+        let r = rec.borrow();
+        !r.temporary
+            && r.filter_group == 0
+            && r.filters.iter().all(|f| f.group == 0)
+            && crate::filter_order::sort_measured(crate::filter_order::sort_fields(&t.keys, &r), fields)
+            && crate::records::empty_find_origin::FindVia::of(self, rec)
+                == crate::records::empty_find_origin::FindVia::Record
+    }
+
+    /// Before a Find that does not use its result: what it answers if it meets no row and a filter is on a FlowField
+    /// without a CalcFormula ([`crate::filter_order::bare_find`]); `None` outside the measured states. Raises the error for
+    /// the table with the ID 0 here, before any row is read.
+    pub(crate) fn formula_less_find(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        method: RecordOp,
+        which: &str,
+    ) -> Result<Option<BareFind>, Signal> {
+        let engine = self.engine.clone();
+        let Some(schema) = engine.program.objects[t.object as usize].table.as_ref() else {
+            return Ok(None);
+        };
+        if self.ret_used || !self.formula_less_find_state(rec, t, &schema.fields) {
+            return Ok(None);
+        }
+        let filters = Self::filters_in_field_order(rec);
+        let marked = {
+            let r = rec.borrow();
+            r.marked_only.then(|| !r.marks.is_empty())
+        };
+        let answer = crate::filter_order::bare_find(
+            method,
+            which,
+            &filters,
+            &schema.fields,
+            schema.keys.first().map_or(&[][..], Vec::as_slice),
+            marked,
+            || self.row_meets_the_other_filters(rec, t, &filters, &schema.fields),
+        )?;
+        if answer == Some(BareFind::IdZero) {
+            crate::filter_order::mark();
+            return Err(self.missing_object("Table", 0));
+        }
+        Ok(answer)
+    }
+
+    /// The key a Find names when no row meets it: the primary key, or for the key text of a Find over a formula-less
+    /// FlowField the sort fields and then the primary key fields not among them
+    /// ([`crate::filter_order::key_text_fields`]).
+    pub(crate) fn find_miss_identification(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        fields: &[Value],
+        bare: Option<BareFind>,
+    ) -> Result<String, Signal> {
+        if bare != Some(BareFind::KeyText) {
+            return self.identification(t, fields);
+        }
+        let named = {
+            let r = rec.borrow();
+            crate::filter_order::key_text_fields(crate::filter_order::sort_fields(&t.keys, &r), &t.keys[0])
+        };
+        if named != t.keys[0] {
+            crate::filter_order::mark();
+        }
+        self.identification_of(t, fields, &named)
+    }
+
+    /// Whether a row of `rec` (under MarkedOnly a marked one) meets every filter but those on the FlowFields without a
+    /// CalcFormula. Read on a copy of the record.
+    fn row_meets_the_other_filters(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        filters: &[FieldFilter],
+        fields: &[al_ir::Field],
+    ) -> Result<bool, Signal> {
+        let mut copy: RecordState = rec.borrow().working_copy();
+        for f in filters
+            .iter()
+            .filter(|f| crate::filter_order::formula_less(&fields[f.field]))
+        {
+            copy.filters.remove_key(f.field, f.group);
+        }
+        Ok(self.scan(&Rc::new(RefCell::new(copy)), t, true, None)?.is_some())
+    }
+
     /// `enum_filter_members` of an enum id in the session language, for `filter::parse_filter_with`.
     pub(crate) fn enum_members_fn(&self) -> impl Fn(u32) -> Result<Vec<(i32, String)>, String> + use<> {
         let engine = self.engine.clone();
@@ -515,8 +627,7 @@ impl Session {
     pub(crate) fn put_copied_filters(dst: &Rec, to: usize, to_group: i32, copied: Vec<FieldFilter>) {
         let mut d = dst.borrow_mut();
         d.position = None;
-        d.filters.retain(|f| !(f.field == to && f.group == to_group));
-        d.filters.xport.written(|f, g| (f, g) == (to, to_group));
+        d.filters.remove_key(to, to_group);
         for mut f in copied {
             f.field = to;
             f.group = to_group;
@@ -564,7 +675,7 @@ impl Session {
             );
         }
         r.filter_group = group;
-        r.filters = filters;
+        r.filters.assign(filters);
         r.decimal_cut_filters = cut_filters;
         if !itself {
             r.position = None;
@@ -602,37 +713,45 @@ impl Session {
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
     /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
-        let in_force = reader != FiltersOf::FindError;
+        let in_force = !matches!(reader, FiltersOf::FindError { .. });
+        let filters = self.get_filters_order(rec, t, reader)?;
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
+        // A Find error never names it: next to other filters, and alone for the forms measured (corpus PR 3085, assumption
+        // `filter-list-class-order`).
         if rec.borrow().marked_only {
-            parts.push("Marked: Yes".to_string());
+            match reader {
+                FiltersOf::FindError { hides_lone_mark, .. } if hides_lone_mark || !filters.is_empty() => {
+                    crate::filter_order::mark();
+                }
+                _ => parts.push("Marked: Yes".to_string()),
+            }
         }
-        for f in self.get_filters_order(rec, t, reader == FiltersOf::Record)? {
+        for f in filters {
             self.enum_ml_filter_check(t, &f)?;
-            let (caption, text) = match in_force {
-                true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
-                false => (
-                    self.field_caption(t, f.field),
-                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
-                ),
+            let text = match in_force {
+                true => self.filter_text_in_force(t, &f)?,
+                false => self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+            };
+            let caption = match crate::filter_order::shown_row_version(t.fields[f.field].id) {
+                Some((name, _)) => name.to_string(),
+                None if in_force => self.filter_field_caption(t, f.field),
+                None => self.field_caption(t, f.field),
             };
             parts.push(format!("{caption}: {text}"));
         }
         Ok(parts.join(", "))
     }
 
-    /// The filters `get_filters` lists, in declaration order, except where a filter on a FlowField and a filter on a FlowFilter
-    /// field form a pair: the FlowField comes first by declaration position or by field number. BC lists the FlowFilter first in
-    /// the one shape pinned (corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit, corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure with corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure):
-    /// `Record.GetFilters`, filter group 0, no MarkedOnly, exactly those two filters, both fields declared by the table itself,
-    /// the FlowField before the FlowFilter by position and by number alike, the FlowFilter's set first. Every other shape with
-    /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
-    /// measured.
-    fn get_filters_order(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<Vec<FieldFilter>, Signal> {
+    /// The filters `get_filters` lists, in BC's order ([`crate::filter_order::listed`]). Clean, without the assumption: a
+    /// listing that keeps the position order and holds no FlowField before a FlowFilter (by position or number), and the
+    /// pinned by-value pair of corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit and
+    /// corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure.
+    fn get_filters_order(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<Vec<FieldFilter>, Signal> {
         al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
+        let ordered = self.class_order(t, filters.clone());
         let schema = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
@@ -646,13 +765,28 @@ impl Session {
                     .iter()
                     .any(|b| flow_filter(b) && (a.field < b.field || number(a) < number(b)))
         });
-        if !pair {
+        // A Find error with a filter on a FlowField without a CalcFormula lists by class where `bare_find` says so. Its
+        // other answers show no list; a state it does not know keeps field order, and refuses the pair.
+        if let FiltersOf::FindError { bare, .. } = reader
+            && bare != Some(BareFind::ClassList)
+            && crate::filter_order::formula_less_flowfield(&filters, &schema.fields)
+        {
+            match bare {
+                None if pair => {
+                    return unsupported(
+                        "a Find error with a filter on a FlowField without a CalcFormula, next to a FlowField and FlowFilter \
+                         pair, is not measured in this state",
+                    );
+                }
+                Some(_) if pair => crate::filter_order::mark(),
+                _ => {}
+            }
             return Ok(filters);
         }
         let r = rec.borrow();
         let set_at = |f: &FieldFilter| r.filters.iter().position(|g| g.field == f.field && g.group == f.group);
         let own = |f: &FieldFilter| schema.fields[f.field].declared_in == Some(t.object);
-        let measured = record
+        let pinned = reader == FiltersOf::Record
             && r.filter_group == 0
             && !r.marked_only
             && filters.len() == 2
@@ -662,12 +796,10 @@ impl Session {
             && own(&filters[0])
             && own(&filters[1])
             && set_at(&filters[1]) < set_at(&filters[0]);
-        if !measured {
-            return unsupported(
-                "GetFilters of a filter on a FlowField and a filter on a FlowFilter field, outside the one pinned shape (ByValueRecordView.al:575-582; the order over field classes is not pinned)",
-            );
+        if !pinned && (pair || moved(&filters, &ordered)) {
+            crate::filter_order::mark();
         }
-        Ok(vec![filters[1].clone(), filters[0].clone()])
+        Ok(ordered)
     }
 
     /// `GetView(UseNames)`: `SORTING(keyfields) [ORDER(Descending)] [WHERE(f=FILTER(x),...)]`.
@@ -676,13 +808,35 @@ impl Session {
     pub(crate) fn get_view(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
         Ok(format!(
             "VERSION(1) {}",
-            self.get_view_with(rec, t, use_names, false, true)?
+            self.get_view_with(rec, t, use_names, false, true, true)?
         ))
+    }
+
+    /// The filters of a view: in BC's order with `by_class` ([`crate::filter_order::listed`]), flagged where that moves one.
+    fn where_clause_filters(&self, rec: &Rec, t: &TableDef, by_class: bool) -> Vec<FieldFilter> {
+        let filters = Self::filters_in_field_order(rec);
+        if !by_class {
+            return filters;
+        }
+        let ordered = self.class_order(t, filters.clone());
+        if moved(&filters, &ordered) {
+            crate::filter_order::mark();
+        }
+        ordered
+    }
+
+    fn class_order(&self, t: &TableDef, filters: Vec<FieldFilter>) -> Vec<FieldFilter> {
+        let schema = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .expect("table");
+        crate::filter_order::listed(filters, &schema.fields, self.engine.target.as_ref())
     }
 
     /// `get_view`; with `option_ordinals` an Option or Enum filter value is written as its
     /// ordinal (a FilterPageBuilder's `GetView(Name, false)`, corpus
     /// corpus:"Test Filter Page Builder"/FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently).
+    /// Without `by_class` (a FilterPageBuilder) the filters stay in position order: no probe measured the builder's.
     pub(crate) fn get_view_with(
         &self,
         rec: &Rec,
@@ -690,6 +844,7 @@ impl Session {
         use_names: bool,
         option_ordinals: bool,
         record_form: bool,
+        by_class: bool,
     ) -> Result<String, Signal> {
         let name = |pos: usize| {
             if use_names {
@@ -747,20 +902,31 @@ impl Session {
             });
         }
         al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
-        let filters = Self::filters_in_field_order(rec);
+        let filters = self.where_clause_filters(rec, t, by_class);
         if !filters.is_empty() {
             let mut items = Vec::new();
+            // A FilterPageBuilder's view (not `by_class`) keeps SystemRowVersion's own name: not measured.
+            let where_name = |pos: usize| match by_class
+                .then(|| crate::filter_order::shown_row_version(t.fields[pos].id))
+                .flatten()
+            {
+                Some((shown, _)) if use_names => shown.to_string(),
+                Some((_, number)) => format!("Field{number}"),
+                None => name(pos),
+            };
             for f in &filters {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 let numeric_option =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
-                let text = if option_ordinals || numeric_option {
+                // It writes a Boolean as 1 or 0 too (corpus:"LT FRM Scalar Tests"/Filter_Bool_View `WHERE(Field20=1(0..1))`).
+                let numeric_boolean = !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Boolean);
+                let text = if option_ordinals || numeric_option || numeric_boolean {
                     // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
                     // pinned (al-runner issue 7632).
-                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
+                    if option_ordinals && matches!(t.fields[f.field].ty, RtType::Boolean) {
                         return unsupported(format!(
                             "FilterPageBuilder.GetView(Name, false) with a filter on the Boolean field {}: the text is not pinned",
                             t.fields[f.field].name
@@ -773,9 +939,9 @@ impl Session {
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
                 items.push(if use_names || !record_form {
-                    format!("{}=FILTER({text})", name(f.field))
+                    format!("{}=FILTER({text})", where_name(f.field))
                 } else {
-                    format!("{}=1({text})", name(f.field))
+                    format!("{}=1({text})", where_name(f.field))
                 });
             }
             out.push_str(&format!(" WHERE({})", items.join(",")));
@@ -1034,6 +1200,7 @@ impl Session {
         }
         if key.is_some() || !keep_unnamed {
             r.key = key.unwrap_or(0);
+            r.get_table_lookup_key = false;
         }
         // A view that names no ORDER keeps the direction
         // (corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage, SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage).
@@ -1179,6 +1346,7 @@ pub(crate) fn invalid_view(view: &str) -> Signal {
 fn ordinals(e: &FilterExpr) -> FilterExpr {
     let v = |x: &Value| match x {
         Value::Option(o, _) | Value::Enum(_, o) => Value::Integer(*o),
+        Value::Boolean(b) => Value::Integer(i32::from(*b)),
         other => other.clone(),
     };
     match e {

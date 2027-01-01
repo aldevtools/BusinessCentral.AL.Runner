@@ -57,6 +57,21 @@ impl Session {
         read: PartRead,
     ) -> Result<(), Signal> {
         assume(ENTRY);
+        self.part_reads(host, control, child, read, false)?;
+        child.borrow_mut().host_write_served = true;
+        Ok(())
+    }
+
+    /// The reads of `read` themselves; the caller names what measured them. `finds`: the part's OnFindRecord runs with '=' before
+    /// the last read of the row (corpus pull request 2724, `NPX R2 Other Trigger Tests` `H3_Find_*_UpdateTrue` `item log`).
+    pub(super) fn part_reads(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        read: PartRead,
+        finds: bool,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(child);
         let table = self.table(&rec)?;
         match read {
@@ -81,11 +96,12 @@ impl Session {
                 let (shown, xrec) = (rec.borrow().fields.to_vec(), self.page_xrec_fields(child));
                 // Each read starts from the stored row: a trigger that changes Rec shows its change once (S4 `*` after one read).
                 rec.borrow_mut().fields = row.clone().into();
-                self.populate_current(child)?;
                 if !stands {
-                    rec.borrow_mut().fields = row.into();
                     self.populate_current(child)?;
+                    rec.borrow_mut().fields = row.clone().into();
                 }
+                self.part_finds_row_read(child, &row, finds)?;
+                self.populate_current(child)?;
                 // A part that does not stand on the row read keeps what it holds of its own row, and the mark with it.
                 if stands {
                     Self::drop_row_written_under_page(child);
@@ -101,7 +117,8 @@ impl Session {
             PartRead::Replaced { row } => {
                 rec.borrow_mut().fields = row.clone().into();
                 self.populate_current(child)?;
-                rec.borrow_mut().fields = row.into();
+                rec.borrow_mut().fields = row.clone().into();
+                self.part_finds_row_read(child, &row, finds)?;
                 self.populate_current(child)?;
                 Self::drop_row_written_under_page(child);
                 self.part_current_record_triggers(child)?;
@@ -109,7 +126,19 @@ impl Session {
                 self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
         }
-        child.borrow_mut().host_write_served = true;
+        Ok(())
+    }
+
+    /// OnFindRecord('=') of a part about to read `row`, when it `finds`. A trigger that leaves the row does not change what is read.
+    fn part_finds_row_read(&mut self, child: &St, row: &[Value], finds: bool) -> Result<(), Signal> {
+        if !finds {
+            return Ok(());
+        }
+        let rec = self.page_rec(child);
+        let key = self.row_key(&rec)?;
+        if !self.nav_find(child, "=")? || !Self::same_key(&self.row_key(&rec)?, &key) {
+            rec.borrow_mut().fields = row.to_vec().into();
+        }
         Ok(())
     }
 
@@ -315,7 +344,18 @@ impl Session {
             }
             return Ok(());
         }
-        child.borrow_mut().cursor = Cursor::Row;
+        self.read_rows_around_found(child, other_key)
+    }
+
+    /// The rest of `read_part_from_its_row`, from the row OnFindRecord found.
+    pub(super) fn read_rows_around_found(&mut self, child: &St, other_key: bool) -> Result<(), Signal> {
+        let rec = self.page_rec(child);
+        {
+            let mut c = child.borrow_mut();
+            c.cursor = Cursor::Row;
+            // A part on a row is no longer the one a reread left without (`provider_update_reread.rs`).
+            c.update_reread_no_row = false;
+        }
         let mut rows = vec![self.read_window_row(child)?];
         let mut eof = true;
         while self.nav_next(child, 1)? {

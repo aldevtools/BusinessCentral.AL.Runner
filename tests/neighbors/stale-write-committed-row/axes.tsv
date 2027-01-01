@@ -1,0 +1,48 @@
+# gate: al-vm/src/records/stale_rule.rs, free_read_of_load, changed_since_free_read, refuse_changed_modify, swept_since and plain_card_saves
+B read method	rule
+Next relative to the write of A	rule
+B buffer transfer	rule
+write of B	rule
+write of A	cells	A writes by Modify(true)|A calls Modify with no value changed|A writes by RecordRef.Modify|A writes by ModifyAll|A deletes the row and inserts it again|A deletes the row|A renames the row away|A renames the row away and back|A writes inside Codeunit.Run|A writes another row|A does not write
+transaction state around the read	rule
+hook on the table	rule
+TransactionModel	rule
+TransactionModel, 60 rows	rule
+row committed before the reads	cells	yes
+fields besides the key	no-shape	the gate compares the row version, not a field
+primary key	no-shape	the gate compares the key values, whatever their number and type
+rows in the table	no-shape	a number of rows is a count, not a shape (CLAUDE.md rule 3); 2 and 60 rows are measured
+session count	cells	1
+app of the code	no-shape	BC does not tell the app of the calling code apart here (CLAUDE.md rule 3)
+table type	cells	Normal
+company	cells	current
+platform	no-shape	the gate reads no platform; the cells ran on a Linux server
+BC version	no-shape	the gate reads no version; the corpus CI of the probe pull request runs the cells on the three series
+ReadIsolation	no-shape	only unmeasured values; see ReadIsolation on A
+ReadIsolation on A	cells	not set
+LockTimeout	no-shape	only unmeasured values; see LockTimeout state
+LockTimeout state	cells	unchanged
+writer	no-shape	only unmeasured values; see writer session
+writer session	cells	the session of B
+page kind	cells	Card without parts or code, opened by OpenEdit
+walk to the row, A writes after B reached it (row 1,2,3,49,50,51,60; FindSet, Find(-))	cells	raises
+walk to the row, A writes before B reaches it	cells	B reads the new values, write accepted
+Next step size	no-shape	a number of hops is not a shape (CLAUDE.md rule 3); steps of 1, -1 and 2 are measured
+walk starts from a Get	cells	1 and 2 steps
+write of B after a walk	cells	Delete and Rename
+row not committed	rule
+variable kind	rule
+row origin	cells	committed by Commit in the test method
+test route	cells	page runner
+TestPermissions of the codeunit after a None test	no-shape	on the page runner every value raises; the property only picks the test route
+route of the ModifyAll of A	cells	one statement
+save of the page	cells	TestPage.Close
+code the stale Modify runs in	cells	the test method|a page action
+content of the None test	no-shape	on the page runner every measured body raises, so the gate does not read the test before
+codeunit of the None test	no-shape	the gate does not read the test before
+None test before	no-shape	the gate does not read the test before
+write of B after a None test	no-shape	the gate does not read the test before; the page runner raises for each write
+TestPermissions set on a method	no-shape	measured on the None test, the next test, both and neither: no value changes the answer, so the gate does not read it
+BC series after a refused write	no-shape	on the page runner the three series raise; the gate reads no version
+who writes B	cells	AL code
+TransactionModel attribute of the test after a None test	no-shape	the gate does not read it; on the page runner every measured model raises

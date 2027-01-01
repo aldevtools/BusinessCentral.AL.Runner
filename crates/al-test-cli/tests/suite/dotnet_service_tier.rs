@@ -48,7 +48,7 @@ fn workbook_writer_create_loads_from_the_fetched_service_tier_assemblies() {
         cache_dir: Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("dotnet-sidecar-cache")),
         assembly_dirs: vec![tier.dir()],
         // As `alrunner-cli`'s `dotnet_dirs` does: the fetched tier names the .NET major the sidecar runs on.
-        service_runtime: Some(ServiceRuntime::of_tier(tier.clone())),
+        service_runtime: Some(ServiceRuntime::of_tier(tier.clone(), None)),
         fetch_assembly: Some(AssemblyFetch(Arc::new(move |name: &str| {
             b.fetch_add(t.ensure(name)?.bytes, Ordering::Relaxed);
             Ok(())

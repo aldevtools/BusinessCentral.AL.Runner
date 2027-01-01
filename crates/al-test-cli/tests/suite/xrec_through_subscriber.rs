@@ -1,7 +1,7 @@
 //! The xRec a table or table extension procedure reads when an event subscriber or a codeunit calls it on the record a field
 //! OnValidate hands on as a `var` parameter (al-runner issue 8284). The first test is the reporter's repro, unchanged.
 
-use super::xrec_validate_event::run;
+use super::xrec_validate_event::{run, run_on};
 use al_builtins::assumptions::Assumption;
 
 /// al-runner issue 8284, the reporter's app and tests as written.
@@ -200,8 +200,7 @@ fn issue_8284_reporter_repro_hands_the_validate_xrec_through_a_subscriber_and_a_
 
 /// The cells of corpus:"XRS Tests" (pinned at corpus 8fcde9a6; measured on a local Business Central
 /// container) and their neighbors. Each test validates a record whose stored row holds 0/OLD/I1 and whose variable holds
-/// 0/NEW/I1 (Mode ordinal/Series/"Item No."), and checks the log of xRecs against what BC logged; a neighbor that is not
-/// measured refuses a read of xRec.
+/// 0/NEW/I1 (Mode ordinal/Series/"Item No."), and checks the log of xRecs against what BC logged.
 const CHAINS: &str = r##"
 codeunit 50200 "XS Log"
 {
@@ -352,6 +351,11 @@ table 50202 "XS Line"
                             Log.Add('try ok');
                     'cu-single':
                         SingleHelper.CallExt(Rec);
+                    'cu-single-write':
+                        begin
+                            SingleHelper.CallExtWrite(Rec);
+                            Helper.CallExt(Rec);
+                        end;
                 end;
             end;
         }
@@ -434,6 +438,7 @@ tableextension 50203 "XS Line Ext" extends "XS Line"
         }
     }
     procedure ExtRead(Tag: Text) var Log: Codeunit "XS Log"; begin Log.Add(Tag + ' x=' + Log.Fmt(xRec)); end;
+    procedure ExtWrite() begin xRec.Series := 'SET'; end;
     procedure ExtAssign() var Log: Codeunit "XS Log"; begin Log.Add('XS x=' + Log.Fmt(xRec)); xRec.Series := 'SET'; end;
     procedure ExtAssignThenError() begin xRec.Series := 'SET'; Error('stop'); end;
     procedure ExtAssignAndRestore() var Old: Code[20]; begin Old := xRec.Series; xRec.Series := 'SET'; xRec.Series := Old; end;
@@ -627,6 +632,7 @@ codeunit 50211 "XS Single Helper"
 {
     SingleInstance = true;
     procedure CallExt(var Line: Record "XS Line") begin Line.ExtRead('C'); end;
+    procedure CallExtWrite(var Line: Record "XS Line") begin Line.ExtWrite(); end;
     procedure ValidateMode(var Line: Record "XS Line") begin Line.Validate(Mode, Line.Mode::Production); end;
 }
 
@@ -800,12 +806,12 @@ codeunit 50207 "XS Tests"
     // One xRec for both Validates (records/nested_validate.rs `nested_validate_xrec`, record/validate/XRecTableProcThroughSubscriber.al:750).
     [Test] procedure OneXrec_Nested_SubscriberAssigns() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign', 'I x=0/NEW/I1;T x=0/NEW/I1;XS x=0/NEW/I1;T after x=0/SET/I1;I after x=0/SET/I1;'); end;
     [Test] procedure OneXrec_Nested_ErrorCaughtAfterAssign() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign-err', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
-    // Where the inner Validate keeps its own copy (a buffer from Get, a temporary record), a change to xRec still refuses.
-    [Test] procedure RefusedAssign_Nested_AfterGet() var L: Record "XS Line"; begin AfterGet(L); ValidateItem(L, 'nested-assign', ''); end;
-    [Test] procedure RefusedAssign_Nested_Temporary() var L: Record "XS Line" temporary; begin AfterInsert(L); ValidateItem(L, 'nested-assign', ''); end;
+    // The same from a buffer from Get and on a temporary record (BC 28.5, standalone).
+    [Test] procedure OneXrec_Nested_SubscriberAssigns_AfterGet() var L: Record "XS Line"; begin AfterGet(L); ValidateItem(L, 'nested-assign', 'I x=0/NEW/I1;T x=0/NEW/I1;XS x=0/NEW/I1;T after x=0/SET/I1;I after x=0/SET/I1;'); end;
+    [Test] procedure OneXrec_Nested_SubscriberAssigns_Temporary() var L: Record "XS Line" temporary; begin AfterInsert(L); ValidateItem(L, 'nested-assign', 'I x=0/NEW/I1;T x=0/NEW/I1;XS x=0/NEW/I1;T after x=0/SET/I1;I after x=0/SET/I1;'); end;
     // The value assigned back: neither trigger can tell (the record was assigned before, so `AreFieldsLoaded` reads the same).
     [Test] procedure OneXrec_Nested_AssignedAndRestored() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign-restore', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Codeunit_ThroughInterfaceFromTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-iface', ''); end;
+    [Test] procedure Measured_Codeunit_ThroughInterfaceFromTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-iface', 'V x=0/NEW/I1;CI x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_ExtProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_BaseProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-base', 'V x=0/NEW/I1;CP x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_ExtProc_AfterGet() var L: Record "XS Line"; begin AfterGet(L); ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
@@ -832,16 +838,16 @@ codeunit 50207 "XS Tests"
         Check('I x=0/NEW/I2;T x=0/NEW/I2;X x=0/NEW/I2;P x=0/NEW/I2;');
     end;
 
-    [Test] procedure Refused_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', ''); end;
-    [Test] procedure Composed_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', 'T x=0/NEW/I1;XB x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', ''); end;
-    [Test] procedure Composed_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', ''); end;
-    [Test] procedure Refused_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', ''); end;
-    [Test] procedure Refused_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', ''); end;
-    [Test] procedure Refused_Nested_FromExtensionTrigger() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested-ext'); L.Validate(ExtTrig, 1); end;
-    [Test] procedure Refused_Codeunit_ReadByFindFirst() var L: Record "XS Line"; R: Record "XS Line"; begin AfterInsert(L); R.FindFirst(); ValidateViaCodeunit(R, 'cu-ext', ''); end;
-    [Test] procedure Refused_TableEventSubscriberAboveTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'modify-event', ''); end;
+    [Test] procedure Assumed_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', 'T x=0/NEW/I1;XE x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', 'T x=0/NEW/I1;XB x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', 'T x=0/NEW/I1;XM x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
+    [Test] procedure Assumed_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
+    [Test] procedure Assumed_Nested_FromExtensionTrigger() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested-ext'); L.Validate(ExtTrig, 1); Check('E x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Codeunit_ReadByFindFirst() var L: Record "XS Line"; R: Record "XS Line"; begin AfterInsert(L); R.FindFirst(); ValidateViaCodeunit(R, 'cu-ext', 'V x=0/OLD/I1;C x=0/OLD/I1;'); end;
+    [Test] procedure Assumed_TableEventSubscriberAboveTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'modify-event', 'V x=0/NEW/I1;XT x=0/NEW/I1;'); end;
     [Test] procedure OneXrec_Nested_RecDotProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-recproc', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Nested_OneArgumentValidate() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-onearg', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Nested_Temporary() var L: Record "XS Line" temporary; begin AfterInsert(L); ValidateItem(L, 'nested', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
@@ -853,65 +859,55 @@ codeunit 50207 "XS Tests"
     [Test] procedure OneXrec_Nested_InnerAssignsXRecFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-inner-assign', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/INN/I1;P x=0/INN/I1;I after x=0/INN/I1;'); end;
     // The one xRec: MarkedOnly on it is a change of the record both triggers hold.
     [Test] procedure OneXrec_Nested_ProcedureMarksXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-marked', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
-    // Shapes no cell measured (review of PR 8304, 2026-11-20): each refuses a read of xRec.
-    [Test] procedure Refused_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', ''); end;
-    [Test] procedure Refused_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', ''); end;
-    [Test] procedure Refused_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', ''); end;
-    [Test] procedure Refused_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', ''); end;
-    [Test] procedure Refused_Sub_OtherFieldValidatedFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-validate-first', ''); end;
-    [Test] procedure Refused_Sub_ValidateFromOnInsert() var L: Record "XS Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; L."Item No." := 'I1'; Log.Set('sub-oninsert'); L.Insert(true); end;
+    // Shapes of the review of PR 8304.
+    [Test] procedure Assumed_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    // The value an assumed step wrote stays assumed when a pinned step reads it.
+    [Test] procedure Assumed_Codeunit_PinnedReadOfAssumedWrite() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single-write', 'V x=0/NEW/I1;C x=0/SET/I1;'); end;
+    [Test] procedure Assumed_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    // A temporary record after a Get: no pinned test hands one on (corpus PR 2671, `Hop_TP_TempGet`, `Hop_NS_TempGet`).
+    [Test] procedure Assumed_Codeunit_TemporaryAfterGet() var L: Record "XS Line" temporary; begin AfterInsert(L); L.Get(1); L.Series := 'NEW'; ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TemporaryAfterGet() var L: Record "XS Line" temporary; begin AfterInsert(L); L.Get(1); L.Series := 'NEW'; ValidateMode(L, 'sub', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_OtherFieldValidatedFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-validate-first', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_ValidateFromOnInsert() var L: Record "XS Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; L."Item No." := 'I1'; Log.Set('sub-oninsert'); L.Insert(true); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     // Rec.OtherProc() inside the procedure that shares the trigger's xRec: not measured; the unqualified call shares it.
-    [Test] procedure Refused_Sub_RecDotProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-rec-proc', ''); end;
+    [Test] procedure Measured_Sub_RecDotProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-rec-proc', 'T x=0/NEW/I1;R x=0/NEW/I1;'); end;
     [Test] procedure Sub_UnqualifiedProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-own-proc', 'T x=0/NEW/I1;U x=0/NEW/I1;'); end;
     // BC: the filter shows in both triggers (XRecTableProcThroughSubscriber.al:1078).
     [Test] procedure OneXrec_Nested_ProcedureFiltersXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-filter', 'I x=0/NEW/I1;T x=0/NEW/I1;XF filters=Series: F;T filters=Series: F;I filters=Series: F;'); end;
-    // Assumption xrec-table-proc-callers-subscribers (record/validate/XRecTableProcCallers.al, corpus PR 1482): the Validate
+    // Assumption xrec-innermost-operation (record/validate/XRecTableProcCallers.al, corpus PR 1482): the Validate
     // called by other code than the test procedure, and an event with two subscribers.
-    [Test] procedure Assumed_Sub_TwoSubscribers() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-subs', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_TwoSubscribers() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-subs', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromCodeunitProcedure() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); Codeunit.Run(Codeunit::"XS Runner", L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromTryFunction() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); if H.TryValidateMode(L) then Log.Add('try ok'); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;try ok;'); end;
     [Test] procedure Assumed_Nested_FromReportThroughCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Report", false, false, L); Check('I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Codeunit_FromCodeunitProcedure() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('cu-ext'); H.ValidateViaCodeunit(L); Check('V x=0/NEW/I1;C x=0/NEW/I1;'); end;
-    // Callers and subscribers no cell measured: each refuses a read of xRec.
-    [Test] procedure Refused_Codeunit_FromCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('cu-ext'); Codeunit.Run(Codeunit::"XS Runner", L); end;
-    [Test] procedure Refused_Sub_FromReportDirectly() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Direct Report", false, false, L); end;
-    [Test] procedure Refused_Sub_FromSingleInstanceCodeunit() var L: Record "XS Line"; H: Codeunit "XS Single Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOneSingleInstance() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-single', ''); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', ''); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOtherDeclaresOnlySecond() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide-other', ''); end;
+    // Further callers and subscribers.
+    [Test] procedure Assumed_Codeunit_FromCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('cu-ext'); Codeunit.Run(Codeunit::"XS Runner", L); Check('V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromReportDirectly() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Direct Report", false, false, L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromSingleInstanceCodeunit() var L: Record "XS Line"; H: Codeunit "XS Single Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_TwoSubscribersOneSingleInstance() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_TwoSubscribersOtherDeclaresOnlySecond() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide-other', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromTryFunctionStatement() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); H.TryValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Sub_FromInterface() var L: Record "XS Line"; V: Codeunit "XS Iface Validator"; I: Interface "XS IValidator"; begin AfterInsert(L); Log.Set('sub'); I := V; I.ValidateMode(L); end;
-    [Test] procedure Refused_Sub_FromGuardedCodeunitRunInTest() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); Commit(); if Codeunit.Run(Codeunit::"XS Runner", L) then; end;
+    [Test] procedure Assumed_Sub_FromInterface() var L: Record "XS Line"; V: Codeunit "XS Iface Validator"; I: Interface "XS IValidator"; begin AfterInsert(L); Log.Set('sub'); I := V; I.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromGuardedCodeunitRunInTest() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); Commit(); if Codeunit.Run(Codeunit::"XS Runner", L) then; Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     // Base Application's planning shapes (record/validate/XRecTableProcCallers.al Wide_*, *ThroughGuardedCodeunitRun).
-    [Test] procedure Assumed_Sub_TwoSubscribersOneDeclaringOnlyTheRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Measured_Sub_TwoSubscribersOneDeclaringOnlyTheRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Nested_FromReportThroughGuardedCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Guarded Report", false, false, L); Check('I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;run ok;'); end;
 }
 "##;
 
-/// The refusal reason of a read of the running call's xRec in a shape no corpus cell measured.
-const XREC_REFUSED: &str = "xRec in a table procedure called through other code";
-/// The refusal reason of a change to the xRec a procedure shares under a Validate the table's own code nested: BC shows it
-/// to both triggers (corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec), the runner keeps the outer trigger's
-/// apart.
-const ASSIGN_REFUSED: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber";
-
 #[test]
-fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
+fn measured_chains_share_the_trigger_xrec() {
     let o = run(CHAINS, "XS Tests");
     let mut wrong = Vec::new();
     for (name, outcome, hits) in &o {
-        // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
-        let ok = if name.starts_with("Refused_") {
-            outcome.starts_with(&format!("NotRun(\"{XREC_REFUSED}"))
-        } else if name.starts_with("RefusedAssign_") {
-            outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
-        } else if name.starts_with("Composed_") {
-            // The event raised by a procedure the trigger called, or with another parameter by value: shapes only the open
-            // probe of assumption xrec-sites-composed measured (corpus PR 1885).
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecSitesComposed]
-        } else if name.starts_with("Assumed_") {
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
+        // `Assumed_*`: the value comes from the probe of assumption xrec-innermost-operation (corpus PR 2671).
+        let ok = if name.starts_with("Assumed_") {
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecInnermostOperation]
         } else {
             outcome == "Pass" && hits.is_empty()
         };
@@ -919,6 +915,351 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
             wrong.push(format!("{name}: {outcome} {hits:?}"));
         }
     }
-    assert_eq!(o.len(), 71);
+    assert_eq!(o.len(), 74);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Subscribers that leave out parameters of the event, and a write to xRec in a row of a `DeleteAll(true)`.
+const LEAD: &str = r##"
+codeunit 50190 "LD Log"
+{
+    SingleInstance = true;
+    var
+        M: Text;
+        E: Text;
+    procedure Reset(NewMode: Text) begin M := NewMode; E := ''; end;
+    procedure Mode(): Text begin exit(M); end;
+    procedure Add(T: Text) begin E += T + ';'; end;
+    procedure Take(): Text begin exit(E); end;
+}
+
+table 50190 "LD Row"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[20]) { }
+        field(3; Info; Integer)
+        {
+            trigger OnValidate()
+            var
+                L: Codeunit "LD Log";
+                H: Boolean;
+                N: Integer;
+            begin
+                case L.Mode() of
+                    'one': OnOne(Rec, H, N);
+                    'two': OnTwo(Rec, H, N);
+                    'cu': OnCu(Rec, H, N);
+                    'full': OnFull(Rec, H, N);
+                    'other': OnOther(Rec, H, N);
+                    'wide': OnWide(Rec, H, N);
+                    'write':
+                        begin
+                            LogX('V');
+                            xRec.Name := 'W';
+                        end;
+                end;
+            end;
+        }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+    trigger OnInsert()
+    var
+        L: Codeunit "LD Log";
+        H: Boolean;
+        N: Integer;
+    begin
+        if L.Mode() = 'insert' then
+            OnOne(Rec, H, N);
+    end;
+    trigger OnDelete()
+    var
+        L: Codeunit "LD Log";
+        C: Codeunit "LD Cu";
+    begin
+        if L.Mode() <> 'write' then
+            exit;
+        Rec.Name := 'T';
+        Rec.Validate(Info, 7);
+        Rec.LogX('rec');
+        C.Go(Rec);
+    end;
+    procedure LogX(W: Text)
+    var
+        L: Codeunit "LD Log";
+    begin
+        L.Add(W + ' x=' + xRec."Code" + '/' + xRec.Name + ' r=' + Rec."Code" + '/' + Rec.Name);
+    end;
+    [IntegrationEvent(false, false)] local procedure OnOne(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnTwo(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnCu(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnFull(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnOther(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnWide(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin end;
+}
+
+codeunit 50191 "LD Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOne', '', false, false)]
+    local procedure One(var Row: Record "LD Row"; var IsHandled: Boolean) begin Row.LogX('one'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnTwo', '', false, false)]
+    local procedure Two(var Row: Record "LD Row") begin Row.LogX('two'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnCu', '', false, false)]
+    local procedure Cu(var Row: Record "LD Row"; var IsHandled: Boolean) var C: Codeunit "LD Cu"; begin C.Go(Row); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnFull', '', false, false)]
+    local procedure Full(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin Row.LogX('full'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOther', '', false, false)]
+    local procedure Other(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin Row.LogX('other'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnWide', '', false, false)]
+    local procedure Wide(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin Row.LogX('wide'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnBeforeValidateEvent', 'Info', false, false)]
+    local procedure Before(var Rec: Record "LD Row") var L: Codeunit "LD Log"; begin if L.Mode() = 'before' then Rec.LogX('before'); end;
+}
+
+codeunit 50193 "LD Subs 2"
+{
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOther', '', false, false)]
+    local procedure OtherLeads(var Row: Record "LD Row"; var IsHandled: Boolean) begin end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnWide', '', false, false)]
+    local procedure OnlyTheRecord(var Row: Record "LD Row") begin end;
+}
+
+codeunit 50192 "LD Cu"
+{
+    procedure Go(var Row: Record "LD Row") begin Row.LogX('cu'); end;
+}
+
+codeunit 50194 "LD Tests"
+{
+    Subtype = Test;
+    var
+        L: Codeunit "LD Log";
+    local procedure Check(Expected: Text) var Got: Text; begin Got := L.Take(); if Got <> Expected then Error('got %1', Got); end;
+    local procedure Val(Mode: Text)
+    var
+        R: Record "LD Row";
+    begin
+        R."Code" := 'K1';
+        R.Name := 'S1';
+        R.Insert();
+        L.Reset(Mode);
+        R.Name := 'N';
+        R.Validate(Info, 7);
+        Check(Mode + ' x=K1/N r=K1/N;');
+    end;
+    [Test] procedure Leads_One() begin Val('one'); end;
+    [Test] procedure Leads_OnlyTheRecord() begin Val('two'); end;
+    [Test] procedure Leads_ThroughCodeunit() begin Val('cu'); end;
+    [Test] procedure Leads_OtherSubscriber() begin Val('other'); end;
+    [Test] procedure Leads_InInsertTrigger()
+    var
+        R: Record "LD Row";
+    begin
+        R."Code" := 'K1';
+        R.Name := 'S1';
+        L.Reset('insert');
+        R.Insert(true);
+        Check('one x=K1/S1 r=K1/S1;');
+    end;
+    [Test] procedure All_Full() begin Val('full'); end;
+    [Test] procedure All_OtherDeclaresOnlyTheRecord() begin Val('wide'); end;
+    [Test] procedure All_ValidateEvent() begin Val('before'); end;
+}
+
+codeunit 50195 "LD Delete Tests"
+{
+    Subtype = Test;
+    var
+        L: Codeunit "LD Log";
+    [Test] procedure DeleteAll_NestedValidateWritesXRec()
+    var
+        S: Record "LD Row";
+        R: Record "LD Row";
+        Got: Text;
+    begin
+        S."Code" := 'K1'; S.Name := 'S1'; S.Insert();
+        S."Code" := 'K2'; S.Name := 'S2'; S.Insert();
+        L.Reset('write');
+        R.DeleteAll(true);
+        Got := L.Take();
+        if Got <> 'V x=K1/S1 r=K1/T;rec x=K1/W r=K1/T;cu x=K1/W r=K1/T;V x=K2/S2 r=K2/T;rec x=K2/W r=K2/T;cu x=K2/W r=K2/T;' then
+            Error('got %1', Got);
+    end;
+}
+"##;
+
+/// A subscriber that leaves out trailing parameters of the event, as the reading one or as the other one of the event: the 27
+/// series keeps the refusal (`al_version::xrec_leading_params_measured`), the other series serve it flagged (corpus PR 2020,
+/// merged, not pinned: "LT XHE Hand On Tests"/HandOn_SubscriberLeavesOutOneTrailingParam_CodeunitReadsTriggerXRec and
+/// /HandOn_SubscriberLeavesOutTwoTrailingParams_CodeunitReadsTriggerXRec). One that declares all of them is no shape of the gate.
+#[test]
+fn a_subscriber_that_leaves_out_parameters_is_refused_on_the_27_series_and_flagged_on_the_others() {
+    for bc in ["27.5", "28.5", "29.0"] {
+        let o = run_on(LEAD, "LD Tests", Some(bc));
+        assert_eq!(o.len(), 8, "{bc}");
+        let mut wrong = Vec::new();
+        for (name, outcome, hits) in &o {
+            let ok = match (name.starts_with("Leads_"), bc) {
+                (true, "27.5") => outcome.contains("xRec in a table procedure called through other code"),
+                (true, _) => outcome == "Pass" && hits.contains(&Assumption::XrecInnermostOperation),
+                (false, _) => outcome == "Pass",
+            };
+            if !ok {
+                wrong.push(format!("{bc} {name}: {outcome} {hits:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}
+
+/// A subscriber that leaves out a parameter in the middle (parameters bind by name) refuses on every series: no cell has it.
+#[test]
+fn a_subscriber_that_leaves_out_a_middle_parameter_is_refused() {
+    let all = r#"local procedure One(var Row: Record "LD Row"; var IsHandled: Boolean)"#;
+    assert_eq!(LEAD.matches(all).count(), 1);
+    let src = LEAD.replace(
+        all,
+        r#"local procedure One(var Row: Record "LD Row"; FieldNo: Integer)"#,
+    );
+    for bc in ["27.5", "28.5", "29.0"] {
+        let o = run_on(&src, "LD Tests", Some(bc));
+        let (_, outcome, _) = o.iter().find(|(name, ..)| name == "Leads_One").unwrap();
+        assert!(
+            outcome.contains("xRec in a table procedure called through other code"),
+            "{bc}: {outcome}"
+        );
+    }
+}
+
+/// A Validate that OnDelete nests in a row of a `DeleteAll(true)` writes to xRec: every later reader of the row sees it
+/// (measured on BC 28.5, two rows, `Rec.Proc()` and a codeunit).
+#[test]
+fn a_write_in_a_validate_nested_in_a_delete_all_row_stays_in_the_row_xrec() {
+    let o = run(LEAD, "LD Delete Tests");
+    assert_eq!(o.len(), 1);
+    assert_eq!(o[0].1, "Pass", "{:?}", o[0]);
+    assert!(o[0].2.contains(&Assumption::XrecInnermostOperation), "{:?}", o[0].2);
+}
+
+/// A table Validate event subscriber that declares `CurrFieldNo` and leaves out xRec: no pinned test has the shape, BC 28.5
+/// gives the Validate's xRec (assumption `xrec-innermost-operation`, corpus PR 2671), so the read is flagged. One that declares
+/// Rec alone is pinned (corpus:"XRS Tests"/BeforeValidateEvent_RecOnly) and stays clean.
+const EVENT_LEFT_OUT: &str = r##"
+table 50196 "EL Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Serial; Integer) { }
+        field(3; Other; Integer) { }
+    }
+    keys { key(PK; Id) { } }
+    procedure Proc() begin if xRec.Serial <> 7 then Error('got %1', xRec.Serial); end;
+}
+codeunit 50197 "EL Before"
+{
+    [EventSubscriber(ObjectType::Table, Database::"EL Row", 'OnBeforeValidateEvent', 'Other', false, false)]
+    local procedure S(SIGNATURE)
+    begin
+        Rec.Serial += 1000;
+        Rec.Proc();
+    end;
+}
+codeunit 50198 "EL Tests"
+{
+    Subtype = Test;
+    [Test]
+    procedure Validates()
+    var R: Record "EL Row";
+    begin
+        R.Serial := 7;
+        R.Validate(Other, 5);
+    end;
+}
+"##;
+
+#[test]
+fn a_validate_event_subscriber_that_leaves_out_xrec_is_flagged() {
+    let rec = r#"var Rec: Record "EL Row""#;
+    let xrec = r#"var xRec: Record "EL Row""#;
+    for (signature, flagged) in [
+        (format!("{rec}; CurrFieldNo: Integer"), true),
+        (rec.to_string(), false),
+        (format!("{rec}; {xrec}; CurrFieldNo: Integer"), false),
+    ] {
+        let o = run(&EVENT_LEFT_OUT.replace("SIGNATURE", &signature), "EL Tests");
+        assert_eq!(o[0].1, "Pass", "{signature}: {:?}", o[0]);
+        let has = o[0].2.contains(&Assumption::XrecInnermostOperation);
+        assert_eq!(has, flagged, "{signature}: {:?}", o[0].2);
+    }
+}
+
+/// The subscribers of the insert events of a row that a page or an XmlPort import inserts call a procedure of the table. BC 28.5
+/// (standalone app, rows `Page_BI_CP` 0, `Page_AI_CP` 0, `Port_BI_CP` 42, `Port_AI_CP` 42): a page's insert has the page's own
+/// xRec, blank at a new record, and an import's insert has Rec at the call (assumption `xrec-innermost-operation`, corpus PR 2671).
+const INSERTED_BY: &str = r##"
+table 50190 "IB Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Serial; Integer) { } field(3; Log; Text[50]) { } }
+    keys { key(PK; Id) { } }
+    procedure Proc() begin Rec.Log += Format(xRec.Serial) + ';'; end;
+}
+codeunit 50191 "IB Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"IB Row", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Before(var Rec: Record "IB Row"; RunTrigger: Boolean) begin Rec.Serial += 100; Rec.Proc(); end;
+    [EventSubscriber(ObjectType::Table, Database::"IB Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure After(var Rec: Record "IB Row"; RunTrigger: Boolean)
+    var Via: Codeunit "IB Via";
+    begin Via.Proc(Rec); Rec.Modify(); end;
+}
+codeunit 50192 "IB Via" { procedure Proc(var R: Record "IB Row") begin R.Proc(); end; }
+page 50193 "IB Card"
+{
+    PageType = Card; SourceTable = "IB Row"; DelayedInsert = true;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Serial; Rec.Serial) { } } }
+}
+xmlport 50194 "IB Port"
+{
+    Direction = Import; Format = Xml;
+    schema { textelement(Root) { tableelement(Row; "IB Row") { fieldelement(Id; Row.Id) { } fieldelement(Serial; Row.Serial) { } } } }
+}
+table 50195 "IB Blob" { TableType = Temporary; fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+codeunit 50196 "IB Tests"
+{
+    Subtype = Test;
+    [Test] procedure ByPage()
+    var Card: TestPage "IB Card";
+    begin
+        Card.OpenNew(); Card.Id.SetValue(1); Card.Serial.SetValue(42); Card.Close();
+        Check('0;0;');
+    end;
+    [Test] procedure ByXmlPort()
+    var Doc: Record "IB Blob"; OutS: OutStream; InS: InStream;
+    begin
+        Doc.Data.CreateOutStream(OutS);
+        OutS.WriteText('<Root><Row><Id>1</Id><Serial>42</Serial></Row></Root>');
+        Doc.Data.CreateInStream(InS);
+        Xmlport.Import(Xmlport::"IB Port", InS);
+        Check('42;42;');
+    end;
+    local procedure Check(Expected: Text)
+    var Row: Record "IB Row";
+    begin Row.Get(1); if Row.Log <> Expected then Error('GOT %1', Row.Log); end;
+}
+"##;
+
+#[test]
+fn a_subscriber_reads_the_xrec_of_an_insert_by_a_page_and_by_an_xmlport() {
+    let o = run(INSERTED_BY, "IB Tests");
+    for (test, flagged) in [("ByPage", false), ("ByXmlPort", true)] {
+        let (_, outcome, ids) = o.iter().find(|(name, ..)| name == test).unwrap();
+        assert_eq!(outcome, "Pass", "{test}");
+        assert_eq!(
+            ids.contains(&Assumption::XrecInnermostOperation),
+            flagged,
+            "{test}: {ids:?}"
+        );
+    }
 }

@@ -129,6 +129,17 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether the open record method is a `Find`, `FindSet`, `FindFirst`, `FindLast` or `Next` that AL code calls on a
+    /// Record or a RecordRef of `table`. False while the permission gate is off.
+    pub(crate) fn al_walks(&self, table: usize) -> bool {
+        use RecordOp::{Find, FindFirst, FindLast, FindSet, Next};
+        self.record_calls.last().is_some_and(|c| {
+            c.table == table
+                && matches!(c.caller, RecordCaller::Record | RecordCaller::RecordRef)
+                && matches!(c.method, Find | FindSet | FindFirst | FindLast | Next)
+        })
+    }
+
     /// Closes the record method [`Session::permission_gate_and_open`] opened.
     pub(crate) fn close_record_call(&mut self) {
         self.record_calls.pop();

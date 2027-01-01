@@ -173,6 +173,12 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
     s.tree_calls.len() < KEPT_TREE_CALLS
 }
 
+/// Whether `PageState::tree_calls` of `s` is known, also when the test emptied other tables between the calls
+/// (`TreeGap::DeletedOtherTable`).
+pub(super) fn tree_calls_known_past_deletes(s: &PageState) -> bool {
+    !s.tree_calls_unknown || (s.tree_gap == super::tree_gap::TreeGap::DeletedOtherTable && tree_calls_all_kept(s))
+}
+
 /// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
 /// there were too many to keep.
 pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
@@ -429,7 +435,7 @@ impl Session {
 
     /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
     /// the page's `Filter`, which only hands the filter out.
-    fn call_only_reads(call: TestCall) -> bool {
+    pub(super) fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
@@ -538,6 +544,11 @@ impl Session {
         };
         let typed_over =
             (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
+        let empty_action = control.is_some_and(|i| self.action_does_nothing(st, i));
+        st.borrow_mut().validation_left.call_started(call, empty_action);
+        if part.is_some() {
+            root.borrow_mut().validation_left.looked_at();
+        }
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -575,7 +586,7 @@ impl Session {
         // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
         if part.is_some()
             && call == TestCall::Other(PageMethod::SetFilter)
-            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && matches!(r.probe_calls, ProbeCalls::Acted(Round::Second) | ProbeCalls::Refilled)
             && !self.page_rec(st).borrow().filters.is_empty()
         {
             r.probe_calls = ProbeCalls::Broken;
@@ -615,6 +626,9 @@ impl Session {
         });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
+        if let Some((_, call)) = pending {
+            st.borrow_mut().validation_left.call_ended(call, result.is_ok() && !no);
+        }
         if let Some((on_part, call)) = pending
             && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
         {
@@ -1035,7 +1049,7 @@ impl Session {
         rec: &Rec,
         filters: Vec<al_builtins::filter::FieldFilter>,
     ) -> Result<i32, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut rows = probe.borrow_mut();
             rows.filters = filters.into();
@@ -1066,7 +1080,7 @@ impl Session {
 
     /// The fields of the row `step` (1 or -1) from Rec's key in its view, read on a copy of Rec; `None` when no row is there.
     pub(super) fn neighbor_row(&mut self, rec: &Rec, step: i32) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let moved = matches!(
             self.record_op(al_builtins::record_op::RecordOp::Next, &probe, &mut [Value::Integer(step)])?,
