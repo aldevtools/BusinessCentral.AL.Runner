@@ -1732,6 +1732,7 @@ impl Session {
                     }
                     return Err(Signal::Unsupported(why.into()));
                 }
+                Self::past_source_end_read(&rc, Some(*pos))?;
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).

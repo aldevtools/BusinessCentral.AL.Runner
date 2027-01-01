@@ -1191,6 +1191,18 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether the Rec of a Page variable that took a record of another table raises BC's index error on a read of a FlowField
+/// past the last field of that table: BC 27.5 and 28.5 read the blank value, BC 29.0 raises (corpus pull request 3207,
+/// `LT PVQ Tests`). Assumption `page-var-setrecord-after-tableview` until the corpus pins it, so not a [`Gate`] yet.
+pub fn other_table_flow_field_read_raises(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
 /// [`Gate::OtherRecordOptionCaptionFrom29`] are confirmed on Windows for `bc_major`: BC 28.5 on a Windows OnPrem container
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/

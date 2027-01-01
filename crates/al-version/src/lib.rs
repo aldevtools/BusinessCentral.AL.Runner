@@ -29,8 +29,8 @@ pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{
     Evidence, FeatureKeyRows, Gate, dev_endpoint_answers_unhandled_ui, feature_key_rows,
     getfield_finds_extension_fields, has as gate_on, host_move_refills_emptied_part,
-    other_record_option_member_names_confirmed, platform_table_scopes_known, report_column_operator_error_wrapped,
-    test_runner_root_scope,
+    other_record_option_member_names_confirmed, other_table_flow_field_read_raises, platform_table_scopes_known,
+    report_column_operator_error_wrapped, test_runner_root_scope,
 };
 pub use inherit::{Key, Resolved, Source, Span, resolve, resolve_for};
 pub use symbols::{ReleasedMinors, corpus_symbols, corpus_symbols_major};

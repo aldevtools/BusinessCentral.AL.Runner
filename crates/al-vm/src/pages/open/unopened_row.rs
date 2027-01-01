@@ -6,7 +6,7 @@
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_builtins::marks::Transfer;
-use al_builtins::value::{BufferAssumption, RecordState};
+use al_builtins::value::{BufferAssumption, FieldSet, RecordState};
 use al_ir::PageType;
 
 const UNDER: Assumption = Assumption::PageVarSetRecordAfterTableview;
@@ -52,6 +52,41 @@ impl Session {
         rec.holds_own_insert = false;
         rec.row_id = None;
         rec.value_marks = Default::default();
+        if al_builtins::assumptions::inherited_in(
+            self.engine.target.as_ref(),
+            al_version::other_table_flow_field_read_raises(self.engine.target.as_ref()),
+        ) {
+            let past_end = self.flow_fields_past_end(table, other);
+            BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, past_end);
+        }
+    }
+
+    /// The FlowFields of `table` that stand after the last field of `other`, counting every field of each table. BC raises on
+    /// a read of one from 29.0 (corpus pull request 3207, `LT PVQ Tests` FewerFields_FlowFieldBeyondThem_ByVersion).
+    fn flow_fields_past_end(&self, table: usize, other: usize) -> FieldSet {
+        let (Some(to), Some(from)) = (&self.engine.tables[table], &self.engine.tables[other]) else {
+            return FieldSet::Of(Vec::new());
+        };
+        let own = |f: &al_data::FieldDef| f.id < 2_000_000_000;
+        let end = from.fields.iter().filter(|f| own(f)).count();
+        let fields = to.fields.iter().enumerate().filter(|(_, f)| own(f));
+        let declared = self.engine.program.objects[table].table.as_ref().expect("table");
+        // A field that is not stored is a FlowField or a FlowFilter.
+        let past = fields
+            .skip(end)
+            .filter(|(i, f)| !f.stored && !declared.fields[*i].flow_filter);
+        FieldSet::Of(past.map(|(i, _)| i).collect())
+    }
+
+    /// A read of field `pos` of `rec`, or of the whole record (`None`), that BC ends with its index error.
+    pub(crate) fn past_source_end_read(rec: &Rec, pos: Option<usize>) -> Result<(), Signal> {
+        let raises = (rec.borrow().buffer_assumption.as_ref()).and_then(|m| m.raises(pos));
+        let Some(under) = raises else {
+            return Ok(());
+        };
+        al_builtins::assumptions::assume(under);
+        let (message, code) = al_ir::INDEX_OUTSIDE_ARRAY;
+        Err(crate::transactions::al_error_code(message, code))
     }
 
     /// The fields of `table` and of `other` (positions in each) that stand at one place among the stored fields with one type,
@@ -100,6 +135,7 @@ impl Session {
     fn mark_changed(rec: &mut RecordState, new: &[Value]) {
         let changed = Self::differing_fields(&rec.fields, new);
         BufferAssumption::mark(&mut rec.buffer_assumption, UNDER, changed);
+        BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(Vec::new()));
     }
 
     fn end_mark(rec: &mut RecordState) {
