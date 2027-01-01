@@ -9,3 +9,4 @@ blank value	rule
 row	rule
 GlobalLanguage	rule
 change of the starting session	rule
+RequestSessionUpdate before	cells	none|in an earlier test

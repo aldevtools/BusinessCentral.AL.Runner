@@ -23,3 +23,6 @@ GlobalLanguage	as the row	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnR
 GlobalLanguage	other than the row	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_GlobalLanguageOtherThanRow_ReadsTheRow
 change of the starting session	committed	corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN
 change of the starting session	rolled back	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_StarterChangeRolledBack_StartedSessionReadsTheOldRow
+RequestSessionUpdate before	none	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+RequestSessionUpdate before	in an earlier test	corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage
+RequestSessionUpdate before	in the same test	NOT MEASURED keeps main's answer

@@ -606,17 +606,16 @@ fn a_record_error_under_another_language_in_a_session_in_another_company_is_refu
     assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{o:?}");
 }
 
-// No cell starts a session in a company that Database.CopyCompany made from the company of the test.
+// No cell starts a session in a company that Database.CopyCompany made from the company of the test. A test does not get that
+// far: the CopyCompany is refused.
 #[test]
 fn a_copy_of_the_company_of_the_test_takes_no_session() {
     let (o, _) = start_sessions(&format!(
         "C.Get('My Company'); C.Delete(); Commit(); CopyCompany('{SESSION}', 'My Company'); Commit();
          StartSession(Id, Codeunit::Worker, 'My Company');"
     ));
-    assert!(
-        matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company (not pinned)")),
-        "{o:?}"
-    );
+    let why = "Database.CopyCompany of the session company while a test runs";
+    assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{o:?}");
 }
 
 fn refused_as_not_known(o: &Outcome) -> bool {

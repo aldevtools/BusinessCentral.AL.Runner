@@ -255,14 +255,13 @@ codeunit 50108 "NB SR Function Tests"
     end;
 }
 
-// Neighbor: Init after RequestSessionUpdate(false) of the same test is not measured in BC and keeps main's answer, here and in a
-// session started after it. An Init in a later test reads the row
-// (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage).
+// Neighbor: Init after RequestSessionUpdate(false) of the same test is not measured in BC and keeps main's answer. An Init in a
+// later test reads the row (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage). A codeunit with handlers
+// runs under runner 130450, so under Codeunit isolation; a session started after the request: folder session-settings-update.
 codeunit 50107 "NB SR Update Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
 
     var
         Tool: Codeunit "NB SR Tool";
@@ -293,23 +292,6 @@ codeunit 50107 "NB SR Update Tests"
     end;
 
     [Test]
-    [HandlerFunctions('Settings')]
-    procedure B_Session_Started_After()
-    var
-        Log: Record "NB SR Log";
-        Id: Integer;
-    begin
-        Log.DeleteAll();
-        if Request() = '' then;
-        StartSession(Id, Codeunit::"NB SR Reads");
-        GlobalLanguage(1033);
-        Sleep(1500);
-        SelectLatestVersion();
-        Log.Get('READS');
-        Tool.Check(Log.Txt, '1031/1033/UTC');
-    end;
-
-    [Test]
     procedure C_Later_Test()
     var
         T: Text;
@@ -324,18 +306,5 @@ codeunit 50107 "NB SR Update Tests"
     procedure Settings(var SS: SessionSettings): Boolean
     begin
         exit(false);
-    end;
-}
-
-codeunit 50103 "NB SR Reads"
-{
-    trigger OnRun()
-    var
-        Log: Record "NB SR Log";
-        Tool: Codeunit "NB SR Tool";
-    begin
-        Log.PK := 'READS';
-        Log.Txt := CopyStr(Tool.Now(), 1, MaxStrLen(Log.Txt));
-        Log.Insert();
     end;
 }

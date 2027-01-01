@@ -521,11 +521,12 @@ fn a_subscribers_own_error_is_the_result_of_the_tests_statement() {
 fn what_no_cell_reads_of_a_subscribers_own_error_is_the_earlier_error() {
     let reader = r#"codeunit 50947 Reader {
         [TryFunction] local procedure Try() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
-        procedure Earlier(): Text var Stack: Text; begin
+        procedure Earlier(): Text var Stack: Text; Plain: Text; begin
             asserterror Error('earlier error');
             Stack := GetLastErrorCallStack();
+            Plain := GetLastErrorText(true);
             if Try() then exit('opened');
-            exit(Format(Stack <> '', 0, 9) + Format(Stack = GetLastErrorCallStack(), 0, 9) + GetLastErrorText(true));
+            exit(Format(Stack <> '', 0, 9) + Format(Stack = GetLastErrorCallStack(), 0, 9) + Format(Plain = GetLastErrorText(true), 0, 9));
         end;
         procedure Twice(): Text var Stack: Text; begin
             asserterror Error('earlier error');
@@ -559,7 +560,7 @@ fn what_no_cell_reads_of_a_subscribers_own_error_is_the_earlier_error() {
         call_routine(&mut s, "Reader", procedure).map_or_else(|e| format!("{e:?}"), |v| format!("{v:?}"))
     });
     let text = |t: &str| format!("{:?}", Value::Text(t.to_string().into()));
-    assert_eq!(answers, ["truetrueearlier error", "true", "[]", "earlier error"].map(text));
+    assert_eq!(answers, ["truetruetrue", "true", "[]", "earlier error"].map(text));
 }
 
 /// The same statement where no test method runs (the OnRun of the test codeunit) is not measured: it raises nothing, as on main.

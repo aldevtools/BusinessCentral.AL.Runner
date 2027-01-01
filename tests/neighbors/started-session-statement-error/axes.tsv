@@ -7,3 +7,5 @@ catcher	cells	TryFunction|asserterror on the statement|asserterror on a block|as
 procedures between statement and catcher	no-shape	how many procedures are between is depth (CLAUDE.md rule 3); none and one are told apart by the catcher axis
 company	cells	of the test
 caller	cells	the test session
+place of the statement	cells	test method
+reader of the last error	cells	GetLastErrorText|GetLastErrorCode
