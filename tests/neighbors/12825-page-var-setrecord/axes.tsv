@@ -17,17 +17,17 @@ version series	cells	28|29
 # gates: slots = unopened_row.rs fields by slot; update = never_run_update.rs; view = page_var_view.rs; init = page_get_record.rs
 slots: source field class	rule
 slots: target field class	rule
-slots: slot order	rule
+slots: the page's table has a FlowField before a stored field	rule
 slots: target slot has a source slot	rule
 slots: source field value	rule
 slots: read route	rule
-slots: read count	rule
+slots: read count	no-shape	a count of reads is no shape (CLAUDE.md rule 3)
 slots: write before the read	rule
 slots: write after GetRecord	rule
-slots: slot types	rule
-slots: source FlowFilter value	rule
-slots: FlowField and FlowFilter in one table	rule
-slots: FlowFilter past the last source slot on the 29 series	rule
+slots: slot types	cells	equal
+slots: source FlowFilter value	cells	not set
+slots: FlowField and FlowFilter in one table	cells	no
+slots: FlowFilter past the last source slot on the 29 series	cells	no
 update: Update argument	rule
 update: Rec origin	rule
 update: page writes a field first	rule
@@ -35,10 +35,10 @@ update: page type of Update	cells	Card|List
 update: AutoSplitKey	rule
 update: SourceTableTemporary	rule
 update: SetTableView before SetRecord	rule
-update: Update after SetRecord of another table	rule
-update: second Update in a row	rule
-update: OnInsertRecord or OnModifyRecord result	rule
-update: row after the new line with AutoSplitKey	rule
+update: Update after SetRecord of another table	cells	no
+update: second Update in a row	cells	no
+update: OnInsertRecord or OnModifyRecord result	cells	true
+update: a row at or after 10000 beside the new line with AutoSplitKey	cells	no
 view: SetRecord order	rule
 view: SetTableView after another table's record	rule
 view: SetTableView with another table's record	rule
@@ -46,7 +46,7 @@ init: OnInit	rule
 init: first call on the page	rule
 init: GetRecord target	rule
 init: call after a raising OnInit	rule
-view: table Caption in the SetTableView error	rule
-init: page type of the view and OnInit tests	rule
-init: app of the page	rule
-init: page state	rule
+view: table Caption in the SetTableView error	cells	no
+init: page type of the view and OnInit tests	cells	Card
+init: app of the page	no-shape	the app of the page's code is no shape (CLAUDE.md rule 3)
+init: page state	cells	never ran
