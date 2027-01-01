@@ -16,6 +16,7 @@ NFR Tests::Lead_OptionQuoted	ASSUMED filter-text-member-captions blanks before a
 NFR Tests::Lead_OptionSetFilter	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
 NFR Tests::Lead_OptionUnusedArgument	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
 NFR Tests::Lead_OptionView	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionViewOperators	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
 NFR Tests::Number_Caption	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
 NFR Tests::Number_CaptionFieldRef	ASSUMED option-caption-filter,ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
 NFR Tests::Number_CaptionInList	ASSUMED filter-text-member-captions,ran-after-refused-step a number caption comes before the ordinal, or the view writes captions (HIGH 2 and HIGH 5 cells of 12212)
