@@ -1,0 +1,5 @@
+# key	entry
+NB RM Tests::NoReferencingRow	PINNED corpus:"LT TR Arms"/Rename_FollowsOnlyTheArmsThatApply (no referencing row holds the old key, so the filter decides nothing and the pass is clean)
+NB RM Tests::NoRowAtAll	PINNED corpus:"LT TR Arms"/Rename_FollowsOnlyTheArmsThatApply (no referencing row at all)
+NB RM Tests::RowBesideAWhereThatRejectsTheParent	PINNED corpus:"LT TR Arms"/Rename_FollowsOnlyTheArmsThatApply (the where() of the related table rejects the renamed row before a referencing row is read)
+NB RM Tests::RowOfAnUnvalidatedRelation	PINNED corpus:"Test Rename Propagation"/Record_Rename_UnvalidatedRelation_DoesNotPropagate (no referencing row is read)
