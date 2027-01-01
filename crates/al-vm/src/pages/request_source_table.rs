@@ -185,7 +185,8 @@ impl Session {
         let Some(at_ok) = st.borrow().taken_key.as_ref().map(|k| matches!(k, TakenKey::AtOk(_))) else {
             return Ok(());
         };
-        let closes = matches!(control, Some(ControlTarget::BuiltIn(name)) if *name == "Cancel" || at_ok && *name == "OK");
+        let closes =
+            matches!(control, Some(ControlTarget::BuiltIn(name)) if *name == "Cancel" || at_ok && *name == "OK");
         let measured = match call {
             None | Some(TestCall::Page(PageMethod::Cancel)) => true,
             Some(TestCall::Read | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK)) => at_ok,
@@ -195,7 +196,9 @@ impl Session {
         if measured {
             return Ok(());
         }
-        unsupported("a call on a request page after an OK or Cancel that could not save the typed key (not implemented)")
+        unsupported(
+            "a call on a request page after an OK or Cancel that could not save the typed key (not implemented)",
+        )
     }
 
     /// Whether the save of the typed row at an OK or Cancel of the handler is the first write since the handler took over the

@@ -22,3 +22,6 @@ filter or mark on Rec	cells	none|set
 typed key	cells	free|taken
 OnModifyRecord with a typed key	cells	none|answers true|answers false|raises
 TestRowNotFound raised by	cells	SetValue|GoToKey|another page|after a caught one
+# A refused Cancel with a taken key, then another Cancel, is served from a standalone probe (reports R3 T and R3 S, BC 28.5, named in the entry): no corpus test yet, so no cell here.
+close after a refused OK with a taken key	cells	second OK|platform Cancel
+row trigger at a second close with a taken key	cells	none

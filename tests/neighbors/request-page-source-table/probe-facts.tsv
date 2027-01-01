@@ -70,3 +70,6 @@ TestRowNotFound raised by	SetValue	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOt
 TestRowNotFound raised by	GoToKey	corpus-pr3263:"LT RpKey Tests"/NoRow_GoToKey_ClosesWithCancel
 TestRowNotFound raised by	another page	corpus-pr3263:"LT RpKey Tests"/NoRow_OtherPageGoToKey_ClosesWithCancel
 TestRowNotFound raised by	after a caught one	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
+close after a refused OK with a taken key	second OK	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenOK
+close after a refused OK with a taken key	platform Cancel	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenPlatformCancel
+row trigger at a second close with a taken key	none	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenOK
