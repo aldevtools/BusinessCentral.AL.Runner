@@ -2462,17 +2462,31 @@ fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
     hub || (hub_path && ci_script_takes_hub(lowered, oi))
 }
 
-/// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers and with
-/// TestPermissions = Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A",
-/// lines 10-16). `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for
-/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`); `held_login::mark_carried` for the measured
-/// holder of the run's one login.
+/// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers, with
+/// TestPermissions = Disabled, without a `TestPermissions` attribute on a test method and without a test method that
+/// names a test runner codeunit (al-sema `lower/ci_script_leg.rs`), runner 130450 every other one (ADR-074; the file
+/// header of corpus:"LT RQ Codeunit A", lines 10-16). The script's other rules (modal calls, `Unhandled UI`,
+/// NumberSequence with asserterror, API test pages) are not followed here. The script reads the attribute's argument as
+/// written, so every qualified value counts, `TestPermissions::Disabled` too (measured: corpus PR 3251).
+/// `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for one that
+/// does, on the CI script's route (`RunOptions::hub_by_ci_script`); `held_login::mark_carried` for the measured holder
+/// of the run's one login.
 pub(super) fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
-    !super::carry_after::has_handlers(lowered, oi)
-        && lowered.program.objects[oi]
+    let object = &lowered.program.objects[oi];
+    let property = |name: &str, value: &str| {
+        object
             .properties
             .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
+            .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.trim().eq_ignore_ascii_case(value))
+    };
+    let own_permissions = |r: &al_ir::Routine| {
+        let named = |name: &str| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name));
+        named("Test") && named("TestPermissions")
+    };
+    !super::carry_after::has_handlers(lowered, oi)
+        && property("TestPermissions", "Disabled")
+        && !property(al_ir::CI_SCRIPT_NAMES_TEST_RUNNER, "Yes")
+        && !object.routines.iter().any(own_permissions)
 }
 
 /// AL_CHECK_BASELINE_RULE=1 (`RunOptions::check_baseline_rule`): the verification of `observe.rs`. The baseline runs as

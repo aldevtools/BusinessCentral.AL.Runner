@@ -789,6 +789,7 @@ pub(crate) fn lower_object<'a>(
     let mut properties = with_profile_target(ws, oi, object_properties(&obj, request_section.as_ref()));
     let handler_props = super::test_handlers::properties(ws, members, oi, &properties);
     properties.extend(handler_props);
+    properties.extend(super::ci_script_leg::properties(&obj, &properties));
     if o.kind == ObjKind::Codeunit && !o.implements.is_empty() {
         properties.push((ir::IMPLEMENTS_INTERFACE.into(), "Yes".into()));
     }
