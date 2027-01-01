@@ -23,8 +23,16 @@ table 77301 "NB RCQ Source"
         field(13; OwnText; Text[20]) { TableRelation = if (OwnText = filter(<> 'A')) "NB RCQ Target".Code; }
         field(14; TwoConds; Code[20]) { TableRelation = if (TwoConds = filter(<> 'A'), Kind = filter(<> 'Z')) "NB RCQ Target".Code; }
         field(15; OtherQuote; Code[20]) { TableRelation = if (Kind = filter(<> '''''''''''''')) "NB RCQ Target".Code; }
+        field(16; ElseQuote; Code[20]) { TableRelation = if (ElseQuote = filter(<> '''''''''''''')) "NB RCQ Target".Code else "NB RCQ Other".Code; }
+        field(17; Flow; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NB RCQ Target".Code where(Code = const('A'))); TableRelation = if (Flow = filter(<> 'A')) "NB RCQ Target".Code; }
     }
     keys { key(PK; PK) { } }
+}
+
+table 77303 "NB RCQ Other"
+{
+    fields { field(1; "Code"; Code[20]) { } }
+    keys { key(PK; "Code") { } }
 }
 
 codeunit 77302 "NB RCQ Tests"
@@ -256,5 +264,33 @@ codeunit 77302 "NB RCQ Tests"
         Ref.GetTable(Source);
         if Ref.Field(2).Relation() <> Database::"NB RCQ Target" then
             Error('relation: %1', Ref.Field(2).Relation());
+    end;
+
+    [Test]
+    procedure ElseQuote_SixQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(ElseQuote, '''''''''''''');
+    end;
+
+    [Test]
+    procedure NotTwo_HeldTwoQuotesNoArgument()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.NotTwo := '''''';
+        Source.Validate(NotTwo);
+    end;
+
+    [Test]
+    procedure Flow_Validate()
+    var
+        Source: Record "NB RCQ Source";
+        Target: Record "NB RCQ Target";
+    begin
+        Target.Code := 'A';
+        Target.Insert();
+        Source.Validate(Flow, 'X');
     end;
 }

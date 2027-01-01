@@ -7,6 +7,10 @@ own route	cells	Validate|TestPage SetValue
 own held value	rule
 own filter expression	rule
 own else arm	rule
+own field class	cells	Normal
+own value	cells	an argument
+quote field class	cells	Normal
+quote value	cells	an argument
 quote field type	cells	Code
 quote condition field	cells	itself
 quote arms	cells	one arm with one condition

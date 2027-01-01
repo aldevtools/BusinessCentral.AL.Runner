@@ -27,3 +27,7 @@ quote route	FieldRef.Relation	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqu
 quote route	Rename of the target	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameTwoQuotesTargetFollowsWhereConditionHolds
 quote condition field	itself	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
 quote arms	one arm with one condition	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+own field class	Normal	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own value	an argument	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+quote field class	Normal	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote value	an argument	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes

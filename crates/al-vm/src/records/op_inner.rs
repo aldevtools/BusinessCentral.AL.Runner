@@ -1746,6 +1746,7 @@ impl Session {
                     &t,
                     pos,
                     new_value.clone().unwrap_or_else(|| old_value.clone()),
+                    new_value.is_some(),
                     entry.1,
                 )?;
                 if let Some(v) = new_value {

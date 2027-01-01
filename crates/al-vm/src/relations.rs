@@ -45,19 +45,31 @@ const AS_STORED: Reading<'static> = Reading {
 
 /// Whether condition `c` of the relation `arms` of field `pos` has the shape whose quoted value is measured: the one
 /// condition of the one arm, on the field itself (assumption relation-condition-quote-value).
-pub(crate) fn quote_value_shape(arms: &[ir::RelationArm], pos: usize, c: &ir::RelationCond) -> bool {
-    matches!(arms, [a] if a.conditions.len() == 1) && c.field == pos
+pub(crate) fn quote_value_shape(field: &ir::Field, pos: usize, c: &ir::RelationCond) -> bool {
+    normal(field) && matches!(&field.relation_runtime[..], [a] if a.conditions.len() == 1) && c.field == pos
+}
+
+/// A stored field: neither new reading is measured on a FlowField or a FlowFilter.
+fn normal(field: &ir::Field) -> bool {
+    ir::FieldFacts::of(field).class == ir::FieldClass::Normal
 }
 
 /// Whether the relation `arms` of field `pos` has the shape whose new-value reading is measured: one arm with one
 /// `filter(...)` condition on the field itself, then at most an else arm (assumption relation-condition-own-field).
-fn own_field_shape(arms: &[ir::RelationArm], pos: usize) -> bool {
+fn own_field_shape(field: &ir::Field, pos: usize, ty: &RtType) -> bool {
     let first = |a: &ir::RelationArm| matches!(&a.conditions[..], [c] if c.filter && c.field == pos);
-    match arms {
-        [a] => first(a),
-        [a, other] => first(a) && other.conditions.is_empty(),
-        _ => false,
-    }
+    // A quoted value of quote characters beside an else arm has no cell: its reading is not the one-arm one.
+    let quoted = |a: &ir::RelationArm| {
+        a.conditions
+            .iter()
+            .any(|c| matches!(&c.value, al_ir::Const::Text(t) if quoted_not_equal(t, ty).is_some()))
+    };
+    normal(field)
+        && match &field.relation_runtime[..] {
+            [a] => first(a),
+            [a, other] => first(a) && other.conditions.is_empty() && !quoted(a),
+            _ => false,
+        }
 }
 
 /// `SystemCreatedBy` relates to the `User` table (corpus:"Test Field Classification VTbl"/RecordRef_SystemCreatedBy_Relation_IsTheUserTable).
@@ -177,6 +189,7 @@ impl Session {
         rec: &Rec,
         t: &TableDef,
         (pos, value): Entered<'_>,
+        given: bool,
         site: Option<ValidateSite>,
     ) -> Result<Option<ir::RelationArm>, Signal> {
         let field = self.engine.program.objects[t.object as usize]
@@ -187,11 +200,12 @@ impl Session {
             site,
             Some(ValidateSite::AlRecordValidate | ValidateSite::AlRecordValidateVariant | ValidateSite::FieldRef)
         );
-        // Only `Record.Validate` and a TestPage control are measured with the new value.
-        let measured = matches!(
-            site,
-            Some(ValidateSite::AlRecordValidate | ValidateSite::TestPageControl { .. })
-        );
+        // Only a value handed to `Record.Validate` or a TestPage control is measured: not `Validate(Field)`.
+        let measured = given
+            && matches!(
+                site,
+                Some(ValidateSite::AlRecordValidate | ValidateSite::TestPageControl { .. })
+            );
         // Both new readings are for a non-blank Code value. Asked here for no other: `is_blank` refuses some values, and
         // main asks it only once an arm applies.
         let live = measured
@@ -203,10 +217,7 @@ impl Session {
         };
         match field {
             Some(f) if from_al && !f.relation_mixed.is_empty() => {
-                let reading = Reading {
-                    entered: None,
-                    ..reading
-                };
+                let reading = AS_STORED;
                 self.first_arm_that_applies(rec, t, (pos, &f.name), &f.relation_mixed, reading)
             }
             _ => self.arm_of(rec, t, pos, reading),
@@ -222,6 +233,8 @@ impl Session {
         arms: &[ir::RelationArm],
         reading: Reading<'_>,
     ) -> Result<Option<ir::RelationArm>, Signal> {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let field = schema.map(|s| &s.fields[pos]);
         let r = rec.borrow();
         for arm in arms {
             let mut holds = true;
@@ -232,9 +245,11 @@ impl Session {
                     continue;
                 }
                 let stored = &r.fields[c.field];
-                let quotes = reading.quotes && quote_value_shape(arms, pos, c);
+                let quotes = reading.quotes && field.is_some_and(|f| quote_value_shape(f, pos, c));
                 let ok = match reading.entered {
-                    Some((_, value)) if c.field == pos && own_field_shape(arms, pos) => {
+                    Some((_, value))
+                        if c.field == pos && field.is_some_and(|f| own_field_shape(f, pos, &t.fields[pos].ty)) =>
+                    {
                         let ok = self.relation_cond_holds(t, field_name, c, value, quotes)?;
                         // Marked where main, which tests the stored value as written, would answer otherwise or refuse.
                         use al_builtins::assumptions::Assumption;
@@ -421,6 +436,8 @@ impl Session {
         t: &TableDef,
         pos: usize,
         value: Value,
+        // Whether the caller handed the value over (`Validate(Field, Value)`), not the one the record holds.
+        given: bool,
         site: Option<ValidateSite>,
     ) -> Result<(), Signal> {
         // Typed field facts, worked out once (a scan of the field's properties on each Validate showed in the Tests-ERM profile).
@@ -434,7 +451,7 @@ impl Session {
         if !flow_conds.is_empty() {
             self.calc_fields(rec, &flow_conds)?;
         }
-        let Some(arm) = self.validated_arm(rec, t, (pos, &value), site)? else {
+        let Some(arm) = self.validated_arm(rec, t, (pos, &value), given, site)? else {
             return Ok(());
         };
         if crate::recmeta::is_blank(&value)? {
