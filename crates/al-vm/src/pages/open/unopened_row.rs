@@ -6,6 +6,7 @@
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_builtins::marks::Transfer;
+use al_builtins::record_fields::Fields;
 use al_builtins::value::{BufferAssumption, FieldSet, RecordState};
 use al_ir::PageType;
 
@@ -76,6 +77,13 @@ impl Session {
             .all(|&(t, f)| self.slots_of_one_type((table, t), (other, f)));
         if !(one_type && self.slots_measured(table, given)) {
             st.borrow_mut().unopened_fill = UnopenedFill::NotTaken;
+            // An earlier record that Rec took on the assumption leaves too: Rec is as if SetRecord had never filled it.
+            if Self::holds_assumed_rec(rec) {
+                let mut rec = rec.borrow_mut();
+                let own = Self::own_values(st, &rec);
+                Self::hold_fields(&mut rec, own);
+                Self::end_mark(&mut rec);
+            }
             return;
         }
         // A record nobody wrote hands over no value: Rec stays a blank record of its own table, which `CurrPage.Update` saves
@@ -95,12 +103,33 @@ impl Session {
             fields[to] = given.borrow().fields[from].clone();
         }
         let mut rec = rec.borrow_mut();
+        Self::keep_own_values(st, &rec);
         Self::mark_changed(&mut rec, &fields);
-        rec.fields = fields;
+        Self::hold_fields(&mut rec, fields);
+        BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(past_end));
+    }
+
+    /// `rec` holds `fields`, which are no row of its table.
+    fn hold_fields(rec: &mut RecordState, fields: impl Into<Fields>) {
+        rec.fields = fields.into();
         rec.holds_own_insert = false;
         rec.row_id = None;
         rec.value_marks = Default::default();
-        BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(past_end));
+    }
+
+    /// The values of `rec` without those a record taken on the assumption gave: blank, or what the page's own code wrote
+    /// before or after it.
+    fn own_values(st: &St, rec: &RecordState) -> Vec<Value> {
+        match &st.borrow().unopened_own {
+            Some(own) => Self::fields_page_code_wrote(rec, own),
+            None => rec.fields.to_vec(),
+        }
+    }
+
+    /// Notes the own values of `rec` before it takes another record on the assumption.
+    fn keep_own_values(st: &St, rec: &RecordState) {
+        let own = Self::own_values(st, rec);
+        st.borrow_mut().unopened_own = Some(own);
     }
 
     /// Whether the cells measured the slots of `given` and of the page's table: neither table has FlowFields and FlowFilters
@@ -230,6 +259,7 @@ impl Session {
             }
             st.borrow_mut().unopened_fill = UnopenedFill::OwnTable;
             let (mut rec, given) = (rec.borrow_mut(), given.borrow());
+            Self::keep_own_values(st, &rec);
             Self::mark_changed(&mut rec, &given.fields);
             rec.take_buffer(&given, Transfer::PageRun);
         }

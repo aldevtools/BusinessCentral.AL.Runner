@@ -409,6 +409,58 @@ codeunit 79701 "NB PVS Source Tests"
         Prompt.GetRecord(Got);
         Seen(GotText());
     end;
+
+    [Test]
+    procedure OtherTableAfterRecordPageReads()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetRecord(Place);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure PageWriteBetweenRecordAndOtherTable()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetName('byproc');
+        Card.SetRecord(Place);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure PageWriteBeforeRecordAndOtherTable()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetName('byproc');
+        Card.SetRecord(Row);
+        Row.Name := 'third';
+        Card.SetRecord(Row);
+        Card.SetRecord(Place);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure InitWriteBeforeRecordAndOtherTable()
+    var
+        Card: Page "NB PVS Init Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetRecord(Place);
+        Seen(Card.Describe());
+    end;
 }
 
 codeunit 79700 "NB PVS Tests"
