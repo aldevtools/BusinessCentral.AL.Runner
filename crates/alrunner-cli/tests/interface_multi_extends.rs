@@ -20,11 +20,12 @@ fn the_list_shapes_run_and_every_pass_is_clean() {
     assert_eq!(o.status.code(), Some(0), "{t}");
 }
 
-/// A family with a list of bases that spans another app runs only in the shapes IxMultiExtendsCrossApp.al measures. Six tests
-/// pass: a root of the other app in a local list, a list of the other app called through it and through its base, a local
-/// interface that extends that list (called, assigned to a base), and a root of the other app with a default member. The
-/// others are not run: a List builtin, a chain of the other app or a root under a local interface with one base in a local
-/// list, a default member of a local root, and an omitted default called through the list. The result is the same with the
+/// A family with a list of bases that spans another app runs only in the shapes that are measured. Eight tests pass, six as
+/// IxMultiExtendsCrossApp.al has them: a root of the other app in a local list, a list of the other app called through it and
+/// through its base, a local interface that extends that list (called, assigned to a base), and a root of the other app with a
+/// default member. Two more are as the open probe of `interface-list-of-other-app` has them: a one-base interface of the
+/// other app, and a root under a local one-base interface, in a local list. The others are not run: a List builtin, a default
+/// member of a local root, and an omitted default called through the list. The result is the same with the
 /// other app passed as a dependency (`--dep`) and as a second workspace app (both as APP).
 #[test]
 fn a_list_family_that_spans_another_app_runs_only_the_measured_shapes() {
@@ -43,11 +44,11 @@ fn a_list_family_that_spans_another_app_runs_only_the_measured_shapes() {
             .expect("run al-runner");
         let t = text(&o);
         assert!(
-            t.contains("Tests: 14 total, 6 passed (3 flagged: rely on unprobed assumptions), 0 failed, 8 not run"),
+            t.contains("Tests: 14 total, 8 passed (5 flagged: rely on unprobed assumptions), 0 failed, 6 not run"),
             "{layout:?}: {t}"
         );
         assert!(
-            t.contains("     3  interface <name> is in a family with a list of bases that spans another app beyond the measured shapes"),
+            t.contains("     1  interface <name> is in a family with a list of bases that spans another app beyond the measured shapes"),
             "{layout:?}: {t}"
         );
     }

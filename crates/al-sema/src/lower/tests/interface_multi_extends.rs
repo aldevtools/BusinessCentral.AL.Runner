@@ -500,14 +500,15 @@ fn the_clauses_next_to_the_cross_app_cells_are_marked_or_refused() {
     }
 }
 
-/// A member with a page declared again over a root of the other app compiles (must-not-compile 3935 is the case of one app).
-/// Marked where the other app has a list, refused beside a default member, and main's clean answer where it has roots only.
+/// A member with a page in interfaces of both apps, declared again or in two bases: the compiler's verdict is not known, so the
+/// family is refused, and keeps main's clean answer where the other app has roots only.
 #[test]
-fn a_page_member_declared_again_over_another_app_is_marked_only_where_main_refused_it() {
+fn a_page_member_in_both_apps_is_refused_where_main_refused_it() {
     let dep = "page 60000 Card { } interface A { procedure MA(P: Page Card); } interface B { } interface FL extends A, B { } \
         interface C { procedure MA(P: Page Card); } interface D { procedure MA(P: Page Card); procedure Def() begin end; }";
     for (bases, answer) in [
-        ("FL", Answer::Marked),
+        ("FL", Answer::Refused),
+        ("FL, L", Answer::Refused),
         ("C, L", Answer::Clean),
         ("D, L", Answer::Refused),
     ] {

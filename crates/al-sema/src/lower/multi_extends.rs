@@ -53,13 +53,15 @@ impl<'a> Lowerer<'a> {
         {
             return Measured::No;
         }
-        // The pinned corpus has no member with a page declared again. Where the other app has roots only and nothing has a
-        // default member, main ran it unmarked, and the probe gives main's answer.
-        let page_again = || {
-            (has_defaults() || reach.iter().any(|&k| self.foreign_derived(k)))
-                && crate::alcodes::interface_extends::declares_page_member_again(self.ws, &reach)
+        // A member the compiler's verdict is not known for: refused, but not where main ran the family, that is where the
+        // other app has roots only and nothing has a default member.
+        let undecided = || {
+            (has_defaults() || reach.iter().any(|&k| self.foreign_derived(k)) || !pinned)
+                && crate::alcodes::interface_extends::repeats_undecided_member(self.ws, &reach)
         };
-        if pinned && !page_again() {
+        if undecided() {
+            Measured::No
+        } else if pinned {
             Measured::Pinned
         } else if !has_defaults() && reach.iter().all(|&k| self.extends_clause_probed(k)) {
             Measured::Probed
@@ -90,8 +92,9 @@ impl<'a> Lowerer<'a> {
         let bases = self.ws.interface_direct_bases(k);
         let own_app = |b: usize| self.ws.objects[b].app == self.ws.objects[k].app;
         if self.of_home(k) {
-            // A list or chain of the other app is a direct base alone (`LocalExtendsListOfOtherApp`). Roots of the other app and interfaces of the home app stand in any list (`TwoRootsOfOtherApp`,
-            // `OneRootUnderTwoLists`, `LocalInterfaceBelowList`, `LocalBaseIsList`).
+            // A list or chain of the other app is a direct base alone (`LocalExtendsListOfOtherApp`). Roots of the other app
+            // and interfaces of the home app stand in any list (`TwoRootsOfOtherApp`, `OneRootUnderTwoLists`,
+            // `LocalInterfaceBelowList`, `LocalBaseIsList`).
             return bases.len() == 1 || !bases.iter().any(|&b| self.foreign_derived(b));
         }
         match bases {

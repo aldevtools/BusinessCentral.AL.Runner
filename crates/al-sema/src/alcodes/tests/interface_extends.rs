@@ -255,7 +255,7 @@ fn the_members_of_one_base_of_a_dependency_app_are_not_compared() {
     }
 }
 
-/// Must-not-compile 3930 to 3934 of the open probe (assumption `interface-list-of-other-app`): across a dependency app the
+/// Must-not-compile 3930 to 3933 of the open probe (assumption `interface-list-of-other-app`): across a dependency app the
 /// types are compared, an object by what its name or number means in its own file.
 #[test]
 fn the_parameter_types_of_a_member_declared_again_are_compared_across_a_dependency_app() {
@@ -301,13 +301,14 @@ fn the_parameter_types_of_a_member_declared_again_are_compared_across_a_dependen
         assert!(codes(a, b, "list").is_empty(), "{a} | {b}");
         assert!(codes(a, b, "base").is_empty(), "{a} | {b}");
     }
-    // `RootOfOtherApp_MemberWithPageDeclaredAgain` compiles; case 3934 does not.
-    assert!(codes("Page Card", "Page Card", "list").is_empty());
-    assert!(codes("array[2] of Page Card", "array[2] of Page Card", "list").is_empty());
-    assert_eq!(codes("Page Card", "Page Card", "base"), ["AL0868", "AL0868"]);
+    // The compiler's verdict on a page differs from file to file: nothing is reported.
+    for page in ["Page Card", "array[2] of Page Card"] {
+        assert!(codes(page, page, "list").is_empty(), "{page}");
+        assert!(codes(page, page, "base").is_empty(), "{page}");
+    }
 }
 
-/// Case 3935: in one app the object counts too, and a `Page` parameter is no exception.
+/// Case 3934: in one app the object counts too. The verdict on a page is known there.
 #[test]
 fn a_member_declared_again_with_its_object_named_by_number_is_reported() {
     let src = "table 50000 MyRow { fields { field(1; A; Integer) { } } keys { } } page 50000 MyCard { } interface RA { procedure Take(P: Record MyRow); procedure Open(P: Page MyCard); } interface RB { } \

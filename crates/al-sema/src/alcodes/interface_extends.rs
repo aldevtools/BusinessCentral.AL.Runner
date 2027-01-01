@@ -75,8 +75,8 @@ fn type_key(t: Option<ast::TypeRef>) -> String {
     .unwrap_or_default()
 }
 
-/// The parameter type `t`, written in a file of app `app`, as the compiler compares it: an object type by the object it names
-/// (by name, by number, in any case: cases 3931, 3932, 3935), `List`, `Dictionary` and `array` by their element types, any
+/// The parameter type `t`, written in `file`, as the compiler compares it: an object type by the object it names
+/// (by name, by number, in any case: cases 3931, 3932, 3934), `List`, `Dictionary` and `array` by their element types, any
 /// other type as its text (case 3930). An object that `file` does not see is known only inside its app.
 fn param_key(ws: &Workspace, file: usize, t: &ast::TypeRef) -> String {
     let name = t.type_name().to_lowercase();
@@ -207,34 +207,33 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
     same_in_two_bases(ws, oi, &direct, &closure, at, out);
 }
 
-/// Whether interface `b`, a base of interface `i`, hides from the compiler that `i` declares its member `mine` again: a member
-/// with a `Page` parameter, and `b` of another app (corpus:"LT IW CrossApp Wide
-/// Test"/RootOfOtherApp_MemberWithPageDeclaredAgain runs it; in one app it is case 3935).
-fn hidden_by_page(ws: &Workspace, i: usize, mine: &Sig, b: usize) -> bool {
-    mine.takes_page && ws.objects[b].app != ws.objects[i].app
+/// Whether the compiler's verdict on `a` of interface `i` and `b` of interface `j`, one signature, is not known: the member has a
+/// `Page` parameter and the two are of two apps. AL 18.1 reports AL0868 there or not by what else the file holds, and no
+/// AL0867 (header of the probe of assumption `interface-list-of-other-app`), so neither is reported.
+fn undecided(ws: &Workspace, (i, a): (usize, &Sig), j: usize) -> bool {
+    a.takes_page && ws.objects[i].app != ws.objects[j].app
 }
 
-/// Whether an interface of `family` declares a member of a base again that only `hidden_by_page` lets compile.
-pub(crate) fn declares_page_member_again(ws: &Workspace, family: &[usize]) -> bool {
+/// Whether two interfaces of `family`, one the base of the other or not, declare one member that is `undecided`.
+pub(crate) fn repeats_undecided_member(ws: &Workspace, family: &[usize]) -> bool {
     family.iter().any(|&i| {
-        let own = signatures(ws, i);
-        own.iter().filter(|m| m.takes_page).any(|m| {
-            ws.interface_bases(i)
-                .into_iter()
-                .filter(|&b| hidden_by_page(ws, i, m, b))
-                .any(|b| signatures(ws, b).iter().any(|s| same_signature(m, s)))
+        signatures(ws, i).iter().filter(|a| a.takes_page).any(|a| {
+            family
+                .iter()
+                .filter(|&&j| undecided(ws, (i, a), j))
+                .any(|&j| signatures(ws, j).iter().any(|b| same_signature(a, b)))
         })
     })
 }
 
 /// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types
-/// (but see `hidden_by_page`).
+/// (but see `undecided`).
 fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
     let file = ws.objects[oi].file;
     for mine in signatures(ws, oi) {
-        let hit = closure.iter().find(|&&b| {
-            !hidden_by_page(ws, oi, &mine, b) && signatures(ws, b).iter().any(|s| same_signature(&mine, s))
-        });
+        let hit = closure
+            .iter()
+            .find(|&&b| !undecided(ws, (oi, &mine), b) && signatures(ws, b).iter().any(|s| same_signature(&mine, s)));
         if let Some(&b) = hit {
             push(
                 out,
@@ -272,6 +271,7 @@ fn same_in_two_bases(
                     e != d
                         && !bases_of_d.contains(&e)
                         && !ws.interface_bases(e).contains(&d)
+                        && !undecided(ws, (d, &s), e)
                         && signatures(ws, e).iter().any(|t| same_signature(&s, t))
                 })
                 .map(|e| (s, e))
