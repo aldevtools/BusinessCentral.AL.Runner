@@ -557,4 +557,76 @@ codeunit 50106 "NB SOC Tests"
         WaitForEnd();
         Check(true, 'old', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
     end;
+
+    [Test]
+    procedure Starter_ModifiesATableWithATrigger()
+    var
+        T: Record "NB SOC Trig";
+    begin
+        Arm('NOTHING', true);
+        T.DeleteAll();
+        T.PK := 'A';
+        T.Insert();
+        Commit();
+        T.Get('A');
+        T.Val := 'new';
+        T.Modify(true);
+        Launch();
+        Check(false, 'not read', 'old none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure Starter_ModifiesAnExtendedTable()
+    var
+        T: Record "NB SOC Extended";
+    begin
+        Arm('NOTHING', true);
+        T.DeleteAll();
+        T.PK := 'A';
+        T.Insert();
+        Commit();
+        T.Get('A');
+        T.Val := 'new';
+        T.Modify();
+        Launch();
+        Check(false, 'not read', 'old none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure Starter_ModifiesASubscribedTable()
+    var
+        T: Record "NB SOC Subscribed";
+    begin
+        Arm('NOTHING', true);
+        T.DeleteAll();
+        T.PK := 'A';
+        T.Insert();
+        Commit();
+        T.Get('A');
+        T.Val := 'new';
+        T.Modify();
+        Launch();
+        Check(false, 'not read', 'old none 1033/1033/UTC', 'old none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure Starter_InCodeunitRun()
+    begin
+        Arm('GETA', true);
+        Tool.SetRow('A', 'new');
+        Codeunit.Run(Codeunit::"NB SOC Starter");
+        Check(true, 'old', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
+
+    [Test]
+    procedure Starter_InAPageTrigger()
+    var
+        P: TestPage "NB SOC Page";
+    begin
+        Arm('GETA', true);
+        Tool.SetRow('A', 'new');
+        P.OpenView();
+        P.Close();
+        Check(true, 'old', 'new none 1033/1033/UTC', 'new none 1033/1033/UTC');
+    end;
 }

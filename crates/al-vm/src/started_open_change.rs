@@ -86,12 +86,21 @@ impl Session {
                 rows.push((w.table, w.pk.clone()));
             }
         }
-        let plain_fields = rows.iter().all(|(t, _)| {
+        // No cell has a table with code of its own or of others on it, or a Blob or Media field.
+        let plain_tables = rows.iter().all(|(t, _)| {
             self.engine.tables[*t as usize].as_ref().is_some_and(|t| {
                 let library = |ty: &RtType| matches!(ty, RtType::Library(_));
-                !self.has_blob_field(t) && !t.fields.iter().any(|f| library(&f.ty))
+                let object = t.object as usize;
+                let triggers = &self.engine.program.objects[object].routines;
+                !self.has_blob_field(t)
+                    && !t.fields.iter().any(|f| library(&f.ty))
+                    && !self.table_extended(t)
+                    && self.engine.events.subscribers_of(object).is_empty()
+                    && !triggers.iter().any(|r| r.is_trigger && r.field.is_none())
             })
         });
+        // In every cell the code that starts the session is the test codeunit's own: no Codeunit.Run, no page trigger.
+        let own_code = (self.frames.iter()).all(|o| Some(o) == self.frames.first());
         let tables: std::collections::BTreeSet<u32> = rows.iter().map(|(t, _)| *t).collect();
         let locks = &open.locks;
         let no_lock = open.locked_tables.is_empty()
@@ -110,7 +119,7 @@ impl Session {
             && self.events.isolated_subscribers.is_empty()
             && self.isolated_storage == self.isolated_committed
             && !self.sequence_step_open();
-        (!rows.is_empty() && plain_fields && no_lock && nothing_else).then_some(rows)
+        (!rows.is_empty() && plain_tables && own_code && no_lock && nothing_else).then_some(rows)
     }
 
     /// The test session starts a session in its own company and hands over no record: sets its open change aside, so that

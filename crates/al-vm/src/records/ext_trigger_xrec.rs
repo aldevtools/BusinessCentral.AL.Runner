@@ -287,7 +287,7 @@ impl Session {
             .get_or_init(|| table_code_names_xrec(program, table))
     }
 
-    fn table_extended(&self, t: &TableDef) -> bool {
+    pub(crate) fn table_extended(&self, t: &TableDef) -> bool {
         self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
