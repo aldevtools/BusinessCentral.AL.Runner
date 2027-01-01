@@ -1,0 +1,4 @@
+# gate: al-builtins/src/xml/manager.rs, is_clearable
+variable	rule
+state	rule
+array element	cells	no

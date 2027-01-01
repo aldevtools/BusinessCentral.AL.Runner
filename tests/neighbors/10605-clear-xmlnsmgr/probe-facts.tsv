@@ -1,0 +1,10 @@
+# axis	value	cell
+variable	local	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
+variable	global	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_GlobalVariable_PrefixIsGone
+variable	var parameter	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PassedByVar_ClearInProcedureClearsCallersManager
+variable	value parameter	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PassedByValue_ClearInProcedureLeavesCallersManager
+state	filled	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
+state	never used	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_NeverInitialised_RaisesNothing
+state	pushed scope	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PushedScope_PrefixesOfBothScopesAreGone
+array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
+array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
