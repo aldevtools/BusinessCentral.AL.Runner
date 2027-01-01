@@ -34,9 +34,9 @@
 //! find (`login_later_apps.rs`).
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
-//! here meets; rows that an Extension Triggers subscriber of a later app wrote at its install; code that computes the id of
-//! an earlier session, or reads it from the platform table Session Event, and asks for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose own
-//! reach does not use isolated storage (main's answer).
+//! here meets; code that computes the id of an earlier session, or reads it from the platform table Session Event, and
+//! asks for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose
+//! own reach does not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!

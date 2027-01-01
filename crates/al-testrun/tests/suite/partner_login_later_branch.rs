@@ -439,6 +439,33 @@ fn a_login_that_finds_what_per_database_install_code_of_a_later_app_writes() {
     assert_not_run(&run_apps(&partner, late, once, ""));
 }
 
+// An Extension Triggers subscriber of a later app is install code too: the replay runs it at its place.
+#[test]
+fn a_login_that_finds_what_an_install_subscriber_of_a_later_app_writes() {
+    let once = "if not IsolatedStorage.Contains('Stage') then if R.Get('SETUP') then
+        IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let anew = "if R.Get('SETUP') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let late = |event: &str| {
+        format!(
+            "codeunit 60950 Inst {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", '{event}', '', false, false)]
+                local procedure P() var R: Record Row; begin R.K := 'SETUP'; if R.Insert() then; end; }}"
+        )
+    };
+    let reads = "T := Pub.Stage(); if T <> 'ready' then Error(T);";
+    assert_passes(&run_with(&late("OnInstallAppPerCompany"), anew, reads));
+    // Per database, the install session's login already follows the subscriber, and the publish login of the partner app
+    // did not. The table a login reads there is also one the run does not know.
+    let rt = run_with(&late("OnInstallAppPerDatabase"), once, reads);
+    let [result] = rt.results() else {
+        panic!("one test");
+    };
+    assert!(
+        matches!(result.outcome, Outcome::NotRun(_)),
+        "{:?}",
+        result.outcome
+    );
+}
+
 // A login that stores its answer anew each time: the test session's finds the row of the later app's install code, so what
 // the logins before it stored is gone.
 #[test]
