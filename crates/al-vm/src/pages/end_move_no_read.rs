@@ -32,6 +32,9 @@ impl Session {
         if how == PageMethod::First && self.first_after_card_part_filter(st)? {
             return Ok(Some(true));
         }
+        if how == PageMethod::First && self.stays_without_row_after_update(st)? {
+            return Ok(Some(false));
+        }
         if how == PageMethod::First
             && (self.first_stays_after_no_provider_row(st)? || self.first_on_first_row_of_a_linked_list(st)?)
         {
