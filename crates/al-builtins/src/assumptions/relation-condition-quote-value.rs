@@ -5,7 +5,19 @@ RelationConditionQuoteValue => {
     probe: "Corpus PR 3009 (merged, not in the corpus pin), tests/al-language/objects/table/properties/tablerelation/LTTableRelationQuotes.Codeunit.al, QC_ tests: conditions of 0, 1, 2 and 3 quote characters, Validate of 0, 1, 2, 3, 4, 6 and 8 quote characters and of a missing code, FieldRef.Relation, TestPage SetValue and a rename of the target.",
     awaiting: Awaiting {
         issues: &[12356],
-        cases: &[r#"corpus-pr3009:"LT Table Relation Quotes""#],
+        cases: &[
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_EqualTwoQuotes_ValidateChecksOnlyTwoQuotes"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualBlank_ValidateChecksEveryNonBlankValue"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualOneQuote_ValidateAcceptsOneQuote"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualThreeQuotes_ValidateAcceptsThreeQuotes"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_PageSetValueSavesTwoQuotes"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_RelationIsZeroOnlyForTwoQuotes"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameCodeTargetFollowsWhereConditionHolds"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameOneQuoteTargetFollowsWhereConditionHolds"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameThreeQuotesTargetFollowsWhereConditionHolds"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameTwoQuotesTargetFollowsWhereConditionHolds"#,
+        ],
         since: "2026-12-28",
     },
 }

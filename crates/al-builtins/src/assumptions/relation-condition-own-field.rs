@@ -5,7 +5,13 @@ RelationConditionOwnField => {
     probe: "Corpus PR 3009 (merged, not in the corpus pin), tests/al-language/objects/table/properties/tablerelation/LTTableRelationQuotes.Codeunit.al, QC_OwnField_ tests: from a blank, an ordinary and a two-quote-character value, Validate of each on four conditions (one with an else arm), and a TestPage SetValue over a held value.",
     awaiting: Awaiting {
         issues: &[12356],
-        cases: &[r#"corpus-pr3009:"LT Table Relation Quotes""#],
+        cases: &[
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_EqualTwoQuotes_ValidateTestsTheNewValue"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualTwoQuotes_ValidateTestsTheNewValue"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_PageSetValueTestsTheNewValue"#,
+            r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue"#,
+        ],
         since: "2026-12-28",
     },
 }
