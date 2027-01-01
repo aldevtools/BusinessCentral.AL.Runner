@@ -1,7 +1,8 @@
 //! The view a data item starts with: each start of an item, a nested one's start for every row of its parent included, gives the
 //! item's record the view it had before OnPreReport. What another item's trigger, or the item's own trigger in its last start, set on
-//! the view is gone (assumption `report-item-view-each-start`).
-//! Entry points: `keep_item_views` and `item_views_after_pre_report` (by `report_triggers_and_items`), `restart_item_view` and
+//! the view is gone (assumption `report-item-view-each-start`). That view is the one a SetTableView gave, or none, under the
+//! DataItemTableView and what the request page filters: what OnInitReport or a procedure of the report set is gone too.
+//! Entry points: `start_from_given_views` and `code_views_showed` (by `report_prepare`), `keep_item_views` and `item_views_after_pre_report` (by `report_triggers_and_items`), `restart_item_view` and
 //! `left_view_showed` (by `report_item`).
 
 use super::*;
@@ -23,6 +24,45 @@ pub(super) struct LeftView {
 }
 
 impl Session {
+    /// Gives each own data item of report `inst`, which starts now, the view its SetTableView gave it, or none: what OnInitReport or a
+    /// procedure of the report set on it is gone, for Run, RunModal, Execute, SaveAs and RunRequestPage
+    /// (corpus-pr3194:"QCL Item View Tests"/Plain_Caller, corpus-pr3194:"QCL Item View Tests"/Caller_Execute,
+    /// corpus-pr3194:"QCL Item View Tests"/SaveAs_CallerKey, corpus-pr3194:"QCL Item View Tests"/Caller_ParametersOk,
+    /// corpus-pr3194:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3194:"QCL Start View Tests"/InitKey_Plain). Not measured,
+    /// and so as they are: the items of an extension and a start with parameters (`given`), which put views of their own on the
+    /// items. A SaveValues report has an owner of its own (`start_item_views`). Returns what it took, for `code_views_showed`.
+    pub(super) fn start_from_given_views(&mut self, inst: &Inst, given: bool) -> Result<Vec<(Rec, LeftView)>, Signal> {
+        let object = inst.borrow().object as usize;
+        let mut taken = Vec::new();
+        if given || self.object_saves_values(object) {
+            return Ok(taken);
+        }
+        for (slot, rec) in self.own_item_records(inst) {
+            let start = self.report.view_given_to(&rec).cloned().unwrap_or_else(View::first);
+            let t = self.table(&rec)?;
+            let mut left = View::of(&rec.borrow());
+            if left.runs_as(&start, &t) && crate::records::same_filters(&left.filters, &start.filters) {
+                continue;
+            }
+            start.clone().put(&mut rec.borrow_mut());
+            // A DataItemTableView that sorts goes over the order, whoever set it.
+            if self.item_view_sorts(object, slot) {
+                (left.key, left.adhoc) = (start.key, start.adhoc.clone());
+                (left.ascending, left.field_descending) = (start.ascending, start.field_descending);
+            }
+            taken.push((rec, LeftView { left, start }));
+        }
+        Ok(taken)
+    }
+
+    /// Passes the run through the assumption when a view `start_from_given_views` took away would have shown: the
+    /// `DataItemTableView`s are in force now.
+    pub(super) fn code_views_showed(&self, taken: Vec<(Rec, LeftView)>) {
+        for (rec, left) in taken {
+            self.left_view_showed(Some(left), &rec);
+        }
+    }
+
     /// Notes the view of each data item of `run` before OnPreReport.
     pub(super) fn keep_item_views(&self, run: &Run) -> Result<(), Signal> {
         let mut kept = Vec::new();

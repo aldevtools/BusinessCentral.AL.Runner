@@ -1237,7 +1237,6 @@ impl Session {
             .iter()
             .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
-        self.report.set_view_filters_of(&target, origin);
         t.filters = v.filters.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
@@ -1248,6 +1247,7 @@ impl Session {
             t.take_mark_set(&v);
         }
         drop(t);
+        self.report.set_view_filters_of(&target, origin);
         self.callers_item_view(inst, &target);
         Ok(())
     }
@@ -1375,7 +1375,14 @@ impl Session {
     /// force. The views are in force before the request page opens (corpus:"Rpt Multi-Line DataItem View": "the request
     /// page applies those views to the data items before the handler runs") and before OnPreReport, which may refine them
     /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
-    fn report_prepare(&mut self, inst: &Inst, schema: &Schema, zero_date_pinned: bool) -> Result<Run, Signal> {
+    /// `given`: the start applies parameters.
+    fn report_prepare(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        zero_date_pinned: bool,
+        given: bool,
+    ) -> Result<Run, Signal> {
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
         // (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport), and true, false and unset with Run, RunModal,
@@ -1405,9 +1412,11 @@ impl Session {
             past_pre_report: Default::default(),
             start_views: Default::default(),
         };
+        let taken = self.start_from_given_views(inst, given)?;
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
         }
+        self.code_views_showed(taken);
         Ok(run)
     }
 
@@ -1462,7 +1471,7 @@ impl Session {
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         // Without the page the run starts on what the variable took at its first use.
         self.taken_starts(inst, shows_page);
-        let mut run = self.report_prepare(inst, schema, !shows_page)?;
+        let mut run = self.report_prepare(inst, schema, !shows_page, given)?;
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;

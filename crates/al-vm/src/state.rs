@@ -1146,7 +1146,12 @@ pub(crate) struct ReportState {
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
-    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
+    /// The view is the whole one the record held after that call (`view_given_to`).
+    pub(crate) set_view_filters: Vec<(
+        std::rc::Weak<RefCell<RecordState>>,
+        Vec<ViewFilterKey>,
+        crate::records::View,
+    )>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
@@ -1201,15 +1206,25 @@ impl ReportState {
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters
             .iter()
-            .find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, v)| v)
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|(_, v, _)| v)
     }
 
-    /// Records that `rec` got `origin` from a `SetTableView`, replacing its earlier entry and dropping those of records gone.
+    /// The view `rec` held right after its last `SetTableView`, if it got one.
+    pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&crate::records::View> {
+        self.set_view_filters
+            .iter()
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|(_, _, view)| view)
+    }
+
+    /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, replacing its earlier entry and dropping
+    /// those of records gone.
     pub(crate) fn set_view_filters_of(&mut self, rec: &Rc<RefCell<RecordState>>, origin: Vec<ViewFilterKey>) {
         self.set_view_filters
-            .retain(|(w, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-        self.set_view_filters.push((Rc::downgrade(rec), origin));
+            .retain(|(w, _, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
+        let view = crate::records::View::of(&rec.borrow());
+        self.set_view_filters.push((Rc::downgrade(rec), origin, view));
     }
 }
 

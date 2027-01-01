@@ -19,7 +19,7 @@ use al_data::TableDef;
 
 impl View {
     /// The view of a record nothing touched.
-    pub(super) fn first() -> Self {
+    pub(crate) fn first() -> Self {
         Self {
             filters: Vec::new().into(),
             decimal_cut_filters: Vec::new(),
@@ -233,7 +233,7 @@ impl Session {
     }
 
     /// The report's own data items of `inst`: (global slot, record).
-    pub(super) fn own_item_records(&self, inst: &Rc<RefCell<Instance>>) -> Vec<(usize, Rec)> {
+    pub(crate) fn own_item_records(&self, inst: &Rc<RefCell<Instance>>) -> Vec<(usize, Rec)> {
         let i = inst.borrow();
         let report = self.engine.program.objects[i.object as usize].report.as_ref();
         (report.iter().flat_map(|r| &r.items))
