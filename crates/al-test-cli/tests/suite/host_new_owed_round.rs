@@ -69,9 +69,7 @@ fn a_second_new_after_an_action_keeps_the_line_of_before() {
     let header = "    procedure EditRowNewKeyHasBlankXRec()\n    var\n        P: TestPage \"HNO Doc\";\n";
     assert_eq!(FIXTURE.matches(header).count(), 1);
     let vars = "        Line: Record \"HNO Line\";\n        Step: Text;\n        Rounds: Text;\n";
-    let src = FIXTURE
-        .replace(header, &format!("{header}{vars}"))
-        .replace(what, with);
+    let src = FIXTURE.replace(header, &format!("{header}{vars}")).replace(what, with);
     all_pass(run_with_deps(&[], &src));
 }
 
@@ -81,7 +79,8 @@ fn a_second_new_after_an_action_keeps_the_line_of_before() {
 fn a_find_record_part_after_the_host_went_to_a_key_refuses_at_new() {
     let trigger = "    trigger OnNewRecord(BelowxRec: Boolean)\n    begin\n        Log.Add('N[' + xRec.\"Head No.\" + ']');\n    end;\n\n    trigger OnAfterGetCurrRecord()";
     assert_eq!(FIXTURE.matches(trigger).count(), 1);
-    let find = "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n\n";
+    let find =
+        "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n\n";
     let open = "        P.OpenEdit();\n        P.New();\n        Log.Reset();\n        P.\"No.\".SetValue('N1');\n";
     assert_eq!(FIXTURE.matches(open).count(), 1);
     let moved = "        P.OpenEdit();\n        P.GoToKey('H1');\n        P.New();\n        Log.Reset();\n        P.\"No.\".SetValue('N1');\n";
@@ -100,7 +99,10 @@ fn a_find_record_part_after_the_host_went_to_a_key_refuses_at_new() {
 /// from OnInsertRecord.
 #[test]
 fn a_swallowed_insert_error_is_named_as_a_failed_insert() {
-    let (card, plus) = ("PageType = Document;\n    SourceTable = \"HNO Head\";", "PageType = ListPlus;\n    SourceTable = \"HNO Head\";");
+    let (card, plus) = (
+        "PageType = Document;\n    SourceTable = \"HNO Head\";",
+        "PageType = ListPlus;\n    SourceTable = \"HNO Head\";",
+    );
     let key = "        key(PK; \"No.\") { Clustered = true; }\n    }\n}";
     let insert = "\n    trigger OnInsert()\n    begin\n        TestField(Name);\n    end;\n}";
     let open = "        P.OpenEdit();\n        P.New();\n        Log.Reset();\n        P.\"No.\".SetValue('N1');\n";

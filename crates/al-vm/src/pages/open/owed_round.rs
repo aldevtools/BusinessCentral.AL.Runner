@@ -154,9 +154,8 @@ impl Session {
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         let h = host.borrow();
         if h.mode != PageMode::View {
-            let went_to_key = |c: &TreeCall| {
-                c.part.is_none() && c.call == TestCall::Page(PageMethod::GoToKey) && !c.no && !c.failed
-            };
+            let went_to_key =
+                |c: &TreeCall| c.part.is_none() && c.call == TestCall::Page(PageMethod::GoToKey) && !c.no && !c.failed;
             return Ok(h.mode == PageMode::Edit
                 && h.tree_calls.iter().any(went_to_key)
                 && self.declares(child, "onfindrecord"));
