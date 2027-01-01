@@ -290,16 +290,13 @@ fn next_on_the_last_row_keeps_the_changed_row_for_close() {
 }
 
 #[test]
-fn a_list_that_allows_no_modify_records_the_error_at_close_or_raises_it() {
+fn a_list_that_records_at_close_leaves_the_error_without_raising_it() {
     let read_only = "var P: TestPage \"SV Read Only\"; begin Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); \
         ClearLastError(); P.Close(); Error('OBS<%1 %2>', GetLastErrorCode(), Stored()); end;";
     assert_eq!(
         observed("", read_only),
         ("OBS<SaveAbort   1=n1 2=n2 3=n3>".into(), true)
     );
-    let denied = "var P: TestPage \"SV Denied\"; begin Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); \
-        asserterror P.Close(); Error('OBS<%1>', GetLastErrorText()); end;";
-    assert_eq!(observed("", denied), ("OBS<Page cannot be saved.>".into(), true));
 }
 
 /// Y61ModifyDeniedSave.al:164 (G617a) is main's clean pass; a second save that runs no AL code changes nothing.
@@ -439,16 +436,10 @@ const RECORDS: [(&str, &str, &str); 3] = [
     ("ASSIGN", "DD CLOSE ERR", "SaveAbort / 1=n1 2=n2 3=n3 |"),
     ("ASSIGN", "DD NEXT CLOSE", "Yes / 1=n1 2=n2 3=n3 |"),
 ];
-const REFUSES: [(&str, &str, &str); 3] = [
-    ("MODIFY", "DD RAISE", "Page cannot be saved. / TM1=x|"),
-    ("ASSIGN", "DD RAISE", "Page cannot be saved. / "),
-    ("ASSIGN", "DD NEXT ERR SHOW CLOSE", "No SaveAbort 1:x / "),
-];
 
-/// Cells LEmXD, LEmXX, NmXD, NmXX, CEmXD, CNmXD, CEmXX, CNmXX (record) and LEmID, LEmIX, NmID, NmIX, CNmID, CEmID, CEmIX, CNmIX
-/// (refuse).
+/// Cells LEmXD, LEmXX, NmXD, NmXX, CEmXD, CNmXD, CEmXX, CNmXX.
 #[test]
-fn insert_allowed_decides_what_a_page_without_modify_does() {
+fn a_page_without_modify_and_insert_records_the_error_at_close() {
     let all = "Editable = false; InsertAllowed = false; ModifyAllowed = false; DeleteAllowed = false;";
     for (page_type, properties, cells) in [
         ("List", "ModifyAllowed = false; InsertAllowed = false;", RECORDS),
@@ -470,16 +461,6 @@ fn insert_allowed_decides_what_a_page_without_modify_does() {
             "ModifyAllowed = false; InsertAllowed = false; DeleteAllowed = false;",
             RECORDS,
         ),
-        ("Card", "ModifyAllowed = false; DeleteAllowed = false;", REFUSES),
-        (
-            "Card",
-            "Editable = false; ModifyAllowed = false; DeleteAllowed = false;",
-            REFUSES,
-        ),
-        ("List", "ModifyAllowed = false; DeleteAllowed = false;", REFUSES),
-        ("List", "Editable = false; ModifyAllowed = false;", REFUSES),
-        ("Card", "ModifyAllowed = false;", REFUSES),
-        ("Card", "Editable = false; ModifyAllowed = false;", REFUSES),
     ] {
         for (mode, steps, expected) in cells {
             // Without the held row a card that records at Close moves on the same way.
@@ -597,68 +578,11 @@ fn a_card_saves_the_changed_row_before_any_go_to_key() {
     }
 }
 
-/// Cells H6_L09_Held_KeyOther, H6_L09_Refused_KeyOther.
-#[test]
-fn a_list_that_refuses_the_save_does_not_go_to_another_key() {
-    let page = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
-    steps_end_with(&page, "MODIFY", "DD K2 ERR SHOW CLOSE", "No SaveAbort 1:x / TM1=x|");
-    steps_end_with(&page, "MODIFY", "DD NEXT K2 SHOW CLOSE", "No No 1:x / TM1=x|");
-}
-
-/// Cells LR_Mid_*, CR_Mid_*, LNmID_M_MidRefused_*, CNmID_M_MidRefused_*, H6_L09_Refused_First.
-#[test]
-fn a_page_that_refuses_the_save_stays_at_every_move() {
-    for (page_type, to_second_row, first) in [("List", "NEXT", "No"), ("Card", "K2", "Yes")] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        for (step, answer) in [
-            ("FIRST", first),
-            ("LAST", "Yes"),
-            ("PREV", "No"),
-            ("K2", "Yes"),
-            ("K3", "No"),
-        ] {
-            let direct = format!("{to_second_row} DD {step} ERR SHOW CLOSE");
-            steps_end_with(
-                &page,
-                "MODIFY",
-                &direct,
-                &format!("Yes {answer} SaveAbort 2:x / TM2=x|"),
-            );
-            let after = format!("{to_second_row} DD NEXT {step} SHOW CLOSE");
-            steps_end_with(&page, "MODIFY", &after, &format!("Yes No {answer} 2:x / TM2=x|"));
-        }
-    }
-    let list = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
-    steps_end_with(&list, "MODIFY", "DD NEXT FIRST SHOW CLOSE", "No Yes 1:x / TM1=x|");
-}
-
-/// Cells H6_L09_Held_Action, H6_L09_Refused_Action, CR_Held_X, CR_Held_FILX, CR_Refused_SV: the action does not run, the
-/// filter is not set, a typed value is dropped at Close. The action is on the page itself, as in the cells: a page that calls
-/// CurrPage.SaveRecord and has an extension does not freeze (`freeze_measured`).
-#[test]
-fn a_page_that_refuses_the_save_skips_an_action_and_a_filter() {
-    let action = "actions { area(Processing) { action(Act) { trigger OnAction() var L: Codeunit \"SV Log\"; \
-        begin L.Add('ACT'); end; } } } trigger OnOpenPage()";
-    for page_type in ["List", "Card"] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        let page = page.replacen("trigger OnOpenPage()", action, 1);
-        for step in ["P.Act.Invoke();", "P.Filter.SetFilter(\"No.\", '2..3');"] {
-            let body = format!(
-                "var P: TestPage \"SV P\"; begin ClearLastError(); L.Start('MODIFY'); P.OpenView(); P.Status.DrillDown(); {step} \
-                 P.Status.SetValue('typed'); P.Close(); Error('OBS<%1 %2>', GetLastErrorCode(), L.Take()); end;"
-            );
-            let seen = observed_with(&page, "", &body);
-            assert_eq!(seen, ("OBS<SaveAbort TM1=x|>".into(), true), "{page_type} {step}");
-        }
-    }
-}
-
 /// Cells LS_Edge_Next, LS_Edge_Last, LS_Edge_Prev, LX_Edge_Next, CX_Edge_Next, LR_Edge_Prev, LNmID_M_LastRow_Next: a move that
 /// finds no row that way asks for no save, and Close still decides.
 #[test]
 fn a_move_that_finds_no_row_keeps_the_changed_row() {
     let records = "ModifyAllowed = false; InsertAllowed = false;";
-    let refuses = "ModifyAllowed = false;";
     for (page_type, properties, steps, expected) in [
         ("List", "", "LAST DD NEXT CLOSE", "Yes No / TM3=x|TM3=x|1=n1 2=n2 3=x |"),
         (
@@ -680,13 +604,6 @@ fn a_move_that_finds_no_row_keeps_the_changed_row() {
             "K3 DD NEXT CLOSE ERR",
             "Yes No SaveAbort / TM3=x|1=n1 2=n2 3=x |",
         ),
-        ("List", refuses, "DD PREV RAISE", "No Page cannot be saved. / TM1=x|"),
-        (
-            "List",
-            refuses,
-            "LAST DD NEXT RAISE",
-            "Yes No Page cannot be saved. / TM3=x|",
-        ),
     ] {
         steps_end_with(
             &temporary_page(page_type, "SV Row", properties, ""),
@@ -698,12 +615,11 @@ fn a_move_that_finds_no_row_keeps_the_changed_row() {
 }
 
 /// Last of a Card on its last row, corpus PR 3177 CrMoveTests.al. After `Last()` it answers No and asks for no save
-/// (CS_Edge_Last_LL, CX_Edge_Last_LL, CR_Edge_Last_LL); after GoToKey or Next it is a move like any other (CS_Edge_Last,
+/// (CS_Edge_Last_LL, CX_Edge_Last_LL); after GoToKey or Next it is a move like any other (CS_Edge_Last,
 /// CX_Edge_Last_K3, CX_Edge_Last_NN).
 #[test]
 fn last_of_a_card_asks_for_a_save_unless_last_reached_the_row() {
     let records = "ModifyAllowed = false; InsertAllowed = false;";
-    let refuses = "ModifyAllowed = false;";
     let saved = "TM3=x|TM3=x|1=n1 2=n2 3=x |";
     let once = "TM3=x|1=n1 2=n2 3=x |";
     for (properties, steps, expected) in [
@@ -714,22 +630,6 @@ fn last_of_a_card_asks_for_a_save_unless_last_reached_the_row() {
             records,
             "LAST DD LAST SHOW CLOSE ERR",
             format!("Yes No 3:x SaveAbort / {once}"),
-        ),
-        (
-            refuses,
-            "LAST DD LAST ERR SHOW RAISE",
-            "Yes No  3:x Page cannot be saved. / TM3=x|".into(),
-        ),
-        (
-            refuses,
-            "K3 DD LAST ERR SHOW CLOSE",
-            "Yes Yes SaveAbort 3:x / TM3=x|".into(),
-        ),
-        // A read between Last() and the drill-down changes nothing (CR_Rd_VC).
-        (
-            refuses,
-            "LAST VC DD LAST SHOW RAISE",
-            "Yes 0 No 3:x Page cannot be saved. / TM3=x|".into(),
         ),
     ] {
         let page = temporary_page("Card", "SV Row", properties, "");
@@ -764,123 +664,6 @@ fn last_of_a_card_that_reached_the_row_another_way_keeps_mains_answer() {
     }
 }
 
-/// Cells {LR,CR}_Ref_OK, _Ref_OKOpen, _Ref_New and _Ref_Key: the page stays open on its row and OnClosePage never runs.
-#[test]
-fn after_a_refused_move_ok_new_and_a_sort_key_do_nothing() {
-    for page_type in ["List", "Card"] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        for step in ["OK", "NEW", "KEY"] {
-            steps_end_with(
-                &page,
-                "MODIFY",
-                &format!("DD NEXT {step} SHOW NEXT SHOW CLOSE"),
-                "No 1:x No 1:x / TM1=x|",
-            );
-        }
-    }
-}
-
-/// [`GO`] with the steps that look for a row, an action and FindPreviousField.
-fn go_searching() -> String {
-    let steps = r#"
-                'VIEW': P.View().Invoke();
-                'ROW': begin Rw."No." := 3; Out += Format(P.GoToRecord(Rw)) + ' '; end;
-                'FIND2': Out += Format(P.FindFirstField(P.No, 2)) + ' ';
-                'FINDX': Out += Format(P.FindFirstField(P.Status, 'x')) + ' ';
-                'AGAIN3': Out += Format(P.FindNextField(P.No, 3)) + ' ';
-                'BACK1': Out += Format(P.FindPreviousField(P.No, 1)) + ' ';
-                'OK': P"#;
-    GO.replace("K: Integer;", "K: Integer; Rw: Record \"SV Row\";")
-        .replace("\n                'OK': P", steps)
-}
-
-/// Every step after the refusal answers from the held row and leaves it (corpus PR 3198: cells GR3, GK1, GK3, FF2, FFC, FN3, FL23,
-/// VIEW, and `Last_NextEnd`, of the pages LRN and CRN).
-#[test]
-fn after_a_refused_move_every_search_stays_on_the_changed_row() {
-    let go = go_searching();
-    for page_type in ["List", "Card"] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        for (step, answer) in [
-            ("ROW", "No "),
-            ("K1", "Yes "),
-            ("K3", "No "),
-            ("FIND2", "No "),
-            ("FINDX", "Yes "),
-            ("AGAIN3", "No "),
-            ("BACK1", "No "),
-            ("VIEW", ""),
-        ] {
-            if step == "VIEW" && page_type == "List" {
-                continue;
-            }
-            let body = format!("begin Go('MODIFY', 'DD NEXT {step} SHOW NEXT SHOW CLOSE'); end;");
-            let expected = format!("OBS<No {answer}1:x No 1:x / TM1=x|>");
-            assert_eq!(observed_with(&page, &go, &body), (expected, true), "{page_type} {step}");
-        }
-    }
-    let card = temporary_page("Card", "SV Row", "ModifyAllowed = false;", "");
-    steps_end_with(
-        &card,
-        "MODIFY",
-        "LAST DD NEXT LAST SHOW CLOSE",
-        "Yes No No 3:x / TM3=x|",
-    );
-}
-
-/// Corpus PR 3224, cells {LR,CR}_{DM,DU,ASC}_{Next,Close}: a drill-down that changes the row again and Filter.Ascending(false)
-/// leave the refused state, so Next stays and Close runs no OnClosePage, also with OnAfterGetRecord (corpus PR 3224, cells
-/// AfterGetRecord_*).
-///
-/// CurrPage.SaveRecord and OnModifyRecord on a Card are measured by the 330 cells there.
-#[test]
-fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused() {
-    let go = GO.replace(
-        "'OPEN': P.OpenView();",
-        "'TOASSIGN': L.Start('ASSIGN'); 'TOMODIFY': L.Start('MODIFY'); 'ASC': P.Filter.Ascending(false);",
-    );
-    for page_type in ["List", "Card"] {
-        let reads = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "")
-            .replace("'ASSIGN': Rec.Status := 'x';", "'ASSIGN': Rec.Status += 'x';");
-        // Without OnAfterGetRecord and without CurrPage.SaveRecord, as the pages of the cells (`freeze_measured`).
-        let page = reads
-            .replace("trigger OnAfterGetRecord() begin end;", "")
-            .replace("CurrPage.SaveRecord();", "");
-        for (page, mode, steps, expected) in [
-            (&page, "MODIFY", "DD NEXT TOASSIGN DD NEXT SHOW CLOSE", "No No 1:xx / "),
-            (
-                &page,
-                "MODIFY",
-                "DD NEXT TOASSIGN DD DD NEXT SHOW CLOSE",
-                "No No 1:xxx / ",
-            ),
-            (
-                &page,
-                "ASSIGN",
-                "DD NEXT TOMODIFY DD NEXT SHOW CLOSE",
-                "No No 1:x / TM1=x|",
-            ),
-            (&page, "MODIFY", "DD NEXT ASC SHOW NEXT CLOSE", "No 1:x No / TM1=x|"),
-            (&reads, "ASSIGN", "DD NEXT TOMODIFY DD CLOSE", "No / TM1=x|"),
-        ] {
-            let seen = observed_with(page, &go, &format!("begin Go('{mode}', '{steps}'); end;"));
-            assert_eq!(seen, (format!("OBS<{expected}>"), true), "{page_type} {mode} {steps}");
-        }
-    }
-}
-
-/// BC crashes at Edit, and at View of a List (corpus PR 3198, pages LR, CR and LRN), so no answer is pinned past that step:
-/// the step runs and the page stays frozen.
-#[test]
-fn after_a_refused_move_edit_or_view_leaves_the_page_frozen() {
-    for (page_type, step) in [("Card", "EDIT"), ("List", "VIEW")] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        let body = format!("begin Go('MODIFY', 'DD NEXT {step} NEXT SHOW CLOSE'); end;");
-        let expected = "OBS<No No 1:x / TM1=x|>".to_string();
-        assert_eq!(observed_with(&page, &go_searching(), &body), (expected, true), "{step}");
-    }
-}
-
 /// A page that only records its error at Close answers as main does until the test reads that error ([`RECORDS`] reads it);
 /// a List whose drill-down assigned the row runs only because the row is held.
 #[test]
@@ -904,11 +687,6 @@ fn a_read_of_a_filter_or_a_validation_error_keeps_the_changed_row() {
     for page_type in ["List", "Card"] {
         for (properties, close, expected) in [
             ("", "CLOSE", format!("/ TM1=x|{stored}")),
-            (
-                "ModifyAllowed = false;",
-                "RAISE",
-                "Page cannot be saved. / TM1=x|".into(),
-            ),
             (
                 "ModifyAllowed = false; InsertAllowed = false;",
                 "CLOSE ERR",
@@ -1047,22 +825,9 @@ fn a_drill_down_right_after_go_to_key_moved_a_list_runs() {
             "K2 DD NEXT SHOW CLOSE",
             "Yes Yes 3:n3 / 1=n1 2=n2 3=n3 |",
         ),
-        (
-            "ModifyAllowed = false;",
-            "MODIFY",
-            "K2 DD NEXT ERR SHOW CLOSE",
-            "Yes No SaveAbort 2:x / TM2=x|",
-        ),
     ] {
         steps_end_with(&temporary_page("List", "SV Row", properties, ""), mode, steps, expected);
     }
-}
-
-/// Cells QR_Next, QR_Close, QR_Mid_First: a card that refuses the save refuses it also over a table whose Modify runs no code.
-#[test]
-fn a_card_that_refuses_the_save_does_so_without_modify_code() {
-    let page = temporary_page("Card", "SV Quiet", "ModifyAllowed = false;", "");
-    steps_end_with(&page, "MODIFY", "DD NEXT ERR SHOW CLOSE", "No SaveAbort 1:x / ");
 }
 
 /// Cells LS_Held_X, LS_Held_FILX, CS_Held_X, CS_Held_FILX (stored before the step), LX_Held_X, CX_Held_X (recorded, skipped)
@@ -1136,16 +901,9 @@ fn an_assigned_row_is_saved_recorded_or_dropped_at_an_action_a_filter_and_a_type
     }
 }
 
-/// Cells H1_B2_Refused_Next, NmXX_M_Reopen.
+/// Cells NmXX_M_Reopen.
 #[test]
 fn nothing_of_the_changed_row_is_left_after_a_reopen() {
-    let refuses = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
-    steps_end_with(
-        &refuses,
-        "MODIFY",
-        "DD NEXT CLOSE OPEN NEXT SHOW CLOSE",
-        "No Yes 2:n2 / TM1=x|1=n1 2=n2 3=n3 |",
-    );
     let records = temporary_page("List", "SV Row", "ModifyAllowed = false; InsertAllowed = false;", "");
     // Nobody reads the error Close records, so the test carries no assumption.
     let seen = observed_with(

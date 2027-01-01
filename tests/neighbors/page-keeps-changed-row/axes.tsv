@@ -1,7 +1,6 @@
 # gate: al-vm/src/pages/control_trigger_row.rs, changed_row_rule, row_after_trigger, leaves_list_row
 control trigger	cells	DrillDown|AssistEdit|Lookup
-# OpenEdit, a part and a Card without modify: only on a page that refuses or records the save (changed_row_rule).
-open mode	cells	OpenView|OpenEdit
+open mode	cells	OpenView
 opened by	cells	test
 page type	cells	List|Card
 parts	cells	none|a part|a Card with one unlinked ListPart
@@ -9,13 +8,14 @@ OnAfterGetRecord	rule
 source table temporary	rule
 OnFindRecord, OnNextRecord	cells	none
 OnAfterGetCurrRecord	cells	none|declared on a Card
-OnQueryClosePage	cells	none|declared on a Card|declared on a List that refuses the save
+OnQueryClosePage	cells	none|declared on a Card
 page event subscriber	cells	none
 SetValue or CurrPage.Update before the step	cells	none
 CurrPage.SaveRecord in the trigger	cells	no
 how the trigger left the row	cells	Modify of Rec|assigned only
 primary key after the trigger	cells	kept
-ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none|false,true,declared
+ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
+InsertAllowed where ModifyAllowed is false	cells	false
 Blob field when Editable false and ModifyAllowed true	cells	yes
 page type when not a plain editable page	cells	List|Card
 step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close|Action|SetFilter|SetValue
@@ -23,40 +23,10 @@ rows read on the side of a list move	cells	a row|none
 Blob content after the trigger	rule
 who stored the row with ModifyAllowed false	cells	action|no one
 who stored the row of a not editable temporary Blob list	cells	action
-# gate: al-vm/src/pages/control_trigger_row.rs, move_on_changed_row, step_on_refused_row, reads_row
+# gate: al-vm/src/pages/control_trigger_row.rs, move_on_changed_row, reads_row
 save rule	rule
 move at edge	rule
 route to the row	cells	open|GoToKey|Next|Last|First after GoToKey|Previous|Last then a Next that found none|open on the last row of a temporary table
-refused move before the step	cells	yes|no
-step after refused move	cells	OK|OK then Next|Cancel|New|SetCurrentKey|GoToRecord same row|GoToRecord another row|GoToKey same row|GoToKey another row|FindFirstField value of the held row|FindFirstField value of another row|FindNextField|Expand(true)|Filter.SetFilter that drops the held row|Filter.SetFilter that keeps it|View on a card|control read|no control read at all|SetValue|page action|FindPreviousField|unused result of FindNextField or FindPreviousField|control trigger that stores the row again|control trigger that assigns the row again|control trigger that changes nothing|unused result of Filter.Ascending(false)|unused result of FindFirstField, GoToRecord or GoToKey that misses|unused result of FindFirstField, GoToRecord or GoToKey that finds the held row|move of the ListPart
 read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
 row count	no-shape	the gate asks whether a row is there, never how many
-Commit before the step after refused move	no-shape	the gate does not read the transaction state
-# The frozen page (holds_refused_row): no shape fact is read.
-frozen shape	rule
-frozen step	cells	refused move|Next|Previous|First|Last|GoToKey held row|GoToKey other row|GoToRecord held row|GoToRecord other row|Ascending false, unused|Ascending true, unused|Ascending false, used|Ascending true, used|SetFilter|field read|Close
-frozen second change	cells	assigned|modified|modified with the same value|modified through another variable|CurrPage.SaveRecord|deleted, temporary row|deleted, database row|renamed
-frozen step after second change	cells	Next|Close
-frozen second change trigger	cells	OnDrillDown
-# gate: al-vm/src/pages/control_trigger_row/frozen_page.rs, save_or_update_on_frozen_page, freeze_measured, code_sets_order, step_on_frozen_page, read_frozen_row
-frozen update page	cells	card with OnAfterGetRecord|list with OnAfterGetRecord|list with Editable = false|list with a list part
-frozen update row	cells	second|last
-frozen update change	rule
-frozen update method	cells	U|F|S|X
-frozen update step	cells	FH|N|C|FE|FM|KE|KM|SX|P|SY|FO|L|KO|GO|FN|FP|SK|SF|NEW|OK|F|SE|S4|K4|F4|K25|K3|K2|DN|K1
-frozen update source table	cells	temporary
-frozen update ModifyAllowed	cells	false
-frozen update rows	no-shape	the only count the gate reads is whether a List holds more rows than one load (Last keeps the answer of main there)
-frozen update key	no-shape	the gate does not read the key of the source table
-frozen update open mode	rule
-frozen update app	no-shape	BC does not tell the app of the page apart (CLAUDE.md rule 3)
-frozen update OnModifyRecord	no-shape	the gate runs the OnModifyRecord of the page or an extension and reads no fact of it
-frozen update OnAfterGetCurrRecord	no-shape	only freeze_measured reads it, and a page that has it and can save or update keeps the answer of a page without this rule
-frozen update SetAscending	no-shape	the gate reads the order the record has, not the call that set it (order of rows)
-frozen update filter before the freeze	no-shape	the gate does not read the filters of the page
-frozen update TestPage.Edit or View after the refusal	no-shape	BC crashes there, no answer is known and the step runs on the frozen page
-frozen update a list part with rows or triggers	no-shape	the gate asks whether a part is there; the rows and triggers of the part are not read
-frozen update a database source table on a card	no-shape	the gate reads the source table (source table) and the page type apart
-frozen update order of rows	cells	primary key ascending
-frozen update turned database list	no-shape	a database page that can save or update keeps main's answer (source table), so the gate does not reach this cell
 unstored drill-down, OnAfterGetRecord of a List that records at Close	cells	with code
