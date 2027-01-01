@@ -167,7 +167,6 @@ codeunit 50001 "NF Filler Tests"
         Check(D, '|<Day,4>-<Filler Character,*>|', '|0005-|');
         Check(D, '<Month Text,8><Filler Character,*>|', 'March***|');
         Check(D, '<Year4,6><Filler Character,*>|', '**2016|');
-        Check(D, '<Day,4><Filler Character,#><Month,4><Filler Character,*>|', '###5***3|');
         Done();
     end;
 

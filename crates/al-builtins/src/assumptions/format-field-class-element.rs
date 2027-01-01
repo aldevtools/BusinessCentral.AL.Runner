@@ -8,6 +8,7 @@ FormatFieldClassElement => {
         cases: &[
             r#"corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassInVariantNumberElement"#,
             r#"corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefClassInVariantNumberElement"#,
+            r#"corpus-pr3231:"FormatFillerElement Moments"/ElementCodesWithAWidthRaiseOnFieldClass"#,
         ],
         since: "2027-01-01",
     },

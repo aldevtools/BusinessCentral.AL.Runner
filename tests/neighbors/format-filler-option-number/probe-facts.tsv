@@ -101,3 +101,10 @@ OptionSource	FieldTableClassFieldRef	corpus-pr3231:"FormatOptionFieldClass Tests
 OptionSource	FieldTableClassFieldRefInVar	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassFieldRefInVar
 FormatString	<Integer,6><Comma,,><Filler Character,*><Decimals,4>| with Integer -123, 0, BigInteger 123	corpus-pr3231:"FormatFillerElement IntNeg"/IntegerCommaStarDecimals
 OptionElementErrorText	a raising <Text> or <Number>	NOT MEASURED
+CommaStringDecimal	other than 0	corpus-pr3231:"FormatFillerElement DecPos"/IntegerCommaStarDecimals
+CommaStringDecimal	0	NOT MEASURED refused, as on main
+OptionFiller	<Filler Character,*> alone	corpus-pr3231:"FormatFillerElement Moments"/FillerAloneOnAnOption
+FormatString	Date elements, MonthElements	corpus-pr3231:"FormatFillerElement Moments"/MonthElements
+FormatString	Date elements, WeekAndWeekdayElements	corpus-pr3231:"FormatFillerElement Moments"/WeekAndWeekdayElements
+FormatString	Date elements, QuarterAndYearElements	corpus-pr3231:"FormatFillerElement Moments"/QuarterAndYearElements
+FormatString	Time elements	corpus-pr3231:"FormatFillerElement Moments"/TimeElements
