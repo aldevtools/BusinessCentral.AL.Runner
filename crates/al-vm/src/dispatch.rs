@@ -668,12 +668,12 @@ impl Session {
             return Ok(Vec::new());
         };
         let mut targets = Vec::new();
-        let outside_a_test = !self.runs_a_test();
+        let outside_a_test = !self.runs_a_test_method();
         for s in subs {
             if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {
                 continue;
             }
-            // A shape served during a test only is not there outside one: a raise refuses (`events/during_test.rs`), and
+            // A shape served during a test method only is not there outside one: a raise refuses (`events/during_test.rs`), and
             // a raise to some subscribers only does not reach it, as one that has no code.
             if let Some(m) = outside_a_test.then(|| engine.events.outside_test_refusal(s)).flatten() {
                 if only.is_none() {

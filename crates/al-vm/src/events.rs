@@ -19,8 +19,8 @@
 //! passing cell of the pinned corpus asserts marks the entry of its shape where the program asks for its event's subscribers
 //! (`Registry::note_assumed_event`): `subscriber-publisher-by-id` (variants of corpus PR 1466's cells), `by-id-table-of-other-app`
 //! (corpus PR 2079), and the codeunit shapes of corpus PR 2092 in `by_id_codeunit.rs` (`by-id-format-address`,
-//! `by-id-system-initialization`, `by-id-dependency-codeunit`; `by-id-base-application-codeunit`, corpus PR 3273, while a test
-//! runs only, `events/during_test.rs`). Install code that reaches such a subscriber marks the tables it
+//! `by-id-system-initialization`, `by-id-dependency-codeunit`; `by-id-base-application-codeunit`, corpus PR 3273, while a `[Test]`
+//! method runs only, `events/during_test.rs`). Install code that reaches such a subscriber marks the tables it
 //! writes through al-testrun `install::assume_by_id_install_tables` (`is_by_id_install`: `subscriber-publisher-by-id`;
 //! `is_by_id_codeunit`: `by-id-codeunit-from-install`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a

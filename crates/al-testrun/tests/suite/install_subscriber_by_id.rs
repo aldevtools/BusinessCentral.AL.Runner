@@ -8,7 +8,7 @@
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
-use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
+use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun, TestRunner};
 
 /// The table "BI Inst Row" and the install subscriber that inserts its row, the publisher written as `publisher`.
 fn installer(publisher: &str) -> String {
@@ -99,6 +99,17 @@ fn result_with(
     manifests: &[Manifest],
     test: &str,
 ) -> al_testrun::runtime::TestResult {
+    result_in(apps, kinds, manifests, test, &RunOptions::default())
+}
+
+/// [`result_with`] under `options`.
+fn result_in(
+    apps: Vec<AppSource>,
+    kinds: Vec<al_sema::AppKind>,
+    manifests: &[Manifest],
+    test: &str,
+    options: &RunOptions,
+) -> al_testrun::runtime::TestResult {
     let rt = CorpusRuntime::try_run_suites_with(
         apps,
         kinds,
@@ -107,7 +118,7 @@ fn result_with(
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions::default(),
+        options,
     )
     .expect("runs");
     rt.results()
@@ -392,6 +403,63 @@ fn a_base_application_event_raised_outside_a_test_does_not_reach_a_bare_id_subsc
         assert!(
             !r.assumptions.contains(&Assumption::ByIdCodeunitFromInstall),
             "{name}: {:?}",
+            r.assumptions
+        );
+    }
+}
+
+/// Only the call of a `[Test]` method serves the shape. The login code that sets WorkDate, the test runner's triggers around a
+/// method and the test codeunit's own OnRun have no cell: the raise refuses there (al-runner issue 12978).
+#[test]
+fn a_base_application_event_raised_around_a_test_method_does_not_reach_a_bare_id_subscriber() {
+    const RAISE: &str = r#"var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;
+    let work_date = format!(
+        r#"codeunit 40 LogInManagement
+{{
+    procedure GetDefaultWorkDate(): Date
+    {RAISE}
+}}"#
+    );
+    let runner = |trigger: &str, result: &str| {
+        format!(
+            r#"codeunit 50275 "BI Runner"
+{{
+    Subtype = TestRunner;
+    trigger OnRun() begin Codeunit.Run(50274); Codeunit.Run(50276); end;
+    trigger {trigger}(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; Permissions: TestPermissions{result}
+    {RAISE}
+}}"#
+        )
+    };
+    let before = runner("OnBeforeTestRun", "): Boolean").replace("P.Raise(); end;", "P.Raise(); exit(true); end;");
+    let after = runner("OnAfterTestRun", "; Success: Boolean)");
+    let on_run = format!(
+        r#"codeunit 50276 "BI OnRun Tests"
+{{
+    Subtype = Test;
+    trigger OnRun()
+    {RAISE}
+    [Test] procedure OnRunRow() var R: Record "BI Ping Row"; begin if not R.Get(9) then Error('no ping row'); end;
+}}"#
+    );
+    let cases = [
+        ("WorkDate", work_date, None, "ReadsPing"),
+        ("OnBeforeTestRun", before, Some(50275), "ReadsPing"),
+        ("OnAfterTestRun", after, Some(50275), "Unrelated"),
+        ("OnRun", on_run, None, "OnRunRow"),
+    ];
+    for (name, extra, test_runner, test) in cases {
+        let (mut apps, kinds, manifests) = base_application_raise("BI Nothing", "");
+        apps[0].files.push(("extra.al".into(), extra));
+        let options = RunOptions {
+            test_runner: test_runner.map_or(TestRunner::default(), TestRunner::Codeunit),
+            ..RunOptions::default()
+        };
+        let r = result_in(apps, kinds, &manifests, test, &options);
+        assert!(
+            !matches!(r.outcome, Outcome::Pass),
+            "{name}: {:?}, {:?}",
+            r.outcome,
             r.assumptions
         );
     }

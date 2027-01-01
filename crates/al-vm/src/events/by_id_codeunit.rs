@@ -19,7 +19,7 @@
 //!   cells :149 and :168 observe it and fail there, so a dependency app's subscriber keeps main's refusal.
 //!
 //! - Every other integration event of a Base Application codeunit, and "Format Address" with unequal Skip flags
-//!   (`by-id-base-application-codeunit`, corpus PR 3273), while a test runs only ([`served_during_a_test_only`]).
+//!   (`by-id-base-application-codeunit`, corpus PR 3273), while a `[Test]` method runs only ([`served_during_a_test_only`]).
 //!
 //! The Skip flags of the attribute are `false, false` or `true, true` in every cell of corpus PR 2092 (`SI` and `SN` against `I`
 //! and `N`): for a dependency codeunit and "System Initialization" mixed flags are not measured and refuse. Not measured, so
@@ -74,8 +74,8 @@ pub(super) fn measured<'a>(
     microsoft_event(p, (subscriber_app, publisher_app), (event, equal_skip_flags(args)))
 }
 
-/// The subscribers of the shape of `entry` run only while a test does (`during_test.rs`): the Base Application codeunits. No cell
-/// raises their events from install code or from the code that opens the company (al-runner issue 12978).
+/// The subscribers of the shape of `entry` run only while a `[Test]` method does (`during_test.rs`): the Base Application
+/// codeunits. No cell raises their events anywhere else (al-runner issue 12978).
 pub(super) fn served_during_a_test_only(entry: Assumption) -> bool {
     entry == Assumption::ByIdBaseApplicationCodeunit
 }

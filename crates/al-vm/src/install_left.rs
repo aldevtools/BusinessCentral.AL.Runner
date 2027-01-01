@@ -233,6 +233,7 @@ impl Session {
             var_alias_watch: _,
             tx_model: _,
             in_test_codeunit: _,
+            in_test_method: _,
             isolation_from_hub: _,
             on_test_runner_hub: _,
             hub_disabled: _,
