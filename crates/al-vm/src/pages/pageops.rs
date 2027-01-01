@@ -870,7 +870,7 @@ impl Session {
             PageMethod::GoToKey => {
                 self.require_open(st)?;
                 self.blank_key_host_move(st, PageMethod::GoToKey)?;
-                self.page_go_to_key_captions(st, args)
+                self.test_go_to_key(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;

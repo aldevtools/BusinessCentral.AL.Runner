@@ -88,7 +88,8 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> SearchEq {
         _ if same => SearchEq::Assumed(true),
         // Two variables without a node, or two documents filled without an assignment, are another value for BC, but two
         // elements of one array are the same one (*_Search_OtherUnassigned, XmlDocumentList_Search_FilledArrayElement), and
-        // the runner has one cell for each.
+        // the runner has one cell for each. Only the elements of an array of XmlDocument are one cell (`shared_elements.rs`):
+        // they are `same` above.
         (Held::Nothing | Held::Node(true), Held::Nothing | Held::Node(true)) => SearchEq::Refused(MAYBE_ONE_ARRAY),
         (Held::Node(_), Held::Node(_)) if maybe_one_declaration(a, b) => SearchEq::Refused(MAYBE_ONE_DECLARATION),
         // *_SameContentOther* of "COL List Search Xml"; in the probe also the other node types, XmlElementList_Search_AfterEdit

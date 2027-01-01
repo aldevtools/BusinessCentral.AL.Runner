@@ -2056,7 +2056,7 @@ impl Session {
     }
 
     /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
-    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+    pub(super) fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let wanted = self.table(&rec)?.keys[0].len();
         if given != wanted && (st.borrow().host.is_some() || given > wanted) {
@@ -2069,7 +2069,7 @@ impl Session {
     }
 
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
-    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+    pub(super) fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
         if !found && !result_used {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
         }
