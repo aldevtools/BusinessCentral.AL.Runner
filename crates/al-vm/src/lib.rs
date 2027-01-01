@@ -280,7 +280,6 @@ mod xrec_blobs;
 pub use install_facts::{InstallFacts, OpenedByOthers};
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
-pub use transaction_type::TypeLeft;
 pub use transactions::TxModel;
 pub use ui::{UiHandler, UiKind, Unexecuted};
 

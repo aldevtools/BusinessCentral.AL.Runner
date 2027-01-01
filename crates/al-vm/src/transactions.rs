@@ -1104,7 +1104,7 @@ impl Session {
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
-        // The commit is no step of the test: a test's end asks what ran before it (`Session::type_left_like_the_cells`).
+        // The commit is no step of the test: a test's end asks what ran before it (`Session::note_type_left`).
         let steps = self.tx_steps();
         self.note_commit_for_version_entries();
         self.note_row_locks_commit();

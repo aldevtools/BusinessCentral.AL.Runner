@@ -52,6 +52,8 @@ pub(crate) struct TxState {
     /// The type when all test methods shared one and no report changed it: where `transaction_type` is the same UpdateNoLocks,
     /// it rests on no assumption (`Session::mark_carried_type`).
     pub(crate) one_type: i32,
+    /// How the test method that ends now ended, until `Session::test_method_ended`.
+    pub(crate) left: crate::transaction_type::TypeLeft,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
@@ -644,6 +646,7 @@ impl TxState {
             type_origin: Default::default(),
             none_type: Default::default(),
             one_type: 0,
+            left: Default::default(),
             test_ended: false,
             runner_tx_rolled_back: false,
             lock_timeout: true,

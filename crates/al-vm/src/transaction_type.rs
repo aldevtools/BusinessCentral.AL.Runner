@@ -53,7 +53,7 @@ fn cannot_change_type(from: i32, new: i32) -> Signal {
 pub(crate) struct TypeOrigin {
     /// The assumptions the value went through, every one of them (a carried type a Commit then kept rests on both).
     pub(crate) marks: al_builtins::assumptions::HitBits,
-    /// The running test method set the type, or kept it with a Commit, as the cells do ([`Session::type_left_like_the_cells`]).
+    /// The running test method set the type, or kept it with a Commit, as the cells do ([`Session::note_type_left`]).
     pub(crate) own: bool,
 }
 
@@ -134,8 +134,13 @@ pub(crate) struct OwnCalls {
     asked: u64,
 }
 
-/// The type a test method left as the cells do, taken before the test runner's step after it.
-pub struct TypeLeft(i32, TypeOrigin);
+/// A test method that ended, taken before the test runner's step after it (`TxState::left`). The default: one that did not begin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) struct TypeLeft {
+    model: TxModel,
+    /// The type it left and what it rests on, when it ended as the cells do.
+    pinned: Option<(i32, TypeOrigin)>,
+}
 
 /// Which database calls ran in the open transaction (`OpenTx::calls`): whether a CurrentTransactionType set after them is the
 /// cell of corpus:"TxS Set After Call". Only a transaction seen from its start to the set, with the one call of the cells and
@@ -952,29 +957,31 @@ impl Session {
         self.tx.open.runner_tx = !self.tx.test_ended;
     }
 
-    /// The type a test method under `model` leaves when the cells read it after one that ended like it. Asked when the method
-    /// passed, before the test runner's step after it (which writes its log and commits). The cells read the type after a test
+    /// A test method under `model` ends, before the test runner's step after it (which writes its log and commits). The cells read the type after a test
     /// that set it in its own code last: a Browse, a Snapshot, a Report and an Update
     /// (corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType, corpus:"TxU Type Next Test"/TxN04_StartsWithSnapshot,
     /// corpus:"TxU Type Next Test"/TxN06_StartsWithReport,
     /// corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction), after a Browse with a read after
     /// it (corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead) and after a Snapshot a Commit kept
     /// (corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept).
-    pub fn type_left_like_the_cells(&self, model: TxModel) -> Option<TypeLeft> {
+    pub fn note_type_left(&mut self, model: TxModel, like_the_cells: bool) {
         let (ty, origin) = (self.tx.transaction_type, self.tx.type_origin);
         let steps = self.tx_steps();
         let last = steps == TxSteps::Nothing || (ty == BROWSE && steps == FIND_AS_CONDITION);
         // The locks end with the Commit at the end of the test, which `last_commit_wrote` tells of.
-        let like = last && origin.own && !self.tx.last_commit_wrote;
-        (model == TxModel::AutoCommit && like).then_some(TypeLeft(ty, origin))
+        let like = like_the_cells && last && origin.own && !self.tx.last_commit_wrote;
+        self.tx.left = TypeLeft {
+            model,
+            pinned: (model == TxModel::AutoCommit && like).then_some((ty, origin)),
+        };
     }
 
     /// A test method of this codeunit has ended (the test runner, after its step after the method): the next one starts with
-    /// the type it left. `pinned`: [`Self::type_left_like_the_cells`], `None` for a test that did not pass or ran under another
-    /// TestIsolation than the Codeunit of the cells. Any other type rests on
+    /// the type it left. A type it left as the cells do ([`Self::note_type_left`]) stays pinned. Any other type rests on
     /// `transaction-type-carries-to-next-test`: it carries, but the test after one under TransactionModel None starts with
     /// UpdateNoLocks, and the type of the None test waits for the next of its kind ([`Self::carried_type_under`]).
-    pub fn test_method_ended(&mut self, model: TxModel, pinned: Option<TypeLeft>) {
+    pub fn test_method_ended(&mut self) {
+        let TypeLeft { model, pinned } = std::mem::take(&mut self.tx.left);
         self.tx.test_ended = true;
         self.tx
             .plain_reports
@@ -982,7 +989,7 @@ impl Session {
             .for_each(|(_, earlier)| *earlier = true);
         match pinned {
             // What the runner's step did to the type (a Commit of its own) is part of the cells.
-            Some(TypeLeft(ty, origin)) if ty == self.tx.transaction_type && ty != TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
+            Some((ty, origin)) if ty == self.tx.transaction_type && ty != TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
                 self.tx.type_origin = origin;
             }
             _ => self.mark_carried_type(),
