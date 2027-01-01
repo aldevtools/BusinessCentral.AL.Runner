@@ -52,6 +52,19 @@ const MEASURED_APPS: [&str; 5] = [
 ];
 
 impl Session {
+    /// Before the rows of `company` go with its Company row: marks the tables of [`CORPUS_OTHER_COMPANY`] that hold a write
+    /// (`MemStore::note_written`, which a rollback undoes and every copy of the store carries). A table written in the
+    /// transaction that deletes the company keeps its rows on BC when the company is inserted again (assumption
+    /// `other-company-empty-tables`).
+    pub(super) fn note_writes_before_delete(&mut self, company: &str) {
+        if company != CORPUS_OTHER_COMPANY {
+            return;
+        }
+        for object in self.store.objects_written_in(company) {
+            self.store.note_written(object);
+        }
+    }
+
     /// Whether the per-company table `t` of a dependency app holds no row in `company` of the corpus CI database, which a
     /// run without test data models. An answer the sweep alone gives marks its assumption.
     pub(super) fn empty_in_corpus_other_company(&self, company: &str, t: &TableDef) -> bool {
@@ -84,9 +97,11 @@ impl Session {
         };
         let sweep = &found.value;
         // Deleted and inserted again, the company is a new one: each swept table is empty there, also those that held rows
-        // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
+        // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession), and also for a record switched
+        // before the delete. A table written before the delete can keep its rows on BC
+        // ([`Session::note_writes_before_delete`]), so the sweep does not answer it.
         let empty = match self.store.company_was_dropped(company) {
-            true => sweep.looked_at(id),
+            true => sweep.looked_at(id) && !self.store.was_written(t.object),
             false => sweep.found_empty(id),
         };
         if empty {
