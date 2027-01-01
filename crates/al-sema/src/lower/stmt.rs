@@ -647,7 +647,8 @@ impl Lowerer<'_> {
     /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
     /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
     /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
-    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
+    /// and its siblings _2 to _4). Mode 0: the places always hold. Mode 3: they always hold and the field has an
+    /// AutoFormatExpression (`al-builtins` `format_decimal_field`). `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -665,7 +666,7 @@ impl Lowerer<'_> {
         let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
         // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
         if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
-            return Some(("2:2".into(), 0));
+            return Some(("2:2".into(), 3));
         }
         // An amount without an expression and a unit amount with a blank one win over DecimalPlaces as they do without it
         // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
@@ -675,7 +676,7 @@ impl Lowerer<'_> {
                 prop("AutoFormatExpression").as_deref(),
             ) {
                 (Some("1"), None) => return Some(("2:2".into(), 1)),
-                (Some("2"), Some("''")) => return Some(("2:5".into(), 0)),
+                (Some("2"), Some("''")) => return Some(("2:5".into(), 3)),
                 _ => {}
             }
         }
@@ -687,20 +688,21 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
-            return Some((p.replace(' ', ""), 0));
-        }
         let expr = prop("AutoFormatExpression");
+        let auto_formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10")) && expr.is_some();
+        let held = if auto_formatted { 3 } else { 0 };
+        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
+            return Some((p.replace(' ', ""), held));
+        }
         match prop("AutoFormatType").as_deref() {
             Some("10") => {
                 let text = expr?;
                 let rest = text.split("<Precision,").nth(1)?;
                 let p = rest.split('>').next()?.trim().to_string();
-                digits(&p).then_some((p, 0))
+                digits(&p).then_some((p, 3))
             }
-            Some("1") if expr.as_deref() == Some("''") => Some(("2:2".into(), 0)),
             Some("1") if expr.is_none() => Some(("2:2".into(), 1)),
-            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 0)),
+            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 3)),
             Some("2") if expr.is_none() => Some(("2:5".into(), 2)),
             _ => None,
         }
@@ -829,6 +831,7 @@ impl Lowerer<'_> {
                     })
                 });
                 let sub = Subscription {
+                    word: publisher.split_once("::").map_or("", |(word, _)| word.trim()),
                     event: args.get(2).map_or("", String::as_str),
                     element: args.get(3).map_or("", String::as_str),
                     manual,
@@ -908,7 +911,7 @@ impl Lowerer<'_> {
         if !self.emit_pos {
             return None;
         }
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         self.add_pos(start, end).map(ir::Stmt::Pos)
     }
 
@@ -1286,26 +1289,10 @@ impl Lowerer<'_> {
                 })()
             }
             CaseStmt => self.case(&kids),
-            // `with Rec do Stmt`: the names the checker took from the record read and write that record
-            // (corpus:"LT P114 With Statement",
-            // corpus:"LT WithN"). The record is read as a place each time.
-            WithStmt => {
-                self.has_with = true;
-                let start = usize::from(n.text_range().start());
-                let place = match self.ty_ref(&kids[0]) {
-                    Ty::Record { .. } => self.place(&kids[0]),
-                    other => Err(format!("with on a value of type {other} is not lowered (only records)")),
-                };
-                match place {
-                    Ok(p) => {
-                        self.with_places.insert(start, p);
-                        let body = self.stmt_or_empty(kids.get(1));
-                        self.with_places.remove(&start);
-                        return body;
-                    }
-                    Err(e) => Err(e),
-                }
-            }
+            WithStmt => match self.with_stmt(n, &kids) {
+                Ok(body) => return body,
+                Err(e) => Err(e),
+            },
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
@@ -1404,7 +1391,7 @@ impl Lowerer<'_> {
     /// Where statement `n` starts, without adding it to the routine's positions.
     fn src_pos(&self, n: &SyntaxNode) -> Option<ir::SrcPos> {
         let lines = self.lines.as_ref()?;
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         let (line, col) = lines.locate(start);
         let (end_line, _) = lines.locate(end.saturating_sub(1).max(start));
         Some(ir::SrcPos {
@@ -1582,6 +1569,7 @@ impl Lowerer<'_> {
                     self.declared_in_both_proc(self.oi, *offset)?;
                     let value = self.expr(&kids[1])?;
                     let value = self.convert_to(&params[0].ty, self.ty_ref(&kids[1]), value)?;
+                    let value = super::convert::checked_store(value);
                     self.calls.push((self.oi, routine));
                     let try_call = self.routine_has_attribute(self.oi, routine, &["tryfunction"]);
                     return Ok(ir::Stmt::Expr(ir::Expr::Call {
@@ -1791,6 +1779,11 @@ impl Lowerer<'_> {
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
+            if target_ty == Ty::Variant && is_variable_place(&place) && self.reads_interface(&kids[1]).is_some() {
+                // Returns before the text constant path, which asks this for every other value into a Variant.
+                self.multi_extends_into_variant(&target_ty, &kids[1])?;
+                return self.assign_interface_to_variant(place, value);
+            }
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
                 (Ty::Object(ObjKind::Interface, _), Ty::Object(ObjKind::Interface, _)) => {
                     Some("Interface.AssertAssigned#1")
@@ -1844,6 +1837,11 @@ impl Lowerer<'_> {
             _ if variant_into_text_field || byte_into_text_char => value,
             Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
+        };
+        // A table field is the only assigned destination with a length that a `SkuId` is measured into.
+        let value = match place {
+            ir::Place::Field(..) => super::convert::checked_store(value),
+            _ => value,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {

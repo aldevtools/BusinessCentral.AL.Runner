@@ -314,6 +314,9 @@ impl Session {
                 }
                 Some(Value::Integer(n)) if *n > 0 => {
                     if self.global_language() != *n {
+                        if let Err(refused) = self.refuse_language_change_in_measured_start("GlobalLanguage") {
+                            return Some(Err(refused));
+                        }
                         self.events.caption_context_revision += 1;
                     }
                     self.set_language_in_call(*n);
@@ -331,12 +334,14 @@ impl Session {
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.0 += 1;
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.1 += 1;
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).
@@ -574,7 +579,7 @@ impl Session {
         if rec.borrow().temporary {
             return (Vec::new(), Vec::new());
         }
-        if self.bulk_modify || changed(t, stored, &rec.borrow().fields) {
+        if self.bulk_modify.is_some() || changed(t, stored, &rec.borrow().fields) {
             return (self.stamp_modified_pair(t, rec), Vec::new());
         }
         let keep: Vec<(u32, Value)> = [SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY]

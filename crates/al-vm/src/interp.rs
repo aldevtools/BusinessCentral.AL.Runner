@@ -356,22 +356,7 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         let own = self.clear_all_unwatched(&f.instance, f)?;
         let globals = f.instance.borrow().globals.clone();
-        let site = crate::clear_shared_codeunit::ClearAllSite {
-            instance: &f.instance,
-            object: f.object,
-            routine: f.routine,
-            locals: &f.locals,
-            globals: &globals,
-        };
-        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
-        let in_place: Vec<usize> = keep
-            .iter()
-            .copied()
-            .chain(self.bound_temp_stores(object, &site, &keep))
-            .collect();
-        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
-        keep.extend(self.clear_all_in_place(object, &site, &keep)?);
+        let keep = self.clear_all_keep(object, &f.instance, f, &globals, keep)?;
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         self.marked_wrote(&f.instance);
         self.clear_all_store(own, &keep, TempRecords::KeepTables(&kept_tables))?;
@@ -417,52 +402,62 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `keep`, with the globals of `instance` (of object `owner`, values `globals`) whose codeunit instance the `ClearAll()`
+    /// in `f` resets in place. The one path for the running object and for the other part of a table record.
+    fn clear_all_keep(
+        &mut self,
+        owner: usize,
+        instance: &Rc<RefCell<Instance>>,
+        f: &Frame,
+        globals: &[Value],
+        mut keep: Vec<usize>,
+    ) -> Result<Vec<usize>, Signal> {
+        let (object, routine, locals) = (f.object, f.routine, &f.locals);
+        let site = crate::clear_shared_codeunit::ClearAllSite {
+            instance,
+            object,
+            routine,
+            locals,
+            globals,
+        };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let stores = self.bound_temp_stores(owner, &site, &keep);
+        let in_place = [keep.as_slice(), &stores].concat();
+        keep.extend(self.clear_all_bound_globals(globals, &in_place, Some(owner))?);
+        keep.extend(self.clear_all_in_place(owner, &site, &keep)?);
+        Ok(keep)
+    }
+
     /// The globals (not in `keep`) that `ClearAll()` leaves pointing at their instance because the instance is bound by
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (the file header of corpus:"EVT BindSub ClearAll Tests", ClearAll_HolderWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_TestCodeunitWithBoundGlobal_Binding; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
-    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual").
-    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
-    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
-    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
+    /// Pinned here for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
+    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual"). Any other shape goes
+    /// to the one rule (`clear_all_shared_instance`); where that does not cover it, [`Session::bound_text_only`] refuses.
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
         owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
-        let refuse = || {
-            Err(Signal::Unsupported(
-                "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)"
-                    .into(),
-            ))
-        };
         let mut kept = Vec::new();
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) || !self.holds_bound_codeunit(v) {
                 continue;
             }
-            let Value::Codeunit(rc) = v else { return refuse() };
-            let Some(owner) = owner else { return refuse() };
-            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
-                return Err(refusal);
-            }
-            let object = rc.borrow().object as usize;
+            let rc = match self.bound_text_only(owner, i, v) {
+                Ok(rc) => rc,
+                Err(refusal) => match owner {
+                    Some(owner) if self.clear_all_shared_instance(owner, i, v)? => {
+                        kept.push(i);
+                        continue;
+                    }
+                    _ => return Err(refusal),
+                },
+            };
             let engine = self.engine.clone();
-            let o = &engine.program.objects[object];
-            if o.rec_slot.is_some() {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)"
-                        .into(),
-                ));
-            }
-            if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)"
-                        .into(),
-                ));
-            }
+            let o = &engine.program.objects[rc.borrow().object as usize];
             let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
@@ -473,6 +468,32 @@ impl Session {
             kept.push(i);
         }
         Ok(kept)
+    }
+
+    /// The bound instance of `v`, global `i` of `owner`, when it has the pinned shape of
+    /// [`Session::clear_all_bound_globals`], else the refusal that names what it has instead.
+    fn bound_text_only(&self, owner: Option<usize>, i: usize, v: &Value) -> Result<Rc<RefCell<Instance>>, Signal> {
+        let refuse = |why: &'static str| Err(Signal::Unsupported(why.into()));
+        let unpinned =
+            "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)";
+        let (Value::Codeunit(rc), Some(owner)) = (v, owner) else {
+            return refuse(unpinned);
+        };
+        if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+            return Err(refusal);
+        }
+        let o = &self.engine.program.objects[rc.borrow().object as usize];
+        if o.rec_slot.is_some() {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)",
+            );
+        }
+        if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)",
+            );
+        }
+        Ok(rc.clone())
     }
 
     /// The rest of `ClearAll()` in a table or a table extension: the globals of the other instances of the record
@@ -515,7 +536,9 @@ impl Session {
             let temp = TempRecords::Refuse(
                 "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)",
             );
-            self.clear_all_store(unwatched, &slots(o), temp)?;
+            let globals = inst.borrow().globals.clone();
+            let keep = self.clear_all_keep(o, &inst, f, &globals, slots(o))?;
+            self.clear_all_store(unwatched, &keep, temp)?;
         }
         Ok(Value::Null)
     }
@@ -1341,7 +1364,8 @@ impl Session {
                 let var_recordref = r.locals.get(i).is_some_and(|l| {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
-                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
+                let how = self.handed_back(p, &v, f);
+                self.write_back(p, v, f, how.unwrap_or(Store::CallBack { var_recordref }))?;
             }
         }
         Ok(())
@@ -2017,7 +2041,7 @@ impl Session {
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let into_variant = matches!(self.place_type(p, f), RtType::Variant);
-            if into_variant && how == Store::Assign {
+            if into_variant && how.is_plain() {
                 self.copied_crm_record_check(src)?;
             }
             let replaces_variant = into_variant
@@ -2045,7 +2069,7 @@ impl Session {
                             self.single_replaced(&f.instance, *i);
                         }
                         self.assign_record_fields(&dst, src)?;
-                    } else if how == Store::Assign {
+                    } else if how.is_plain() {
                         // `R := R` writes nothing here; after a media import it is not measured.
                         dst.borrow_mut().uncreated_import.end();
                     }
@@ -2078,10 +2102,20 @@ impl Session {
         }
         // A record assigned to a Variant is a by-value copy: a temporary record's copy is an empty table of its own
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
+        // One that comes from another Variant keeps its table (`variant_copy.rs`).
         let v = match &v {
+            Value::Record(rc) if how == Store::Move { pinned: true } => self.out_of_variant(rc, false),
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_into_variant(rc);
-                crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
+                let copy = match how {
+                    Store::Move { .. } => self.out_of_variant(rc, true),
+                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
+                    _ => {
+                        let copy = self.record_into_variant(rc);
+                        crate::variant_copy::mark_assigned(how, &rc.borrow(), &copy);
+                        copy
+                    }
+                };
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);
                 }

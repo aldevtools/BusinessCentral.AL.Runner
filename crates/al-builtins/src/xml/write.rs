@@ -84,7 +84,7 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
-    /// How a character XML 1.0 does not allow is written here (only `InnerXml` writes one).
+    /// Which characters are written as references.
     char_refs: CharRefs,
     /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
     check: bool,
@@ -157,9 +157,29 @@ enum Lead<'a> {
 /// U+007F (corpus PR 1856, XmlWriteToErrors.al:365 DocumentType_PublicId_WriteTo).
 const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
 
+/// Which value of an element [`element_values`] yields.
+#[derive(Clone, Copy)]
+enum Slot {
+    Namespace,
+    AttributeNamespace,
+    /// The value of the attribute at this position. A namespace declaration is an attribute, so its URI is one.
+    Attribute(usize),
+}
+
+/// The values an element holds itself, in the order `WriteTo` checks them: its namespace, then the namespace and value of
+/// each of `attrs`.
+fn element_values<'a>(
+    ns: &'a str,
+    attrs: impl Iterator<Item = (&'a str, &'a Txt)> + 'a,
+) -> impl Iterator<Item = (Slot, Txt)> + 'a {
+    let of_attrs = attrs
+        .enumerate()
+        .flat_map(|(i, (ans, av))| [(Slot::AttributeNamespace, ans.into()), (Slot::Attribute(i), av.clone())]);
+    std::iter::once((Slot::Namespace, ns.into())).chain(of_attrs)
+}
+
 /// The values of `d` that `WriteTo` checks: whether each is a text node's value, the characters it refuses beyond those XML
-/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's names, namespaces and attributes are checked
-/// in `Writer::element`.
+/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's values are [`element_values`].
 fn checked_values(d: &XData) -> Vec<(Txt, bool, &'static [char], bool)> {
     match d {
         XData::Text(t) => vec![(t.clone(), true, &[], true)],
@@ -442,6 +462,44 @@ impl Writer {
         Ok(())
     }
 
+    /// [`Self::guard`] on each of [`element_values`]; `items` are the attributes as (prefix, local, namespace, value).
+    fn guard_element(
+        &mut self,
+        prefix: &str,
+        local: &str,
+        ns: &str,
+        own_namespace: bool,
+        items: &[(String, String, String, Txt)],
+    ) -> Result<(), Signal> {
+        let alone = (self.level, self.out.is_empty()) == (0, true);
+        // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
+        // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
+        // plain (77586 `own attr second`: `<a x="1" y="`).
+        let plain = |j: usize| {
+            let (p, l, n, _) = &items[j];
+            (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
+        };
+        let attrs = items.iter().map(|(_, _, ans, av)| (ans.as_str(), av));
+        for (slot, value) in element_values(ns, attrs) {
+            let lead = match slot {
+                Slot::Namespace => own_namespace.then_some(Lead::Namespace { local }),
+                Slot::Attribute(0) if plain(0) => Some(Lead::Attribute {
+                    local,
+                    name: &items[0].1,
+                    earlier: None,
+                }),
+                Slot::Attribute(1) if plain(0) && plain(1) && alone => Some(Lead::Attribute {
+                    local,
+                    name: &items[1].1,
+                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
+                }),
+                _ => None,
+            };
+            self.guard_value(&value, false, &[], lead)?;
+        }
+        Ok(())
+    }
+
     fn element(
         &mut self,
         prefix: &str,
@@ -479,32 +537,9 @@ impl Writer {
                 })
             })
             .collect();
-        let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
-        self.guard(ns, false, &[], own_namespace.then_some(Lead::Namespace { local }))?;
-        let alone = (self.level, self.out.is_empty()) == (0, true);
-        for (i, (_, al, ans, av)) in items.iter().enumerate() {
-            self.guard(ans, false, &[], None)?;
-            // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
-            // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
-            // plain (77586 `own attr second`: `<a x="1" y="`).
-            let plain = |j: usize| {
-                let (p, l, n, _) = &items[j];
-                (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
-            };
-            let lead = match i {
-                0 if plain(0) => Some(Lead::Attribute {
-                    local,
-                    name: al,
-                    earlier: None,
-                }),
-                1 if plain(0) && plain(1) && alone => Some(Lead::Attribute {
-                    local,
-                    name: al,
-                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
-                }),
-                _ => None,
-            };
-            self.guard_value(av, false, &[], lead)?;
+        if self.check {
+            let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
+            self.guard_element(prefix, local, ns, own_namespace, &items)?;
         }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
@@ -641,11 +676,16 @@ impl Writer {
     }
 }
 
+/// Whether a declaration has an encoding of its own: one read with it, or set by AL, also as ''.
+fn has_encoding(encoding: &str, explicit: bool) -> bool {
+    explicit || !encoding.is_empty()
+}
+
 /// An XML declaration as BC writes it: the encoding and standalone attributes are written even when empty for one made by
 /// `Create`.
 pub(super) fn declaration_text(version: &str, encoding: &str, standalone: &str, explicit: bool) -> String {
     let mut t = format!("<?xml version=\"{version}\"");
-    if explicit || !encoding.is_empty() {
+    if has_encoding(encoding, explicit) {
         t.push_str(&format!(" encoding=\"{encoding}\""));
     }
     if explicit || !standalone.is_empty() {
@@ -708,6 +748,14 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     Ok(w.out)
 }
 
+/// [`serialize`], the characters of an element's text that `enc` has no byte for as references.
+pub(super) fn serialize_for(h: &Handle, enc: declared_encoding::DeclaredEncoding) -> Result<String, Signal> {
+    let mut w = Writer::new(true);
+    w.char_refs = CharRefs::Unheld(enc);
+    write_tree(h, &mut w)?;
+    Ok(w.out)
+}
+
 /// [`serialize_with`] for `WriteTo`, which raises `NavNCLArgumentException` with code `Argument` for a
 /// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
 /// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
@@ -749,11 +797,12 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         // A read declaration that names an encoding is written as its own node; one without an encoding is replaced by the
         // writer's (corpus:"LT XmT Entities Misc"/Declaration_Roundtrip#'with_nl' `with_nl`, corpus:"LT PnA Xml WriteTo"/Layout_Declarations: a line end after
         // `<?xml version="1.0"?>` is written once).
-        let has_decl = decl.as_ref().is_some_and(|d| {
-            with(
-                d,
-                |x| matches!(x, XData::Declaration { encoding, explicit: false, .. } if !encoding.is_empty()),
-            )
+        // `Some(explicit)`: the declaration written is the document's own, read with an encoding (`false`) or set by AL.
+        let own_decl = decl.as_ref().and_then(|d| {
+            with(d, |x| match x {
+                XData::Declaration { encoding, explicit, .. } if has_encoding(encoding, *explicit) => Some(*explicit),
+                _ => None,
+            })
         });
         let text = match decl {
             Some(d) => with(&d, |x| match x {
@@ -793,11 +842,8 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
                 _ => None,
             }) {
                 Some(s) => {
-                    // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`).
-                    // Other white space there is written as before.
-                    if i == 0 && has_decl && s == "\n" {
-                        w.push_text("\n");
+                    if i == 0 {
+                        end_declaration_line(w, h, own_decl, &s);
                     }
                     let mut esc = String::new();
                     escape_dom_text(&s, &mut esc);
@@ -810,6 +856,80 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         w.node(h)?;
     }
     Ok(())
+}
+
+/// The line end between the declaration and a first child that is a text. The indented form writes one after the
+/// document's own declaration, before any such text; the unindented form and the writer's own declaration get none.
+/// A single line end read after a read declaration with an encoding, written indented, is pinned
+/// (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`). The same bytes where the declaration was
+/// moved from another read document or its encoding changed or added, or where AL wrote that line end itself, are
+/// measured by corpus PR 3025 (Moved_Lf, Moved_IntoNoDeclaration, Changed_Utf16, Changed_AddedEncoding, the AddedLf
+/// tests) and stay unflagged: they are what the runner wrote before. Every result that differs from "one line end
+/// there, in both forms, and none elsewhere" is assumed (`xml-declaration-line-break`, corpus PR 3025).
+/// A document with a disallowed character keeps that older answer ([`holds_disallowed`]). Corpus PR 3025 measured
+/// none like it, and a local BC of the 28 series raises on WriteTo for a document type's identifiers. A declaration
+/// value does not count: it is written as it is and the rule above holds (corpus PR 3025, the DisallowedValue tests).
+fn end_declaration_line(w: &mut Writer, doc: &Handle, own_decl: Option<bool>, text: &str) {
+    let older = own_decl == Some(false) && text == "\n";
+    let differs = (w.indent && own_decl.is_some()) != older && !holds_disallowed(doc);
+    if differs {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlDeclarationLineBreak);
+    }
+    if older != differs {
+        w.push_text("\n");
+    }
+}
+
+/// The texts of the node `d` that count for [`holds_disallowed`]: all it writes, names included, but none of a
+/// declaration's. Each arm names every field, so a new field has to be looked at here. This is not [`checked_values`],
+/// the shorter list `WriteTo` raises on.
+fn written_texts(d: &XData) -> Vec<Txt> {
+    match d {
+        XData::Document { decl: _, children: _ } => Vec::new(),
+        XData::Element {
+            prefix,
+            local,
+            ns,
+            attrs: _,
+            children: _,
+            end_tag: _,
+        } => vec![prefix.into(), local.into(), ns.into()],
+        XData::Attribute {
+            prefix,
+            local,
+            ns,
+            value,
+        } => vec![prefix.into(), local.into(), ns.into(), value.clone()],
+        XData::Text(t) | XData::CData(t) | XData::Comment(t) => vec![t.clone()],
+        XData::Pi { target, data } => vec![target.into(), data.clone()],
+        XData::DocType {
+            name,
+            public,
+            system,
+            subset,
+            ready: _,
+            args: _,
+        } => vec![name.into(), public.into(), system.into(), subset.into()],
+        XData::Declaration {
+            version: _,
+            encoding: _,
+            standalone: _,
+            explicit: _,
+        } => Vec::new(),
+    }
+}
+
+/// Whether a text of `h`, or of a node it holds, has a character XML 1.0 does not allow, or half of a surrogate pair.
+fn holds_disallowed(h: &Handle) -> bool {
+    let bad = |value: &Txt| value.has_lone() || value.chars().any(parse::is_invalid_xml_char);
+    let (own, attrs) = with(h, |d| {
+        let attrs = match d {
+            XData::Element { attrs, .. } => attrs.clone(),
+            _ => Vec::new(),
+        };
+        (written_texts(d).iter().any(bad), attrs)
+    });
+    own || attrs.iter().chain(&children_of(h)).any(holds_disallowed)
 }
 
 /// The content of `h` without indentation (`InnerXml`).

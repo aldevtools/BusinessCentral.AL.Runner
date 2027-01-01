@@ -24,9 +24,10 @@
 //! with .NET 8 and 10.
 //!
 //! Which `Microsoft.NETCore.App` the sidecar runs on: the major the runtime configuration of the
-//! run's service tier names (`ServiceRuntime`: a fetched tier or an extracted service folder; an
-//! unreadable one refuses every DotNet call), else the BC major's table (8 for BC 27-28, 10 for BC 29),
-//! and the newest installed patch of it, or a newer major with `--dotnet-allow-roll-forward`. Another extracted build of
+//! run's service tier names (`ServiceRuntime`: a fetched tier or an extracted service folder), else the BC major's
+//! table (8 for BC 27-28, 10 for BC 29). A fetched tier whose configuration cannot be read takes the major of the nearest
+//! known build, flagged (`nearest_need`); a configuration that is read and is wrong refuses every DotNet call.
+//! The helper runs on the newest installed patch of it, or a newer major with `--dotnet-allow-roll-forward`. Another extracted build of
 //! the major is probed last, and only on that major (`probe_folders`).
 //! Entry points: `ServiceRuntime`, `need`, `probe_folders`, `start_note` (asked once at the start of an offline run), `runtime_major_for_bc`,
 //! `pick_runtime`.
@@ -42,6 +43,21 @@ use std::sync::Arc;
 pub struct Need {
     pub major: u32,
     pub of: Option<String>,
+    /// The run's build and the build `major` or an assembly folder was taken from, when the run's own is not known or
+    /// not to be had: each DotNet call is then flagged (`al_builtins::assumptions::inherited_build`).
+    pub inherited: Option<(String, String)>,
+    /// The run's build, when its own runtime configuration cannot be had ([`nearest_need`]): another build's folder
+    /// ([`probe_folders`]) then makes the run inherited too, measured build or not.
+    pub unread: Option<String>,
+}
+
+impl Need {
+    /// Marks the running test as flagged when the major is another build's. Call it at each use of the helper.
+    pub fn mark(&self) {
+        if let Some((run, from)) = &self.inherited {
+            al_builtins::assumptions::inherited_build(run, from);
+        }
+    }
 }
 
 /// The function of a [`ServiceRuntime`]: the need, or why it cannot be known.
@@ -58,20 +74,72 @@ impl std::fmt::Debug for ServiceRuntime {
     }
 }
 
+/// The extracted builds of `sandbox` whose service folder has a runtime configuration, with the major each names.
+fn extracted_majors(sandbox: &Path) -> Vec<([u32; 4], u32)> {
+    al_deps::cache::local_builds(sandbox)
+        .iter()
+        .filter_map(|b| {
+            let dir = crate::dotnet::own_build_probe_dir(sandbox, b.as_str())?;
+            Some((b.numbers(), al_deps::service_runtime::major_in_dir(&dir)?.ok()?))
+        })
+        .collect()
+}
+
+/// The need of a tier whose runtime configuration cannot be had, for the reason `why` (`TierError::unavailable`: not
+/// cached and downloading off, withdrawn from the feed, or a download that still fails after its retries): the .NET
+/// version of the nearest known build (`al_version::nearest_service_runtime`; al-runner issue 12727), with one warning that names both builds.
+fn nearest_need<C: Cdn>(tier: &ServiceTier<C>, sandbox: Option<&Path>, why: &str) -> Need {
+    let mut known = sandbox.map(extracted_majors).unwrap_or_default();
+    known.extend(al_deps::service_runtime::cached_majors(tier.cache_root()));
+    let near = al_version::nearest_service_runtime(tier.build().numbers(), &known);
+    let (major, from) = near.value;
+    let from = from.map(|n| n.to_string()).join(".");
+    // Measured on the named build itself: its own answer.
+    let run = tier.build().to_string();
+    let inherited = near.source.is_inherited().then(|| {
+        eprintln!(
+            "warning: the .NET version of BC build {run} is not known, using .NET {major} of BC build {from} (tests that use DotNet are flagged): {why}"
+        );
+        (run.clone(), from.clone())
+    });
+    Need {
+        major,
+        of: Some(format!("BC build {from}")),
+        inherited,
+        unread: Some(run),
+    }
+}
+
 impl ServiceRuntime {
-    /// The fetched service tier of a build: its runtime configuration, from the cache or the platform artifact.
-    pub fn of_tier<C: Cdn + Send + Sync + 'static>(tier: Arc<ServiceTier<C>>) -> ServiceRuntime
+    /// The fetched service tier of a build: its runtime configuration, from the cache or the platform artifact, else
+    /// [`nearest_need`] over the cached builds and the extracted ones of `sandbox`. Asked once.
+    pub fn of_tier<C: Cdn + Send + Sync + 'static>(
+        tier: Arc<ServiceTier<C>>,
+        sandbox: Option<PathBuf>,
+    ) -> ServiceRuntime
     where
         C::Src: Send,
     {
+        let answer = std::sync::OnceLock::new();
         ServiceRuntime(Arc::new(move || {
-            let of = format!("BC build {}", tier.build());
-            al_deps::service_runtime::major_of_tier(&tier)
-                .map(|major| Need {
-                    major,
-                    of: Some(of.clone()),
+            answer
+                .get_or_init(|| {
+                    let of = format!("BC build {}", tier.build());
+                    match al_deps::service_runtime::major_of_tier(&tier) {
+                        Ok(major) => Ok(Need {
+                            major,
+                            of: Some(of),
+                            inherited: None,
+                            unread: None,
+                        }),
+                        Err(e) if e.unavailable => Ok(nearest_need(&tier, sandbox.as_deref(), &e.why)),
+                        Err(e) => Err(format!(
+                            "the .NET runtime of {of}'s service tier is not known: {}",
+                            e.why
+                        )),
+                    }
                 })
-                .map_err(|e| format!("the .NET runtime of {of}'s service tier is not known: {e}"))
+                .clone()
         }))
     }
 
@@ -80,7 +148,12 @@ impl ServiceRuntime {
         ServiceRuntime(Arc::new(move || {
             let of = format!("the service folder {}", dir.display());
             match al_deps::service_runtime::major_in_dir(&dir) {
-                Some(Ok(major)) => Ok(Need { major, of: Some(of) }),
+                Some(Ok(major)) => Ok(Need {
+                    major,
+                    of: Some(of),
+                    inherited: None,
+                    unread: None,
+                }),
                 Some(Err(e)) => Err(format!("the .NET runtime of {of} is not known: {e}")),
                 None => Err(format!(
                     "the .NET runtime of {of} is not known: it has no {}",
@@ -96,11 +169,23 @@ impl ServiceRuntime {
 /// extracted (alrunner-cli `service_tier::dotnet_dirs`), only when its runtime configuration names the major `need`
 /// holds, the one the run build's own service tier names. Asked at the sidecar's resolve, so the run build's tier is
 /// read lazily. Main served that folder for such a run (as the only one, without a fetch); it stays the last source
-/// here, so the run build's own assemblies win whenever they are cached or fetched.
-pub fn probe_folders(dirs: &[PathBuf], other_build: Option<&Path>, need: &Need) -> Vec<PathBuf> {
+/// here, so the run build's own assemblies win whenever they are cached or fetched. When the run build's own runtime
+/// configuration cannot be had ([`Need::unread`]), its assemblies may come from that folder: `need` is then inherited
+/// from it, so each DotNet call is flagged.
+pub fn probe_folders(dirs: &[PathBuf], other_build: Option<&Path>, need: &mut Need) -> Vec<PathBuf> {
     let mut out = dirs.to_vec();
-    let serves = |d: &Path| matches!(al_deps::service_runtime::major_in_dir(d), Some(Ok(m)) if m == need.major);
-    out.extend(other_build.filter(|d| serves(d)).map(Path::to_path_buf));
+    let serves = |d: &&Path| matches!(al_deps::service_runtime::major_in_dir(d), Some(Ok(m)) if m == need.major);
+    if let Some(other) = other_build.filter(serves) {
+        if let Some(run) = &need.unread {
+            let from = other
+                .ancestors()
+                .filter_map(|a| a.file_name())
+                .find_map(|n| al_deps::build::BuildId::parse(&n.to_string_lossy()).ok())
+                .map_or_else(|| other.display().to_string(), |b| b.to_string());
+            need.inherited.get_or_insert_with(|| (run.clone(), from));
+        }
+        out.push(other.to_path_buf());
+    }
     out
 }
 
@@ -123,6 +208,8 @@ pub fn need(service: Option<&ServiceRuntime>, bc_major: Option<u32>) -> Result<N
         None => Ok(Need {
             major: runtime_major_for_bc(bc_major),
             of: bc_major.map(|m| format!("BC {m}")),
+            inherited: None,
+            unread: None,
         }),
     }
 }
@@ -215,6 +302,8 @@ mod tests {
         Need {
             major,
             of: bc.map(|m| format!("BC {m}")),
+            inherited: None,
+            unread: None,
         }
     }
 
@@ -229,30 +318,16 @@ mod tests {
         dir
     }
 
-    /// Issue 8977: offline, a fetched tier whose runtime configuration the cache lacks is named once at the start of the
-    /// run, with the build and the file's place in the cache, not first at a DotNet call.
+    /// Issue 8977: offline, a service tier that cannot name its runtime is said once at the start of the run.
     #[test]
-    fn the_start_note_names_the_build_and_the_missing_file_of_an_offline_tier() {
-        let cache = tempfile::tempdir().unwrap();
-        let build = al_deps::build::BuildId::parse("29.0.54011.55816").unwrap();
-        let tier = Arc::new(ServiceTier::new(
-            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
-            cache.path(),
-            build.clone(),
-            false,
-        ));
-        let file = al_deps::service_tier::service_dir(cache.path(), &build)
-            .join(al_deps::service_runtime::SERVER_RUNTIME_CONFIG);
-        let note = start_note(Some(&ServiceRuntime::of_tier(tier)), false).unwrap();
+    fn the_start_note_names_why_every_dotnet_call_is_refused() {
+        let t = tempfile::tempdir().unwrap();
+        let note = start_note(Some(&ServiceRuntime::of_dir(t.path().to_path_buf())), false).unwrap();
         assert!(
-            note.starts_with("warning: every DotNet call of this run will be refused: ")
-                && note.contains("BC build 29.0.54011.55816")
-                && note.contains(&file.display().to_string())
-                && note.contains("downloading is off"),
+            note.starts_with("warning: every DotNet call of this run will be refused: "),
             "{note}"
         );
         // A tier that answers, and a run without one, have no note.
-        let t = tempfile::tempdir().unwrap();
         let dir = folder(t.path(), "29.0.54011.55816", "10.0.0");
         assert_eq!(start_note(Some(&ServiceRuntime::of_dir(dir)), false), None);
         assert_eq!(start_note(None, false), None);
@@ -280,7 +355,7 @@ mod tests {
             build.clone(),
             true,
         ));
-        assert_eq!(start_note(Some(&ServiceRuntime::of_tier(tier)), true), None);
+        assert_eq!(start_note(Some(&ServiceRuntime::of_tier(tier, None)), true), None);
         assert!(!al_deps::service_tier::service_dir(cache.path(), &build).exists());
     }
 
@@ -377,8 +452,8 @@ mod tests {
         other: &Path,
         names: &[&str],
     ) -> Result<Vec<Option<PathBuf>>, String> {
-        let need = need(Some(&ServiceRuntime::of_tier(tier.clone())), Some(29))?;
-        let dirs = probe_folders(&[tier.dir()], Some(other), &need);
+        let mut need = need(Some(&ServiceRuntime::of_tier(tier.clone(), None)), Some(29))?;
+        let dirs = probe_folders(&[tier.dir()], Some(other), &mut need);
         Ok(names
             .iter()
             .map(|n| dirs.iter().find(|d| crate::dotnet::holds_assembly(d, n)).cloned())
@@ -431,18 +506,92 @@ mod tests {
         assert_eq!(served(&tier, &other, &["A", "B"]), Ok(vec![Some(tier.dir()), None]));
     }
 
-    /// Downloading off, the own runtime configuration not cached: every DotNet call is refused with the tier's reason, as
-    /// on main; the other build's folder does not decide the runtime.
+    /// A feed that answers every request with `status`, and how many it got.
+    fn feed(status: &'static str) -> (String, Arc<std::sync::atomic::AtomicU32>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = s.read(&mut [0u8; 4096]);
+                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        (url, asked)
+    }
+
+    /// Issue 12727: a build the feed no longer has, and a feed that keeps failing after the download's retries, give the
+    /// nearest known build's .NET version, flagged, not a refusal.
     #[test]
-    fn offline_without_the_own_runtime_configuration_is_refused_with_the_tiers_reason() {
+    fn a_withdrawn_build_and_a_failing_feed_take_the_nearest_known_build() {
+        for (status, requests) in [("404 Not Found", 1), ("503 Service Unavailable", 3)] {
+            let (url, asked) = feed(status);
+            let cache = tempfile::tempdir().unwrap();
+            let build = al_deps::build::BuildId::parse("28.0.46665.47126").unwrap();
+            let cdn = al_deps::artifact::HttpCdn::new(&url);
+            let tier = Arc::new(ServiceTier::new(cdn, cache.path(), build, true));
+            let service = ServiceRuntime::of_tier(tier, None);
+            let need = need(Some(&service), Some(28)).unwrap();
+            assert_eq!((need.major, need.of.as_deref()), (8, Some("BC build 28.0.46665.55698")));
+            assert_eq!(
+                need.inherited,
+                Some(("28.0.46665.47126".into(), "28.0.46665.55698".into())),
+                "{status}"
+            );
+            // Asked once, however often the run asks.
+            assert_eq!((service.0)(), Ok(need));
+            assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), requests, "{status}");
+        }
+    }
+
+    /// A runtime configuration that is read and names no framework is still refused: nothing is taken from another build.
+    #[test]
+    fn a_wrong_runtime_configuration_is_refused_and_a_readable_one_is_not_flagged() {
+        let cache = tempfile::tempdir().unwrap();
+        let tier = own_tier(cache.path(), Some("10.0.0"), &[], false);
+        let good = need(Some(&ServiceRuntime::of_tier(tier.clone(), None)), Some(29)).unwrap();
+        assert_eq!((good.major, good.inherited), (10, None));
+        std::fs::write(tier.dir().join(al_deps::service_runtime::SERVER_RUNTIME_CONFIG), "{}").unwrap();
+        let why = need(Some(&ServiceRuntime::of_tier(tier, None)), Some(29)).unwrap_err();
+        assert!(why.contains("names no Microsoft.NETCore.App"), "{why}");
+    }
+
+    /// Review round 1 of PR 12748: a measured build whose configuration cannot be had takes its own .NET version
+    /// unflagged, but another build's folder in the probe list flags the run; a readable configuration never does.
+    #[test]
+    fn another_builds_folder_flags_a_run_only_when_the_own_configuration_cannot_be_had() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let other = other_build(t.path(), "10.0.0", &["A"]);
+        let build = al_deps::build::BuildId::parse("29.0.54011.58356").unwrap();
+        let cdn = al_deps::artifact::HttpCdn::new("http://127.0.0.1:9");
+        let tier = Arc::new(ServiceTier::new(cdn, cache.path(), build, false));
+        let mut unread = need(Some(&ServiceRuntime::of_tier(tier, None)), Some(29)).unwrap();
+        assert_eq!(unread.inherited, None);
+        probe_folders(&[], None, &mut unread);
+        assert_eq!(unread.inherited, None, "no other folder");
+        probe_folders(&[], Some(&other), &mut unread);
+        assert_eq!(
+            unread.inherited,
+            Some(("29.0.54011.58356".into(), "29.1.57326.58076".into()))
+        );
+        let readable = tempfile::tempdir().unwrap();
+        let tier = own_tier(readable.path(), Some("10.0.0"), &[], false);
+        let mut own = need(Some(&ServiceRuntime::of_tier(tier, None)), Some(29)).unwrap();
+        assert_eq!(probe_folders(&[], Some(&other), &mut own), vec![other.clone()]);
+        assert_eq!(own.inherited, None);
+    }
+
+    /// Downloading off, the own runtime configuration not cached: the .NET version of a measured build of the line, and
+    /// another extracted build on that major fills the folders.
+    #[test]
+    fn offline_without_the_own_runtime_configuration_takes_the_nearest_known_build() {
         let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let tier = own_tier(cache.path(), None, &["A"], false);
         let other = other_build(t.path(), "10.0.0", &["A"]);
-        let why = served(&tier, &other, &["A"]).unwrap_err();
-        assert!(
-            why.contains("BC build 29.0.54011.55816") && why.contains("downloading is off"),
-            "{why}"
-        );
+        assert_eq!(served(&tier, &other, &["A"]), Ok(vec![Some(tier.dir())]));
     }
 
     /// Downloading on, the fetch fails after the own runtime configuration was cached: another build of the major on the
@@ -457,8 +606,8 @@ mod tests {
             served(&tier, &other, &["A", "B"]),
             Ok(vec![Some(tier.dir()), Some(other.clone())])
         );
-        let need = need(Some(&ServiceRuntime::of_tier(tier.clone())), Some(29)).unwrap();
-        let dirs = probe_folders(&[tier.dir()], Some(&other), &need);
+        let mut need = need(Some(&ServiceRuntime::of_tier(tier.clone(), None)), Some(29)).unwrap();
+        let dirs = probe_folders(&[tier.dir()], Some(&other), &mut need);
         assert_eq!(crate::dotnet::fetch_warning("B", &why, &dirs), None);
         let warning = crate::dotnet::fetch_warning("C", &why, &dirs).unwrap();
         assert!(

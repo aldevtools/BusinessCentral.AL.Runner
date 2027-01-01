@@ -18,6 +18,7 @@ use crate::value::Value;
 mod brackets;
 mod numbers;
 mod range;
+pub(crate) mod sign_only;
 
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.DMY2Date#1", dmy2date),
@@ -284,7 +285,7 @@ fn defined_datetime(v: &Value, what: &str) -> Result<i64, Signal> {
 }
 
 /// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
-fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(crate) fn dt2date(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     // The undefined DateTime gives the undefined Date (corpus:"PA Text Date Format"/Dates_CreateDateTimeRoundTrip).
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Date(0, false));
@@ -312,7 +313,7 @@ fn datetime_time(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out
 }
 
 /// corpus:"Test TestPage Temporal Value"/TemporalSetValue_RecBoundDateTimeControlKeepsANonMidnightTimeOfDay.
-fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(crate) fn dt2time(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     if matches!(a[0], Value::DateTime(0)) {
         return Ok(Value::Time(0));
     }
@@ -1225,6 +1226,13 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
 fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range::Overload, text_value: bool) -> Out {
     // BC raises the time-unit error in the session language (al-runner issue 8200: Danish and German texts measured); only the
     // English text is pinned, and the line breaks of the others are not, so it refuses under another language.
+    if matches!(overload, range::Overload::Text)
+        && text_value
+        && base.is_some()
+        && let Some(answer) = sign_only::calcdate(formula, ctx.language())
+    {
+        return answer;
+    }
     let parsed = parse_formula(formula);
     let unit_error = matches!(&parsed, Err(Signal::Error(e)) if e.message.contains("should include a time unit"));
     if matches!(overload, range::Overload::Text)

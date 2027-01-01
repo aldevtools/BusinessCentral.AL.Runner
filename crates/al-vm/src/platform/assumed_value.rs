@@ -256,7 +256,7 @@ impl Session {
             return None;
         }
         let facts = &self.engine.table_facts[r.table as usize];
-        let marked = facts.key_table || facts.assumed_column.is_some();
+        let marked = facts.row_marked || facts.assumed_column.is_some();
         r.temp_id.as_ref().filter(|_| marked).map(|t| t.id())
     }
 
@@ -359,7 +359,7 @@ impl Session {
     fn assumed_value_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
         let r = rec.borrow();
         let facts = &self.engine.table_facts[r.table as usize];
-        let assumable = facts.key_table || facts.assumed_column.is_some_and(|at| may_be_assumed(r.fields.get(at)));
+        let assumable = facts.row_marked || facts.assumed_column.is_some_and(|at| may_be_assumed(r.fields.get(at)));
         if r.fields.value_mark().is_some() || !assumable {
             return None;
         }
@@ -378,7 +378,7 @@ impl Session {
 
     fn assumed_value_row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
         let facts = &self.engine.table_facts[r.table as usize];
-        if !facts.key_table && facts.assumed_column.is_none() {
+        if !facts.row_marked && facts.assumed_column.is_none() {
             return None;
         }
         if r.temporary {
@@ -386,8 +386,11 @@ impl Session {
                 .assumed_values_stored
                 .get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
         }
-        if facts.key_table {
-            return crate::platform::fields::key_row_mark(&self.engine, t, row);
+        // A row with a mark of its own has none for the single assumed column: a cut name's row holds no `CRM` subtype.
+        if facts.row_marked
+            && let Some(m) = super::value_read::row_mark(&self.engine, r.table as usize, t, row)
+        {
+            return Some(m);
         }
         let at = facts.assumed_column?;
         // In the Field table only a relation that names a table and no field: the rest of the rows skip the lookup.

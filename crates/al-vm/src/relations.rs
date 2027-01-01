@@ -34,7 +34,7 @@ impl Session {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowField
     }
 
-    fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
+    pub(crate) fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowFilter
     }
 
@@ -506,6 +506,7 @@ impl Session {
         // A check that finds its row returns before `unseeded_read`; the chains beside a RecordRef lock must see that read
         // too (review of PR 10898, round 4, HIGH 1).
         self.note_table_read(related.object);
+        self.group1_table_read(related.object)?;
         let company = rec.and_then(|r| r.borrow().company.clone());
         self.note_indirect_read_of_queue(
             related.object as usize,

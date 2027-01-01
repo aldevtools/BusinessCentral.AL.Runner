@@ -67,9 +67,14 @@ pub struct Layout {
     pub object_triggers: Vec<String>,
     /// The port is a measured one whose Namespaces no element uses (`namespaces::resolve`).
     pub unused_prefixes: Option<namespaces::UnusedPrefixes>,
+    /// The port takes the measured namespace rule (`empty_prefix::serve`); a `NamespacePrefix = ''` is then the omitted property.
+    pub namespace_rule: bool,
+    /// The layout without that rule (`ir::XmlPort::without_rule`).
+    without_rule: Option<Box<Layout>>,
 }
 
 mod containers;
+mod empty_prefix;
 /// `Table.Field` at the first dot outside quotes: a table name may hold a dot (`"Data Exch. Def".Code`).
 mod measured_shapes;
 mod namespaces;
@@ -200,6 +205,15 @@ fn allowed_properties(kind: ir::XmlNodeKind) -> &'static [&'static str] {
 
 /// Walks the `schema` section of xmlport `obj` and checks the object's own properties.
 pub fn layout(obj: &ast::Object) -> Layout {
+    let mut out = layout_with(obj, true);
+    if out.namespace_rule {
+        out.without_rule = Some(Box::new(layout_with(obj, false)));
+    }
+    out
+}
+
+/// `rule`: the port may take the measured namespace rule (`empty_prefix::serve`).
+fn layout_with(obj: &ast::Object, rule: bool) -> Layout {
     let mut out = Layout {
         nodes: Vec::new(),
         direction: ir::XmlDirection::Both,
@@ -231,6 +245,8 @@ pub fn layout(obj: &ast::Object) -> Layout {
         object_properties: Vec::new(),
         object_triggers: obj.triggers().map(|t| t.name().to_ascii_lowercase()).collect(),
         unused_prefixes: None,
+        namespace_rule: false,
+        without_rule: None,
     };
     let (mut default_namespace, mut use_default_namespace) = (None::<String>, Some(false));
     let mut bc_namespace = false;
@@ -475,6 +491,15 @@ pub fn layout(obj: &ast::Object) -> Layout {
             out.run_reasons.push(why);
         }
     }
+    let settings = empty_prefix::Settings {
+        default_namespace: default_namespace.as_deref(),
+        used: use_default_namespace == Some(true),
+        utf8,
+        id: obj.id(),
+    };
+    if rule && empty_prefix::serve(&mut out, settings) {
+        return out;
+    }
     out.unused_prefixes = namespaces::resolve(
         &out,
         default_namespace.as_deref(),
@@ -698,6 +723,11 @@ impl Layout {
             .properties()
             .find(|p| p.name().eq_ignore_ascii_case(name))
             .map(|p| p.value_text())
+            .filter(|v| {
+                !(self.namespace_rule
+                    && name.eq_ignore_ascii_case("NamespacePrefix")
+                    && crate::scan::unquote_xmlport(v).is_empty())
+            })
     }
 
     /// The table node named `name` that precedes node `i` under the same parent, when no table element named `name` is above it:
@@ -996,8 +1026,16 @@ fn nested_text_shape(layout: &Layout, i: usize) -> Option<usize> {
     }
 }
 
+/// The port as it is built without the namespace rule, for a layout that takes it (`ir::XmlPort::without_rule`).
+fn build_without_rule(cx: &Context, reasons: &[String]) -> Option<Box<ir::XmlPort>> {
+    let layout = cx.layout.without_rule.as_deref()?;
+    let cx = Context { layout, ..*cx };
+    Some(Box::new(build(&cx, reasons.to_vec())))
+}
+
 pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
     let layout = cx.layout;
+    let without_rule = build_without_rule(cx, &reasons);
     let mut run_reasons = layout.run_reasons.clone();
     let mut export_reasons = layout.export_reasons.clone();
     let mut import_reasons: Vec<String> = Vec::new();
@@ -1234,7 +1272,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         nodes.push(node);
     }
     reasons.extend(layout.reasons.iter().cloned());
-    namespaces::namespace_reasons(layout, &nodes, &mut run_reasons);
+    if !layout.namespace_rule {
+        namespaces::namespace_reasons(layout, &nodes, &mut run_reasons);
+    }
     ir::XmlPort {
         direction: layout.direction,
         format: layout.format,
@@ -1268,8 +1308,9 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
         // corpus:"LT QR XP Container Tests" TS_Linked_Unbounded_* and TS_RootOnce_* (were assumptions
         // `xmlport-linked-max-unbounded`, `xmlport-root-min-occurs-once`). A port whose Namespaces no element uses rests on one
         // (`namespaces::resolve`); al-vm reads it to know the port's import.
-        assumes: namespaces::unused_prefixes_assumes(layout),
+        assumes: namespaces::port_assumes(layout),
         request_page: layout.request_page,
+        without_rule,
     }
 }
 

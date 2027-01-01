@@ -201,6 +201,12 @@ impl Session {
         take_hit_bits()
     }
 
+    /// `part` of the run begins: the hits before it are not its own, nor is an earlier part's refused call.
+    pub fn part_begins(&mut self, part: crate::group1_sessions::Part) {
+        self.group1_part_begins(part);
+        self.take_kept_hit_bits();
+    }
+
     /// The marks of the test, OnRun or data source that ended. The later tests start with those of an assumed table: a plain
     /// value it read can stay in a global, a single instance, isolated storage or a number sequence, and a read of that value
     /// looks no definition up.

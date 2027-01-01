@@ -87,7 +87,7 @@ struct Before {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     media: std::collections::HashSet<[u8; 16]>,
     media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
@@ -310,7 +310,7 @@ impl Session {
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
-        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+        !change.is_empty() || unmarked != HitBits::EMPTY || *self.last_error != Default::default()
     }
 
     /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for

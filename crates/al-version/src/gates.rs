@@ -379,8 +379,9 @@ pub enum Gate {
     /// BC 28 (corpus:"LT AG Cs Holder"/ExpectedRunnerFrames, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
     /// (corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
     CallStackRunnerFramesGoneFrom28,
-    /// The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub from BC 28, under the codeunit's
-    /// `RequiredTestIsolation`; on BC 27 it runs every codeunit under runner 130450 (Codeunit isolation). A difference of the
+    /// The corpus CI runs a test codeunit without handlers and with TestPermissions = Disabled through BC's TestRunnerHub
+    /// from BC 28, under the codeunit's `RequiredTestIsolation`; every other one, and on BC 27 every one, under runner
+    /// 130450 (Codeunit isolation). A difference of the
     /// CI's harness, not of the platform (codeunits/run-onrun/QuCommitIsolation.al:10-16, 36-39; the BC28PLUS
     /// guards of codeunits/run-onrun/RqIsolationModes.al mark the same difference, :38-41). Consumed by
     /// `al-test-cli` (`RunOptions::required_isolation`). The same harness difference keeps the Test Runner app's frames out of

@@ -1,1 +1,0 @@
-speed only: the same stream writes, TextBuilder appends and CopyStr calls with fewer instructions; Rust tests compare each short path with the general one

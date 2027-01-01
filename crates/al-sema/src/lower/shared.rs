@@ -233,6 +233,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         run_refusals: Default::default(),
         run_failures: Default::default(),
         with_places: HashMap::default(),
+        region: None,
         reasons: Vec::new(),
         refusal_at: None,
         unresolved_call: false,

@@ -3,8 +3,8 @@
 //! (assumption `install-logs-in-before-tests`): `Session::value_out`, which every reader of a record's field takes the value
 //! from, and two forms for reads of many rows (a query or FlowField, and a record method's filters and key).
 
+use crate::Session;
 use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT, datetime_of_unix_millis};
-use crate::{OpenedByOthers, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::{RecordState, Value};
@@ -56,6 +56,9 @@ pub struct InstallFacts {
     /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
     /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
     pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+    /// The routines (object, routine) whose filter group 1 sets corpus:"LT G1S Install Session Tests" measured to end with
+    /// their install session: the install codeunits' per-company triggers and the OnAfterLogin subscribers.
+    pub pinned_group1_sets: std::collections::HashSet<(usize, usize)>,
 }
 
 impl InstallFacts {
@@ -66,6 +69,39 @@ impl InstallFacts {
 
     pub fn add_copied_tables(&self, objects: impl IntoIterator<Item = u32>) {
         self.copied_into.lock().expect("one thread").extend(objects);
+    }
+}
+
+/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
+/// installing app (index in `Program::apps`), in every install session of the run.
+#[derive(Debug, Default, Clone)]
+pub struct OpenedByOthers {
+    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
+    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
+    pub unfollowed: std::collections::BTreeSet<u32>,
+}
+
+impl OpenedByOthers {
+    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
+    /// there, or one of them did not run to its end.
+    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
+        match self.unfollowed.contains(&app) {
+            true => None,
+            false => self.changed.get(&app),
+        }
+    }
+}
+
+impl InstallFacts {
+    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
+    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
+    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
+        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
+        let followed = self.company_triggers_marks.get();
+        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
+        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
+        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
+        others.chain(own)
     }
 }
 

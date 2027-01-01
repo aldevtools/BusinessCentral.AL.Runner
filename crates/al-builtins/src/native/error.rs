@@ -270,6 +270,10 @@ pub enum ExceptionKind {
     Dialog,
     /// `Error(Text, ...)` with a text that is not a literal (a Label, a variable): assumed the same exception.
     DialogComputed,
+    /// A failed `BindSubscription` or `UnbindSubscription` (`unbind`): NavNCLEventBindingException, no inner exception; set
+    /// only by al-vm `dispatch.rs` `binding_error` (assumption `subscription-failure-last-error`). `raised`: the statement
+    /// form, whose .NET trace goes on past the two platform frames.
+    EventBinding { unbind: bool, raised: bool },
     /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow).
     RecordNotFound,
     /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero).
@@ -290,6 +294,9 @@ pub enum ExceptionKind {
     /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
     /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
     MissingObject,
+    /// The copy-filters error `SetTableView` raises for a record of another table (al-vm `pages/page_var_view.rs`):
+    /// code `DB:Ok`, and `TestWrapped:CSide` once it leaves a test page's action (al-vm `pages/actions.rs`).
+    CopyAllFilters,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`

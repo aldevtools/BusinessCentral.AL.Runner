@@ -112,6 +112,21 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
+        // Served on a Card without a repeater, which keeps the current row (corpus PR 2985, LT MXS Close Matrix: PageLookup_V,
+        // _TS_MH, _SA_MH and _SR_MH, hosts 1 to 4, the Cards). Every other page is refused (runner issue 12511): with a
+        // repeater BC hands back another row. One answer of main is kept: where a trigger had answered false before a
+        // subscriber's error, a page without a repeater gives the current row. A trigger's false answer alone does not set
+        // the mark and keeps the current row, also with a repeater, where that is wrong.
+        let ended = st.borrow().close.part_error_ended_ok();
+        if let Some(after_refusal) = ended {
+            // A page that declares no PageType is a Card.
+            let card = matches!(self.page_type(st), None | Some(al_ir::PageType::Card));
+            if self.has_own_repeater(st) || !(card || after_refusal) {
+                return unsupported(
+                    "Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)",
+                );
+            }
+        }
         self.replace_page_record(dst, &src);
         Ok(Value::Null)
     }
@@ -120,7 +135,8 @@ impl Session {
     pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
         let fields = src.borrow().fields.clone();
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
-        al_builtins::value::RecordState::copy_buffer_marks(dst, src);
+        let as_read = al_builtins::marks::Transfer::PageGetRecord;
+        al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static

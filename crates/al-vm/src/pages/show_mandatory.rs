@@ -118,7 +118,8 @@ impl Session {
                         Some(v) => match boolean_literal(v) {
                             Some(true) => marked = Some(i),
                             Some(false) => {}
-                            // Two expressions on one field are not measured.
+                            // Each computed control answers its own expression.
+                            None if self.computed_siblings_measured(st, pos) => {}
                             None => return unsupported(NEXT_TO_COMPUTED),
                         },
                     }
@@ -138,7 +139,8 @@ impl Session {
     }
 
     /// Control `idx` on table field `pos` states no ShowMandatory: Yes when another control of that field has
-    /// `ShowMandatory = true`. A computed one on that field is refused.
+    /// `ShowMandatory = true`. Next to computed ones it is No, whatever they answer, where `computed_siblings_measured`;
+    /// any other computed one on that field is refused.
     fn unmarked_shows_mandatory(&self, st: &St, pos: usize) -> Result<bool, Signal> {
         let engine = self.engine();
         let mut any = false;
@@ -150,11 +152,74 @@ impl Session {
                 None => {}
                 Some(v) => match boolean_literal(v) {
                     Some(b) => any |= b,
+                    None if self.computed_siblings_measured(st, pos) => {
+                        assume(Assumption::ComputedShowMandatory);
+                        return Ok(false);
+                    }
                     None => return unsupported(NEXT_TO_COMPUTED),
                 },
             }
         }
         Ok(any)
+    }
+
+    /// Whether the controls of table field `pos`, one or more of them computed, stand as a cell has them: a Card that
+    /// opens, each control directly in the content area, declared by the page and modified by no extension, with no `Visible` and no
+    /// trigger; each ShowMandatory a Boolean page variable alone; and at most one control without the property, after every
+    /// computed one (corpus-pr2872:"PGC ShowMand Tests" `VarCtl`, `SibCtl`; corpus-pr2949:"PGC ShowMandSib Tests" and
+    /// corpus-pr3057:"PGC ShowMandSib Tests": one, two and five computed, true, false and mixed). A literal ShowMandatory
+    /// beside two computed ones is not measured.
+    fn computed_siblings_measured(&self, st: &St, pos: usize) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        if self.show_mandatory_kind(st, false) != Some(Kind::Card) || self.card_does_not_open(st) {
+            return false;
+        }
+        // An extension of another app: a move of its is not recorded.
+        let app = |o: usize| engine.program.objects[o].app;
+        if page
+            .extensions
+            .iter()
+            .any(|&e| app(e) != app(st.borrow().object as usize))
+        {
+            return false;
+        }
+        let mut unmarked = false;
+        page.controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c.binding, ir::Binding::Field(p) if p == pos))
+            .all(|(i, c)| {
+                // Directly in the content area: no group or repeater around it, and not area(FactBoxes).
+                let placed = c.parent.is_none()
+                    && !c.factbox
+                    && c.owner.is_none()
+                    && c.ext_modifies.is_empty()
+                    && !c.moved
+                    && c.triggers.is_empty()
+                    && c.prop("visible").is_none();
+                if c.prop("showmandatory").is_none() {
+                    // A second control without the property is not measured.
+                    if std::mem::replace(&mut unmarked, true) {
+                        return false;
+                    }
+                    return placed;
+                }
+                placed && !unmarked && self.show_mandatory_is_variable(st, i)
+            })
+    }
+
+    /// Whether the ShowMandatory of control `idx` is one Boolean page variable.
+    fn show_mandatory_is_variable(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let Some((object, routine)) = self.show_mandatory_routine(st, idx) else {
+            return false;
+        };
+        let o = &engine.program.objects[object];
+        let [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))] = &o.routines[routine].body[..] else {
+            return false;
+        };
+        o.globals.get(*g).is_some_and(|v| v.ty == RtType::Boolean)
     }
 
     /// The routine of the `ShowMandatory` expression of control `idx`, with the object it belongs to: the object that

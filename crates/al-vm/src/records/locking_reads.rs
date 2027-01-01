@@ -17,10 +17,9 @@ use al_builtins::value::RowOrigin;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StaleWrite {
     /// `Modify(RunTrigger)`.
-    Modify {
-        run_trigger: bool,
-    },
-    Delete,
+    Modify { run_trigger: bool },
+    /// `Delete(RunTrigger)`.
+    Delete { run_trigger: bool },
 }
 
 /// The form of a database read under a locking ReadIsolation.
@@ -29,11 +28,25 @@ pub(crate) enum LockingRead {
     Get,
     /// `Find()` or `Find('=')`.
     Find,
+    /// `Find('-')`.
+    FindDash,
     FindSet,
     FindFirst,
     FindLast,
     /// Any other read: another Find, Next, Count, IsEmpty, CalcFields, CalcSums, GetBySystemId.
     Other,
+}
+
+/// A database `FindSet(true)` without a locking ReadIsolation since the last Commit or rollback (`TxLocks::find_for_updates`).
+/// It changes nothing beside the locking reads (corpus PR 3018 StaleFindSetTrueLockingReads.Codeunit.al; corpus PR 3019
+/// StaleFindSetForms.Codeunit.al: on the buffer's table or another, with or without a row found, also `FindSet(true, true)`
+/// and `FindSet(true, false)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ForUpdateRead {
+    /// `FindSet(true)`, `(true, true)` or `(true, false)` of a Record with no level assigned and no MarkedOnly, in this company.
+    Measured(Option<String>),
+    /// Through a RecordRef, with MarkedOnly, or with a level that does not lock assigned: no cell has it.
+    Unmeasured,
 }
 
 /// One database read under RepeatableRead or UpdLock since the last Commit or rollback (`TxLocks::locking_reads`).
@@ -57,6 +70,8 @@ pub(crate) struct LockingReadNote {
     marked_only: bool,
     /// The read found a row.
     found: bool,
+    /// The read was `FindSet(true)`.
+    for_update: bool,
     /// The store's change counter after the read: no write of the open transaction followed it while it still holds.
     counter: u64,
     /// The record's level was assigned in the open transaction, and the write transaction was open at the read. The record
@@ -68,8 +83,8 @@ pub(crate) struct LockingReadNote {
 
 impl Session {
     /// Notes the database read `method` of `rec` that just ended with `result`, when the record reads under RepeatableRead or
-    /// UpdLock (`record_op_unprofiled` calls this after every record method). A `FindSet(true)` without such a level locks
-    /// too, but no cell has it beside a locking read: it is only flagged (`TxLocks::find_for_update`).
+    /// UpdLock (`record_op_unprofiled` calls this after every record method), or a `FindSet(true)` without such a level
+    /// ([`ForUpdateRead`]).
     #[inline]
     pub(crate) fn note_locking_read(
         &mut self,
@@ -83,11 +98,31 @@ impl Session {
             ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
         ) {
             self.note_locking_read_cold(method, rec, args, result);
-        } else if method == RecordOp::FindSet
-            && matches!(args.first(), Some(Value::Boolean(true)))
-            && !rec.borrow().temporary
-        {
-            self.tx.open.locks.find_for_update = true;
+        } else if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) {
+            self.note_for_update_read(rec, args);
+        }
+    }
+
+    fn note_for_update_read(&mut self, rec: &Rec, args: &[Value]) {
+        let r = rec.borrow();
+        if r.temporary {
+            return;
+        }
+        // Each argument list a cell has.
+        let measured_args = matches!(
+            args,
+            [Value::Boolean(true)]
+                | [Value::Boolean(true), Value::Boolean(true)]
+                | [Value::Boolean(true), Value::Boolean(false)]
+        );
+        let measured = measured_args && !self.through_recordref && !r.marked_only && r.read_isolation.assigned() == 0;
+        let read = match measured {
+            true => ForUpdateRead::Measured(r.company.clone()),
+            false => ForUpdateRead::Unmeasured,
+        };
+        let noted = &mut self.tx.open.locks.find_for_updates;
+        if !noted.contains(&read) {
+            noted.push(read);
         }
     }
 
@@ -96,6 +131,9 @@ impl Session {
     fn note_locking_read_cold(&mut self, method: RecordOp, rec: &Rec, args: &[Value], result: &Result<Value, Signal>) {
         let form = match method {
             RecordOp::Get => LockingRead::Get,
+            RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-") => {
+                LockingRead::FindDash
+            }
             RecordOp::Find if matches!(args.first(), Some(Value::Text(w)) if w.as_str() != "=") => LockingRead::Other,
             RecordOp::Find => LockingRead::Find,
             RecordOp::FindLast => LockingRead::FindLast,
@@ -119,7 +157,9 @@ impl Session {
         let found = !matches!(result, Err(_) | Ok(Value::Boolean(false)));
         let names_one_row = match (form, r.filters.as_slice()) {
             (LockingRead::Get, _) => true,
-            (LockingRead::FindSet | LockingRead::FindFirst, [f]) if t.keys[0] == [f.field] && !r.marked_only => {
+            (LockingRead::FindSet | LockingRead::FindFirst | LockingRead::FindDash, [f])
+                if t.keys[0] == [f.field] && !r.marked_only =>
+            {
                 matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
                     if same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
             }
@@ -136,6 +176,7 @@ impl Session {
             unfiltered: r.filters.is_empty() && !r.marked_only,
             marked_only: r.marked_only,
             found,
+            for_update: form == LockingRead::FindSet && matches!(args, [Value::Boolean(true)]),
             counter: self.store.change_counter(),
             in_open_tx: self.tx.open.locks.lock_tx && r.read_isolation.assigned_in(self.tx.ended),
         };
@@ -158,13 +199,14 @@ impl Session {
     }
 
     /// Whether every locking ReadIsolation since the last Commit, on a buffer of `company` on the row `pk` of `t`, is a
-    /// read of a measured kind: every table so locked was read, no RecordRef lock, no `FindSet(true)` and no LockTable in
-    /// another company beside them. When it is, the path runs under `stale-buffer-beside-locking-reads`.
+    /// read of a measured kind: every table so locked was read, no RecordRef lock, and no LockTable in another company and
+    /// no `FindSet(true)` but a measured one of `company` ([`ForUpdateRead`]) beside them. When it is, the path runs under
+    /// `stale-buffer-beside-locking-reads`.
     pub(super) fn assume_measured_locking_reads(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
         let locks = &self.tx.open.locks;
         let measured = !locks.locking_reads.is_empty()
             && locks.recordref_locks.is_empty()
-            && !locks.find_for_update
+            && (locks.find_for_updates.iter()).all(|f| matches!(f, ForUpdateRead::Measured(c) if c == company))
             && self.tx.open.locked_tables.iter().all(|l| l.company == *company)
             && locks
                 .isolation_lock_tables
@@ -278,8 +320,11 @@ fn measured_step(r: &LockingReadNote, own: bool, pk: &[Value]) -> bool {
         (LockingRead::FindFirst, false) => true,
         // `kn`, and corpus:"LT WB P4 Stale Buffer" for Find.
         (LockingRead::FindLast | LockingRead::Find, false) => updlock,
-        // The pinned cell: the own table, filtered to another row by its key.
-        (LockingRead::FindSet, true) => updlock && other_row,
+        // Find('-') (corpus PR 3019 StaleFindSetForms.Codeunit.al `dm`), and FindSet(true) (`ds`).
+        (LockingRead::FindDash, false) => updlock,
+        (LockingRead::FindSet, false) => updlock && r.for_update,
+        // The own table, filtered to another row by its key: FindSet (the pinned cell) and Find('-') (`rdm`).
+        (LockingRead::FindSet | LockingRead::FindDash, true) => updlock && other_row,
         _ => false,
     }
 }

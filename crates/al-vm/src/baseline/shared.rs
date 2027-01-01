@@ -15,7 +15,7 @@ pub struct SharedBaseline {
     next_guid: u64,
     next_row_version: i64,
     committed_row_version: i64,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
@@ -31,6 +31,7 @@ pub struct SharedBaseline {
     restamped_rows: Vec<crate::state::RestampedRows>,
     followed: std::sync::Arc<crate::records::RestoredBatches>,
     marked_tables: crate::tables::RowMarks,
+    group1_kept_rows: bool,
     origin: u64,
     /// `Baseline::to_bytes` of the frozen baseline, to check at the end of a run that nothing wrote to it.
     bytes: Vec<u8>,
@@ -90,6 +91,7 @@ impl Baseline {
             restamped_rows: copy.restamped_rows,
             followed: copy.followed,
             marked_tables: copy.marked_tables,
+            group1_kept_rows: copy.group1_kept_rows,
             origin: self.origin,
             bytes,
         })
@@ -123,6 +125,7 @@ impl SharedBaseline {
             restamped_rows: self.restamped_rows.clone(),
             followed: std::sync::Arc::clone(&self.followed),
             marked_tables: self.marked_tables.clone(),
+            group1_kept_rows: self.group1_kept_rows,
             origin: self.origin,
         };
         match engine {

@@ -14,7 +14,7 @@
 
 use super::filter_eq_text::EqCell;
 use super::*;
-use al_builtins::filter::FieldFilter;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -195,19 +195,59 @@ impl Session {
     /// - a Worksheet, or a List without its own OnFindRecord, that the test opened with its own OpenView or OpenEdit, not on
     ///   a new row of New() or typing.
     pub(super) fn enum_text_field(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        opened && self.enum_field_of_the_cells(st, rec, table, pos)
+    }
+
+    /// What GetFilter reads for the list `of` of Enum values when one of them has an empty caption: that one reads empty,
+    /// the others as one value of a text (corpus PR 3128 "XA R4F Tests"/GetFilter_T_Procedure_List,
+    /// GetFilter_S_Procedure_ListWithText). `None`: any other list.
+    pub(super) fn enum_list_with_empty_caption(&self, of: &[FilterExpr]) -> Option<String> {
+        let mut empty_seen = false;
+        let parts: Option<Vec<String>> = of
+            .iter()
+            .map(|e| {
+                let FilterExpr::Eq(Value::Enum(id, ordinal)) = e else {
+                    return None;
+                };
+                let members = Members::of(&self.engine.program.objects[*id as usize]);
+                if members.with_caption("").is_some_and(|m| m.ordinal == *ordinal) {
+                    empty_seen = true;
+                    return Some(String::new());
+                }
+                self.filter_text(e).ok()
+            })
+            .collect();
+        parts.filter(|_| empty_seen).map(|p| p.join("|"))
+    }
+
+    /// Whether `=rest` on the Enum field at `pos` is a text of a trapped `Run()` (corpus PR 3128 "XA R3 WFM Tests"/Member_*):
+    /// `=` and a number, a member's ordinal or not, on an enum without an extension or an empty caption.
+    pub(super) fn enum_trapped_ordinal(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, rest: &str) -> bool {
+        let RtType::Enum(id) = &table.fields[pos].ty else {
+            return false;
+        };
+        let members = Members::of(&self.engine.program.objects[*id as usize]);
+        // A number as it is written without a sign or a leading zero.
+        rest.parse::<u16>().is_ok_and(|n| n.to_string() == rest)
+            && members.with_caption("").is_none()
+            && !self.engine.program.objects.enum_extended(*id as usize)
+            && self.enum_field_of_the_cells(st, rec, table, pos)
+    }
+
+    /// The facts of `enum_text_field` but for how the page was opened.
+    fn enum_field_of_the_cells(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return false;
         };
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         let worksheet = *page_type == Some(al_ir::PageType::Worksheet);
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view() || s.test_open_edit()
-        };
         let extended = self.engine.program.objects.enum_extended(*id as usize);
-        opened
-            // No cell replaces an Enum filter on a List with its own OnFindRecord: main's answer stays there.
-            && (worksheet || (*page_type == Some(al_ir::PageType::List) && !self.declares(st, "onfindrecord")))
+        // No cell replaces an Enum filter on a List with its own OnFindRecord: main's answer stays there.
+        (worksheet || (*page_type == Some(al_ir::PageType::List) && !self.declares(st, "onfindrecord")))
             && (!extended || (worksheet && rec.borrow().temporary))
             && self.engine.program.objects[*id as usize].enum_captions_ml.is_empty()
             && self.enum_source_captions(*id).is_none()

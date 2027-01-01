@@ -462,6 +462,7 @@ impl<'a> Compiler<'a> {
             ids::LIST_ADD_1
             | ids::LIST_ADDRANGE_1
             | ids::LIST_ADDRANGE_2
+            | ids::LIST_ADDRANGEINTERFACES_1
             | ids::LIST_INSERT_1
             | ids::LIST_REMOVE_1
             | ids::LIST_REMOVEAT_1
@@ -543,6 +544,20 @@ impl<'a> Compiler<'a> {
         self.chunk.faults.push(k);
         let k = (self.chunk.faults.len() - 1) as u32;
         self.emit(Op::Fault { k });
+    }
+
+    /// A control add-in call (`ir::Expr::ControlAddInCall`): the arguments run, then the add-in's error is raised.
+    fn add_in_call(&mut self, control: &str, page: &str, as_declared: bool, args: &'a [ir::Expr]) -> R<()> {
+        for a in args {
+            self.expr_any(a)?;
+        }
+        self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
+            control: control.to_string(),
+            page: page.to_string(),
+            as_declared,
+            evaluated: !args.is_empty(),
+        }));
+        Ok(())
     }
 
     fn expr_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
@@ -641,6 +656,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -744,6 +760,7 @@ impl<'a> Compiler<'a> {
                     recv,
                     arg_regs: Vec::new(),
                     args: Vec::new(),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.ifaces.len() - 1) as u32;
                 if !plain {
@@ -830,10 +847,12 @@ impl<'a> Compiler<'a> {
                 message: message.clone(),
                 code: code.clone(),
             }),
-            E::ControlAddInCall { control, page } => self.fault(FaultKind::ControlAddIn {
-                control: control.clone(),
-                page: page.clone(),
-            }),
+            E::ControlAddInCall {
+                control,
+                page,
+                as_declared,
+                args,
+            } => self.add_in_call(control, page, *as_declared, args)?,
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
         }
@@ -1757,6 +1776,11 @@ impl<'a> Compiler<'a> {
                 ir::Arg::Ref(_) => None,
             })
             .collect()
+    }
+
+    /// `CallSite::record_params` of a call with `args`.
+    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[(u16, crate::variant_copy::RecordArg)]> {
+        crate::variant_copy::record_params(self.program, args, &self.locals_ty, self.params, self.by_var)
     }
 
     /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter

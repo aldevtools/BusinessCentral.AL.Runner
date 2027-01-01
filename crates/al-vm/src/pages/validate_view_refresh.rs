@@ -391,7 +391,7 @@ impl Session {
     /// `rec` without the tree's cut: the view the cells count, a tree's hidden rows included (TreeValidateFilterRefresh.al:794
     /// `setname` reads the hidden child C).
     fn full_view(rec: &Rec) -> Rec {
-        let full = Rc::new(RefCell::new(rec.borrow().clone()));
+        let full = Rc::new(RefCell::new(rec.borrow().working_copy()));
         full.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
         full
     }
@@ -681,7 +681,7 @@ impl Session {
     /// the one before it (ListValidateFilterRefresh.al:1020 A to B, :900 C to A).
     fn validate_view_settle(&mut self, rec: &Rec) -> Result<Option<Fields>, Signal> {
         for step in [1, -1] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
@@ -695,7 +695,7 @@ impl Session {
     /// TreeValidateFilterRefresh.al the Group Code and the Indentation of each row in the key, by equality
     /// (`CellPage::tree_rows`), elsewhere their number (`CellPage::table_rows`).
     fn validate_view_table_fits(&mut self, rec: &Rec, page: CellPage, steps: &[Step]) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut p = probe.borrow_mut();
             p.filters.clear();
