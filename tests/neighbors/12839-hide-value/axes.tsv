@@ -6,3 +6,9 @@ open	cells	OpenView|OpenEdit
 move	cells	First|Next|Last|GoToKey
 page triggers	cells	none|assign page variables
 other controls	cells	fields in the repeater
+page type	Card	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow
+expression	not a Boolean field	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+expression	Integer field = 0	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+expression	page variable, three triggers	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+move	Previous	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+other controls	Card fields	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow

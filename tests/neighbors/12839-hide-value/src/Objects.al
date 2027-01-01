@@ -78,6 +78,113 @@ page 79808 "NB HV Xor Sibling"
     }
 }
 
+page 79809 "NB HV Forms List"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(NotCtl; Rec.Quantity) { HideValue = not Rec.Flag; }
+                field(CmpCtl; Rec.Quantity) { HideValue = Rec.Quantity = 0; }
+                field(VarCtl; Rec.Quantity) { HideValue = HideVar; }
+            }
+        }
+    }
+    var
+        HideVar: Boolean;
+        HideCurr: Boolean;
+        HideOpen: Boolean;
+
+    trigger OnAfterGetRecord()
+    begin
+        HideVar := Rec.Flag;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        HideCurr := Rec.Flag;
+    end;
+
+    trigger OnOpenPage()
+    begin
+        HideOpen := true;
+    end;
+}
+
+page 79812 "NB HV Forms Card"
+{
+    PageType = Card;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            field(NotCtl; Rec.Quantity) { HideValue = not Rec.Flag; }
+                field(CmpCtl; Rec.Quantity) { HideValue = Rec.Quantity = 0; }
+                field(VarCtl; Rec.Quantity) { HideValue = HideVar; }
+        }
+    }
+    var
+        HideVar: Boolean;
+        HideCurr: Boolean;
+        HideOpen: Boolean;
+
+    trigger OnAfterGetRecord()
+    begin
+        HideVar := Rec.Flag;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        HideCurr := Rec.Flag;
+    end;
+
+    trigger OnOpenPage()
+    begin
+        HideOpen := true;
+    end;
+}
+
+page 79813 "NB HV One Trigger List"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(VarCtl; Rec.Quantity) { HideValue = HideVar; }
+            }
+        }
+    }
+    var
+        HideVar: Boolean;
+
+    trigger OnAfterGetRecord()
+    begin
+        HideVar := Rec.Flag;
+    end;
+}
+
+page 79814 "NB HV Plain Card"
+{
+    PageType = Card;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            field(Quantity; Rec.Quantity) { HideValue = Rec.Flag; }
+        }
+    }
+}
+
 page 79801 "NB HV List"
 {
     PageType = List;

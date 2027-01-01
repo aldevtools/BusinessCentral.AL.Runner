@@ -27,6 +27,58 @@ codeunit 79810 "NB HV Tests"
         Check(P.Quantity.HideValue(), 'First');
     end;
 
+    [Test]
+    procedure FormsNot()
+    var
+        P: TestPage "NB HV Forms List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(not P.NotCtl.HideValue(), 'FormsNot');
+    end;
+
+    [Test]
+    procedure FormsZero()
+    var
+        P: TestPage "NB HV Forms List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.CmpCtl.HideValue(), 'FormsZero');
+    end;
+
+    [Test]
+    procedure FormsVariable()
+    var
+        P: TestPage "NB HV Forms List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.VarCtl.HideValue(), 'FormsVariable');
+    end;
+
+    [Test]
+    procedure FormsPrevious()
+    var
+        P: TestPage "NB HV Forms List";
+    begin
+        Seed();
+        P.OpenView();
+        P.Next();
+        P.Previous();
+        Check(P.VarCtl.HideValue(), 'FormsPrevious');
+    end;
+
+    [Test]
+    procedure FormsCard()
+    var
+        P: TestPage "NB HV Forms Card";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.VarCtl.HideValue(), 'FormsCard');
+    end;
+
     local procedure Check(Condition: Boolean; Step: Text)
     begin
         if not Condition then
@@ -51,6 +103,37 @@ codeunit 79810 "NB HV Tests"
 codeunit 79811 "NB HV Unmeasured"
 {
     Subtype = Test;
+
+    [Test]
+    procedure OneTriggerVariable()
+    var
+        P: TestPage "NB HV One Trigger List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.VarCtl.HideValue(), 'OneTriggerVariable');
+    end;
+
+    [Test]
+    procedure CardEdit()
+    var
+        P: TestPage "NB HV Plain Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        Check(P.Quantity.HideValue(), 'CardEdit');
+    end;
+
+    [Test]
+    procedure PreviousAnsweredNo()
+    var
+        P: TestPage "NB HV Plain List";
+    begin
+        Seed();
+        P.OpenView();
+        if P.Previous() then;
+        Check(P.Quantity.HideValue(), 'PreviousAnsweredNo');
+    end;
 
     [Test]
     procedure BackFromNewLine()
