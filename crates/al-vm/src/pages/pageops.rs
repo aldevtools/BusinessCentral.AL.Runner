@@ -24,7 +24,7 @@ impl Session {
         r
     }
 
-    fn page_op_answering(
+    pub(super) fn page_op_answering(
         &mut self,
         method: PageOp,
         recv: Option<&mut Value>,

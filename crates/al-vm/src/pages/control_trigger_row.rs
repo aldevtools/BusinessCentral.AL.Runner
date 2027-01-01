@@ -80,6 +80,10 @@ pub struct ChangedRow {
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
     is_stored: bool,
+    /// On a [`Rule::Refuses`] page the step it refused and the steps it answered since, for `end_refused_hold`.
+    refused_steps: Vec<(PageOp, Value, Vec<Value>)>,
+    /// The last error before the refusal.
+    error_before: al_builtins::native::AlError,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -213,6 +217,8 @@ impl Session {
             phase: Phase::Shown,
             refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
             is_stored,
+            refused_steps: Vec::new(),
+            error_before: Default::default(),
         }))
     }
 
@@ -474,6 +480,9 @@ impl Session {
         {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
+        if let Some(recv) = recv {
+            Self::note_refused_step(&st, op, recv, args);
+        }
         if Self::holds_refused_row(&st) {
             return self.step_on_refused_row(&st, op, recv, args);
         }
@@ -521,7 +530,7 @@ impl Session {
     /// (corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next, CRN_GK1_Next, CRN_FF2_Next, CRN_FN3_Next, CRN_VIEW_Next, CRN_ACT_Next,
     /// CRN_FL23_Next, GRN_Ref_Ok, GRN_Ref_New, GRN_Ref_Key). `None`: the step runs on the held row (reads, SetValue, Expand,
     /// Cancel, the control triggers, Close). A step without a cell (Edit, View of a List, where BC crashes; FindPreviousField)
-    /// ends the hold, and the page goes on as without it.
+    /// ends the hold.
     fn step_on_refused_row(
         &mut self,
         st: &St,
@@ -529,7 +538,10 @@ impl Session {
         recv: Option<&Value>,
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
-        use PageMethod::*;
+        use PageMethod::{
+            Expand, FindFirstField, FindNextField, First, GoToKey, GoToRecord, Invoke, Last, New, Next, Previous,
+            SetCurrentKey, SetFilter, SetValue,
+        };
         use state::ControlTarget;
         let target = match recv {
             Some(Value::TestControl(c)) => Some(control_of(c).target.clone()),
@@ -557,19 +569,51 @@ impl Session {
                 "OK" => Value::Null,
                 "View" if !self.is_list_page(st) => Value::Null,
                 "Cancel" => return Ok(None),
-                _ => return Ok(Self::end_refused_hold(st)),
+                _ => return self.end_refused_hold(st),
             },
             (_, m) if keeps_changed_row(m) || matches!(m, SetValue | Expand) => return Ok(None),
-            _ => return Ok(Self::end_refused_hold(st)),
+            _ => return self.end_refused_hold(st),
         };
         assume(Assumption::PageKeepsRowOfControlTrigger);
         Ok(Some(answer))
     }
 
-    /// The page goes on from the row it shows, as if it had refused nothing; `None`: the step runs.
-    fn end_refused_hold(st: &St) -> Option<Value> {
+    /// Notes a step that may ask for a refused save, or comes after one. Not the reads, nor the control triggers: their code runs
+    /// on the held row.
+    fn note_refused_step(st: &St, op: PageOp, recv: &Value, args: &[Value]) {
+        let m = op.method();
+        let mut s = st.borrow_mut();
+        let Some(held) = s.changed_row.as_mut().filter(|h| h.rule == Rule::Refuses) else {
+            return;
+        };
+        if reads_row(m) || matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup) {
+            return;
+        }
+        if held.phase != Phase::MoveRefused {
+            held.refused_steps.clear();
+        }
+        held.refused_steps.push((op, recv.clone(), args.to_vec()));
+    }
+
+    /// The page goes on as if it had refused nothing: the steps it answered since the refusal run now, then the step that asks.
+    fn end_refused_hold(&mut self, st: &St) -> Result<Option<Value>, Signal> {
+        let held = st.borrow().changed_row.clone();
         Self::forget_changed_row(st);
-        None
+        let Some(mut held) = held else { return Ok(None) };
+        // The last noted step is the one that asks.
+        held.refused_steps.pop();
+        self.page_rec(st).borrow_mut().fields = held.fields.into();
+        if self.last_error.code == save_abort().code {
+            self.replace_last_error(held.error_before);
+        }
+        for (op, mut recv, mut args) in held.refused_steps {
+            match self.with_page_result_used(true, |s| s.page_op_answering(op, Some(&mut recv), &mut args)) {
+                // An error of one of them was the test's to catch when the page answered the step.
+                Ok(_) | Err(Signal::Error(_)) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        Ok(None)
     }
 
     fn is_held_key(&self, st: &St, key: &[Value]) -> Result<bool, Signal> {
@@ -839,6 +883,9 @@ impl Session {
 
     /// The page refuses the save a move asks for: SaveAbort is the last error and the page stays.
     fn refuse_move(&mut self, st: &St) -> Result<(), Signal> {
+        if let Some(held) = st.borrow_mut().changed_row.as_mut() {
+            held.error_before = (*self.last_error).clone();
+        }
         self.hold_error(save_abort())?;
         Self::set_changed_row_phase(st, Phase::MoveRefused);
         st.borrow_mut().save_aborted = true;
@@ -919,18 +966,13 @@ impl Session {
         Ok(same)
     }
 
-    /// The page's own close trigger `name`; after a refused move off a changed row OnQueryClosePage and OnClosePage do not run
+    /// The page's own OnClosePage at a close; after a refused move off a changed row it does not run, nor does OnQueryClosePage
     /// (corpus-pr3164:"LT CR Control Row Tests"/Q06_Modify_Next_Close, corpus-pr3198:"LT CRN Tests"/CR_NONE_Close).
-    pub(super) fn own_close_trigger(
-        &mut self,
-        st: &St,
-        name: &'static str,
-        args: Vec<Value>,
-    ) -> Result<Option<Value>, Signal> {
+    pub(super) fn own_close_trigger(&mut self, st: &St) -> Result<Option<Value>, Signal> {
         if Self::holds_refused_row(st) {
             return Ok(None);
         }
-        self.page_trigger(st, name, args)
+        self.page_trigger(st, "onclosepage", vec![])
     }
 }
 
