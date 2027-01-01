@@ -485,13 +485,78 @@ codeunit 50130 "NB Tests"
     [Test]
     procedure Served_CardRefused_View() begin CardAfter('VIEW'); end;
 
-    // Over a database table no cell has these two steps: Ascending runs as without the held row, and the second drill-down
-    // assigns the value the row already has.
+    // The frozen page over a database table (corpus PR 3224: Ascending, and a second drill-down with the same value).
     [Test]
-    procedure CardRefused_Database_Ascending() begin CardAfter('ASCENDING'); end;
+    procedure Served_CardRefused_Database_Ascending() begin CardAfter('ASCENDING'); end;
 
     [Test]
-    procedure CardRefused_Database_SameChange() begin CardAfter('SECONDCHANGE'); end;
+    procedure Served_CardRefused_Database_SameChange() begin CardAfter('SECONDCHANGE'); end;
+
+    // A second change on the frozen page: the drill-down runs, the page moves nowhere and Close runs no trigger.
+    local procedure SecondChange(Mode: Text)
+    var
+        P: TestPage "NB Card Denied";
+        L: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.Status.DrillDown();
+        P.Next();
+        L.Start(Mode);
+        if Mode = 'SAVE' then
+            P.No.DrillDown()
+        else
+            P.Status.DrillDown();
+        Seen := Format(P.Next()) + ' ' + P.No.Value() + ':' + P.Status.Value();
+        P.Close();
+        Done(Seen);
+    end;
+
+    [Test]
+    procedure Served_Frozen_SecondAssign() begin SecondChange('ASSIGN'); end;
+
+    [Test]
+    procedure Served_Frozen_SecondModify() begin SecondChange('MODIFY'); end;
+
+    [Test]
+    procedure Served_Frozen_SecondOtherVar() begin SecondChange('OTHER'); end;
+
+    [Test]
+    procedure Served_Frozen_SecondRecordRef() begin SecondChange('RECREF'); end;
+
+    [Test]
+    procedure Served_Frozen_SecondDelete_Database() begin SecondChange('DELETE'); end;
+
+    [Test]
+    procedure Served_Frozen_SecondRename() begin SecondChange('RENAME'); end;
+
+    [Test]
+    procedure Served_Frozen_SaveRecord() begin SecondChange('SAVE'); end;
+
+    [Test]
+    procedure Served_Frozen_AscendingUsed()
+    var P: TestPage "NB Card Denied"; Seen: Text;
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.Next();
+        Seen := Format(P.Filter.Ascending(true)) + Format(P.Filter.Ascending(false)) + ' ' + P.No.Value();
+        P.Close(); Done(Seen);
+    end;
+
+    // OnModifyRecord of the page: admitted over temporary rows, not over a database table.
+    [Test]
+    procedure Served_TempOnModify_Refused_Next()
+    var P: TestPage "NB Card Temp OnModify"; Seen: Text;
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); Seen := Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
+    end;
+
+    [Test]
+    procedure DbOnModify_Next()
+    var P: TestPage "NB Card Db OnModify"; Seen: Text;
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); Seen := Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
+    end;
 
     [Test]
     procedure Served_CardRefused_Action() begin CardAfter('ACTION'); end;
