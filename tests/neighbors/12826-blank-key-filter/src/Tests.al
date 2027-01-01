@@ -190,7 +190,7 @@ codeunit 50101 "NB Tests"
 
     [Test]
     [HandlerFunctions('NumH')]
-    procedure Served_IntegerKeyWithOnValidate()
+    procedure Unchanged_IntegerKeyWithOnValidate()
     var
         N: Record "NB Num";
     begin
@@ -220,7 +220,23 @@ codeunit 50101 "NB Tests"
         Expect('No;');
     end;
 
-    // A page without code stays clean until GetRecord of its variable: main's value (blank), flagged.
+    // GetRecord of the page variable hands back main's blank record, also where the page's Rec took the filter value.
+    [Test]
+    [HandlerFunctions('ListH')]
+    procedure Unchanged_GetRecordOfPageWithCode()
+    var
+        P: Page "NB List";
+        R: Record "NB Line";
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        P.SetTableView(L);
+        P.RunModal();
+        P.GetRecord(R);
+        if R."Doc No." <> '' then
+            Error('read "%1"', R."Doc No.");
+    end;
+
     [Test]
     [HandlerFunctions('BareH')]
     procedure Unchanged_GetRecordOfPageWithoutCode()

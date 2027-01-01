@@ -69,20 +69,34 @@ impl Session {
         }
         let (_, on_main) = self.filter_stamps(st)?;
         let (_, on_bc) = self.blank_record_stamps(st)?;
-        Ok(on_main.len() != on_bc.len() || self.stamps_run_code(st)?)
+        Ok(on_main.len() != on_bc.len() || self.stamps_run(st)? != (false, false))
     }
 
-    /// Whether the validation of a value of `blank_record_stamps` runs code or checks a table relation.
-    fn stamps_run_code(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Whether validating the values of `blank_record_stamps` runs AL code (an OnValidate, a table extension's validate
+    /// trigger, a subscriber), and whether it checks a table relation.
+    fn stamps_run(&mut self, st: &St) -> Result<(bool, bool), Signal> {
         let (_, stamps) = self.blank_record_stamps(st)?;
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
+        let mut runs = (false, false);
         for (pos, _) in &stamps {
-            if self.validation_code(&table, *pos)? != (false, false) {
-                return Ok(true);
-            }
+            let (on_validate, relation, extra) = self.validation_code(&table, *pos)?;
+            runs = (runs.0 || on_validate || extra, runs.1 || relation);
         }
-        Ok(false)
+        Ok(runs)
+    }
+
+    /// Whether `blank-record-landing`'s own landing puts the same values on Rec as this module's and validates at most one,
+    /// so the two landings differ only when an error ends them (one value: no order to see, xRec blank in both).
+    fn stamps_as_main(&mut self, st: &St) -> Result<bool, Signal> {
+        let (_, on_main) = self.filter_stamps(st)?;
+        let (_, on_bc) = self.blank_record_stamps(st)?;
+        Ok(on_bc.len() <= 1
+            && on_main.len() == on_bc.len()
+            && on_main
+                .iter()
+                .zip(&on_bc)
+                .all(|(a, b)| a.0 == b.0 && Self::same_values(std::slice::from_ref(&a.1), std::slice::from_ref(&b.1))))
     }
 
     /// Whether no code of the page can read its Rec: no trigger of the page, a control or an extension of it, no expression
@@ -131,31 +145,60 @@ impl Session {
     /// module holds leaves the quiet blank record, values included, so every later call of the test runs as without an error.
     pub(super) fn land_filtered_record(&mut self, st: &St, measured: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        let before = self.page_rec(st).borrow().fields.clone();
+        let rec = self.page_rec(st);
+        let before = rec.borrow().fields.clone();
+        let blank_before = Self::same_values(&before, &self.initial_fields(rec.borrow().table as usize));
+        // A pass is flagged only where this landing can differ from main's. `measured`: main lands too, so only other values,
+        // more than one value or an error make a difference. Else main runs nothing: AL code of the landing, or values that
+        // AL code can read.
+        let as_main = measured && self.stamps_as_main(st)?;
+        let (own_code, relation) = self.stamps_run(st)?;
+        let code_ran = own_code || self.landing_dispatches_a_body(st);
         let landed = self.land_on_new_line_staged(st, StampXRec::BlankRecord);
-        // Flagged only where main's answer differs: code ran, or Rec holds other values than it did and code can read them. A page
-        // without code keeps the flag for a GetRecord of its variable (`page_get_record`).
-        let filled = !Self::same_values(&before, &self.page_rec(st).borrow().fields);
-        let quiet = !measured && matches!(landed, Ok(Landing::Done)) && !self.landing_dispatches_a_body(st);
-        if !quiet || (filled && !self.page_has_no_code(st)) || self.stamps_run_code(st)? {
-            assume(Assumption::BlankRecordKeyFilter);
-        } else if filled {
-            st.borrow_mut().blank_values_unflagged = true;
-        }
-        match landed {
-            Ok(Landing::Done) => Ok(false),
-            Ok(Landing::NewRecordFailed(e)) if measured => self.hold_or_abort(st, Cause::Open, true, e),
-            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
-            | Err(Signal::Error(e)) => match self.end_filtered_landing(st, *e)? {
-                true => Ok(false),
-                // Main's answer: the page opens on a blank record and no error is seen.
-                false => {
-                    self.page_rec(st).borrow_mut().fields = before;
-                    Ok(false)
+        let held = match landed {
+            Ok(Landing::Done) => {
+                let filled = !Self::same_values(&before, &rec.borrow().fields);
+                let unseen = if measured {
+                    as_main
+                } else {
+                    !code_ran && !relation && !(filled && !self.page_has_no_code(st))
+                };
+                if !unseen {
+                    assume(Assumption::BlankRecordKeyFilter);
+                } else if !measured {
+                    // Nothing of the page can read the values, so the test keeps main's Rec.
+                    rec.borrow_mut().fields = before.clone();
                 }
-            },
-            Err(other) => Err(other),
+                false
+            }
+            Ok(Landing::NewRecordFailed(e)) if measured => {
+                if !as_main {
+                    assume(Assumption::BlankRecordKeyFilter);
+                }
+                self.hold_or_abort(st, Cause::Open, true, e)?
+            }
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
+            | Err(Signal::Error(e)) => {
+                let ended = self.end_filtered_landing(st, *e);
+                // Main's answer: the page opens on a blank record and no error is seen. It differs only where AL code ran.
+                let as_on_main = matches!(ended, Ok(false));
+                if !as_on_main || code_ran {
+                    assume(Assumption::BlankRecordKeyFilter);
+                }
+                if as_on_main {
+                    rec.borrow_mut().fields = before.clone();
+                }
+                ended?;
+                false
+            }
+            Err(other) => return Err(other),
+        };
+        // `page_get_record` hands back main's blank record, not the values this landing put on it (unmeasured there).
+        let now = rec.borrow().fields.clone();
+        if !measured && blank_before && !Self::same_values(&before, &now) {
+            st.borrow_mut().blank_filled_rec = Some(now.to_vec());
         }
+        Ok(held)
     }
 
     /// What an error `e` raised anywhere in the landing does to the open: a key field's OnValidate, table extension or relation,

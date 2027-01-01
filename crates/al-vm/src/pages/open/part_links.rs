@@ -313,13 +313,13 @@ impl Session {
         self.stamp_from_filters_in(st, validate, StampOrder::FieldNo)
     }
 
-    /// What a Validate of field `pos` runs: an OnValidate or a table relation of the table itself, and a validate trigger of a table
-    /// extension or a subscriber to a validate event.
+    /// What a Validate of field `pos` runs: an OnValidate of the table itself, a table relation of it, and (third) a validate
+    /// trigger of a table extension or a subscriber to a validate event.
     pub(in crate::pages) fn validation_code(
         &mut self,
         table: &al_data::TableDef,
         pos: usize,
-    ) -> Result<(bool, bool), Signal> {
+    ) -> Result<(bool, bool, bool), Signal> {
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize].table.as_ref();
         let f = &schema.expect("table").fields[pos];
@@ -327,7 +327,7 @@ impl Session {
             || !f.ext_after_validate.is_empty()
             || self.listened(table, "onbeforevalidateevent", Some(&f.name))?
             || self.listened(table, "onaftervalidateevent", Some(&f.name))?;
-        Ok((f.on_validate.is_some() || f.relation, extra))
+        Ok((f.on_validate.is_some(), f.relation, extra))
     }
 
     /// `stamp_from_filters`, the values validated in `order`.
@@ -366,9 +366,9 @@ impl Session {
                 beyond_pin |= !matches!((ia, ib), (Some(x), Some(y)) if x < y);
             }
             for (pos, _) in &stamped {
-                let (own, extra) = self.validation_code(&table, *pos)?;
+                let (on_validate, relation, extra) = self.validation_code(&table, *pos)?;
                 beyond_pin |= extra;
-                seen |= own || extra;
+                seen |= on_validate || relation || extra;
             }
             if seen && beyond_pin {
                 al_builtins::assumptions::assume(

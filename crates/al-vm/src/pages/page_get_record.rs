@@ -15,9 +15,6 @@ use al_builtins::assumptions::{Assumption, assume};
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
-        if st.borrow().blank_values_unflagged {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
-        }
         // A variable an error cleared stands on no row: GetRecord builds the page and hands back its blank record. Pinned where
         // the failed page stood on no row either, over an empty table and over one whose rows the view hides
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
@@ -153,9 +150,12 @@ impl Session {
     }
 
     /// Whether GetRecord reads the page's Rec `src` as the blank record: it is blank, or it still holds what a served open
-    /// over an empty view left (`empty_open_left_in`).
+    /// over an empty view left (`empty_open_left_in`) or what the filtered landing put there (`blank_filled_rec`).
     fn reads_as_blank(&mut self, st: &St, src: &Rec) -> bool {
-        self.is_blank_row(src) || Self::empty_open_left_in(st, src)
+        let filled = st.borrow().blank_filled_rec.clone();
+        self.is_blank_row(src)
+            || Self::empty_open_left_in(st, src)
+            || filled.is_some_and(|left| Self::same_values(&src.borrow().fields, &left))
     }
 
     /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.
