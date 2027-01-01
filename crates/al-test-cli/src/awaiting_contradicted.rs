@@ -341,7 +341,7 @@ mod tests {
         let found = check(
             "F",
             &old,
-            &now(&[("a", std::slice::from_ref(&a)), ("kept", &[a.clone()])]),
+            &now(&[("a", std::slice::from_ref(&a)), ("kept", std::slice::from_ref(&a))]),
             &ids(&["kept"]),
         );
         assert_eq!(found.len(), 2, "{found:?}");
