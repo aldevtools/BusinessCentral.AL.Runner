@@ -168,7 +168,11 @@ amendment is in force.
 
    *How the check does it (built):* the awaiting check records the assumption as `<id> contradicted <issue>` in
    `metrics/awaiting-pending.txt` and fails on one without a row, an issue number or a not-passing line for each wrong
-   case. PR CI (`tools/contradicted_assumptions.py`) needs the issue open, labelled and naming the passes that rest on
+   case. Each wrong case has its own row, `<id> contradicted-case <major> <suite or -> <codeunit> <test>`, added only at
+   a new pin. CI then builds the base commit, runs its check on the new pin and fails on an added case whose wrong value
+   it does not give. Awaited tests of the entry that do not run are listed as serving pending beside the rows. A case
+   that passed and that real BC skips or fails in the new oracle blocks the bump; one the corpus deleted is listed as
+   information (ADR-065 section 3). PR CI (`tools/contradicted_assumptions.py`) needs the issue open, labelled and naming the passes that rest on
    the id, and shows a warning with that count in the job summary. Every lost flagged pass blocks
    (`--pass-loss-awaiting` is gone). This builds the first two points of "Still to build".
 4. **A false pass is not shut off in a bump.** It is fixed by serving the measured behavior, in its own pull request.

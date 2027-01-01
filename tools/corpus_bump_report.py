@@ -100,6 +100,20 @@ def regressions(diff):
     return out
 
 
+def removed(diff):
+    """The passing cases the corpus removed, from the notes of rename_map.rs `Carry::removed_note`."""
+    out, version = [], None
+    for l in diff.splitlines():
+        m = re.match(r"note: (BC \S+): \d+ passing case\(s\) removed from the corpus ", l)
+        if m:
+            version = m.group(1)
+        elif version and l.startswith("  "):
+            out.append(f"{version}: {l.strip()}")
+        else:
+            version = None
+    return out
+
+
 def pass_loss(diff):
     """The pass-loss tables of `--baseline-diff --pass-loss-before` (pass_loss.rs): each from its
     `Pass loss, BC` line to the blank line after it."""
@@ -133,6 +147,12 @@ def main(d):
         body.append("Files whose citations by name the bump rewrote:")
         body.extend(f"- `{f}`" for f in capped(rewrote))
 
+    gone = removed(read(d, "diff.txt"))
+    if gone:
+        body.append("")
+        body.append(f"Passing cases the corpus removed, {len(gone)} over the BC versions (information, ADR-065 section 3):")
+        body.extend(f"- {c}" for c in capped(gone))
+
     left = []
     lost = regressions(read(d, "diff.txt"))
     if lost or code(d, "diff") != 0:
@@ -165,10 +185,11 @@ def main(d):
                      "regenerate with `UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps "
                      "-- --ignored` and review the diff", [quote(read(d, "golden.txt"))]))
     renames = [l.strip() for l in read(d, "diff.txt").splitlines()
-               if l.startswith("error: ") and "(ADR-065 amendment 1)" in l]
+               if l.startswith("error: ") and ("(ADR-065 amendment 1)" in l or "(ADR-081 amendment 2)" in l)]
     if renames:
-        left.append(("Rename-map errors (ADR-065 amendment 1): a renamed or moved case that lost its pass, or a "
-                     "passing case the corpus rename map sends to no oracle. Fix the code or the corpus map line",
+        left.append(("Passing cases lost by the new oracle: a renamed or moved case that lost its pass or that the corpus "
+                     "rename map sends to no oracle (ADR-065 amendment 1), or a case real BC skips or fails now (ADR-081 "
+                     "amendment 2). Fix the code, the corpus map line or the corpus test",
                      capped(renames)))
     unrewritten = [l.strip()[len("not rewritten: "):] for l in read(d, "bump.log").splitlines()
                    if l.strip().startswith("not rewritten: ")]

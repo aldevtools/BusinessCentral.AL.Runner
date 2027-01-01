@@ -210,7 +210,7 @@ commit_bump() { # repository, commit, run
   fi
   changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
-    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass of the old pin, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
+    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass of the old pin, ADR-081), a strict-order list gained a line, or a passing case cannot pass any more (the rename map sends it to no oracle, or real BC skips or fails it, ADR-081 amendment 2); nothing committed"
   }
   local now
   now="$(git -C "$r/corpus" rev-parse HEAD)"
