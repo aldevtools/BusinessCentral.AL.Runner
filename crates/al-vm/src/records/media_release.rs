@@ -143,7 +143,7 @@ impl Session {
     }
 
     /// The end of a statement over `t`: lets go of what its rows held, by the rule of the header.
-    pub(super) fn release_statement_media(
+    pub(crate) fn release_statement_media(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
