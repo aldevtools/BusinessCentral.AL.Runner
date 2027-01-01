@@ -1,0 +1,5 @@
+# gate: al-testrun/src/runtime/corpus.rs, ci_script_takes_hub
+codeunit TestPermissions	cells	Disabled
+codeunit handlers	cells	none
+a test method names a test runner	rule
+a test method has a TestPermissions attribute	rule
