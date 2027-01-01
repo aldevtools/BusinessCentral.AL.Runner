@@ -1,0 +1,196 @@
+//! The test session starts a session while its open transaction holds a change of a row (assumption
+//! `startsession-open-change`): the session runs to its end, and its Get of that row, or its `SessionSettings.Init`, answers
+//! the row as it was before the change. The open transaction then goes on: a Commit keeps its change, a rollback takes it
+//! back, and what the session committed stays either way.
+//!
+//! Served only for the steps the cells measure: [`Session::open_change_rows`] says which open transactions,
+//! [`Session::reads_held_row`] which reads of the session. A session that reaches a changed table in any other way is
+//! refused when it ends, as every such start was before.
+//!
+//! Entry points: `Session::hold_open_change` and `Session::put_back_open_change` (called by `bgsession.rs`),
+//! `Session::held_get_begin` and `Session::held_get_end` (around a Get of AL code, `records/insert_buffer.rs`),
+//! `Session::reads_held_row` (`usertable.rs`, for `SessionSettings.Init`).
+
+use crate::Session;
+use crate::records::Rec;
+use crate::state::{ByTableCompany, TxWriteKind};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::{RtType, Value};
+use al_data::SnapshotStore;
+use al_data::memory::MemStore;
+
+/// How the open transaction read one table (`OpenReads::by_table`), of fixed size per table.
+#[derive(Debug, Default)]
+pub(crate) enum TableReads {
+    #[default]
+    Nothing,
+    /// One read: a Record.Get with this key, before any write of the table.
+    OneGet(Vec<Value>),
+    /// Anything else.
+    Other,
+}
+
+impl TableReads {
+    /// Notes a read: `key` for a Record.Get while the transaction had not written the table.
+    pub(crate) fn note(&mut self, key: Option<&[Value]>) {
+        *self = match (&*self, key) {
+            (Self::Nothing, Some(key)) => Self::OneGet(key.to_vec()),
+            _ => Self::Other,
+        };
+    }
+}
+
+pub(crate) type ReadsByTable = ByTableCompany<TableReads>;
+
+/// A changed row: its table (object id) and primary key.
+type HeldRow = (u32, Vec<Value>);
+
+/// The rows the starting session changed and did not commit, while the session it started runs.
+#[derive(Debug)]
+pub(crate) struct OpenChange {
+    rows: Vec<HeldRow>,
+    /// The transactions ended and the SelectLatestVersion calls made when the codeunit of the session began. `None`: it has not.
+    began: Option<(u64, (u64, u64))>,
+    /// The session reached a changed table in a way no cell measured.
+    reached: bool,
+}
+
+impl OpenChange {
+    fn tables(&self) -> std::collections::BTreeSet<u32> {
+        self.rows.iter().map(|(t, _)| *t).collect()
+    }
+}
+
+impl Session {
+    /// The rows the open transaction changed, when it is one the cells measure: it changed one row of each table, by Insert,
+    /// Modify or Delete of a Record, each after one Record.Get of that row, the only read of the table; it holds no lock and
+    /// nothing else that is not committed.
+    fn open_change_rows(&self) -> Option<Vec<HeldRow>> {
+        let open = &self.tx.open;
+        let mut rows: Vec<HeldRow> = Vec::new();
+        for w in &open.writes {
+            let single = matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete);
+            let read_first = matches!(open.reads.by_table.get(w.table, &w.company),
+                Some(TableReads::OneGet(key)) if crate::records::same_key(key, &w.pk));
+            if !single || !read_first || w.bulk.is_some() || w.through_recordref || w.company.is_some() {
+                return None;
+            }
+            if !rows.iter().any(|(t, _)| *t == w.table) {
+                rows.push((w.table, w.pk.clone()));
+            }
+        }
+        let plain_fields = rows.iter().all(|(t, _)| {
+            self.engine.tables[*t as usize].as_ref().is_some_and(|t| {
+                let library = |ty: &RtType| matches!(ty, RtType::Library(_));
+                !self.has_blob_field(t) && !t.fields.iter().any(|f| library(&f.ty))
+            })
+        });
+        let tables: std::collections::BTreeSet<u32> = rows.iter().map(|(t, _)| *t).collect();
+        let locks = &open.locks;
+        let no_lock = open.locked_tables.is_empty()
+            && !locks.lock_tx
+            && locks.lock_unpinned.is_none()
+            && locks.isolation_lock_tables.is_empty()
+            && locks.recordref_locks.is_empty()
+            && locks.find_for_updates.is_empty();
+        let nothing_else = self.store.tables_rolled_back_since(0) == tables
+            && !self.store.virtual_write_pending()
+            && open.deferred_insert.is_none()
+            && open.inconsistent.is_empty()
+            && !open.reads.outside_record_methods.get()
+            && !open.reads.latest_selected
+            && self.events.isolated_subscribers.is_empty()
+            && self.isolated_storage == self.isolated_committed
+            && !self.sequence_step_open();
+        (!rows.is_empty() && plain_fields && no_lock && nothing_else).then_some(rows)
+    }
+
+    /// The test session starts a session in its own company and hands over no record: sets its open change aside, so that
+    /// the session starts with the committed rows. `None`: a shape no cell measured.
+    pub(crate) fn hold_open_change(&mut self) -> Option<MemStore> {
+        if self.background_session || self.works_elsewhere() || self.started_open.change.is_some() {
+            return None;
+        }
+        let change = OpenChange {
+            rows: self.open_change_rows()?,
+            began: None,
+            reached: false,
+        };
+        let held = self.store.clone();
+        al_data::Store::rollback(&mut self.store);
+        // The outer window keeps the watch alive while `held_get_begin` closes the inner one: a savepoint the session goes
+        // back to then still holds the watch its windows are in.
+        self.store.watch_window(Default::default());
+        self.store.watch_window(change.tables());
+        self.started_open.change = Some(change);
+        Some(held)
+    }
+
+    /// The session's company is open and its codeunit starts.
+    pub(crate) fn open_change_codeunit_begins(&mut self) {
+        let now = (self.tx.ended, self.latest_selects);
+        if let Some(change) = &mut self.started_open.change {
+            change.began = Some(now);
+        }
+    }
+
+    /// The running session starts one itself, which no cell does while the test session holds a change.
+    pub(crate) fn open_change_chained(&mut self) {
+        if let Some(change) = &mut self.started_open.change {
+            change.reached = true;
+        }
+    }
+
+    /// The session started under [`Session::hold_open_change`] ended: lays the open change over what it committed. Whether
+    /// the session is a measured one.
+    pub(crate) fn put_back_open_change(&mut self, held: MemStore) -> bool {
+        let hit = self.store.watch_window_end().is_some();
+        self.store.watch_window_end();
+        let Some(change) = self.started_open.change.take() else {
+            return false;
+        };
+        let store = self.store.clone().with_open_tables(&held, &change.tables());
+        self.store.restore(store);
+        assume(Assumption::StartsessionOpenChange);
+        !hit && !change.reached
+    }
+
+    /// Whether the running code is the codeunit of a session started over an open change and reads the changed row `key` of
+    /// `table` where a cell does: before a Commit, a rollback and a SelectLatestVersion of its own, and with no lock.
+    pub(crate) fn reads_held_row(&self, table: u32, key: &[Value]) -> bool {
+        self.started_open.change.as_ref().is_some_and(|c| {
+            !self.opening_company
+                && c.began == Some((self.tx.ended, self.latest_selects))
+                && self.tx.open.locked_tables.is_empty()
+                && !self.tx.open.locks.lock_tx
+                && self.tx.open.locks.lock_unpinned.is_none()
+                && (c.rows.iter()).any(|(t, k)| *t == table && crate::records::same_key(k, key))
+        })
+    }
+
+    /// Before a Get of AL code on the Record `rec`: a measured read of a changed row does not count as reaching its table.
+    /// Whether it is one; then [`Session::held_get_end`] follows it.
+    pub(crate) fn held_get_begin(&mut self, rec: &Rec, key: &[Value]) -> bool {
+        if self.started_open.change.is_none() {
+            return false;
+        }
+        let measured = {
+            let r = rec.borrow();
+            !r.temporary && r.company.is_none() && self.reads_held_row(r.table, key)
+        };
+        if measured {
+            let hit = self.store.watch_window_end().is_some();
+            if let Some(change) = &mut self.started_open.change {
+                change.reached |= hit;
+            }
+        }
+        measured
+    }
+
+    /// The Get of [`Session::held_get_begin`] returned: other reads of the tables count again.
+    pub(crate) fn held_get_end(&mut self) {
+        if let Some(tables) = self.started_open.change.as_ref().map(OpenChange::tables) {
+            self.store.watch_window(tables);
+        }
+    }
+}

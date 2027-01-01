@@ -213,7 +213,8 @@ impl Session {
             return refuse("a record or a Timeout handed over by the codeunit of a started session");
         }
         const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
-        let mut held = None;
+        let (mut held, mut held_change) = (None, None);
+        self.open_change_chained();
         let pending = self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty();
         if self.started_open.chain.depth == MAX_SESSION_DEPTH {
             return match plain_call && !pending {
@@ -229,8 +230,10 @@ impl Session {
         if pending {
             if from_open && value_used && plain_call {
                 held = self.hold_open_tx();
+            } else if record.is_none() {
+                held_change = self.hold_open_change();
             }
-            if held.is_none() {
+            if held.is_none() && held_change.is_none() {
                 return refuse(HELD);
             }
         }
@@ -310,6 +313,7 @@ impl Session {
             (false, _) => StartForm::ChainEndOnly,
         };
         let opened = self.run_started_open(form);
+        self.open_change_codeunit_begins();
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
         let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
@@ -348,7 +352,7 @@ impl Session {
         self.bg_write_check();
         let held_measured = held.is_none_or(|h| {
             self.put_back_open_tx(h) && opened == Opened::Ran && matches!(ran, Ok(Value::Boolean(true)))
-        });
+        }) && held_change.is_none_or(|h| self.put_back_open_change(h));
         self.background_session = starter_in_background;
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.

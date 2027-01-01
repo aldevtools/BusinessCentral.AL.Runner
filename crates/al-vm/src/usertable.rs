@@ -97,7 +97,12 @@ impl Session {
     fn session_user_personalization(&self) -> Option<(Arc<TableDef>, Vec<Value>)> {
         let t = self.table_def(2_000_000_073)?;
         let sid = self.host.identity.user_security_id();
-        let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        let key = [Value::Guid(sid)];
+        // A read of a row the starting session changed and did not commit does not count as reaching its table.
+        let row = match self.reads_held_row(t.object, &key) {
+            true => (self.store.clone()).read_silently(|s| s.get(&self.cx, &t, &key).ok().flatten()),
+            false => self.store.get(&self.cx, &t, &key).ok().flatten(),
+        }?;
         Some((t, row.to_vec()))
     }
 

@@ -760,7 +760,10 @@ impl Session {
         }
         let of_company = self.is_company_object(r.table);
         let locks_before = self.tx.open.locked_tables.len();
+        let written = self.tx.open.table_writes.of(r.table, &r.company) != al_builtins::value::TableWritten::No;
         let reads = &mut self.tx.open.reads;
+        let first_get = key.filter(|_| !written && source == ReadSource::Record);
+        reads.by_table.entry(r.table, &r.company).note(first_get);
         if matches!(
             source,
             ReadSource::Record | ReadSource::RecordRefGet | ReadSource::RecordRefFind

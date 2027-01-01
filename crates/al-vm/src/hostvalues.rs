@@ -253,6 +253,7 @@ impl Session {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
                 self.latest_selects.0 += 1;
+                self.tx.open.reads.latest_selected = true;
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
@@ -260,6 +261,7 @@ impl Session {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
                 self.latest_selects.1 += 1;
+                self.tx.open.reads.latest_selected = true;
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).

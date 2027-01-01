@@ -135,6 +135,8 @@ pub struct StartedOpen {
     /// by a failing subscriber of an isolated event other than the company-open ones. An open during which it moved is not
     /// served.
     pub(crate) unmeasured_changes: u64,
+    /// The running session started while the test session held a change that is not committed (`started_open_change.rs`).
+    pub(crate) change: Option<crate::started_open_change::OpenChange>,
 }
 
 /// How the open of a started session ended.
