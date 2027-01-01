@@ -219,7 +219,7 @@ impl Session {
     /// skipped load stays due ([`Session::load_parts_skipped_over_save`]).
     pub(super) fn host_action_ended(&self, host: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
         let failed = matches!(&r, Err(Signal::Error(_)));
-        let quietly = matches!(&r, Err(Signal::Error(e)) if super::modal_close_outside_lookup::is_empty_error(e));
+        let quietly = matches!(&r, Err(Signal::Error(e)) if e.message.is_empty());
         let mut unserved = false;
         let s = host.borrow();
         // A host row trigger that raises in the refresh closes the page, and its parts with it (r9c cell RWorkUpd_HC_P_N).
