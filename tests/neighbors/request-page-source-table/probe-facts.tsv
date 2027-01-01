@@ -60,6 +60,13 @@ session language	1033	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_
 session language	other	NOT MEASURED
 filter or mark on Rec	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
 filter or mark on Rec	set	corpus-pr3247:"RQS Matrix Tests"/TempRows3_Run_Marked_OK
-typed key	cells	free|taken
-OnModifyRecord with a typed key	cells	none|answers true|answers false|raises
-TestRowNotFound raised by	cells	SetValue|GoToKey|another page|after a caught one
+typed key	free	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+typed key	taken	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	none	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	answers true	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	answers false	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	raises	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_RaisingModifyTriggerNotRun
+TestRowNotFound raised by	SetValue	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
+TestRowNotFound raised by	GoToKey	corpus-pr3263:"LT RpKey Tests"/NoRow_GoToKey_ClosesWithCancel
+TestRowNotFound raised by	another page	corpus-pr3263:"LT RpKey Tests"/NoRow_OtherPageGoToKey_ClosesWithCancel
+TestRowNotFound raised by	after a caught one	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
