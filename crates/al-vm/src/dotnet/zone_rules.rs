@@ -375,6 +375,14 @@ fn offset_year_served(year: Option<i32>, clock_year: Option<i32>, zone_id: Optio
             && zone_id.is_some_and(|id| SERVED_PAST_ZONES.contains(&id)))
 }
 
+fn year_of_day(day: i64) -> Option<i32> {
+    i32::try_from(day).ok().map(|d| civil_from_day(d).0)
+}
+
+fn is_zone(v: &Value) -> bool {
+    matches!(v, Value::DotNet(o) if matches!(&o.kind, DotNetKind::Host { clr_type, .. } if clr_type.eq_ignore_ascii_case(ZONE)))
+}
+
 #[cfg(test)]
 mod tests {
     /// `SERVED_PAST_ZONES` is the owner of the served ids; the probe facts of the neighbor app name the same ones. The
@@ -394,12 +402,4 @@ mod tests {
             .collect();
         assert_eq!(named, super::SERVED_PAST_ZONES);
     }
-}
-
-fn year_of_day(day: i64) -> Option<i32> {
-    i32::try_from(day).ok().map(|d| civil_from_day(d).0)
-}
-
-fn is_zone(v: &Value) -> bool {
-    matches!(v, Value::DotNet(o) if matches!(&o.kind, DotNetKind::Host { clr_type, .. } if clr_type.eq_ignore_ascii_case(ZONE)))
 }
