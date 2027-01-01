@@ -17,3 +17,4 @@ Provider area	cells	Content
 Provider layout	cells	repeater
 rows return without Update	cells	shown again|filter removed|row inserted|two rows inserted|row into a part empty at open|row into a Find part empty at open
 rows come back	cells	one row with OnFindRecord|one row without OnFindRecord
+Update(true) asked	cells	Card host over a temporary part with OnFindRecord

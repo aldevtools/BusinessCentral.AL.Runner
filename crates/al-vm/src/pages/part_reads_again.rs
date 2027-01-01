@@ -67,6 +67,8 @@ pub(super) struct ValidateStart {
     read_again: Vec<St>,
     /// A part that stands on its new row (`part_new_row_update.rs`).
     pub(super) new_line: Option<super::part_new_row_update::NewLineStart>,
+    /// The Provider parts that showed no row as the SetValue began (`provider_update_reread.rs`).
+    pub(super) parts_without_row: Vec<super::provider_update_reread::PartWithoutRow>,
 }
 
 /// Why one part reads again after the validate.
@@ -282,6 +284,7 @@ impl Session {
             rows,
             read_again: Vec::new(),
             new_line: self.new_line_start(st),
+            parts_without_row: self.parts_without_row(st)?,
         })
     }
 

@@ -3,7 +3,7 @@
 //! `reread_provider_after_update` (by `controls.rs` `control_set_value`), `stays_without_row_after_update`
 //! (`end_move_no_read.rs`).
 //!
-//! Measured by corpus PRs 3129 and 3158 (objects/page/properties/provider/FpeProviderEmptyTests.Codeunit.al, the same on BC 27.5,
+//! Measured by corpus PRs 3129, 3158, 3183 and 3219 (objects/page/properties/provider/FpeProviderEmptyTests.Codeunit.al, the same on BC 27.5,
 //! 28.5 and 29.0), assumption `provider-update-rereads-part`: the part asks OnFindRecord `=>`, and `=><` when that finds
 //! nothing (`=><` alone when it stood on no row), reads its rows, and each linked part follows. `First()` on a part the
 //! read left without a row answers No and runs nothing.
@@ -11,6 +11,14 @@
 use super::*;
 
 const ENTRY: al_builtins::assumptions::Assumption = al_builtins::assumptions::Assumption::ProviderUpdateRereadsPart;
+
+/// A Provider part that showed no row as a SetValue began: the rows of its view then, and whether a filter was set.
+#[derive(Clone, Copy)]
+pub(super) struct PartWithoutRow {
+    control: usize,
+    rows: i32,
+    filtered: bool,
+}
 
 /// The most rows an insert into an emptied part is measured with.
 const MEASURED_INSERTED_ROWS: i32 = 2;
@@ -24,10 +32,11 @@ impl Session {
         control: usize,
         part_updates: &[(usize, bool)],
         host_refreshed: bool,
+        before: &[PartWithoutRow],
     ) -> Result<(), Signal> {
         // One `Update` of one part, with and without the save; more asks are not measured.
         if part_updates.is_empty() && !host_refreshed {
-            return self.show_row_inserted_without_update(host, control);
+            return self.show_row_inserted_without_update(host, control, before);
         }
         let &[(part_control, save)] = part_updates else {
             return Ok(());
@@ -50,7 +59,10 @@ impl Session {
         let rows = self.view_row_count(&part)?;
         if rows > MEASURED_ROWS
             || (rows == 0 && part.borrow().cursor == Cursor::None)
-            || (rows > 0 && !self.measured_reread_with_rows(host, &part, save, rows)?)
+            // `Update(true)` is measured on the Card host over the temporary part with OnFindRecord only
+            // (corpus-pr3129:"FPE Provider Empty Tests"/UpdateTrue_ProviderLosesItsRows_FactBoxGroupIsHidden).
+            || (save && !(self.card_host(host) && self.temporary_with_find(&part)))
+            || (rows > 0 && !self.measured_reread_with_rows(host, &part, save, rows, Self::found(before, part_control))?)
         {
             return Ok(());
         }
@@ -75,7 +87,14 @@ impl Session {
     /// coming back: one row, on any part an earlier reread left without one (a chain of the two measured steps;
     /// corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows, without
     /// OnFindRecord corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo).
-    fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
+    fn measured_reread_with_rows(
+        &mut self,
+        host: &St,
+        part: &St,
+        save: bool,
+        rows: i32,
+        before: Option<PartWithoutRow>,
+    ) -> Result<bool, Signal> {
         let rec = self.page_rec(part);
         let stands = part.borrow().cursor == Cursor::Row;
         if stands {
@@ -93,10 +112,51 @@ impl Session {
                 return Ok(true);
             }
         } else {
-            return Ok(rows == 1 && part.borrow().update_reread_no_row);
+            if rows != 1 || save || !part.borrow().update_reread_no_row {
+                return Ok(false);
+            }
+            // With OnFindRecord the trigger that brings the row back may ask the Update itself; without it the row was
+            // back before the trigger. A Document host and a stored part are measured in part: see the entry.
+            return Ok(if self.declares(part, "onfindrecord") {
+                true
+            } else {
+                self.card_host(host) && before.is_some_and(|b| b.rows > 0)
+            });
         }
-        let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
-        Ok(!save && card && rec.borrow().temporary && self.declares(part, "onfindrecord"))
+        Ok(!save && self.card_host(host) && self.temporary_with_find(part))
+    }
+
+    fn card_host(&self, host: &St) -> bool {
+        self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card)
+    }
+
+    fn temporary_with_find(&mut self, part: &St) -> bool {
+        self.page_rec(part).borrow().temporary && self.declares(part, "onfindrecord")
+    }
+
+    fn found(before: &[PartWithoutRow], control: usize) -> Option<PartWithoutRow> {
+        before.iter().copied().find(|b| b.control == control)
+    }
+
+    /// The parts a read left without a row, as a SetValue of `host` begins.
+    pub(super) fn parts_without_row(&mut self, host: &St) -> Result<Vec<PartWithoutRow>, Signal> {
+        let mut found = Vec::new();
+        for (control, part) in self.shown_and_hidden_parts(host) {
+            let without = {
+                let p = part.borrow();
+                (p.provider_loaded_no_row || p.update_reread_no_row) && p.cursor == Cursor::None
+            };
+            if without {
+                let filtered = !self.page_rec(&part).borrow().filters.is_empty();
+                let rows = self.view_row_count(&part)?;
+                found.push(PartWithoutRow {
+                    control,
+                    rows,
+                    filtered,
+                });
+            }
+        }
+        Ok(found)
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {
@@ -115,7 +175,12 @@ impl Session {
     /// (corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAProviderEmptyAtOpen_FactBoxGroupShows) or with it,
     /// which is asked `=` first
     /// (corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows).
-    fn show_row_inserted_without_update(&mut self, host: &St, control: usize) -> Result<(), Signal> {
+    fn show_row_inserted_without_update(
+        &mut self,
+        host: &St,
+        control: usize,
+        before: &[PartWithoutRow],
+    ) -> Result<(), Signal> {
         for (part_control, part) in self.shown_and_hidden_parts(host) {
             let (at_open, after_reread, on_row) = {
                 let p = part.borrow();
@@ -129,7 +194,11 @@ impl Session {
             if on_row || !(at_open || after_reread && !finds) {
                 continue;
             }
-            if Self::shown_part(host, part_control).is_none()
+            // An insert: the view had no row and no filter as the trigger began.
+            let inserted = Self::found(before, part_control).is_some_and(|b| b.rows == 0 && !b.filtered);
+            if !inserted
+                || !self.card_host(host)
+                || Self::shown_part(host, part_control).is_none()
                 || !self.page_rec(&part).borrow().temporary
                 || !self.host_of_measured_reread(host, control)
                 || !self.measured_reread_provider(host, part_control, &part)
@@ -138,12 +207,15 @@ impl Session {
                 continue;
             }
             al_builtins::assumptions::assume(ENTRY);
-            part.borrow_mut().provider_loaded_no_row = false;
             if finds {
                 self.read_found_row(&part)?;
             } else {
                 self.read_rows_around_found(&part, false)?;
             }
+            if part.borrow().cursor != Cursor::Row {
+                continue;
+            }
+            part.borrow_mut().provider_loaded_no_row = false;
             self.find_first_after_no_row(host, part_control, at_open);
             let synced = self.sync_dependents(&part);
             for (_, linked) in self.shown_and_hidden_parts(host) {
@@ -172,7 +244,7 @@ impl Session {
     }
 
     fn rec_on_an_inserted_row(&mut self, part: &St, most: i32) -> Result<bool, Signal> {
-        if !(1..=most).contains(&self.view_row_count(part)?) {
+        if !(1..=most).contains(&self.view_row_count(part)?) || !self.rec_holds_a_row(part)? {
             return Ok(false);
         }
         let rec = self.page_rec(part);
