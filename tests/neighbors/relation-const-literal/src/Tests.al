@@ -191,7 +191,7 @@ codeunit 50101 "CL Tests"
     end;
 
     [Test]
-    procedure RenameOfTheRelatedRowKeepsMain()
+    procedure RenameFollowsThePlainMember()
     var
         C: Record "CL Class";
         U: Record "CL User";
@@ -204,6 +204,49 @@ codeunit 50101 "CL Tests"
         C.Rename('Z15');
         U.Get(1);
         Error(U.O15);
+    end;
+
+    [Test]
+    procedure RenameFollowsTheLiteralReading()
+    var
+        C: Record "CL Class";
+        U: Record "CL User";
+    begin
+        Seed();
+        U.PK := 1;
+        U.O2 := 'M02';
+        U.Insert();
+        C.Get('M02');
+        C.Rename('Z02');
+        U.Get(1);
+        Error(U.O2);
+    end;
+
+    [Test]
+    procedure RenameLeavesARowOnlyTheFilterReadingTakes()
+    var
+        C: Record "CL Class";
+        U: Record "CL User";
+    begin
+        Seed();
+        U.PK := 1;
+        U.O2 := 'M16';
+        U.Insert();
+        C.Get('M16');
+        C.Rename('Z16');
+        U.Get(1);
+        Error(U.O2);
+    end;
+
+    [Test]
+    procedure RenameWithoutAReferenceKeepsMain()
+    var
+        C: Record "CL Class";
+    begin
+        Seed();
+        C.Get('M16');
+        C.Rename('Z16');
+        C.Get('Z16');
     end;
 
     [Test]

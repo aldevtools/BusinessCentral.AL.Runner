@@ -8,4 +8,6 @@ CL Tests::OptionFilterQuotedIdentifier	ASSUMED relation-where-const-is-one-liter
 CL Tests::TextConstBlankAtAnEnd	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
 CL Tests::TextConstSpecial	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
 CL Tests::RejectedValueErrorText	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
-CL Tests::RenameOfTheRelatedRowKeepsMain	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
+CL Tests::RenameFollowsThePlainMember	ASSUMED relation-where-const-is-one-literal (corpus PR 3255)
+CL Tests::RenameFollowsTheLiteralReading	ASSUMED relation-where-const-is-one-literal (corpus PR 3255)
+CL Tests::RenameLeavesARowOnlyTheFilterReadingTakes	ASSUMED relation-where-const-is-one-literal (corpus PR 3255)
