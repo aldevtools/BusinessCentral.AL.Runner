@@ -130,7 +130,10 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
+        let held = match before {
+            Some(_) => self.land_key_filtered_record(st)?,
+            None => self.land_blank_record(st, cause, served.is_some() && measured)?,
+        };
         // Flagged only where main's answer differs: a body ran, or Rec holds other values than it did.
         if before.is_some_and(|b| {
             !Self::same_values(&b, &self.page_rec(st).borrow().fields) || self.landing_dispatches_a_body(st)
@@ -289,6 +292,18 @@ impl Session {
             }
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }
+    }
+
+    /// The landing of `blank-record-key-filter`: an error ends the landing where it was raised and `hold_key_filter_error`
+    /// answers it. Never `true`: the page keeps the quiet blank record, so every later call of the test runs as without an error.
+    fn land_key_filtered_record(&mut self, st: &St) -> Result<bool, Signal> {
+        let e = match self.land_on_new_line_staged(st, StampXRec::OfPage) {
+            Ok(Landing::Done) => return Ok(false),
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
+            | Err(Signal::Error(e)) => e,
+            Err(other) => return Err(other),
+        };
+        self.hold_key_filter_error(st, e).map(|()| false)
     }
 
     /// The second run of a list's landing: xRec is blank again at the second OnNewRecord
