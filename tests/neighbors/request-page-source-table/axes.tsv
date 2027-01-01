@@ -1,14 +1,14 @@
 # gate: al-vm/src/pages/request_source_table.rs, source_row_shows_variable, source_page_left_open_measured and source_page_veto_measured
 source table	cells	temporary|stored
-row count	cells	one|none
-OnAfterGetCurrRecord	cells	none|on a temporary row
-handler step	cells	read Value|read AsBoolean|set field|set primary key|set variable|OK or Cancel refused
-answer of the platform Cancel	cells	true|false|no trigger
-start of the report	cells	Report.Run(Id)|Report.RunModal(Id)|variable RunModal|RunRequestPage
-veto control	cells	Rec Code|Rec Text|Rec Integer|variable Text
+row count	cells	one|none|several|stored table without a row
+OnAfterGetCurrRecord	cells	none|on a temporary row|on a stored row|on a page without a row
+handler step	cells	read Value|read AsBoolean|set field|set primary key|set variable|OK or Cancel refused|field set before a refused OK or Cancel
+answer of the platform Cancel	cells	true|false|no trigger|trigger raises|true after it refused the handler OK
+start of the report	cells	Report.Run(Id)|Report.RunModal(Id)|variable RunModal|RunRequestPage|variable Run
+veto control	cells	Rec Code|Rec Text|Rec Integer|variable Text|data item|variable Code, Integer, Boolean, Date, Decimal, Time
 row write between handler start and answer	cells	none
 section variable type	cells	Text|Integer|Boolean|Date|Decimal|Time
-page at open	cells	temporary row|stored row
+page at open	cells	temporary row|stored row|no row
 row after open	rule
 report	cells	processing only
 page extension	cells	none
@@ -18,4 +18,4 @@ session language	cells	1033
 OnQueryClosePage form	no-shape	the gate reads the answer, not the form (corpus PR 3186, Src_ cells); the answer is al-sema query_close_answer
 group around a control	no-shape	the gate skips group controls, a group holds no value
 app of the report	no-shape	BC does not tell the app of a report apart (CLAUDE.md rule 3)
-filter or mark on Rec	cells	none
+filter or mark on Rec	cells	none|set
