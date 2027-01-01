@@ -158,7 +158,10 @@ impl Session {
     /// Gives data item `r`, which starts now, the view it had before OnPreReport: an earlier item's trigger, a trigger of its
     /// parent and its own triggers in an earlier start set nothing that lasts
     /// (corpus-pr3257:"QCL View Tests"/Nested_Range_Item, corpus-pr3257:"QCL Item View Tests"/Plain_APre,
-    /// corpus-pr3257:"QCL Item View Tests"/Plain_BRow, corpus-pr3257:"QCL Item View Tests"/Plain_BNPre). `None` when the
+    /// corpus-pr3257:"QCL Item View Tests"/Plain_BRow, corpus-pr3257:"QCL Item View Tests"/Plain_BNPre), in a SaveValues
+    /// report too, whose stored filters are part of that view
+    /// (corpus-pr3257:"QCL Saved View Tests"/SavedKept_Earlier_NoPage,
+    /// corpus-pr3257:"QCL Saved View Tests"/SavedKept_Nested_Page). `None` when the
     /// record holds that view already. A record a `ClearAll` put in the variable is not the one the view was noted of: it stays.
     pub(super) fn restart_item_view(&self, run: &Run, r: ItemRef, rec: &Rec) -> Result<Option<LeftView>, Signal> {
         let views = run.start_views.borrow();

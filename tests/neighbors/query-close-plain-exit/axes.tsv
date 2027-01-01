@@ -29,3 +29,4 @@ run transaction	rule
 item view setter	rule
 item view part	rule
 item view start form	rule
+item view SaveValues	rule
