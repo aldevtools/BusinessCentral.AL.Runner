@@ -26,8 +26,8 @@
 #      it prints for after the commit; an entry whose removal the tool cannot apply is no failure: it goes to
 #      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
 #      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
-#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
-#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
+#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; every lost pass
+#      blocks, flagged or not), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person

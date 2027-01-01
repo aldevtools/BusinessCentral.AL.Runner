@@ -165,6 +165,12 @@ amendment is in force.
 3. **A wrong value that main already gives does not block.** This replaces decision 1 (a) and point 1 of amendment 1
    for that case. The new corpus case goes on the not-passing list, main keeps its answer, the assumption stays and its
    passes stay flagged. The case gets an issue with the label `wrong-result`, and these issues go before new features.
+
+   *How the check does it (built):* the awaiting check records the assumption as `<id> contradicted <issue>` in
+   `metrics/awaiting-pending.txt` and fails on one without a row, an issue number or a not-passing line for each wrong
+   case. PR CI (`tools/contradicted_assumptions.py`) needs the issue open, labelled and naming the passes that rest on
+   the id, and shows a warning with that count in the job summary. Every lost flagged pass blocks
+   (`--pass-loss-awaiting` is gone). This builds the first two points of "Still to build".
 4. **A false pass is not shut off in a bump.** It is fixed by serving the measured behavior, in its own pull request.
 5. **When a bump is blocked,** the fix lands first as its own pull request, and the bump is made again on the new main.
    The bump never waits for a feature, only for the repair of a test that would be lost.
