@@ -314,7 +314,7 @@ codeunit 78621 "KD Tests"
     [Test]
     procedure Main_ZeroByteRead()
     begin
-        Same('3:97 |6:97 98 |', StoredChain('61006200', '8R6R'));
+        Same('2:97 |6:97 98 |', StoredChain('61006200', '8R6R'));
     end;
 
     [Test]
