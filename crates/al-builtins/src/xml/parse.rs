@@ -125,7 +125,10 @@ impl<'a> Parser<'a> {
     }
     /// Line and position (both 1-based, in UTF-16 units) of byte offset `at`.
     fn line_pos(&self, at: usize) -> (usize, usize) {
-        let before = &self.s[..at];
+        let mut before = std::borrow::Cow::Borrowed(&self.s[..at]);
+        if self.source.is_some() && self.declaration_failed {
+            before = super::declaration::as_lines(&before).into();
+        }
         let line = before.matches('\n').count() + 1;
         let start = before.rfind('\n').map_or(0, |n| n + 1);
         let pos = before[start..].encode_utf16().count() + 1;
@@ -356,7 +359,7 @@ impl<'a> Parser<'a> {
             }
             let name_at = self.i;
             if !had_ws {
-                if check.is_some() && self.peek().is_some_and(is_name_start) {
+                if check.as_ref().is_some_and(Check::on) && self.peek().is_some_and(is_name_start) {
                     let n = self.name()?;
                     return self.fail_declaration(
                         &format!("'{n}' is an unexpected token. The expected token is '?>'."),

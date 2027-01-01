@@ -2,7 +2,8 @@
 //! encoding and standalone take. Assumed `xml-read-declaration`. An XmlPort import and the other readers do not ask.
 //!
 //! The attributes are `version`, then `encoding`, then `standalone`, only `version` required. `standalone` is exactly
-//! `yes` or `no`. Neither it nor `version` takes a reference.
+//! `yes` or `no`. Neither it nor `version` takes a reference or a line break, and `encoding` takes no line break or tab.
+//! In a declaration that does not read, CR, CRLF and LF each end a line, a tab is one column.
 
 /// Where the text of the document came from.
 #[derive(Clone, Copy)]
@@ -31,6 +32,11 @@ pub(super) struct Check {
 }
 
 pub(super) const SYNTAX: &str = "Syntax for an XML declaration is invalid.";
+
+/// `before`, the text ahead of a fault in the declaration, with every line break written as LF.
+pub(super) fn as_lines(before: &str) -> String {
+    before.replace("\r\n", "\n").replace('\r', "\n")
+}
 
 impl Check {
     pub(super) fn new(source: Source) -> Check {
@@ -66,18 +72,23 @@ impl Check {
             return None;
         }
         let reference = raw.contains(['&', '<']);
+        let broken = raw.contains(['\r', '\n']);
         match name {
-            "version" if reference => Some(Fault::SyntaxAtValue),
-            "standalone" if reference => Some(Fault::SyntaxAtValue),
+            "version" | "standalone" if reference || broken => Some(Fault::SyntaxAtValue),
+            // A tab in standalone has no cell.
+            "standalone" if raw.contains('\t') => None,
             "standalone" if raw != "yes" && raw != "no" => Some(Fault::SyntaxAtQuote),
             "encoding" => self.encoding(raw),
             _ => None,
         }
     }
 
-    /// A Text takes any encoding name. An InStream refuses the empty one; another name that is not the bytes' own
-    /// ends the check.
+    /// A Text takes any encoding name without a line break or tab. An InStream also refuses the empty one; another name
+    /// that is not the bytes' own ends the check.
     fn encoding(&mut self, raw: &str) -> Option<Fault> {
+        if raw.contains(['\r', '\n', '\t']) {
+            return Some(Fault::SyntaxAtValue);
+        }
         let Source::Bytes { utf16 } = self.source else {
             return None;
         };
@@ -86,6 +97,11 @@ impl Check {
         }
         self.off = !raw.eq_ignore_ascii_case(if utf16 { "utf-16" } else { "utf-8" });
         None
+    }
+
+    /// Whether an attribute directly after a value is still the check's fault.
+    pub(super) fn on(&self) -> bool {
+        !self.off
     }
 
     /// Whether the declaration may end here: it needs its version.

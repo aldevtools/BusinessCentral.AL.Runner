@@ -270,7 +270,8 @@ pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool)
         .trim_start();
     let quote = after.chars().next()?;
     let value = after[1..].split(quote).next().unwrap_or("");
-    if value.eq_ignore_ascii_case("utf-16") {
+    // An empty name is the declaration check's own fault (`declaration.rs`, assumed `xml-read-declaration`).
+    if value.eq_ignore_ascii_case("utf-16") || value.is_empty() {
         return None;
     }
     const DECL8: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
