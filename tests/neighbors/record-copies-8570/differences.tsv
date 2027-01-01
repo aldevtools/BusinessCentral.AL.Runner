@@ -1,0 +1,1 @@
+# Issue 8570: a copy of a record shares its plain field values until one side writes. No test differs between main and the branch.

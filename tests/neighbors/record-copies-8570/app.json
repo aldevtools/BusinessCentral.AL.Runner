@@ -1,0 +1,16 @@
+{
+  "id": "2c8d41f7-3b65-4e09-9a12-8570c0b1e5d3",
+  "name": "Neighbors record copies",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50109
+    }
+  ],
+  "dependencies": []
+}
