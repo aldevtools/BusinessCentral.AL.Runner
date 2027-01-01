@@ -192,6 +192,29 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
     assert_eq!(found, ["B", "Q Name", "U"].map(al0577));
 }
 
+// al-runner issue 12907: the must-not-compile check loads neither the System Application nor the Base Application, so
+// the page of cases 4770, 4771 and 4773 is not in the workspace.
+#[test]
+fn al0577_is_judged_for_views_added_to_a_page_the_workspace_does_not_hold() {
+    let views = |shared: &str| format!("views {{ addfirst {{ view(V) {{ {shared} layout {{ }} }} }} }}");
+    for object in [
+        "pageextension 50002 E extends \"Languages\"",
+        "pagecustomization C customizes \"Customer List\"",
+    ] {
+        let src = format!("{object} {{ {} }}", views(""));
+        assert_eq!(
+            at(&src, "AL0577"),
+            vec![("AL0577".to_string(), "layout".to_string())],
+            "{object}"
+        );
+        assert!(at(&src, "AL0537").is_empty(), "{object}");
+        let shared = format!("{object} {{ {} }}", views("SharedLayout = false;"));
+        assert!(at(&shared, "AL0577").is_empty(), "{object}");
+        let modified = format!("{object} {{ views {{ modify(V) {{ }} }} }}");
+        assert!(at(&modified, "AL0577").is_empty(), "{object}");
+    }
+}
+
 #[test]
 fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_that_is_not_a_list() {
     // Cases 4770, 4771, 4773 and 4774 measure List pages of other apps only.

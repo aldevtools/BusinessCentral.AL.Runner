@@ -18,7 +18,9 @@
 //!   counts; the message names the view without its quotes, 4771). A view with filters only compiles, and so does
 //!   `SharedLayout = false` with a layout in any letter case (tests/al-language/pages/view-layout, 4771). For a page of
 //!   another app the shape is the base page's `PageType`: three apps measured the same, so the app of a List page does
-//!   not change the answer, while no case measures a page of another app that is not a List, which is not judged. Nor is
+//!   not change the answer, while no case measures a page of another app that is not a List, which is not judged when the
+//!   workspace holds it. A page the workspace does not hold has no `PageType` to read and gets the AL0577 of the List
+//!   pages (al-runner issue 12907): of a page that does not exist the compiler rejects the object anyway. Nor is
 //!   a `SharedLayout` that is no `true` or `false`, a view with more than one `layout` or `SharedLayout`, or with a
 //!   property after its `layout`.
 //!
@@ -70,15 +72,15 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         let new_views = blocks.iter().flat_map(|a| a.sections().filter(in_view)).collect();
         (ws.base_page(oi), new_views, !blocks.is_empty())
     };
-    let Some(base) = base else { return };
-    let same_app = ws.objects[base].app == ws.objects[oi].app;
-    if same_app && needs_list && not_list(ws, base) {
+    let same_app = base.is_some_and(|b| ws.objects[b].app == ws.objects[oi].app);
+    if same_app && needs_list && base.is_some_and(|b| not_list(ws, b)) {
         let message = "Declaring views is only supported on pages of type List.".to_string();
         push(out, ws, file, offset_of(views.syntax()), "AL0537", message);
     }
     // A List page of another app: cases 4770 and 4771 (the System Application), 4773 (the Base Application) and 4774
-    // (cross-app fixture A).
-    if same_app || is_list(ws, base) {
+    // (cross-app fixture A). A page the workspace does not hold is one of another app too: the must-not-compile check
+    // loads neither Microsoft app, so 4770, 4771 and 4773 have no base page there.
+    if same_app || base.is_none_or(|b| is_list(ws, b)) {
         for view in &new_views {
             shared_layout(ws, file, view, out);
         }
