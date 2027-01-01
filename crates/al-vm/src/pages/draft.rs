@@ -1440,6 +1440,7 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
+            self.blank_key_host_activated(st, setting_value)?;
             let writes = self.write_mark();
             match (self.insert_draft(st), expression_inserts) {
                 (Err(Signal::Error(e)), Some(refusal)) => {

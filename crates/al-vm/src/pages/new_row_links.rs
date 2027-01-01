@@ -114,6 +114,8 @@ impl Session {
             return Ok(!stores);
         }
         flag(true);
+        let content = self.part_call_stores_host(host, control, false);
+        self.note_blank_key_part_call(host, m, writes, content);
         if stores {
             return self.insert_new_host_for_part(host, m, true, false);
         }
@@ -288,7 +290,7 @@ impl Session {
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
     /// `started` false and the row stored, in the row the page shows. `None`: a part that links no host field, one linked through
     /// a Provider, a place no cell measures (`part_place_measured`), or a page no measured Create action opened.
-    fn all_link_values(&self, host: &St, control: usize, started: bool) -> Option<bool> {
+    pub(super) fn all_link_values(&self, host: &St, control: usize, started: bool) -> Option<bool> {
         let engine = self.engine();
         let p = host.borrow();
         let started_row = started_row(&p)?;

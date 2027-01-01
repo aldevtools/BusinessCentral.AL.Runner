@@ -75,12 +75,39 @@ impl Session {
     /// Measured with and without parts, on a real and on a temporary Rec, and with OnModifyRecord on a page with
     /// OnAfterGetCurrRecord: with parts, or without parts on a temporary Rec
     /// (document-part-action-calculated-field-not-dirty).
-    pub(super) fn saves_edit_before_action(&mut self, st: &St) -> bool {
-        let measured = self.edit_saved_first_measured(st);
-        if measured {
+    pub(super) fn saves_edit_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.edit_saved_first_measured(st) {
             assume(Assumption::DocumentPartActionCalculatedFieldNotDirty);
+            return Ok(true);
         }
-        measured
+        let caught = self.caught_document_saves_first(st)?;
+        if caught {
+            assume(Assumption::RunObjectCreateOntoView);
+        }
+        Ok(caught)
+    }
+
+    /// A Document with a part and OnAfterGetCurrRecord alone that the test caught with Trap(): a measured Create action opened
+    /// it, or `Page.Run(Id, Rec)`. BC stores the typed value, then runs the action
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA). A row that left the filters of the Create action goes the
+    /// earlier way (`create_blank_key_rows.rs`).
+    fn caught_document_saves_first(&self, st: &St) -> Result<bool, Signal> {
+        let caught = {
+            let s = st.borrow();
+            s.caught_by_trap
+                && !s.modal
+                && s.host.is_none()
+                && !s.parts.is_empty()
+                && s.mode != PageMode::View
+                && !s.mode_switched_since_open
+                && (s.create_action_filters.is_some()
+                    || s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord))
+        };
+        Ok(caught
+            && self.page_type(st) == Some(&PageType::Document)
+            && self.row_triggers(st) == [false, true, false, false]
+            && !self.modify_record_subscribed(st)
+            && !self.left_create_filters(st)?)
     }
 
     /// Whether the client saves the row after the action. `stored`: the row with Rec's key after the action. `deleted`: the

@@ -364,6 +364,7 @@ impl Session {
         } else {
             which
         };
+        self.note_blank_key_rows(st)?;
         let found = if host_shows_no_row {
             None
         } else {
