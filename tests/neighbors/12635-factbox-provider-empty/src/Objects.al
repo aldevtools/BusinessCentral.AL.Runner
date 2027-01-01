@@ -128,6 +128,17 @@ page 68250 "FPE Find Lines"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -256,6 +267,15 @@ page 68256 "FPE Card"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -322,6 +342,34 @@ page 68256 "FPE Card"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -346,6 +394,7 @@ page 68256 "FPE Card"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -353,6 +402,9 @@ page 68256 "FPE Card"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50101 "N ListPlus"
@@ -407,6 +459,15 @@ page 50101 "N ListPlus"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -473,6 +534,34 @@ page 50101 "N ListPlus"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -497,6 +586,7 @@ page 50101 "N ListPlus"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -504,6 +594,9 @@ page 50101 "N ListPlus"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50102 "N Lines Insert"
@@ -579,6 +672,17 @@ page 50102 "N Lines Insert"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -644,6 +748,15 @@ page 50103 "N Card Insert"
                     begin
                         CurrPage.Lines.Page.Hide(false);
                         CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
                     end;
                 }
                 field(MoreRows; MoreRows)
@@ -712,6 +825,34 @@ page 50103 "N Card Insert"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "N Lines Insert") { ApplicationArea = All; }
         }
@@ -736,6 +877,7 @@ page 50103 "N Card Insert"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -743,6 +885,9 @@ page 50103 "N Card Insert"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50104 "N Lines ReadOnly"
@@ -820,6 +965,17 @@ page 50104 "N Lines ReadOnly"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -885,6 +1041,15 @@ page 50105 "N Card ReadOnly"
                     begin
                         CurrPage.Lines.Page.Hide(false);
                         CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
                     end;
                 }
                 field(MoreRows; MoreRows)
@@ -953,6 +1118,34 @@ page 50105 "N Card ReadOnly"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "N Lines ReadOnly") { ApplicationArea = All; }
         }
@@ -977,6 +1170,7 @@ page 50105 "N Card ReadOnly"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -984,6 +1178,9 @@ page 50105 "N Card ReadOnly"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50106 "N Lines Row"
@@ -1065,6 +1262,17 @@ page 50106 "N Lines Row"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -1130,6 +1338,15 @@ page 50107 "N Card Row"
                     begin
                         CurrPage.Lines.Page.Hide(false);
                         CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
                     end;
                 }
                 field(MoreRows; MoreRows)
@@ -1198,6 +1415,34 @@ page 50107 "N Card Row"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "N Lines Row") { ApplicationArea = All; }
         }
@@ -1222,6 +1467,7 @@ page 50107 "N Card Row"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -1229,6 +1475,9 @@ page 50107 "N Card Row"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50108 "N Lines FindOnly"
@@ -1305,6 +1554,17 @@ page 50108 "N Lines FindOnly"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -1370,6 +1630,15 @@ page 50109 "N Card FindOnly"
                     begin
                         CurrPage.Lines.Page.Hide(false);
                         CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
                     end;
                 }
                 field(MoreRows; MoreRows)
@@ -1438,6 +1707,34 @@ page 50109 "N Card FindOnly"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "N Lines FindOnly") { ApplicationArea = All; }
         }
@@ -1462,6 +1759,7 @@ page 50109 "N Card FindOnly"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -1469,6 +1767,9 @@ page 50109 "N Card FindOnly"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50110 "N List Box"
@@ -1584,6 +1885,15 @@ page 50111 "N Card ListBox"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -1650,6 +1960,34 @@ page 50111 "N Card ListBox"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -1674,6 +2012,7 @@ page 50111 "N Card ListBox"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -1681,6 +2020,9 @@ page 50111 "N Card ListBox"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50112 "N Content"
@@ -1735,6 +2077,15 @@ page 50112 "N Content"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -1801,6 +2152,34 @@ page 50112 "N Content"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
             part(Details; "FPE Find Box")
@@ -1822,6 +2201,7 @@ page 50112 "N Content"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -1829,6 +2209,9 @@ page 50112 "N Content"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50113 "N Two Asks"
@@ -1884,6 +2267,15 @@ page 50113 "N Two Asks"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -1950,6 +2342,34 @@ page 50113 "N Two Asks"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -1974,6 +2394,7 @@ page 50113 "N Two Asks"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -1981,6 +2402,9 @@ page 50113 "N Two Asks"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50114 "N Host Update"
@@ -2036,6 +2460,15 @@ page 50114 "N Host Update"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -2102,6 +2535,34 @@ page 50114 "N Host Update"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -2126,6 +2587,7 @@ page 50114 "N Host Update"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -2133,6 +2595,9 @@ page 50114 "N Host Update"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50115 "N Lines FactBox"
@@ -2187,6 +2652,15 @@ page 50115 "N Lines FactBox"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -2253,6 +2727,34 @@ page 50115 "N Lines FactBox"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
         }
         area(FactBoxes)
@@ -2277,6 +2779,7 @@ page 50115 "N Lines FactBox"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -2284,6 +2787,9 @@ page 50115 "N Lines FactBox"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50116 "N Lines Group"
@@ -2360,6 +2866,17 @@ page 50116 "N Lines Group"
         Rec.Get(10000);
     end;
 
+    procedure Unfilter()
+    begin
+        Rec.SetRange("Line No.");
+    end;
+
+    procedure Refill()
+    begin
+        Rec."Line No." := 10000;
+        Rec.Insert();
+    end;
+
     procedure FilterOut()
     begin
         Rec.SetRange("Line No.", 1);
@@ -2425,6 +2942,15 @@ page 50117 "N Card Group"
                     begin
                         CurrPage.Lines.Page.Hide(false);
                         CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
                     end;
                 }
                 field(MoreRows; MoreRows)
@@ -2493,6 +3019,34 @@ page 50117 "N Card Group"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "N Lines Group") { ApplicationArea = All; }
         }
@@ -2517,6 +3071,7 @@ page 50117 "N Card Group"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -2524,6 +3079,9 @@ page 50117 "N Card Group"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 
 page 50118 "N Stored Find Box"
@@ -2638,6 +3196,15 @@ page 50119 "N Card StoredFind"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
                 field(MoreRows; MoreRows)
                 {
                     ApplicationArea = All;
@@ -2704,6 +3271,34 @@ page 50119 "N Card StoredFind"
                         CurrPage.Lines.Page.Update(false);
                     end;
                 }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
             }
             part(Lines; "FPE Find Lines") { ApplicationArea = All; }
         }
@@ -2728,6 +3323,7 @@ page 50119 "N Card StoredFind"
         HideUpdTrue: Boolean;
         HideOnly: Boolean;
         ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
         MoreRows: Boolean;
         TwoRows: Boolean;
         FourRows: Boolean;
@@ -2735,5 +3331,199 @@ page 50119 "N Card StoredFind"
         UpdTrue: Boolean;
         FilterUpdFalse: Boolean;
         DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
+}
+
+page 50120 "N Empty"
+{
+    PageType = Card;
+    SourceTable = "FPE Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(HideUpdFalse; HideUpdFalse)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(true);
+                        CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(HideUpdTrue; HideUpdTrue)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(true);
+                        CurrPage.Lines.Page.Update(true);
+                    end;
+                }
+                field(HideOnly; HideOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(true);
+                    end;
+                }
+                field(ShowUpdFalse; ShowUpdFalse)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                        CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(ShowOnly; ShowOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Hide(false);
+                    end;
+                }
+                field(MoreRows; MoreRows)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.More();
+                    end;
+                }
+                field(TwoRows; TwoRows)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
+                field(FourRows; FourRows)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.More();
+                        CurrPage.Lines.Page.Fourth();
+                    end;
+                }
+                field(UpdFalse; UpdFalse)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(UpdTrue; UpdTrue)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Update(true);
+                    end;
+                }
+                field(FilterUpdFalse; FilterUpdFalse)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.FilterOut();
+                        CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(DeleteUpdFalse; DeleteUpdFalse)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Empty();
+                        CurrPage.Lines.Page.Update(false);
+                    end;
+                }
+                field(UnfilterOnly; UnfilterOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Unfilter();
+                    end;
+                }
+                field(RefillOnly; RefillOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                    end;
+                }
+                field(RefillTwoOnly; RefillTwoOnly)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill();
+                        CurrPage.Lines.Page.OneMore();
+                    end;
+                }
+            }
+            part(Lines; "FPE Find Lines") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Details; "FPE Find Box")
+            {
+                ApplicationArea = All;
+                Provider = Lines;
+                SubPageLink = "Line No." = field("Line No.");
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    var
+        HideUpdFalse: Boolean;
+        HideUpdTrue: Boolean;
+        HideOnly: Boolean;
+        ShowUpdFalse: Boolean;
+        ShowOnly: Boolean;
+        MoreRows: Boolean;
+        TwoRows: Boolean;
+        FourRows: Boolean;
+        UpdFalse: Boolean;
+        UpdTrue: Boolean;
+        FilterUpdFalse: Boolean;
+        DeleteUpdFalse: Boolean;
+        UnfilterOnly: Boolean;
+        RefillOnly: Boolean;
+        RefillTwoOnly: Boolean;
 }
 

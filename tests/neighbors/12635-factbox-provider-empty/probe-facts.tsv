@@ -48,3 +48,7 @@ rows return without Update	row inserted	corpus-pr3183:"FPE Provider Empty Tests"
 rows come back	one row with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
 rows come back	one row without OnFindRecord	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo
 rows come back	more than one row	NOT MEASURED no cell has it
+rows return without Update	two rows inserted	corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedIntoAnEmptiedProvider_FirstAnswersYes
+rows return without Update	row into a part empty at open	corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAProviderEmptyAtOpen_FactBoxGroupShows
+rows return without Update	row into a Find part empty at open	corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows
+rows return without Update	more than two rows	NOT MEASURED no cell has it

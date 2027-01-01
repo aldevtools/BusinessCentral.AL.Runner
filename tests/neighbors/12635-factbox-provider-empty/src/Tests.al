@@ -273,6 +273,44 @@ codeunit 50199 "N 12635"
     end;
 
     [Test]
+    procedure Served_EmptyAtOpen()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "N Empty";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Page.OpenEdit();
+        Log.Take();
+        Page.RefillOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
+
+    [Test]
+    procedure OpenView_EmptyAtOpen()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "N Empty";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Page.OpenView();
+        Log.Take();
+        Page.RefillOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
+
+    [Test]
     procedure Served_Keeps_Row()
     var
         Host: Record "FPE Host";

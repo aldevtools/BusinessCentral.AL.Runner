@@ -12,6 +12,8 @@ use super::*;
 
 const ENTRY: al_builtins::assumptions::Assumption = al_builtins::assumptions::Assumption::ProviderUpdateRereadsPart;
 
+/// The most rows an insert into an emptied part is measured with.
+const MEASURED_INSERTED_ROWS: i32 = 2;
 /// The part is measured holding none to four rows.
 const MEASURED_ROWS: i32 = 4;
 
@@ -25,7 +27,7 @@ impl Session {
     ) -> Result<(), Signal> {
         // One `Update` of one part, with and without the save; more asks are not measured.
         if part_updates.is_empty() && !host_refreshed {
-            return self.show_row_inserted_without_update(host);
+            return self.show_row_inserted_without_update(host, control);
         }
         let &[(part_control, save)] = part_updates else {
             return Ok(());
@@ -58,7 +60,7 @@ impl Session {
         let no_row = part.borrow().cursor == Cursor::None;
         part.borrow_mut().update_reread_no_row = no_row;
         if !no_row {
-            self.find_first_after_no_row(host, part_control);
+            self.find_first_after_no_row(host, part_control, false);
         }
         let synced = self.sync_dependents(&part);
         // It is for this sync only: a part the sync did not read keeps the usual find.
@@ -105,26 +107,44 @@ impl Session {
             .map(|(_, part)| part.clone())
     }
 
-    /// A temporary part without OnFindRecord on a Card host that a reread left without a row, whose Rec the host's
-    /// trigger put on the one row of its view (an Insert): it shows that row and the FactBox follows, without an `Update`
-    /// (corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_FirstAnswersYes).
-    fn show_row_inserted_without_update(&mut self, host: &St) -> Result<(), Signal> {
-        if self.engine.object_facts[host.borrow().object as usize].page_type != Some(ir::PageType::Card) {
-            return Ok(());
-        }
-        for (control, part) in self.shown_and_hidden_parts(host) {
-            if Self::shown_part(host, control).is_none()
-                || !part.borrow().update_reread_no_row
-                || part.borrow().cursor != Cursor::None
+    /// A temporary Provider part that shows no row, whose Rec the host's trigger put on a row of its view (an Insert): it
+    /// shows that row and the FactBox follows, without an `Update`. Measured: a part without OnFindRecord that a reread
+    /// left without a row, up to two rows (corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_FirstAnswersYes,
+    /// corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedIntoAnEmptiedProvider_FirstAnswersYes), and one row
+    /// into a part empty since the open, without OnFindRecord
+    /// (corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAProviderEmptyAtOpen_FactBoxGroupShows) or with it,
+    /// which is asked `=` first
+    /// (corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows).
+    fn show_row_inserted_without_update(&mut self, host: &St, control: usize) -> Result<(), Signal> {
+        for (part_control, part) in self.shown_and_hidden_parts(host) {
+            let (at_open, after_reread, on_row) = {
+                let p = part.borrow();
+                (
+                    p.provider_loaded_no_row,
+                    p.update_reread_no_row,
+                    p.cursor != Cursor::None,
+                )
+            };
+            let finds = self.declares(&part, "onfindrecord");
+            if on_row || !(at_open || after_reread && !finds) {
+                continue;
+            }
+            if Self::shown_part(host, part_control).is_none()
                 || !self.page_rec(&part).borrow().temporary
-                || self.declares(&part, "onfindrecord")
-                || !self.rec_on_the_only_row(&part)?
+                || !self.host_of_measured_reread(host, control)
+                || !self.measured_reread_provider(host, part_control, &part)
+                || !self.rec_on_an_inserted_row(&part, if at_open { 1 } else { MEASURED_INSERTED_ROWS })?
             {
                 continue;
             }
             al_builtins::assumptions::assume(ENTRY);
-            self.read_rows_around_found(&part, false)?;
-            self.find_first_after_no_row(host, control);
+            part.borrow_mut().provider_loaded_no_row = false;
+            if finds {
+                self.read_found_row(&part)?;
+            } else {
+                self.read_rows_around_found(&part, false)?;
+            }
+            self.find_first_after_no_row(host, part_control, at_open);
             let synced = self.sync_dependents(&part);
             for (_, linked) in self.shown_and_hidden_parts(host) {
                 linked.borrow_mut().find_first_after_no_row = false;
@@ -134,14 +154,31 @@ impl Session {
         Ok(())
     }
 
-    fn rec_on_the_only_row(&mut self, part: &St) -> Result<bool, Signal> {
-        if self.view_row_count(part)? != 1 {
+    /// OnFindRecord `=` on the row Rec is on; the part then stands on it, with no read of the rows around it.
+    fn read_found_row(&mut self, part: &St) -> Result<(), Signal> {
+        if !self.nav_find(part, "=")? {
+            return Ok(());
+        }
+        part.borrow_mut().cursor = Cursor::Row;
+        let row = self.read_window_row(part)?;
+        let mut p = part.borrow_mut();
+        p.update_reread_no_row = false;
+        p.window.set_rows(vec![row]);
+        p.window.from_start = true;
+        p.window.above_unread = false;
+        p.window.eof = true;
+        p.window.read_to_end = true;
+        Ok(())
+    }
+
+    fn rec_on_an_inserted_row(&mut self, part: &St, most: i32) -> Result<bool, Signal> {
+        if !(1..=most).contains(&self.view_row_count(part)?) {
             return Ok(false);
         }
         let rec = self.page_rec(part);
         let table = self.table(&rec)?;
         let key = self.row_key(&rec)?;
-        let view = self.view_rows(&rec, 1)?;
+        let view = self.view_rows(&rec, most as usize)?;
         Ok(view
             .iter()
             .any(|fields| Self::same_key(&table.primary_key(fields), &key)))
@@ -190,7 +227,7 @@ impl Session {
 
     /// The parts linked to `provider` that show no row for it find their first row with OnFindRecord(`-`) as they fill
     /// again (`set1` `B.find(-):0[10000]`).
-    fn find_first_after_no_row(&self, host: &St, provider: usize) {
+    fn find_first_after_no_row(&self, host: &St, provider: usize, empty_since_open: bool) {
         let engine = self.engine();
         let page = page_of(&engine, host);
         for (i, part) in self.shown_and_hidden_parts(host) {
@@ -199,7 +236,8 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.provider == Some(provider));
             let mut p = part.borrow_mut();
-            if linked && p.cursor == Cursor::None && p.link_names_no_row {
+            // A part empty since the open passed its own new line, whose blank row a linked part may stand on.
+            if linked && (empty_since_open || p.cursor == Cursor::None && p.link_names_no_row) {
                 p.find_first_after_no_row = true;
             }
         }
