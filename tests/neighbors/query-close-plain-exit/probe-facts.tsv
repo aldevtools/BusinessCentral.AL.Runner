@@ -103,3 +103,11 @@ item view start form	Execute	corpus-pr3194:"QCL Start View Tests"/InitRange_Exec
 item view start form	SaveAs	corpus-pr3194:"QCL Start View Tests"/InitRange_Save
 item view start form	RunRequestPage, OK	corpus-pr3194:"QCL Start View Tests"/InitRange_Ok
 item view start form	RunRequestPage, refused close	corpus-pr3194:"QCL Start View Tests"/InitRange_Leave
+item view start form	Execute, parameters name another item	corpus-pr3194:"QCL Start Param Tests"/Other_Range_Execute
+item view start form	Execute, parameters name the item	corpus-pr3194:"QCL Start Param Tests"/Named_Range_Execute
+item view start form	SaveAs, parameters name another item	corpus-pr3194:"QCL Start Param Tests"/Other_Range_Save
+item view start form	SaveAs, parameters name the item	corpus-pr3194:"QCL Start Param Tests"/Named_Range_Save
+item view start form	RunRequestPage OK, parameters name another item	corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Ok
+item view start form	RunRequestPage OK, parameters name the item	corpus-pr3194:"QCL Start Param Tests"/Named_Range_Ok
+item view start form	RunRequestPage refused close, parameters name another item	corpus-pr3194:"QCL Start Param Tests"/Other_View_Leave
+item view start form	RunRequestPage refused close, parameters name the item	corpus-pr3194:"QCL Start Param Tests"/Named_Range_Leave

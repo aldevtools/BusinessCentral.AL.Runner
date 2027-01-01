@@ -52,3 +52,8 @@ QPI Tests::Item_RangeOnTheNext	ASSUMED report-item-view-each-start (corpus PR 31
 QPI Tests::Init_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
 QPI Tests::Caller_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
 QPI Tests::View_ThenRange	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::Range_Execute	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::Range_Leave	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::Range_NamedItem_Leave	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::View_Leave	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::ViewRange_Ok	ASSUMED report-item-view-each-start (corpus PR 3194)
