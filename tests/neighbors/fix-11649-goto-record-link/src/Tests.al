@@ -965,7 +965,6 @@ codeunit 79890 "NGL Tests"
     [Test]
     procedure Next_Descending()
     var
-        Row: Record "NGL Host";
         Host: TestPage "NGL Doc Code";
         Runs: Text;
     begin
@@ -995,6 +994,57 @@ codeunit 79890 "NGL Tests"
         Host.OpenEdit();
         Log.Take();
         Host.Filter.SetFilter(Name, 'M');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_NonKeyFilter()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Filter.SetFilter(Name, 'N');
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_AfterWrite()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Name.SetValue('Z');
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_AfterWrite()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Name.SetValue('Z');
+        Log.Take();
+        Host.GoToKey(2);
         Runs := Log.Take();
         if Runs = '' then
             Error('the parts were left alone');

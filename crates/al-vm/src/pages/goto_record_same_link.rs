@@ -110,27 +110,32 @@ impl Session {
         host.borrow().key_moved_forward || self.host_move_running == Some(HostMove::moved(PageMethod::Next))
     }
 
-    /// Whether `host` stands on a row after the one with the primary key `before`: a one-field primary key, rows in
-    /// ascending order of it, as the cells have them.
+    /// Whether `host` stands on a row after the one with the primary key `before`, as the cells move.
     pub(super) fn moved_forward(&mut self, host: &St, before: &[Value]) -> Result<bool, Signal> {
+        if host.borrow().cursor != Cursor::Row || !self.host_as_move_cells(host, true)? {
+            return Ok(false);
+        }
         let rec = self.page_rec(host);
         let table = self.table(&rec)?;
+        let after = table.primary_key(&rec.borrow().fields);
+        // Keys that do not compare are no measured move: the parts read as before.
+        Ok(before.len() == 1 && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
+    }
+
+    /// Whether `host` is as the Next, GoToKey and filter cells have it: rows in ascending order of a one-field primary key,
+    /// no `SetValue` of the test since it opened, and no test filter, or with `key_filter` one on the primary key only.
+    fn host_as_move_cells(&mut self, host: &St, key_filter: bool) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let Some([key]) = table.keys.first().map(Vec::as_slice) else {
+            return Ok(false);
+        };
+        let h = host.borrow();
         let r = rec.borrow();
-        let after = table.primary_key(&r.fields);
-        // The cells filter the primary key only.
-        let key_filters_only = host
-            .borrow()
-            .test_filters
-            .iter()
-            .all(|f| table.keys.first().is_some_and(|k| k.contains(&f.field)));
-        Ok(host.borrow().cursor == Cursor::Row
-            && key_filters_only
-            && r.key == 0
+        Ok(r.key == 0
             && r.ascending
-            && before.len() == 1
-            && after.len() == 1
-            // Keys that do not compare are no measured move: the parts read as before.
-            && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
+            && h.set_controls.is_empty()
+            && h.test_filters.iter().all(|f| key_filter && f.field == *key))
     }
 
     /// Whether this is a part read of the cells, for a part of the host that moves. For GoToRecord: a Document the test opened with
@@ -212,12 +217,12 @@ impl Session {
             return Ok(false);
         }
         // The Next, GoToKey and filter cells have one Code entry and a part control directly in the page, uncaptioned.
-        // The host rows are in ascending primary-key order, so Next goes forward by it.
+        // A Next is under no test filter; a GoToKey or SetFilter was held to the cells' host by `moved_forward`.
+        let next = !host.borrow().key_moved_forward;
         if !goto_record
             && !(matches!(pair, (RtType::Code(_), RtType::Code(_)))
                 && self.plain_part_control(host, control)
-                && host_rec.borrow().key == 0
-                && host_rec.borrow().ascending)
+                && (!next || self.host_as_move_cells(host, false)?))
         {
             return Ok(false);
         }

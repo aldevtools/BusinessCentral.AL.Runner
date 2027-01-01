@@ -143,6 +143,7 @@ page 79884 "NGL Doc Code"
         area(Content)
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
             part(Lines; "NGL Lines")
             {
                 ApplicationArea = All;
