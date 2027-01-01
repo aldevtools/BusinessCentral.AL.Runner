@@ -193,7 +193,7 @@ impl Session {
     ///   (Find_ClearedFilter_FirstIsFirstRow and its siblings); on the part of `card_keeping_row_part` also without the
     ///   `First()`, or with a `SetValue` after it (Find_SetValueUnderFilter_ClearedFilter_FirstIsFirstRow);
     /// - after that one, the filter changes and keeps or drops the row, only on the part of `card_keeping_row_part`
-    ///   (Find_FilterChangedKeepingRow_ReadShowsFirstRow, Find_FilterChangedDroppingRow_ReadShowsFirstRow).
+    ///   after a `First()` (Find_FilterChangedKeepingRow_ReadShowsFirstRow, Find_FilterChangedDroppingRow_ReadShowsFirstRow).
     ///
     /// Anything else, a filter that page code set in group 0 too, keeps `=><`.
     pub(super) fn card_part_filter_lands_at_start(&mut self, st: &St, before: usize) -> Result<bool, Signal> {
@@ -232,7 +232,7 @@ impl Session {
                 !self.page_row_in_view(st)? || (Self::same_key(&first_row, &key) && self.card_keeping_row_part(st))
             }
             (false, 1, 0) => true,
-            (false, 1, 1) => self.card_keeping_row_part(st),
+            (false, 1, 1) => every_part && self.card_keeping_row_part(st),
             _ => false,
         })
     }
