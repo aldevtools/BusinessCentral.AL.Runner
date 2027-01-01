@@ -69,8 +69,10 @@ impl Session {
     }
 
     /// Where a part with rows in its view is measured. One row, standing on it: every served shape. More than one row
-    /// (first row, or any of three) and rows coming back (one row, after an earlier reread left the part without): only
-    /// `Update(false)` on a Card host over a temporary part with OnFindRecord.
+    /// (first row, or any of three): only `Update(false)` on a Card host over a temporary part with OnFindRecord. Rows
+    /// coming back: one row, on any part an earlier reread left without one (a chain of the two measured steps;
+    /// corpus-pr3129 "FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows, corpus-pr3183 the
+    /// same without OnFindRecord, NoUpdate_ProviderFilterRemoved_FirstAnswersNo).
     fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
         let rec = self.page_rec(part);
         let stands = part.borrow().cursor == Cursor::Row;
@@ -88,24 +90,11 @@ impl Session {
             if rows == 1 {
                 return Ok(true);
             }
-        } else if rows != 1 || !part.borrow().update_reread_no_row || !self.linked_fact_box_is_temporary(host, part) {
-            return Ok(false);
+        } else {
+            return Ok(rows == 1 && part.borrow().update_reread_no_row);
         }
         let card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(ir::PageType::Card);
         Ok(!save && card && rec.borrow().temporary && self.declares(part, "onfindrecord"))
-    }
-
-    fn linked_fact_box_is_temporary(&self, host: &St, provider: &St) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, host);
-        self.shown_and_hidden_parts(host).iter().any(|(i, p)| {
-            page.controls[*i]
-                .part_link
-                .as_ref()
-                .and_then(|l| l.provider)
-                .is_some_and(|c| Self::shown_part(host, c).is_some_and(|s| Rc::ptr_eq(&s, provider)))
-                && self.page_rec(p).borrow().temporary
-        })
     }
 
     fn shown_part(host: &St, control: usize) -> Option<St> {

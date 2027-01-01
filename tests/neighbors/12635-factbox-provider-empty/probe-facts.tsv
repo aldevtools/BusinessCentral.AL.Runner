@@ -32,9 +32,7 @@ OnFindRecord with OnNextRecord	neither	corpus-pr3158:"FPE Provider Empty Tests"/
 row stood on	first	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_FourRowProvider_ReadsItsRowsAgain
 row stood on	second of three	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProviderOnSecondRow_ReadsFromThatRow
 row stood on	third of three	corpus-pr3158:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProviderOnThirdRow_ReadsFromThatRow
-rows come back	one row on a temporary Card part with find after Update(false)	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
 row stood on	another than the first of two or four	NOT MEASURED the probe header says so
-rows come back	other shapes	NOT MEASURED the probe header says so
 more than one row kept	Update(false) on a temporary Card part with find	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ThreeRowProvider_ReadsItsRowsAgainFromTheFirst
 more than one row kept	other shapes	NOT MEASURED the probe header says so
 FactBox shape	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
@@ -47,3 +45,6 @@ Provider layout	without repeater	NOT MEASURED no cell has it
 rows return without Update	shown again	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsReturn_FirstOnAHiddenByFindPart
 rows return without Update	filter removed	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_First
 rows return without Update	row inserted	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_First
+rows come back	one row with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
+rows come back	one row without OnFindRecord	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo
+rows come back	more than one row	NOT MEASURED no cell has it

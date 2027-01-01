@@ -11,9 +11,9 @@ InsertAllowed	cells	false
 dependent parts	cells	one CardPart in FactBoxes by field()
 Provider row triggers but find	cells	none
 row stood on	cells	first|second of three|third of three
-rows come back	cells	one row on a temporary Card part with find after Update(false)
 more than one row kept	cells	Update(false) on a temporary Card part with find
 FactBox shape	cells	temporary with OnFindRecord|stored without OnFindRecord
 Provider area	cells	Content
 Provider layout	cells	repeater
 rows return without Update	cells	shown again|filter removed|row inserted
+rows come back	cells	one row with OnFindRecord|one row without OnFindRecord
