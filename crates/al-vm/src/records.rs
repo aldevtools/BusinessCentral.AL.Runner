@@ -50,6 +50,7 @@ mod followed_target;
 mod insert_buffer;
 mod lookup_walk;
 mod measured_setfilter;
+mod media_company;
 mod media_release;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;

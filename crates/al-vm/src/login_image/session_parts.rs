@@ -66,6 +66,7 @@ struct MediaPart {
     outside_tenant: HashSet<Id>,
     emptied_sets: HashSet<Id>,
     before_rule: HashMap<Id, al_builtins::media::BeforeRule>,
+    set_company: HashMap<Id, String>,
     removed_by_writes: Vec<crate::RemovedMedia>,
 }
 
@@ -204,11 +205,13 @@ impl MediaPart {
             outside_tenant,
             emptied_sets,
             before_rule,
+            set_company,
             // Only inside a write statement: none is open when an image is taken or given.
             open_statements: _,
         } = &s.media;
         MediaPart {
             before_rule: before_rule.borrow().clone(),
+            set_company: set_company.borrow().clone(),
             emptied_sets: emptied_sets.borrow().clone(),
             objects: objects.borrow().clone(),
             sets: sets.borrow().clone(),
@@ -227,9 +230,11 @@ impl MediaPart {
             outside_tenant,
             emptied_sets,
             before_rule,
+            set_company,
             open_statements: _,
         } = &s.media;
         before_rule.borrow_mut().clone_from(&self.before_rule);
+        set_company.borrow_mut().clone_from(&self.set_company);
         emptied_sets.borrow_mut().clone_from(&self.emptied_sets);
         objects.borrow_mut().clone_from(&self.objects);
         sets.borrow_mut().clone_from(&self.sets);

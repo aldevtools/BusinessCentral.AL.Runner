@@ -291,6 +291,8 @@ pub struct MediaStore {
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Sets whose items a write let go of, out of the membership too (al-vm `records/media_release.rs`).
     pub emptied_sets: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// The company of a set's items, where it is known (al-vm `records/media_company.rs`).
+    pub set_company: Rc<RefCell<HashMap<Id, String>>>,
     /// For each media a write touched, the answer without the release rule (al-vm `records/media_release.rs`): only a read
     /// that differs from it rests on the assumption.
     pub before_rule: Rc<RefCell<HashMap<Id, BeforeRule>>>,

@@ -622,6 +622,8 @@ impl Session {
         }
         rec.borrow_mut().fields[id_at] = Value::Guid(self.fresh_guid());
         self.store.copy_company(&source, &name);
+        // What the copy does to the company of MediaSet items is not measured: no set has a known company after it.
+        self.media.set_company.borrow_mut().clear();
         if let Some(c) = self.copy_company.as_mut() {
             c.copied = true;
         }
