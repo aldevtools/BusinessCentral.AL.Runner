@@ -20,6 +20,8 @@ pub struct TreeCallSet {
     page_action: bool,
     /// A GoToKey of the page itself found its row.
     page_went_to_key: bool,
+    /// A GoToKey of the page itself found no row or raised.
+    page_missed_key: bool,
 }
 
 impl TreeCallSet {
@@ -37,7 +39,13 @@ impl TreeCallSet {
     /// A call of `method` ended, `on_page`: on the page itself; `unanswered` when it answered No or raised.
     pub fn ended(&mut self, method: PageMethod, on_page: bool, unanswered: bool) {
         self.move_unanswered |= unanswered && matches!(method, PageMethod::Next | PageMethod::GoToKey);
-        self.page_went_to_key |= on_page && !unanswered && method == PageMethod::GoToKey;
+        let go_to_key = on_page && method == PageMethod::GoToKey;
+        self.page_went_to_key |= go_to_key && !unanswered;
+        self.page_missed_key |= go_to_key && unanswered;
+    }
+
+    pub fn page_missed_key(&self) -> bool {
+        self.page_missed_key
     }
 
     pub fn page_action(&self) -> bool {

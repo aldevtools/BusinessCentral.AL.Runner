@@ -184,8 +184,9 @@ impl Session {
         let h = host.borrow();
         if h.mode != PageMode::View {
             return Ok(h.mode == PageMode::Edit
-                && h.tree_call_set.page_went_to_key()
-                && self.declares(child, "onfindrecord"));
+                // A GoToKey that found no row: any part (standalone cell DO_CU_miss0).
+                && (h.tree_call_set.page_missed_key()
+                    || h.tree_call_set.page_went_to_key() && self.declares(child, "onfindrecord")));
         }
         if self.host_page_type(host) == "worksheet" || h.tree_call_set.page_action() {
             return Ok(true);
@@ -291,6 +292,12 @@ impl Session {
         st: &St,
         step: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
+        let ran = |c: &St| matches!(c.borrow().owed_round, OwedRound::Ran(_) | OwedRound::RanInAction(_));
+        let parts = Self::parts_since_new(st);
+        if self.unsaved_list(st) && !st.borrow().dirty && parts.iter().any(|(_, c)| ran(c)) {
+            // A List whose untyped new line had an action: not implemented (standalone cell LI_CU_afterHA0).
+            self.leave_line_unmeasured(st, &parts)?;
+        }
         let earlier: Vec<_> = Self::open_parts_with_hidden(st)
             .into_iter()
             .map(|(_, part)| {
@@ -314,6 +321,10 @@ impl Session {
                 p.line_before_new = line;
             }
         }
+        if r.is_ok() && Self::stayed_on_failed_line(st) {
+            // BC runs one more round at the next key (standalone cell DO_CU_dup0), which is not implemented.
+            self.leave_line_unmeasured(st, &Self::parts_since_new(st))?;
+        }
         r
     }
 
@@ -335,8 +346,8 @@ impl Session {
         if !host.borrow().new_saving || !self.has_source(child) || !self.owed_round_shape(child) {
             return Ok(false);
         }
-        if child.borrow().owed_round.since_new() && Self::stayed_on_failed_line(host) {
-            return Ok(true);
+        if Self::stayed_on_failed_line(host) {
+            return Ok(false);
         }
         let typed = child.borrow().dirty;
         self.save_row(child)?;
@@ -558,7 +569,8 @@ impl Session {
             OwedRound::Owed(u) => child.borrow_mut().owed_round = OwedRound::Ran(u),
             OwedRound::RanInAction(_)
                 if child.borrow().cursor != Cursor::Row
-                    && matches!(child.borrow().line_before_new, Some(LineBeforeNew { at_this_new: true, .. }))
+                    // Also a line left from an earlier `New()` (standalone cells DO_FN_afterHA1, DO_FN_ok1).
+                    && child.borrow().line_before_new.is_some()
                     && self.declares(child, "onfindrecord") =>
             {
                 assume(Assumption::HostNewEmptyPart);
