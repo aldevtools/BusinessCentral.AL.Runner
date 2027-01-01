@@ -946,7 +946,7 @@ impl Session {
     /// Refuses a write to a persistent table while the test body has no transaction. Only
     /// `Insert` is pinned (codeunits/TestWriteTxTestBoundary.al:Test09_NoneTestCannotWriteDirectly);
     /// the other writes are refused as unsupported rather than given a guessed outcome.
-    pub(crate) fn gate_write(&mut self, method: RecordOp) -> Result<(), Signal> {
+    pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
         if !self.no_transaction() && !self.request_handler_refuses_write(method) {
             return Ok(());
         }
@@ -960,10 +960,7 @@ impl Session {
             | RecordOp::DeleteAll
             | RecordOp::ModifyAll
             | RecordOp::Rename
-            | RecordOp::Truncate => {
-                self.note_transaction_refused();
-                Err(no_transaction_error())
-            }
+            | RecordOp::Truncate => Err(no_transaction_error()),
             m => unsupported(format!(
                 "{} under TransactionModel::None (the refusal is not pinned)",
                 m.name()

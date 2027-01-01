@@ -39,10 +39,6 @@ pub(crate) struct TxState {
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
-    /// The running test method, when it has `TransactionModel::None` (`records/none_test_before.rs`).
-    pub(crate) none_test: Option<records::none_test_before::NoneTest>,
-    /// The test method right before the running one, when it had `TransactionModel::None`.
-    pub(crate) none_test_before: Option<records::none_test_before::NoneTest>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
     /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.
@@ -625,8 +621,6 @@ impl TxState {
             transaction_type: 0,
             type_origin: Default::default(),
             test_ended: false,
-            none_test: None,
-            none_test_before: None,
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,

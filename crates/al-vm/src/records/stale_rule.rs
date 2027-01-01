@@ -23,7 +23,8 @@
 //! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
 //! A Modify raises it at the SQL write, after the events and triggers before it (`refuse_changed_modify`); after a one-statement
 //! ModifyAll the text is "Sorry, we just updated this page" (`swept_since`). The save of a Card at its Close over such a row
-//! raises too (`plain_card_saves`). The one exception, after a `TransactionModel::None` test, is `none_test_before.rs`.
+//! raises too (`plain_card_saves`). All of this is BC's page runner. In a codeunit BC runs on the TestRunnerHub such a write
+//! is written, as for every buffer the last Commit did not leave behind (`newer_than_committed_buffer`, the one gate).
 //!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
 //! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
@@ -147,9 +148,7 @@ impl Session {
             if let StaleWrite::Delete { run_trigger } = write
                 && self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) == Some(false)
                 && self.changed_since_free_read(t, rec, pk, (mine, theirs, committed), self.tx.open.writes.len())
-                && !self.stale_write_accepted_after_none_test()
             {
-                assume(Assumption::StaleWriteAfterFreeRead);
                 return Ok(StaleVerdict::ChangedSinceFreeRead);
             }
             return Ok(StaleVerdict::Fresh);
@@ -306,9 +305,6 @@ impl Session {
         if rec.borrow().temporary || mine == 0 || mine >= version(at_call) {
             return Ok(());
         }
-        if self.stale_write_accepted_after_none_test() {
-            return Ok(());
-        }
         let cx = self.cx_for(rec, t)?;
         let store = self.store_for(rec)?;
         let now = (store.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
@@ -327,14 +323,24 @@ impl Session {
         {
             return Ok(());
         }
-        assume(Assumption::StaleWriteAfterFreeRead);
-        let mut raised = self.record_changed(t, rec)?;
+        let mut raised = self.changed_since_free_read_error(t, rec)?;
         if let Signal::Error(e) = &mut raised
             && !free
         {
             e.code = "TestWrapped".into();
         }
         Err(raised)
+    }
+
+    /// DB:RecordChanged for a write [`Self::changed_since_free_read`] or [`Self::plain_card_saves`] decides. The error carries
+    /// the assumption, so that a page action wraps the code of this error only (`pages/actions.rs` `action_error_code`).
+    pub(crate) fn changed_since_free_read_error(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
+        assume(Assumption::StaleWriteAfterFreeRead);
+        let mut raised = self.record_changed(t, rec)?;
+        if let Signal::Error(e) = &mut raised {
+            e.code_read_hit = Some(Assumption::StaleWriteAfterFreeRead);
+        }
+        Ok(raised)
     }
 
     /// Whether the save that runs now is the measured page write of the row `pk` (corpus PR 3180, "LT SW Loop Tests"
@@ -415,10 +421,13 @@ impl Session {
     }
 
     /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
-    /// the cells have: no rollback, another LockTimeout or company.
+    /// the cells have: no rollback, another LockTimeout or company. Never on the TestRunnerHub: BC accepts some of these writes
+    /// there and raises others (al-runner issue 12897), so every one keeps the answer of a buffer no Commit left behind. Each
+    /// raise of a write over a changed committed row asks this function.
     fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
         let r = rec.borrow();
-        mine < theirs
+        !self.on_test_runner_hub
+            && mine < theirs
             && committed == Some(mine)
             && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
             && r.company.is_none()

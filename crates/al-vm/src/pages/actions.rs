@@ -878,7 +878,7 @@ impl Session {
             Err(Signal::Error(mut e))
                 if !pending_before && self.tx.deferred_raised > raised_before && e.code == "DB:RecordExists" =>
             {
-                e.code = action_error_code(&e.code, &e.message);
+                e.code = action_error_code(&e);
                 Err(Signal::Error(e))
             }
             // An error with an empty text (`Error('')`, Gen. Jnl.-Post Preview ends every preview with one) out of the action
@@ -3231,7 +3231,8 @@ impl Session {
 ///
 /// A code that is already wrapped, or already unpinned, stays. Every other code has no pinned wrapped form: it becomes the
 /// unpinned mark, so a read of it refuses the test (docs/probes-needed.md, "TestPage action error codes").
-pub(super) fn action_error_code(code: &str, message: &str) -> String {
+pub(super) fn action_error_code(e: &AlError) -> String {
+    let (code, message) = (e.code.as_str(), e.message.as_str());
     match code {
         "Dialog" | "MissingUIHandler" | "TestField" => format!("TestWrapped:{code}"),
         // A control add-in procedure call (corpus:"LT AC ControlAddIn" TZ_TwoProceduresFromActions_PageStaysUsable, corpus:"LT AO TestPage Probes"/AddinProcedureFromAction).
@@ -3239,9 +3240,8 @@ pub(super) fn action_error_code(code: &str, message: &str) -> String {
         c if crate::permission_triggers::wraps_as_permission(c, message) => "TestWrapped:Permission".into(),
         "DB:RecordNotFound" => "TestWrapped:CSideRecordNotFound".into(),
         "DB:RecordExists" if message.starts_with("The record in table ") => "TestWrapped:CSideDuplicateKey".into(),
-        // A stale Modify (assumption `stale-write-after-free-read`); the code's other text has no cell.
-        "DB:RecordChanged" if message.starts_with("The changes to the ") => {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StaleWriteAfterFreeRead);
+        // Only the raise of that assumption (`Session::changed_since_free_read_error`): no other DB:RecordChanged has a cell.
+        "DB:RecordChanged" if e.code_read_hit == Some(Assumption::StaleWriteAfterFreeRead) => {
             "TestWrapped:CSide".into()
         }
         c if c.starts_with("TestWrapped") || c == al_builtins::native::UNPINNED_ERROR => c.into(),

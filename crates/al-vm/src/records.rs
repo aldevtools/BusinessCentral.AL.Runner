@@ -95,7 +95,6 @@ pub(crate) use by_value_view::{
 };
 pub(crate) mod appended_key;
 mod no_company;
-pub(crate) mod none_test_before;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -1243,8 +1242,10 @@ impl Session {
                         ));
                     }
                 }
-                if matches!(verdict, StaleVerdict::Refused | StaleVerdict::ChangedSinceFreeRead) {
-                    return Err(self.record_changed(t, rec)?);
+                match verdict {
+                    StaleVerdict::Refused => return Err(self.record_changed(t, rec)?),
+                    StaleVerdict::ChangedSinceFreeRead => return Err(self.changed_since_free_read_error(t, rec)?),
+                    _ => {}
                 }
             }
         }
