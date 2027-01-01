@@ -165,9 +165,9 @@ impl Session {
             && super::read_only_host_part::page_props_measured(&self.engine, s.object as usize, PROPS)
     }
 
-    /// Whether a line without a number on a page with AutoSplitKey has a row at or after number 10000 beside it, which no cell
-    /// measures, and neither a last key field of another type than Integer. The cell has a row before it
-    /// (corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero).
+    /// Whether the line on a page with AutoSplitKey is one no cell measures. No line, numbered or not, of a page whose last key
+    /// field has another type than Integer is saved as SetRecord gave it. Of Integer lines, only one without a number that has a
+    /// row at or after 10000 beside it is not: the cell has a row before it (corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero).
     fn first_number_taken(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let Some((&last, lead)) = t.keys[0].split_last() else {
