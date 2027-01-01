@@ -33,15 +33,15 @@ PD Tests::SetupTarget_BoundDuringTheForward_KeepsMain	ASSUMED report-run-without
 PD Tests::ForwardWithoutARow_Run_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_RunModal_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_FileNameSubscriber_KeepsMain	ASSUMED report-run-without-output
-PD Tests::ForwardWithoutARow_Execute_KeepsMain	ASSUMED report-run-without-output
-PD Tests::ForwardWithoutARow_Variable_KeepsMain	ASSUMED report-run-without-output
-PD Tests::ForwardWithoutARow_TwoItems_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Execute_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Variable_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_TwoItems_Error	ASSUMED report-run-without-output
 PD Refused Tests::SetupTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to setupprinters
 PD Refused Tests::DownloadTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
 PD Refused Tests::MergeTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ApplicationReportMergeStrategy
 PD Refused Tests::NameTarget_BeforeItsBinder_Refused	REFUSED a run of report "PD Post" with a subscriber to getprintername
 PD Refused Tests::TrayTarget_BoundDuringTheTrayEvent_Refused	REFUSED a run of report "PD Post" with a subscriber to getpapertrayforreport
-PD Tests::NoSubscriberWithoutARow_KeepsMain	ASSUMED report-run-without-output
+PD Tests::NoSubscriberWithoutARow_Error	ASSUMED report-run-without-output
 PD List Tests::NameTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
 PD List Tests::ForwardTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
 PD List Tests::SecondInstance_BoundByALowerSubscriber	ASSUMED report-run-without-output

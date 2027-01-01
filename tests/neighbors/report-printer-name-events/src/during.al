@@ -418,46 +418,57 @@ codeunit 50450 "PD Tests"
         Same('forward [];PRE;POST;', Log.Take());
     end;
 
+    // The next four: corpus-pr3196:"Test PNT Forward", every route of a run without a dataset row.
     [Test]
-    procedure ForwardWithoutARow_Execute_KeepsMain()
+    procedure ForwardWithoutARow_Execute_Error()
     var
         Forward: Codeunit "PD Forward Target";
     begin
         Seed(0);
+        Commit();
         BindSubscription(Forward);
-        Report.Execute(Report::"PD Post", '');
-        Same('forward [];PRE;POST;', Log.Take());
+        asserterror Report.Execute(Report::"PD Post", '');
+        EndedEmpty('forward [];PRE;');
     end;
 
     [Test]
-    procedure ForwardWithoutARow_Variable_KeepsMain()
+    procedure ForwardWithoutARow_Variable_Error()
     var
         Forward: Codeunit "PD Forward Target";
         Post: Report "PD Post";
     begin
         Seed(0);
+        Commit();
         BindSubscription(Forward);
-        Post.Run();
-        Same('forward [];PRE;POST;', Log.Take());
+        asserterror Post.Run();
+        EndedEmpty('forward [];PRE;');
     end;
 
     [Test]
-    procedure ForwardWithoutARow_TwoItems_KeepsMain()
+    procedure ForwardWithoutARow_TwoItems_Error()
     var
         Forward: Codeunit "PD Forward Target";
     begin
         Seed(0);
+        Commit();
         BindSubscription(Forward);
-        Report.Run(Report::"PD Two Items");
-        Same('forward [];POST;', Log.Take());
+        asserterror Report.Run(Report::"PD Two Items");
+        EndedEmpty('forward [];');
     end;
 
     [Test]
-    procedure NoSubscriberWithoutARow_KeepsMain()
+    procedure NoSubscriberWithoutARow_Error()
     begin
         Seed(0);
-        Report.Run(Report::"PD Post");
-        Same('PRE;POST;', Log.Take());
+        Commit();
+        asserterror Report.Run(Report::"PD Post");
+        EndedEmpty('PRE;');
+    end;
+
+    local procedure EndedEmpty(ExpectedLog: Text)
+    begin
+        Same('The report couldn’t be generated, because it was empty. Adjust your filters and try again.', GetLastErrorText());
+        Same(ExpectedLog, Log.Take());
     end;
 }
 
