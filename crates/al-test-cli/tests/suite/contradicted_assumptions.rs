@@ -145,16 +145,29 @@ fn a_contradicted_assumption_with_a_test_that_does_not_run_is_serving_pending_to
     assert!(written.ends_with(&rows("-", &ALL)), "{written}");
 }
 
-/// A partial run (one test selected) shows the wrong value, but what it did not run is no evidence: no `pending-serve`
-/// line.
+/// A partial run (one test per version) shows a wrong value, but is no evidence for a serving-pending row: no
+/// `pending-serve` line for the test of BC 28, which fails without running through the assumption.
 #[test]
 fn a_partial_run_of_a_contradicted_assumption_lists_nothing_as_serving_pending() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("awaiting-pending.txt");
     let fx = contradicted(&ALL);
-    std::fs::write(&file, format!("corpus {}\n{}", pin(fx.root()), rows("7", &ALL))).unwrap();
-    let both = format!("{FX_PRESENT},{FX_NOT_RUN}");
-    let (_, out) = awaiting_of(&both, &fx, &["--explain", "Fixture_AlsoPasses"], &file);
+    let replace = |path: &str, from: &str, to: &str| {
+        let path = fx.root().join(path);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{text}");
+        std::fs::write(&path, text.replace(from, to)).unwrap();
+    };
+    replace("oracle/28/junit.xml", "Fixture_AlsoPasses", "Fixture_Fails_AlsoPasses");
+    replace(
+        "corpus/tests/al-language/Fixture.al",
+        "    [Test]\n    procedure Fixture_Passes()",
+        "    [Test]\n    procedure Fixture_Fails_AlsoPasses()\n    begin\n        Error('no mark');\n    end;\n\n    \
+         [Test]\n    procedure Fixture_Passes()",
+    );
+    std::fs::write(&file, format!("corpus {}\n{}", pin(fx.root()), rows("7", &[27, 29]))).unwrap();
+    let (_, out) = awaiting(&fx, &["--explain", "_AlsoPasses"], &file);
+    assert!(out.contains("Fixture_Fails_AlsoPasses"), "{out}");
     assert!(out.contains(&format!("\ncontradicted-by-pin {ID}: ")), "{out}");
     assert!(!out.contains("\npending-serve "), "{out}");
 }
