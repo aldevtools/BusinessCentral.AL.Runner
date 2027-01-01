@@ -225,6 +225,7 @@ impl Session {
             return Ok(false);
         }
         self.land_on_new_line(st)?;
+        self.read_page_at_blank_line(st)?;
         Ok(true)
     }
 

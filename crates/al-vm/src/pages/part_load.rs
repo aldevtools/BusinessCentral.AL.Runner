@@ -31,6 +31,8 @@ pub(super) struct PartLoad {
     /// Fewer rows than a page go downward from the landed line: the load shows the end of the view (cells `H2S_50_50_200_4`,
     /// `HXKS_50_50_200_4`).
     pub(super) shows_end: bool,
+    /// The test's Next onto the blank line reads one more page upward ([`Session::read_page_at_blank_line`]).
+    pub(super) page_at_blank_line: bool,
     /// The view goes on past one page above the landed line, or from that line downward.
     pub(super) long: bool,
 }
@@ -42,6 +44,11 @@ const WANTED_DOWN: usize = 5;
 
 /// No load reads more rows above the landed line.
 const MOST_UP: usize = 3 * PAGE;
+
+/// The rows counted above the line of a part whose action read two pages upward and whose move onto the blank line reads the
+/// third one (cells `W_1_0_D5_A50` to `W_16_0_D1_A50`). With 18 or 19 (`W_18_0_D5_A50`, `W_19_0_D5_A50`) or none
+/// (`W_0_0_D1_A50`) that move reads nothing.
+const THIRD_PAGE_AT_BLANK_LINE: std::ops::RangeInclusive<usize> = 1..=16;
 
 /// How many rows each page above the landed line holds at most; 0: no such page.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -135,6 +142,10 @@ impl Session {
         let at = rows.len() - 1;
         rows.reverse();
         let shows_end = below.len() < PAGE;
+        let page_at_blank_line = shows_end
+            && more_above
+            && reach == 2 * PAGE
+            && counted_above.is_some_and(|n| THIRD_PAGE_AT_BLANK_LINE.contains(&n));
         rows.extend(below.into_iter().skip(1));
         Ok(Some(PartLoad {
             rows,
@@ -143,8 +154,97 @@ impl Session {
             more_above,
             counted_above,
             shows_end,
+            page_at_blank_line,
             long,
         }))
+    }
+
+    /// The test's Next put a part on its blank line: one more page is read above the top row held, that row first, when the
+    /// last load left it (`c0 r121..101` after `r201..161 r201 r161..121 r201 c201`, cell `W_9_0_D1_A50`).
+    pub(super) fn read_page_at_blank_line(&mut self, st: &St) -> Result<(), Signal> {
+        if !std::mem::take(&mut st.borrow_mut().window.page_at_blank_line) {
+            return Ok(());
+        }
+        let Some(top) = st.borrow().window.first().map(|w| w.stored.clone()) else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let (blank, blank_xrec) = (rec.borrow().fields.clone(), self.page_xrec_fields(st));
+        let mut read = Vec::new();
+        for row in self.rows_around(st, top, -1, PAGE + 1)? {
+            read.push(self.read_refilled_row(st, &rec, &row)?);
+        }
+        rec.borrow_mut().fields = blank;
+        self.set_xrec_fields(st, blank_xrec);
+        self.populate_expressions(st)?;
+        read.remove(0);
+        read.reverse();
+        st.borrow_mut().window.put_above(read);
+        Ok(())
+    }
+
+    /// Up to `limit` rows of the view of `st` from `row` on, that row first.
+    fn rows_around(&mut self, st: &St, row: Vec<Value>, step: i32, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
+        probe.borrow_mut().fields = row.into();
+        self.rows_from(&probe, step, limit)
+    }
+
+    /// Fills the rows from the one a move landed on. The client reads on from the rows it holds, so in a part the cells hold it
+    /// goes on counting from the top row it had (cells `L_20_0_D5_A50`, `B_50_50_D5_A50`, `HLHX_20_40_200_4`).
+    pub(super) fn fill_from_landed_row(&mut self, st: &St) -> Result<(), Signal> {
+        let held = if self.is_part_the_cells_hold(st) {
+            let s = st.borrow();
+            s.window.first().map(|w| (w.key.clone(), s.window.counted_above(0)))
+        } else {
+            None
+        };
+        self.populate_window(st)?;
+        if let Some((top, counted)) = held {
+            let counted = self.counted_after_fill(st, &top, counted)?;
+            st.borrow_mut().window.keep_count_above(0, counted);
+        }
+        Ok(())
+    }
+
+    /// The rows the client counts above the first row held now, when it counted `counted` above the row `top`. More than
+    /// [`MOST_UP`] make no difference.
+    fn counted_after_fill(&mut self, st: &St, top: &[Value], counted: usize) -> Result<usize, Signal> {
+        let (first, at) = {
+            let s = st.borrow();
+            (s.window.first().map(|w| w.stored.clone()), s.window.at(top))
+        };
+        let Some(first) = first else {
+            return Ok(0);
+        };
+        if let Some(at) = at {
+            return Ok(counted.saturating_sub(at));
+        }
+        let above = self.rows_around(st, first, -1, MOST_UP + 1)?;
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
+        for (rows, row) in above.iter().enumerate() {
+            probe.borrow_mut().fields = row.clone().into();
+            if Self::same_key(&self.row_key(&probe)?, top) {
+                return Ok(counted + rows);
+            }
+        }
+        // The top row is further up, or the move went up past it to the start of the view.
+        Ok(if above.len() > MOST_UP { MOST_UP } else { 0 })
+    }
+
+    /// `Last` of the test reads a part to the end of its view, also when it held the last row already (`r218 c0 r218 c218`,
+    /// cell `B_50_9_D10_A50`).
+    pub(super) fn last_shows_the_end(&mut self, st: &St) {
+        if self.is_part_the_cells_hold(st) {
+            st.borrow_mut().window.note_short_fill();
+        }
+    }
+
+    /// Whether `st` is a part of [`Session::long_load_measured`].
+    fn is_part_the_cells_hold(&self, st: &St) -> bool {
+        let host = st.borrow().host.clone();
+        host.and_then(|(host, control)| Some((host.upgrade()?, control)))
+            .is_some_and(|(host, control)| self.long_load_measured(&host, control, st))
     }
 
     /// The part whose loads of more than one page the cells of corpus PR 3222 hold: both row triggers, in the primary key

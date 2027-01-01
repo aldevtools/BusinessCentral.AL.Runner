@@ -40,6 +40,9 @@ impl Session {
         }
         // A trigger that runs during the move clears the lag (`page_call`).
         let moved = self.page_move_inner(st, how)?;
+        if moved && how == PageMethod::Last {
+            self.last_shows_the_end(st);
+        }
         if lagging && moved && self.write_mark() == writes {
             self.note_next_held_row(st)?;
         }

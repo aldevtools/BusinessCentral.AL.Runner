@@ -573,6 +573,7 @@ impl Session {
         if let Some(counted) = load.counted_above {
             window.keep_count_above(load.at, counted);
         }
+        window.page_at_blank_line = load.page_at_blank_line;
         Ok(())
     }
 

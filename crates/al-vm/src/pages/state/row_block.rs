@@ -92,6 +92,9 @@ pub struct RowBlock {
     /// How many more rows are held above each row than the client counts there (`keep_count_above`). Every new set of rows
     /// clears it.
     uncounted_above: isize,
+    /// A move onto the blank line reads one more page above the top row held (`PartLoad::page_at_blank_line`). Every new set of
+    /// rows clears it.
+    pub page_at_blank_line: bool,
 }
 
 impl Deref for RowBlock {
@@ -115,6 +118,7 @@ impl RowBlock {
         self.dropped = 0;
         self.above_unread = false;
         self.uncounted_above = 0;
+        self.page_at_blank_line = false;
     }
 
     /// Drops every row. What the reads showed about the view stays as it is.
@@ -122,6 +126,14 @@ impl RowBlock {
         self.rows.clear();
         self.above_unread = false;
         self.uncounted_above = 0;
+        self.page_at_blank_line = false;
+    }
+
+    /// Holds `rows` too, which come right above the top row held. The client counts as many rows above each row as before.
+    pub fn put_above(&mut self, mut rows: Vec<WindowRow>) {
+        self.uncounted_above += rows.len() as isize;
+        rows.extend(self.rows.iter().cloned());
+        self.rows = rows.into();
     }
 
     /// The rows held came with a load after which the client goes on counting `counted` rows above row `at`, as before it.
