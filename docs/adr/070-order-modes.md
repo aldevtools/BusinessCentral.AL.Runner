@@ -171,7 +171,7 @@ Decision:
    The first run also holds these unlisted codeunits of the selection that run before a listed one: those under Disabled
    isolation; those whose OnRun keeps rows, isolated storage or numbers (the carry chain); and those whose OnRun or tests
    reach code that writes a global of a SingleInstance codeunit that a later listed codeunit under Disabled isolation
-   reads. A listed case still takes the outcome of the run in BC's order. An unlisted case never does: its outcome is the
+   reads, both without the code of the database events (see the limit). A listed case still takes the outcome of the run in BC's order. An unlisted case never does: its outcome is the
    one of the default run.
 2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
    isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and uses
@@ -185,11 +185,26 @@ Decision:
 Limit: the run in BC's order does not hold every unlisted codeunit that can leave something. Not held: a codeunit whose
 only such write is in code its static reach does not know, and one that only changes the work date, the language, the
 bound subscribers or other session state. BC runs all of them. A listed codeunit can so pass in BC's order without
-one, and the record then misses a table it changes only after that codeunit. Nor does it hold the writer of a global that
-only the subscribers of the database events read, which run at every write of a row. On the TestRunnerHub leg the run in
+one, and the record then misses a table it changes only after that codeunit. On the TestRunnerHub leg the run in
 BC's order also hands no number a test took on to the next codeunit, held or not. A writer a listed codeunit needs in
 order to pass gets a `writes-for` line. Why the limit: holding every codeunit of unknown reach held 6,628 codeunits of the
 corpus, and the first run was then nearly the whole corpus on one thread.
+
+Limit, database events: the code that subscribes to the database events (`Global Triggers`) runs at every write of a row, in
+every codeunit. What only that code reads or writes does not count, for a listed and for an unlisted codeunit:
+
+- An unlisted codeunit that writes a global only through such code is not held. Example: the counter in corpus
+  codeunit 85628 ("LGH Counters") that the listed codeunits 85632 to 85636 read. Only subscribers of these events write it.
+- An unlisted codeunit that writes a global which a listed codeunit reads only through such code is not held either.
+- So a listed codeunit can run in BC's order with another value in such a global than on BC. When that value decides whether
+  it changes a table, directly or through a subscriber, the record misses the table. The default run then gives later
+  readers of that table a result, where it would have refused them. Measured with a scratch codeunit 85612 that turns the
+  change log on: when it is held, the record of codeunit 85633 also has table 405 (Change Log Entry).
+- A `writes-for` line for the unlisted codeunit closes such a case.
+
+Why: with such code counted for the unlisted codeunits, the run in BC's order held 2,835 more codeunits of the corpus on
+BC 29, all of them only for the counter in codeunit 85628. Some of them are refused at a step, and no codeunit after that has
+a record, so 85634 had none. With such code counted for the listed codeunits it held 497 more, and 85634 had none either.
 
 ## Conformance
 

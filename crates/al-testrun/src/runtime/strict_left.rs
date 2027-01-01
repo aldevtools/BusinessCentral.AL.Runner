@@ -22,15 +22,21 @@ pub struct StrictLeft(BTreeMap<(usize, u32), (BTreeSet<u32>, HitBits)>);
 /// Globals of SingleInstance codeunits (object, slot).
 type Globals = BTreeSet<(usize, usize)>;
 
-/// The globals of SingleInstance codeunits, which no isolation rolls back, that the OnRun and tests of `probe` read,
-/// without what only the subscribers of the database events read (the Limit of ADR-070 amendment 1). `None` when the run
-/// in BC's order cannot give `probe` its start: part of that reach is not known, or it uses a number sequence (the walk
-/// of the hub leg does not hand on the numbers its tests took). Then it gets no record ([`StrictLeft::record`]).
-fn known_reads(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, probe: &Unit) -> Option<Globals> {
-    use super::written::{ReachIndex, state, union_reach_facts_without_database_events};
+/// What the OnRun and tests of unit `u` reach, without what only the subscribers of the database events reach: every write
+/// of a row runs those, in each codeunit (the Limit of ADR-070 amendment 1, for the listed and the unlisted codeunits).
+fn own_reach(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit) -> super::written::ReachFacts {
+    use super::written::{ReachIndex, union_reach_facts_without_database_events};
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let roots = super::handlers::unit_roots(lowered, probe.oi, true);
-    let mut facts = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
+    let roots = super::handlers::unit_roots(lowered, u.oi, true);
+    union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[])
+}
+
+/// The globals of SingleInstance codeunits, which no isolation rolls back, that `probe` reads ([`own_reach`]). `None` when
+/// the run in BC's order cannot give `probe` its start: part of that reach is not known, or it uses a number sequence (the
+/// walk of the hub leg does not hand on the numbers its tests took). Then it gets no record ([`StrictLeft::record`]).
+fn known_reads(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, probe: &Unit) -> Option<Globals> {
+    use super::written::state;
+    let mut facts = own_reach(engine, lowered, probe);
     if facts.unknown.is_some() || (facts.state_reads | facts.state_writes) & state::NUMBER_SEQUENCE != 0 {
         return None;
     }
@@ -47,18 +53,14 @@ fn leaves_rows(u: &Unit) -> bool {
         || matches!(u.carry, Some(ChainWhy::OnRunWritesTable | ChainWhy::OnRunWritesState))
 }
 
-/// Whether the known reach of the OnRun and tests of unit `u` writes one of the globals `read`. Reach that is not known, the
-/// work date, the language and bound subscribers do not count: the Limit of ADR-070 amendment 1.
+/// Whether unit `u` writes one of the globals `read` ([`own_reach`]). Reach that is not known, the work date, the language
+/// and bound subscribers do not count: the Limit of ADR-070 amendment 1.
 fn writes_one_of(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit, read: &[&Globals]) -> bool {
-    use super::written::{ReachIndex, union_reach_has};
     if read.iter().all(|globals| globals.is_empty()) {
         return false;
     }
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let roots = super::handlers::unit_roots(lowered, u.oi, true);
-    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
-        read.iter().any(|globals| !globals.is_disjoint(&f.globals_written))
-    })
+    let written = own_reach(engine, lowered, u).globals_written;
+    read.iter().any(|globals| !globals.is_disjoint(&written))
 }
 
 /// Keeps of a run in BC's order the `probes` (`RunOptions::strict_probes`: app, codeunit id) and the codeunits that run

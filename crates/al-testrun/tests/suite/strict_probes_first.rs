@@ -362,11 +362,21 @@ codeunit 50707 "Left State"
     procedure SetOther() begin Other := true; end;
     var IsLeft: Boolean; Other: Boolean;
 }
+table 50708 "Event Written" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 50709 "Sets At Event"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure TurnOn(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin if TableId = Database::"Event Written" then OnDatabaseInsert := true; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef) var S: Codeunit "Left State";
+    begin if RecRef.Number = Database::"Event Written" then S.Set(); end;
+}
 codeunit 60699 "Unlisted State Writer"
 {
     Subtype = Test;
     TestPermissions = Disabled;
-    [Test] procedure Leaves() var S: Codeunit "Left State"; begin {more} end;
+    [Test] procedure Leaves() var S: Codeunit "Left State"; E: Record "Event Written"; begin {more} end;
 }
 "#;
 
@@ -402,6 +412,16 @@ fn an_unlisted_writer_of_a_global_the_probe_does_not_read_is_not_held() {
     assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
     let held = after_unlisted_state("S.Set(); Sleep(-1);");
     assert!(refused(&held, 60702, "ReadsReached"), "{:?}", held.results());
+}
+
+/// Nor one that writes the global the probe reads only through a subscriber of a database event, which the row it inserts
+/// runs (the Limit of ADR-070 amendment 1). It is refused after that, so a run that held it has no record of the probe.
+#[test]
+fn an_unlisted_writer_through_a_database_event_only_is_not_held() {
+    let rt = after_unlisted_state("E.Insert(); if not S.Get() then Error('not set'); Sleep(-1);");
+    let writer = outcome(&rt, 60699, "Leaves");
+    assert!(matches!(writer, Outcome::NotRun(_)), "{writer:?}");
+    assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
 }
 
 /// The report has the outcome of an unlisted codeunit in the default order, once, also when it ran in BC's order before a
