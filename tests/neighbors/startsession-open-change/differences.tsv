@@ -11,6 +11,16 @@ NB SOC Tests::FlowField_EveryMethod_AfterTheModify	ASSUMED ran-after-refused-ste
 NB SOC Tests::FlowField_EveryMethod_BeforeTheModify	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
 NB SOC Tests::FlowField_OfAFilteredRecord	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
 NB SOC Tests::FlowField_OfATemporaryRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_ByFieldCondition	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_BySourceCondition	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_FieldRef_OfATemporaryRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_OfAMarkedOnlyRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_OfAMarkedRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_SortByIt_AfterTheModify	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_SortByIt_BeforeTheModify	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_FieldRef_OfAStoredRecord	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_OnAPage	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_OnATemporaryPage	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
 NB SOC Tests::FlowField_WithoutAGet	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
 NB SOC Tests::GetInsert_Get_Commit	ASSUMED startsession-open-change (corpus PR 3267)
 NB SOC Tests::GetInsert_Get_Rollback	ASSUMED startsession-open-change (corpus PR 3267)

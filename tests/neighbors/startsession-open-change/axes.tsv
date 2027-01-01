@@ -3,7 +3,9 @@ write of the changed row	cells	Insert|Modify|Delete
 read of the table before the write	cells	one Get by primary key
 writes of the one row	cells	one|Modify Modify|Modify Delete|Delete Insert|Insert Modify|Insert Delete|three
 FlowField read of the changed table	cells	none|before the Get|between the Get and the write|after the write
-record that holds the FlowField	cells	nothing set|SetAutoCalcFields|temporary
+record that holds the FlowField	cells	nothing set|SetAutoCalcFields|temporary|marked|MarkedOnly
+route of the FlowField read	cells	CalcFields|SetAutoCalcFields|sort by the FlowField|FieldRef.CalcField of a temporary record
+FlowField the formula reads on the way	cells	none|in a condition on a source row|in a field() condition
 changed rows of one table	cells	1
 changed tables	no-shape	each changed table is the same step again, one Get and one write of one row (CLAUDE.md rule 3: a count is no shape)
 lock of the starter	cells	none

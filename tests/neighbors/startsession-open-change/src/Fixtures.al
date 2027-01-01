@@ -57,10 +57,82 @@ table 50114 "NB SOC Holder"
             FieldClass = FlowField;
             CalcFormula = max("NB SOC Row".Amt);
         }
+        // Reads Looked, a FlowField over the changed table, on the way.
+        field(9; Same; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB SOC Row" where(Val = field(Looked)));
+        }
     }
     keys
     {
         key(PK; PK) { Clustered = true; }
+    }
+}
+
+// FlowFields whose source rows are chosen by a FlowField over the changed table.
+table 50116 "NB SOC Outer"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; PK; Code[10]) { }
+        field(2; ByNew; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB SOC Holder" where(Looked = const('new')));
+        }
+        field(3; ByOld; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB SOC Holder" where(Looked = const('old')));
+        }
+    }
+    keys
+    {
+        key(PK; PK) { Clustered = true; }
+    }
+}
+
+page 50117 "NB SOC Temp Page"
+{
+    PageType = List;
+    SourceTable = "NB SOC Holder";
+    SourceTableTemporary = true;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { ApplicationArea = All; }
+                field(Looked; Rec.Looked) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.PK := 'A';
+        Rec.Insert();
+        Rec.FindFirst();
+    end;
+}
+
+page 50118 "NB SOC Holder Page"
+{
+    PageType = List;
+    SourceTable = "NB SOC Holder";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(PK; Rec.PK) { ApplicationArea = All; }
+                field(Looked; Rec.Looked) { ApplicationArea = All; }
+            }
+        }
     }
 }
 

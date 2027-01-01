@@ -1099,6 +1099,167 @@ codeunit 50106 "NB SOC Tests"
         CheckHolder(true);
     end;
 
+    // The other routes that calculate the FlowField.
+
+    [Test]
+    procedure FlowField_SortByIt_BeforeTheModify()
+    var
+        H: Record "NB SOC Holder";
+        R: Record "NB SOC Row";
+    begin
+        ArmHolder(H);
+        R.Get('A');
+        H.SetCurrentKey(Looked);
+        H.FindFirst();
+        R.Val := 'new';
+        R.Modify();
+        Launch();
+        Same(H.Looked, 'old');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_SortByIt_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetCurrentKey(Looked);
+        H.FindFirst();
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_FieldRef_OfATemporaryRecord()
+    var
+        H: Record "NB SOC Holder";
+        Temp: Record "NB SOC Holder" temporary;
+        Ref: RecordRef;
+        FRef: FieldRef;
+    begin
+        ArmHolder(H);
+        Temp.PK := 'A';
+        Temp.Insert();
+        Tool.SetRow('A', 'new');
+        Ref.GetTable(Temp);
+        FRef := Ref.Field(2);
+        FRef.CalcField();
+        Launch();
+        Same(Format(FRef.Value()), 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_OfAMarkedRecord()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.Mark(true);
+        H.CalcFields(Looked);
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_OfAMarkedOnlyRecord()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.Mark(true);
+        H.MarkedOnly(true);
+        H.CalcFields(Looked);
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_BySourceCondition()
+    var
+        H: Record "NB SOC Holder";
+        O: Record "NB SOC Outer";
+    begin
+        ArmHolder(H);
+        O.DeleteAll();
+        O.PK := 'A';
+        O.Insert();
+        Commit();
+        Tool.SetRow('A', 'new');
+        O.CalcFields(ByNew, ByOld);
+        Launch();
+        Same(Format(O.ByNew) + ' ' + Format(O.ByOld), '1 0');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_ByFieldCondition()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.CalcFields(Same);
+        Launch();
+        Same(Format(H.Same), '1');
+        CheckHolder(true);
+    end;
+
+    // Refused: FieldRef.CalcField of a stored holder, and a page control.
+    [Test]
+    procedure FlowField_FieldRef_OfAStoredRecord()
+    var
+        H: Record "NB SOC Holder";
+        Ref: RecordRef;
+        FRef: FieldRef;
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        Ref.GetTable(H);
+        FRef := Ref.Field(2);
+        FRef.CalcField();
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_OnATemporaryPage()
+    var
+        H: Record "NB SOC Holder";
+        P: TestPage "NB SOC Temp Page";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        P.OpenView();
+        Same(P.Looked.Value(), 'new');
+        P.Close();
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_OnAPage()
+    var
+        H: Record "NB SOC Holder";
+        P: TestPage "NB SOC Holder Page";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        P.OpenView();
+        P.First();
+        Same(P.Looked.Value(), 'new');
+        P.Close();
+        Launch();
+        CheckHolder(true);
+    end;
+
     // Refused: the FlowField is the only read of the table.
     [Test]
     procedure FlowField_WithoutAGet()
