@@ -13,5 +13,5 @@ NB34 Tests::PageRunHandlerRaises	REFUSED the close after a page handler error
 NB34 Tests::PageRunHandlerCloses	REFUSED closing a page whose part was filled before its first read
 NB34 Tests::PageRunHandlerInvokesOk	REFUSED closing a page whose part was filled before its first read
 NB34 Tests::BlobPartWalksAndCloses	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
-NB34 Tests::PartHiddenAfterOpen	REFUSED the open read of a part with OnFindRecord and OnNextRecord
+NB34 Tests::PartHiddenAfterOpen	REFUSED closing a page whose hidden part was filled before its first read
 NB34 Tests::VetoedCloseThenClose	REFUSED closing a page whose filled part was read again or closed before

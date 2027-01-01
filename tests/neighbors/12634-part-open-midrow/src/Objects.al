@@ -645,8 +645,8 @@ page 54035 "NB34 Hide Host"
 {
     PageType = Card;
     SourceTable = "NB34 Head";
-    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Hide Lines") { Visible = Show; } } }
-    actions { area(Processing) { action(Shut) { trigger OnAction() begin Show := false; end; } } }
+    layout { area(Content) { field(No; Rec."No.") { } field(Toggle; Show) { } part(P; "NB34 Hide Lines") { Visible = Show; } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
     var
         Show: Boolean;
 

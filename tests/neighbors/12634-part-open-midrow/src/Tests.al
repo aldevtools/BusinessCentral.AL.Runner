@@ -368,7 +368,7 @@ codeunit 54040 "NB34 Tests"
     begin
         Seed(3, 3, false);
         Card.OpenView();
-        Card.Shut.Invoke();
+        Card.Toggle.SetValue(false);
         Card.Close();
     end;
 
