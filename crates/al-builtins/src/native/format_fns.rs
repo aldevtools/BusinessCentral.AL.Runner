@@ -3,6 +3,7 @@ use super::format_field_codes::{
     fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
 use super::*;
+use super::format_field_places::{field_over_plain, field_text_in_length};
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
 use crate::formatstr::sign_standard::sign_before_standard;
 
@@ -75,14 +76,14 @@ pub(super) fn format_option_column(
 /// lowering appends them as a fourth argument `min:max`). The standard formats 0 and 1 and the XML format 9 show those places; 0 groups
 /// thousands (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, `1,234.500` and, for 1 and 9,
 /// `1234.500`; corpus:"LT P119 Table Tests"/P119_DecimalPlaces `1.500`).
-pub(super) fn format_decimal_field(
+pub(super) fn decimal_field_by_places(
     ctx: &mut dyn Ctx,
     r: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let places = match args.get(3) {
-        Some(Value::Text(t)) => crate::pagefmt::parse_decimal_places(t),
+        Some(Value::Text(t)) => crate::pagefmt::parse_format_places(t),
         _ => None,
     };
     let kind = FieldKind::of_mode(int_arg(args, 4).unwrap_or(0));
@@ -131,9 +132,7 @@ pub(super) fn format_decimal_field(
         // 663-723: 1234.5678, -0.005), and for format 0 on any value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
         // `Amt1NoExpr`: 70, 0, 1234.5 give `70.00`, `0.00`, `1,234.50` from BC 28).
         if gated && (std == 1 || (std != 0 && d.normalize().scale() < 2)) {
-            return Err(Signal::unsupported(format!(
-                "Format of an amount field (AutoFormatType 1 without AutoFormatExpression) of {d} in format {std} (not pinned)"
-            )));
+            assume(Assumption::DecimalFieldPlacesSource);
         }
         let mut text = crate::pagefmt::decimal_text(d, places);
         // A negative value that rounds to zero keeps its minus: -0.005 with `<Precision,1:1>` is `-0.0` in formats 0, 2 and 9
@@ -149,7 +148,7 @@ pub(super) fn format_decimal_field(
         if std != 0 {
             text.retain(|c| c != ',');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        return field_text_in_length(text, len, std);
     }
     plain(ctx, r, args)
 }
@@ -318,9 +317,29 @@ pub(super) fn format_auto_format_field(
         ));
     };
     let record = args.get(3).cloned().unwrap_or(Value::Null);
+    if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
+        // A format string takes the field's places too, from BC 28. Without measured places the plain Decimal's text stays.
+        let places = match ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
+            true => ctx.auto_format_field_places(&record, pos as usize),
+            false => Err(Signal::unsupported("the places under a format string before BC 28")),
+        };
+        return match places {
+            Ok(places) => {
+                args[3] = Value::Text(places.into());
+                args[4] = Value::Integer(3);
+                field_over_plain(ctx, args)
+            }
+            Err(Signal::Unsupported(_)) => format_2(ctx, r, &mut args[..3]),
+            Err(error) => Err(error),
+        };
+    }
     let places = ctx.auto_format_field_places(&record, pos as usize)?;
     if matches!(args.get(5), Some(Value::Integer(11))) {
         return crate::autoformat11::format(ctx, args, &places);
+    }
+    // 1: DecimalPlaces beside a constant currency code (al-sema `lower/decimal_format.rs`).
+    if matches!(args.get(5), Some(Value::Integer(1))) {
+        assume(Assumption::DecimalFieldPlacesSource);
     }
     // A sixth argument 4 or 5: an amount or unit amount without an expression, which BC 27 formats as a plain Decimal
     // (corpus:"LT SA UA Tests" `A4No`, `A5No`, the `#else` side of BC28PLUS): mode 1 of
@@ -337,7 +356,7 @@ pub(super) fn format_auto_format_field(
         Value::Text(places.into()),
         Value::Integer(mode),
     ];
-    format_decimal_field(ctx, r, &mut rest)
+    decimal_field_by_places(ctx, r, &mut rest)
 }
 
 /// `System.FormatRecordId#1`, `Format(R)` and `Format(R, Length, Number)` of an argument typed RecordId (al-sema

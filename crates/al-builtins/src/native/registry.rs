@@ -174,7 +174,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.set_value_from_variant(false);
         out
     }),
-    ("System.FormatDecimalField#1", format_decimal_field),
+    ("System.FormatDecimalField#1", super::format_field_places::format_decimal_field),
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
