@@ -15,6 +15,7 @@
 //! with the base variant (`changes`). Entry points: `parse_config`, `variants`, `Perturb`, `changes`.
 
 use serde_json::Value as Json;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The built-in preset `microsoft` (ADR-058 section 3): Microsoft's four perturbations, one at a time.
 pub const PRESET_MICROSOFT: &str = r#"{
@@ -240,6 +241,20 @@ impl MethodOrder {
             }
         }
         v
+    }
+
+    /// The place of each codeunit (suite, id): the ids of a suite's `codeunits`, ascending, arranged so.
+    pub fn places(self, codeunits: impl Iterator<Item = (usize, u32)>) -> HashMap<(usize, u32), u32> {
+        let mut suites: BTreeMap<usize, BTreeSet<u32>> = BTreeMap::new();
+        for (si, id) in codeunits {
+            suites.entry(si).or_default().insert(id);
+        }
+        let arranged = suites.into_iter().flat_map(|(si, ids)| {
+            let ids: Vec<u32> = ids.into_iter().collect();
+            let order = self.arrange(ids.len()).into_iter().enumerate();
+            order.map(move |(pos, k)| ((si, ids[k]), pos as u32))
+        });
+        arranged.collect()
     }
 }
 

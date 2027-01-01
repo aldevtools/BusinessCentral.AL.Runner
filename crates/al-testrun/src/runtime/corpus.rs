@@ -1563,23 +1563,12 @@ impl CorpusRuntime {
             // `order.codeunits` of a stability run (ADR-058): under al-runner's `--isolation disabled` the runner picks the
             // order of the test codeunits, so a variant may run them in another order. The TestRunnerHub's ascending id
             // order (RequiredTestIsolation = Disabled, the file header of corpus:"LT QU Codeunit A") is BC's and stays.
-            let mut place: std::collections::HashMap<(usize, u32), u32> = std::collections::HashMap::new();
-            if opts.isolation == Some(TestIsolation::Disabled)
-                && opts.perturb.codeunit_order != crate::stability::MethodOrder::Declared
-            {
-                let mut suites: Vec<usize> = chain.iter().map(|c| c.0).collect();
-                suites.sort_unstable();
-                suites.dedup();
-                for si in suites {
-                    let mut ids: Vec<u32> = chain.iter().filter(|c| c.0 == si).map(|c| c.2).collect();
-                    ids.sort_unstable();
-                    ids.dedup();
-                    for (pos, k) in opts.perturb.codeunit_order.arrange(ids.len()).into_iter().enumerate() {
-                        place.insert((si, ids[k]), pos as u32);
-                    }
-                }
-            }
-            let place = |si: usize, id: u32| place.get(&(si, id)).copied().unwrap_or(id);
+            let arranging = opts.perturb.codeunit_order;
+            let runner_picks = opts.isolation == Some(TestIsolation::Disabled);
+            let arranged = (runner_picks && arranging != crate::stability::MethodOrder::Declared)
+                .then(|| arranging.places(chain.iter().map(|c| (c.0, c.2))))
+                .unwrap_or_default();
+            let place = |si: usize, id: u32| arranged.get(&(si, id)).copied().unwrap_or(id);
             chain.sort_by_key(|(si, leg, id, _)| (*si, *leg, place(*si, *id)));
             // Whether a codeunit sees what a chain member (suite, id, leg) left: a later id, and for an OnRun carry one that
             // runner 130450 runs too.
