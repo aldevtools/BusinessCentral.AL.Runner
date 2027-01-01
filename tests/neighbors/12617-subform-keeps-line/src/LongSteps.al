@@ -40,6 +40,11 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HXPS_20_0_200_14() begin Run('HXPS', 20, 0, 200, 14, 'r699..729 r699..659 r699 r659..619 r699 r699 c699 =699'); end;
     [Test] procedure HXLS_9_0_200_14() begin Run('HXLS', 9, 0, 200, 14, 'r729..689 r729 r689..649 r729 r649..609 r729 r729 c729 =729'); end;
 
+    // Last, or Last and back to the held line, before the action (cells L_20_0_D5_A50, B_50_50_D5_A50 and B_50_9_D10_A50).
+    [Test] procedure LX_20_0_50_4() begin Run('LX', 20, 0, 50, 4, 'r701..709 r701..661 r701 r661..601 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_50_50_50_4() begin Run('HLHX', 50, 50, 50, 4, 'r701..709 r701..661 r701 r661..601 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_50_9_50_9() begin Run('HLHX', 50, 9, 50, 9, 'r701..719 r701..661 r701 r661..601 r701 r701 c701 =701'); end;
+
     // Next to the blank line after the action (the part W of the cell HXWV_ with the same numbers). Want '': no row is read.
     [Test] procedure HXWV_17_0_50_4() begin Run('HXNNNNN', 17, 0, 50, 4, 'c0 r621..601 =0'); end;
     [Test] procedure HXWV_18_0_50_4() begin Run('HXNNNNN', 18, 0, 50, 4, ''); end;
@@ -47,7 +52,8 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HXWV_22_0_90_0() begin Run('HXN', 22, 0, 90, 0, ''); end;
     [Test] procedure HXNNSWV_9_0_50_4() begin Run('HXNNSNNN', 9, 0, 50, 4, 'c0 r625..601 =0'); end;
     [Test] procedure HXWPWV_9_0_90_4() begin Run('HXNNNNNPN', 9, 0, 90, 4, ''); end;
-    [Test] procedure HXLWV_9_0_50_4() begin Run('HXLN', 9, 0, 50, 4, ''); end;
+    // Last has read the page on its way: the 55 moves from the blank line up to 601 need no read.
+    [Test] procedure HXLWV_9_0_50_4() begin Run(PadStr('HXLN', 59, 'P'), 9, 0, 50, 4, ''); end;
 
     // One letter is one step. H: GoToKey(700) of the part; L, N, P: Last, Next, Previous of the part. X, K: an action sets the
     // link to D2, to D1; S: an action that changes nothing. 1, 2: the host goes to D1, to D2.

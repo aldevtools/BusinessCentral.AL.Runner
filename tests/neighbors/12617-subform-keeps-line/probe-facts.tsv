@@ -98,3 +98,33 @@ action effect	changes the link, 10 down, 41 above	corpus-pr3222:"PLS Load Size"/
 action effect	changes the link, 11 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D11_A41
 line count	more than one load, a part with other triggers or links	NOT MEASURED measured, not served: main answer (issue 12668)
 host move	filter the test set, other than <>X	NOT MEASURED measured, not served: BC walks the host records (issue 12665)
+rows counted above the held line before the action	0	corpus-pr3222:"PLS Load Size"/HX_0_4_200_4
+rows counted above the held line before the action	1	corpus-pr3222:"PLS Load Size"/HX_1_0_200_4
+rows counted above the held line before the action	19	corpus-pr3222:"PLS Load Size"/HX_19_0_200_4
+rows counted above the held line before the action	20	corpus-pr3222:"PLS Load Size"/HX_20_0_200_4
+rows counted above the held line before the action	21	corpus-pr3222:"PLS Load Size"/HX_21_0_200_4
+rows counted above the held line before the action	37	corpus-pr3222:"PLS Load Size"/HX_37_0_40_0
+rows counted above the held line before the action	57	corpus-pr3222:"PLS Load Size"/HX_57_0_60_0
+rows counted above the held line before the action	150	corpus-pr3222:"PLS Load Size"/HX_150_0_200_4
+an end shown before the action	no	corpus-pr3222:"PLS Load Size"/HXS_50_50_200_50
+an end shown before the action	of the same view	corpus-pr3222:"PLS Load Size"/HX_0_4_200_4
+an end shown before the action	of an earlier view, by the link	corpus-pr3222:"PLS Load Size"/HXS_9_0_200_50
+an end shown before the action	of an earlier view, by a host move	corpus-pr3222:"PLS Load Size"/H2S_50_50_200_0
+step before the action	none	corpus-pr3222:"PLS Load Size"/HX_1_0_200_4
+step before the action	action that changes the link	corpus-pr3222:"PLS Load Size"/HXS_20_0_200_50
+step before the action	action that changes the link back	corpus-pr3222:"PLS Load Size"/HXKS_50_50_200_4
+step before the action	host move	corpus-pr3222:"PLS Load Size"/H2S_9_0_200_50
+step before the action	host move and back	corpus-pr3222:"PLS Load Size"/H21S_50_50_200_4
+step before the action	Next after an action	corpus-pr3222:"PLS Load Size"/HXNS_19_0_200_14
+step before the action	Previous after an action	corpus-pr3222:"PLS Load Size"/HXPS_20_0_200_14
+step before the action	Last after an action	corpus-pr3222:"PLS Load Size"/HXLS_9_0_200_14
+step before the action	Last	corpus-pr3222:"PLS Load Size"/L_20_0_D5_A50
+step before the action	Last, then back to the line	corpus-pr3222:"PLS Load Size"/B_50_50_D5_A50
+rows counted above the blank line	2	corpus-pr3222:"PLS Load Size"/Grid_D1
+rows counted above the blank line	22	corpus-pr3222:"PLS Load Size"/HXWV_17_0_50_4
+rows counted above the blank line	23	corpus-pr3222:"PLS Load Size"/HXWV_18_0_50_4
+rows counted above the blank line	41	corpus-pr3222:"PLS Load Size"/HXWV_40_0_90_0
+way to the blank line	Next	corpus-pr3222:"PLS Load Size"/HXWV_17_0_50_4
+way to the blank line	Last	corpus-pr3222:"PLS Load Size"/HXLWV_9_0_50_4
+way to the blank line	Next, after an action that changes nothing	corpus-pr3222:"PLS Load Size"/HXNNSWV_9_0_50_4
+way to the blank line	Next, a second time	corpus-pr3222:"PLS Load Size"/HXWPWV_9_0_90_4

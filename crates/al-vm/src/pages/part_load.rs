@@ -165,7 +165,11 @@ impl Session {
             let Some((top, last)) = s.window.first().zip(s.window.last()) else {
                 return Ok(());
             };
-            (top.stored.clone(), last.stored.clone(), s.window.counted_above(s.window.len()))
+            (
+                top.stored.clone(),
+                last.stored.clone(),
+                s.window.counted_above(s.window.len()),
+            )
         };
         if held > COUNTED_AT_BLANK_LINE {
             return Ok(());
