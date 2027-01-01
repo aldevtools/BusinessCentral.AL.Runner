@@ -39,8 +39,8 @@ impl Session {
 
     /// Whether the rename of the row `old` of `t` to `new` takes the references of `arm`, and what the filter reading of
     /// every condition answers (`None`: it refuses the rename). BC reads a condition on a primary key field against the
-    /// row before the rename, plain `const()` and `filter()` alike (corpus PR 3255 and the key rename follow-up named
-    /// in the assumption; corpus PR 3242 measures the `Validate` reading of a literal).
+    /// row before the rename, plain `const()` and `filter()` alike (corpus PR 3255 and corpus PR 3283; corpus PR 3242
+    /// measures the `Validate` reading of a literal).
     pub(crate) fn rename_arm_takes(
         &self,
         t: &TableDef,

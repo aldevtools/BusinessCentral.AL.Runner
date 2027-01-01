@@ -730,7 +730,7 @@ fn single_not_equal(v: &al_ir::Const) -> bool {
 }
 
 /// Whether a where() condition on field `pos` of the renamed table reads the row before the rename: a primary key field
-/// of a type that was measured (corpus PR 3255 and its key rename follow-up). A Date or another key type is not.
+/// of a type that was measured (corpus PR 3255 and corpus PR 3283). A Date or another key type is not.
 fn reads_row_before(t: &TableDef, pos: usize) -> bool {
     use al_builtins::value::RtType::{Boolean, Code, Enum, Integer, Option, Text};
     t.keys[0].contains(&pos) && matches!(t.fields[pos].ty, Code(_) | Text(_) | Option(_) | Enum(_) | Integer | Boolean)
