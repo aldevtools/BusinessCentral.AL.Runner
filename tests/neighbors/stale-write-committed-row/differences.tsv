@@ -74,3 +74,5 @@ SWN Perm Restr Tests::S01_N0_S0	ASSUMED stale-write-after-free-read (corpus PR 3
 SWN Perm Restr Tests::S02_ND_S0	ASSUMED stale-write-after-free-read (corpus PR 3233; a local BC of the 27 and 28 series raises here, as the head does)
 SWN Perm Restr Tests::S06_N0_SD	ASSUMED stale-write-after-free-read (corpus PR 3233; a local BC of the 27 and 28 series raises here, as the head does)
 SWN Perm Restr Tests::S10_ND_SD	ASSUMED stale-write-after-free-read (corpus PR 3233; a local BC of the 27 and 28 series raises here, as the head does)
+SWN Body Disabled Tests::S11_AfterFindSetForUpdate_Raised	ASSUMED stale-write-after-free-read (corpus PR 3233; BC of the 28 series raises here, as the head does)
+SWN Body NonR Tests::S03_OwnPermissions_Raised	ASSUMED stale-write-after-free-read (corpus PR 3233; BC of the 28 series raises here, as the head does)
