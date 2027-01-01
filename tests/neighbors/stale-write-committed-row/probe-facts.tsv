@@ -109,11 +109,27 @@ LockTimeout state	unchanged	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordC
 writer session	the session of B	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 page kind	Card without parts or code, opened by OpenEdit	corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
 TestPermissions of the codeunit after a None test	absent	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
-content of the None test	reads and writes	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
-content of the None test	empty	corpus-pr3204:"SWN Empty None Tests"/E3_AutoCommit_AfterEmptyNone
-content of the None test	a write that raises, under Disabled: accepted	NOT MEASURED in the corpus: standalone run on 28.5, codeunit 55451
+TestPermissions of the codeunit after a None test	Restrictive	corpus-pr3233:"LT SWNB Restr Write Tests"/S1_StaleModify_Raised
+TestPermissions of the codeunit after a None test	NonRestrictive	corpus-pr3233:"LT SWNB NonR Write Tests"/S1_StaleModify_Raised
+TestPermissions of the codeunit after a None test	InheritFromTestCodeunit	corpus-pr3233:"LT SWNB Inherit Write Tests"/S1_StaleModify_Raised
+content of the None test	empty	corpus-pr3233:"LT SWNB Dis Empty Tests"/S1_StaleModify_Raised
+content of the None test	assignment	corpus-pr3233:"LT SWNB NonR Assign Tests"/S1_StaleModify_Raised
+content of the None test	Commit only	corpus-pr3233:"LT SWNB NonR Commit Tests"/S1_StaleModify_Raised
+content of the None test	temporary insert	corpus-pr3233:"LT SWNB NonR Temp Tests"/S1_StaleModify_Raised
+content of the None test	read only	corpus-pr3233:"LT SWNB Dis Read Tests"/S1_StaleModify_Raised
+content of the None test	Codeunit.Run that writes	corpus-pr3233:"LT SWNB Dis Run Tests"/S1_StaleModify_Raised
+content of the None test	refused Modify	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S1_StaleModify_Accepted
+content of the None test	refused Insert	corpus-pr3233:"LT SWNB Dis Insert Tests"/S1_StaleModify_Accepted
+content of the None test	refused ModifyAll	corpus-pr3233:"LT SWNB Dis ModifyAll Tests"/S1_StaleModify_Accepted
+content of the None test	refused DeleteAll of no row	corpus-pr3233:"LT SWNB Dis DeleteAll Tests"/S1_StaleModify_Accepted
+content of the None test	refused LockTable and Get	corpus-pr3233:"LT SWNB Dis LockTable Tests"/S1_StaleModify_Accepted
+content of the None test	Commit then refused Insert	corpus-pr3233:"LT SWNB Dis CommitWr Tests"/S1_StaleModify_Accepted
 codeunit of the None test	the same codeunit	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
-codeunit of the None test	the codeunit before: raises in all four cells	NOT MEASURED in the corpus: standalone run on 28.5, codeunits 55430 to 55437
+codeunit of the None test	the codeunit before	corpus-pr3233:"LT SWNB Dis Before Next Tests"/A_FirstTest_StaleModify_Raised
+None test before	absent	corpus-pr3233:"LT SWNB Dis Control Tests"/S1_NoNoneTest_Raised
+write of B after a None test	Delete	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S2_StaleDelete_Accepted
+write of B after a None test	Rename	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S3_StaleRename_Accepted
+TestPermissions set on a method	own attribute	NOT MEASURED keeps main
 who writes B	AL code	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 who writes B	the platform, a page's save	NOT MEASURED to raise
 TransactionModel attribute of the test after a None test	none declared, under Disabled: accepted	corpus-pr3204:"SWN Default Model Tests"/M3_DefaultModel_AfterNone

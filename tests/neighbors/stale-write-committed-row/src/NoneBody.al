@@ -119,21 +119,6 @@ codeunit 50140 "SWN Body Disabled Tests"
 
     [Test]
     [TransactionModel(TransactionModel::None)]
-    procedure N03_Read()
-    var
-        Row: Record "SWN Seeded";
-    begin
-        Row.Get('A');
-    end;
-
-    [Test]
-    procedure S03_AfterRead_RenameChanged()
-    begin
-        Steps.StaleRename(false);
-    end;
-
-    [Test]
-    [TransactionModel(TransactionModel::None)]
     procedure N04_CodeunitRunThatWrites()
     begin
         Codeunit.Run(Codeunit::"SWN Body Writer");
@@ -305,6 +290,35 @@ codeunit 50140 "SWN Body Disabled Tests"
     procedure S14_AfterEmptyNone_Changed()
     begin
         Boundary.StaleChanged();
+    end;
+
+    // The Rename cells stand last: main does not run them.
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure N15_Read()
+    var
+        Row: Record "SWN Seeded";
+    begin
+        Row.Get('A');
+    end;
+
+    [Test]
+    procedure S15_AfterRead_RenameChanged()
+    begin
+        Steps.StaleRename(false);
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure N16_RefusedModify()
+    begin
+        asserterror Boundary.TryWrite();
+    end;
+
+    [Test]
+    procedure S16_AfterRefusedModify_RenameAccepted()
+    begin
+        Steps.StaleRename(true);
     end;
 }
 

@@ -33,11 +33,13 @@ write of B after a walk	cells	Delete and Rename
 row not committed	rule
 variable kind	rule
 row origin	cells	committed by Commit in the test method
-TestPermissions of the codeunit after a None test	cells	absent
+TestPermissions of the codeunit after a None test	cells	absent|Restrictive|NonRestrictive|InheritFromTestCodeunit|Disabled
 route of the ModifyAll of A	cells	one statement
 save of the page	cells	TestPage.Close
 code the stale Modify runs in	cells	the test method|a page action
-content of the None test	cells	empty|reads and writes
-codeunit of the None test	cells	the same codeunit
+content of the None test	cells	empty|assignment|Commit only|temporary insert|read only|Codeunit.Run that writes|refused Modify|refused Insert|refused ModifyAll|refused DeleteAll of no row|refused LockTable and Get|Commit then refused Insert
+codeunit of the None test	cells	the same codeunit|the codeunit before
+None test before	cells	absent
+write of B after a None test	cells	Delete|Rename
 who writes B	cells	AL code
 TransactionModel attribute of the test after a None test	no-shape	the gate reads the model of the test before, not an attribute of this one; the cell (accepted under Disabled) keeps main
