@@ -644,11 +644,11 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 
 mod assemble;
 mod assign_call;
-mod ci_script_leg;
 mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
 mod call;
+mod ci_script_leg;
 mod compile;
 mod control_add_in;
 mod conv_matrix;

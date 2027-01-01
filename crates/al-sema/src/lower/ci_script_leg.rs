@@ -8,8 +8,8 @@
 
 use super::*;
 
-use al_syntax::ast::Object;
 use al_syntax::SyntaxKind;
+use al_syntax::ast::Object;
 
 /// The synthetic property of a test codeunit whose test code names a test runner codeunit (none otherwise).
 pub(crate) fn properties(obj: &Object, props: &[(String, String)]) -> Option<(String, String)> {
@@ -31,8 +31,14 @@ fn code_and_comments(routine: &al_syntax::ast::Routine) -> String {
         .filter_map(|e| e.into_token())
         .filter(|t| t.kind() != SyntaxKind::DisabledText)
         .collect();
-    let from = tokens.iter().position(|t| t.text().eq_ignore_ascii_case("procedure")).unwrap_or(0);
-    let to = tokens.iter().rposition(|t| t.text().eq_ignore_ascii_case("end")).map_or(tokens.len(), |i| i + 1);
+    let from = tokens
+        .iter()
+        .position(|t| t.text().eq_ignore_ascii_case("procedure"))
+        .unwrap_or(0);
+    let to = tokens
+        .iter()
+        .rposition(|t| t.text().eq_ignore_ascii_case("end"))
+        .map_or(tokens.len(), |i| i + 1);
     tokens[from..to.max(from)].iter().map(|t| t.text()).collect()
 }
 
@@ -41,10 +47,15 @@ fn names_runner(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.to_ascii_lowercase();
         line.match_indices("test").any(|(at, word)| {
-            let inside_word = line[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let inside_word = line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_');
             let spaced = |rest: &str, next: &str| {
                 let after = rest.trim_start();
-                (after.len() < rest.len()).then(|| after.strip_prefix(next).map(str::to_string)).flatten()
+                (after.len() < rest.len())
+                    .then(|| after.strip_prefix(next).map(str::to_string))
+                    .flatten()
             };
             !inside_word
                 && spaced(&line[at + word.len()..], "runner")
