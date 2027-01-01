@@ -106,9 +106,7 @@ fn microsoft_event(
     (event, equal_flags): (&str, bool),
 ) -> Option<Assumption> {
     let named = |(id, name): (u32, &str)| p.id == Some(id) && p.name.eq_ignore_ascii_case(name);
-    let base = publisher_app
-        .id
-        .eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID);
+    let base = publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID);
     if equal_flags && base && named(FORMAT_ADDRESS) && FORMAT_ADDRESS_EVENTS.contains(&event) {
         return Some(Assumption::ByIdFormatAddress);
     }
