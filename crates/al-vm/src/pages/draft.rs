@@ -654,6 +654,7 @@ impl Session {
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
         st.borrow_mut().new_record_changed_line = !Self::same_values(&rec.borrow().fields, &stamped);
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
+        self.leave_create_over_empty_part(st)?;
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
         // A card opened with OpenNew whose OnNewRecord inserts the new row itself still holds it as a new row: the next write to

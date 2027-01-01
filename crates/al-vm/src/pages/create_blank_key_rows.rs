@@ -45,26 +45,76 @@ impl Session {
         {
             return Ok(());
         }
-        let engine = self.engine();
-        let Some(link) = page_of(&engine, &host).controls[control].part_link.as_ref() else {
+        if self.part_table_has_rows(&host, control, child, false)? {
+            host.borrow_mut().blank_key_rows = BlankKeyRows::Unreached;
+        }
+        Ok(())
+    }
+
+    /// The new row of `st` started. BC runs the OnAfterGetCurrRecord of a part less often than the runner where the part shows
+    /// no row for the values the host holds while its table has rows of the blank key (`MV Tests`/B_V four times, the runner
+    /// six; `tests/neighbors/create-document-shape`). Such a host is then no page of a Create action for any rule of this area: each call answers
+    /// as on any other new host, which links the blank value.
+    pub(super) fn leave_create_over_empty_part(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().create_action_filters.is_none() {
             return Ok(());
+        }
+        let parts = st.borrow().parts.clone();
+        for (control, part) in parts {
+            if self.has_source(&part)
+                && self.all_link_values(st, control, true).unwrap_or(false)
+                && self.runs_after_get_curr_record(&part)
+                && self.part_table_has_rows(st, control, &part, false)?
+                && !self.part_table_has_rows(st, control, &part, true)?
+            {
+                st.borrow_mut().create_action_filters = None;
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    fn runs_after_get_curr_record(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    /// Whether the table of `child` holds rows for the link of part `control` with the values the new row of `host` holds
+    /// (`started`), or with the blank ones. A link that also has a `const`, `filter` or `field(filter())` entry answers false
+    /// for the values the row holds: this probe does not build those filters.
+    fn part_table_has_rows(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        started: bool,
+    ) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
         };
         let rec = self.page_rec(child);
         let mut probe = rec.borrow().working_copy();
         let table = self.table(&rec)?;
         for entry in &link.entries {
-            if let ir::LinkEntry::Field(field, _) = entry {
-                let blank = Value::default_for(&table.fields[*field].ty);
-                let filter = Self::link_filter(*field, FilterExpr::Range(Some(blank.clone()), Some(blank)));
-                probe.filters.retain(|f| f.group != filter.group || f.field != *field);
-                probe.filters.push(filter);
-            }
+            let ir::LinkEntry::Field(field, host_field) = entry else {
+                if started {
+                    return Ok(false);
+                }
+                continue;
+            };
+            let ty = &table.fields[*field].ty;
+            let value = match started.then(|| self.started_value(host, child, *host_field)).flatten() {
+                Some(value) => crate::ops::convert(value, ty)?,
+                None => Value::default_for(ty),
+            };
+            let filter = Self::link_filter(*field, FilterExpr::Range(Some(value.clone()), Some(value)));
+            probe.filters.retain(|f| f.group != filter.group || f.field != *field);
+            probe.filters.push(filter);
         }
         let empty = self.record_op(RecordOp::IsEmpty, &Rc::new(RefCell::new(probe)), &mut [])?;
-        if matches!(empty, Value::Boolean(false)) {
-            host.borrow_mut().blank_key_rows = BlankKeyRows::Unreached;
-        }
-        Ok(())
+        Ok(matches!(empty, Value::Boolean(false)))
     }
 
     /// The test calls `m` on a part of `host`; `stores`: the part is one whose calls store the new host.
