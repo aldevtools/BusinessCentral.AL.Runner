@@ -3,3 +3,5 @@ declaration	cells	Label|TextConstEnuDan|TextConstEnu
 parentheses	rule
 site	cells	AssignToLocalVariant|AssignToNamedReturn|AssignToLocalVariantElement|ArgumentOfSameObjectProcedure|ArgumentOfIntegrationEvent|ExitOfProcedure
 read language	rule
+routine attribute	cells	none|Test
+codeunit	cells	Subtype = Test

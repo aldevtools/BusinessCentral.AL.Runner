@@ -12,3 +12,7 @@ site	ArgumentOfIntegrationEvent	corpus-pr3238:"Label In Variant Paren Tests"/Eve
 site	ExitOfProcedure	corpus-pr3238:"Label In Variant Paren Tests"/ReturnValue_KeepsTextConstant
 read language	changed after the assignment	corpus-pr3238:"TextConst Variant Lang Tests"/Variant_FollowsTheLanguageOfTheRead
 read language	argument of a builtin	corpus-pr3238:"TextConst Variant Lang Tests"/Argument_FollowsTheLanguageOfTheRead
+routine attribute	none	corpus-pr3302:"Label In Variant Paren Tests"/NoAttributeProcedure_Assignment_KeepsTextConstant
+routine attribute	Test	corpus-pr3238:"Label In Variant Paren Tests"/Parentheses_Assignment_KeepsTextConstant
+codeunit	Subtype = Test	corpus-pr3302:"Label In Variant Paren Tests"/NoAttributeProcedure_OtherPlaces_KeepTextConstant
+codeunit	no Subtype	corpus-pr3302:"Label In Variant Paren Tests"/OtherCodeunit_NoAttributeProcedure_KeepsTextConstant

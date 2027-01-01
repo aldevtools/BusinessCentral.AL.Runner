@@ -194,8 +194,14 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
     // An empty global Label is a TextConstant too (text/verbatim-literals/VerbatimLiteralDeclarations.al:109).
     assert_eq!(run("Label ''", "V := Simple; Error(Shape(V));"), "TC:");
     assert_eq!(run("TextConst ENU = ''", "V := Simple; Error(Shape(V));"), "TC:");
-    // The routine is not a [Test] procedure of a test codeunit: a Label stays a Text, a TextConst is refused.
-    for (subtype, attrs) in [("", ""), ("Subtype = Test;", ""), ("", "[TryFunction]")] {
+    // A procedure with no attribute in a test codeunit is as a [Test] procedure
+    // (corpus-pr3302:"Label In Variant Paren Tests"/NoAttributeProcedure_Assignment_KeepsTextConstant).
+    for decl in [TEXTCONST, LABEL] {
+        let r = sites("Subtype = Test;", "", decl, "V := Simple; Error(Shape(V));");
+        assert_eq!(r, "TC:abc", "{decl}");
+    }
+    // Outside a test codeunit, or with another attribute: a Label stays a Text, a TextConst is refused.
+    for (subtype, attrs) in [("", ""), ("", "[TryFunction]")] {
         let r = sites(subtype, attrs, LABEL, "V := Simple; Error(Shape(V));");
         assert_eq!(r, "T:abc", "{subtype} {attrs}");
         let r = sites(subtype, attrs, TEXTCONST, "V := Simple; Error(Shape(V));");
