@@ -33,4 +33,4 @@ record.company	cells	ChgRun|ChgModal|ChgRec|OpenOwnName|OpenOther|DupOther|VarOt
 record.temporaryaftercompany	no-shape	main's answer: not measured, measured_company refuses it
 requestpage	no-shape	main's answer: not measured, no gate reads it as served
 caption.backslash	no-shape	main's answer: not measured, no gate reads it as served
-run.variableexecute	no-shape	main's answer: not measured, printer_events_measured refuses it
+run.variableexecute	no-shape	main's answer: not measured, printer_events_measured and run_makes_a_document refuse it

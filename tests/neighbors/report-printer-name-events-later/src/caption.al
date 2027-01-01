@@ -116,6 +116,19 @@ codeunit 50482 "PL Reader Binder"
     end;
 }
 
+codeunit 50485 "PL Forward Ready Sub"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterDocumentReady', '', false, false)]
+    local procedure OnReady()
+    var
+        Log: Codeunit "PN Log";
+    begin
+        Log.Add('fReady');
+    end;
+}
+
 codeunit 50480 "PL Caption Tests"
 {
     Subtype = Test;
@@ -318,6 +331,33 @@ codeunit 50480 "PL Caption Tests"
         Seed(Row);
         Row.DeleteAll();
         TwoItems.Execute('');
+    end;
+
+    // Main refuses the two runs: no cell has an OnAfterDocumentReady subscriber beside an Execute of a report variable
+    // whose report does not declare UseRequestPage = false.
+    [Test]
+    procedure VariableExecuteBesideAReadySubscriber_Refused()
+    var
+        Row: Record "PN Row";
+        Ready: Codeunit "PL Forward Ready Sub";
+        DefaultPage: Report "PL Default Page";
+    begin
+        Seed(Row);
+        BindSubscription(Ready);
+        DefaultPage.Execute('');
+    end;
+
+    [Test]
+    procedure VariableExecuteBesideAReadySubscriber_WithoutARow_Refused()
+    var
+        Row: Record "PN Row";
+        Ready: Codeunit "PL Forward Ready Sub";
+        DefaultPage: Report "PL Default Page";
+    begin
+        Seed(Row);
+        Row.DeleteAll();
+        BindSubscription(Ready);
+        DefaultPage.Execute('');
     end;
 
     // The entry of "PL Record Reader" without the lines the report itself logs.

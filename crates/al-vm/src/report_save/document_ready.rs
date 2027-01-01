@@ -120,11 +120,13 @@ pub(crate) fn empty_run() -> Signal {
 
 impl Session {
     /// Whether a Run, RunModal or Execute of the report raises the event for its PDF: no request page shown, whatever the
-    /// report declares (corpus-pr3196:"Test PNT Forward"/Fwd_D_run_1), or the report declares `UseRequestPage = false`.
+    /// report declares (corpus-pr3196:"Test PNT Forward"/Fwd_D_run_1), or the report declares `UseRequestPage = false`. No
+    /// cell has an Execute of a report variable without that declaration.
     pub(super) fn run_makes_a_document(&self, run: &Run, schema: &Schema) -> bool {
         let report = schema.report();
+        let no_page_measured = !run.facts.page_shown && !run.facts.variable_execute;
         matches!(report.default_layout_kind.as_str(), "rdlc" | "word")
-            && (!run.facts.page_shown || report.use_request_page == Some(false))
+            && (no_page_measured || report.use_request_page == Some(false))
     }
 
     /// Puts the plan of a save on the dataset of its run, and the document of one to a stream without a Custom layout
