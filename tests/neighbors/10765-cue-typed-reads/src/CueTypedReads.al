@@ -179,21 +179,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Card (97712).
-    [Test]
-    procedure Card_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue Types";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCard(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
-        Pg.Close();
-    end;
-
     // AsTime of a field of each type in a cuegroup, on a Card (97712).
     [Test]
     procedure Card_AsTime_EachType()
@@ -477,50 +462,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
             'error TestAssertEquals: AssertEquals for Field: CueTextWord Expected = ''03/03/26'', Actual = ''0''|equal|' +
             'error TestAssertEquals: AssertEquals for Field: CueTextWord Expected = ''1.5'', Actual = ''0''|equal|equal|' +
             'error TestAssertEquals: AssertEquals for Field: CueOptValue Expected = ''0'', Actual = ''1''');
-        Pg.Close();
-    end;
-
-    // AssertEquals of an Enum on a Text control.
-    [Test]
-    procedure Card_AssertEquals_EnumOnText()
-    var
-        Pg: TestPage "LT GFI Cue Types";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCard(Pg, 162, 'EnumOnText',
-            'error TestAssertEquals: AssertEquals for Field: CueTextWord Expected = ''Alpha'', Actual = ''0''');
-        Pg.Close();
-    end;
-
-    // AssertEquals of a Boolean on an Integer, a Decimal and an Option, and of 5.5 on an Integer.
-    [Test]
-    procedure Card_AssertEquals_BooleanOrFractionOnNumber()
-    var
-        Pg: TestPage "LT GFI Cue Types";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCard(Pg, 163, 'BooleanOnInteger|BooleanOnDecimal|BooleanOnOption|DecimalOnInteger',
-            'error TestAssertEquals: AssertEquals for Field: CueIntValue Expected = ''1'', Actual = ''5''|' +
-            'error TestAssertEquals: AssertEquals for Field: CueDecValue Expected = ''1.00'', Actual = ''1.50''|equal|' +
-            'error ConversionCast: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 5.5 to System.Int32.');
-        Pg.Close();
-    end;
-
-    // AssertEquals of the Integer 0 on a Date, a Time, a DateTime and a Guid.
-    [Test]
-    procedure Card_AssertEquals_IntegerOnTemporalOrGuid()
-    var
-        Pg: TestPage "LT GFI Cue Types";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCard(Pg, 167, 'DayValue|AtValue|StampValue|GuidValue',
-            'error Evaluate:Conversion: The format of the Date ''0'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''.|' +
-            'error Evaluate:Conversion: The value "0" can''t be evaluated into type Time.|' +
-            'error Evaluate:Conversion: The value "0" can''t be evaluated into type DateTime.|' +
-            'error Evaluate:Argument: The value "0" can''t be evaluated into type GUID.');
         Pg.Close();
     end;
 
@@ -1260,21 +1201,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a CardPart (97680).
-    [Test]
-    procedure CardPart_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue Part";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCardPart(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
-        Pg.Close();
-    end;
-
     // AssertEquals of '0', which Value shows, on a CardPart (97680).
     [Test]
     procedure CardPart_AssertEquals_Zero()
@@ -1634,21 +1560,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a ListPart (97681).
-    [Test]
-    procedure ListPart_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue List Part";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckListPart(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
-        Pg.Close();
-    end;
-
     // AssertEquals of '0', which Value shows, on a ListPart (97681).
     [Test]
     procedure ListPart_AssertEquals_Zero()
@@ -2005,21 +1916,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.OpenView();
         CheckList(Pg, 58, 'TextWord|TextNumber|CodeWord|CodeNumber|BoolValue|DayValue|BigValue|AtValue|StampValue|GuidValue|SpanValue|WideCodeWord',
             '');
-        Pg.Close();
-    end;
-
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a List (97682).
-    [Test]
-    procedure List_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue List";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckList(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
         Pg.Close();
     end;
 
@@ -2823,21 +2719,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Document (97734).
-    [Test]
-    procedure Document_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue Doc";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckDocument(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
-        Pg.Close();
-    end;
-
     // AssertEquals of '0', which Value shows, on a Document (97734).
     [Test]
     procedure Document_AssertEquals_Zero()
@@ -3194,21 +3075,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.OpenView();
         CheckCardPartOfCard(Pg, 58, 'TextWord|TextNumber|CodeWord|CodeNumber|BoolValue|DayValue|BigValue|AtValue|StampValue|GuidValue|SpanValue|WideCodeWord',
             '');
-        Pg.Close();
-    end;
-
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a CardPart shown by a Card (97735).
-    [Test]
-    procedure CardPartOfCard_AsDate_Numbers()
-    var
-        Pg: TestPage "LT GFI Cue Part Host";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckCardPartOfCard(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
-            'error DateInvalid: The date is not valid.');
         Pg.Close();
     end;
 
@@ -3569,33 +3435,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.Close();
     end;
 
-    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Card with every type in a wide cuegroup (97781).
-    [Test]
-    procedure WideCard_AsDate_Numbers()
-    var
-        Pg: TestPage "LT CTR Wide Cues";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckWideCard(Pg, 63, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue',
-            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
-            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02');
-        Pg.Close();
-    end;
-
-    // Value of a field of each type, on a Card with every type in a wide cuegroup (97781).
-    [Test]
-    procedure WideCard_Value_EachType()
-    var
-        Pg: TestPage "LT CTR Wide Cues";
-    begin
-        Initialize(true);
-        Pg.OpenView();
-        CheckWideCard(Pg, 69, 'TextWord|TextNumber|CodeWord|CodeNumber|IntValue|IntZero|DecValue|DecBig|BoolValue|DayValue|BigValue|OptValue|AtValue|StampValue|GuidValue|KindValue|SpanValue',
-            '0|0|0|0|5|0|1.50|1,234.50|0|0|0|1|0|0|0|1|0');
-        Pg.Close();
-    end;
-
     // AssertEquals of '0', which Value shows, on a Card with every type in a wide cuegroup (97781).
     [Test]
     procedure WideCard_AssertEquals_Zero()
@@ -3702,19 +3541,6 @@ codeunit 97782 "LT CTR Cue Typed Reads"
             'error TestAssertEquals: AssertEquals for Field: CueIntValue Expected = ''1000'', Actual = ''999+''|equal|' +
             'error TestAssertEquals: AssertEquals for Field: CueIntZero Expected = ''-100'', Actual = ''999+''|' +
             'error TestAssertEquals: AssertEquals for Field: CueIntZero Expected = ''-100'', Actual = ''999+''|equal');
-        Pg.Close();
-    end;
-
-    // Value of each type with a row of blank values, on a Card with every type in a wide cuegroup (97781).
-    [Test]
-    procedure WideCard_BlankRow_Value()
-    var
-        Pg: TestPage "LT CTR Wide Cues";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        CheckWideCard(Pg, 152, 'TextWordValue|TextNumberValue|CodeWordValue|CodeNumberValue|IntValueValue|IntZeroValue|DecValueValue|DecBigValue|BoolValueValue|DayValueValue|BigValueValue|OptValueValue|AtValueValue|StampValueValue|GuidValueValue|KindValueValue|SpanValueValue',
-            '0|0|0|0|0|0|0.00|0.00|0|0|0|0|0|0|0|0|0');
         Pg.Close();
     end;
 
@@ -3887,6 +3713,180 @@ codeunit 97782 "LT CTR Cue Typed Reads"
         Pg.OpenView();
         CheckWideCard(Pg, 356, 'TextWord|CodeWord|DecValueText',
             'equal|equal|error TestAssertEquals: AssertEquals for Field: CueDecValue Expected = ''0.00'', Actual = ''0''');
+        Pg.Close();
+    end;
+
+    // Value of a field of each type, on a Card with every type in a wide cuegroup (97781).
+    [Test]
+    procedure WideCard_Value_EachType()
+    var
+        Pg: TestPage "LT CTR Wide Cues";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckWideCard(Pg, 69, 'TextWord|TextNumber|CodeWord|CodeNumber|IntValue|IntZero|DecValue|DecBig|BoolValue|DayValue|BigValue|OptValue|AtValue|StampValue|GuidValue|KindValue|SpanValue',
+            '0|0|0|0|5|0|1.50|1,234.50|0|0|0|1|0|0|0|1|0');
+        Pg.Close();
+    end;
+
+    // Value of each type with a row of blank values, on a Card with every type in a wide cuegroup (97781).
+    [Test]
+    procedure WideCard_BlankRow_Value()
+    var
+        Pg: TestPage "LT CTR Wide Cues";
+    begin
+        Initialize(false);
+        Pg.OpenView();
+        CheckWideCard(Pg, 152, 'TextWordValue|TextNumberValue|CodeWordValue|CodeNumberValue|IntValueValue|IntZeroValue|DecValueValue|DecBigValue|BoolValueValue|DayValueValue|BigValueValue|OptValueValue|AtValueValue|StampValueValue|GuidValueValue|KindValueValue|SpanValueValue',
+            '0|0|0|0|0|0|0.00|0.00|0|0|0|0|0|0|0|0|0');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Card (97712).
+    [Test]
+    procedure Card_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue Types";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCard(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a CardPart (97680).
+    [Test]
+    procedure CardPart_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue Part";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCardPart(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a ListPart (97681).
+    [Test]
+    procedure ListPart_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue List Part";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckListPart(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a List (97682).
+    [Test]
+    procedure List_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue List";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckList(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Document (97734).
+    [Test]
+    procedure Document_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue Doc";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckDocument(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a CardPart shown by a Card (97735).
+    [Test]
+    procedure CardPartOfCard_AsDate_Numbers()
+    var
+        Pg: TestPage "LT GFI Cue Part Host";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCardPartOfCard(Pg, 70, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue|WideIntValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02|' +
+            'error DateInvalid: The date is not valid.');
+        Pg.Close();
+    end;
+
+    // AsDate of an Integer, a Decimal, an Option and an Enum field in a cuegroup, on a Card with every type in a wide cuegroup (97781).
+    [Test]
+    procedure WideCard_AsDate_Numbers()
+    var
+        Pg: TestPage "LT CTR Wide Cues";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckWideCard(Pg, 63, 'IntValue|IntZero|DecValue|DecBig|OptValue|KindValue',
+            'error DateInvalid: The date is not valid.||error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|' +
+            'error Argument: Invalid Conversion. Source: Decimal, Destination: NavDate.|0001-01-02|0001-01-02');
+        Pg.Close();
+    end;
+
+    // AssertEquals of a Boolean on an Integer, a Decimal and an Option, and of 5.5 on an Integer.
+    [Test]
+    procedure Card_AssertEquals_BooleanOrFractionOnNumber()
+    var
+        Pg: TestPage "LT GFI Cue Types";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCard(Pg, 163, 'BooleanOnInteger|BooleanOnDecimal|BooleanOnOption|DecimalOnInteger',
+            'error TestAssertEquals: AssertEquals for Field: CueIntValue Expected = ''1'', Actual = ''5''|' +
+            'error TestAssertEquals: AssertEquals for Field: CueDecValue Expected = ''1.00'', Actual = ''1.50''|equal|' +
+            'error ConversionCast: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 5.5 to System.Int32.');
+        Pg.Close();
+    end;
+
+    // AssertEquals of an Enum on a Text control.
+    [Test]
+    procedure Card_AssertEquals_EnumOnText()
+    var
+        Pg: TestPage "LT GFI Cue Types";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCard(Pg, 162, 'EnumOnText',
+            'error TestAssertEquals: AssertEquals for Field: CueTextWord Expected = ''Alpha'', Actual = ''0''');
+        Pg.Close();
+    end;
+
+    // AssertEquals of the Integer 0 on a Date, a Time, a DateTime and a Guid.
+    [Test]
+    procedure Card_AssertEquals_IntegerOnTemporalOrGuid()
+    var
+        Pg: TestPage "LT GFI Cue Types";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        CheckCard(Pg, 167, 'DayValue|AtValue|StampValue|GuidValue',
+            'error Evaluate:Conversion: The format of the Date ''0'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''.|' +
+            'error Evaluate:Conversion: The value "0" can''t be evaluated into type Time.|' +
+            'error Evaluate:Conversion: The value "0" can''t be evaluated into type DateTime.|' +
+            'error Evaluate:Argument: The value "0" can''t be evaluated into type GUID.');
         Pg.Close();
     end;
 

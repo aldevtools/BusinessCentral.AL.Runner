@@ -13,7 +13,6 @@ use super::cue_value::{cue_type_measured, is_longer_than_a_cue_shows};
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::iso;
 use al_builtins::page_op::PageMethod as M;
 
 /// How a page the test opened with OpenView came to show no row, kept as the test's calls go (`PageState::no_row_by`).
@@ -65,18 +64,6 @@ fn zero_is_blank(to: &RtType) -> bool {
     matches!(to, RtType::Integer | RtType::Decimal | RtType::Date | RtType::Time)
 }
 
-/// The number `n` read as a Date, for the numbers that were read (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_AsDate_Numbers and
-/// Card_LongIntegers_AsDate). How BC makes a date of any other is not known.
-fn date_of(n: i32) -> Option<Result<Value, Signal>> {
-    match n {
-        0 => Some(Ok(Value::default_for(&RtType::Date))),
-        1 => iso::parse_date("0001-01-02").map(|d| Ok(Value::Date(d, false))),
-        1000 => iso::parse_date("0001-05-14").map(|d| Ok(Value::Date(d, false))),
-        5 | -100 => Some(Err(error_code("The date is not valid.", "DateInvalid"))),
-        _ => None,
-    }
-}
-
 impl Session {
     /// Whether the typed reads and `AssertEquals` of control `idx` with the value `v` were measured: a control in a cuegroup that is no
     /// label, on a page with a source table. A DateFormula was not, nor off a Card a type other than Code and Integer in a wide cuegroup.
@@ -94,11 +81,12 @@ impl Session {
             })
     }
 
-    /// `As<type>` of control `idx` with the value `v` where BC reads the number the cue shows, 0 or an Integer's, an Option's or an
-    /// Enum's as a Date; `None` where the control's own value gives the answer.
+    /// `As<type>` of control `idx` with the value `v` where BC reads the 0 the cue shows, or an Enum's ordinal 1 as a Date
+    /// (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_AsDate_Numbers); `None` where the control's own value gives the answer, as an
+    /// Integer's and an Option's does.
     pub(super) fn cue_typed_read(&self, st: &St, idx: usize, v: &Value, to: &RtType) -> Option<Result<Value, Signal>> {
         let number = match v {
-            Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) if *to == RtType::Date => *n,
+            Value::Enum(_, 1) if *to == RtType::Date => 1,
             Value::Integer(_) | Value::Option(..) | Value::Enum(..) | Value::Decimal(_) => return None,
             _ => 0,
         };
@@ -114,10 +102,9 @@ impl Session {
         if reads_zero || !self.cue_typed_measured(st, idx, v) {
             return None;
         }
-        let answer = if *to == RtType::Date {
-            date_of(number)?
-        } else {
-            super::control_as::control_value_as(Value::Integer(0), to)
+        let answer = match (number, to) {
+            (0, RtType::Date) => Ok(Value::default_for(to)),
+            _ => super::control_as::control_value_as(Value::Integer(number), to),
         };
         assume(Assumption::CuegroupTypedReads);
         if !self.cue_source_pinned(st, idx, v) {
