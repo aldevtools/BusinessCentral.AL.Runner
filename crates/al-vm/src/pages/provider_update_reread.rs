@@ -50,10 +50,7 @@ impl Session {
         };
         // The refresh still waits: no other rule read the part (`refill_parts_after_host_validate`,
         // `read_parts_that_asked_update`).
-        if !part.borrow().refresh.asked_by_update()
-            || self.page_rec(&part).borrow().key != 0
-            || !self.measured_reread_provider(host, part_control, &part)
-        {
+        if !part.borrow().refresh.asked_by_update() || !self.measured_reread_provider(host, part_control, &part) {
             return Ok(());
         }
         let rows = self.view_row_count(&part)?;
@@ -390,6 +387,7 @@ impl Session {
             && self.engine.object_facts[object].page_type_lower() == "listpart"
             && self.page_property_is(part, "InsertAllowed", "false")
             && !self.says_editable_false(part)
+            && self.page_rec(part).borrow().key == 0
             && self.page_rec(part).borrow().ascending
             && page_of(&engine, part).extensions.is_empty()
             && !engine.events.any_subscriber_of(object)
