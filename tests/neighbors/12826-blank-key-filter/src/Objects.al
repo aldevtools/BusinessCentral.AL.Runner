@@ -287,6 +287,14 @@ page 50109 "NB Bare"
     layout { area(Content) { repeater(R) { field(Flag; Rec.Flag) { ApplicationArea = All; } } } }
 }
 
+page 50111 "NB Plus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Line";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(Flag; Rec.Flag) { ApplicationArea = All; } } } }
+}
+
 page 50100 "NB List"
 {
     PageType = List;

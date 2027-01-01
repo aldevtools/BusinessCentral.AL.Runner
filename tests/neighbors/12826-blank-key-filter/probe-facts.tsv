@@ -41,3 +41,5 @@ relation on the key	none	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterVa
 relation on the key	plain	corpus-pr3217:"BKF Tests"/KeyValueWithItsRelatedRowIsTaken
 relation on the key	two, the second after the first OnValidate	corpus-pr3217:"BKM Shape Tests"/SecondRelationAfterTheFirstOnValidate
 relation on the key	if() arm by one key const	corpus-pr3239:"BKN Tests"/RelationMissIsHeld
+form of the erring open	called by the asserterror body	corpus-pr3239:"BKN Tests"/ErrorCodesUnderPageRun
+form of the erring open	the asserterror statement itself	NOT MEASURED in a corpus case: a local BC probe only; the gate does not serve it, main's answer stays

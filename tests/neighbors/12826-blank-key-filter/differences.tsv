@@ -9,4 +9,8 @@ NB Tests::Served_FirstAfterLaterRow	ASSUMED blank-record-key-filter
 NB Tests::Served_GoToKeyAfterLaterRow	ASSUMED blank-record-key-filter
 NB Tests::Served_KeyOrderDiffersFromFieldOrder	ASSUMED blank-record-key-filter
 NB Tests::Unchanged_MissingObjectUnderRunModal	ASSUMED blank-record-key-filter,blank-record-landing,missing-object-emit-version-from-artifact (BC ends RunModal with an error, corpus MissingObjectUnderRunModal; its text is not served, main's answer stays)
-NB Tests::Unchanged_GetRecordOfPageWithCode	ASSUMED blank-record-key-filter,blank-record-landing (the page's code now runs, GetRecord stays blank)
+NB Tests::Served_GetRecordOfPageWithCode	ASSUMED blank-record-key-filter,blank-record-landing (GetRecord after RunModal and OK gives the filter value; measured on a local BC)
+NB Tests::Served_GetRecordAfterClose	ASSUMED blank-record-key-filter (GetRecord after RunModal and OK, measured on a local BC)
+NB Tests::Served_GetRecordOfPageWithoutCode	ASSUMED blank-record-key-filter (GetRecord after RunModal and OK, measured on a local BC)
+NB Tests::Served_GetRecordOfWorksheet	ASSUMED blank-record-key-filter (GetRecord after RunModal and OK, measured on a local BC)
+NB Tests::Served_GetRecordOfListPlus	ASSUMED blank-record-key-filter (GetRecord after RunModal and OK, measured on a local BC)

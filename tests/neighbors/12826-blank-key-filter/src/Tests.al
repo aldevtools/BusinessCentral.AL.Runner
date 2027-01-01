@@ -312,7 +312,7 @@ codeunit 50101 "NB Tests"
 
     [Test]
     [HandlerFunctions('ListCloseH')]
-    procedure Unchanged_GetRecordAfterClose()
+    procedure Served_GetRecordAfterClose()
     var
         P: Page "NB List";
         R: Record "NB Line";
@@ -322,13 +322,13 @@ codeunit 50101 "NB Tests"
         P.SetTableView(L);
         P.RunModal();
         P.GetRecord(R);
-        if R."Doc No." <> '' then
+        if R."Doc No." <> 'D' then
             Error('read "%1"', R."Doc No.");
     end;
 
     [Test]
     [HandlerFunctions('BareH')]
-    procedure Unchanged_GetRecordOfPageWithoutCode()
+    procedure Served_GetRecordOfPageWithoutCode()
     var
         P: Page "NB Bare";
         R: Record "NB Line";
@@ -338,8 +338,75 @@ codeunit 50101 "NB Tests"
         P.SetTableView(L);
         P.RunModal();
         P.GetRecord(R);
+        if R."Doc No." <> 'D' then
+            Error('read "%1"', R."Doc No.");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListRunH')]
+    procedure Unchanged_GetRecordAfterPageRun()
+    var
+        P: Page "NB List";
+        R: Record "NB Line";
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        P.SetTableView(L);
+        P.Run();
+        P.GetRecord(R);
         if R."Doc No." <> '' then
             Error('read "%1"', R."Doc No.");
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetH')]
+    procedure Served_GetRecordOfWorksheet()
+    var
+        P: Page "NB Sheet";
+        C: Record "NB Code";
+        R: Record "NB Code";
+    begin
+        Init(0);
+        C.SetRange("Code", 'D');
+        P.SetTableView(C);
+        P.RunModal();
+        P.GetRecord(R);
+        if R."Code" <> 'D' then
+            Error('read "%1"', R."Code");
+    end;
+
+    [Test]
+    [HandlerFunctions('PlusH')]
+    procedure Served_GetRecordOfListPlus()
+    var
+        P: Page "NB Plus";
+        R: Record "NB Line";
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        P.SetTableView(L);
+        P.RunModal();
+        P.GetRecord(R);
+        if R."Doc No." <> 'D' then
+            Error('read "%1"', R."Doc No.");
+    end;
+
+    // Page.Run as the asserterror statement itself: the page opens and raises nothing, so the asserterror fails.
+    [Test]
+    [HandlerFunctions('ListRunH')]
+    procedure Unchanged_AssertErrorOnPageRunItself()
+    begin
+        Init(2);
+        L.SetRange("Doc No.", 'D');
+        asserterror asserterror Page.Run(Page::"NB List", L);
+        if StrPos(GetLastErrorText(), 'ASSERTERROR') = 0 then
+            Error('text "%1"', GetLastErrorText());
+    end;
+
+    [ModalPageHandler]
+    procedure PlusH(var P: TestPage "NB Plus")
+    begin
+        P.OK().Invoke();
     end;
 
     [Test]

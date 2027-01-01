@@ -11,3 +11,4 @@ open mode	cells	RunModal|Run|trap|OpenEdit
 field class and filter group	cells	Normal group 0|FlowField, FlowFilter and group -1
 key order	cells	equals field order|differs from field order
 relation on the key	cells	none|plain|two, the second after the first OnValidate|if() arm by one key const
+form of the erring open	cells	called by the asserterror body
