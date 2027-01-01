@@ -178,7 +178,7 @@ fn a_contradicted_case_never_counts_as_a_pass() {
     let report = dir.path().join("report.json");
     let (code, out) = baseline_diff(&fx, &report);
     // Listed at the old pin, so it was no pass and nothing is lost.
-    std::assert_eq!(code, 1, "the other case, NeedsApp_One, is not listed: {out}");
+    assert_eq!(code, 1,"the other case, NeedsApp_One, is not listed: {out}");
     assert!(out.contains("1 blocking (1 true pass(es), 0 flagged pass(es)"), "{out}");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     let count = |k: &str| v["overall"][k].as_u64();
