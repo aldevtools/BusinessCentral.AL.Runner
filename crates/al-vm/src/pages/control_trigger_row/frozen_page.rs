@@ -43,12 +43,12 @@ impl Session {
             }
         }
         const INSERT: &str = "oninsertrecord";
-        if temporary
-            && self.stored_row(&rec)?.is_none()
-            && !self.ext_declares(st, &[INSERT])
-            && self.page_trigger_answer(st, INSERT, vec![Value::Boolean(false)])? != Some(false)
-        {
-            self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
+        if temporary && self.stored_row(&rec)?.is_none() {
+            // OnInsertRecord of the page or an extension; BelowxRec is Yes on a List. After No nothing is stored.
+            let below = Value::Boolean(self.is_list_page(st));
+            if self.page_trigger_answer(st, INSERT, vec![below])? != Some(false) {
+                self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
+            }
             return Ok(());
         }
         let has_parts = !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty();
@@ -116,6 +116,14 @@ impl Session {
         if !asked {
             return self.step_on_refused_row(st, op, recv, args);
         }
+        // Last on a list longer than one load reads the last rows first, in an order that is not built: main's refusal stays.
+        if m == PageMethod::Last && self.is_list_with_get_record_alone(st) {
+            let rec = self.page_rec(st);
+            if exceeds_a_load(self.view_rows(&rec, load_size() + 1)?.len()) {
+                st.borrow_mut().save_aborted = true;
+                return self.move_after_refused_save(st, m);
+            }
+        }
         // A control trigger, an action and OK run on the page after the read; New leaves the read waiting. SetFilter sets the
         // filter before the read (`frozen_page_took_filter`).
         if m == PageMethod::SetFilter {
@@ -135,11 +143,14 @@ impl Session {
         }
         if on_page {
             self.read_frozen_row(st)?;
-            Self::step_after_frozen_list_read(st, op, matches!(m, PageMethod::Invoke));
+            self.step_after_frozen_list_read(st, op, true)?;
             return Ok(None);
         }
         if let Some(key) = self.gate_read(|s| s.later_row_of_search(st, m, args))? {
             self.read_frozen_row(st)?;
+            if self.is_list_page(st) {
+                return self.page_go_to_key(st, &mut key.clone()).map(Some);
+            }
             while !self.is_held_key(st, &key)? {
                 if !matches!(self.page_move(st, PageMethod::Next)?, Value::Boolean(true)) {
                     return self.held_row_found(false).map(Some);
@@ -229,31 +240,51 @@ impl Session {
         let key = self.row_key(&rec)?;
         let stored = self.gate_read(|s| s.stored_row(&rec))?.is_some();
         if stored && self.gate_read(|s| s.row_in_view(&rec, &key))?.is_none() {
+            let list_read = self.is_list_with_get_record_alone(st);
             let mut s = st.borrow_mut();
             s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
             s.dirty = false;
+            s.client_arrival.frozen_list_read = list_read;
             return Ok(false);
         }
         self.read_frozen_row(st)?;
         Ok(true)
     }
 
-    /// A step of the test on a list that [`Self::read_frozen_row`] read again. An action and Close read the current row once more
-    /// first, as they do after a GoToKey (`PageState::after_goto`). That lasts over Next, Previous, Last and the action itself,
-    /// where the mark of a GoToKey ends with the next move.
-    pub(super) fn step_after_frozen_list_read(st: &St, op: PageOp, declared: bool) {
-        let mut s = st.borrow_mut();
-        if !s.client_arrival.frozen_list_read {
-            return;
+    /// A step of the test on a list that [`Self::read_frozen_row`] read again. An action reads the current row once more first,
+    /// as after a GoToKey (`PageState::after_goto`); OnDrillDown and Close do it when OnAfterGetRecord last ran for another row.
+    /// That lasts over the moves, a GoToKey and the action itself, where the mark of a GoToKey ends with the next move.
+    pub(super) fn step_after_frozen_list_read(&mut self, st: &St, op: PageOp, declared: bool) -> Result<(), Signal> {
+        if !st.borrow().client_arrival.frozen_list_read {
+            return Ok(());
         }
-        s.after_goto.take();
+        st.borrow_mut().after_goto.take();
+        let rec = self.page_rec(st);
         match op.method() {
-            PageMethod::Next | PageMethod::Previous | PageMethod::Last => {}
+            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous | PageMethod::GoToKey => {}
             m if reads_row(m) => {}
-            PageMethod::Close => s.after_goto.moved(true),
-            PageMethod::Invoke if declared => s.after_goto.moved(true),
-            _ => s.client_arrival.frozen_list_read = false,
+            PageMethod::Invoke if declared => st.borrow_mut().after_goto.moved(true),
+            PageMethod::Close | PageMethod::DrillDown if self.gate_read(|s| s.holds_read_row(st, &rec))? => {}
+            PageMethod::Close => st.borrow_mut().after_goto.moved(true),
+            PageMethod::DrillDown => self.populate_current(st)?,
+            _ => st.borrow_mut().client_arrival.frozen_list_read = false,
         }
+        Ok(())
+    }
+
+    /// Whether the rows of a list that is read again run OnAfterGetRecord: the page's own, and after the read of a frozen list
+    /// also one that only an extension has.
+    pub(in crate::pages) fn list_read_runs_get_record(&self, st: &St) -> bool {
+        const GET: &str = "onaftergetrecord";
+        self.declares(st, GET) || st.borrow().client_arrival.frozen_list_read && self.ext_declares(st, &[GET])
+    }
+
+    /// A list whose rows run OnAfterGetRecord, of the page or an extension, and whose page has no OnAfterGetCurrRecord.
+    fn is_list_with_get_record_alone(&self, st: &St) -> bool {
+        const GET: &str = "onaftergetrecord";
+        self.is_list_page(st)
+            && (self.declares(st, GET) || self.ext_declares(st, &[GET]))
+            && !self.declares(st, "onaftergetcurrrecord")
     }
 
     /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A database row that the trigger deleted is
@@ -280,14 +311,14 @@ impl Session {
             s.refresh.ask_by_update(false);
         }
         // A list with OnAfterGetRecord alone reads the rows from the held one on, then those before it.
-        if self.is_list_page(st)
-            && self.declares(st, "onaftergetrecord")
-            && !self.declares(st, "onaftergetcurrrecord")
-            && self.stored_row(&rec)?.is_some()
-        {
+        if self.is_list_with_get_record_alone(st) && self.stored_row(&rec)?.is_some() {
             let key = self.row_key(&rec)?;
-            self.read_list_again_from_row_in_view(st, &rec, &key, false)?;
+            let other_key = rec.borrow().ascending && !Self::in_primary_key_ascending(&rec.borrow());
+            if other_key {
+                self.populate_current(st)?;
+            }
             st.borrow_mut().client_arrival.frozen_list_read = true;
+            self.read_list_again_from_row_in_view(st, &rec, &key, false)?;
         }
         self.run_refresh(st)?;
         if let (Some(now), Some(then)) = (now, then)

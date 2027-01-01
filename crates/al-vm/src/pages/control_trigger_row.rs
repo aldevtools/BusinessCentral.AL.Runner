@@ -501,7 +501,7 @@ impl Session {
         {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
-        Self::step_after_frozen_list_read(&st, op, declared);
+        self.step_after_frozen_list_read(&st, op, declared)?;
         if Self::holds_refused_row(&st) {
             return self.step_on_frozen_page(&st, op, recv, args);
         }

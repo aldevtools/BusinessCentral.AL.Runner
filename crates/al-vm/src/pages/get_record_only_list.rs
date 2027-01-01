@@ -308,7 +308,7 @@ impl Session {
     }
 
     /// Whether the last OnAfterGetRecord of page `st` ran for the row `rec` stands on.
-    fn holds_read_row(&mut self, st: &St, rec: &Rc<RefCell<RecordState>>) -> Result<bool, Signal> {
+    pub(super) fn holds_read_row(&mut self, st: &St, rec: &Rc<RefCell<RecordState>>) -> Result<bool, Signal> {
         let key = self.row_key(rec)?;
         Ok(st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key)))
     }
