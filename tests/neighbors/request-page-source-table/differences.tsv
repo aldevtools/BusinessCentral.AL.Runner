@@ -27,6 +27,6 @@ NB RS Key Tests::TakenKeySecondCloseWithOnAfterGetRecord	REFUSED a second close 
 NB RS Key Tests::TakenKeySecondCloseWithOnAfterGetCurrRecord	REFUSED a second close of a request page with OnAfterGetRecord or OnAfterGetCurrRecord whose typed key another row has
 NB RS Key Tests::TakenKeyRefusedCancelThenRead	REFUSED a call on a request page after an OK or Cancel that could not save the typed key
 NB RS Key Tests::TakenKeyRefusedCancelThenOk	REFUSED a call on a request page after an OK or Cancel that could not save the typed key
-NB RS Key Tests::TakenKeyRefusedCancelThenPlatformCancel	ASSUMED request-page-source-table (refused Cancel with a taken key, round 3 probe)
-NB RS Key Tests::TakenKeyRefusedCancelThenCancel	ASSUMED request-page-source-table (second Cancel after a refused Cancel, round 3 probe)
-NB RS Key Tests::TakenKeyRaisedOkThenOk	ASSUMED request-page-source-table (OnQueryClosePage raises at OK with a taken key, round 3 probe)
+NB RS Key Tests::TakenKeyRefusedCancelThenPlatformCancel	ASSUMED ran-after-refused-step,request-page-source-table (refused Cancel with a taken key, round 3 probe; the first flag comes from a refused test above it)
+NB RS Key Tests::TakenKeyRefusedCancelThenCancel	ASSUMED ran-after-refused-step,request-page-source-table (second Cancel after a refused Cancel, round 3 probe; the first flag comes from a refused test above it)
+NB RS Key Tests::TakenKeyRaisedOkThenOk	ASSUMED ran-after-refused-step,request-page-source-table (OnQueryClosePage raises at OK with a taken key, round 3 probe; the first flag comes from a refused test above it)
