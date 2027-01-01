@@ -191,7 +191,7 @@ impl Session {
         let shared_unknown = || !self.holders_known(true) && self.set_shares_item(t).unwrap_or(true);
         // With delete events, or an extension's OnAfterDelete, the statement lets go after its last row too, also for a
         // table with only one of the two fields, whatever the table's OnDelete does (al-runner issue 12828).
-        let after_code = facts.events || facts.run &&!self.ext_triggers(t, "OnAfterDelete").is_empty();
+        let after_code = facts.events || facts.run && !self.ext_triggers(t, "OnAfterDelete").is_empty();
         let fields = if after_code {
             media.len() <= 1 && sets.len() <= 1 && !(media.is_empty() && sets.is_empty())
         } else {

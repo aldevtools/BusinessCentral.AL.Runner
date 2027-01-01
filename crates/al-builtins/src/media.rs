@@ -323,7 +323,10 @@ impl MediaStore {
 
     /// A Commit: a rollback takes back none of what was held back before it.
     pub fn commit_held_back(&self) {
-        self.held_back.borrow_mut().values_mut().for_each(|committed| *committed = true);
+        self.held_back
+            .borrow_mut()
+            .values_mut()
+            .for_each(|committed| *committed = true);
     }
 
     /// A rollback: the rows whose write held a media back since the last Commit are there again.

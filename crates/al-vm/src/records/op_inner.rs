@@ -2362,7 +2362,6 @@ impl Session {
         r.load.partial = partial;
         Ok(Value::Null)
     }
-
 }
 
 /// Whether `which` is a direction of Find: `-` or `+` alone, or one to three of `=`, `<` and `>` with none repeated.

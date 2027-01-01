@@ -151,7 +151,14 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)), set_rule, false)?;
+            self.delete_row(
+                t,
+                &row,
+                run,
+                rows_of_al.then_some(RowOf::Snapshot(rec)),
+                set_rule,
+                false,
+            )?;
         }
         Ok(())
     }
