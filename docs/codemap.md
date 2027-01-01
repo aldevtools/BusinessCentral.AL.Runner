@@ -293,7 +293,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `stale_own_modify.rs`: Stale Modify; Modify after failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: Buffer row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report run: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/`: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
+- `reports/`: `dataset_limit.rs`, `item_view.rs`, `item_restart.rs`, `parameters_after_run.rs`, `run_setup.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Save answers; `document_ready.rs` event.
