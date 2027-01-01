@@ -196,20 +196,6 @@ codeunit 97105 "NB MDD Tests"
     end;
 
     [Test]
-    procedure SharedSetDeleteWithEvent()
-    var
-        Row: Record "NB MDD Watched";
-        Second: Record "NB MDD Watched";
-    begin
-        Watched(Row, 2);
-        Second.Get(2);
-        Second.Pics := Row.Pics;
-        Second.Modify();
-        Row.Delete(true);
-        Done(Seen.Get());
-    end;
-
-    [Test]
     procedure ModifyReplacesWithEvent()
     var
         Row: Record "NB MDD Watched";
@@ -279,6 +265,21 @@ codeunit 97105 "NB MDD Tests"
         Row.Insert();
         Seen.Reset();
         Row.Delete();
+        Done(Seen.Get());
+    end;
+
+    // Last: the refusal would mark every test after it.
+    [Test]
+    procedure SharedSetDeleteWithEvent()
+    var
+        Row: Record "NB MDD Watched";
+        Second: Record "NB MDD Watched";
+    begin
+        Watched(Row, 2);
+        Second.Get(2);
+        Second.Pics := Row.Pics;
+        Second.Modify();
+        Row.Delete(true);
         Done(Seen.Get());
     end;
 }
