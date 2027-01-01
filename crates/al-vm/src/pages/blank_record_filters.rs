@@ -284,6 +284,8 @@ impl Session {
             // Under RunModal BC gives this one a long text of its own, which is not pinned.
             AtOpen::PageAbort if run_modal && e.code == "AL:MetadataNotFound" => return Ok(false),
             AtOpen::PageAbort if run_modal => e.code = "ClientPageAbort:FormAbort".into(),
+            // BC answers by the form of the call; the other forms keep main's answer.
+            AtOpen::PageAbort if !self.opened_below_asserterror() => return Ok(false),
             AtOpen::PageAbort => {
                 let Some(shown) = self.name_of_closed_page(object) else {
                     return Ok(false);
@@ -300,6 +302,14 @@ impl Session {
         }
         self.mark_closed(st);
         Err(Signal::Error(Box::new(e)))
+    }
+
+    /// Whether the open runs in a procedure that the body of the innermost `asserterror` called, with no TryFunction and no guarded
+    /// `Codeunit.Run` running: there `Page <name> has to close.` is measured (corpus PR 3239 ErrorCodesUnderPageRun,
+    /// ErrorCodesOnATrappedPage). An open in the asserterror statement itself gives the error's own text on BC.
+    fn opened_below_asserterror(&self) -> bool {
+        let below = |asserted: &usize| *asserted < self.call_stack.len();
+        self.tx.assert_frames.last().is_some_and(below) && self.tx.try_depth == 0 && self.tx.guarded_runs.is_empty()
     }
 
     /// The name in `Page <name> has to close.`: the Caption, else the ENU text of CaptionML, else the page's name (corpus PR 3239

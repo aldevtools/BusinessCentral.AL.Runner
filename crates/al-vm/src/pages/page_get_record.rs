@@ -165,11 +165,11 @@ impl Session {
 
     /// The values of the filtered landing, where no code changed Rec since, after a RunModal that ended with OK: the test's OK,
     /// `CurrPage.Close()` in an action or in OnNewRecord, a handler that leaves the page open, an error held before the OK
-    /// (probe of corpus PR 3239 on a local BC, six pages). A lookup does not land here, so main's answer stays. After `Page.Run` GetRecord gives the blank
-    /// record of a new page.
+    /// (probe of corpus PR 3239 on a local BC, six pages). `None`, so main's answer: a lookup, which does not land here, and a page
+    /// main landed too, whose Rec main reads with its values. After `Page.Run` GetRecord gives the blank record of a new page.
     fn landed_values(&mut self, st: &St, src: &Rec) -> Option<Vec<Value>> {
         let landed = st.borrow().blank_filled_rec.clone()?;
-        if st.borrow().result.as_deref() != Some("OK") {
+        if landed.main_lands || st.borrow().result.as_deref() != Some("OK") {
             return None;
         }
         let unchanged = if landed.on_rec {
