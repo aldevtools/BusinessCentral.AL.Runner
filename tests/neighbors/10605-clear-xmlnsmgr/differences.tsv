@@ -1,5 +1,4 @@
 # key	entry
-# Main serves Clear of a manager under array-elements-share-one-object; head serves one that never was an array element under clear-xml-namespace-manager.
 # Main answered false for xmlns on every manager; BC answers true.
 CXM Tests::FreshManagerKnowsXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
 CXM Tests::DeclaredManagerXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
@@ -7,20 +6,6 @@ CXM Tests::RemovedDeclarationXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran
 CXM Tests::PushedScopeXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
 CXM Tests::PoppedScopeXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
 CXM Tests::LostToTableXmlns	ASSUMED xml-namespace-manager-knows-xmlns,xml-manager-takes-table,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
-CXM Tests::GlobalClearedByOneTest	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
-CXM Tests::GlobalReadByTheNext	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
-CXM Tests::GlobalAssignedByTheNext	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3211, UlXmlnsPrefix.al)
-CXM Tests::CopyAfterClearShares	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::CopyBeforeKeepsItsTable	ASSUMED clear-xml-namespace-manager,ran-after-refused-step,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::DocumentTableKeepsNames	REFUSED XmlNameTable.Get of a name on the table of a document that is more than one element (not pinned)
-CXM Tests::ListKeepsTheOldManager	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::RemoveAndPopAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al); main has it under array-elements-share-one-object
-CXM Tests::ScopesWorkAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al); main has it under array-elements-share-one-object
-CXM Tests::SelectAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al); main has it under array-elements-share-one-object
-CXM Tests::TableVariableKeepsNames	ASSUMED clear-xml-namespace-manager,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al); main has array-elements-share-one-object
-CXM Tests::UsedAfterClearWithoutFill	ASSUMED clear-xml-namespace-manager,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al); main has array-elements-share-one-object
-CXM Tests::VarParameterClearAndFill	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::VariantKeepsTheOldManager	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
 CXM Tests::DeclaredXmlnsPrefix	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
 CXM Tests::PoppedXmlnsPrefix	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
 CXM Tests::XmlnsPrefixLostToTable	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
