@@ -129,7 +129,11 @@ codeunit of the None test	the codeunit before	corpus-pr3233:"LT SWNB Dis Before 
 None test before	absent	corpus-pr3233:"LT SWNB Dis Control Tests"/S1_NoNoneTest_Raised
 write of B after a None test	Delete	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S2_StaleDelete_Accepted
 write of B after a None test	Rename	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S3_StaleRename_Accepted
+TestPermissions set on a method	absent	corpus-pr3233:"LT SWNB Dis GetModify Tests"/S1_StaleModify_Accepted
 TestPermissions set on a method	own attribute	NOT MEASURED keeps main
+BC series after a refused write	27	corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written
+BC series after a refused write	28	corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written
+BC series after a refused write	29	corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written
 who writes B	AL code	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 who writes B	the platform, a page's save	NOT MEASURED to raise
 TransactionModel attribute of the test after a None test	none declared, under Disabled: accepted	corpus-pr3204:"SWN Default Model Tests"/M3_DefaultModel_AfterNone

@@ -41,5 +41,7 @@ content of the None test	cells	empty|assignment|Commit only|temporary insert|rea
 codeunit of the None test	cells	the same codeunit|the codeunit before
 None test before	cells	absent
 write of B after a None test	cells	Delete|Rename
+TestPermissions set on a method	cells	absent
+BC series after a refused write	cells	27|28|29
 who writes B	cells	AL code
 TransactionModel attribute of the test after a None test	no-shape	the gate reads the model of the test before, not an attribute of this one; the cell (accepted under Disabled) keeps main
