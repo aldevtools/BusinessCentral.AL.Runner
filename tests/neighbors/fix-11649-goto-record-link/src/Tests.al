@@ -963,6 +963,45 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure Next_Descending()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Filter.Ascending(false);
+        Host.First();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Filter_NonKeyField()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.Get(2);
+        Row.Name := 'M';
+        Row.Modify();
+        Host.OpenEdit();
+        Log.Take();
+        Host.Filter.SetFilter(Name, 'M');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
     procedure Previous_SameCode()
     var
         Host: TestPage "NGL Doc Code";

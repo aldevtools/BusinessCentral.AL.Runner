@@ -1,6 +1,6 @@
 //! The link check of a part that reads its rows again: a part whose SubPageLink filters stay the same keeps what it shows.
 //! Which reads ask for that is the caller's (`parts.rs`: a find-records part on a host move, a part behind a Provider), plus
-//! the measured host GoToRecord here (al-runner issue 11649).
+//! the measured host moves here: GoToRecord (al-runner issue 11649), Next and a forward GoToKey or SetFilter (issue 12885).
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -55,8 +55,8 @@ impl Session {
                 })
         };
         let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
-        // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
-        // Previous (find-records parts) or with `Some(true)` (Provider).
+        // `Some(false)` during a measured host move is `goto_record_link_shape`'s or the find-records callers' (First, Last,
+        // Next and Previous; Provider asks with `Some(true)`).
         // A find-records part is the other caller's even when another page's move runs.
         if keeps
             && asked == Some(false)
@@ -117,7 +117,14 @@ impl Session {
         let table = self.table(&rec)?;
         let r = rec.borrow();
         let after = table.primary_key(&r.fields);
+        // The cells filter the primary key only.
+        let key_filters_only = host
+            .borrow()
+            .test_filters
+            .iter()
+            .all(|f| table.keys.first().is_some_and(|k| k.contains(&f.field)));
         Ok(host.borrow().cursor == Cursor::Row
+            && key_filters_only
             && r.key == 0
             && r.ascending
             && before.len() == 1
@@ -126,7 +133,7 @@ impl Session {
             && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
     }
 
-    /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
+    /// Whether this is a part read of the cells, for a part of the host that moves. For GoToRecord: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
     /// walk passes, and its shown part as they have it, its table not written since the link last made it read (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
@@ -135,7 +142,7 @@ impl Session {
     /// _GoToKeyThenGoTo_, _Filtered_, _IntZero_, _OptZero_, _EnumS_, _GuidS_, _DecS_, _BigS_, _Group_, _Capt_, _Lines21_ and
     /// _Lines50_Quiet:
     /// after GoToRecord only the host and the page extension log). A Boolean entry runs the part after each host load there (cell
-    /// Lnk_BoolS_Action_Quiet), so it is not this rule.
+    /// Lnk_BoolS_Action_Quiet), so it is not this rule. For Next, GoToKey and SetFilter, see `moves_by_next_key_or_filter`.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         let goto_record = self.goes_to_record(host);
         if !goto_record && !self.moves_by_next_key_or_filter(host) {
@@ -205,8 +212,12 @@ impl Session {
             return Ok(false);
         }
         // The Next, GoToKey and filter cells have one Code entry and a part control directly in the page, uncaptioned.
+        // The host rows are in ascending primary-key order, so Next goes forward by it.
         if !goto_record
-            && !(matches!(pair, (RtType::Code(_), RtType::Code(_))) && self.plain_part_control(host, control))
+            && !(matches!(pair, (RtType::Code(_), RtType::Code(_)))
+                && self.plain_part_control(host, control)
+                && host_rec.borrow().key == 0
+                && host_rec.borrow().ascending)
         {
             return Ok(false);
         }

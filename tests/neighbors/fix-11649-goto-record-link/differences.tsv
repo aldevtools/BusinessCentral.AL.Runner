@@ -35,3 +35,5 @@ NGL Tests::Served_GoToKey_SameCode	ASSUMED host-move-unchanged-link-part-keeps (
 NGL Tests::Served_Filter_SameCode	ASSUMED host-move-unchanged-link-part-keeps (corpus PR 3230)
 NGL Tests::Previous_SameCode	ASSUMED host-move-unchanged-link-part-keeps (corpus PR 3230)
 NGL Tests::Next_CaptionedPart	ASSUMED host-move-unchanged-link-part-keeps (corpus PR 3230)
+NGL Tests::Filter_Backward	ASSUMED host-move-unchanged-link-part-keeps (corpus PR 3230)
+NGL Tests::GoToKey_Backward	ASSUMED host-move-unchanged-link-part-keeps (corpus PR 3230)
