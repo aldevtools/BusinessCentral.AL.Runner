@@ -24,7 +24,7 @@ impl Session {
         let filled =
             first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open && !s.open_reads_above;
         drop(s);
-        filled.then(|| self.page_rec(st).borrow().clone())
+        filled.then(|| self.page_rec(st).borrow().working_copy())
     }
 
     /// Whether the part and its host are of the measured kinds. No cell's part declares OnAfterGetCurrRecord.
