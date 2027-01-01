@@ -8,7 +8,7 @@ pub fn format_node(h: &Handle) -> Result<String, Signal> {
     if matches!(&*h.borrow(), LibraryValue::Empty) {
         return Err(uninitialized("XmlNode"));
     }
-    if with(h, |d| matches!(d, XData::DocType { ready: false, .. })) {
+    if with(h, |d| matches!(d, XData::DocType { subset: None, .. })) {
         return unsupported("Format of a document type made without a subset (not pinned)");
     }
     serialize(h)

@@ -188,8 +188,8 @@ fn checked_values(d: &XData) -> Vec<(Txt, bool, &'static [char], bool)> {
         XData::Attribute { value, .. } => vec![(value.clone(), false, &[], false)],
         XData::DocType { public, subset, .. } => {
             vec![
-                (public.into(), false, PUBLIC_ID_MEASURED, false),
-                (subset.into(), false, &[], false),
+                (public.as_deref().unwrap_or("").into(), false, PUBLIC_ID_MEASURED, false),
+                (subset.as_deref().unwrap_or("").into(), false, &[], false),
             ]
         }
         _ => Vec::new(),
@@ -416,25 +416,23 @@ impl Writer {
                 public,
                 system,
                 subset,
-                ready,
                 args,
             } => {
-                if !*ready {
-                    // A type made without a subset (corpus:"LT P104 Write DocType"/P104_Text_Detached,
-                    // corpus:"LT P104 DocType Create" `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
-                    // with a public identifier. An empty public identifier with Create(Name, Public[, System]) is not pinned.
-                    if *args == 1 {
-                        Plan::Markup(format!("<!DOCTYPE {name} >"))
-                    } else if public.is_empty() || public.contains('"') || system.contains('"') {
-                        Plan::Skip
+                let quote = [&public, &system].iter().any(|i| i.as_ref().is_some_and(|i| i.contains('"')));
+                if quote {
+                    // A quote cannot be written inside the quoted identifiers; measured with all three present
+                    // (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).
+                    if public.is_some() && system.is_some() && subset.is_some() {
+                        Plan::Quote
                     } else {
-                        Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\">"))
+                        Plan::Skip
                     }
-                } else if public.contains('"') || system.contains('"') {
-                    // A quote cannot be written inside the quoted identifiers (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).
-                    Plan::Quote
                 } else {
-                    Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\"[{subset}]>"))
+                    if *args != 4 && public.as_deref() == Some("") {
+                        crate::assumptions::assume(crate::assumptions::Assumption::XmlDocumentTypeOptionalParts);
+                    }
+                    node_types::doctype_markup(name, public.as_deref(), system.as_deref(), subset.as_deref())
+                        .map_or(Plan::Skip, Plan::Markup)
                 }
             }
             XData::Declaration {
@@ -907,9 +905,11 @@ fn written_texts(d: &XData) -> Vec<Txt> {
             public,
             system,
             subset,
-            ready: _,
             args: _,
-        } => vec![name.into(), public.into(), system.into(), subset.into()],
+        } => {
+            let present = [public, system, subset].into_iter().flatten().map(Into::into);
+            std::iter::once(name.into()).chain(present).collect()
+        }
         XData::Declaration {
             version: _,
             encoding: _,

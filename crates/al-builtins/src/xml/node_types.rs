@@ -383,33 +383,46 @@ pub(super) fn verify_name_with(name: &str, colon: bool) -> Result<(), Signal> {
     Ok(())
 }
 
-/// `XmlDocumentType.Create(Name, Public, System, Subset)` makes a usable type. `Create(Name)` and `Create(Name, Public,
-/// System)` make one whose members raise `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments);
-/// the two-argument form is not pinned.
+/// `XmlDocumentType.Create(Name[, Public[, System[, Subset]]])`: the arguments after the name make those properties
+/// present (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments, Create_FourArguments).
 pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
     verify_name(&name)?;
-    let (public, system, subset, ready) = match a.len() {
-        1 => (String::new(), String::new(), String::new(), false),
-        // Written `<!DOCTYPE r PUBLIC "pub" "">` (corpus:"LT P104 Write DocType"/P104_Text_Detached#'v2_m1' `v2_m1`,
-        // corpus:"LT P104 DocType Create" `doc2`); its getters are not pinned (doctype_get refuses them).
-        2 => (arg_text(a, 1)?, String::new(), String::new(), false),
-        3 => (arg_text(a, 1)?, arg_text(a, 2)?, String::new(), false),
-        4 => (arg_text(a, 1)?, arg_text(a, 2)?, arg_text(a, 3)?, true),
-        n => return unsupported(format!("XmlDocumentType.Create with {n} arguments (not pinned)")),
-    };
-    let args = a.len() as u8;
+    if !(1..=4).contains(&a.len()) {
+        return unsupported(format!("XmlDocumentType.Create with {} arguments (not pinned)", a.len()));
+    }
+    let optional = |i| (i < a.len()).then(|| arg_text(a, i)).transpose();
     Ok(tagged(
         "XmlDocumentType",
         new_node(XData::DocType {
             name,
-            public,
-            system,
-            subset,
-            ready,
-            args,
+            public: optional(1)?,
+            system: optional(2)?,
+            subset: optional(3)?,
+            args: a.len() as u8,
         }),
     ))
+}
+
+/// The markup of a document type (corpus:"LT P104 Write DocType"/P104_Text_Detached, corpus:"LT P104 DocType Create";
+/// assumption `xml-document-type-optional-parts` for what those do not show). `None` for a pair no probe measured:
+/// an internal subset with exactly one of the two identifiers.
+pub(super) fn doctype_markup(
+    name: &str,
+    public: Option<&str>,
+    system: Option<&str>,
+    subset: Option<&str>,
+) -> Option<String> {
+    let id = match (public, system, subset) {
+        (Some(p), Some(s), _) => format!("PUBLIC \"{p}\" \"{s}\""),
+        (Some(p), None, None) => format!("PUBLIC \"{p}\" \"\""),
+        (None, Some(s), None) => format!("SYSTEM \"{s}\""),
+        (None, None, None) => String::new(),
+        (None, None, Some(i)) => return Some(format!("<!DOCTYPE {name} [{i}]>")),
+        _ => return None,
+    };
+    let subset = subset.map_or(String::new(), |i| format!("[{i}]"));
+    Some(format!("<!DOCTYPE {name} {id}{subset}>"))
 }
 
 /// The type behind a receiver of a document type method; an unassigned variable raises `NotInitialized`.
@@ -417,62 +430,68 @@ pub(super) fn doctype_recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     recv_or_uninit(r, "XmlDocumentType")
 }
 
-macro_rules! doctype_get {
-    ($fname:ident, $field:ident) => {
-        pub(super) fn $fname(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-            let h = doctype_recv(r)?;
-            let (text, ready, args) = with(&h, |d| match d {
-                XData::DocType { $field, ready, args, .. } => ($field.clone(), *ready, *args),
-                _ => (String::new(), true, 4),
-            });
-            if args == 2 {
-                return unsupported("a getter of a document type made by Create(Name, Public) (not pinned)");
-            }
-            if !ready {
-                return Err(error(
-                    "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.",
-                    "MemberNotInitialized",
-                ));
-            }
-            a[0] = Value::Text(text.into());
+/// The getter of `property` of a document type made by `Create` with `args` arguments. A present property answers true;
+/// an absent one answers false where the result is used, and raises as a statement (corpus:"LT P83 DocType Create"/Create_NameOnly,
+/// Create_ThreeArguments). Only the raise of a type made with one or three arguments, and every member of one made with
+/// four, are pinned; the rest is assumption `xml-document-type-optional-parts`.
+fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Value) -> NResult {
+    let raises = property.is_none() && !c.ret_used();
+    if args != 4 && !(raises && args != 2) {
+        assume(Assumption::XmlDocumentTypeOptionalParts);
+    }
+    match property {
+        Some(text) => {
+            *out = Value::Text(text.into());
             Ok(Value::Boolean(true))
+        }
+        None if !raises => Ok(Value::Boolean(false)),
+        None => Err(error(
+            "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.",
+            "MemberNotInitialized",
+        )),
+    }
+}
+
+macro_rules! doctype_get {
+    ($fname:ident, $pattern:pat => $value:expr) => {
+        pub(super) fn $fname(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+            let h = doctype_recv(r)?;
+            let (args, property) = with(&h, |d| match d {
+                $pattern => $value,
+                _ => (4, None),
+            });
+            doctype_get(c, args, property, &mut a[0])
         }
     };
 }
-doctype_get!(doctype_get_name, name);
-doctype_get!(doctype_get_public, public);
-doctype_get!(doctype_get_system, system);
-doctype_get!(doctype_get_subset, subset);
+doctype_get!(doctype_get_name, XData::DocType { name, args, .. } => (*args, Some(name.clone())));
+doctype_get!(doctype_get_public, XData::DocType { public, args, .. } => (*args, public.clone()));
+doctype_get!(doctype_get_system, XData::DocType { system, args, .. } => (*args, system.clone()));
+doctype_get!(doctype_get_subset, XData::DocType { subset, args, .. } => (*args, subset.clone()));
 
 macro_rules! doctype_set {
-    ($fname:ident, $field:ident, $check:expr) => {
+    ($fname:ident, $field:ident, $check:expr, $value:expr) => {
         pub(super) fn $fname(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
             let h = doctype_recv(r)?;
             let v = arg_text(a, 0)?;
             let check: fn(&str) -> Result<(), Signal> = $check;
             check(&v)?;
-            let ready = with(&h, |d| match d {
-                XData::DocType { ready, .. } => *ready,
-                _ => true,
-            });
-            if !ready {
-                return unsupported(
-                    "a setter of a document type made by Create(Name) or Create(Name, Public, System) (not pinned)",
-                );
-            }
             with(&h, |d| {
-                if let XData::DocType { $field, .. } = d {
-                    *$field = v;
+                if let XData::DocType { $field, args, .. } = d {
+                    if *args != 4 {
+                        assume(Assumption::XmlDocumentTypeOptionalParts);
+                    }
+                    *$field = $value(v);
                 }
             });
             Ok(Value::Boolean(true))
         }
     };
 }
-doctype_set!(doctype_set_name, name, verify_name);
-doctype_set!(doctype_set_public, public, |_| Ok(()));
-doctype_set!(doctype_set_system, system, |_| Ok(()));
-doctype_set!(doctype_set_subset, subset, |_| Ok(()));
+doctype_set!(doctype_set_name, name, verify_name, std::convert::identity);
+doctype_set!(doctype_set_public, public, |_| Ok(()), Some);
+doctype_set!(doctype_set_system, system, |_| Ok(()), Some);
+doctype_set!(doctype_set_subset, subset, |_| Ok(()), Some);
 
 /// `XmlProcessingInstruction.Create(Target, Data)`: an empty target and `xml` raise an Argument error, a target with a blank the
 /// XML name error (corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
