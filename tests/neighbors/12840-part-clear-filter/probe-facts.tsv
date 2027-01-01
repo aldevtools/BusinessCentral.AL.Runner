@@ -27,4 +27,4 @@ find part: calls before the clear	filter+First+SetValue	corpus-pr3216:"TP PCF Pa
 find part: filter set again	keeps the row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
 find part: filter set again	drops the row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedDroppingRow_FirstIsFirstRow
 find part: filter set again	same text	corpus-pr3266:"TP PCF Filter History Tests"/Find_SameFilterAgain_ReadShowsWasher
-find part: filter set again	keeps the row as first	corpus-pr3266:"TP PCF Filter History Tests"/Find_FilterWidenedKeepingFirstRow_ReadShowsWasher
+find part: filter set again	keeps the row as first	corpus-pr3266:"TP PCF Filter History Tests"/Find_FilterTextChangedSameRows_ReadShowsWasher
