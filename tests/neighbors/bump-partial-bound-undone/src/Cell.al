@@ -1,9 +1,11 @@
 // A whole and a partial codeunit start a session whose company open writes and sleeps (al-runner undoes that open); an earlier
 // codeunit that stops names the rows and changes a number sequence. BC 28.5 keeps the rows and the keys: all four readers
-// fail there ("the row is there", "the key is there"), so they are not run here, as on main.
+// fail there ("the row is there", "the key is there"), so they are not run here, as on main. An isolated codeunit starts no
+// session there (TestStartSessionNotAllowed) and its row and key are not there: no open of it can be undone.
 table 50100 "U Flag" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 50101 "U Whole Row" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
 table 50102 "U Partial Row" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
+table 50103 "U Iso Row" { fields { field(1; K; Integer) { } } keys { key(PK; K) { Clustered = true; } } }
 
 codeunit 50100 "U Quiet"
 {
@@ -20,9 +22,15 @@ codeunit 50101 "U Open"
         Flag: Record "U Flag";
         W: Record "U Whole Row";
         P: Record "U Partial Row";
+        I: Record "U Iso Row";
     begin
         if CurrentClientType() <> ClientType::Background then
             exit;
+        if Flag.Get('I') then begin
+            if I.Insert() then;
+            IsolatedStorage.Set('U_I', 'x');
+            Sleep(1);
+        end;
         if Flag.Get('W') then begin
             if W.Insert() then;
             IsolatedStorage.Set('U_W', 'x');
@@ -47,9 +55,11 @@ codeunit 50110 "U Stopping Reader"
     var
         W: Record "U Whole Row";
         P: Record "U Partial Row";
+        I: Record "U Iso Row";
     begin
         if W.IsEmpty() then;
         if P.IsEmpty() then;
+        if I.IsEmpty() then;
         NumberSequence.Insert('U_STOPPED');
         Error('boom');
     end;
@@ -142,6 +152,68 @@ codeunit 50114 "U Partial Readers"
     procedure PartialKeyIsNotThere()
     begin
         if IsolatedStorage.Contains('U_P') then
+            Error('the key is there');
+    end;
+}
+
+// An isolated codeunit starts no session, so it has no company open to undo: BC raises TestStartSessionNotAllowed.
+codeunit 50115 "U Codeunit Iso Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure StartsAndFails()
+    var
+        Flag: Record "U Flag";
+        Id: Integer;
+    begin
+        Flag.K := 'I';
+        Flag.Insert();
+        asserterror StartSession(Id, Codeunit::"U Quiet");
+        Error('after the start: %1', GetLastErrorCode());
+    end;
+}
+
+codeunit 50116 "U Function Iso Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure StartsAndFails()
+    var
+        Flag: Record "U Flag";
+        Id: Integer;
+    begin
+        Flag.K := 'I';
+        Flag.Insert();
+        asserterror StartSession(Id, Codeunit::"U Quiet");
+        Error('after the start: %1', GetLastErrorCode());
+    end;
+}
+
+codeunit 50117 "U Iso Readers"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure IsoRowIsNotThere()
+    var
+        I: Record "U Iso Row";
+    begin
+        if not I.IsEmpty() then
+            Error('the row is there');
+    end;
+
+    [Test]
+    procedure IsoKeyIsNotThere()
+    begin
+        if IsolatedStorage.Contains('U_I') then
             Error('the key is there');
     end;
 }
