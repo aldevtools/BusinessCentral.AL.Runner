@@ -1150,7 +1150,7 @@ pub(crate) struct ReportState {
     pub(crate) set_view_filters: Vec<(
         std::rc::Weak<RefCell<RecordState>>,
         Vec<ViewFilterKey>,
-        crate::records::View,
+        GivenView,
     )>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
@@ -1211,21 +1211,37 @@ impl ReportState {
     }
 
     /// The view `rec` held right after its last `SetTableView`, if it got one.
-    pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&crate::records::View> {
+    pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&GivenView> {
         self.set_view_filters
             .iter()
             .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
             .map(|(_, _, view)| view)
     }
 
-    /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, replacing its earlier entry and dropping
-    /// those of records gone.
-    pub(crate) fn set_view_filters_of(&mut self, rec: &Rc<RefCell<RecordState>>, origin: Vec<ViewFilterKey>) {
+    /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, over the view `before`, replacing its
+    /// earlier entry and dropping those of records gone.
+    pub(crate) fn set_view_filters_of(
+        &mut self,
+        rec: &Rc<RefCell<RecordState>>,
+        origin: Vec<ViewFilterKey>,
+        before: &crate::records::View,
+    ) {
         self.set_view_filters
             .retain(|(w, _, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-        let view = crate::records::View::of(&rec.borrow());
-        self.set_view_filters.push((Rc::downgrade(rec), origin, view));
+        let given = GivenView {
+            view: crate::records::View::of(&rec.borrow()),
+            over_none: before.is_first(),
+        };
+        self.set_view_filters.push((Rc::downgrade(rec), origin, given));
     }
+}
+
+/// The view a `SetTableView` gave a data item.
+pub(crate) struct GivenView {
+    /// The view the item held right after the call.
+    pub(crate) view: crate::records::View,
+    /// Whether the item held no view before the call.
+    pub(crate) over_none: bool,
 }
 
 /// A SaveAs run, for the RunRequestPage its trigger may run (corpus pull request 1687, `reports/save_trigger_error.rs`).

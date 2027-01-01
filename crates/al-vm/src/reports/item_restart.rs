@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::records::{View, has_filter};
+use crate::state::GivenView;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_data::TableDef;
@@ -26,20 +27,26 @@ pub(super) struct LeftView {
 
 /// How a report starts, for what its own code set on the data items before the start.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ItemStart {
+pub(super) enum ItemStart<'a> {
     /// Run, RunModal or an Execute without parameters: the loss of the filters is pinned
     /// (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*).
     Run,
-    /// SaveAs or RunRequestPage without parameters.
-    Unpinned,
-    /// A start with parameters, which put views of their own on the items.
-    Parameters,
+    /// An Execute with these parameters, a SaveAs with these or none (an empty text), or a RunRequestPage without.
+    Unpinned(&'a str),
+    /// A RunRequestPage with these parameters.
+    PageParameters(&'a str),
 }
 
-impl ItemStart {
-    /// The start of a SaveAs or RunRequestPage, which gets parameters or not.
-    pub(super) fn unpinned(parameters: bool) -> Self {
-        if parameters { Self::Parameters } else { Self::Unpinned }
+impl ItemStart<'_> {
+    /// The data items the parameters name: each gets its view from them, over what it holds.
+    fn named(&self) -> Vec<String> {
+        match self {
+            Self::Run => Vec::new(),
+            Self::Unpinned(xml) | Self::PageParameters(xml) => {
+                let views = crate::pages::request::parameter_item_views(xml);
+                views.into_iter().map(|(name, _)| name).collect()
+            }
+        }
     }
 }
 
@@ -48,9 +55,12 @@ impl Session {
     /// procedure of the report set on it is gone, for Run, RunModal, Execute, SaveAs and RunRequestPage
     /// (corpus-pr3194:"QCL Item View Tests"/Plain_Caller, corpus-pr3194:"QCL Item View Tests"/Caller_Execute,
     /// corpus-pr3194:"QCL Item View Tests"/SaveAs_CallerKey, corpus-pr3194:"QCL Item View Tests"/Caller_ParametersOk,
-    /// corpus-pr3194:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3194:"QCL Start View Tests"/InitKey_Plain). Not measured,
-    /// and so as they are: the items of an extension and a start with parameters. A SaveValues report has an owner of its own
-    /// (`start_item_views`). Returns what it took and no pin covers, for `code_views_showed`.
+    /// corpus-pr3194:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3194:"QCL Start View Tests"/InitKey_Plain), and for an
+    /// Execute or SaveAs with parameters that do not name the item (corpus-pr3194:"QCL Start Param Tests"/Other_Range_Execute,
+    /// corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Execute, corpus-pr3194:"QCL Start Param Tests"/Other_Init_Save). A
+    /// RunRequestPage with parameters that do not name it is the other way round (`without_given`). An item the parameters
+    /// name and the items of an extension stay as they are. A SaveValues report has an owner of its own (`start_item_views`).
+    /// Returns what it took and no pin covers, for `code_views_showed`.
     pub(super) fn start_from_given_views(
         &mut self,
         inst: &Inst,
@@ -58,13 +68,22 @@ impl Session {
     ) -> Result<Vec<(Rec, LeftView)>, Signal> {
         let object = inst.borrow().object as usize;
         let mut taken = Vec::new();
-        if how == ItemStart::Parameters || self.object_saves_values(object) {
+        if self.object_saves_values(object) {
             return Ok(taken);
         }
-        for (slot, rec) in self.own_item_records(inst) {
-            let start = self.report.view_given_to(&rec).cloned().unwrap_or_else(View::first);
+        for (slot, rec) in self.items_not_named(inst, how) {
             let t = self.table(&rec)?;
             let mut left = View::of(&rec.borrow());
+            let given = self.report.view_given_to(&rec);
+            let start = match (how, given) {
+                (ItemStart::PageParameters(_), None) => continue,
+                (ItemStart::PageParameters(_), Some(given)) => match without_given(&left, given) {
+                    Some(own) => own,
+                    None => continue,
+                },
+                (_, Some(given)) => given.view.clone(),
+                (_, None) => View::first(),
+            };
             if unchanged(&left, &start, &t) {
                 continue;
             }
@@ -80,6 +99,32 @@ impl Session {
             taken.push((rec, LeftView { left, start }));
         }
         Ok(taken)
+    }
+
+    /// The own data items of `inst` that the parameters of the start do not name: (global slot, record).
+    fn items_not_named(&self, inst: &Inst, how: ItemStart) -> Vec<(usize, Rec)> {
+        let named = how.named();
+        let object = inst.borrow().object as usize;
+        let report = self.engine.program.objects[object].report.as_ref();
+        let is_named = |slot: usize| {
+            (report.iter().flat_map(|r| &r.items)).any(|i| i.slot == Some(slot) && named.contains(&i.name))
+        };
+        let mut items = self.own_item_records(inst);
+        items.retain(|&(slot, _)| !is_named(slot));
+        items
+    }
+
+    /// Refuses the run after a refused close of a RunRequestPage with `parameters` when a data item they do not name got a view from
+    /// SetTableView that `without_given` does not serve: no cell measured it. Main refused every such run.
+    pub(super) fn refuse_given_view_unmeasured(&self, inst: &Inst, parameters: Option<&str>) -> Result<(), Signal> {
+        let Some(xml) = parameters else { return Ok(()) };
+        let unmeasured = |(_, rec): &(usize, Rec)| (self.report.view_given_to(rec)).is_some_and(|g| !g.measured());
+        if (self.items_not_named(inst, ItemStart::PageParameters(xml)).iter()).any(unmeasured) {
+            return unsupported(
+                "a refused close of a RunRequestPage with parameters, with a SetTableView of a key, a direction or marks, or over a view the item had (not pinned)",
+            );
+        }
+        Ok(())
     }
 
     /// Passes the run through the assumption when a view `start_from_given_views` took away would have shown: the
@@ -160,6 +205,25 @@ impl LeftView {
                 .chain(start.filters.iter().filter(|f| !holds(&left.filters, f)))
                 .any(|f| same_on_field(&now.filters, &start.filters, f))
     }
+}
+
+impl GivenView {
+    /// Whether the cells of a RunRequestPage with parameters measured it: filters of group 0, on an item that held no view.
+    fn measured(&self) -> bool {
+        self.over_none && self.view.only_filters() && self.view.filters.iter().all(|f| f.group == 0)
+    }
+}
+
+/// The view a data item that a RunRequestPage's parameters do not name starts with: `left` without the filters SetTableView `given`
+/// it. What the report's code set after that stays (corpus-pr3194:"QCL Start Param Tests"/Other_View_Leave,
+/// corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Leave, corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Ok,
+/// corpus-pr3194:"QCL Start Param Tests"/Other_ViewReset_Leave). `None` for a given view no cell measured: it stays, as before.
+fn without_given(left: &View, given: &GivenView) -> Option<View> {
+    given.measured().then(|| {
+        let mut own = left.clone();
+        own.filters.retain(|f| !holds(&given.view.filters, f));
+        own
+    })
 }
 
 /// Whether `left` is the view `start` itself.

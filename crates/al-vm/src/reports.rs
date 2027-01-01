@@ -1238,6 +1238,7 @@ impl Session {
             .iter()
             .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
+        let before = crate::records::View::of(&t);
         t.filters = v.filters.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
@@ -1248,7 +1249,7 @@ impl Session {
             t.take_mark_set(&v);
         }
         drop(t);
-        self.report.set_view_filters_of(&target, origin);
+        self.report.set_view_filters_of(&target, origin, &before);
         self.callers_item_view(inst, &target);
         Ok(())
     }
@@ -1473,7 +1474,7 @@ impl Session {
         self.taken_starts(inst, shows_page);
         let how = match save_as {
             None if !given => ItemStart::Run,
-            _ => ItemStart::unpinned(given),
+            _ => ItemStart::Unpinned(save_as.or(execute_parameters.as_deref()).unwrap_or("")),
         };
         let mut run = self.report_prepare(inst, schema, !shows_page, how)?;
         run.dataset = save_as.is_some();

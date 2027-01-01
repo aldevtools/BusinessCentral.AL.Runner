@@ -121,7 +121,8 @@ impl Session {
             return Ok(String::new());
         }
         self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
-        let run = self.report_prepare(inst, schema, false, ItemStart::unpinned(call.seed.is_some()))?;
+        let how = (call.seed.as_deref()).map_or(ItemStart::Unpinned(""), ItemStart::PageParameters);
+        let run = self.report_prepare(inst, schema, false, how)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
@@ -146,7 +147,10 @@ impl Session {
         match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
-            (RequestClosed::Vetoed, _) => self.report_run_vetoed(&run, schema, enters),
+            (RequestClosed::Vetoed, _) => {
+                self.refuse_given_view_unmeasured(inst, call.seed.as_deref())?;
+                self.report_run_vetoed(&run, schema, enters)
+            }
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }

@@ -33,6 +33,19 @@ impl View {
         }
     }
 
+    /// Whether this is the view of a record nothing touched.
+    pub(crate) fn is_first(&self) -> bool {
+        self.filters.is_empty() && self.only_filters()
+    }
+
+    /// Whether nothing but filters was set on this view.
+    pub(crate) fn only_filters(&self) -> bool {
+        (self.filter_group, self.key, self.ascending, self.field_descending) == (0, 0, true, 0)
+            && self.adhoc.is_none()
+            && !self.marked_only
+            && self.marks.is_empty()
+    }
+
     /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
     fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         self.filter_group == other.filter_group && self.selects_as(other, t)
