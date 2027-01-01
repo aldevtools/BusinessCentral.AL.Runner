@@ -585,7 +585,8 @@ codeunit 51807 "Stopped Starter"
 }
 
 /// A partial codeunit that did not reach its Rename, of a parent of each kind of related row. `{objects}` holds the record
-/// that is renamed. One codeunit per reader: a test after a refused one of its codeunit is refused with it.
+/// that is renamed, `{audits}` and `{asks}` name the audit tables ([`renames`]). One codeunit per reader: a test after a
+/// refused one of its codeunit is refused with it.
 const RENAMES: &str = r#"
 table 2000000068 "Record Link" { fields { field(1; "Link ID"; Integer) { } } keys { key(PK; "Link ID") { } } }
 table 51850 "Parent" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
@@ -608,8 +609,8 @@ codeunit 51806 "Partial Renamer"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     [Test] procedure StopsBeforeTheRename()
-    var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
-    begin if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then; Error('stop'); Holder.Renames(); end;
+    var {audits} Holder: Codeunit Holder;
+    begin {asks} Error('stop'); Holder.Renames(); end;
 }
 codeunit 51846 "Key Audit Reader"
 {
@@ -633,6 +634,61 @@ codeunit 51848 "No Audit Reader"
     [Test] procedure ReadsNoAudit() var A: Record "No Audit"; begin if A.IsEmpty() then; end;
 }
 "#;
+
+/// The outcomes of [`RENAMES`] with `objects`, its partial codeunit naming the audit tables or not (`named`).
+fn renames(objects: &str, named: bool) -> Vec<(String, Outcome)> {
+    let (audits, asks) = match named {
+        true => (
+            r#"KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit";"#,
+            "if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then;",
+        ),
+        false => ("", ""),
+    };
+    let more = (RENAMES.replace("{objects}", objects).replace("{audits}", audits)).replace("{asks}", asks);
+    outcomes_of("Partial Row", "", "", &more)
+}
+
+/// The partial codeunit does not name the audit tables. BC raises no event for the related rows of a Rename in the session
+/// company, and main asked no related row's subscriber: what only such a subscriber writes refuses a reader when an
+/// earlier codeunit changed it (then it is in the carry), never otherwise. A carried table that nothing of the partial
+/// codeunit can write stays known.
+#[test]
+fn what_only_a_related_rows_subscriber_writes_refuses_a_reader_only_when_the_carry_holds_it() {
+    for (company, switch) in [
+        ("the session company", ""),
+        ("another company", "if P.ChangeCompany('OTHER') then;"),
+    ] {
+        for (wrote, writes) in [(false, ""), (true, "KA.Insert(); FA.Insert(); NA.Insert(); Commit();")] {
+            let objects = format!(
+                r#"codeunit 51851 Helper {{ var P: Record Parent;
+                procedure Switch() begin {switch} end;
+                procedure Renames() begin P.Rename('B'); end; }}
+                codeunit 51852 Holder {{ SingleInstance = true; var H: Codeunit Helper;
+                procedure Switch() begin H.Switch(); end;
+                procedure Renames() begin H.Renames(); end; }}
+                codeunit 51805 "Earlier Whole" {{ Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = Disabled;
+                [Test] procedure RunsWhole()
+                var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
+                begin Holder.Switch(); {writes} end; }}"#
+            );
+            let o = renames(&objects, false);
+            let shape = format!("{company}, written before: {wrote}");
+            assert_eq!(outcome(&o, "RunsWhole"), &Outcome::Pass, "{shape}: {o:?}");
+            assert_eq!(
+                outcome(&o, "StopsBeforeTheRename"),
+                &Outcome::Fail("stop".into()),
+                "{shape}: {o:?}"
+            );
+            for test in ["ReadsKeyAudit", "ReadsFieldAudit"] {
+                match wrote {
+                    true => not_run(&o, test),
+                    false => assert_eq!(outcome(&o, test), &Outcome::Pass, "{shape}, {test}"),
+                }
+            }
+            assert_eq!(outcome(&o, "ReadsNoAudit"), &Outcome::Pass, "{shape}");
+        }
+    }
+}
 
 /// Which company the renamed record names is not asked: an earlier codeunit can have left another one in any object that
 /// outlives it. What only the related rows' subscribers write stays not known, and a table they do not write is known.
@@ -664,7 +720,7 @@ fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscr
         ("manual subscriber", bound.to_string(), false),
         ("table global", table_global.to_string(), true),
     ] {
-        let o = outcomes_of("Partial Row", "", "", &RENAMES.replace("{objects}", &objects));
+        let o = renames(&objects, true);
         assert_eq!(
             outcome(&o, "StopsBeforeTheRename"),
             &Outcome::Fail("stop".into()),

@@ -4,6 +4,7 @@
 //! `run_codeunit_core`.
 use super::after_refused;
 use super::al_runner::run_unit;
+use super::carry_after::Unnamed;
 use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
     login_once_on_hub, own_session_id, thaw_held,
@@ -1756,7 +1757,7 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let mut unbounded = false;
+    let mut unnamed = Unnamed::default();
     let partial = unfinished.is_some() || after_refused.is_some();
     // A test runner's own triggers are not in the own reach: it keeps the full one.
     let own = |own_reach, known: fn(&_, &_) -> bool| match runner_disabled {
@@ -1772,13 +1773,13 @@ fn carry_disabled(
     };
     let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
     if let Some((reach, measured)) = &reach {
-        // The tables the codeunit names bound what it left, unless a routine may write one it does not name: then the
-        // measured reach does, when there is one.
-        let unnamed = |r| super::not_run_link::writes_unbounded(engine, lowered, object, r);
-        unbounded = unfinished.is_some() && routines.clone().any(unnamed);
-        if unbounded && *measured {
-            tables.extend(&reach.writes);
-            unbounded = false;
+        // The tables the codeunit names bound what it left, unless a routine may write one it does not name.
+        let writes_unnamed = |r| super::not_run_link::writes_unbounded(engine, lowered, object, r);
+        if unfinished.is_some() && routines.clone().any(writes_unnamed) {
+            unnamed = match *measured {
+                true => Unnamed::Only(reach.writes.clone()),
+                false => Unnamed::Any,
+            };
         }
         let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
@@ -1823,7 +1824,7 @@ fn carry_disabled(
             BTreeSet::new()
         },
         tables,
-        unbounded,
+        unnamed,
         unfinished,
         storage_why,
         unpinned: left.unpinned,
@@ -2211,11 +2212,9 @@ pub(crate) struct Carried {
     /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
     /// `tables`.
     pub unknown: BTreeSet<u32>,
-    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::writes_unbounded`: a part of
-    /// its reach is not known or writes a table not known statically, such as through a RecordRef), or a discovery pass
-    /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
-    /// those later links add included (`carry_after.rs` `follow`): main's answer.
-    pub unbounded: bool,
+    /// What a link that did not run to its end may have written beside the tables it names. Such a table counts as not
+    /// known when it is in `tables`, those later links add included (`carry_after/unnamed.rs` `unknown_tables`).
+    pub unnamed: Unnamed,
     /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
     /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub storage: al_vm::StorageSet,
@@ -2260,7 +2259,7 @@ impl Carried {
             tables: BTreeSet::new(),
             unfinished: None,
             unknown: BTreeSet::new(),
-            unbounded: false,
+            unnamed: Unnamed::default(),
             storage: Default::default(),
             unpinned: Default::default(),
             storage_by_reach: false,

@@ -50,7 +50,7 @@
 //! full reach.
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
-//! ([`writes_unbounded`], `Carried::unbounded`). A codeunit whose own reach bounds it leaves no such carry: a table that
+//! ([`writes_unbounded`], `Carried::unnamed`). The own reach of a codeunit, when it is measured, bounds it: a table that
 //! only a company open names, and that a whole earlier codeunit wrote, then keeps main's answer (issue 12163).
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
@@ -60,6 +60,7 @@
 //! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`, `note_opened`.
 
 use super::blocked::tables_touched;
+use super::carry_after::Unnamed;
 use super::run::Carried;
 use super::written::{
     ReachFacts, ReachIndex, call_reach_facts, reach_facts, reach_with_related_rows, state,
@@ -220,7 +221,7 @@ fn writes_bounded(f: &ReachFacts) -> bool {
 
 /// Whether routine `r` of object `oi` may write a table that neither its reach nor its record slots name
 /// ([`writes_bounded`]): the tables a carry names for it when it did not run to its end (`blocked::tables_touched`) do
-/// not bound what it left (`Carried::unbounded`).
+/// not bound what it left (`Carried::unnamed`).
 pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, r: usize) -> bool {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     !writes_bounded(&reach_facts(&engine.events, lowered, &index, oi, r))
@@ -346,7 +347,8 @@ pub(super) fn own_reach_that_bounds(
 /// What a codeunit under Disabled isolation that ran in part can leave otherwise than BC's run of it did: its full static
 /// reach when that is bounded and changes no other state, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
 /// `true` with it; without that the full reach. Both with the subscribers of the related rows of a Rename
-/// ([`reach_with_related_rows`]): the answer only takes off what the codeunit may have changed.
+/// ([`reach_with_related_rows`]): the answer only takes tables and stores off what the codeunit may have changed, and a
+/// table that only this reach names is not added (`carry_after/unnamed.rs`).
 pub(super) fn partial_reach(
     (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
     oi: usize,
@@ -447,7 +449,7 @@ pub(super) fn not_run_link(
         .filter(|s| s.onrun_only == onrun_only);
     let own = own.map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
-    // name is not (`Carried::unbounded`).
+    // name is not (`Carried::unnamed`).
     let (mut tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
         let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
@@ -501,7 +503,7 @@ pub(super) fn not_run_link(
         baseline: None,
         unknown: tables.clone(),
         tables,
-        unbounded,
+        unnamed: Unnamed::any_if(unbounded),
         unfinished: Some(reason.clone()),
         unpinned: left.clone(),
         storage_why: (!left.is_empty()).then_some(reason),

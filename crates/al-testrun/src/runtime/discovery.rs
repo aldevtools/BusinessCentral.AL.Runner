@@ -32,6 +32,7 @@
 //! `run_pass`, `refuse_after_pass`.
 
 use super::blocked::tables_touched;
+use super::carry_after::Unnamed;
 use super::chain_walk::Link;
 use super::run::Carried;
 use super::written::{ReachFacts, ReachIndex, reach_facts};
@@ -417,7 +418,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.baseline = Some(b);
     left.tables.clear();
     left.unknown.clear();
-    left.unbounded = false;
+    left.unnamed = Unnamed::default();
     left.as_started = false;
     if !left.storage.is_empty() {
         left.unpinned = left.storage.clone();
@@ -452,7 +453,7 @@ pub(super) fn run_pass(
     });
     let mut touched = BTreeSet::new();
     // The Company Triggers subscribers' writes are not in `tables`, and neither are those of a refused OnRun whose reach
-    // may write a table it does not name (`Carried::unbounded`).
+    // may write a table it does not name (`Carried::unnamed`).
     let mut unbounded = company_open_wrote;
     for &oi in objects {
         let obj = &lowered.program.objects[oi];
@@ -542,7 +543,7 @@ pub(super) fn run_pass(
             BTreeSet::new()
         },
         tables,
-        unbounded,
+        unnamed: Unnamed::any_if(unbounded),
         storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,
         storage,
@@ -592,7 +593,7 @@ pub(super) fn not_known(why: &str) -> Carried {
     );
     Carried {
         unfinished: Some(why.clone()),
-        unbounded: true,
+        unnamed: Unnamed::Any,
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
         changeable: al_vm::StorageKinds::ALL,
