@@ -12,3 +12,5 @@ NB ET Tests::Rows_From_The_28_Series_On	ASSUMED other-company-empty-tables,ran-a
 NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR 3181)	27
 NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR 3181)	28
 NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
+NB ET Tests::Swept_Empty_Table_After_The_Session	ASSUMED ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
+NB ET Tests::Table_With_Rows_In_A_Remade_Company	ASSUMED other-company-empty-tables,ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
