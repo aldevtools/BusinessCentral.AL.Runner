@@ -18,3 +18,4 @@ session language	cells	1033
 OnQueryClosePage form	no-shape	the gate reads the answer, not the form (corpus PR 3186, Src_ cells); the answer is al-sema query_close_answer
 group around a control	no-shape	the gate skips group controls, a group holds no value
 app of the report	no-shape	BC does not tell the app of a report apart (CLAUDE.md rule 3)
+filter or mark on Rec	cells	none

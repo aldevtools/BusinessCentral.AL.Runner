@@ -55,3 +55,5 @@ report event subscriber	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_T
 report event subscriber	subscriber	NOT MEASURED
 session language	1033	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
 session language	other	NOT MEASURED
+filter or mark on Rec	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+filter or mark on Rec	set	NOT MEASURED

@@ -23,6 +23,7 @@ codeunit 77190 "NB RS Log"
         Raise: Boolean;
         RefuseFirst: Boolean;
         WriteRow: Boolean;
+        OneRowFilter: Boolean;
 
     procedure Start(NewRows: Integer; NewMay: Boolean; NewRaise: Boolean)
     begin
@@ -32,6 +33,18 @@ codeunit 77190 "NB RS Log"
         Raise := NewRaise;
         RefuseFirst := false;
         WriteRow := false;
+        OneRowFilter := false;
+    end;
+
+    // The page sets a filter that leaves its first row.
+    procedure FilterToOne()
+    begin
+        OneRowFilter := true;
+    end;
+
+    procedure Filters(): Boolean
+    begin
+        exit(OneRowFilter);
     end;
 
     // MayClose answers false once, then what Start set.
@@ -159,6 +172,8 @@ report 77191 "NB RS Rows"
                 Rec.Insert();
             end;
             if Rec.FindFirst() then;
+            if Log.Filters() then
+                Rec.SetRange(Code, Rec.Code);
         end;
 
         trigger OnQueryClosePage(CloseAction: Action): Boolean

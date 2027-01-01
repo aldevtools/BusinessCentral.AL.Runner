@@ -63,6 +63,15 @@ codeunit 77191 "NB RS Tests"
 
     [Test]
     [HandlerFunctions('RowsHandler')]
+    procedure SeveralRowsFilteredToOne()
+    begin
+        Log.Start(3, true, false);
+        Log.FilterToOne();
+        Report.Run(Report::"NB RS Rows");
+    end;
+
+    [Test]
+    [HandlerFunctions('RowsHandler')]
     procedure QueryCloseRaises()
     begin
         Log.Start(1, true, true);

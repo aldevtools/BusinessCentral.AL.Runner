@@ -42,7 +42,7 @@ impl Session {
     }
 
     /// Whether the platform's Cancel of the page `st`, which has a source table and which the handler returned from, is measured:
-    /// a processing-only report, no extension and no SaveValues, and either
+    /// a processing-only report, no extension and no SaveValues, no filter or mark on Rec, and either
     /// - the handler only read and set fields (corpus PR 2892, `RequestPageLeftOpen_*`; `AsBoolean()` is a read like `Value()`:
     ///   test codeunit "LT Y42 Rx Request Page" of the corpus, not yet pinned): a temporary table with one row
     ///   (`TempRow`, `TempVariable`) or none (`TempNoRow`), or a stored one with one row (`DbRow`, `DbTableCode`);
@@ -71,12 +71,18 @@ impl Session {
         let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
         let current_row_trigger = self.declares(st, "onaftergetcurrrecord");
         let cursor = st.borrow().cursor;
-        let measured = match (cursor, rows) {
-            (Cursor::Row, Value::Integer(1)) if pressed => temporary && !current_row_trigger,
-            (Cursor::Row, Value::Integer(1)) => temporary || !current_row_trigger,
-            (Cursor::None, Value::Integer(0)) => temporary && !current_row_trigger && !pressed,
-            _ => false,
+        // No cell has a filter or a mark on Rec, which would hide rows from the count.
+        let unfiltered = {
+            let r = rec.borrow();
+            r.filters.is_empty() && r.marks.is_empty() && !r.marked_only
         };
+        let measured = unfiltered
+            && match (cursor, rows) {
+                (Cursor::Row, Value::Integer(1)) if pressed => temporary && !current_row_trigger,
+                (Cursor::Row, Value::Integer(1)) => temporary || !current_row_trigger,
+                (Cursor::None, Value::Integer(0)) => temporary && !current_row_trigger && !pressed,
+                _ => false,
+            };
         if measured {
             assume(Assumption::RequestPageSourceTable);
         }
