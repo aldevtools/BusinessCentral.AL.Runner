@@ -87,3 +87,6 @@ pub(crate) fn mark_served(marks: HitBits) {
     assumptions::assume(Assumption::DisabledLoginApplicationAreas);
     assumptions::add_hit_bits(marks);
 }
+
+#[cfg(test)]
+mod tests;

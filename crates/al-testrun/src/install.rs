@@ -2054,7 +2054,7 @@ fn own_login(
 /// had. Pinned: WorkDate in the test codeunit's OnRun and in its first test is that date in a demo company with G/L
 /// entries (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart, al-runner issue 5743); install code still sees today
 /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
-/// application areas) does not run here, as before. Without the codeunit, or in a session without a client, nothing changes.
+/// application areas) is not here; the areas have their own step (`login_areas.rs`). No codeunit or client: no change.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers
     // GuiAllowed with false is assumed (`no-client-session`): the session marks its WorkDate reads when there is login

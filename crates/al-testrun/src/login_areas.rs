@@ -2,8 +2,8 @@
 //! with `Application Area Mgmt. Facade`.SetupApplicationArea() (codeunit 9179), right after it sets WorkDate
 //! (`install::login_work_date`). Run only for a test codeunit under Disabled isolation on BC's TestRunnerHub, the one
 //! runner that does not empty the areas again (al-vm `login_areas.rs`, assumption `disabled-login-application-areas`);
-//! in every other run nothing can read what it sets. Entry point: [`set_up`], called by `install::login_work_date`'s
-//! callers through `install::test_session_company_open`.
+//! in every other run the step is left out. Entry point: [`set_up`], called by `install::test_session_company_open`
+//! after the company-open subscribers.
 
 use al_sema::check::demand::{AREA_FACADE, LOGIN_AREAS};
 use al_sema::lower::Lowered;
