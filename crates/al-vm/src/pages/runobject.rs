@@ -80,6 +80,7 @@ impl Session {
             .routines
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
+        let mut passed = None;
         let inst = match obj.rec_slot {
             Some(slot) => {
                 let wants = match &obj.globals[slot].ty {
@@ -93,6 +94,7 @@ impl Session {
                 if rec.borrow().table != wants {
                     return unsupported("RunObject of a codeunit whose TableNo is not the host's source table");
                 }
+                passed = Some(self.row_key(&rec)?);
                 self.enter_record(cu, rec, None)?.0
             }
             None => self.instance(cu),
@@ -101,7 +103,7 @@ impl Session {
             self.call(cu, on_run, inst, Vec::new())?;
         }
         // What the codeunit did to the host's row is shown like the effects of an OnAction.
-        self.settle_after_action(st)?;
+        self.settle_after_codeunit(st, passed)?;
         // A list whose edit was saved before the codeunit reads its rows again first, then its row as below
         // (pages/actions/Y45SaveBeforeAction.al:431 List_SetName_RunObjectCodeunit `cu H1 ...;R H1;R H2;R H1;R H1;C H1`).
         // A Document host saved that way reads its parts after its row (:670 Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).

@@ -604,6 +604,7 @@ impl Session {
         self.page_record_refusal(st, record.as_ref(), has_source)?;
         let record = self.record_without_its_view(st, record)?;
         note_handed_primary(st, record.as_ref());
+        self.note_given_record(st, record.as_ref());
 
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);

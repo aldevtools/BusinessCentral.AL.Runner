@@ -2824,7 +2824,10 @@ impl Session {
         }
         let vetoed_in_handler = st.borrow_mut().close.take_test_vetoed_in_handler();
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
-        if modal && (vetoed_in_handler || closed_in_handler && !self.relation_closed_in_handler(&st)) {
+        if modal
+            && (vetoed_in_handler
+                || closed_in_handler && !self.relation_closed_in_handler(&st) && !self.relation_closes_kept_page(&st))
+        {
             return self.closed_in_modal_handler(&st, vetoed_in_handler);
         }
         self.close_page_left_open(&st, modal)?;
