@@ -1757,7 +1757,8 @@ impl Session {
             return Ok(());
         }
         if !Rc::ptr_eq(&a, &b) {
-            a.borrow_mut().take_buffer(&b.borrow());
+            a.borrow_mut()
+                .take_buffer(&b.borrow(), al_builtins::marks::Transfer::PageRun);
         }
         let r = (|| {
             self.populate_current(&host)?;
@@ -2546,7 +2547,7 @@ impl Session {
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
                 let rec = self.page_rec(st);
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 !matches!(
                     self.record_op(RecordOp::FindFirst, &probe, &mut [])?,

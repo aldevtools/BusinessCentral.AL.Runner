@@ -11,7 +11,8 @@
 //! | `Disabled` | nothing is undone, not even across codeunits, but a failed test's writes since its last `Commit()` | corpus PR 735 (IsolProbeWriter, IsolProbeReader, SdIsolCommitError, SdIsolCommitReader under runner 61304) |
 //!
 //! BC's TestRunnerHub (the corpus CI on BC 28 and later, for a codeunit without handlers) takes the isolation from the
-//! test codeunit's `RequiredTestIsolation` instead (`RunOptions::required_isolation`). There a `Commit()` inside a test
+//! test codeunit's `RequiredTestIsolation` instead (`RunOptions::required_isolation`; which codeunits go there:
+//! `RunOptions::hub_by_ci_script`). There a `Commit()` inside a test
 //! is an inner commit: Function still returns the next test to the start, Codeunit still undoes everything when the
 //! codeunit ends, and Disabled keeps everything for the later codeunits (corpus
 //! the file header of corpus:"LT QU Codeunit A").

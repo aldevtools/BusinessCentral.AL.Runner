@@ -165,7 +165,7 @@ impl Session {
         {
             return Ok(upper.as_ref().and_then(key_number));
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let mut args = lower.to_vec();
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &probe, &mut args)?, Value::Boolean(true)) {
@@ -258,7 +258,7 @@ impl Session {
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
             return Ok(None);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::FindLast, &probe, &mut [])?,
@@ -278,7 +278,7 @@ impl Session {
             return Ok(None);
         };
         let ty = table.fields[last].ty.clone();
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let fields = rec.borrow().fields.clone();
             let mut p = probe.borrow_mut();

@@ -57,7 +57,7 @@ impl Session {
         if !reads_outside_view(st, PageMethod::Close) {
             return Ok(());
         }
-        let mut row = self.page_rec(st).borrow().clone();
+        let mut row = self.page_rec(st).borrow().working_copy();
         row.filters.clear();
         self.ret_used = true;
         let found = self.record_op(

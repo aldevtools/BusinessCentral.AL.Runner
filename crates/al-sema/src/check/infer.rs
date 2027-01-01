@@ -1719,7 +1719,7 @@ impl<'a> Checker<'a> {
                 for (i, a) in args.iter().enumerate() {
                     // On a receiver outside the workspace, a bare name may be one of
                     // its fields: resolve it if we can, but never report it.
-                    if unknown_callee && a.kind() == NameRef {
+                    if unknown_callee && a.kind() == NameRef && !self.add_in_procedure_argument(sc, node, callee, a) {
                         let t = match self.lookup_name(sc, a) {
                             Some(E::Val(t)) => t,
                             _ => Ty::Unknown,
