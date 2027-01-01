@@ -125,6 +125,12 @@ saved first: host PageType	Document	corpus-pr3214:"RPM Create Part Typed Later"/
 saved first: host PageType	List	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_D
 saved first: call before the typed value	none	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A
 saved first: call before the typed value	host action	corpus-pr3214:"RPM Create Part Typed Later"/Z_F_A
+saved first: record handed to Page.Run	persistent	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A
+saved first: record handed to Page.Run	temporary	corpus-pr3214:"RPM Create Part Typed Later"/T_Plain
+saved first: OnModifyRecord	none	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA
+saved first: OnModifyRecord	page, answers true	corpus-pr3214:"RPM Create Part Typed Later"/R_Mod
+saved first: OnModifyRecord	page, answers false	corpus-pr3214:"RPM Create Part Typed Later"/R_ModF
+saved first: OnModifyRecord	page extension	corpus-pr3214:"RPM Create Part Typed Later"/R_Ext
 blank key rows: refused call	List SetValue that stores the new row	corpus-pr3214:"RPM Create Part Typed Later"/Y_L_HM
 blank key rows: refused call	List action on a new or edited row	corpus-pr3214:"RPM Create Part Typed Later"/Z_L_A
 blank key rows: refused call	Document store after an action on the untouched row	corpus-pr3214:"RPM Create Part Typed Later"/Q_F_I

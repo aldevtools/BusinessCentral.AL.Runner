@@ -43,5 +43,7 @@ saved first: opening	cells	RunPageMode = Create|Page.Run with id and record
 saved first: part place	cells	FactBox part|content part
 saved first: host PageType	cells	Document
 saved first: call before the typed value	cells	none|host action
+saved first: record handed to Page.Run	no-shape	the gate does not read it; a persistent and a temporary record answer the same
+saved first: OnModifyRecord	no-shape	the gate does not read it; the trigger runs before the store and its false answer stops the store
 blank key rows: refused call	cells	List SetValue that stores the new row|List action on a new or edited row|Document store after an action on the untouched row|action outside the Create filters
 part save called by	cells	OnValidate of the part|OnValidate of a page variable of the part|OnValidate of a host control
