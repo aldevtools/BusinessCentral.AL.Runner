@@ -162,11 +162,27 @@ report 61023 "QPV Printing"
             State: Codeunit "QPE State";
         begin
             State.Log('Q');
-            Ok := true;
             Clear(Ok);
         end;
     }
 
     var
         Choice: Text;
+}
+
+report 61024 "QPV Source"
+{
+    ProcessingOnly = true;
+}
+
+codeunit 61092 "QPV Substitute"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure OnSubstituteReport(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    begin
+        if ReportId = Report::"QPV Source" then
+            NewReportId := Report::"QPV Report";
+    end;
 }

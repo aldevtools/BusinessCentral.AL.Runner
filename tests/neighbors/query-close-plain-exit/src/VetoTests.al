@@ -39,6 +39,18 @@ codeunit 61091 "QPV Tests"
 
     [Test]
     [HandlerFunctions('Leave')]
+    procedure Substituted_Leave()
+    var
+        Substitute: Codeunit "QPV Substitute";
+    begin
+        Start('', '');
+        BindSubscription(Substitute);
+        Report.Run(Report::"QPV Source");
+        Vetoed('Q;Pre;R;R;Post;');
+    end;
+
+    [Test]
+    [HandlerFunctions('Leave')]
     procedure Params_Leave()
     var
         Text: Text;

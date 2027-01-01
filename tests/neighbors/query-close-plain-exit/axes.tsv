@@ -18,3 +18,4 @@ request page extension	cells	none|OnQueryClosePage alone
 handler end	rule
 report dataset	rule
 extension answer	rule
+report substituted	rule

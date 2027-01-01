@@ -68,3 +68,5 @@ report dataset	data items	corpus-pr3194:"QCL Ext Tests"/Params_Leave
 report dataset	none	corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave
 extension answer	all Yes	corpus-pr3194:"QCL Ext Tests"/YesModal_Leave
 extension answer	one No	corpus-pr3194:"QCL Ext Tests"/Base_Leave
+report substituted	by SubstituteReport	corpus-pr3194:"QCL Subst Tests"/Run_Leave_No
+report substituted	no	corpus-pr3194:"QCL Ext Tests"/VariableRun_OK
