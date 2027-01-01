@@ -5,8 +5,10 @@
 //! reports, through a record, Rec, xRec, a codeunit, an interface, a query and a TestPage, and for a namespace segment in code
 //! (`Database::Ns.If."T"`). After `::`: an enum variable, an enum type, an option field, an option variable, a case label and
 //! an object id; `in` there is pinned by corpus must-not-compile 3158-3160 (issue 7803). alc's recovery after it is not
-//! reproduced. A quoted name compiles, and so do the other words (`Local`, `Key`, `Area`, `Value`). A namespace segment that
-//! is such a word compiles in `namespace`, `using` and a variable's type, which are not code. The expressions the AL compilers
+//! reproduced. A quoted name compiles, and so do the other words (`Local`, `Key`, `Area`, `Value`). A namespace segment in
+//! `namespace`, `using` and a variable's type is not code and is not judged here. No corpus case holds one; measured only with
+//! the AL compilers of every supported major, 23 of the 32 words compile there, and `begin`, `end`, `event`, `false`, `of`,
+//! `procedure`, `trigger`, `true` and `var` do not. The expressions the AL compilers
 //! parse from properties and section arguments ([`EXPRESSIONS`]: `Visible = Rec.If > 0;`, `field(Shown; Rec.If)`) are judged
 //! the same way, from their own tokens (issue 8650): the workspace turns them into synthetic routines, which the walk of
 //! routines skips. Other properties keep compiling: StyleExpr, and TableRelation and CalcFormula, which reject only some

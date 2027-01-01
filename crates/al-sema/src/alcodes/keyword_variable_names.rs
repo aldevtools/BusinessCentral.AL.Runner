@@ -4,7 +4,8 @@
 //! - As the first name of a declaration every one of them is rejected (`begin`, `end`, `of`, `procedure`, `trigger` and
 //!   `var` the parser already does not take as one).
 //! - As a later name of the list (`Other, Key: Integer;`) every one of them is rejected, AL0107 at the name.
-//! - After an attribute (`[NonDebuggable] Key: Text;`) only `event`, `true` and `false` are rejected; the others compile.
+//! - As the first name after an attribute (`[NonDebuggable] Key: Text;`) only `event`, `true` and `false` are rejected; the
+//!   others compile. A later name of that declaration (`[NonDebuggable] Other, Key: Text;`) is rejected as in any list.
 //!
 //! The code and text are those of the first diagnostic alc gives at the name, which depend on the section, on whether an
 //! earlier declaration stands in it, and on the word (the tables below); alc's recovery after it is not reproduced. One

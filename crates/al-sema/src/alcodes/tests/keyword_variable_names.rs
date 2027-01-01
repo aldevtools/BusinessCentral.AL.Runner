@@ -204,6 +204,11 @@ fn an_attributed_declaration() {
         assert_eq!(diags(&global_var(&decl), w), global, "global {w}");
         assert_eq!(diags(&proc_var(&decl), w), local, "procedure {w}");
         assert_eq!(diags(&trigger_var(&decl), w), local, "trigger {w}");
+        // A later name of the declaration: the rule of a list, also for the words that compile as the first name.
+        let list = format!("        [NonDebuggable]\n        Other, {w}: Text;\n");
+        for src in [global_var(&list), proc_var(&list), trigger_var(&list)] {
+            assert_eq!(diags(&src, w), one(AL0107, "@word"), "list {w} {src}");
+        }
     }
     // Two attributes: AL0303 at the first.
     let two = "        [NonDebuggable]\n        [SecurityFiltering(SecurityFilter::Filtered)]\n        Event: Record Customer;\n";
