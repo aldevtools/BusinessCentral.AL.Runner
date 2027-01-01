@@ -32,6 +32,18 @@ pub(super) fn format_decimal_field(
     if no_maximum && FieldKind::of_mode(mode) == FieldKind::DecimalPlaces {
         return field_over_plain(ctx, args);
     }
+    // A unit amount without an expression shows its two fewest places under a format number too, measured from BC 28 and for
+    // a value of fewer places. Any other value keeps every digit.
+    let fewer = matches!(args.first(), Some(Value::Decimal(d)) if d.normalize().scale() < 2);
+    let by_string = matches!(args.get(2), Some(Value::Text(_) | Value::Code(_)));
+    if FieldKind::of_mode(mode) == FieldKind::UnitAmount
+        && !by_string
+        && fewer
+        && ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28)
+    {
+        args[4] = Value::Integer(3);
+        return field_over_plain(ctx, args);
+    }
     decimal_field_by_places(ctx, r, args)
 }
 

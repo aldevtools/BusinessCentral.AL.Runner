@@ -597,6 +597,10 @@ impl Lowerer<'_> {
             // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
             // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
+            // A constant currency code of an amount: the currency's places win. A constant type 10 format beside `a :`: the format
+            // wins (assumption `decimal-field-places-source`).
+            (Some("1"), Some(_)) => None,
+            (Some("10"), Some(e)) if e.starts_with('\'') && prop("DecimalPlaces").is_some_and(|p| p.ends_with(':')) => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
                  with a blank AutoFormatExpression is)",
@@ -663,7 +667,7 @@ impl Lowerer<'_> {
                 .find(|(k, _)| k.eq_ignore_ascii_case(n))
                 .map(|(_, v)| v.trim().to_string())
         };
-        let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
+        let digits = |p: &str| al_builtins::pagefmt::parse_format_places(p).is_some();
         // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
         if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
             return Some(("2:2".into(), 3));
@@ -691,7 +695,15 @@ impl Lowerer<'_> {
         let expr = prop("AutoFormatExpression");
         let auto_formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10")) && expr.is_some();
         let held = if auto_formatted { 3 } else { 0 };
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
+        // Beside `DecimalPlaces`: a constant currency code of an amount gives the places when it runs, a constant type 10 format
+        // gives its own, and a unit amount keeps its places beside `a :` (assumption `decimal-field-places-source`).
+        let minimum_only = prop("DecimalPlaces").is_some_and(|p| p.ends_with(':'));
+        let kind = prop("AutoFormatType");
+        if kind.as_deref() == Some("1") && expr.is_some() {
+            return None;
+        }
+        let wins = minimum_only && matches!(kind.as_deref(), Some("2" | "10"));
+        if let Some(p) = prop("DecimalPlaces").filter(|p| !wins && digits(p)) {
             return Some((p.replace(' ', ""), held));
         }
         match prop("AutoFormatType").as_deref() {
@@ -699,7 +711,7 @@ impl Lowerer<'_> {
                 let text = expr?;
                 let rest = text.split("<Precision,").nth(1)?;
                 let p = rest.split('>').next()?.trim().to_string();
-                digits(&p).then_some((p, 3))
+                digits(&p).then_some((p, if minimum_only { 4 } else { 3 }))
             }
             Some("1") if expr.is_none() => Some(("2:2".into(), 1)),
             Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 3)),
