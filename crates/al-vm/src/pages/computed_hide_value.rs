@@ -1,6 +1,6 @@
 //! `TestField.HideValue()` of a control whose `HideValue` is an expression, on the measured shapes (al-runner issue 12839,
-//! assumption `computed-hide-value`). BC answers the expression for the row the TestPage stands on, with the page variables as
-//! the triggers left them (corpus-pr3208:"HVC Computed HideValue Tests"). Every other shape keeps the refusal of
+//! assumption `computed-hide-value`). BC answers an expression over fields of Rec for the row the TestPage stands on
+//! (corpus-pr3208:"HVC Computed HideValue Tests"). Every other shape, a page variable too, keeps the refusal of
 //! `client_xor_hide_value`. Entry point: `computed_hide_value`.
 use super::*;
 use crate::pages::pinned_shape::TestCall;
@@ -47,15 +47,12 @@ impl Session {
                 .is_some_and(|g| g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty()),
             _ => false,
         };
-        let Some(reads_variable) = self.hide_value_expression_measured(st, idx) else {
-            return false;
-        };
-        let new_measured = engine.object_facts[object].page_type == Some(List) && !reads_variable;
-        placed && self.calls_of_the_hide_value_cells(st, new_measured)
+        let new_measured = engine.object_facts[object].page_type == Some(List);
+        placed && self.hide_value_expression_measured(st, idx) && self.calls_of_the_hide_value_cells(st, new_measured)
     }
 
     /// The opens, reads, moves and writes the cells make: a write of a Boolean or primary key field control, and `New()` only
-    /// where `new_measured` (a list, no page variable). A write by the test to the store, or a move that answered No, has no
+    /// where `new_measured` (a list). A write by the test to the store, or a move that answered No, has no
     /// cell.
     fn calls_of_the_hide_value_cells(&self, st: &St, new_measured: bool) -> bool {
         let engine = self.engine();
@@ -96,17 +93,17 @@ impl Session {
             })
     }
 
-    /// `Some(reads a page variable)` for a measured expression: a Boolean field of Rec, `not` one, a Boolean page variable, or
-    /// an Integer field of Rec `=` a constant.
-    fn hide_value_expression_measured(&self, st: &St, idx: usize) -> Option<bool> {
+    /// A Boolean field of Rec, `not` one, or an Integer field of Rec `=` a constant. A page variable is left out: which trigger
+    /// values BC keeps per row is measured only with OnAfterGetRecord and OnAfterGetCurrRecord together.
+    fn hide_value_expression_measured(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let o = &engine.program.objects[object];
         let Some(ir::PropVal::Routine(r)) = page_of(&engine, st).controls[idx].prop("hidevalue") else {
-            return None;
+            return false;
         };
         let Some([ir::Stmt::Exit(Some(e))]) = o.routines.get(*r).map(|r| r.body.stmts().as_slice()) else {
-            return None;
+            return false;
         };
         let field = |e: &ir::Expr| {
             let ir::Expr::Load(ir::Place::Field(record, field)) = e else {
@@ -118,20 +115,12 @@ impl Session {
             let table = engine.program.objects[self.page_source_table(st)?].table.as_ref()?;
             table.fields.get(*field).filter(|f| f.stored).map(|f| f.ty.clone())
         };
-        if let ir::Expr::Load(ir::Place::Global(g)) = e {
-            return o
-                .globals
-                .get(*g)
-                .is_some_and(|s| s.ty == RtType::Boolean)
-                .then_some(true);
-        }
-        let measured = match e {
+        match e {
             ir::Expr::Unary(ir::UnOp::Not, a) => field(a) == Some(RtType::Boolean),
             ir::Expr::Binary(ir::BinOp::Eq, a, b) => {
                 field(a) == Some(RtType::Integer) && matches!(**b, ir::Expr::Const(ir::Const::Integer(_)))
             }
             e => field(e) == Some(RtType::Boolean),
-        };
-        measured.then_some(false)
+        }
     }
 }

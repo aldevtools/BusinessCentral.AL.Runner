@@ -26,14 +26,14 @@ codeunit 69953 C
 {
     procedure NotVar() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.NotVar.HideValue() then; end;
     procedure Greater() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.Greater.HideValue() then; end;
-    procedure NewVar() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.New(); if P.VarCtl.HideValue() then; end;
+    procedure PageVar() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.VarCtl.HideValue() then; end;
     procedure TextWrite() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Name.SetValue('x'); if P.Served.HideValue() then; end;
     procedure Grouped() var P: TestPage "HC Card"; begin Row(); P.OpenView(); if P.Grouped.HideValue() then; end;
     procedure Served(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenView(); exit(P.Served.HideValue()); end;
     local procedure Row() var R: Record "HC Row"; begin R.Id := 1; R.Flag := true; R.Insert(); end;
 }
 "#;
-    for procedure in ["NotVar", "Greater", "NewVar", "TextWrite", "Grouped"] {
+    for procedure in ["NotVar", "Greater", "PageVar", "TextWrite", "Grouped"] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(message.contains("HideValue"), "{procedure}: {message}");
     }

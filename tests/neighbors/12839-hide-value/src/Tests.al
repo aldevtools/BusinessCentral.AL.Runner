@@ -9,9 +9,9 @@ codeunit 79810 "NB HV Tests"
     begin
         Seed();
         P.OpenView();
-        Check(P.Quantity.HideValue() and not P.NotCtl.HideValue() and P.CmpCtl.HideValue() and P.VarCtl.HideValue(), 'row A');
+        Check(P.Quantity.HideValue() and not P.NotCtl.HideValue() and P.CmpCtl.HideValue(), 'row A');
         P.Next();
-        Check(not P.Quantity.HideValue() and P.NotCtl.HideValue() and not P.CmpCtl.HideValue() and not P.VarCtl.HideValue(), 'row B');
+        Check(not P.Quantity.HideValue() and P.NotCtl.HideValue() and not P.CmpCtl.HideValue(), 'row B');
         P.GoToKey('A');
         Check(P.Quantity.HideValue(), 'GoToKey');
         P.Last();
@@ -28,7 +28,7 @@ codeunit 79810 "NB HV Tests"
         Seed();
         P.OpenEdit();
         P.FlagCtl.SetValue(false);
-        Check(not P.Quantity.HideValue() and P.VarCtl.HideValue(), 'field live, variable kept');
+        Check(not P.Quantity.HideValue(), 'field live');
     end;
 
     [Test]
@@ -94,14 +94,13 @@ codeunit 79810 "NB HV Tests"
     end;
 
     [Test]
-    procedure ListNewVariable()
+    procedure ListPageVariable()
     var
         P: TestPage "NB HV List";
     begin
         Seed();
-        P.OpenEdit();
-        P.New();
-        Check(not P.VarCtl.HideValue(), 'variable on new line');
+        P.OpenView();
+        Check(P.VarCtl.HideValue(), 'page variable');
     end;
 
     [Test]
