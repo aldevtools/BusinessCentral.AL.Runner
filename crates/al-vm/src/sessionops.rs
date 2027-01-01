@@ -409,10 +409,9 @@ impl Session {
                 self.insert_sequence(key, sequence);
                 Ok(Value::Null)
             }
-            "Exists" => {
-                self.bg_sequence_called(method, &key, unmeasured_before);
-                Ok(Value::Boolean(self.sequences.contains_key(&key)))
-            }
+            "Exists" => Ok(Value::Boolean(
+                self.bg_sequence_read(method, &key, unmeasured_before).is_some(),
+            )),
             // Deleting a sequence that is not there is not an error
             // (corpus:"Test NumberSeq Trappable"/NumberSequence_Delete_Missing_TryFunction_ReturnsTrue, corpus:"Test NumberSeq Trappable"/TryCurrent).
             "Delete" => {
@@ -421,13 +420,9 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            "Current" => match self.sequences.get(&key).map(|s| s.last.unwrap_or(s.seed)) {
-                Some(current) => {
-                    self.bg_sequence_called(method, &key, unmeasured_before);
-                    Ok(Value::BigInteger(current))
-                }
-                None => missing(),
-            },
+            "Current" => self
+                .bg_sequence_read(method, &key, unmeasured_before)
+                .map_or_else(missing, |n| Ok(Value::BigInteger(n))),
             "Next" | "Range" => {
                 let count = if method == "Range" {
                     match args.get(1) {

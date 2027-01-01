@@ -605,6 +605,22 @@ impl Session {
         notes.unmeasured = unmeasured_before;
     }
 
+    /// The current value of the sequence `key` for `Exists` and `Current` (the method is `method`). `Exists` answers for a
+    /// missing sequence too, so it is noted by [`Self::bg_sequence_called`] either way; `Current` of a missing one raises and
+    /// is not noted.
+    pub(crate) fn bg_sequence_read(
+        &mut self,
+        method: &str,
+        key: &(String, String),
+        unmeasured_before: bool,
+    ) -> Option<i64> {
+        let current = self.sequences.get(key).map(|s| s.last.unwrap_or(s.seed));
+        if method == "Exists" || current.is_some() {
+            self.bg_sequence_called(method, key, unmeasured_before);
+        }
+        current
+    }
+
     /// The rollbacks so far that were not a failed guarded `Codeunit.Run`'s.
     fn bg_other_rollbacks(&self) -> u64 {
         self.rollbacks_made() - self.background_notes.guarded_rollbacks
