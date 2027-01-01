@@ -513,7 +513,7 @@ impl Session {
             return refuse("close triggers in a request page extension");
         }
         let source = self.has_source(st);
-        if source && !self.source_page_left_open_measured(st)? {
+        if source && !self.source_page_left_open_measured(st) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty() {
@@ -538,14 +538,11 @@ impl Session {
             st.borrow_mut().dirty = false;
         }
         let closed = self.close_with(st, "Cancel", false, true);
-        if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
-            return refuse("a close trigger that raises, on a request page with a source table");
-        }
-        if source && !st.borrow().open && super::request_source_table::handler_pressed(st) {
-            return refuse("an OnQueryClosePage that lets the page close after it refused the handler's OK or Cancel");
-        }
         if closed.is_ok() && self.left_open_query_error(st) {
             return Ok(());
+        }
+        if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
+            return refuse("a close trigger that raises, on a request page with a source table");
         }
         if ext_closes && st.borrow().close.error() {
             return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");

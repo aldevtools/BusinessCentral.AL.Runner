@@ -9,7 +9,6 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// Whether a control over a section variable of type `ty` shows its value on the request page `st`, which has a source table
@@ -42,65 +41,34 @@ impl Session {
     }
 
     /// Whether the platform's Cancel of the page `st`, which has a source table and which the handler returned from, is measured:
-    /// a processing-only report, no extension and no SaveValues, no filter or mark on Rec, and either
-    /// - the handler only read and set fields (corpus PR 2892, `RequestPageLeftOpen_*`; `AsBoolean()` is a read like `Value()`:
-    ///   test codeunit "LT Y42 Rx Request Page" of the corpus, not yet pinned): a temporary table with one row
-    ///   (`TempRow`, `TempVariable`) or none (`TempNoRow`), or a stored one with one row (`DbRow`, `DbTableCode`);
-    ///   OnAfterGetCurrRecord only with a temporary row (`TempRowTriggers`); or
-    /// - it set no field and invoked OK or Cancel, which OnQueryClosePage refused (corpus PR 3186, `Src_*` with a false answer):
-    ///   a temporary table with one row and no OnAfterGetCurrRecord.
+    /// a processing-only report, no extension and no SaveValues, and a handler that read and set fields (corpus PR 2892,
+    /// `RequestPageLeftOpen_*`; `AsBoolean()` is a read like `Value()`: test codeunit "LT Y42 Rx Request Page" of the corpus) or
+    /// invoked an OK or Cancel that OnQueryClosePage refused (corpus PR 3186, `Src_*`).
     ///
-    /// How OnQueryClosePage comes to its answer is no fact (corpus PR 3186: no trigger, the end of the body, a plain `exit`,
-    /// `exit(value)`, a named return value, `Src_*`).
-    pub(super) fn source_page_left_open_measured(&mut self, st: &St) -> Result<bool, Signal> {
+    /// No fact, measured to change nothing: how the report was started, the number of rows, a filter or mark on Rec, a stored or
+    /// temporary table, OnAfterGetCurrRecord, and how OnQueryClosePage comes to its answer.
+    pub(super) fn source_page_left_open_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = &engine.program.objects[st.borrow().object as usize];
-        let pressed = handler_pressed(st);
-        let plain = object.report.as_ref().is_some_and(|r| r.processing_only)
+        let measured = object.report.as_ref().is_some_and(|r| r.processing_only)
             && page_of(&engine, st).extensions.is_empty()
             && !self.save_values(st)
             && !st.borrow().draft
-            && self.handler_calls_measured_or(st, TestCall::Other(PageMethod::AsBoolean))
-            && (!pressed || only_refused_presses(st));
-        if !plain {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let temporary = rec.borrow().temporary;
-        let probe: Rec = Rc::new(RefCell::new(rec.borrow().working_copy()));
-        let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
-        let current_row_trigger = self.declares(st, "onaftergetcurrrecord");
-        let cursor = st.borrow().cursor;
-        // No cell has a filter or a mark on Rec, which would hide rows from the count.
-        let unfiltered = {
-            let r = rec.borrow();
-            r.filters.is_empty() && r.marks.is_empty() && !r.marked_only
-        };
-        let measured = unfiltered
-            && match (cursor, rows) {
-                (Cursor::Row, Value::Integer(1)) if pressed => temporary && !current_row_trigger,
-                (Cursor::Row, Value::Integer(1)) => temporary || !current_row_trigger,
-                (Cursor::None, Value::Integer(0)) => temporary && !current_row_trigger && !pressed,
-                _ => false,
-            };
+            && self.handler_calls_measured_or(st, TestCall::Other(PageMethod::AsBoolean));
         if measured {
             assume(Assumption::RequestPageSourceTable);
         }
-        Ok(measured)
+        measured
     }
 
     /// Whether the report runs after OnQueryClosePage answered false to that Cancel in a measured shape (corpus PR 2892,
     /// `RequestPageLeftOpen_*_QueryCloseFalse_*`; corpus PR 3186, `Src_*` with a false answer), asked of a page
-    /// `source_page_left_open_measured` holds: the static `Report.Run(Id)` and `Report.RunModal(Id)`, `RunModal` of a report
-    /// variable, or RunRequestPage; every control a field over a Text, Code or Integer field of Rec or a Text variable; no event
-    /// subscriber; the session language 1033 (the text of the last error); and no write, of a stored or a temporary row, since
-    /// the handler took over the page (`source_page_reaches_handler`). That leaves out one measured cell, whose SetValue runs
-    /// table triggers that write (`DbTableCode_QueryCloseFalse_Field`): not implemented.
+    /// `source_page_left_open_measured` holds: every control a field over a Text, Code or Integer field of Rec or a variable of
+    /// a measured type; no event subscriber; the session language 1033 (the text of the last error); and no write, of a stored
+    /// or a temporary row, since the handler took over the page (`source_page_reaches_handler`). That leaves out measured cells
+    /// whose handler or close triggers write a row (`DbTableCode_QueryCloseFalse_Field`): not implemented.
     pub(super) fn source_page_veto_measured(&self, st: &St) -> bool {
         let engine = self.engine();
-        let started = st.borrow().parameters_wanted
-            || self.report.run_bare
-            || (self.report.run_by_variable && self.report.run_modal);
         let controls = &page_of(&engine, st).controls;
         let fields = (0..controls.len())
             .filter(|&i| controls[i].kind != ir::ControlKind::Group)
@@ -111,27 +79,21 @@ impl Session {
                         ir::Binding::Field(_) => {
                             matches!(ty, Some(RtType::Text(_) | RtType::Code(_) | RtType::Integer))
                         }
-                        ir::Binding::Var(_) => matches!(ty, Some(RtType::Text(_))),
+                        ir::Binding::Var(_) => matches!(
+                            ty,
+                            Some(
+                                RtType::Text(_)
+                                    | RtType::Code(_)
+                                    | RtType::Integer
+                                    | RtType::Boolean
+                                    | RtType::Date
+                                    | RtType::Decimal
+                                    | RtType::Time
+                            )
+                        ),
                         _ => false,
                     }
             });
-        started && fields && self.veto_surroundings_measured(st)
+        fields && self.veto_surroundings_measured(st)
     }
-}
-
-/// Whether the handler of the page `st` invoked OK or Cancel.
-pub(super) fn handler_pressed(st: &St) -> bool {
-    st.borrow()
-        .tree_calls
-        .iter()
-        .any(|c| matches!(c.call, TestCall::Page(_) | TestCall::Other(PageMethod::Invoke)))
-}
-
-/// The handler set no field, and OnQueryClosePage answered false, without an error, to each OK or Cancel it invoked.
-fn only_refused_presses(st: &St) -> bool {
-    let s = st.borrow();
-    s.close.vetoed()
-        && !s.close.query_message_delivered()
-        && s.close.failed_query_code().is_none()
-        && !s.tree_calls.iter().any(|c| matches!(c.call, TestCall::Write(_)))
 }

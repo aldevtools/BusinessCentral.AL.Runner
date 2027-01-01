@@ -155,14 +155,23 @@ impl Session {
             let s = st.borrow();
             s.open && s.close.failed_query_code().is_some_and(raised_by_error) && !s.close.vetoed()
         };
-        if !(raised
-            && self.request_close_error_measured(st)
-            && self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::RequestOnly)
-            && self.handler_calls_measured(st))
-        {
+        // A page with a source table: every start form runs the report, RunRequestPage too (`request_source_table.rs`).
+        let source = self.has_source(st);
+        let measured = if source {
+            self.source_page_veto_measured(st)
+        } else {
+            self.request_close_error_measured(st)
+                && self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::RequestOnly)
+                && self.handler_calls_measured(st)
+        };
+        if !(raised && measured) {
             return false;
         }
-        assume(Assumption::RpextRequestPageSteps);
+        assume(if source {
+            Assumption::RequestPageSourceTable
+        } else {
+            Assumption::RpextRequestPageSteps
+        });
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());
         true
