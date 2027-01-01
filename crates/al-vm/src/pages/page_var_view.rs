@@ -83,8 +83,12 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
-        // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825).
-        if self.is_unopened_card(st) {
+        // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825). Only
+        // where that shows: an OnInit to run, or a Rec the other table's error needs. A built page keeps a login from
+        // being imaged (`events.pages_with_instance`).
+        if self.is_unopened_card(st)
+            && (self.declares_or_ext_declares(st, "oninit") || self.unopened_view_raises(st, r))
+        {
             self.construct_page(st)
                 .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
         }

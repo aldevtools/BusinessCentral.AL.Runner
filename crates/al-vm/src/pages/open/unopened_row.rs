@@ -302,9 +302,10 @@ impl Session {
     /// Whether `SetTableView` with a record of table `other` raises on a Page variable that never ran. The error names both
     /// tables, and no cell has one with a Caption (corpus-pr3256:"LT NVV Tests"/OtherTableView_TheCall).
     pub(in crate::pages) fn unopened_view_raises(&self, st: &St, other: &Rec) -> bool {
+        let other = other.borrow().table as usize;
         self.is_unopened_card(st)
-            && !self.has_caption(self.page_rec(st).borrow().table as usize)
-            && !self.has_caption(other.borrow().table as usize)
+            && (self.page_source_table(st))
+                .is_some_and(|own| own != other && !self.has_caption(own) && !self.has_caption(other))
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.
