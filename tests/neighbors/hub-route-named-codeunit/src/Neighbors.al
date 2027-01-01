@@ -52,6 +52,12 @@ codeunit 54602 "NB Hub Plain"
     Subtype = Test;
     TestPermissions = Disabled;
 
+    // The one test that passes, so the two runs can be compared: the others end in the error text they report.
+    [Test]
+    procedure PlainPasses()
+    begin
+    end;
+
     [Test]
     procedure Plain()
     var
