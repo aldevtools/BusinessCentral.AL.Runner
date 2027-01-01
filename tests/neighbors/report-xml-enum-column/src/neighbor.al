@@ -30,6 +30,7 @@ table 50100 "RXN Row"
     }
 }
 
+// Every column the change reaches. A run of this report is a flagged pass.
 report 50100 "RXN Rpt"
 {
     UsageCategory = None;
@@ -39,10 +40,6 @@ report 50100 "RXN Rpt"
         dataitem(Row; "RXN Row")
         {
             column(VarEnum; GEnum) { }
-            column(NoCapVar; GNoCap) { }
-            column(OwnEnum; Cat) { }
-            column(VarOpt; GOpt) { }
-            column(OwnOpt; Kind) { }
             column(OwnEmpty; Blank) { }
             column(OwnEmptyQual; Row.Blank) { }
             column(VarEmpty; GEmpty) { }
@@ -56,8 +53,6 @@ report 50100 "RXN Rpt"
             trigger OnAfterGetRecord()
             begin
                 GEnum := Cat;
-                GNoCap := GNoCap::NoCap;
-                GOpt := Kind;
                 GEmpty := Blank;
             end;
         }
@@ -77,12 +72,37 @@ report 50100 "RXN Rpt"
     var
         Ctl: Integer;
         GEnum: Enum "RXN Cat";
-        GNoCap: Enum "RXN Cat";
         GEmpty: Enum "RXN Cat";
+}
+
+// Only columns that keep main's text. A run of this report is a clean pass.
+report 50102 "RXN Plain"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "RXN Row")
+        {
+            column(NoCapVar; GNoCap) { }
+            column(OwnEnum; Cat) { }
+            column(VarOpt; GOpt) { }
+            column(OwnOpt; Kind) { }
+
+            trigger OnAfterGetRecord()
+            begin
+                GNoCap := GNoCap::NoCap;
+                GOpt := Kind;
+            end;
+        }
+    }
+
+    var
+        GNoCap: Enum "RXN Cat";
         GOpt: Option Alpha,Beta;
 }
 
-reportextension 50101 "RXN Rpt Ext" extends "RXN Rpt"
+reportextension 50101 "RXN Plain Ext" extends "RXN Plain"
 {
     dataset
     {
@@ -110,7 +130,7 @@ codeunit 50100 "RXN Tests"
     TestPermissions = Disabled;
 
     var
-        DataFile: Text;
+        DataPath: Text;
 
     local procedure Seed()
     var
@@ -125,6 +145,16 @@ codeunit 50100 "RXN Tests"
     end;
 
     local procedure Check(Name: Text; Expected: Text)
+    begin
+        CheckReport(Report::"RXN Rpt", Name, Expected);
+    end;
+
+    local procedure CheckPlain(Name: Text; Expected: Text)
+    begin
+        CheckReport(Report::"RXN Plain", Name, Expected);
+    end;
+
+    local procedure CheckReport(ReportId: Integer; Name: Text; Expected: Text)
     var
         TempBlob: Codeunit "Temp Blob";
         OutStr: OutStream;
@@ -134,7 +164,7 @@ codeunit 50100 "RXN Tests"
     begin
         Seed();
         TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
-        Report.SaveAs(Report::"RXN Rpt", '', ReportFormat::Xml, OutStr);
+        Report.SaveAs(ReportId, '', ReportFormat::Xml, OutStr);
         TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
         Head := '<Column name="' + Name + '">';
         while not InStr.EOS() do begin
@@ -162,36 +192,6 @@ codeunit 50100 "RXN Tests"
     end;
 
     [Test]
-    procedure MemberWithoutCaptionIsNotMarked()
-    begin
-        Check('NoCapVar', 'NoCap');
-    end;
-
-    [Test]
-    procedure OwnFieldKeepsCaption()
-    begin
-        Check('OwnEnum', 'enum-one');
-    end;
-
-    [Test]
-    procedure OptionVariable()
-    begin
-        Check('VarOpt', 'Beta');
-    end;
-
-    [Test]
-    procedure OwnOptionField()
-    begin
-        Check('OwnOpt', 'enum-beta');
-    end;
-
-    [Test]
-    procedure ReportExtensionColumnKeepsMain()
-    begin
-        Check('ExtVar', 'enum-one');
-    end;
-
-    [Test]
     procedure OwnFieldEmptyCaptionWritesNothing()
     begin
         Check('OwnEmpty', '');
@@ -205,23 +205,66 @@ codeunit 50100 "RXN Tests"
     end;
 
     [Test]
+    procedure MemberWithoutCaptionIsNotMarked()
+    begin
+        CheckPlain('NoCapVar', 'NoCap');
+    end;
+
+    [Test]
+    procedure OwnFieldKeepsCaption()
+    begin
+        CheckPlain('OwnEnum', 'enum-one');
+    end;
+
+    [Test]
+    procedure OptionVariable()
+    begin
+        CheckPlain('VarOpt', 'Beta');
+    end;
+
+    [Test]
+    procedure OwnOptionField()
+    begin
+        CheckPlain('OwnOpt', 'enum-beta');
+    end;
+
+    [Test]
+    procedure ReportExtensionColumnKeepsMain()
+    begin
+        CheckPlain('ExtVar', 'enum-one');
+    end;
+
+    [Test]
     procedure ReportExtensionEmptyCaptionKeepsMain()
     begin
-        Check('ExtEmpty', '3');
+        CheckPlain('ExtEmpty', '3');
     end;
 
     [Test]
     [HandlerFunctions('RptHandler')]
     procedure RequestPageDataFileKeepsMain()
+    var
+        DataFile: File;
+        InStr: InStream;
+        Line: Text;
     begin
         Seed();
-        DataFile := TemporaryPath() + 'rxn-data.xml';
+        Commit();
+        DataPath := TemporaryPath() + 'rxn-data.xml';
         Report.Run(Report::"RXN Rpt");
+        DataFile.Open(DataPath);
+        DataFile.CreateInStream(InStr);
+        while not InStr.EOS() do begin
+            InStr.ReadText(Line);
+            if Line.Contains('VarEnum') and Line.Contains('>enum-one<') then
+                exit;
+        end;
+        Error('no VarEnum with the caption');
     end;
 
     [RequestPageHandler]
     procedure RptHandler(var RP: TestRequestPage "RXN Rpt")
     begin
-        RP.SaveAsXml(TemporaryPath() + 'rxn-params.xml', DataFile);
+        RP.SaveAsXml(TemporaryPath() + 'rxn-params.xml', DataPath);
     end;
 }
