@@ -10,6 +10,9 @@ use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
+/// The page trigger that a save of the row runs.
+const MODIFY: &str = "onmodifyrecord";
+
 /// The page's row as a control trigger found it.
 pub(super) struct RowBefore {
     fields: Vec<Value>,
@@ -248,7 +251,7 @@ impl Session {
         let names = ["onbeforemodify", "onmodify", "onaftermodify"];
         if self.declares_record_trigger(st, &names)
             || names.iter().any(|n| !self.ext_triggers(&table, n).is_empty())
-            || self.ext_declares(st, &["onmodifyrecord"])
+            || self.ext_declares(st, &[MODIFY])
         {
             return Ok(false);
         }
@@ -340,7 +343,6 @@ impl Session {
     /// and no OnModifyRecord code: the page then has nothing to save (cells H7_B3_XM_Close, H7_B3_XM_Next). The caller asks
     /// only for a page that allows modify.
     pub(super) fn action_stored_blob_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        const MODIFY: &str = "onmodifyrecord";
         let object = st.borrow().object as usize;
         let measured = st.borrow().running_action.is_some()
             && rec.borrow().temporary
@@ -361,7 +363,6 @@ impl Session {
 
     /// Whether the cells have the triggers of the page and of its extensions.
     fn triggers_measured(&self, st: &St, rule: Rule, list: bool, editable: bool) -> bool {
-        const MODIFY: &str = "onmodifyrecord";
         const WALKS: [&str; 2] = ["onfindrecord", "onnextrecord"];
         if WALKS.iter().any(|t| self.declares(st, t)) || self.ext_declares(st, &WALKS) {
             return false;
@@ -540,8 +541,8 @@ impl Session {
             && st.borrow().hidden_parts.is_empty()
             && self.page_rec(st).borrow().temporary
             && self.reads_run_no_code(st)
-            && !self.declares(st, "onmodifyrecord")
-            && !self.ext_declares(st, &["onmodifyrecord"])
+            && !self.declares(st, MODIFY)
+            && !self.ext_declares(st, &[MODIFY])
     }
 
     /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
