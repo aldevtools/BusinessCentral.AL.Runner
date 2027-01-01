@@ -183,6 +183,7 @@ Decision:
    the recorded tables and the tables the codeunit changed in the default run itself, not everything its code can reach.
 4. The rows of those tables stay not known: a later codeunit that reads one is refused, as before. A codeunit with no
    record keeps the old answer.
+   The record holds tables only: what the codeunit can reach of isolated storage and number sequences stays not known.
 
 Limit: the run in BC's order does not hold every unlisted codeunit that can leave something. Not held: a codeunit whose
 only such write is in code its static reach does not know, and one that only changes the work date, the language, the
