@@ -201,10 +201,15 @@ codeunit 50132 "NU Tests"
     TestPermissions = Disabled;
     var L: Codeunit "NU Log";
 
-    // Before the tests main refuses, so that both sides run these three from the same state.
+    // Pages that do not freeze keep main's answer. Before the tests main refuses, so that both sides run them from the same state.
     [Test] procedure D_U_N() begin D('N,C'); end;
     [Test] procedure E_U_N() begin E('N,C'); end;
     [Test] procedure F_U_N() begin F('N,C'); end;
+    [Test] procedure I_cD_S_N() begin I('N,C'); end;
+    [Test] procedure L_cA_U_OK() begin LP('OK'); end;
+    [Test] procedure L_cA_U_NEW() begin LP('NEW,N,C'); end;
+    [Test] procedure D_Z_U_N() begin DZ('Z,D,N,C'); end;
+    [Test] procedure D_U_Z_N() begin DZ('D,Z,N,C'); end;
     [Test] procedure G_cA_U_N() begin G('N,N,C'); end;
     [Test] procedure G_cA_U_GO() begin G('GO,N,C'); end;
     [Test] procedure G_cA_U_SX() begin G('SX,P,N,C'); end;
@@ -212,12 +217,7 @@ codeunit 50132 "NU Tests"
     [Test] procedure G_U_AE() begin G('AE,N,C'); end;
     [Test] procedure A_cA_U_KE() begin A('KE,N,C'); end;
     [Test] procedure A_cA_U_SF() begin A('SF,P,N,N,N,C'); end;
-    [Test] procedure I_cD_S_N() begin I('N,C'); end;
-    [Test] procedure L_cA_U_OK() begin LP('OK'); end;
-    [Test] procedure L_cA_U_NEW() begin LP('NEW,N,C'); end;
     [Test] procedure H_DU_GO() begin H('GO,C'); end;
-    [Test] procedure D_Z_U_N() begin DZ('Z,D,N,C'); end;
-    [Test] procedure D_U_Z_N() begin DZ('D,Z,N,C'); end;
 
     // A database list: Ascending turns it before the Update (D_Z_U_N) or after it (D_U_Z_N).
     local procedure DZ(Steps: Text)
