@@ -628,11 +628,12 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
                 walk_expr(a, v);
             }
         }
-        Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        Expr::ControlAddInCall { args, .. } => {
+            for a in args {
+                walk_expr(a, v);
+            }
+        }
+        Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
     }
 }
 

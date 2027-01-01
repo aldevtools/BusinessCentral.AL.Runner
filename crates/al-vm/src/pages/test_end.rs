@@ -115,7 +115,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         let mut key = self.row_key(&probe)?;
         self.ret_used = true;
         Ok(matches!(

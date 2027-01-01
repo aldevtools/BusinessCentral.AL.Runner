@@ -571,7 +571,7 @@ impl Session {
         };
         let table = self.table(&rec)?;
         let at = table.primary_key(&rec.borrow().fields);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let mut rows = Vec::new();
         self.ret_used = true;
         let mut more = matches!(
@@ -758,7 +758,7 @@ impl Session {
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
         self.page_instance(&related)?;
         if self.has_source(&related) {
-            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().working_copy()));
             let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
             if !matches!(rows, Value::Integer(n) if n <= 1) {
                 return unsupported(format!(
@@ -1654,7 +1654,7 @@ impl Session {
         }
         let ends = |s: &mut Self, op: RecordOp| -> Result<Option<Vec<Value>>, Signal> {
             let rec = s.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             s.ret_used = true;
             Ok(match s.record_op(op, &probe, &mut [])? {
                 Value::Boolean(true) => Some(s.row_key(&probe)?),
@@ -1795,7 +1795,7 @@ impl Session {
             }
             st.borrow_mut().refresh.cancel();
             st.borrow_mut().save_record_called = false;
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             let mut rows = Vec::new();
             self.ret_used = true;
             if matches!(
@@ -1851,7 +1851,7 @@ impl Session {
         let fields = match own.clone() {
             Some(f) => f,
             None => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?;
                 let found = probe.borrow();
@@ -2000,7 +2000,7 @@ impl Session {
         if same_filters || st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -2008,7 +2008,7 @@ impl Session {
         ) {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
             let fields = probe.borrow().fields.clone();
@@ -2020,7 +2020,7 @@ impl Session {
         // `false/2`; corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction Next `false/2`, Previous `true/1`; corpus:"LT Y15 NV Tests"/Y15_NV_GoToAfterAction GoToRecord and GoToKey; corpus:"LT Y15 NV Tests"/Y15_NV_NarrowWithoutUpdate the same without
         // CurrPage.Update). A view left without rows shows a blank row, and First and Last answer false (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView
         // `after none` `[]`, `none first` `false/[]`; al-runner issue 6468).
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0) {
             let fields = probe.borrow().fields.clone();
@@ -2442,7 +2442,7 @@ impl Session {
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -2786,7 +2786,7 @@ impl Session {
             // (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate_Twice `N:0;C:0;`, an action
             // that leaves the table empty). One that leaves rows in the view is not pinned.
             let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -3152,7 +3152,7 @@ impl Session {
             return self.torn_down_on_error(st, r);
         }
         // The client knows no other row: nothing may be left in the view for that to be true.
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -3191,7 +3191,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let pk = table.primary_key(&rec.borrow().fields);
         for (n, &f) in table.keys[0].iter().enumerate() {
             let mut p = probe.borrow_mut();

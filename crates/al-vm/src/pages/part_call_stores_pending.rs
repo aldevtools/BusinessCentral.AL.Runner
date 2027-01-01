@@ -155,7 +155,9 @@ impl Session {
     /// Whether the dirty stored row of `st` holds the values it was read with and no SetValue changed one in between, so that
     /// a part call has nothing to store (Same_*_Once_*; a value changed and set back is stored, Same_*_SetBack_*).
     fn holds_stored_values(&self, st: &St) -> bool {
-        !st.borrow().draft && !st.borrow().set_value_changed && self.shows_read_values(st)
+        let s = st.borrow();
+        let pending = s.set_value_changed || s.inserted_row_unsaved;
+        !s.draft && !pending && self.shows_read_values(st)
     }
 
     /// Whether the row `st` shows holds the values it was read with.
