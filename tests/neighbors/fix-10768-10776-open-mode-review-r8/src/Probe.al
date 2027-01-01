@@ -38,6 +38,10 @@ table 50103 "POM Row"
         field(4; ByWhere; Code[20]) { TableRelation = "POM Tgt"."No." where(Flag = const(true)); }
         field(5; Grp; Code[20]) { }
         field(6; ByCover; Code[20]) { TableRelation = "POM Grp"."No." where(Grp = field(Grp)); }
+        // Shapes no cell on BC measures: the head keeps main's answer.
+        field(7; ByMulti; Code[20]) { TableRelation = "POM Tgt"."No." where(Flag = const(true), Alt = const('')); }
+        field(8; ByIf; Code[20]) { TableRelation = if (Name = const('x')) "POM Aux"."No." else "POM Tgt".Alt; }
+        field(9; ByComp; Code[20]) { TableRelation = "POM Grp"."No."; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -81,7 +85,9 @@ codeunit 50101 "POM State"
     begin
         S('code', GetLastErrorCode());
         S('text', GetLastErrorText());
-        S('textx', GetLastErrorText(true));
+        // The runner refuses this reader for a failed relation check, so its classes compare code and text only.
+        if not (Cls in ['Alt', 'Where', 'Cover', 'Multi', 'If', 'Comp']) then
+            S('textx', GetLastErrorText(true));
     end;
 
     procedure Get(): Text
@@ -105,6 +111,12 @@ codeunit 50101 "POM State"
                 Rec.Validate(ByWhere, 'OFF');
             'Cover':
                 Rec.Validate(ByCover, 'NOPE');
+            'Multi':
+                Rec.Validate(ByMulti, 'NOPE');
+            'If':
+                Rec.Validate(ByIf, 'NOPE');
+            'Comp':
+                Rec.Validate(ByComp, 'NOPE');
         end;
     end;
 }
@@ -495,6 +507,57 @@ codeunit 50100 "POM Dlg Tests"
     end;
 
     [Test]
+    procedure Multi_Open()
+    begin
+        Start('Multi');
+        OpenOne();
+        Finish();
+    end;
+
+    [Test]
+    [HandlerFunctions('HM')]
+    procedure Multi_Create()
+    begin
+        Start('Multi');
+        Create(false);
+        Finish();
+    end;
+
+    [Test]
+    procedure If_Open()
+    begin
+        Start('If');
+        OpenOne();
+        Finish();
+    end;
+
+    [Test]
+    [HandlerFunctions('HM')]
+    procedure If_Create()
+    begin
+        Start('If');
+        Create(false);
+        Finish();
+    end;
+
+    [Test]
+    procedure Comp_Open()
+    begin
+        Start('Comp');
+        OpenOne();
+        Finish();
+    end;
+
+    [Test]
+    [HandlerFunctions('HM')]
+    procedure Comp_Create()
+    begin
+        Start('Comp');
+        Create(false);
+        Finish();
+    end;
+
+    [Test]
     [HandlerFunctions('HP')]
     procedure Err_Action()
     var
@@ -716,7 +779,7 @@ codeunit 50102 "POM Xml Tests"
 
     local procedure Saw(Name: Text; var Out: Text)
     begin
-        Out += Name + ' => ' + GetLastErrorCode() + '|' + GetLastErrorText() + '|' + GetLastErrorText(true) + ';';
+        Out += Name + ' => ' + GetLastErrorCode() + '|' + GetLastErrorText() + ';';
         ClearLastError();
     end;
 

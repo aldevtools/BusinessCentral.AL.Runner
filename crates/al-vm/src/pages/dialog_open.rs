@@ -96,11 +96,12 @@ const FATES: &[(&str, Fate, Fate, Fate)] = &[
 fn error_class(e: &AlError) -> &str {
     // A failed TableRelation check raises the codes of a method that finds no row: the raise site tells them apart
     // (`raised_by.relation`). Measured for a field outside the key and a `where()` on one, and for a `where()` that covers
-    // the key (local BC run for runner PR 10778, cells Alt_*, Where_* and Cover_*); another relation shape has no class.
+    // the key (local BC run for runner PR 10778, cells Alt_*, Where_* and Cover_*); another relation shape, also several
+    // where() or an if(), has no class.
     match (e.code.as_str(), e.raised_by.relation) {
         ("DB:RecordNotFound" | "DB:NothingInsideFilter", None) => NO_ROW,
-        ("DB:NothingInsideFilter", Some(RelationShape::Other)) => RELATION_BY_FILTER,
-        ("DB:RecordNotFound", Some(RelationShape::Other)) => RELATION_OVER_KEY,
+        ("DB:NothingInsideFilter", Some(RelationShape::ByFieldOutsideKey)) => RELATION_BY_FILTER,
+        ("DB:RecordNotFound", Some(RelationShape::OverWholeKey)) => RELATION_OVER_KEY,
         ("DB:RecordNotFound" | "DB:NothingInsideFilter", Some(_)) => "",
         ("TypeConversion:Format", _) => "TypeConversion",
         ("Xml:Xml", _) => "Xml",
