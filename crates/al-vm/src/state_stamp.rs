@@ -585,6 +585,10 @@ impl Session {
         let (Value::Array(a), Value::Array(b)) = (v, fresh) else {
             return false;
         };
+        // An array of anything else ends below at its first element: seen here before its elements are copied.
+        if !matches!(a.borrow().first(), Some(Value::Record(r)) if r.borrow().temp_id.is_some()) {
+            return false;
+        }
         let (held, declared) = (a.borrow().clone(), b.borrow().clone());
         let ids: Vec<Option<u64>> = (held.iter())
             .map(|e| match e {
