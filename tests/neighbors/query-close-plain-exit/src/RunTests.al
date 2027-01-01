@@ -1,4 +1,4 @@
-// The expected values are those corpus PR 3194 ("QCL Run Tests") and its probe measured.
+// The expected values are those corpus PR 3194 ("QCL Run Tests") measured; four shapes without a cell are marked.
 codeunit 61093 "QPR Tests"
 {
     Subtype = Test;

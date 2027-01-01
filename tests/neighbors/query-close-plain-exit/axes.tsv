@@ -19,3 +19,9 @@ handler end	rule
 report dataset	rule
 extension answer	rule
 report substituted	rule
+# gate: al-vm/src/reports/run_request_page.rs, report_run_vetoed
+run after a veto	rule
+run language	rule
+run quit	rule
+run view	rule
+run transaction	rule

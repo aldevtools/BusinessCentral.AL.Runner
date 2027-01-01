@@ -70,3 +70,17 @@ extension answer	all Yes	corpus-pr3194:"QCL Ext Tests"/YesModal_Leave
 extension answer	one No	corpus-pr3194:"QCL Ext Tests"/Base_Leave
 report substituted	by SubstituteReport	corpus-pr3194:"QCL Subst Tests"/Run_Leave_No
 report substituted	no	corpus-pr3194:"QCL Ext Tests"/VariableRun_OK
+run after a veto	RunRequestPage(Id)	corpus-pr3194:"QCL Run Tests"/Base_Params_Leave
+run after a veto	RunRequestPage on a variable	corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave
+run language	the report variable's	corpus-pr3194:"QCL Run Tests"/VarLang_VarParams_Leave
+run language	CurrReport.Language	corpus-pr3194:"QCL Run Tests"/CurrLang_Params_Leave
+run quit	in a data item	corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave
+run quit	in OnPreReport	corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave
+run view	filter group 0 in OnPreReport	corpus-pr3194:"QCL Run Tests"/View_Group0_PreReport
+run view	filter group 0 in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Group0_PreDataItem
+run view	filter group 0 in OnPostReport	corpus-pr3194:"QCL Run Tests"/View_Group0_PostReport
+run view	filter group 2 in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Group2_PreDataItem
+run view	key in OnPreReport	corpus-pr3194:"QCL Run Tests"/View_Key_PreReport
+run view	key in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Key_PreDataItem
+run transaction	Snapshot, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Snapshot_Params
+run transaction	Update, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Update_Params
