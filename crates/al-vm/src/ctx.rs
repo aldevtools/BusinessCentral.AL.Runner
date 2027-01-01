@@ -622,7 +622,7 @@ impl al_builtins::native::Ctx for Session {
         ))
     }
     fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
-        Some(Session::session_settings_locale(self))
+        Session::session_settings_locale(self)
     }
     fn module_at_frame(&self, depth: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let at = self.frames.len().checked_sub(1 + depth)?;
