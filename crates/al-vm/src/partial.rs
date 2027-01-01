@@ -67,10 +67,6 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
 /// (`LoadState::write_mark`, assumption `load-fields-written`). Called at the moment the value goes in, so an operation
 /// that fails before it leaves no mark, and an xRec made before it carries none. Returns the mark it found.
 pub(crate) fn note_buffer_write(r: &mut al_builtins::value::RecordState) -> WriteMark {
-    // No cell reads a FlowField past the source's end after a write to the buffer, so such a read answers again.
-    if let Some(m) = &mut r.buffer_assumption {
-        m.past_end = FieldSet::Of(Vec::new());
-    }
     std::mem::replace(&mut r.load.write_mark, WriteMark::Written)
 }
 

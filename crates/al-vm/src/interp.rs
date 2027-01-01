@@ -1732,7 +1732,7 @@ impl Session {
                     }
                     return Err(Signal::Unsupported(why.into()));
                 }
-                Self::past_source_end_read(&rc, *pos)?;
+                Self::past_source_end(&rc, *pos)?;
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
@@ -1817,6 +1817,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
+        Self::past_source_end(rc, pos)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,
@@ -1861,6 +1862,7 @@ impl Session {
         r.assigned |= written;
         if written {
             crate::partial::note_buffer_write(&mut r);
+            Self::end_field_mark(&mut r, pos);
         } else {
             r.load.write_mark.handed_back();
         }

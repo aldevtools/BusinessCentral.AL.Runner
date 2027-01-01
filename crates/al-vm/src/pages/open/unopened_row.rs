@@ -11,6 +11,18 @@ use al_ir::PageType;
 
 const UNDER: Assumption = Assumption::PageVarSetRecordAfterTableview;
 
+/// The record the last SetRecord before the first run handed the page's Rec.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum UnopenedFill {
+    /// A record of its own table, or none.
+    #[default]
+    OwnTable,
+    /// A record of another table, whose values Rec took.
+    OtherTable,
+    /// A record of another table, which Rec did not take since two fields at one place differ in type: Rec is not BC's.
+    NotTaken,
+}
+
 impl Session {
     /// The Rec of a Page variable that never ran holds what SetRecord and SetTableView handed it: its own procedures read the
     /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List `[2] []`) and the
@@ -23,7 +35,7 @@ impl Session {
         let view = st.borrow().set_view;
         if !same_table {
             if !view && self.unopened_row_measured(st) {
-                self.seed_from_other_table(&rec, &given);
+                self.seed_from_other_table(st, &rec, &given);
             }
             return;
         }
@@ -32,18 +44,43 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
+            st.borrow_mut().unopened_fill = UnopenedFill::OwnTable;
             rec.take_buffer(&given, Transfer::PageRun);
             Self::end_mark(&mut rec);
         }
     }
 
-    /// `SetRecord` with a record of another table: the n-th stored field of Rec takes the value of the other table's n-th
-    /// stored field, whatever the field numbers, names and the length of a text, and Rec keeps its filters (al-runner issue
-    /// 12825). Every other field is blank, as before: BC reads a slot of another type or of the platform there.
-    fn seed_from_other_table(&mut self, rec: &Rec, given: &Rec) {
+    /// `SetRecord` with a record of another table: slot n of Rec (`slots`) takes the value of the other table's slot n, whatever
+    /// the field numbers, names and the length of a text, and Rec keeps its filters (al-runner issue 12825). A slot the other
+    /// table does not have holds the field's own initial value; a FlowField there raises from the 29 series on
+    /// (`past_source_end`). Between a stored and a not stored slot the 27 and 28 series copy, the 29 series gives the field's
+    /// initial value. BC converts a value between two types or raises on the read, so a pair of two types leaves Rec as it was.
+    fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
         let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
+        let strict = al_builtins::assumptions::inherited_in(
+            self.engine.target.as_ref(),
+            al_version::other_table_slots_strict(self.engine.target.as_ref()),
+        );
+        let (to, from) = (self.slots(table), self.slots(other));
+        let stored =
+            |table: usize, pos: usize| self.engine.tables[table].as_ref().is_some_and(|t| t.fields[pos].stored);
+        let copied: Vec<(usize, usize)> = (to.iter().copied().zip(from.iter().copied()))
+            .filter(|&(t, f)| !strict || stored(table, t) == stored(other, f))
+            .collect();
+        let one_type = copied
+            .iter()
+            .all(|&(t, f)| self.slots_of_one_type((table, t), (other, f)));
+        if !one_type {
+            st.borrow_mut().unopened_fill = UnopenedFill::NotTaken;
+            return;
+        }
+        st.borrow_mut().unopened_fill = UnopenedFill::OtherTable;
+        let declared = self.engine.program.objects[table].table.as_ref().expect("table");
+        let past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
+            .filter(|&t| strict && !stored(table, t) && !declared.fields[t].flow_filter)
+            .collect();
         let mut fields = self.initial_fields(table);
-        for (to, from) in self.fields_by_position(table, other) {
+        for (to, from) in copied {
             fields[to] = given.borrow().fields[from].clone();
         }
         let mut rec = rec.borrow_mut();
@@ -52,30 +89,31 @@ impl Session {
         rec.holds_own_insert = false;
         rec.row_id = None;
         rec.value_marks = Default::default();
-        if al_builtins::assumptions::inherited_in(
-            self.engine.target.as_ref(),
-            al_version::other_table_flow_field_read_raises(self.engine.target.as_ref()),
-        ) {
-            let past_end = self.flow_fields_past_end(table, other);
-            BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, past_end);
-        }
+        BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(past_end));
     }
 
-    /// The FlowFields of `table` that stand after the last field of `other`, counting every field of each table. BC raises on
-    /// a read of one from 29.0 (corpus pull request 3207, `LT PVQ Tests` FewerFields_FlowFieldBeyondThem_ByVersion).
-    fn flow_fields_past_end(&self, table: usize, other: usize) -> FieldSet {
-        let (Some(to), Some(from)) = (&self.engine.tables[table], &self.engine.tables[other]) else {
-            return FieldSet::Of(Vec::new());
+    /// The slots of a table's record buffer, as positions of its fields: the stored fields in order, then the FlowFields and
+    /// FlowFilters in order. The platform's own fields are none.
+    fn slots(&self, table: usize) -> Vec<usize> {
+        let fields = self.engine.tables[table]
+            .iter()
+            .flat_map(|t| t.fields.iter().enumerate());
+        let (mut stored, others): (Vec<_>, Vec<_>) = fields
+            .filter(|(_, f)| f.id < 2_000_000_000)
+            .partition(|(_, f)| f.stored);
+        stored.extend(others);
+        stored.into_iter().map(|(pos, _)| pos).collect()
+    }
+
+    /// Whether two fields, each as its table and position, have one type: Option and Enum count as one.
+    fn slots_of_one_type(&self, a: (usize, usize), b: (usize, usize)) -> bool {
+        use al_builtins::value::RtType;
+        let ty = |(table, pos): (usize, usize)| self.engine.tables[table].as_ref().map(|t| &t.fields[pos].ty);
+        let (Some(a), Some(b)) = (ty(a), ty(b)) else {
+            return false;
         };
-        let own = |f: &al_data::FieldDef| f.id < 2_000_000_000;
-        let end = from.fields.iter().filter(|f| own(f)).count();
-        let fields = to.fields.iter().enumerate().filter(|(_, f)| own(f));
-        let declared = self.engine.program.objects[table].table.as_ref().expect("table");
-        // A field that is not stored is a FlowField or a FlowFilter.
-        let past = fields
-            .skip(end)
-            .filter(|(i, f)| !f.stored && !declared.fields[*i].flow_filter);
-        FieldSet::Of(past.map(|(i, _)| i).collect())
+        let choice = |t: &RtType| matches!(t, RtType::Option(_) | RtType::Enum(_));
+        (choice(a) && choice(b)) || std::mem::discriminant(a) == std::mem::discriminant(b)
     }
 
     /// A page handed the buffer marked `of_src` to the record `dst`: a field whose read raises there raises on `dst` too.
@@ -85,8 +123,8 @@ impl Session {
         }
     }
 
-    /// A read of field `pos` of `rec` that BC ends with its index error.
-    pub(crate) fn past_source_end_read(rec: &Rec, pos: usize) -> Result<(), Signal> {
+    /// A read or write of field `pos` of `rec` that BC ends with its index error. A write to another field does not end it.
+    pub(crate) fn past_source_end(rec: &Rec, pos: usize) -> Result<(), Signal> {
         let raises = (rec.borrow().buffer_assumption.as_ref()).and_then(|m| m.raises(pos));
         let Some(under) = raises else {
             return Ok(());
@@ -96,27 +134,11 @@ impl Session {
         Err(crate::transactions::al_error_code(message, code))
     }
 
-    /// The fields of `table` and of `other` (positions in each) that stand at one place among the stored fields with one type,
-    /// Option and Enum counted as one.
-    fn fields_by_position(&self, table: usize, other: usize) -> Vec<(usize, usize)> {
-        use al_builtins::value::RtType;
-        let (Some(to), Some(from)) = (&self.engine.tables[table], &self.engine.tables[other]) else {
-            return Vec::new();
-        };
-        let stored = |t: &al_data::TableDef| -> Vec<usize> {
-            let own = t.fields.iter().enumerate();
-            own.filter(|(_, f)| f.id < 2_000_000_000 && f.stored)
-                .map(|(i, _)| i)
-                .collect()
-        };
-        let one_type = |a: &RtType, b: &RtType| {
-            let choice = |t: &RtType| matches!(t, RtType::Option(_) | RtType::Enum(_));
-            (choice(a) && choice(b)) || std::mem::discriminant(a) == std::mem::discriminant(b)
-        };
-        let pairs = stored(to).into_iter().zip(stored(from));
-        pairs
-            .filter(|&(t, f)| one_type(&to.fields[t].ty, &from.fields[f].ty))
-            .collect()
+    /// Code wrote field `pos` of `rec`: it holds that value and no longer the one SetRecord gave.
+    pub(crate) fn end_field_mark(rec: &mut RecordState, pos: usize) {
+        if let Some(mark) = rec.buffer_assumption.as_mut().filter(|m| m.under == UNDER) {
+            mark.fields.remove(pos);
+        }
     }
 
     /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record's values and keeps its filters,
@@ -129,8 +151,9 @@ impl Session {
         if let Some((rec, given)) = self.unopened_rec_and_given(st) {
             // The view was of another table too.
             if rec.borrow().table != given.borrow().table {
-                return self.seed_from_other_table(&rec, &given);
+                return self.seed_from_other_table(st, &rec, &given);
             }
+            st.borrow_mut().unopened_fill = UnopenedFill::OwnTable;
             let (mut rec, given) = (rec.borrow_mut(), given.borrow());
             Self::mark_changed(&mut rec, &given.fields);
             rec.take_buffer(&given, Transfer::PageRun);
@@ -159,25 +182,14 @@ impl Session {
     /// `GetRecord` of a Page variable that never ran hands back Rec as it stands, also without `SetRecord` or `SetTableView`
     /// before it (al-runner issue 12825). Not where an error cleared the variable, which no cell measures.
     pub(in crate::pages) fn hands_back_unopened_rec(&self, st: &St) -> bool {
-        self.never_ran_page_var(st)
+        self.is_measured_unopened_var(st)
             && !st.borrow().cleared_by_error
-            && self.unopened_row_measured(st)
-            && !self.refused_for_missing_fields(st)
+            && st.borrow().unopened_fill != UnopenedFill::NotTaken
     }
 
-    /// Rec holds a record of another table that gave some field no value, and its table has a Blob. BC raises a conversion or
-    /// index exception when most of those fields are read, so GetRecord stays refused there, as it was. Over a table without a
-    /// Blob it always answered, and now answers with the fields the record did give.
-    fn refused_for_missing_fields(&self, st: &St) -> bool {
-        self.unopened_rec_and_given(st).is_some_and(|(rec, given)| {
-            let (own, other) = (rec.borrow().table as usize, given.borrow().table as usize);
-            let Some(table) = self.engine.tables[own].as_ref().filter(|_| own != other) else {
-                return false;
-            };
-            let fields = || table.fields.iter().filter(|f| f.id < 2_000_000_000);
-            let blob = rec.borrow().fields.iter().any(|v| matches!(v, Value::Blob(_)));
-            blob && self.fields_by_position(own, other).len() < fields().count()
-        })
+    /// A Page variable that never ran, of a page type the probe measured.
+    pub(in crate::pages) fn is_measured_unopened_var(&self, st: &St) -> bool {
+        self.never_ran_page_var(st) && self.unopened_row_measured(st)
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.

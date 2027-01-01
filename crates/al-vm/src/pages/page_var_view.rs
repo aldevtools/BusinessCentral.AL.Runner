@@ -35,7 +35,7 @@ impl Session {
     /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
     /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
     /// other route keeps the view it is handed. BC raises there too after OpenEdit, on a new row, under Page.Run and after a
-    /// mode switch (al-runner issue 12566).
+    /// mode switch (al-runner issue 12566). On a Page variable that never ran BC raises it as well (al-runner issue 12825).
     fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
         let measured = {
             let s = st.borrow();
@@ -47,7 +47,14 @@ impl Session {
                 && (self.innermost_trigger_is(st, TriggerKind::OpenPage)
                     || (on_stored_row && self.innermost_trigger_is(st, TriggerKind::Action)))
         };
-        if !(measured && self.has_source(st)) {
+        let under = if measured {
+            Assumption::OwnProcedureBesidePageMethod
+        } else if self.is_measured_unopened_var(st) {
+            Assumption::PageVarSetRecordAfterTableview
+        } else {
+            return Ok(());
+        };
+        if !self.has_source(st) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -55,13 +62,13 @@ impl Session {
             return Ok(());
         }
         let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
-        assume(Assumption::OwnProcedureBesidePageMethod);
+        assume(under);
         Err(Signal::Error(Box::new(al_builtins::native::AlError {
             message: format!(
                 "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
             ),
             code: "DB:Ok".into(),
-            code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+            code_read_hit: Some(under),
             exception: al_builtins::native::ExceptionKind::CopyAllFilters,
             ..Default::default()
         })))
@@ -73,6 +80,10 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825).
+        if self.never_ran_page_var(st) {
+            self.construct_page(st)?;
+        }
         self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);

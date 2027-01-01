@@ -9,7 +9,7 @@ use crate::value::FieldSet;
 pub struct BufferAssumption {
     pub under: crate::assumptions::Assumption,
     pub fields: FieldSet,
-    /// Fields whose read raises BC's index error: the record the buffer was filled from has no field at their place.
+    /// Fields whose read or write raises BC's index error: the record the buffer was filled from has no field at their place.
     pub past_end: FieldSet,
 }
 
