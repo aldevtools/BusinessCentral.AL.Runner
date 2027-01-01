@@ -866,6 +866,39 @@ codeunit 79707 "NB PVS Main Kept Tests"
         asserterror Sheet.SetTableView(Other);
         Error('CELL %1', Sheet.Filters());
     end;
+
+    [Test]
+    procedure UnmeasuredSplitPageWithAStoredLine()
+    var
+        Line: Record "NB PVS Line";
+        Sheet: Page "NB PVS Split Sheet";
+    begin
+        Line.DeleteAll();
+        Line.Doc := 'D';
+        Line.Line := 10000;
+        Line.Insert();
+        Sheet.Fill('D');
+        Sheet.Save();
+        Error('CELL %1', Line.Count());
+    end;
+}
+
+page 79710 "NB PVS Split Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB PVS Line";
+    AutoSplitKey = true;
+
+    procedure Fill(D: Code[20])
+    begin
+        Rec.Doc := D;
+        Rec.Note := 'page';
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
 }
 
 codeunit 79706 "NB PVS Update Tests"

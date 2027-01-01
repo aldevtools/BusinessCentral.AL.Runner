@@ -32,7 +32,7 @@ impl Session {
                     if other_table {
                         assume(Assumption::PageVarSetRecordAfterTableview);
                     }
-                    self.never_run_insert(st, &rec, &fresh)?;
+                    self.never_run_insert(st, &rec, &fresh, false)?;
                 }
                 return Ok(Value::Null);
             }
@@ -42,7 +42,7 @@ impl Session {
             let read = crate::version_entry::held_row(&definition, &rec.borrow().fields).is_some();
             match self.stored_row(&rec)?.filter(|_| read) {
                 Some(stored) => self.never_run_modify(st, &rec, &stored)?,
-                None => self.never_run_insert(st, &rec, &fresh)?,
+                None => self.never_run_insert(st, &rec, &fresh, true)?,
             }
         }
         Ok(Value::Null)
@@ -133,12 +133,13 @@ impl Session {
     /// number is 10000 as the first one, whatever rows the table has, and else the line inserted before it + 10000 (BelowxRec
     /// Yes): TableFilterEnumForms.al:424-426 `[P.OnInsertRecord:10000/1 below=No | T.OnInsert:10000/1]`,
     /// `[P.OnInsertRecord:20000/4 below=Yes | T.OnInsert:20000/4]`. Any other first record keeps its key. After an inserted
-    /// line only that pinned shape runs, with no row after the two.
-    fn never_run_insert(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<(), Signal> {
+    /// line only that pinned shape runs, with no row after the two. On a page or record the cells do not measure (`measured`
+    /// false, [`Self::saving_update_measured`]) nothing else runs than the pinned shape, as before.
+    fn never_run_insert(&mut self, st: &St, rec: &Rec, fresh: &[Value], measured: bool) -> Result<(), Signal> {
         let refused = || {
             unsupported(
-                "CurrPage.Update(true) or Update() of a page variable that never ran, over a second new record its code filled, in a \
-                 shape the corpus does not pin (no AutoSplitKey, a numbered line, or not after the last line)",
+                "CurrPage.Update(true) or Update() of a page variable that never ran, over a new record its code filled, in a shape \
+                 the corpus does not pin (no AutoSplitKey, a numbered line, or not after the last line)",
             )
         };
         let split = self.declares_auto_split_key(st);
@@ -161,8 +162,9 @@ impl Session {
             0
         };
         // The pin has no row at all beside the first line, and none after the line a later one follows.
-        let pinned = numbered_here && !self.line_follows(rec, lead, last, after)?;
-        if below && !pinned {
+        let floor = if below { after } else { i32::MIN };
+        let pinned = numbered_here && !self.line_follows(rec, lead, last, floor)?;
+        if (below || !measured) && !pinned {
             return refused();
         }
         if !pinned {
