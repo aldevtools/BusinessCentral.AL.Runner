@@ -407,7 +407,20 @@ impl Session {
         if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
             return refuse("a session that the codeunit of a started session starts and that fails");
         }
-        // Also of a session that did not open its company (corpus-pr3254:"LT STO Tests").
+        // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
+        // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
+        // is not modelled. A session that ends before its Timeout is not stopped
+        // (the cases of assumption `StartSessionTimeoutNotReached`).
+        if reached_timeout && !matches!(ran, Err(Signal::Unsupported(_))) {
+            return refuse("a session that still runs at its Timeout (it would run alongside the starting session)");
+        }
+        // A session that waits (Sleep) is still active while the starting session runs on
+        // (Y30StartSessionIsolDisabled.al Y30_StartSession_NoTimeout_Control: `active_after_start` true while it sleeps).
+        if self.slept_in_test != slept_before && !matches!(ran, Err(Signal::Unsupported(_))) {
+            return refuse("a session that waits with Sleep (it would run alongside the starting session)");
+        }
+        // Also of a session that did not open its company (corpus-pr3254:"LT STO Tests"): its codeunit ran no step, so neither
+        // refusal above is about it.
         if timeout_ms.is_some() {
             assume(Assumption::StartSessionTimeoutNotReached);
         }
@@ -424,18 +437,6 @@ impl Session {
                     Err(did_not_open())
                 }
             };
-        }
-        // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
-        // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
-        // is not modelled. A session that ends before its Timeout is not stopped
-        // (the cases of assumption `StartSessionTimeoutNotReached`).
-        if reached_timeout && !matches!(ran, Err(Signal::Unsupported(_))) {
-            return refuse("a session that still runs at its Timeout (it would run alongside the starting session)");
-        }
-        // A session that waits (Sleep) is still active while the starting session runs on
-        // (Y30StartSessionIsolDisabled.al Y30_StartSession_NoTimeout_Control: `active_after_start` true while it sleeps).
-        if self.slept_in_test != slept_before && !matches!(ran, Err(Signal::Unsupported(_))) {
-            return refuse("a session that waits with Sleep (it would run alongside the starting session)");
         }
         let end = match ran {
             Ok(Value::Boolean(true)) => Ok(id),

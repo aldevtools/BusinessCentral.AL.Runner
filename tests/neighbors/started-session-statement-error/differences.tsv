@@ -24,6 +24,7 @@ NB SE Tests::CodeunitRun	ASSUMED started-session-company-open (corpus PR 2924)	2
 NB SE Tests::Uncaught	ASSUMED started-session-company-open (corpus PR 2924)	29
 # Flag only: carried from the served errors before it (Disabled isolation keeps their state). Alone in an app it is clean on main and head.
 NB SE Tests::Statement_NoError	ASSUMED started-session-company-open (corpus PR 2924)	29
-# Flag only, not run on both (issue 12843): carried the same way.
-NB SE Tests::Try_Timeout	ASSUMED started-session-company-open (corpus PR 2924)	29
+# Not run on main (issue 12843): the session does not open, the statement with a Timeout raises.
+NB SE Tests::Try_Timeout	ASSUMED started-session-company-open,startsession-timeout-not-reached (corpus PR 3254)	29
+# Flag only: carried from the served errors before it, as above.
 NB SE Tests::Unmeasured_Readers	ASSUMED started-session-company-open (corpus PR 2924)	29
