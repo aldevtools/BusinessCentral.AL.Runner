@@ -117,6 +117,25 @@ pub(super) fn row(
     })
 }
 
+/// Whether `h.WriteTo(OutStream)` stops at a character other than U+0001 in the text that is all the root of a document holds, `h`
+/// being that document or the root (corpus:"Xml Invalid Chars Elem Paths": ElemText_DocStream_Disallowed,
+/// ElemText_ElemStream_Disallowed, ElemText_NodeStream_Disallowed). U+0001 is measured in more places
+/// (`write_to_position::kept_before_value`).
+pub(super) fn in_root_text(recv: Receiver, h: &Handle, used: bool, bad: &Unwritable) -> bool {
+    let is_document = |d: &Handle| document_form(d) == Some(Written::Document);
+    let root = match (recv, kind(h), parent_of(h)) {
+        (Receiver::Own, "XmlDocument", _) if is_document(h) => children_of(h).first().cloned(),
+        (_, "XmlElement", Some(p)) if is_document(&p) => Some(h.clone()),
+        _ => None,
+    };
+    let in_text = matches!(bad.value_start, Some((_, Place::TextInElement)));
+    !used
+        && in_text
+        && bad.c != '\u{1}'
+        && MEASURED_IN_TEXT.contains(&bad.c)
+        && root.is_some_and(|r| holds_one_thing(&r))
+}
+
 /// XmlWriteOptions on which `PreserveWhitespace(true)` was set.
 pub(super) fn preserves_whitespace(options: &Value) -> bool {
     matches!(options, Value::Library(_, cell) if matches!(

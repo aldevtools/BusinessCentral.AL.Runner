@@ -130,6 +130,11 @@ fn al0537_is_not_judged_for_an_empty_views_or_an_extension_that_only_modifies() 
 /// The AL0537 and AL0577 diagnostics, as "code message", sorted, of `objects` in a workspace app that depends on an app
 /// with id `base_app` of kind `kind` holding a page P of type `page_type`.
 fn views_on_a_page_of_another_app(base_app: &str, kind: AppKind, page_type: &str, objects: &[&str]) -> Vec<String> {
+    view_codes(&another_app(base_app, kind, "", page_type, objects))
+}
+
+/// The workspace of [`views_on_a_page_of_another_app`]; `head` opens the file of page P.
+fn another_app(base_app: &str, kind: AppKind, head: &str, page_type: &str, objects: &[&str]) -> Workspace {
     let app = |id: &str, deps: &[&str], files: Vec<String>| AppSource {
         id: id.into(),
         name: id.into(),
@@ -140,8 +145,8 @@ fn views_on_a_page_of_another_app(base_app: &str, kind: AppKind, page_type: &str
             .map(|(i, s)| (format!("{id}{i}.al"), s))
             .collect(),
     };
-    let base = format!("{TABLE}\n{}", page(page_type, "", ""));
-    let ws = Workspace::load_apps(
+    let base = format!("{head}{TABLE}\n{}", page(page_type, "", ""));
+    Workspace::load_apps(
         vec![
             app("w", &[base_app], objects.iter().map(|o| o.to_string()).collect()),
             app(base_app, &[], vec![base]),
@@ -149,8 +154,11 @@ fn views_on_a_page_of_another_app(base_app: &str, kind: AppKind, page_type: &str
         ],
         vec![InWorkspace, kind, Dependency],
         &Default::default(),
-    );
-    let mut found: Vec<String> = check_workspace(&ws)
+    )
+}
+
+fn view_codes(ws: &Workspace) -> Vec<String> {
+    let mut found: Vec<String> = check_workspace(ws)
         .into_iter()
         .filter(|d| d.code == "AL0537" || d.code == "AL0577")
         .map(|d| format!("{} {}", d.code, d.message))
@@ -192,14 +200,73 @@ fn al0577_is_judged_for_views_added_to_a_list_page_of_another_app() {
     assert_eq!(found, ["B", "Q Name", "U"].map(al0577));
 }
 
+// al-runner issue 12907: the must-not-compile check loads neither the System Application nor the Base Application, so
+// the page of cases 4770, 4771 and 4773 is not in the workspace. It has no type, so no AL0537.
 #[test]
-fn al0537_and_al0577_are_not_judged_for_a_page_of_another_app_that_is_not_a_list() {
-    // Cases 4770, 4771, 4773 and 4774 measure List pages of other apps only.
-    let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } } } }";
-    for (base_app, kind) in OTHER_APPS {
-        let found = views_on_a_page_of_another_app(base_app, kind, "Card", &[ext]);
-        assert!(found.is_empty(), "{base_app}: {found:?}");
+fn al0577_is_judged_for_views_added_to_a_page_the_workspace_does_not_hold() {
+    let views = |shared: &str| format!("views {{ addfirst {{ view(V) {{ {shared} layout {{ }} }} }} }}");
+    for object in [
+        "pageextension 50002 E extends \"Languages\"",
+        "pagecustomization C customizes \"Customer List\"",
+    ] {
+        let src = format!("{object} {{ {} }}", views(""));
+        assert_eq!(
+            at(&src, "AL0577"),
+            vec![("AL0577".to_string(), "layout".to_string())],
+            "{object}"
+        );
+        assert!(at(&src, "AL0537").is_empty(), "{object}");
+        let shared = format!("{object} {{ {} }}", views("SharedLayout = false;"));
+        assert!(at(&shared, "AL0577").is_empty(), "{object}");
+        let modified = format!("{object} {{ views {{ modify(V) {{ }} }} }}");
+        assert!(at(&modified, "AL0577").is_empty(), "{object}");
     }
+}
+
+const AL0537: &str = "AL0537 Declaring views is only supported on pages of type List.";
+
+// The compilers of the 27, 28 and 29 series: a page of another app that is not a List gets AL0537 too, once per object,
+// an empty add block included; the views' AL0577 does not depend on the page type.
+#[test]
+fn a_page_of_another_app_that_is_not_a_list_gets_al0537_and_al0577() {
+    let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } \
+               view(E2) { SharedLayout = false; layout { } } } } }";
+    let cust = "pagecustomization C customizes P { views { addlast { } } }";
+    let e1 =
+        "AL0577 The view 'E1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
+    for (base_app, kind) in OTHER_APPS {
+        for page_type in ["Card", "Document", "RoleCenter"] {
+            let found = views_on_a_page_of_another_app(base_app, kind, page_type, &[ext, cust]);
+            assert_eq!(found, [AL0537, AL0537, e1], "{base_app} {page_type}");
+        }
+    }
+}
+
+// A customization names its page as an extension does: a namespace-qualified name, and a dependency page that the
+// compile left out because only the customization names it.
+#[test]
+fn the_page_of_a_customization_is_resolved_like_the_target_of_an_extension() {
+    let cust = "pagecustomization C customizes N.P { views { addlast { view(C1) { layout { } } } } }";
+    let c1 =
+        "AL0577 The view 'C1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
+    let ws = |page_type| another_app("dep", Dependency, "namespace N;\n", page_type, &[cust]);
+    assert_eq!(view_codes(&ws("Card")), [AL0537, c1]);
+    assert_eq!(view_codes(&ws("List")), [c1]);
+    let cut = ws("Card");
+    cut.restrict_to(vec![false; cut.objects.len()]);
+    assert_eq!(view_codes(&cut), [AL0537, c1]);
+}
+
+// A page customization reaches the protected variables of its page, not the others (corpus 0865; the protected one was
+// measured with the compilers of the 27, 28 and 29 series).
+#[test]
+fn al0161_is_not_judged_for_a_protected_variable_of_a_customized_page() {
+    let page = "page 50001 P { layout { area(Content) { field(f; Flag) { } } } var Flag: Boolean; protected var Prot: Boolean; }";
+    let cust = |var: &str| {
+        format!("{page}\npagecustomization C customizes P {{ layout {{ modify(f) {{ Editable = {var}; }} }} }}")
+    };
+    assert_eq!(at(&cust("Flag"), "AL0161").len(), 1);
+    assert!(at(&cust("Prot"), "AL0161").is_empty());
 }
 
 #[test]

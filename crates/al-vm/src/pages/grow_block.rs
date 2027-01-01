@@ -73,20 +73,29 @@ impl Session {
             && (self.page_code_is(st, &CODE)? || self.page_code_is(st, &WITH_NEW_RECORD)?))
     }
 
-    /// The open has read a full load: on a page of the shape the client also knows whether a row follows (corpus PR 2470:
-    /// a view of 20 rows never loads again, one of 21 does even after a row was deleted). Reads that row without a trigger
-    /// and leaves Rec as it was.
-    pub(super) fn note_end_at_full_open(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.page_grows_one_block(st)? {
-            return Ok(());
-        }
+    /// The open has read a full load, which ends on the row `last`: whether a row follows it is settled now, not from the
+    /// rows that exist later (corpus PR 3115, "LT ORX Tests": `Opened20_FilterRemoved_InsertAfterView`,
+    /// `Opened20_FilterRemoved_InsertAtTableEnd`, `Opened21_FilterRemoved_NoInsert_NoDownLoad`). On a page of the shape the
+    /// block knows its end by it (corpus PR 2470: a view of 20 rows never loads again, one of 21 does even after a row
+    /// was deleted). Reads that row without a trigger and leaves Rec as it was.
+    pub(super) fn note_end_at_full_open(&mut self, st: &St, last: &[Value]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let held = rec.borrow().fields.clone();
-        let more = self.nav_next(st, 1);
-        rec.borrow_mut().fields = held;
-        if !more? {
-            st.borrow_mut().window.mark_end_known();
+        let grows = self.page_grows_one_block(st)?;
+        let followed = if grows {
+            let held = rec.borrow().fields.clone();
+            let more = self.nav_next(st, 1);
+            rec.borrow_mut().fields = held;
+            more?
+        } else {
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+            probe.borrow_mut().fields = last.to_vec().into();
+            self.rows_from(&probe, 1, 2)?.len() == 2
+        };
+        let window = &mut st.borrow_mut().window;
+        if grows && !followed {
+            window.mark_end_known();
         }
+        window.note_later_load(followed);
         Ok(())
     }
 
@@ -109,7 +118,7 @@ impl Session {
     }
 
     /// The last row of the view as the table holds it now; no trigger runs and Rec is left as it was.
-    fn last_row_of_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+    pub(in crate::pages) fn last_row_of_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
         let held = rec.borrow().fields.clone();
         let found = self.nav_find(st, "+");
@@ -248,8 +257,12 @@ impl Session {
                 .push(crate::pages::WindowRow { key, stored, shown });
             new_rows += 1;
         }
-        if rows.shows_the_end(new_rows) {
-            st.borrow_mut().window.mark_end_known();
+        let shown_end = rows.shows_the_end(new_rows);
+        let window = &mut st.borrow_mut().window;
+        // BC: 60 rows, GoToKey 40, then 1 and a filter reads no load down (the load from row 40 was a full one).
+        window.note_later_load(!shown_end);
+        if shown_end {
+            window.mark_end_known();
         }
         Ok(new_rows)
     }

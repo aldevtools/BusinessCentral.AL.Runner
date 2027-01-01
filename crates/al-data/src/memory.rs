@@ -16,6 +16,7 @@ mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
 mod append_watch;
+pub use append_watch::WatchSaved;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
@@ -26,6 +27,10 @@ mod key;
 #[cfg(test)]
 mod key_value_tests;
 mod order_carry;
+mod ordered;
+use ordered::Ordered;
+#[cfg(test)]
+mod ordered_tests;
 mod replace;
 mod row_changes;
 mod row_marks;
@@ -136,7 +141,7 @@ struct OrderEntry {
     rows: usize,
     /// The fields of the key the order is of: an ad-hoc key can take the slot of an earlier one.
     fields: Vec<usize>,
-    order: std::rc::Rc<Vec<OrderKey>>,
+    order: std::rc::Rc<Ordered<OrderKey>>,
     /// A read used this order since it was cached, so a write carries it (`order_carry`).
     used: bool,
 }
@@ -219,6 +224,10 @@ pub struct MemStore {
     alt_cache: std::cell::RefCell<alt_cache::AltCache>,
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
+    /// The moment of the last write or lock asked of each table ([`MemStore::asked_since`]). No part of the transaction: neither a
+    /// rollback nor a snapshot put back takes one away. A company dropped, renamed or copied notes none: no row is left, or none
+    /// was there, for a loop to go on to. The flag keeps the writes of [`MemStore::note_asked_unmeasured`] apart.
+    asked: crate::pmap::PMap<(Slot, bool), u64>,
     /// Tables that have no stored rows (ADR-019).
     virtuals: Option<std::rc::Rc<dyn VirtualTables>>,
     /// Rows a table holds before anything wrote to it (ADR-020).
@@ -244,15 +253,8 @@ pub struct MemStore {
     unknown_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the columns in which a stored row held a text outside ASCII. Never cleared (`collation_read`).
     accent_cols: std::collections::HashMap<u32, Vec<usize>>,
-    /// Per table, the columns in which a stored row held a text with `Æ` or `æ`. Never cleared (`collation_read`).
-    ae_cols: std::collections::HashMap<u32, Vec<usize>>,
     /// Per table, the answers of `collation_read` kept for later reads (`held_cols::Verdict`).
     collation_verdicts: std::cell::RefCell<std::collections::HashMap<Slot, Vec<held_cols::Verdict>>>,
-    /// Per table and column, the rows whose text can tie with an equality's text (`held_cols::FoldIndex`).
-    #[allow(clippy::type_complexity)]
-    fold_indexes: std::cell::RefCell<
-        std::collections::HashMap<(Slot, usize), (held_cols::KeptAt, std::rc::Rc<held_cols::FoldIndex>)>,
-    >,
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
@@ -272,9 +274,9 @@ pub struct MemStore {
     connection: bool,
 }
 
-/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the window open on top
-/// of it ([`MemStore::watch_window`]) with the first of its tables accessed while it is open.
-#[derive(Debug, Default)]
+/// The tables [`MemStore::watch`] watches and the first of them that was read or written, and the windows open on top
+/// of it ([`MemStore::watch_window`]), innermost last, each with the first of its tables accessed while it is open.
+#[derive(Debug, Clone, Default)]
 struct Watch {
     tables: std::collections::BTreeSet<u32>,
     hit: Option<u32>,
@@ -286,7 +288,7 @@ struct Watch {
     appending: Option<u32>,
     /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
     unmeasured_keys: std::collections::BTreeSet<u32>,
-    window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
+    windows: Vec<(std::collections::BTreeSet<u32>, Option<u32>)>,
     /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
     recordings: Vec<std::collections::BTreeSet<u32>>,
     /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
@@ -485,7 +487,7 @@ impl Seek {
                     }
                 }
             }
-            // The store orders text keys by `collation::text_value_key_order`; a filter compares a Text field's ranges by it
+            // The store orders text keys by `collation::text_key_order`; a filter compares a Text field's ranges by it
             // too and other text by `ops::compare`. The two agree for upper-case letters and digits: any other text is looked
             // at row by row.
             if let (Value::Text(x) | Value::Code(x), Value::Text(y) | Value::Code(y)) = (&row[i], b) {
@@ -640,7 +642,6 @@ impl MemStore {
         self.backing = Some(b);
         self.alt_cache.borrow_mut().clear();
         self.collation_verdicts.borrow_mut().clear();
-        self.fold_indexes.borrow_mut().clear();
         // The clones of the store keep the old backing and its orders.
         self.order_cache = Default::default();
         self
@@ -942,6 +943,34 @@ impl MemStore {
             .collect()
     }
 
+    /// Whether table `t` was written, or a write or a lock was asked of it ([`MemStore::note_asked`]), after the moment `since`
+    /// ([`MemStore::moment`]) in the company of `cx`: also a write that a rollback undid.
+    pub fn asked_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
+        self.asked.get(&(slot(cx, t), false)).is_some_and(|at| *at > since)
+    }
+
+    /// As [`MemStore::asked_since`], for the writes [`MemStore::note_asked_unmeasured`] noted.
+    pub fn asked_unmeasured_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
+        self.asked.get(&(slot(cx, t), true)).is_some_and(|at| *at > since)
+    }
+
+    /// A moment later than every write so far and earlier than the next one, for [`MemStore::asked_since`] and
+    /// [`MemStore::tables_changed_since`].
+    pub fn moment(&self) -> u64 {
+        next_stamp()
+    }
+
+    /// Notes for [`MemStore::asked_since`] that a write or a lock was asked of table `t`, whatever becomes of it: the caller
+    /// knows a write that is refused before it reaches the store. No change of the table: its version and the change counter stay.
+    pub fn note_asked(&mut self, cx: &AccessContext, t: &TableDef) {
+        self.asked.insert((slot(cx, t), false), next_stamp());
+    }
+
+    /// Notes a refused write of table `t` whose effect on what `asked_since` stands for is not measured.
+    pub fn note_asked_unmeasured(&mut self, cx: &AccessContext, t: &TableDef) {
+        self.asked.insert((slot(cx, t), true), next_stamp());
+    }
+
     /// Whether any write since the last commit or rollback is pending.
     pub fn has_uncommitted(&self) -> bool {
         !(self.tables.ptr_eq(&self.committed) || (self.tables.is_empty() && self.committed.is_empty()))
@@ -1027,23 +1056,18 @@ impl MemStore {
 
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
     /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
+    /// Windows nest: an access counts for every open one.
     pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
-        match &self.watch {
-            Some(w) => w.borrow_mut().window = Some((tables, None)),
-            None => {
-                self.watch = Some(std::rc::Rc::new(std::cell::RefCell::new(Watch {
-                    window: Some((tables, None)),
-                    ..Default::default()
-                })))
-            }
-        }
+        let watch = self.watch.get_or_insert_default();
+        watch.borrow_mut().windows.push((tables, None));
     }
 
-    /// Closes the window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any. A watch
-    /// that only held the window ends with it.
+    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
+    /// A watch that only held windows ends with the last one.
     pub fn watch_window_end(&mut self) -> Option<u32> {
-        let hit = self.watch.as_ref()?.borrow_mut().window.take()?.1;
-        if self.watch.as_ref().is_some_and(|w| w.borrow().tables.is_empty()) {
+        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
+        let ended = |w: &Watch| w.tables.is_empty() && w.windows.is_empty();
+        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
             self.watch = None;
         }
         hit
@@ -1127,8 +1151,8 @@ impl MemStore {
                     w.reads.insert(object);
                 }
             }
-            if let Some((tables, hit @ None)) = &mut w.window {
-                if tables.contains(&object) {
+            for (tables, hit) in &mut w.windows {
+                if hit.is_none() && tables.contains(&object) {
                     *hit = Some(object);
                 }
             }
@@ -1147,8 +1171,8 @@ impl MemStore {
             w.reads = w.tables.clone();
             let w = &mut *w;
             w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
-            if let Some((tables, hit @ None)) = &mut w.window {
-                *hit = tables.iter().next().copied();
+            for (tables, hit) in &mut w.windows {
+                *hit = hit.or(tables.iter().next().copied());
             }
         }
     }
@@ -1376,7 +1400,9 @@ impl MemStore {
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);
         self.stamp();
-        self.versions.insert(slot(cx, t), self.counter);
+        let slot = slot(cx, t);
+        self.asked.insert((slot.clone(), false), self.counter);
+        self.versions.insert(slot, self.counter);
     }
 
     /// `touch` for a change of the table's shape (see `shapes`).
@@ -1395,7 +1421,13 @@ impl MemStore {
     }
 
     /// The order of key `key` that `order_of` cached for the table as it is now, without sorting; `None` when none fits.
-    fn cached_order(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> Option<std::rc::Rc<Vec<OrderKey>>> {
+    fn cached_order(
+        &self,
+        slot: &Slot,
+        key: usize,
+        t: &TableDef,
+        table: &Table,
+    ) -> Option<std::rc::Rc<Ordered<OrderKey>>> {
         let shape = self.stamp_of(slot, &self.shapes);
         let ck = (slot.clone(), key);
         let moved = self.moves.get(&ck).copied().unwrap_or(0);
@@ -1411,7 +1443,7 @@ impl MemStore {
     }
 
     /// The primary keys of `table` in the order of key `key`, kept while the shape of the table stays.
-    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Vec<OrderKey>> {
+    fn order_of(&self, slot: &Slot, key: usize, t: &TableDef, table: &Table) -> std::rc::Rc<Ordered<OrderKey>> {
         if let Some(order) = self.cached_order(slot, key, t, table) {
             return order;
         }
@@ -1421,12 +1453,10 @@ impl MemStore {
         ORDER_BUILDS.with(|n| n.set(n.get() + 1));
         let mut rows: Vec<(&Key, &Row)> = table.keyed_rows().collect();
         let by = KeyOrder::sorting(t, key);
-        rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
-        let order = std::rc::Rc::new(
-            rows.into_iter()
-                .map(|(k, _)| std::rc::Rc::new(k.clone()))
-                .collect::<Vec<_>>(),
-        );
+        let order = std::rc::Rc::new(Ordered::built(|| {
+            rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
+            rows.into_iter().map(|(k, _)| std::rc::Rc::new(k.clone())).collect()
+        }));
         // The orders of each key used last: the snapshot's and those of the latest writes.
         let mut cache = self.order_cache.borrow_mut();
         let kept = cache.entry(ck).or_default();
@@ -1668,15 +1698,18 @@ impl Store for MemStore {
             return Err(self.read_only(t, "Rename"));
         }
         let new_k = Key::of(t, t.primary_key(&row));
-        self.note_restored(cx, t, &Key::of(t, old.to_vec()), "Rename", None);
+        let old_k = Key::of(t, old.to_vec());
+        self.note_restored(cx, t, &old_k, "Rename", None);
         let table = self.table_mut(cx, t);
-        if !table.contains_key(&Key::of(t, old.to_vec())) {
+        if !table.contains_key(&old_k) {
             return Ok(RenameOutcome::NotFound);
         }
-        if table.contains_key(&new_k) {
+        // Another spelling of the row's own key is no other row: the row takes the new spelling
+        // (corpus-pr3114:"Filter Collation Pairs"/TextRenamePairs, corpus-pr3114:"Filter Collation Pairs"/TemporaryTextRenamePairs).
+        if new_k != old_k && table.contains_key(&new_k) {
             return Ok(RenameOutcome::AlreadyExists);
         }
-        table.remove(&Key::of(t, old.to_vec()));
+        table.remove(&old_k);
         table.insert(new_k, row_writes::Stored::marked(row, mark));
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
@@ -1698,7 +1731,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
         Self::unpinned_match_read(scan.filters)?;
         Self::code_storage_read(t, scan.filters, t.keys.get(scan.key).map_or(&[], |k| k.as_slice()))?;
-        self.collation_read(cx, t, scan.filters, Some(scan.key).filter(|&k| k < t.keys.len()))?;
+        self.collation_read(cx, t, scan.filters)?;
         let Some(table) = self.table(cx, t) else {
             return Ok(None);
         };
@@ -1723,7 +1756,7 @@ impl Store for MemStore {
         self.unknown_read(cx, t, f, &[])?;
         Self::unpinned_match_read(f)?;
         Self::code_storage_read(t, f, &[])?;
-        self.collation_read(cx, t, f, None)?;
+        self.collation_read(cx, t, f)?;
         let doomed: Vec<Key> = match self.table(cx, t) {
             Some(table) => {
                 let f = &*crate::code_storage::number_filters(t, f, &mut table.rows())?;
@@ -1809,7 +1842,9 @@ impl SnapshotStore for MemStore {
         let counter = self.counter.max(s.counter);
         // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds.
         let (database, connection) = (self.database, self.connection);
+        let asked = std::mem::take(&mut self.asked);
         *self = s;
+        self.asked = asked;
         self.counter = counter;
         self.database = database;
         self.connection = connection;

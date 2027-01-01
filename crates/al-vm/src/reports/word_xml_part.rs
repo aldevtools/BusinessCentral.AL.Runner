@@ -282,6 +282,9 @@ impl Session {
     fn word_xml_part_text(&self, schema: &Schema, extended: bool, company_block: bool) -> Result<String, Signal> {
         let engine = self.engine.clone();
         let report = schema.report();
+        if let Some(why) = &report.unserved_label {
+            return unsupported(format!("Report.WordXmlPart of \"{}\": {why}", schema.name()));
+        }
         let tree = ItemTree {
             report,
             exts: report
