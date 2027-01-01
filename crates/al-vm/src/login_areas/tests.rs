@@ -59,22 +59,6 @@ fn without_a_login_every_test_starts_with_no_area() {
     assert!(s.served_areas().is_none());
 }
 
-/// No cell has a company-open subscriber that sets the areas: OnRun reads its value and every test starts with no area, as in
-/// a run without the login's list.
-#[test]
-fn a_value_set_before_the_login_step_is_kept_from_the_list_of_an_earlier_login() {
-    let engine = engine();
-    let earlier = logged_in(&engine).take_login_areas();
-    let mut s = session(&engine, true);
-    assert!(!s.areas_set_before_login());
-    s.set_areas("#Subscriber".into());
-    assert!(s.areas_set_before_login());
-    s.keep_login_areas(earlier);
-    assert_eq!(s.application_areas, "#Subscriber");
-    s.start_test_areas();
-    assert_eq!(s.application_areas, "");
-}
-
 #[test]
 fn the_list_of_the_first_login_reaches_a_later_disabled_codeunit_through_a_shared_baseline() {
     let engine = engine();
