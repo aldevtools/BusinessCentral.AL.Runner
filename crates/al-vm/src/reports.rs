@@ -2743,7 +2743,7 @@ impl Session {
                  of a data item without DataItemTableView (its filterviews is not pinned)",
             ));
         }
-        let view = self.parameter_view(&rec, false)?;
+        let view = self.parameter_view(&rec)?;
         let table = rec.borrow().table;
         use al_builtins::json::string_literal as lit;
         Ok(Ok(format!(
@@ -3482,6 +3482,7 @@ mod property_gates;
 mod quit_in_init;
 pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
+mod parameters_after_run;
 mod request_caption;
 mod request_flag;
 pub(crate) mod request_handler;

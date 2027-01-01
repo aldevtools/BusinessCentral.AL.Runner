@@ -172,8 +172,7 @@ impl Session {
         if !ran {
             return Ok(String::new());
         }
-        let exts: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-        self.request_parameters(&run.base, &exts, run.object, false, true)
+        self.parameters_after_run(run)
     }
 }
 
