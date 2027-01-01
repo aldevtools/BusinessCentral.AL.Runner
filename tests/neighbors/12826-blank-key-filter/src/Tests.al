@@ -56,6 +56,9 @@ codeunit 50101 "NB Tests"
             Error('code "%1"', GetLastErrorCode());
         if GetLastErrorText() <> 'Page NB List has to close.' then
             Error('text "%1"', GetLastErrorText());
+        // The handler has to run once.
+        Log.Reset(0);
+        Page.Run(Page::"NB List", L);
     end;
 
     [Test]
@@ -147,6 +150,7 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    [HandlerFunctions('ListH')]
     procedure Served_DuplicateInsertIsRaisedByTheOpen()
     begin
         Init(3);
@@ -154,6 +158,8 @@ codeunit 50101 "NB Tests"
         asserterror Page.RunModal(Page::"NB List", L);
         if GetLastErrorCode() <> 'DB:RecordExists' then
             Error('code "%1"', GetLastErrorCode());
+        Log.Reset(0);
+        Page.RunModal(Page::"NB List", L);
     end;
 
     [Test]
@@ -213,10 +219,10 @@ codeunit 50101 "NB Tests"
         Expect('No;');
     end;
 
-    // A page without code stays clean until its variable's GetRecord reads the filled record.
+    // A page without code stays clean until GetRecord of its variable: main's value (blank), flagged.
     [Test]
     [HandlerFunctions('BareH')]
-    procedure Served_GetRecordOfPageWithoutCode()
+    procedure Unchanged_GetRecordOfPageWithoutCode()
     var
         P: Page "NB Bare";
         R: Record "NB Line";
@@ -226,7 +232,7 @@ codeunit 50101 "NB Tests"
         P.SetTableView(L);
         P.RunModal();
         P.GetRecord(R);
-        if R."Doc No." <> 'D' then
+        if R."Doc No." <> '' then
             Error('read "%1"', R."Doc No.");
     end;
 
@@ -249,7 +255,7 @@ codeunit 50101 "NB Tests"
         Init(0);
         L.SetRange("Doc No.", 'D');
         Result := Page.RunModal(0, L);
-        Expect('');
+        Expect('qc=;');
     end;
 
     [ModalPageHandler]

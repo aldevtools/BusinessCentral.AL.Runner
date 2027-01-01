@@ -12,6 +12,8 @@ table 50100 "NB Rel"
 
 table 50101 "NB Line"
 {
+    LookupPageId = "NB List";
+
     fields
     {
         field(1; "Doc No."; Code[10]) { }
