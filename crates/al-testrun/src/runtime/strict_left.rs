@@ -19,16 +19,19 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub struct StrictLeft(BTreeMap<(usize, u32), (BTreeSet<u32>, HitBits)>);
 
-/// Whether unit `u` can leave something the codeunits after it see. It cannot only when runner 130450 rolls its rows
-/// back (not Disabled isolation, no [`Unit::carry`]) and all the code of its OnRun and tests is known, writes no global of
-/// a SingleInstance codeunit and changes no session state.
+/// Whether the run in BC's order holds unit `u` for what it leaves to the codeunits after it: it runs under Disabled
+/// isolation, it has a [`Unit::carry`] (the rows, isolated storage or numbers its OnRun keeps, the numbers its tests
+/// take), or the known reach of its OnRun and tests writes a global of a SingleInstance codeunit or a number sequence
+/// (a unit of the hub leg has no carry). Reach that is not known, the work date, the language and bound subscribers do
+/// not count: the Limit of ADR-070 amendment 1.
 fn can_leave_something(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit) -> bool {
-    use super::written::{ReachIndex, union_reach_has};
+    use super::written::{ReachIndex, state, union_reach_has};
     u.isolation == TestIsolation::Disabled || u.carry.is_some() || {
         let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
         let roots = super::handlers::unit_roots(lowered, u.oi, true);
+        let lasts = |&(o, _): &(usize, usize)| crate::login::single_instance(lowered, o);
         union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
-            f.unknown.is_some() || f.writes_outside_rows(lowered)
+            f.state_writes & state::NUMBER_SEQUENCE != 0 || f.globals_written.iter().any(lasts)
         })
     }
 }

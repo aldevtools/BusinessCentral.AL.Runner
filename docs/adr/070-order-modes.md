@@ -168,10 +168,10 @@ Behind corpus codeunit 85634 ("LGH Read Disabled") that refused about 1,190 late
 Decision:
 
 1. A corpus run runs the listed codeunits in BC's order first, then all codeunits in the default order, over one compile.
-   The first run also holds the unlisted codeunits of the selection that run before a listed one and can leave
-   something: those under Disabled isolation, those whose OnRun writes a table under runner 130450, and those whose OnRun
-   or tests reach code that writes a global of a SingleInstance codeunit or changes the session state, or code that is not
-   known. A listed case still takes the outcome of the run in BC's order. An unlisted case never does: its outcome is the
+   The first run also holds the unlisted codeunits of the selection that run before a listed one and are known to leave
+   something: those under Disabled isolation; those of the carry chain (rows, isolated storage or numbers their OnRun
+   keeps, numbers their tests take); and those whose OnRun or tests reach code that writes a global of a SingleInstance
+   codeunit or a number sequence. A listed case still takes the outcome of the run in BC's order. An unlisted case never does: its outcome is the
    one of the default run.
 2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
    isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and no
@@ -181,8 +181,13 @@ Decision:
 4. The rows of those tables stay not known: a later codeunit that reads one is refused, as before. A codeunit with no
    record keeps the old answer.
 
-Limit: which codeunits can leave something comes from the static reach of their code. A codeunit is left out of the run in
-BC's order only when that reach is fully known, so a wrong reach fact is the one way a needed writer is missing there.
+Limit: the run in BC's order does not hold every unlisted codeunit that can leave something. Not held: a codeunit whose
+only such write is in code its static reach does not know, and one that only changes the work date, the language, the
+bound subscribers or other session state. BC runs all of them. A listed codeunit can so pass in BC's order without
+one, and the record then misses a table it changes only after that codeunit. On the TestRunnerHub leg the run in BC's
+order also hands no number a test took on to the next codeunit, held or not. A writer a listed codeunit needs in order
+to pass gets a `writes-for` line. Why the limit: holding every codeunit of unknown reach held 6,628 codeunits of the
+corpus, and the first run was then nearly the whole corpus on one thread.
 
 ## Conformance
 

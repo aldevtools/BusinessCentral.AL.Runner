@@ -340,15 +340,7 @@ fn a_probe_after_an_unlisted_codeunit_that_did_not_end_is_not_recorded() {
     }
 }
 
-const NUMBER_SEEDS: &str = r#"
-codeunit 60698 "Number Seeds"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany() begin NumberSequence.Insert('LEFTSEQ', 1, 1); end;
-}
-"#;
-
-/// An unlisted codeunit on the probe's leg that leaves no row, before the probe: `{body}` is its test.
+/// An unlisted codeunit on the probe's leg that leaves no row, before the probe.
 const UNLISTED_STATE: &str = r#"
 codeunit 50707 "Left State"
 {
@@ -361,38 +353,23 @@ codeunit 60699 "Unlisted State Writer"
 {
     Subtype = Test;
     TestPermissions = Disabled;
-    [Test] procedure Leaves()var S: Codeunit "Left State"; Id: Integer; begin {body} end;
+    [Test] procedure Leaves() var S: Codeunit "Left State"; begin S.Set(); end;
 }
 "#;
 
-/// The run in BC's order also holds an unlisted codeunit that leaves state other than rows before a listed one, also when
-/// the code that leaves it runs by an id known only at run time: the probe branches on that state and changes "Reached".
+/// The run in BC's order also holds an unlisted codeunit that writes a global of a SingleInstance codeunit and leaves no
+/// row: the probe branches on that state and changes "Reached".
 #[test]
-fn a_probe_is_recorded_after_the_unlisted_codeunits_that_leave_other_state_before_it() {
-    let set_flag = "S.Set();";
-    let by_id = "Id := Codeunit::\"Left State Runner\"; Codeunit.Run(Id);";
-    let take = "if NumberSequence.Next('LEFTSEQ') = 0 then;";
-    let flag = "if LeftState.Get() then";
-    let number = "if NumberSequence.Next('LEFTSEQ') <> 1 then";
-    for (body, met) in [(set_flag, flag), (by_id, flag), (take, number)] {
-        let reads = format!("{met} begin R.K := 'A'; R.Insert(); end;");
-        let probe = PROBE.replace("{more}", &reads).replace(
-            "O: Record \"In Order\";\n",
-            "O: Record \"In Order\"; LeftState: Codeunit \"Left State\"; R: Record \"Reached\";\n",
-        );
-        let runner = r#"
-codeunit 50708 "Left State Runner" { trigger OnRun() var S: Codeunit "Left State"; begin S.Set(); end; }
-"#;
-        let seeds = match body == take {
-            true => NUMBER_SEEDS,
-            false => "",
-        };
-        let source = [probe.as_str(), &UNLISTED_STATE.replace("{body}", body), runner, seeds].concat();
-        let rt = run_source(source, listing(&[SETTER, READER]));
-        assert_eq!(outcome(&rt, 60699, "Leaves"), Outcome::Pass, "{body}");
-        assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{body}");
-        assert!(refused(&rt, 60702, "ReadsReached"), "{body}: {:?}", rt.results());
-    }
+fn a_probe_is_recorded_after_the_unlisted_codeunit_that_sets_single_instance_state_before_it() {
+    let reads = "if LeftState.Get() then begin R.K := 'A'; R.Insert(); end;";
+    let probe = PROBE.replace("{more}", reads).replace(
+        "O: Record \"In Order\";\n",
+        "O: Record \"In Order\"; LeftState: Codeunit \"Left State\"; R: Record \"Reached\";\n",
+    );
+    let rt = run_source(probe + UNLISTED_STATE, listing(&[SETTER, READER]));
+    assert_eq!(outcome(&rt, 60699, "Leaves"), Outcome::Pass);
+    assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass);
+    assert!(refused(&rt, 60702, "ReadsReached"), "{:?}", rt.results());
 }
 
 /// The report has the outcome of an unlisted codeunit in the default order, once, also when it ran in BC's order before a
@@ -433,10 +410,11 @@ codeunit 60698 "Early Setter"
     assert!(mine.len() == 1 && is_default(&mine[0].1), "{mine:?}");
 }
 
-/// Under runner 130450: a listed codeunit meets the row an unlisted OnRun before it committed, and the number an unlisted
-/// test before it took stays taken (corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
+/// Under runner 130450: a listed codeunit meets the row and the isolated storage an unlisted OnRun before it left
+/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage), and the number an unlisted test before it took stays
+/// taken (corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
 #[test]
-fn a_listed_codeunit_runs_after_the_rows_of_an_unlisted_onrun_and_the_numbers_of_unlisted_tests() {
+fn a_listed_codeunit_runs_after_what_an_unlisted_onrun_and_unlisted_tests_left() {
     const SOURCE: &str = r#"
 table 50700 "Left" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 50701 "Seeds"
@@ -455,10 +433,17 @@ codeunit 60701 "Number Taker"
     Subtype = Test;
     [Test] procedure Takes() begin if NumberSequence.Next('PROBESEQ') = 0 then; end;
 }
+codeunit 60697 "Unlisted Storing OnRun"
+{
+    Subtype = Test;
+    trigger OnRun() begin IsolatedStorage.Set('LEFT', 'x'); end;
+    [Test] procedure Own() begin end;
+}
 codeunit 60702 "Listed Reader"
 {
     Subtype = Test;
     [Test] procedure ReadsTheRow() var L: Record "Left"; begin if L.Count() <> 1 then Error('rows %1', L.Count()); end;
+    [Test] procedure ReadsTheStorage() begin if not IsolatedStorage.Contains('LEFT') then Error('no storage'); end;
     [Test] procedure TakesTheSecond()
     var N: BigInteger;
     begin N := NumberSequence.Next('PROBESEQ'); if N <> 2 then Error('number %1', N); end;
@@ -466,5 +451,6 @@ codeunit 60702 "Listed Reader"
 "#;
     let rt = run_source(SOURCE.into(), listing(&[60702]));
     assert_eq!(outcome(&rt, 60702, "ReadsTheRow"), Outcome::Pass);
+    assert_eq!(outcome(&rt, 60702, "ReadsTheStorage"), Outcome::Pass);
     assert_eq!(outcome(&rt, 60702, "TakesTheSecond"), Outcome::Pass);
 }
