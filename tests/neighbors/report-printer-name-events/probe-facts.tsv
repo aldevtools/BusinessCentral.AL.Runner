@@ -136,7 +136,6 @@ g7W	intsucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG 
 g7W	rdysucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc
 g7W	rdysucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write
 g7W	rdysucc+write.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write.name
-GetFilename-values	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
 document-stream-reads	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
 Report.Print-and-others	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
 BC-27.5-29.0	NOT MEASURED	NOT MEASURED by a corpus test in this change; -

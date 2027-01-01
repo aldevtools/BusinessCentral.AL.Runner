@@ -50,15 +50,18 @@ codeunit 50411 "PN Edge Tests"
     end;
 
     [Test]
-    procedure PlatformSubscriberWithoutARow_Refused()
+    procedure PlatformSubscriberWithoutARow_Error()
     var
         Row: Record "PN Row";
         Platform: Codeunit "PN Platform Sub";
     begin
         Seed(false, 0);
         Row.DeleteAll();
+        Commit();
         BindSubscription(Platform);
-        Report.Run(Report::"PN Rdlc");
+        asserterror Report.Run(Report::"PN Rdlc");
+        if GetLastErrorText() <> 'The report couldn’t be generated, because it was empty. Adjust your filters and try again.' then
+            Error('got %1', GetLastErrorText());
     end;
 
     // Report 1304 and 1306 refuse for CurrReport.FormatRegion on these routes, before and after this change.

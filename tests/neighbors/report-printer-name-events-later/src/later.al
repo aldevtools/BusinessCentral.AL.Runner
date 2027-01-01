@@ -93,19 +93,6 @@ codeunit 50466 "PL File Name Sub"
     end;
 }
 
-codeunit 50467 "PL Forward File Name Sub"
-{
-    EventSubscriberInstance = Manual;
-
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnGetFilename', '', false, false)]
-    local procedure OnFileName()
-    var
-        Log: Codeunit "PN Log";
-    begin
-        Log.Add('fFileName');
-    end;
-}
-
 report 50410 "PL Quit In Row"
 {
     DefaultLayout = RDLC;
@@ -251,32 +238,6 @@ codeunit 50470 "PL Tests"
         Same('PRE;fDownload;POST;', Log.Take());
     end;
 
-    // Cell One_run_fN_GF.
-    [Test]
-    procedure FileName_WithoutARow_Error()
-    var
-        FileName: Codeunit "PL File Name Sub";
-    begin
-        Seed(0);
-        Commit();
-        BindSubscription(FileName);
-        asserterror Report.Run(Report::"PD Post");
-        EndedEmpty('FileName;PRE;');
-    end;
-
-    // Cell One_run_fN_OF.
-    [Test]
-    procedure ForwardFileName_WithoutARow_Error()
-    var
-        FileName: Codeunit "PL Forward File Name Sub";
-    begin
-        Seed(0);
-        Commit();
-        BindSubscription(FileName);
-        asserterror Report.Run(Report::"PD Post");
-        EndedEmpty('fFileName;PRE;');
-    end;
-
     // A run without a row raises no document event (the cells of "rows read" with every forward bound).
     [Test]
     procedure Download_WithoutARow_Error()
@@ -339,7 +300,7 @@ codeunit 50471 "PL Refused Tests"
         Report.Run(Report::"PL Trigger Binder");
     end;
 
-    // The order of GetFilename against the paper tray event is not measured.
+    // No run raises GetFilename: beside a subscriber of a raised event the run refuses at its end.
     [Test]
     procedure FileNameBesideATraySubscriber_Refused()
     var

@@ -26,11 +26,11 @@ const NAME: RunEvent = RunEvent {
     platform: "getprintername",
     forward: "onaftergetprintername",
 };
-pub(super) const TRAY: RunEvent = RunEvent {
+const TRAY: RunEvent = RunEvent {
     platform: "getpapertrayforreport",
     forward: "onaftergetpapertrayforreport",
 };
-pub(super) const FILE_NAME: RunEvent = RunEvent {
+const FILE_NAME: RunEvent = RunEvent {
     platform: "getfilename",
     forward: "ongetfilename",
 };
@@ -82,8 +82,6 @@ pub(crate) struct RunFacts {
     /// The subscriber to one of [`RAISED`] or to a later event the test could see when the run raised them, as text for a
     /// refusal.
     seen: RefCell<Option<String>>,
-    /// The run raised GetFilename.
-    pub(super) file_named: Cell<bool>,
 }
 
 impl RunFacts {
@@ -139,7 +137,7 @@ impl Session {
         run.facts.seen.replace_with(|seen| seen.take().or(later));
         self.raise_printer_name(schema)?;
         self.raise_paper_tray(schema)?;
-        self.raise_before_pre_report(run, schema, since)?;
+        self.raise_before_pre_report(schema)?;
         self.refuse_bound_during(run, schema, since)?;
         run.facts.events_end_at(self.bound_at());
         Ok(())
@@ -168,7 +166,7 @@ impl Session {
     /// couldn't be generated, because it was empty." Measured for Run, RunModal and Execute by number and for Run and RunModal
     /// of a variable, with an RDLC and a Word layout, one and several data items, with and without subscribers, and for a
     /// PrintOnlyIfDetail item without a child row (corpus-pr3196:"Test PNT Forward"). Beside a subscriber to GetFilename
-    /// that this run did not call, it keeps ending without the error; so does a report without data items.
+    /// or OnGetFilename, which no run raises, it keeps ending without the error; so does a report without data items.
     pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Result<Option<Signal>, Signal> {
         if run.dataset
             || run.wrote_row.get()
@@ -182,7 +180,7 @@ impl Session {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let named = self.unraised_subscriber_since(&reporting, Some(FILE_NAME.platform), own, at);
         let forward = self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at);
-        if !run.facts.file_named.get() && (named.is_some() || forward.is_some()) {
+        if named.is_some() || forward.is_some() {
             return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
@@ -310,9 +308,6 @@ impl Session {
         let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events();
         let mut silent = at_end && !run.wrote_row.get() || quit;
         for event in SILENT {
-            if event.platform == FILE_NAME.platform && run.facts.file_named.get() {
-                continue;
-            }
             silent = silent || self.run_event_seen(schema, event, since)?.is_some();
         }
         if !silent {

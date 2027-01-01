@@ -1,14 +1,13 @@
 //! The events of a run after GetPaperTrayForReport, for subscribers without parameters: which of them a run raises and where
 //! (corpus-pr3196:"Test PNT Forward", assumption `report-run-without-output`). The order among them is the one of
 //! corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal:
-//! - before OnPreReport: ApplicationReportMergeStrategy, SetupPrinters, and GetFilename where nobody listens to an event whose
-//!   order against it no cell measures;
+//! - before OnPreReport: ApplicationReportMergeStrategy, SetupPrinters;
 //! - after the data items of a run with a dataset row, before OnPostReport: OnDocumentReady, OnDocumentDownload.
 //!
 //! An event is served while the test sees a listener and no listener takes a parameter ([`Session::serves`]): what BC passes
 //! for a run is not measured for most of them. For every other one the checks of `run_events` and `report_save::events` answer.
 
-use super::run_events::{DOWNLOAD, FILE_NAME, RunEvent, SETUP, TRAY};
+use super::run_events::{DOWNLOAD, RunEvent, SETUP};
 use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
@@ -93,11 +92,11 @@ impl Session {
     }
 
     /// The later events before OnPreReport. Who is bound at each raise is called, one bound by an earlier event included.
-    pub(super) fn raise_before_pre_report(&mut self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
-        let report = Value::Integer(self.report_id(schema)?);
+    pub(super) fn raise_before_pre_report(&mut self, schema: &Schema) -> Result<(), Signal> {
         if self.serves(&STRATEGY) {
+            let report = Value::Integer(self.report_id(schema)?);
             let layout = Value::Text(String::new().into());
-            let mut args = [report.clone(), layout, Value::Boolean(false)];
+            let mut args = [report, layout, Value::Boolean(false)];
             self.raise_reporting(
                 STRATEGY.platform,
                 &["ObjectId", "LayoutCode", "InApplication"],
@@ -106,31 +105,6 @@ impl Session {
         }
         if self.serves(&SETUP) {
             self.raise_setup_printers()?;
-        }
-        let order_unknown = [TRAY, STRATEGY, SETUP]
-            .iter()
-            .any(|e| self.run_event_heard(e, &|u| self.unraised_seen(u)));
-        if self.bound_at() == since.at && !order_unknown && self.serves(&FILE_NAME) {
-            let mut args = [
-                report,
-                Value::Text(String::new().into()),
-                crate::report_save::document_ready::object_payload(None),
-                Value::Text(String::new().into()),
-                library("RecordRef", LibraryValue::Empty),
-                Value::Text(String::new().into()),
-                Value::Boolean(false),
-            ];
-            let names = [
-                "ReportID",
-                "Caption",
-                "ObjectPayload",
-                "FileExtension",
-                "ReportRecordRef",
-                "Filename",
-                "Success",
-            ];
-            self.raise_reporting(FILE_NAME.platform, &names, &mut args)?;
-            run.facts.file_named.set(true);
         }
         Ok(())
     }
