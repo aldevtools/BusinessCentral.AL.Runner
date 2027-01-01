@@ -38,10 +38,38 @@ const FIND_PAGES: PinnedPart = PinnedPart {
     unlinked: true,
     card_part: false,
     view_filter: false,
+    source_view_filter: false,
     sibling_parts: true,
     user_filter: true,
     host_temporary: false,
     part_temporary: false,
+};
+
+/// The pages of corpus PR 3216 (PartClearFilterFirst.al), see `card_find_part`, which sets the host's type and whether the
+/// part's Rec is temporary (both measured).
+const CARD_FIND_PAGES: PinnedPart = PinnedPart {
+    host_type: ir::PageType::Card,
+    host_triggers: &[],
+    part_triggers: &[
+        "onopenpage",
+        "onfindrecord",
+        "onnextrecord",
+        "onaftergetrecord",
+        "onaftergetcurrrecord",
+    ],
+    part_properties: &["sourcetabletemporary", "sourcetableview"],
+    part_variable_controls: false,
+    part_variable_validate: false,
+    part_field_validate_update: false,
+    part_expression_controls: false,
+    unlinked: true,
+    card_part: false,
+    view_filter: false,
+    source_view_filter: true,
+    sibling_parts: false,
+    user_filter: true,
+    host_temporary: false,
+    part_temporary: true,
 };
 
 /// The rule that asks `Session::find_part_calls`.
@@ -147,6 +175,47 @@ impl Session {
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
             && self.unextended_unsubscribed(&host)
             && self.unextended_unsubscribed(st)
+    }
+
+    /// A `Filter.SetFilter` of the test on the part of `card_find_part` reads it again from the start of its view,
+    /// OnFindRecord(`-`) and no step back, whether the row it stood on is still in the view or not: Business Central does not
+    /// keep that row (al-runner issue 12840; assumption testfilter-card-part-lands-at-start, corpus PR 3216
+    /// `TP PCF Part Clear Filter Tests`). Measured from a part on a row, into a view that holds a row. Anything else keeps
+    /// `=><`.
+    pub(super) fn card_part_filter_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.card_find_part(st)? && self.first_view_row_key(st)?.is_some())
+    }
+
+    /// An unlinked ListPart with OnFindRecord or OnNextRecord, alone on a Card or Document page that has no source table and
+    /// no trigger, opened with OpenEdit by the test, in its primary key, ascending: the parts of corpus PR 3216
+    /// (`TP PCF Part Clear Filter Tests`, `CARD_FIND_PAGES`). Any other page keeps main's path, a part with neither of the
+    /// two triggers too.
+    pub(super) fn card_find_part(&self, st: &St) -> Result<bool, Signal> {
+        if Self::part_host_opened(st) != Some((true, PageMode::Edit, false, false))
+            || !(self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord"))
+        {
+            return Ok(false);
+        }
+        let (host, _) = Self::tree_root(st);
+        let (plain_order, part_temporary) = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            (r.key == 0 && r.ascending, r.temporary)
+        };
+        if !plain_order || self.has_source(&host) {
+            return Ok(false);
+        }
+        for host_type in [ir::PageType::Card, ir::PageType::Document] {
+            let pin = PinnedPart {
+                host_type,
+                part_temporary,
+                ..CARD_FIND_PAGES
+            };
+            if self.part_pages_are(st, &pin)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// `find_list_part` with a TestPart filter on the part (filter group 0, `filter.rs`): the open read after a host move then

@@ -474,10 +474,15 @@ impl Session {
         if find_temp_list {
             assume(Assumption::TestfilterFindTempListLandsAtStart);
         }
+        let card_part = set_filter && stood_on_row && self.card_part_filter_lands_at_start(st)?;
+        if card_part {
+            assume(Assumption::TestfilterCardPartLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if find_worksheet
             || find_temp_list
+            || card_part
             || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {

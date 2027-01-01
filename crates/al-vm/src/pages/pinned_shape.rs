@@ -240,6 +240,8 @@ pub(super) struct PinnedPart<'a> {
     pub card_part: bool,
     /// The part control's SubPageView may filter: its filters land in the link group (`open_page_as`), on any field.
     pub view_filter: bool,
+    /// The part's own SourceTableView may filter.
+    pub source_view_filter: bool,
     /// The host may show other parts next to this one.
     pub sibling_parts: bool,
     /// The test's own filter (filter group 0) may be set on the part, next to the link's.
@@ -762,7 +764,7 @@ impl Session {
     ///   extension or a subscriber;
     /// - the part control: a SubPageLink of `field(..)` entries only, on the leading fields of the part's primary key in
     ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`; with
-    ///   `pin.view_filter` any); the part's own SourceTableView only sorts;
+    ///   `pin.view_filter` any); the part's own SourceTableView only sorts (with `pin.source_view_filter` any);
     /// - the part's Rec: a stored table (with `pin.part_temporary` a temporary one), no marks, and no filter in any filter
     ///   group but the link's on the link's fields (with `pin.view_filter` on any field, with `pin.user_filter` also the
     ///   test's own, filter group 0).
@@ -854,19 +856,24 @@ impl Session {
             } else {
                 link_fields.len() < key.len() && key[..link_fields.len()] == link_fields[..]
             }
-            && sorts_only(
-                engine.program.objects[object_of(part)]
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case("SourceTableView"))
-                    .map(|(_, v)| v.as_str()),
-            );
+            && (pin.source_view_filter
+                || sorts_only(
+                    engine.program.objects[object_of(part)]
+                        .properties
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case("SourceTableView"))
+                        .map(|(_, v)| v.as_str()),
+                ));
         let r = rec.borrow();
         let rec_ok = r.temporary == pin.part_temporary
             && !r.marked_only
             && r.filters.iter().all(|f| {
                 (f.group == super::parts::LINK_GROUP && (pin.view_filter || link_fields.contains(&f.field)))
                     || (pin.user_filter && f.group == 0)
+                    // The group the part's own SourceTableView filters in.
+                    || (pin.source_view_filter
+                        && f.group == super::filter_enum::VIEW_GROUP
+                        && self.object_property(object_of(part), "SourceTableView").is_some())
             });
         Ok(table_ok && link_ok && rec_ok)
     }
