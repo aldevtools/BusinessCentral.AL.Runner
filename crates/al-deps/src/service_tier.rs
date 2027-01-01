@@ -19,7 +19,7 @@
 use crate::artifact::Cdn;
 use crate::build::BuildId;
 use crate::cache::{Store, write_atomic};
-use crate::remote::RemoteZip;
+use crate::remote::{RemoteError, RemoteZip};
 use crate::zip::Entry;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -41,6 +41,41 @@ pub struct Fetched {
     pub missing: Vec<String>,
 }
 
+/// Why a file of the service tier was not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TierError {
+    pub why: String,
+    /// The build's files cannot be had: downloading is off, the feed no longer has the build, or the download failed.
+    /// `false`: what was read is wrong (a damaged cached index, no zip, no usable runtime configuration).
+    pub unavailable: bool,
+}
+
+impl TierError {
+    pub(crate) fn wrong(why: String) -> TierError {
+        TierError {
+            why,
+            unavailable: false,
+        }
+    }
+
+    fn not_cached(why: String) -> TierError {
+        TierError { why, unavailable: true }
+    }
+
+    fn of(url: &str, e: &RemoteError) -> TierError {
+        TierError {
+            why: format!("{url}: {e}"),
+            unavailable: e.is_download_failure(),
+        }
+    }
+}
+
+impl From<TierError> for String {
+    fn from(e: TierError) -> String {
+        e.why
+    }
+}
+
 /// Fetches service-tier assemblies of one build on demand. Safe to share between threads.
 pub struct ServiceTier<C: Cdn> {
     cdn: C,
@@ -52,7 +87,7 @@ pub struct ServiceTier<C: Cdn> {
 
 struct State<S> {
     /// The service folder's entries by lower-case simple name; `None` until the archive is first needed.
-    index: Option<Result<Index<S>, String>>,
+    index: Option<Result<Index<S>, TierError>>,
     /// Lower-case names already followed.
     done: HashSet<String>,
 }
@@ -104,6 +139,11 @@ impl<C: Cdn> ServiceTier<C> {
     /// The build whose platform artifact this reads.
     pub fn build(&self) -> &BuildId {
         &self.build
+    }
+
+    /// The artifact cache this fetches into.
+    pub fn cache_root(&self) -> &Path {
+        &self.cache_root
     }
 
     /// The folder this fetches into.
@@ -176,18 +216,19 @@ impl<C: Cdn> ServiceTier<C> {
 
     /// The bytes of `file`, a file of the service folder's top level named exactly so (any case in the archive): from
     /// [`Self::dir`] when it is there, else read from the platform artifact and written there. `None` when the service
-    /// folder has no such file. With downloading off, a file that is not on disk is an error.
-    pub fn service_file(&self, file: &str) -> Result<Option<Vec<u8>>, String> {
+    /// folder has no such file. With downloading off, a file that is not on disk is an error. Bytes that were read are
+    /// returned also when they cannot be written into the cache.
+    pub fn service_file(&self, file: &str) -> Result<Option<Vec<u8>>, TierError> {
         let dir = self.dir();
         if let Ok(bytes) = std::fs::read(dir.join(file)) {
             return Ok(Some(bytes));
         }
         if !self.download {
-            return Err(format!(
+            return Err(TierError::not_cached(format!(
                 "{file} of build {} is not in the artifact cache ({}) and downloading is off; a run without --no-download caches it at its first DotNet call",
                 self.build,
                 dir.join(file).display()
-            ));
+            )));
         }
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let index = st
@@ -207,8 +248,10 @@ impl<C: Cdn> ServiceTier<C> {
         let bytes = index
             .zip
             .read(entry)
-            .map_err(|e| format!("{url}: entry `{}`: {e}", entry.name))?;
-        write_atomic(&dir.join(file), &bytes)?;
+            .map_err(|e| TierError::of(&format!("{url}: entry `{}`", entry.name), &e))?;
+        if let Err(e) = write_atomic(&dir.join(file), &bytes) {
+            eprintln!("warning: {e}; the bytes read from the platform artifact are used without a cached copy");
+        }
         Ok(Some(bytes))
     }
 
@@ -276,19 +319,19 @@ impl<C: Cdn> ServiceTier<C> {
 
     /// The platform artifact's central directory (from the artifact cache, else from the feed when downloading is on),
     /// indexed by the names the service folder serves; a top-level file wins over an `Add-ins` one.
-    fn open(&self) -> Result<Index<C::Src>, String> {
+    fn open(&self) -> Result<Index<C::Src>, TierError> {
         let (url, src) = self.cdn.platform(&self.build);
         let bd = Store::new(&self.cache_root).build(&self.build);
         let zip = match bd.load_tail() {
-            Some((total, tail)) => RemoteZip::from_tail(src, total, tail).map_err(|e| format!("{url}: {e}"))?,
+            Some((total, tail)) => RemoteZip::from_tail(src, total, tail).map_err(|e| TierError::of(&url, &e))?,
             None if !self.download => {
-                return Err(format!(
+                return Err(TierError::not_cached(format!(
                     "the platform artifact of build {} is not in the artifact cache and downloading is off",
                     self.build
-                ));
+                )));
             }
             None => {
-                let zip = RemoteZip::open(src).map_err(|e| format!("{url}: {e}"))?;
+                let zip = RemoteZip::open(src).map_err(|e| TierError::of(&url, &e))?;
                 let (total, tail) = zip.tail();
                 // Kept like the dependency loading keeps it, so the next run needs no request for it. Without an app
                 // of the build cached it does not make the build a cached build of the dependencies

@@ -30,7 +30,7 @@ impl Session {
             && !self.report.run_by_variable
             && !st.borrow().parameters_wanted
             && !self.save_values(st)
-            && page.extensions.is_empty()
+            && (page.extensions.is_empty() || self.request_ext_triggers(object))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
             && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
             && !engine.events.any_subscriber_of(object)
@@ -47,6 +47,8 @@ impl Session {
         let control = &page_of(&engine, st).controls[idx];
         match control.kind {
             ir::ControlKind::DataItem => true,
+            // A group and an action hold no value (corpus PR 2391 N1_Query_Ext1False_Cancel_HandlerCancel, N1_Query_BaseFalse_Cancel).
+            ir::ControlKind::Group | ir::ControlKind::Action => self.request_ext_triggers(st.borrow().object as usize),
             ir::ControlKind::Field => {
                 matches!(control.binding, ir::Binding::Var(_))
                     && matches!(
@@ -71,7 +73,7 @@ impl Session {
     /// SetValue may have raised and been caught), the accessor of the built-in OK or Cancel and its `Invoke`, none on a part,
     /// none that answered No, and the journal kept them all (a store write between two calls, or an overflow, makes it
     /// unknown).
-    fn handler_calls_measured(&self, st: &St) -> bool {
+    pub(super) fn handler_calls_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let s = st.borrow();
@@ -120,7 +122,7 @@ impl Session {
             return false;
         }
         assume(Assumption::RequestPageQueryCloseFalseHandler);
-        self.last_error = state::veto_error();
+        self.replace_last_error(state::veto_error());
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());
         true

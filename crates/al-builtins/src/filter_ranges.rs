@@ -1,12 +1,12 @@
-//! A filter that is a list (`4|2|3`), read as ranges: BC sorts the parts by their lower end and joins the ones that touch before
-//! it takes a bound from the filter. A list that is one range after that has bounds; more ranges are an error that names the
-//! joined list.
+//! A filter that is a list (`4|2|3`), read as ranges: BC puts the parts into an ordered list of ranges, one after the other, and
+//! joins the ones that touch, before it takes a bound from the filter. A list that is one range after that has bounds; more
+//! ranges are an error that names the joined list.
 //!
 //! Entry points: `join` (the ranges, or `None` for a list this module does not know), `list_text` (the list as the error
-//! writes it), `list_with_pattern`. Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*) and "REC UpperLimit List Tests"
-//! (assumption `filter-list-ranges-joined`): GetRangeMin, GetRangeMax and `field(upperlimit(F))` share the rule.
+//! writes it), `list_with_pattern`. Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*) and
+//! "LT GetRange List Order" (assumption `filter-list-ranges-joined`).
 
-use crate::collation::text_value_key_order;
+use crate::collation::text_key_order;
 use crate::filter::FilterExpr;
 use crate::ops;
 use crate::value::Value;
@@ -42,19 +42,7 @@ pub fn join(e: &FilterExpr) -> Option<Joined> {
     if !ends().all(|(v, _)| known_value(v) && same_type(v, &first)) {
         return None;
     }
-    spans.sort_by(|a, b| low_order(&a.low, &b.low));
-    let mut joined: Vec<Span> = Vec::with_capacity(spans.len());
-    for next in spans {
-        // `<4|>3` beside a third part: how BC joins that part is not measured for all orders (`<>3|<>4|4` leaves no gap).
-        if parts.len() > 2 && joined.last().is_some_and(|last| empty_gap(last, &next)) {
-            return None;
-        }
-        match joined.last_mut() {
-            Some(last) if high_order(&next.high, &last.high).is_le() => {}
-            Some(last) if touches(last, &next) => last.high = next.high,
-            _ => joined.push(next),
-        }
-    }
+    let joined = spans.into_iter().fold(Vec::with_capacity(parts.len()), insert);
     Some(match joined.as_slice() {
         [only] => Joined::One(only.expr()),
         [
@@ -69,6 +57,41 @@ pub fn join(e: &FilterExpr) -> Option<Joined> {
         ] if order(v, w).is_eq() => Joined::Several(vec![FilterExpr::Ne(v.clone())]),
         many => Joined::Several(many.iter().map(Span::expr).collect()),
     })
+}
+
+/// Puts `next` into the ordered ranges. It joins the first range that starts at or before it and takes it up, else it gets a
+/// place of its own; the ranges behind that place then join it where they can. The written order counts for `<4` and `>3` only:
+/// `<4|>3|4` passes every value (4 joins `<4`), `>3|4|<4` stays two ranges (4 is in `>3` before `<4` comes).
+fn insert(ranges: Vec<Span>, next: Span) -> Vec<Span> {
+    let mut next = Some(next);
+    let mut out: Vec<Span> = Vec::with_capacity(ranges.len() + 1);
+    for range in ranges {
+        if let Some(new) = next.take() {
+            if low_order(&range.low, &new.low).is_le() {
+                out.push(range);
+                next = take_up(&mut out, new);
+                continue;
+            }
+            out.push(new);
+        }
+        let rest = take_up(&mut out, range);
+        out.extend(rest);
+    }
+    out.extend(next);
+    out
+}
+
+/// Joins `next`, which starts at or above the start of the last range, to that range; gives it back when the two stay apart. A
+/// range that ends at or below the end of the last one is dropped, also a reversed one that starts above it (`3..1|2`).
+fn take_up(ranges: &mut [Span], next: Span) -> Option<Span> {
+    let last = ranges.last_mut()?;
+    if high_order(&next.high, &last.high).is_gt() {
+        if !touches(last, &next) {
+            return Some(next);
+        }
+        last.high = next.high;
+    }
+    None
 }
 
 /// The joined list as the error text writes it, from the texts of its parts: neighbors are paired, then the pairs, and so on,
@@ -88,12 +111,20 @@ pub fn list_text(parts: &[String]) -> String {
     level.pop().map(|(text, _)| text).unwrap_or_default()
 }
 
-/// Whether `e` is a list of single values and wildcard or `@` patterns with at least one pattern: BC finds no range in it.
-/// Measured on a Code field; a pattern beside a range, a comparison or a nested list is not.
+/// Whether `e` is a list with at least one wildcard or `@` pattern, also a negated one (`<>A*`), beside other patterns, values,
+/// ranges and comparisons: BC finds no range in it, whatever the other parts are. Measured on Code and Text fields. A nested list
+/// and `&` are not.
 pub fn list_with_pattern(e: &FilterExpr) -> bool {
-    let pattern = |p: &FilterExpr| matches!(p, FilterExpr::Like(..) | FilterExpr::NotLike(..));
-    let FilterExpr::Or(parts) = e else { return false };
-    parts.iter().any(pattern) && parts.iter().all(|p| pattern(p) || matches!(p, FilterExpr::Eq(_)))
+    use FilterExpr as F;
+    let pattern = |p: &F| matches!(p, F::Like(..) | F::NotLike(..));
+    let plain = |p: &F| {
+        matches!(
+            p,
+            F::Eq(_) | F::RangeSame(_) | F::Range(..) | F::Lt(_) | F::Le(_) | F::Gt(_) | F::Ge(_) | F::Ne(_)
+        )
+    };
+    let F::Or(parts) = e else { return false };
+    parts.iter().any(pattern) && parts.iter().all(|p| pattern(p) || plain(p))
 }
 
 fn push_spans(part: &FilterExpr, out: &mut Vec<Span>) -> Option<()> {
@@ -159,12 +190,16 @@ fn empty_gap(last: &Span, next: &Span) -> bool {
 /// Whether `b` is the next value after `a`, for the types whose neighbors join (an Option and an Enum by ordinal). Values of the
 /// other types never join by being neighbors, not even two days.
 fn follows(a: &Value, b: &Value) -> bool {
-    let number = |v: &Value| match v {
+    matches!((whole(a), whole(b)), (Some(a), Some(b)) if a.checked_add(1) == Some(b))
+}
+
+/// The value as a whole number, for the types whose neighbors join.
+fn whole(v: &Value) -> Option<i64> {
+    match v {
         Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => Some(i64::from(*n)),
         Value::BigInteger(n) | Value::Duration(n) => Some(*n),
         _ => None,
-    };
-    matches!((number(a), number(b)), (Some(a), Some(b)) if a.checked_add(1) == Some(b))
+    }
 }
 
 fn low_order(a: &End, b: &End) -> Ordering {
@@ -176,11 +211,15 @@ fn low_order(a: &End, b: &End) -> Ordering {
     }
 }
 
+/// The order of two upper ends. `<4` and `<=3` are the same end where neighbors join, so the one that came first stays
+/// (`<=3|<4` has the bound 3, `<4|<=3` the bound 4).
 fn high_order(a: &End, b: &End) -> Ordering {
     match (a, b) {
         (None, None) => Ordering::Equal,
         (None, _) => Ordering::Greater,
         (_, None) => Ordering::Less,
+        (Some((a, false)), Some((b, true))) if follows(b, a) => Ordering::Equal,
+        (Some((a, true)), Some((b, false))) if follows(a, b) => Ordering::Equal,
         (Some((a, a_in)), Some((b, b_in))) => order(a, b).then(a_in.cmp(b_in)),
     }
 }
@@ -188,8 +227,7 @@ fn high_order(a: &End, b: &End) -> Ordering {
 /// The order of two values that passed [`known_value`]. Text and Code have the order of a key: `ax` before `AX`, `10` before `9`.
 fn order(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
-        (Value::Text(a), Value::Text(b)) => text_value_key_order(a, b, true),
-        (Value::Code(a), Value::Code(b)) => text_value_key_order(a, b, false),
+        (Value::Text(a), Value::Text(b)) | (Value::Code(a), Value::Code(b)) => text_key_order(a, b),
         (Value::Option(a, _), Value::Option(b, _)) | (Value::Enum(_, a), Value::Enum(_, b)) => a.cmp(b),
         _ => ops::compare(a, b).unwrap_or(Ordering::Equal),
     }
@@ -256,11 +294,17 @@ mod tests {
     }
 
     #[test]
-    fn a_pattern_counts_only_beside_single_values() {
+    fn a_pattern_counts_beside_values_ranges_and_comparisons() {
         let like = || FilterExpr::Like("A*".into(), false);
         let eq = || FilterExpr::Eq(Value::Code("A3".into()));
         let list = |parts: Vec<FilterExpr>| list_with_pattern(&FilterExpr::Or(parts));
         assert!(list(vec![like(), eq()]));
+        assert!(list(vec![
+            FilterExpr::Lt(Value::Code("A3".into())),
+            eq(),
+            like(),
+            like()
+        ]));
         assert!(!list(vec![eq(), eq()]));
         assert!(!list(vec![like(), FilterExpr::Or(vec![eq(), eq()])]));
         assert!(!list(vec![like(), FilterExpr::And(vec![eq(), eq()])]));

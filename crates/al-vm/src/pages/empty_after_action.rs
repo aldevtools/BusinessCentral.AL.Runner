@@ -44,7 +44,7 @@ impl Session {
     /// matches) every control of the repeater reads blank, an expression and a page variable too (testpage/
     /// corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/OpenView_NoRow_FilterAndFirst, corpus:"TP TmpExpr Tests"/OpenView_NoRowWithUpdate_FilterAndFirst, corpus:"TP TmpExpr Tests"/RunModal_ThreeOtherRows_FilterWithoutMatch, corpus:"TP TmpExpr Tests"/RunModal_NoRow_FilterAndFirst).
     pub(super) fn value_reads_blank(&self, st: &St, idx: usize) -> Result<bool, Signal> {
-        if self.emptied_list_shows_value(st, idx)? {
+        if self.emptied_list_shows_value(st, idx) {
             return Ok(false);
         }
         let no_row = st.borrow().cursor == Cursor::None;
@@ -69,7 +69,7 @@ impl Session {
             return refuse("the view had filters before the action");
         }
         let old = || -> Rec {
-            let mut r = rec.borrow().clone();
+            let mut r = rec.borrow().working_copy();
             r.filters = Default::default();
             r.key = key;
             r.ascending = ascending;
@@ -127,7 +127,7 @@ impl Session {
     /// next row of the view after it, else the one before it, or no row is left. A page that settles on a row asks this; what
     /// it then reads is its own rule.
     pub(super) fn settled_row(&mut self, rec: &Rec) -> Result<SettledRow, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -136,7 +136,7 @@ impl Session {
             return Ok(SettledRow::InView);
         }
         for step in [1, -1] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
             {
@@ -231,7 +231,7 @@ impl Session {
 
     /// Whether the view of `rec` holds a row before the row it stands on (asked of the table; Rec is put back).
     pub(super) fn has_row_before(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
     }
@@ -240,7 +240,7 @@ impl Session {
     /// variable with the same filters sees it: without the record's own position, which lets `Find('=')` find a row its
     /// variable moved out of the filter (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow).
     pub(super) fn row_left_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().position = None;
         self.ret_used = true;
         Ok(!matches!(

@@ -35,6 +35,8 @@ impl Workspace {
             iface_derived,
             // Filled on first ask from the objects and the files, which are dumped.
             usable_cache: _,
+            // Set by the runner from the dependency packages, never by the load.
+            unsourced: _,
             // A defect report of a second parse, never part of a compile.
             flakes: _,
             compiled,

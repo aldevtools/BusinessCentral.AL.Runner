@@ -169,8 +169,7 @@ fn a_translated_caption_does_not_change_the_captured_name() {
             target_language: "nl-BE".into(),
             units: vec![(unit, "Karmozijn".into())],
             error: None,
-            states: Vec::new(),
-            irregular: false,
+            ..Default::default()
         }],
         ..Default::default()
     };

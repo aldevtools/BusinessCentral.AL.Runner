@@ -165,16 +165,6 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
-    procedure Integer_NotEqualTwiceAndAThird()
-    var
-        Row: Record "NB List Row";
-    begin
-        // nobody measured it: main's answer
-        Row.SetFilter("Int", '<>3|<>4|7');
-        Check(Bounds(Row, Row.FieldNo("Int")), '[<>3|<>4|7]');
-    end;
-
-    [Test]
     procedure Integer_Reversed()
     var
         Row: Record "NB List Row";
@@ -294,12 +284,169 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
-    procedure Code_Wildcard()
+    procedure Integer_GapAndAThird()
     var
         Row: Record "NB List Row";
     begin
-        Row.SetFilter("Letters", 'A*|B3');
-        Check(Bounds(Row, Row.FieldNo("Letters")), '-/-');
+        Row.SetFilter("Int", '<>3|<>4|7');
+        Check(Bounds(Row, Row.FieldNo("Int")), '[<4|>3]');
+    end;
+
+    [Test]
+    procedure Integer_GapClosedLater()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '<>3|<>4|4');
+        Check(Bounds(Row, Row.FieldNo("Int")), '-/-');
+    end;
+
+    [Test]
+    procedure Integer_GapStaysInOtherOrder()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '>3|4|<4');
+        Check(Bounds(Row, Row.FieldNo("Int")), '[<4|>3]');
+    end;
+
+    [Test]
+    procedure Integer_GapAndManyParts()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '<4|>3|20|30|1|2');
+        Check(Bounds(Row, Row.FieldNo("Int")), '[<4|>3]');
+    end;
+
+    [Test]
+    procedure Integer_SameEndFirstStays()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '<=3|<4');
+        Check(Bounds(Row, Row.FieldNo("Int")), '-/3');
+    end;
+
+    [Test]
+    procedure Option_GapAndAThird()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Pick", '<4|>3|4');
+        Check(Bounds(Row, Row.FieldNo("Pick")), '-/-');
+    end;
+
+    [Test]
+    procedure Integer_ReversedApart()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '3..1|2');
+        Check(Bounds(Row, Row.FieldNo("Int")), '2/2');
+    end;
+
+    [Test]
+    procedure Integer_ReversedAbove()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '5..3|4');
+        Check(Bounds(Row, Row.FieldNo("Int")), '4/4');
+    end;
+
+    [Test]
+    procedure Code_ReversedApart()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Letters", 'A3..A1|A2');
+        Check(Bounds(Row, Row.FieldNo("Letters")), 'A2/A2');
+    end;
+
+    // The whole text of the "no bound" error of both sides.
+    local procedure CheckNoBound(FieldNumber: Integer; FilterText: Text; Shown: Text)
+    var
+        Row: Record "NB List Row";
+        RowRef: RecordRef;
+        Field: FieldRef;
+        Result: Text;
+        Side: Text;
+    begin
+        RowRef.GetTable(Row);
+        Field := RowRef.Field(FieldNumber);
+        Field.SetFilter(FilterText);
+        foreach Side in 'lower,upper'.Split(',') do begin
+            if TryBound(Field, Side = 'upper', Result) then
+                Error('expected an error, got %1', Result);
+            Check(GetLastErrorText(), StrSubstNo('The filter "%1" on the %2 field in the NB List Row table has no %3 bound.', Shown, Field.Name(), Side));
+        end;
+    end;
+
+    [Test]
+    procedure Code_PatternFirst()
+    begin
+        CheckNoBound(17, 'A*|B3', 'A*|B3');
+    end;
+
+    [Test]
+    procedure Code_PatternLast()
+    begin
+        CheckNoBound(17, 'B3|A*', 'B3|A*');
+    end;
+
+    [Test]
+    procedure Code_TwoPatterns()
+    begin
+        CheckNoBound(17, 'B*|A*', 'B*|A*');
+    end;
+
+    [Test]
+    procedure Code_NegatedPattern()
+    begin
+        CheckNoBound(17, '<>A*|B3', '<>A*|B3');
+    end;
+
+    [Test]
+    procedure Code_AtPattern()
+    begin
+        CheckNoBound(17, '@b3|A3', '@B3|A3');
+    end;
+
+    [Test]
+    procedure Code_PatternAndFourValues()
+    begin
+        CheckNoBound(17, 'A4|A3|A2|A1|B*', 'A4|A3|A2|A1|B*');
+    end;
+
+    [Test]
+    procedure Code_PatternBesideRange()
+    begin
+        CheckNoBound(17, 'A*|B3..B4', 'A*|B3..B4');
+    end;
+
+    [Test]
+    procedure Code_PatternBesideComparison()
+    begin
+        CheckNoBound(17, '<A3|B*', '<A3|B*');
+    end;
+
+    [Test]
+    procedure Text_PatternFirst()
+    begin
+        CheckNoBound(18, 'a*|b3', 'a*|b3');
+    end;
+
+    [Test]
+    procedure Text_PatternAndFourValues()
+    begin
+        CheckNoBound(18, 'a4|a3|a2|a1|b*', 'a4|a3|a2|a1|b*');
+    end;
+
+    [Test]
+    procedure Text_NegatedPattern()
+    begin
+        CheckNoBound(18, '<>a*|b3', '<>a*|b3');
     end;
 
     [Test]
@@ -310,16 +457,6 @@ codeunit 50100 "NB List Tests"
         // nobody measured it: main's answer
         Row.SetFilter("Letters", 'A*|(B3|B4)');
         Check(Bounds(Row, Row.FieldNo("Letters")), '[A*|B3|B4]');
-    end;
-
-    [Test]
-    procedure Code_WildcardBesideRange()
-    var
-        Row: Record "NB List Row";
-    begin
-        // nobody measured it: main's answer
-        Row.SetFilter("Letters", 'A*|B3..B4');
-        Check(Bounds(Row, Row.FieldNo("Letters")), '[A*|B3..B4]');
     end;
 
     [Test]
@@ -339,16 +476,6 @@ codeunit 50100 "NB List Tests"
     begin
         Row.SetFilter("Words", 'AX|ax');
         Check(Bounds(Row, Row.FieldNo("Words")), '[ax|AX]');
-    end;
-
-    [Test]
-    procedure Text_Wildcard()
-    var
-        Row: Record "NB List Row";
-    begin
-        // main's answer; BC raises the no-bound error (measured on a local BC 28.5, no corpus test yet)
-        Row.SetFilter("Words", 'A*|B3');
-        Check(Bounds(Row, Row.FieldNo("Words")), '[A*|B3]');
     end;
 
     [Test]

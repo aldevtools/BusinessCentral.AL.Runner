@@ -64,7 +64,7 @@ impl Session {
     fn bound_of_filter(&self, asked: &Asked) -> Result<Value, Signal> {
         let expr = &asked.filter.expr;
         match expr {
-            FilterExpr::Ne(_) => Err(self.more_than_one_range(asked, &self.asked_text(asked, expr)?)),
+            FilterExpr::Ne(_) => Err(self.several_ranges(asked, &self.asked_text(asked, expr)?)),
             FilterExpr::Or(_) => self.bound_of_list(asked),
             one => self.bound_of_range(asked, one),
         }
@@ -76,10 +76,10 @@ impl Session {
         let field = &asked.t.fields[asked.filter.field];
         // A Code field the database stores as a number may read its list as numbers: not measured.
         let plain = field.code_storage == CodeStorage::Text;
-        // A wildcard in a list leaves it without a bound, as a wildcard alone does.
-        if plain && matches!(field.ty, RtType::Code(_)) && list_with_pattern(expr) {
+        // A pattern in a list leaves it without a bound, as a wildcard alone does. The error writes the list as set.
+        if plain && matches!(field.ty, RtType::Code(_) | RtType::Text(_)) && list_with_pattern(expr) {
             assume(Assumption::FilterListRangesJoined);
-            return self.no_bound(asked, &self.asked_text(asked, expr)?);
+            return self.no_bound(asked, &self.asked_text(asked, &ranges_as_set(expr))?);
         }
         let joined = if plain { join(expr) } else { None };
         let ranges = match joined {
@@ -96,7 +96,7 @@ impl Session {
         if list != self.asked_text(asked, expr)? {
             assume(Assumption::FilterListRangesJoined);
         }
-        Err(self.more_than_one_range(asked, &list))
+        Err(self.several_ranges(asked, &list))
     }
 
     /// One range: `>` and `>=` have no upper bound, `<` and `<=` no lower bound, a wildcard and a filter every value passes
@@ -190,7 +190,7 @@ impl Session {
         ))
     }
 
-    fn more_than_one_range(&self, asked: &Asked, filter: &str) -> Signal {
+    fn several_ranges(&self, asked: &Asked, filter: &str) -> Signal {
         let field = self.field_caption(asked.t, asked.filter.field);
         let table = self.caption(asked.t);
         error(
@@ -205,4 +205,17 @@ impl Session {
 fn not_one_range(upper: bool) -> Result<Value, Signal> {
     let method = if upper { "GetRangeMax" } else { "GetRangeMin" };
     unsupported(format!("{method} of a filter that is not a single range"))
+}
+
+/// The list `e` with `A3..A3` as the filter text that writes both ends. A part of a list was typed that way, while `SetRange` with
+/// one value shows as that value.
+fn ranges_as_set(e: &FilterExpr) -> FilterExpr {
+    let FilterExpr::Or(parts) = e else { return e.clone() };
+    let as_set = |p: &FilterExpr| match p {
+        FilterExpr::Range(Some(low), Some(high)) if ops::compare(low, high).is_ok_and(|o| o.is_eq()) => {
+            FilterExpr::RangeSame(low.clone())
+        }
+        other => other.clone(),
+    };
+    FilterExpr::Or(parts.iter().map(as_set).collect())
 }
