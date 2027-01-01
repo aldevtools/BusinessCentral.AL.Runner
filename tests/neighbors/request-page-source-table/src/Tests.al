@@ -59,6 +59,7 @@ codeunit 77191 "NB RS Tests"
     begin
         Log.Start(3, true, false);
         Report.Run(Report::"NB RS Rows");
+        AssertLog('query Cancel 1 ;close ;');
     end;
 
     [Test]
@@ -71,11 +72,13 @@ codeunit 77191 "NB RS Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RowsHandler')]
+    [HandlerFunctions('RowsHandler,RaisedMessage')]
     procedure QueryCloseRaises()
     begin
         Log.Start(1, true, true);
         Report.Run(Report::"NB RS Rows");
+        AssertLog('query Cancel 1 ;message raised;run ;');
+        AssertLastErrorCode('Dialog');
     end;
 
     [Test]
@@ -85,6 +88,8 @@ codeunit 77191 "NB RS Tests"
         Log.Start(1, true, false);
         Log.RefuseOnce();
         Report.Run(Report::"NB RS Rows");
+        AssertLog('query OK 1 ;query Cancel 1 ;close ;');
+        AssertLastErrorCode('FormCloseNotAllowed');
     end;
 
     [Test]
@@ -93,6 +98,47 @@ codeunit 77191 "NB RS Tests"
     begin
         Log.Start(1, false, false);
         Report.Run(Report::"NB RS Rows");
+        AssertLog('query OK 1 typed;query Cancel 1 typed;run typed;');
+        AssertLastErrorCode('FormCloseNotAllowed');
+    end;
+
+    [Test]
+    [HandlerFunctions('SetHandler')]
+    procedure SetWithoutRow()
+    begin
+        Log.Start(0, true, false);
+        asserterror Report.Run(Report::"NB RS Rows");
+        AssertLog('query Cancel  ;close ;');
+        AssertLastErrorCode('TestRowNotFound');
+    end;
+
+    [Test]
+    [HandlerFunctions('SetHandler')]
+    procedure SetWithoutRowVetoed()
+    begin
+        Log.Start(0, false, false);
+        asserterror Report.Run(Report::"NB RS Rows");
+        AssertLog('query Cancel  ;');
+        AssertLastErrorCode('TestRowNotFound');
+    end;
+
+    [Test]
+    [HandlerFunctions('BlankThenCancelHandler')]
+    procedure CancelWithoutRowReadsBlank()
+    begin
+        Log.Start(0, true, false);
+        Report.Run(Report::"NB RS Triggers");
+        AssertLog('shown ;query Cancel;');
+    end;
+
+    [Test]
+    [HandlerFunctions('TriggersHandler')]
+    procedure DataItemControlVetoed()
+    begin
+        Log.Start(1, false, false);
+        Report.Run(Report::"NB RS Triggers");
+        AssertLog('current;query Cancel;run;');
+        AssertLastErrorCode('FormCloseNotAllowed');
     end;
 
     [Test]
@@ -165,6 +211,30 @@ codeunit 77191 "NB RS Tests"
     procedure CodeHandler(var Page: TestRequestPage "NB RS Code")
     begin
         Page.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure BlankThenCancelHandler(var Page: TestRequestPage "NB RS Triggers")
+    begin
+        Log.Add('shown ' + Page.GlobalCtl.Value());
+        Page.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure TriggersHandler(var Page: TestRequestPage "NB RS Triggers")
+    begin
+    end;
+
+    [MessageHandler]
+    procedure RaisedMessage(Message: Text[1024])
+    begin
+        Log.Add('message ' + Message);
+    end;
+
+    local procedure AssertLastErrorCode(Expected: Text)
+    begin
+        if GetLastErrorCode() <> Expected then
+            Error('expected code <%1>, got <%2>', Expected, GetLastErrorCode());
     end;
 
     local procedure AssertLog(Expected: Text)

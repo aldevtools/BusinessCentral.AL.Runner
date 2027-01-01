@@ -227,6 +227,61 @@ report 77192 "NB RS No Row"
     }
 }
 
+// A data item control, a control over a report variable and OnAfterGetCurrRecord.
+report 77194 "NB RS Triggers"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Item; "NB RS Row")
+        {
+        }
+    }
+
+    requestpage
+    {
+        SourceTable = "NB RS Row";
+        SourceTableTemporary = true;
+
+        layout
+        {
+            area(Content)
+            {
+                field(GlobalCtl; GlobalText) { }
+                field(DescrCtl; Rec.Descr) { }
+            }
+        }
+
+        trigger OnOpenPage()
+        begin
+            GlobalText := 'open';
+            if Log.RowCount() > 0 then
+                Rec.Insert();
+        end;
+
+        trigger OnAfterGetCurrRecord()
+        begin
+            Log.Add('current');
+        end;
+
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            Log.Add('query ' + Format(CloseAction));
+            exit(Log.MayClose());
+        end;
+    }
+
+    var
+        Log: Codeunit "NB RS Log";
+        GlobalText: Text;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('run');
+    end;
+}
+
 report 77193 "NB RS Code"
 {
     ProcessingOnly = true;
