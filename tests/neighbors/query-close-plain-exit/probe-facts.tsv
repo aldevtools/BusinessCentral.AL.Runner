@@ -29,3 +29,30 @@ request page owner	report	corpus-pr3186:"QCXTests"/Plain_OnlyExit
 request page owner	XmlPort	NOT MEASURED not reachable in a test: the probe could not open the request page of an XmlPort
 report start	Report.RunModal(Id)	corpus-pr3186:"QCXTests"/Plain_ExitFalse
 request page extension	none	corpus-pr3186:"QCXTests"/Plain_ExitFalse
+report start	Report.RunModal(Id, true)	corpus-pr3194:"QCL Tests"/Report_Clear_OK
+trigger write	Clear(Result)	corpus-pr3194:"QCL Tests"/Card_Clear
+trigger write	Clear then exit;	corpus-pr3194:"QCL Tests"/Card_ClearExit
+trigger write	true then Clear	corpus-pr3194:"QCL Tests"/Card_TrueClear
+trigger write	Clear then true	corpus-pr3194:"QCL Tests"/Card_ClearTrue
+trigger write	ClearAll()	corpus-pr3194:"QCL Tests"/Card_ClearAll
+trigger write	by reference, callee writes true	corpus-pr3194:"QCL Tests"/Card_GiveTrue
+trigger write	by reference, callee writes false	corpus-pr3194:"QCL Tests"/Card_GiveFalse
+trigger write	by reference, callee only reads	corpus-pr3194:"QCL Tests"/Card_GiveNothing
+host of the trigger	card page	corpus-pr3194:"QCL Tests"/Card_Clear
+host of the trigger	page extension	corpus-pr3194:"QCL Tests"/Ext_Clear
+host of the trigger	report request page	corpus-pr3194:"QCL Tests"/Report_Clear_OK
+host of the trigger	xmlport request page	NOT MEASURED the trigger is never asked in a test (Port_Fall_NoHandler, Port_Fall_OK)
+open mode	TestPage OpenEdit	corpus-pr3194:"QCL Tests"/Card_Clear
+open mode	RunModal with handler	corpus-pr3194:"QCL Tests"/Modal_Clear
+close button	Close	corpus-pr3194:"QCL Tests"/Card_Clear
+close button	OK	corpus-pr3194:"QCL Tests"/Card_Clear
+close button	LookupOK	corpus-pr3194:"QCL Tests"/Modal_Clear
+close button	LookupCancel	corpus-pr3194:"QCL Tests"/Modal_Clear
+close button	handler leaves the page open	corpus-pr3194:"QCL Tests"/Modal_Clear
+close button	report OK	corpus-pr3194:"QCL Tests"/Report_Clear_OK
+close button	report Cancel	corpus-pr3194:"QCL Tests"/Report_Clear_Cancel
+close button	report handler leaves it	corpus-pr3194:"QCL Tests"/Report_Clear_Leave
+xmlport handler	none	corpus-pr3194:"QCL Tests"/Port_Fall_NoHandler
+xmlport handler	of a report with the same number	corpus-pr3194:"QCL Tests"/Port_Fall_OK
+named return value	named	corpus-pr3194:"QCL Tests"/Card_Clear
+app kind	one app, Cloud	corpus-pr3194:"QCL Tests"/Card_Clear
