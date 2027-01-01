@@ -53,7 +53,7 @@ impl Session {
         }
         let has_parts = !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty();
         if has_parts
-            && let Some(stored) = self.stored_row(&rec)?
+            && let Some(stored) = self.gate_read(|s| s.stored_row(&rec))?
             && let Some(h) = st.borrow_mut().changed_row.as_mut()
             && (h.stored.as_ref()).is_some_and(|then| Self::same_but_unwritten_blobs(then, &stored))
         {
@@ -108,13 +108,27 @@ impl Session {
         let (asked, unmeasured) =
             (st.borrow().changed_row.as_ref()).map_or((false, false), |h| (h.update_asked, h.moves_unmeasured));
         // After such a save BC reads the row of a page with parts again, and how often is not measured: main's refusal stays.
-        if unmeasured && recv.is_none() && matches!(m, PageMethod::First | PageMethod::Last | PageMethod::Previous) {
+        if unmeasured && matches!(m, PageMethod::First | PageMethod::Last | PageMethod::Previous) {
+            st.borrow_mut().save_aborted = true;
             return self.move_after_refused_save(st, m);
         }
         if !asked {
             return self.step_on_refused_row(st, op, recv, args);
         }
-        if matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup) {
+        // A control trigger, an action, OK and SetFilter run on the page after the read; New leaves the read waiting.
+        let on_page = match recv {
+            Some(Value::TestControl(c)) => match (&control_of(c).target, m) {
+                (_, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup | PageMethod::SetFilter)
+                | (state::ControlTarget::Control(_), PageMethod::Invoke) => true,
+                (state::ControlTarget::BuiltIn(name), PageMethod::Invoke) => name.as_str() == "OK",
+                _ => false,
+            },
+            _ => false,
+        };
+        if m == PageMethod::New {
+            return self.step_on_refused_row(st, op, recv, args);
+        }
+        if on_page {
             self.read_frozen_row(st)?;
             return Ok(None);
         }
