@@ -291,11 +291,7 @@ impl Session {
             own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent");
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let key_link_only = rec
-            .borrow()
-            .filters
-            .iter()
-            .all(|f| f.group == LINK_GROUP && table.keys[0].contains(&f.field));
+        let key_link_only = self.filtered_by_link_on(st, &table.keys[0]);
         if (own_view_or_new || !key_link_only || !card_shape)
             && list_cell.is_err()
             && self.served_no_row_part(st, host, &table)?
