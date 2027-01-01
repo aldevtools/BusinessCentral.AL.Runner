@@ -267,9 +267,53 @@ codeunit 80700 "NB SR Round 16 Tests"
         Check('40/40 40/40 40/40', Lines(Host));
     end;
 
+    // D1 has 25 more lines after 50: each part needs more than one load from line 30.
+    [Test]
+    procedure SaveChangesLink_LongPart_HostMovesAfterError_AsMain()
+    var
+        Host: TestPage "NB SR Amount Host";
+    begin
+        Initialize();
+        InsertLongTail();
+        OpenPartsAndEdit(Host);
+        asserterror Host.Fail.Invoke();
+        Host.Next();
+        Check('5/5 5/5 5/5', Lines(Host));
+    end;
+
+    [Test]
+    procedure SaveChangesLink_LongPart_ActionEnds_AsMain()
+    var
+        Host: TestPage "NB SR Amount Host";
+    begin
+        Initialize();
+        InsertLongTail();
+        OpenPartsAndEdit(Host);
+        Host.WriteAndEnd.Invoke();
+        Host.Next();
+        Check('5/5 5/5 5/5', Lines(Host));
+    end;
+
+    local procedure InsertLongTail()
+    var
+        Line: Record "NB SR Amount Line";
+        No: Integer;
+    begin
+        for No := 101 to 125 do begin
+            Line."Line No." := No;
+            Line."Doc No." := 'D1';
+            Line.Insert();
+        end;
+    end;
+
     local procedure OpenAndEdit(var Host: TestPage "NB SR Amount Host")
     begin
         Initialize();
+        OpenPartsAndEdit(Host);
+    end;
+
+    local procedure OpenPartsAndEdit(var Host: TestPage "NB SR Amount Host")
+    begin
         Host.OpenEdit();
         Host.GoToKey('D1');
         Host.Bare.GoToKey(30);

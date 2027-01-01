@@ -51,6 +51,8 @@ pub(crate) struct LinkSaved {
     filters: Vec<FieldFilter>,
     /// The line the part held when the save loaded it by this link. `None`: the save loaded nothing, or the part landed since.
     held: Option<HeldLine>,
+    /// The part needed a further load before the save: only the end of the action reads this (`host_action_ended`).
+    long_part: bool,
 }
 
 /// The load of a part that the save before a host action did not make (`PageState::load_skipped_over_save`): its link is
@@ -248,9 +250,11 @@ impl Session {
                 c.last_row_read = LastRowRead::PassedBy;
             }
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && failed;
-            let loaded_by_save = c.link_saved_before_action.take().is_some_and(|l| l.held.is_some());
-            // BC kept the old line (corpus PR 3185), so the line shown is not the one its next move finds from.
-            if failed && loaded_by_save {
+            let saved = c.link_saved_before_action.take();
+            let loaded_by_save = saved.as_ref().is_some_and(|l| l.held.is_some());
+            // BC kept the old line (corpus PR 3185), so the line shown is not the one its next move finds from. A part
+            // that needs a further load keeps main's next move also after an action without an error.
+            if failed && loaded_by_save || saved.is_some_and(|l| l.long_part) {
                 c.last_row_read = LastRowRead::PassedBy;
             }
             // A part that nothing loaded since shows that the save did not.
@@ -335,7 +339,11 @@ impl Session {
                 && self.part_held_line(host, *control, child)?.is_some()
             {
                 let changed = self.link_changed(host, *control, child)?;
-                child.borrow_mut().link_saved_before_action = changed.map(|filters| LinkSaved { filters, held: None });
+                child.borrow_mut().link_saved_before_action = changed.map(|filters| LinkSaved {
+                    filters,
+                    held: None,
+                    long_part: false,
+                });
             }
         }
         Ok(())
@@ -344,7 +352,7 @@ impl Session {
     /// The rows of `child` have the link the save before the running action of its host gave it.
     fn has_link_saved_before_action(&self, child: &St) -> bool {
         let c = child.borrow();
-        let Some(saved) = c.link_saved_before_action.as_ref() else {
+        let Some(saved) = c.link_saved_before_action.as_ref().filter(|s| !s.long_part) else {
             return false;
         };
         let fields: Vec<usize> = saved.filters.iter().map(|f| f.field).collect();
@@ -362,10 +370,17 @@ impl Session {
         child: &St,
         held: &HeldLine,
     ) -> Result<bool, Signal> {
-        if !host.borrow().saving_before_action || self.part_needs_a_further_load(child)? {
+        if !host.borrow().saving_before_action {
             return Ok(false);
         }
+        let long_part = self.part_needs_a_further_load(child)?;
         if let Some(filters) = self.link_changed(host, control, child)? {
+            // How BC lands a part that needs a further load here is not measured: no held line, main's reads.
+            if long_part {
+                let saved = LinkSaved { filters, held: None, long_part };
+                child.borrow_mut().link_saved_before_action = Some(saved);
+                return Ok(false);
+            }
             let mut held = held.clone();
             // BC reads the later line of such a part before the action, so that line is the row read last
             // (`read_later_part_rows_before_action`; here the part is on its new rows by then).
@@ -373,7 +388,10 @@ impl Session {
                 held.last_read = LastRowRead::Shown;
             }
             let held = Some(held);
-            child.borrow_mut().link_saved_before_action = Some(LinkSaved { filters, held });
+            child.borrow_mut().link_saved_before_action = Some(LinkSaved { filters, held, long_part });
+            return Ok(false);
+        }
+        if long_part {
             return Ok(false);
         }
         // The skipped reads of a part with a row trigger show in what the trigger does; those of another part only in the row
@@ -453,6 +471,7 @@ impl Session {
             }
             let served = match self.link_changed(host, *control, child)? {
                 Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
+                    .filter(|saved| !saved.long_part)
                     .is_some_and(|saved| same_link_filters(&saved.filters.iter().collect::<Vec<_>>(), &fresh)),
                 None => {
                     let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().working_copy()));
