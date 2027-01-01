@@ -61,6 +61,7 @@ impl Session {
             self.engine.target.as_ref(),
             al_version::other_table_slots_strict(self.engine.target.as_ref()),
         );
+        let written = self.holds_written_value(given);
         let (to, from) = (self.slots(table), self.slots(other));
         let stored =
             |table: usize, pos: usize| self.engine.tables[table].as_ref().is_some_and(|t| t.fields[pos].stored);
@@ -74,7 +75,14 @@ impl Session {
             st.borrow_mut().unopened_fill = UnopenedFill::NotTaken;
             return;
         }
-        st.borrow_mut().unopened_fill = UnopenedFill::OtherTable;
+        // A record nobody wrote hands over no value: Rec stays a blank record of its own table, which `CurrPage.Update` saves
+        // once the page writes a field (al-runner issue 12825).
+        let copied = if written { copied } else { Vec::new() };
+        st.borrow_mut().unopened_fill = if written {
+            UnopenedFill::OtherTable
+        } else {
+            UnopenedFill::OwnTable
+        };
         let declared = self.engine.program.objects[table].table.as_ref().expect("table");
         let past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
             .filter(|&t| strict && !stored(table, t) && !declared.fields[t].flow_filter)
@@ -90,6 +98,18 @@ impl Session {
         rec.row_id = None;
         rec.value_marks = Default::default();
         BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(past_end));
+    }
+
+    /// Whether code gave `rec` a value: a field written, a row inserted or read, or another record copied in. A value that
+    /// differs from the initial one counts too, whoever wrote it.
+    fn holds_written_value(&mut self, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        r.assigned
+            || r.inserted
+            || r.fields_from_other
+            || r.copied_in
+            || r.row_id.is_some()
+            || !Self::same_values(&r.fields, &self.initial_fields(r.table as usize))
     }
 
     /// The slots of a table's record buffer, as positions of its fields: the stored fields in order, then the FlowFields and
