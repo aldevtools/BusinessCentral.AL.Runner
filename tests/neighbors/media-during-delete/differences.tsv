@@ -1,9 +1,12 @@
 # key	entry
-NB MDD Tests::DeleteAllWithEvent	ASSUMED delete-all-media-set-first-row,media-released-after-delete-events (corpus PR 3212)
+NB MDD Tests::DeleteAllWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::DeletePlainInsertAgainSetCount	ASSUMED delete-all-media-set-first-row,media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::DeletePlainSetCount	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::DeletePlainSetCountSecondVariable	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::DeleteWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::DeleteWithSubscriberCountingTenantMedia	ASSUMED media-released-after-delete-events (corpus PR 3212)
+NB MDD Tests::ModifyClearsPlain	ASSUMED delete-all-media-set-first-row (corpus PR 3212)
 NB MDD Tests::RecordRefDeleteWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
+NB MDD Tests::SharedSetDeleteWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
+NB MDD Tests::TwoMediaFieldsDeleteAllWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::TwoMediaFieldsDeleteWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)

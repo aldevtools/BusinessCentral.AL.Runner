@@ -319,7 +319,141 @@ codeunit 97105 "NB MDD Tests"
         Done(Format(Quiet.Get()));
     end;
 
-    // Last: the refusal would mark every test after it.
+    local procedure TwoSets(var Row: Record "NB MDD Two Sets"; Rows: Integer)
+    var
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to Rows do begin
+            Row.Init();
+            Row."No." := I;
+            Stream(InS, Temp, 'x' + Format(I));
+            Row.Pics.ImportStream(InS, 'p');
+            Stream(InS, Temp, 'y' + Format(I));
+            Row.More.ImportStream(InS, 'm');
+            Row.Insert();
+        end;
+        Row.Get(1);
+        Seen.Reset();
+    end;
+
+    // No cell: Delete(false) of a row with two MediaSet fields.
+    [Test]
+    procedure DeleteNoTriggerTwoSets()
+    var
+        Row: Record "NB MDD Two Sets";
+    begin
+        TwoSets(Row, 1);
+        Row.Delete(false);
+        Done(Seen.Get() + Format(Row.Pics.Count()) + Format(Row.More.Count()));
+    end;
+
+    [Test]
+    procedure DeleteAllNoTriggerTwoSets()
+    var
+        Row: Record "NB MDD Two Sets";
+        Kept: Record "NB MDD Two Sets";
+    begin
+        TwoSets(Row, 2);
+        Kept.Get(1);
+        Row.DeleteAll(false);
+        Done(Seen.Get() + Format(Kept.Pics.Count()) + Format(Kept.More.Count()));
+    end;
+
+    [Test]
+    procedure DeleteAllNoTriggerTwoMedia()
+    var
+        Row: Record "NB MDD Two Media";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 2 do begin
+            Row.Init();
+            Row."No." := I;
+            Stream(InS, Temp, 'c' + Format(I));
+            Row.Content.ImportStream(InS, 'a.txt');
+            Stream(InS, Temp, 'd' + Format(I));
+            Row.Other.ImportStream(InS, 'b.txt');
+            Row.Insert();
+        end;
+        Seen.Reset();
+        Row.DeleteAll(false);
+        Done(Seen.Get());
+    end;
+
+    [Test]
+    procedure DeleteAllNoTriggerSetOnly()
+    var
+        Row: Record "NB MDD Set Only";
+        Kept: Record "NB MDD Set Only";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 2 do begin
+            Row.Init();
+            Row."No." := I;
+            Stream(InS, Temp, 'o' + Format(I));
+            Row.Pics.ImportStream(InS, 'p');
+            Row.Insert();
+        end;
+        Kept.Get(1);
+        Seen.Reset();
+        Row.DeleteAll(false);
+        Done(Seen.Get() + Format(Kept.Pics.Count()));
+    end;
+
+    // A clear that no row holds leaves at the Modify statement, without an assumption id (FO_ClearedField).
+    [Test]
+    procedure ModifyClearsPlain()
+    var
+        Row: Record "NB MDD Plain";
+        Old: Record "NB MDD Plain";
+    begin
+        Plain(Row, 1);
+        Old.Get(1);
+        Clear(Row.Content);
+        Row.Modify();
+        Done(Format(Old.Content.HasValue()));
+    end;
+
+    [Test]
+    procedure RecordRefModifyClears()
+    var
+        Row: Record "NB MDD Plain";
+        Old: Record "NB MDD Plain";
+        Ref: RecordRef;
+    begin
+        Plain(Row, 1);
+        Old.Get(1);
+        Clear(Row.Content);
+        Ref.GetTable(Row);
+        Ref.Modify();
+        Done(Format(Old.Content.HasValue()));
+    end;
+
+    [Test]
+    procedure PageSaveClears()
+    var
+        Row: Record "NB MDD Plain";
+        Old: Record "NB MDD Plain";
+        Card: TestPage "NB MDD Card";
+    begin
+        Plain(Row, 1);
+        Old.Get(1);
+        Card.OpenEdit();
+        Card.GoToRecord(Row);
+        Card.Note.SetValue('x');
+        Card.Close();
+        Done(Format(Old.Content.HasValue()));
+    end;
+
+    // Last: it was refused on an earlier head, and a refusal marks every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()
     var

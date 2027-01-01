@@ -1,4 +1,11 @@
-# gate: al-vm/src/records/media_release.rs (media_at_store_delete, media_replaced_by_modify) and records/delete_all_media.rs (set_rule)
+# gate: al-vm/src/records/media_release.rs (media_at_store_delete, media_let_go_by_modify) and records/delete_all_media.rs (set_rule)
+MediaSet a Delete of two sets lets go of	rule
+RunTrigger of a Delete of two sets	cells	true
+media fields of a DeleteAll with code	cells	two MediaSets|two Media
+media fields of a DeleteAll(false)	cells	one Media and one MediaSet|one Media
+trigger behind a DeleteAll(true)	cells	OnDelete only|extension OnBeforeDelete|extension OnDelete
+what a Modify drops	cells	replaced Media|cleared Media|cleared MediaSet
+receiver of a Modify that clears	cells	Record statement
 write	cells	Delete|DeleteAll|Modify
 RunTrigger	rule
 receiver of a Delete	cells	Record|RecordRef|page action

@@ -17,8 +17,50 @@ table 97101 "NB MDD Plain"
         field(1; "No."; Integer) { }
         field(2; Content; Media) { }
         field(3; Pics; MediaSet) { }
+        field(4; Note; Text[10]) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 97108 "NB MDD Two Sets"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Pics; MediaSet) { }
+        field(3; More; MediaSet) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 97109 "NB MDD Set Only"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Pics; MediaSet) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 97110 "NB MDD Card"
+{
+    PageType = Card;
+    SourceTable = "NB MDD Plain";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note; Rec.Note)
+            {
+                trigger OnValidate()
+                begin
+                    Clear(Rec.Content);
+                end;
+            }
+        }
+    }
 }
 
 table 97102 "NB MDD Two Media"
@@ -81,6 +123,18 @@ codeunit 97104 "NB MDD Seen"
     local procedure AfterTwo(var Rec: Record "NB MDD Two Media")
     begin
         Add('t' + Format(Rec.Content.HasValue()) + Format(Rec.Other.HasValue()) + ';');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Two Sets", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterTwoSets(var Rec: Record "NB MDD Two Sets")
+    begin
+        Add('s' + Format(Rec.Pics.Count()) + Format(Rec.More.Count()) + ';');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Set Only", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterSetOnly(var Rec: Record "NB MDD Set Only")
+    begin
+        Add('o' + Format(Rec.Pics.Count()) + ';');
     end;
 }
 
