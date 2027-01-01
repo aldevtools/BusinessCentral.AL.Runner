@@ -157,6 +157,7 @@ impl Session {
             return Ok(());
         }
         // The row is renamed from the key the page read it under.
+        let typed = rec.borrow().fields.to_vec();
         {
             let mut r = rec.borrow_mut();
             for (&field, v) in table.keys[0].iter().zip(old_key.iter()) {
@@ -165,7 +166,10 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.rename_from_al = false;
-        self.record_op(RecordOp::Rename, &rec, &mut new_key)?;
+        match self.record_op(RecordOp::Rename, &rec, &mut new_key) {
+            Err(Signal::Error(e)) if request => return self.typed_key_taken(st, action, *e, typed, held),
+            renamed => renamed?,
+        };
         st.borrow_mut().dirty = false;
         self.set_xrec(st);
         if action == "LookupCancel" {
@@ -346,7 +350,8 @@ impl Session {
             self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
-        let only_write = self.source_page_before_save(st);
+        self.close_with_unsaved_key(st, action)?;
+        let only_write = self.source_page_before_save(st)?;
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;

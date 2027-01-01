@@ -1638,6 +1638,9 @@ pub struct PageState {
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
     /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
     pub open_writes: Option<(i64, u64)>,
+    /// The stored row of a request page whose OK could not rename it to the typed key, and whose OnQueryClosePage may have
+    /// refused that OK: the typed key is still unsaved (`request_source_table.rs`).
+    pub typed_key_unsaved: Option<Vec<al_builtins::value::Value>>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.

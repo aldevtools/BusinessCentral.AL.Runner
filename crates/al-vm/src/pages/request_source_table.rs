@@ -78,8 +78,9 @@ impl Session {
     }
 
     /// Whether OK or Cancel renames the row of the request page `st`, whose key the handler typed over (`held`: the row as the
-    /// page read it): nothing but the key changed, no other row has the typed key, no table code, event or global trigger runs
-    /// at a rename, and the page has no OnModifyRecord and no extension.
+    /// page read it), or tries to (`typed_key_taken`): nothing but the key changed, no table code, event or global trigger runs
+    /// at a rename, and the page has no extension. An OnModifyRecord of the page is no fact: it does not run at a typed key,
+    /// whatever it would answer or raise (corpus branch probe-request-page-typed-key).
     pub(super) fn request_page_renames_row(
         &mut self,
         st: &St,
@@ -101,22 +102,97 @@ impl Session {
         for event in ["onbeforerenameevent", "onafterrenameevent"] {
             code |= self.listened(table, event, None)?;
         }
-        // OnModifyRecord of the page, or an extension that may declare it.
-        code |= self.declares(st, "onmodifyrecord") || !page_of(&self.engine(), st).extensions.is_empty();
-        if !only_key || code || self.stored_row(&rec)?.is_some() {
+        if !only_key || code || !page_of(&self.engine(), st).extensions.is_empty() {
             return Ok(false);
         }
         assume(Assumption::RequestPageSourceTable);
         Ok(true)
     }
 
+    /// The rename `request_page_renames_row` allowed failed with `e`, because another row has the typed key. Nothing raises: `e`
+    /// is the last error and the close goes on. At OK Rec keeps the `typed` row, at Cancel it is the stored row `held` again
+    /// (corpus branch probe-request-page-typed-key). Another error is not measured.
+    pub(super) fn typed_key_taken(
+        &mut self,
+        st: &St,
+        action: &str,
+        e: al_builtins::native::AlError,
+        typed: Vec<Value>,
+        held: Vec<Value>,
+    ) -> Result<(), Signal> {
+        if e.code != "DB:RecordExists" {
+            return unsupported(format!(
+                "{action} on a request page with a typed key whose rename fails with {} (not pinned)",
+                e.code
+            ));
+        }
+        self.hold_error(e)?;
+        let cancel = action == "Cancel";
+        st.borrow_mut().dirty = false;
+        self.page_rec(st).borrow_mut().fields = if cancel { held.clone() } else { typed }.into();
+        self.set_xrec(st);
+        st.borrow_mut().typed_key_unsaved = (!cancel).then_some(held);
+        Ok(())
+    }
+
+    /// The page `st` closes with `action` after OnQueryClosePage refused an OK that could not save the typed key: a second OK
+    /// and the platform's own Cancel keep the typed row, a Cancel of the handler puts the stored row back. Neither leaves a
+    /// new last error. BC reads the stored row again before each of them: a page whose OnAfterGetRecord would show that
+    /// is refused.
+    pub(super) fn close_with_unsaved_key(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        if st.borrow().typed_key_unsaved.is_none() {
+            return Ok(());
+        }
+        if self.declares(st, "onaftergetrecord") {
+            return unsupported(
+                "a second close of a request page with OnAfterGetRecord whose typed key another row has (not implemented)",
+            );
+        }
+        if action == "Cancel" && !st.borrow().close.left_open() {
+            let held = st.borrow_mut().typed_key_unsaved.take();
+            self.page_rec(st).borrow_mut().fields = held.unwrap_or_default().into();
+            self.set_xrec(st);
+        }
+        Ok(())
+    }
+
+    /// A call of the handler on the page `st` while a typed key is unsaved (`close_with_unsaved_key`): a read of a value, the
+    /// number of errors, OK and Cancel are measured, the rest is refused.
+    pub(super) fn refuse_call_with_unsaved_key(
+        st: &St,
+        call: Option<TestCall>,
+        control: Option<&ControlTarget>,
+    ) -> Result<(), Signal> {
+        let closes = matches!(control, Some(ControlTarget::BuiltIn(name)) if *name == "OK" || *name == "Cancel");
+        let measured = match call {
+            None
+            | Some(
+                TestCall::Read
+                | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK | PageMethod::Cancel),
+            ) => true,
+            Some(TestCall::Other(PageMethod::Invoke)) => closes,
+            _ => false,
+        };
+        if measured || st.borrow().typed_key_unsaved.is_none() {
+            return Ok(());
+        }
+        unsupported("a call on a request page after an OK that could not save the typed key (not implemented)")
+    }
+
     /// Whether the save of the typed row at an OK or Cancel of the handler is the first write since the handler took over the
-    /// request page `st`, and no OnModifyRecord runs at it: asked before that save, for `source_page_row_saved`.
-    pub(super) fn source_page_before_save(&self, st: &St) -> bool {
-        self.is_request_page(st)
-            && self.has_source(st)
-            && st.borrow().open_writes == Some(self.write_mark())
-            && !self.declares(st, "onmodifyrecord")
+    /// request page `st`, and no OnModifyRecord runs at it (a typed key runs none): asked before that save, for
+    /// `source_page_row_saved`.
+    pub(super) fn source_page_before_save(&self, st: &St) -> Result<bool, Signal> {
+        let first =
+            self.is_request_page(st) && self.has_source(st) && st.borrow().open_writes == Some(self.write_mark());
+        if !first || !self.declares(st, "onmodifyrecord") {
+            return Ok(first);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let held = table.primary_key(&self.page_xrec_fields(st));
+        let typed = table.primary_key(&rec.borrow().fields);
+        Ok(!Self::same_key(&held, &typed))
     }
 
     /// The client saved the typed row: that write is the page's own, so `source_page_veto_measured` counts from here (the

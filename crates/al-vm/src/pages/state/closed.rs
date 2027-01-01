@@ -459,6 +459,7 @@ closed_check! {
     trapped_run: trapped_run.is_none(),
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
+    typed_key_unsaved: typed_key_unsaved.is_none(),
     updates_asked: *updates_asked == 0,
     row_trigger_ask: !*row_trigger_ask,
     saves_asked: *saves_asked == 0,
