@@ -104,7 +104,8 @@ impl Session {
         };
         // A blank value of the type read, and a 0 or a text of 0, read as that anyway.
         let reads_zero = match (v, to) {
-            (Value::Date(..), RtType::Date) | (Value::Time(_), RtType::Time) => *v == Value::default_for(to),
+            (Value::Date(n, _), RtType::Date) => *n == 0,
+            (Value::Time(n), RtType::Time) => *n == 0,
             (Value::BigInteger(n), RtType::Integer | RtType::Decimal) => *n == 0,
             (Value::Boolean(b), RtType::Integer | RtType::Decimal) => !b,
             (Value::Text(t) | Value::Code(t), RtType::Integer | RtType::Decimal) => t.as_str() == "0",
