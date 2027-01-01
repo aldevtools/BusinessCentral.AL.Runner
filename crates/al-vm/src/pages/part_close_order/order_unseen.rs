@@ -10,7 +10,7 @@
 //! database call, a dialog, a procedure that is not followed. A followed procedure is one of the running object itself or
 //! of a SingleInstance codeunit, without an attribute (an event publisher, a TryFunction) and without recursion.
 //! A SingleInstance codeunit may also append to a log: add a plain value to a global `List`, and insert a row without its
-//! trigger through a local record (corpus "SH Trace", codeunit 53001, `Add`). The values come from the same code in each
+//! trigger through a declared local record (corpus "SH Trace", codeunit 53001, `Add`). The values come from the same code in each
 //! instance, so the log is the same in every order. The insert passes only on a table without subscribers of its insert events.
 //! The answer depends on the program alone, so it is worked out once per page (`Engine::derived`).
 
@@ -168,11 +168,15 @@ impl<'a> Code<'a> {
         }
     }
 
-    /// The table (object index) of the local record in `place`, in a SingleInstance codeunit.
+    /// The table (object index) of the record in `place` when it is a declared local of a SingleInstance codeunit. A record
+    /// parameter is not: the `Rec` of a subscriber is the record of the instance.
     fn log_row(&self, place: &Place) -> Option<usize> {
         let Place::Local(l) = place else {
             return None;
         };
+        if *l < self.routine.params {
+            return None;
+        }
         match self.routine.locals.get(*l)?.ty {
             RtType::Record(table, _) if self.single_instance(self.object) => Some(table as usize),
             _ => None,
