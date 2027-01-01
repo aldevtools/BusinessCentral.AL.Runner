@@ -126,12 +126,13 @@ impl Session {
     }
 
     /// Whether the hidden part at `control` is as the cells have it: a CardPart in the FactBoxes a page extension adds,
-    /// without UpdatePropagation, parts, row triggers or subscriber; the `asking` one shown since the open, any other not at
+    /// without a source table, UpdatePropagation, parts, row triggers or subscriber; the `asking` one shown since the open, any other not at
     /// the open or at an action start.
     fn measured_hidden(&self, control: &ir::Control, st: &St, asking: bool) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         control.owner.is_some()
+            && !self.has_source(st)
             && st.borrow().saves_asked == 0
             && control.factbox
             && control.prop("updatepropagation").is_none()
@@ -199,7 +200,8 @@ impl Session {
         }
     }
 
-    /// A SubPageLink of one `field()` entry over a field that is not Boolean, or of two over an Integer and a Text field,
+    /// A SubPageLink of one `field()` entry over an Integer, Code, Text or Option field (the types a cell changes between
+    /// host rows), or of two over an Integer and a Text field,
     /// without SubPageView or Provider.
     fn measured_link(&mut self, sibling: &St, link: &PartLink) -> bool {
         let rec = self.page_rec(sibling);
@@ -213,7 +215,7 @@ impl Session {
             })
             .collect();
         let measured = match types[..] {
-            [Some(one)] => !matches!(one, RtType::Boolean),
+            [Some(one)] => matches!(one, RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)),
             [Some(RtType::Integer), Some(RtType::Text(_))] | [Some(RtType::Text(_)), Some(RtType::Integer)] => true,
             _ => false,
         };
@@ -238,14 +240,15 @@ impl Session {
         store.read_silently(|s| s.count(&cx, &t, &filters).ok())
     }
 
-    /// Refuses a `CurrPage.Update` or `SaveRecord` of the host of a part served above, or of another part of it: no cell has one after the
-    /// part's ask. A hidden part's `CurrPage.Update` never gets here (`hidden_part_update.rs`).
-    pub(in crate::pages) fn refuse_update_after_row_trigger_ask(&self, st: &St) -> Result<(), Signal> {
+    /// Refuses a `CurrPage.Update` or `SaveRecord` (`save_record`) of the host of a part served above or of its parts: no cell
+    /// has one after the part's ask, but for the asking part's own `Update`. A hidden part's `CurrPage.Update` never gets here
+    /// (`hidden_part_update.rs`).
+    pub(in crate::pages) fn refuse_update_after_row_trigger_ask(&self, st: &St, save_record: bool) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let host = host.as_ref().unwrap_or(st);
         if parts_of(host)
             .iter()
-            .any(|p| !Rc::ptr_eq(p, st) && p.borrow().row_trigger_ask)
+            .any(|p| (save_record || !Rc::ptr_eq(p, st)) && p.borrow().row_trigger_ask)
         {
             return unsupported(
                 "CurrPage.Update of a page after a part without a source table asked for its own beside row triggers (not \

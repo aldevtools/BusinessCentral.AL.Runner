@@ -13,6 +13,7 @@ table 79900 "NSP Row"
         field(3; Flag; Boolean) { }
         field(4; Extra; Code[10]) { }
         field(5; Num; Integer) { }
+        field(6; Day; Date) { }
     }
 
     keys

@@ -1145,3 +1145,38 @@ fn a_part_shown_by_the_hosts_row_trigger_on_the_sibling_cells_routes_and_hosts()
     let card_view = changed_in(&card, "        Card.OpenEdit();", "        Card.OpenView();");
     assert_refused_in(PAGES, &card_view, "NSP Shown Later");
 }
+
+/// A second hidden part with a source table, a link over a type no cell changes, and the part's own SaveRecord after
+/// its ask: each keeps the refusal.
+#[test]
+fn a_hidden_part_with_a_source_a_date_link_and_a_save_after_the_ask_are_refused() {
+    let sourced = format!(
+        "{}\npage 79947 \"NSP Src Card\"\n{{\n    PageType = CardPart;\n    SourceTable = \"NSP Row\";\n}}\n",
+        changed_in(
+            &with_second_hidden("false"),
+            "part(Other; \"NSP Message Part\")",
+            "part(Other; \"NSP Src Card\")"
+        )
+    );
+    assert_refused_in(PAGES, &sourced, SIB);
+    let date_link = changed_in(
+        &changed_in(
+            SIBLINGS,
+            BOX_LINK,
+            &BOX_LINK.replace("\"No.\" = field(\"No.\")", "Day = field(Day)"),
+        ),
+        "        SeedLines();\n",
+        "        SeedLines();\n        Row.Get('R1');\n        Row.Day := 20260101D;\n        Row.Modify();\n        \
+         Row.Get('R2');\n        Row.Day := 20260102D;\n        Row.Modify();\n",
+    );
+    assert_refused_in(PAGES, &date_link, SIB);
+    let saving = changed(
+        "CurrPage.Update(false);",
+        "CurrPage.Update(false);\n        CurrPage.SaveRecord();",
+    );
+    let (outcome, _) = only_test_in(&saving, SIBLINGS, SIB);
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("10372")),
+        "own SaveRecord: {outcome:?}"
+    );
+}

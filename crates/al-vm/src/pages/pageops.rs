@@ -744,7 +744,7 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
-        self.refuse_update_after_row_trigger_ask(st)?;
+        self.refuse_update_after_row_trigger_ask(st, false)?;
         self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
@@ -1389,7 +1389,7 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
-                    self.refuse_update_after_row_trigger_ask(st)?;
+                    self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
