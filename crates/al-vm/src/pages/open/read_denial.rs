@@ -95,7 +95,7 @@ impl Session {
         let (route, variable_run) = {
             let s = st.borrow();
             // Procedures of the page may have run on the variable before (`code_calls` does not count them): they change
-            // not the answer above the opening frame (corpus-pr3124 {List,Card}ProcedureAfter*). Every measured body leaves Rec's
+            // not the answer above the opening frame (corpus PR 3124, cells {List,Card}ProcedureAfter*). Every measured body leaves Rec's
             // fields blank: a procedure that sets them is not measured. The opening frame keeps the denial, as before.
             let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.unmeasured_before_run;
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
