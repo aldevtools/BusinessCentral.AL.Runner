@@ -146,6 +146,7 @@ closed_check! {
     empty_open_line_lookup: !*empty_open_line_lookup,
     read_backwards: read_backwards.is_none(),
     last_row_read: matches!(last_row_read, LastRowRead::Shown),
+    landed_by_host: !*landed_by_host,
     selection_on_rec: !*selection_on_rec,
     focus: focus.is_none(),
     focus_in_row: !*focus_in_row,

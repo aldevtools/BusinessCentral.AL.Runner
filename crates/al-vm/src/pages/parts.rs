@@ -1252,6 +1252,7 @@ impl Session {
             && (self.part_stays_over_action_save(host, control, child)?
                 || self.part_stays_over_host_move(host, control, child)?)
         {
+            child.borrow_mut().landed_by_host = true;
             return Ok(());
         }
         Self::note_part_loads(child);
@@ -1322,6 +1323,7 @@ impl Session {
                     }
                     _ => Ok(false),
                 };
+                child.borrow_mut().landed_by_host = matches!(landed, Ok(true));
                 match landed {
                     Ok(false) => {
                         let loaded = self.load_first_row(child, mode, from_row);

@@ -516,6 +516,7 @@ impl Session {
                 )
         ) {
             s.last_row_read = last_read;
+            s.landed_by_host = false;
         }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);

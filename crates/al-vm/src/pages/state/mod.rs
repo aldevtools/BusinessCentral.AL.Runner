@@ -796,6 +796,9 @@ pub struct PageState {
     /// The row a part read last, as the next move of its host finds from it (`part_reload_landing.rs`): the shown one, the
     /// top one of the walk that read it again, or unknown after a test call that can move the part.
     pub last_row_read: LastRowRead,
+    /// The part stands on its line because a read of its host kept it or landed it there (`part_reload_landing.rs`), and the
+    /// test did not move in it since.
+    pub landed_by_host: bool,
     /// `CurrPage.SetSelectionFilter(Rec)` ran on this page while it stood on no row: the part's next refresh with its host
     /// drops the filter (corpus:"LT HPSF Tests").
     pub selection_on_rec: bool,

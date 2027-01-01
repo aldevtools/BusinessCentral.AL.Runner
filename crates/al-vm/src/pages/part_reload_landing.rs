@@ -431,7 +431,11 @@ impl Session {
                 if self.has_row_trigger(child) {
                     assume(Assumption::SubformKeepsShownLine);
                 }
+                // An Update in the next action of such a host stays refused on a line the test moved to
+                // (`refuse_update_in_action`, corpus-pr3123:"LT SL E Tests"/W_SE_t).
+                let landed_by_host = child.borrow().landed_by_host;
                 self.sync_part(host, *control, child)?;
+                child.borrow_mut().landed_by_host = landed_by_host;
                 loaded.push(*control);
             }
         }

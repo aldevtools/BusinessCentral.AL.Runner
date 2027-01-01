@@ -333,8 +333,16 @@ impl Session {
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
             if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
-                let before = child.borrow().line_before_action;
+                let (before, landed) = {
+                    let c = child.borrow();
+                    (c.line_before_action, c.landed_by_host)
+                };
                 match before {
+                    // Only a later line the test moved to is refused. On one the host's reads landed the part on, the Update
+                    // runs: the line is BC's, the host's own reads are not (corpus-pr3123:"LT SL E Tests"/W_MU_f).
+                    _ if landed => {
+                        assume(Assumption::SubformKeepsShownLine);
+                    }
                     _ if finds_with_row_trigger => return unsupported(UPDATE_IN_ACTION),
                     LineBeforeAction::Unread => return unsupported(UPDATE_IN_ACTION),
                     LineBeforeAction::Read => child.borrow_mut().line_before_action = LineBeforeAction::UpdateAsked,
