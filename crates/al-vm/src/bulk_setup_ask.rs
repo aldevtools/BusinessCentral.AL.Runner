@@ -20,8 +20,8 @@ use al_data::TableDef;
 enum SetupAsk {
     /// Before the rows, as BC does.
     First,
-    /// The write of the first row asks itself. BC does so where a modify trigger runs; a platform table and a license that
-    /// limits Read are not measured ([`Session::setup_ask_unmeasured`]).
+    /// The write of the first row asks itself. BC does so where a modify trigger runs; a platform table and a table whose
+    /// Read the license limits are not measured ([`Session::setup_ask_unmeasured`]).
     InRow,
     /// Before the rows, where BC asks after the delete triggers of the first row: the runner picks the way it deletes the rows
     /// before the first one is gone.
@@ -46,7 +46,7 @@ impl Session {
         }
     }
 
-    /// `t` is a table as the cells have it: an app declares it, and no license limits its Read (issue 11762).
+    /// `t` is a table as the cells have it: an app declares it, and the license leaves its Read in full (issue 11762).
     fn setup_ask_table_measured(&self, t: &TableDef) -> bool {
         let id = self.engine.program.objects.heads()[t.object as usize].id;
         self.normal_table_of_an_app(t) && id.is_none_or(|id| self.engine.license_leaves_read(id))
