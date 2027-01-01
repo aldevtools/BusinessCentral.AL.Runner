@@ -3,8 +3,8 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`), a List
-//! of an XML node type by node (`xml::list_search_equal`).
+//! (`eq`). A List of a JSON type compares by content where the corpus measures it (`json::list_search_equal`),
+//! a List of an XML node type by node (`xml::list_search_equal`).
 
 use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
@@ -89,6 +89,20 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_read_only(&r, "List.AddRange")?;
         with_list(r, |l| {
             l.extend(a.iter().map(kept));
+            Ok(Value::Null)
+        })
+    }),
+    // `AddRange` of elements on a List of interfaces (al-sema `lower/interface_read.rs` picks it): element by element,
+    // raising at the first unset one (corpus-pr3163:"LT UNI Uses Tests").
+    ("List.AddRangeInterfaces#1", |_, r, a| {
+        refuse_read_only(&r, "List.AddRange")?;
+        with_list(r, |l| {
+            let unset = a.iter().position(|v| matches!(v, Value::Null));
+            l.extend(a[..unset.unwrap_or(a.len())].iter().map(kept));
+            if unset.is_some() {
+                assume(Assumption::UnassignedInterfaceRead);
+                return crate::native::raise("Interface not initialized", "InvalidOperation");
+            }
             Ok(Value::Null)
         })
     }),
@@ -532,9 +546,9 @@ fn is_json(v: &Value) -> bool {
 }
 
 /// Whether the element `x` equals the searched `v` for `List.{member}`. Two XML values are equal when they are the same node
-/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content in the cells of
-/// corpus PR 1742 (`json::list_search_equal`, assumption `list-search-json`); a pair in no cell refuses, as every JSON search
-/// did before. Any other value: `eq`.
+/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content
+/// (`json::list_search_equal`, corpus:"List Json Search", corpus:"List Json Search Neighbors"; assumption `list-search-json`
+/// for an answer that skipped a value no cell searches); a pair in no cell refuses. Any other value: `eq`.
 fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     if crate::xml::is_searched_type(v) {
         use crate::xml::SearchEq;
@@ -556,9 +570,11 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
         return eq(x, v);
     }
     match crate::json::list_search_equal(x, v)? {
-        Some(equal) => {
-            assume(Assumption::ListSearchJson);
-            Ok(equal)
+        Some(answer) => {
+            if answer.assumed {
+                assume(Assumption::ListSearchJson);
+            }
+            Ok(answer.equal)
         }
         None => Err(unmeasured_search(
             unmeasured_compare(v).unwrap_or("JSON values"),
@@ -622,14 +638,22 @@ fn eq(a: &Value, b: &Value) -> Result<bool, Signal> {
     }
 }
 
+/// The error of a search in a List of interfaces or codeunits, naming the `handle` type of its elements (also raised at
+/// the search value, `Interface.Searched#1`, `Interface.Removed#1` and `Codeunit.Searched#1`).
+pub(crate) fn list_search_not_supported<T>(handle: &str) -> Result<T, Signal> {
+    crate::native::interface_use(error_code(
+        &format!("The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.{handle}'."),
+        "NotSupportedOperation",
+    ))
+}
+
 /// `Contains` and `IndexOf`: a list of interfaces does not support them, and two lists are the same list or cannot be compared
 /// (corpus:"LT ClT List Complex"/Interface_List `af33`, `af35`, Nested_ListOfList, Nested_ListOfListEquality).
 fn position_checked(l: &[Value], v: &Value, member: &str) -> Result<Option<usize>, Signal> {
     if matches!(v, Value::Codeunit(_)) {
-        return error_code(
-            "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle'.",
-            "NotSupportedOperation",
-        );
+        // A codeunit variable searched in a List of interfaces; a List of codeunits raises at the search value
+        // (corpus-pr3226:"TAE Codeunit Search Tests"/Interfaces_Contains_Alone).
+        return list_search_not_supported("NavInterfaceHandle");
     }
     if let Value::List(want) = v {
         for (i, x) in l.iter().enumerate() {

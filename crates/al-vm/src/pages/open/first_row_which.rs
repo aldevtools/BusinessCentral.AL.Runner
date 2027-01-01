@@ -19,6 +19,7 @@
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RtType;
 
@@ -120,10 +121,16 @@ impl Session {
         if st.borrow().lookup || !self.is_list(st) {
             return Ok(Forward::No);
         }
+        // The temporary list of `temp_list_opens_from_rec` is asked `=>` also with Rec on the first row (the probe's
+        // `FindOpen_*_RecOnRow1` cells, assumption `temp-list-opens-from-rec`).
+        let temp_list = st.borrow().before_first_open_row && self.note_temp_list_open(st)?;
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
+        } else if temp_list {
+            assume(Assumption::TempListOpensFromRec);
+            Forward::PastTheFirstRow
         } else if self.load_lines_first_read_forward(st)? {
             Forward::PastTheFirstRow
         } else if self.open_cell_first_read_forward(st)? {
@@ -173,7 +180,7 @@ impl Session {
             blank_on_read_again: changed_count,
         };
         let rec = self.page_rec(st);
-        let before = rec.borrow().clone();
+        let before = rec.borrow().working_copy();
         // Corpus PR 2666 OpenFirstRowSingleAnswer.al:4773 `Part_*_FieldCtl_Plain`: `Rec.Find(Which)` leaves the row's own
         // count on Rec. Only for this ask.
         if let Some(field) = find_calculates {
@@ -215,7 +222,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -437,6 +444,41 @@ impl Session {
         others
             .into_iter()
             .all(|p| p.and_then(|p| self.later_part(p, first)) == Some(LaterPart::List(Body::Plain)))
+    }
+
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers and reads no field of Rec, calling no other
+    /// object (`first_find_body.rs`): what Rec held before the ask cannot be observed.
+    pub(in crate::pages) fn find_record_only_finds(&self, st: &St) -> bool {
+        self.find_record_finds_on(st, "-", true)
+    }
+
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers for each Which the client may ask a
+    /// list; unlike `find_record_only_finds` it may read a field of Rec and call another object, as a body that logs does.
+    pub(in crate::pages) fn find_record_answers_as_find(&self, st: &St) -> bool {
+        ["=", "-", "+", "=>", "=><"]
+            .iter()
+            .all(|which| self.find_record_finds_on(st, which, false))
+    }
+
+    fn find_record_finds_on(&self, st: &St, which: &str, no_rec_read: bool) -> bool {
+        use super::first_find_body::{Answer, Reads, read_outcomes};
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let routine = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")
+            .map(|&(_, r)| r);
+        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
+            return false;
+        };
+        read_outcomes(&engine.program, page, routine, rec_slot, which, !no_rec_read).is_ok_and(|read| {
+            (!no_rec_read || read.rec_fields.is_empty())
+                && read
+                    .outcomes
+                    .iter()
+                    .all(|o| (o.answer, o.reads) == (Answer::Found, Reads::WHICH))
+        })
     }
 
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
@@ -677,7 +719,7 @@ impl Session {
         rec: &Rec,
         changed_measured: bool,
     ) -> Result<Option<Held>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -908,10 +950,12 @@ impl Session {
         let extensions_of_its_app = p.extensions.iter().all(|e| {
             objects[*e].app == o.app
                 && objects[*e].properties.is_empty()
-                && (objects[*e].routines.iter()).all(|r| r.is_trigger || r.name.starts_with("__source"))
+                && objects[*e]
+                    .written_routines()
+                    .all(|r| r.is_trigger || r.name.starts_with("__source"))
         });
         let repeater = p.controls.iter().any(|c| c.kind == al_ir::ControlKind::Repeater);
-        let triggers = o.routines.iter().all(|r| r.is_trigger)
+        let triggers = o.written_routines().all(|r| r.is_trigger)
             && p.triggers.iter().all(|(n, _)| n == "onopenpage")
             && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
         let page_measured = self.table_runs_no_trigger(table)

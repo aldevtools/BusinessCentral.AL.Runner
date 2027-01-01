@@ -188,7 +188,7 @@ impl Steps {
             Steps::Al { runner, instance, .. } => {
                 session.clear_stop();
                 if let Some(e) = failure {
-                    session.last_error = e.read_after_test_run();
+                    session.replace_last_error(e.read_after_test_run());
                 }
                 let permissions = test_permissions(obj, routine);
                 after_test_run(
@@ -317,7 +317,7 @@ impl Steps {
         // The OnRun error stays the last error: `Ok := Codeunit.Run(...)` in the runner finds it
         // (RpReader.Codeunit.al:119-125 P5).
         if let Some(e) = error {
-            session.last_error = e.read_after_test_run();
+            session.replace_last_error(e.read_after_test_run());
         }
         let permissions = codeunit_permissions(obj);
         let on_run_wrote = session.row_versions_handed_out() != rows_from.get();

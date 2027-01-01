@@ -18,7 +18,9 @@ mod positions;
 mod relation;
 pub mod report_layouts;
 pub mod sym;
+mod translation_files;
 pub mod types;
+mod unsourced;
 pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
@@ -28,6 +30,10 @@ pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
 pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, RelationWhere};
+pub use translation_files::{
+    TranslationFile, TranslationSource, TranslationSourceRef, UnitState, xliff_hash, xliff_object_kind, xliff_part,
+};
+pub use unsourced::{UnsourcedObject, UnsourcedObjects, UnsourcedPackage, skipped_declares};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {
@@ -466,129 +472,6 @@ impl AppInfo {
     }
 }
 
-/// Reads the translation files of an app's package or folder when a translated read needs them (ADR-053 step 2): the BE
-/// Base Application's nl-BE file is 80 MB with 130 000 units, so a run reads a file only on its first translated read, and a
-/// run in 1033 reads none. The front end that loaded the app supplies it (core crates do no OS access, ADR-006).
-pub trait TranslationSource: Send + Sync {
-    /// The translation files (`Translations/*.xlf`, not `*.g.xlf`), sorted by name, without units: name, the target language
-    /// of the file's header, and why the header could not be read.
-    fn files(&self) -> &[TranslationFile];
-    /// File `index` of [`Self::files`] with its units; `error` set when it could not be read.
-    fn file(&self, index: usize) -> &TranslationFile;
-    /// What the files hold, for a source whose content no other key holds (an app folder: the compile cache keys a folder
-    /// by its AL files only). `None`: the key of what the source was read from already holds it (a package).
-    fn identity(&self) -> Option<[u8; 32]> {
-        None
-    }
-}
-
-/// A [`TranslationSource`] as an app carries it: never serialized, never compared.
-#[derive(Clone)]
-pub struct TranslationSourceRef(pub std::sync::Arc<dyn TranslationSource>);
-
-impl std::fmt::Debug for TranslationSourceRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("TranslationSourceRef")
-    }
-}
-
-impl PartialEq for TranslationSourceRef {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-/// The `state` attribute of a unit's `<target>` (XLIFF 1.2), as far as a lookup tells states apart.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UnitState {
-    /// No `state` attribute.
-    #[default]
-    Absent,
-    /// `state="translated"`, as every unit of Microsoft's files.
-    Translated,
-    /// Any other state (`needs-translation`, `final`, ...), as written.
-    Other(String),
-}
-
-/// One translation file of an app (`Translations/<name>.xlf`), ADR-053 step 2.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TranslationFile {
-    /// Path relative to the app.
-    pub name: String,
-    /// Its `target-language` (`nl-BE`).
-    pub target_language: String,
-    /// `(XLIFF unit id, target)` of the units that give a text, sorted by id.
-    pub units: Vec<(String, String)>,
-    /// Why the file could not be read; its language then refuses every translated read.
-    pub error: Option<String>,
-    /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
-    #[serde(default)]
-    pub states: Vec<UnitState>,
-    /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
-    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
-    /// `xliff-irregular-body`).
-    #[serde(default)]
-    pub irregular: bool,
-}
-
-impl TranslationFile {
-    /// The target of unit `id`, when the file gives one.
-    pub fn target(&self, id: &str) -> Option<&str> {
-        self.unit(id).map(|(t, _)| t)
-    }
-
-    /// The target and the state of unit `id`, when the file gives a text for it.
-    pub fn unit(&self, id: &str) -> Option<(&str, &UnitState)> {
-        static ABSENT: UnitState = UnitState::Absent;
-        let i = self.unit_index(id)?;
-        Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
-    }
-
-    /// The position of unit `id` in `units`.
-    fn unit_index(&self, id: &str) -> Option<usize> {
-        self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()
-    }
-}
-
-/// The number the AL compiler writes for a name in the id of an XLIFF unit (`Codeunit 414859830 - NamedType 868134460`):
-/// 32-bit FNV-1a over the name's UTF-16LE bytes, read as a signed number, plus 2147483647. Checked on the ids of al-runner
-/// issue 5772 (`HelloLbl` 868134460, `ALR Labels` 414859830, `Rel` 2943620325, `Caption` 2879900210) and on about 2 800
-/// units of Microsoft's generated `.g.xlf` files (BC 29, E-Document Core and others, checked locally).
-pub fn xliff_hash(name: &str) -> i64 {
-    let mut h: u32 = 0x811C_9DC5;
-    for unit in name.encode_utf16() {
-        for b in unit.to_le_bytes() {
-            h ^= u32::from(b);
-            h = h.wrapping_mul(0x0100_0193);
-        }
-    }
-    i64::from(h as i32) + 2_147_483_647
-}
-
-/// `<kind> <hash of name>`, one part of an XLIFF unit id.
-pub fn xliff_part(kind: &str, name: &str) -> String {
-    format!("{kind} {}", xliff_hash(name))
-}
-
-/// The word the XLIFF id of a text of an object of kind `kind` starts with; `None` for a kind not mapped (its texts keep
-/// the step 1 refusal).
-pub fn xliff_object_kind(kind: ObjKind) -> Option<&'static str> {
-    Some(match kind {
-        ObjKind::Table => "Table",
-        ObjKind::TableExtension => "TableExtension",
-        ObjKind::Page => "Page",
-        ObjKind::PageExtension => "PageExtension",
-        ObjKind::Codeunit => "Codeunit",
-        ObjKind::Report => "Report",
-        ObjKind::ReportExtension => "ReportExtension",
-        ObjKind::XmlPort => "XmlPort",
-        ObjKind::Query => "Query",
-        ObjKind::Enum => "Enum",
-        ObjKind::EnumExtension => "EnumExtension",
-        _ => return None,
-    })
-}
-
 /// A `.NET` type declared by a `dotnet { }` block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DotNetDecl {
@@ -732,6 +615,11 @@ pub struct Object {
     /// workspace (the metadata tables report it).
     #[serde(default)]
     pub extends_id: Option<u32>,
+    /// For an extension object: the app index of the object it extends, when that object is in the
+    /// workspace. With `extends_id` it names the resolved base object, which a numeric id alone does
+    /// not when two sibling apps declare the same id.
+    #[serde(default)]
+    pub extends_app: Option<u32>,
     /// For a report: the layouts its `rendering` section declares.
     #[serde(default)]
     pub layouts: Vec<LayoutDecl>,
@@ -797,17 +685,20 @@ pub struct Report {
     /// everything else on it (al-vm `pages/request_ok_only.rs`).
     #[serde(default)]
     pub request_page_ok_only: bool,
-    /// The request page has triggers on the request pages of run-changing reportextensions that al-sema
-    /// `lower/ext_request_triggers.rs` admits: the VM refuses it after a call that gave an extension state and on an error
-    /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
+    /// A run-changing reportextension of this request page (not the independent pair above) declares triggers on its request
+    /// page, which run as ordinary code (al-sema `lower/ext_request_page.rs`). The call forms, errors and platform closes the
+    /// pinned corpus does not hold run under an assumption (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
-    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
-    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    /// No reportextension declares a trigger on this request page (also: none extends it).
+    #[serde(default)]
+    pub request_page_ext_silent: bool,
+    /// The tables (object indices) that a shared trace procedure those triggers call writes (al-sema
+    /// `lower/ext_request_trace.rs`). Nothing reads it.
     #[serde(default)]
     pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
-    /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
+    /// `ext_order::order_assumption`; a base of another app than the extensions); the VM marks them when the page opens.
     #[serde(default)]
     pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and
@@ -815,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.
@@ -859,6 +754,10 @@ pub struct Report {
     /// whose effect on the dataset no test pins); empty = it can.
     #[serde(default)]
     pub dataset_unsupported: Vec<String>,
+    /// A `label(Name; ..)` entry of the report's `labels` section, or of an extension's. What it adds to the label list is
+    /// not served, so every reader of the list for a result refuses with this reason.
+    #[serde(default)]
+    pub unserved_label: Option<String>,
     /// `DefaultLayout` names a kind but the report declares no layout file (no `RDLCLayout`, `WordLayout` or
     /// `ExcelLayout` property, no `rendering` section): a rendered `Report.SaveAs` finds no valid layout.
     #[serde(default)]
@@ -881,9 +780,28 @@ pub struct Report {
     /// the section name of any other layout section. Empty: no extension adds a layout.
     #[serde(default)]
     pub extension_layouts: Vec<String>,
+    /// `Visible` of Preview on the request page (`report_layouts::preview_visible`); `None`: not measured.
+    #[serde(default)]
+    pub preview_visible: Option<report_layouts::PreviewVisible>,
+    /// The report alone has no layout and no extension that changes its run brings one: `Visible` of Preview is No on
+    /// every request page (al-vm `pages/request.rs`).
+    #[serde(default)]
+    pub preview_hidden: bool,
 }
 
 impl Report {
+    /// Why a SaveAs cannot write what the report declares.
+    pub fn save_as_refusal(&self) -> Option<&str> {
+        self.unserved_label
+            .as_deref()
+            .or(self.dataset_unsupported.first().map(String::as_str))
+    }
+
+    /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
+    pub fn excel_rendering_default(&self) -> bool {
+        self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()
+    }
+
     /// Why a run of the report is refused: the first of `unsupported`, else `extension_order`. `None`: it can run.
     pub fn run_refusal(&self) -> Option<&String> {
         self.unsupported.first().or(self.extension_order.as_ref())
@@ -1292,6 +1210,10 @@ pub struct XmlPort {
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]
     pub request_page: bool,
+    /// A port of the measured namespace rule (`xmlport-empty-namespace-prefix`): the port as it is without that rule. It answers
+    /// every import of a document the rule does not decide (al-vm `xmlports/namespace_import.rs`).
+    #[serde(default)]
+    pub without_rule: Option<Box<XmlPort>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1411,8 +1333,9 @@ pub struct QueryItem {
     pub parent: Option<usize>,
     /// `SqlJoinType = LeftOuterJoin`, which is also the default of a nested dataitem.
     pub left_outer: bool,
-    /// A left outer join that a static ColumnFilter on this dataitem, and no table filter, makes an inner join
-    /// (`left_outer` is false): it is an outer join again once a run-time call removes the ColumnFilter.
+    /// A left outer join with a static ColumnFilter on this dataitem and no table filter, lowered as an inner join
+    /// (`left_outer` is false) until the VM reopens it: where the outer join is measured (al-vm `query_join`), or once a
+    /// run-time call removed the ColumnFilter.
     #[serde(default)]
     pub inner_by_column_filter: bool,
     /// `SqlJoinType = RightOuterJoin` or `FullOuterJoin`: the rows of this dataitem that no row above links to are kept too.
@@ -1462,6 +1385,10 @@ pub struct QueryColumn {
     /// calculated per row.
     #[serde(default)]
     pub flow_below_join: bool,
+    /// A column over a FlowField of a dataitem its DataItemTableFilter makes an inner join, in the shape of the assumption
+    /// `query-flowfield-of-table-filtered-item`: reading the query assumes it.
+    #[serde(default)]
+    pub flow_table_filtered: bool,
     /// The names of the properties the element sets, lower case, as written.
     #[serde(default)]
     pub properties: Vec<String>,
@@ -1608,6 +1535,32 @@ pub const REQUEST_PAGE_CAPTION_PROPERTY: &str = "RequestPage.Caption";
 /// it returns the expression's value as Text.
 pub const DATA_CAPTION_ROUTINE: &str = "__datacaption_0";
 
+/// The name of the routine the lowering makes from a control's `ShowMandatory` expression `expr`. The property itself stays
+/// the text (`PropVal::Lit`), so that no reader of control properties sees a new kind of value; a test that reads it finds the
+/// routine by this name (al-vm `pages/show_mandatory.rs`).
+pub fn show_mandatory_routine_name(expr: &str) -> String {
+    // FNV-1a: the name must be the same in every build.
+    let hash = expr.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    });
+    format!("__showmandatory_{hash}")
+}
+
+impl Routine {
+    /// Whether the lowering made the routine from a `ShowMandatory` expression (`show_mandatory_routine_name`). The
+    /// property keeps its text, so nothing that asks what code an object holds counts such a routine.
+    pub fn is_show_mandatory(&self) -> bool {
+        self.name.starts_with("__showmandatory_")
+    }
+}
+
+impl Object {
+    /// The object's routines without those of `Routine::is_show_mandatory`.
+    pub fn written_routines(&self) -> impl Iterator<Item = &Routine> {
+        self.routines.iter().filter(|r| !r.is_show_mandatory())
+    }
+}
+
 /// A control property: written as a literal, or an expression compiled to a
 /// routine of the page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1680,6 +1633,9 @@ pub struct Control {
     /// a property it adds leaves no trace in `ext_replaced`.
     #[serde(default)]
     pub ext_modifies: Vec<usize>,
+    /// A page extension's `move...` moved this control. Only a move inside the compiling unit is recorded.
+    #[serde(default)]
+    pub moved: bool,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1690,6 +1646,10 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
+    /// BC's message for a `visible`, `enabled`, `editable` or `hidevalue` written with `xor` in a form the corpus pins, by the
+    /// lower-case property name (al-sema `xor_client_error`).
+    #[serde(default)]
+    pub client_xor: Vec<(String, String)>,
     /// For a control whose source is a field of a record variable of the page (`Settings."Avail. Filter"`): the table's
     /// object index and the field's position in it.
     #[serde(default)]
@@ -1902,7 +1862,7 @@ pub struct RemovedKey {
     pub unique: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
     pub keys: Vec<Vec<usize>>,
@@ -2034,13 +1994,24 @@ pub struct Field {
     /// system field. Its app is the app that owns the field's column (test data, ADR-020).
     #[serde(default)]
     pub declared_in: Option<u32>,
-    /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
+    /// Who sets the field's caption, when a table extension does: the declaration, then every table extension whose `modify`
+    /// block sets `Caption` or `CaptionML`, in merge order. The last one gives the text in `properties`. Empty when no
+    /// extension sets it.
     #[serde(default)]
-    pub caption_modified: bool,
+    pub caption_set_by: Vec<CaptionSetBy>,
     /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
     /// order: the last one gives the text in `properties`.
     #[serde(default)]
     pub option_caption_modified_by: Vec<u32>,
+}
+
+/// What one object says about the caption of a field ([`Field::caption_set_by`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptionSetBy {
+    /// The table or table extension.
+    pub object: u32,
+    /// Its `Caption` and `CaptionML` as written; the declaration may have neither.
+    pub properties: Vec<(String, String)>,
 }
 
 impl Field {
@@ -2101,6 +2072,10 @@ pub enum CalcValue {
     UpperLimit(usize),
     /// `field(filter(X))`: X's value read as a filter expression.
     FieldFilter(usize),
+    /// `field(upperlimit(filter(X)))`.
+    UpperLimitOfFilter(usize),
+    /// `filter('...')` written as one string: its content, read as a filter expression whose errors are BC's.
+    QuotedFilter(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2348,6 +2323,10 @@ pub enum PublisherRef {
     NotVisible,
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
+    /// The publisher constant uses the word of another kind (`ObjectType::Codeunit, Report::"R"`): the one visible object of the
+    /// `ObjectType` that has the id of the named object. Bound through the assumption `event-subscriber-word-constant`.
+    /// `by_name` are the other readings, the objects of the `ObjectType` that have the name: not called, their events marked.
+    ByConstant { object: u32, by_name: Vec<u32> },
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.
@@ -2452,6 +2431,11 @@ pub enum OperandUse {
     /// An operand of `<`, `<=`, `>`, `>=`: a .NET enum stays an enum (the
     /// comparison orders members of one enum by number), a text stays a text.
     Order,
+    /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
+    /// The value is left as it is; `dotnet_coerce` reads where it goes.
+    StoreChecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2517,10 +2501,14 @@ pub enum Expr {
     /// A call of a procedure of a control add-in (`CurrPage.<usercontrol>.Method(..)`). Outside a client the add-in is never
     /// created: from BC 28 the call raises 'The control add-in on control <control> on page <page> has not been instantiated.'
     /// (code DotNetControlAddInNotCreated); before BC 28 it refuses when it runs (al-version
-    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). The arguments are not evaluated.
+    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). `args` run first, left to right, as BC evaluates them before the
+    /// error; `as_declared` shows the declared usercontrol name instead of BC's converted one. al-sema
+    /// `control_add_in.rs` owns which calls have which.
     ControlAddInCall {
         control: String,
         page: String,
+        as_declared: bool,
+        args: Vec<Expr>,
     },
     /// `value is I` (`cast` false: a Boolean) or `value as I` (`cast` true: the same interface
     /// value) on an interface value. `objects` are the codeunits that implement `I`.
@@ -2815,6 +2803,7 @@ mod tests {
                 report_ext: None,
                 namespace: None,
                 extends_id: None,
+                extends_app: None,
                 layouts: Vec::new(),
                 modified_fields: Vec::new(),
                 routines: vec![Routine {
@@ -2896,32 +2885,5 @@ mod tests {
         let s = Stmt::Assign(Place::BaseGlobal(0), Expr::Const(Const::Integer(1)));
         let back: Stmt = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
-    }
-}
-
-#[cfg(test)]
-mod xliff_tests {
-    use super::*;
-
-    #[test]
-    fn the_xliff_hash_gives_the_ids_of_issue_5772() {
-        for (name, id) in [
-            ("HelloLbl", 868_134_460),
-            ("ALR Labels", 414_859_830),
-            ("ALR Status", 2_458_498_293),
-            ("Rel", 2_943_620_325),
-            ("Caption", 2_879_900_210),
-            ("OptionCaption", 62_802_879),
-        ] {
-            assert_eq!(xliff_hash(name), id, "{name}");
-        }
-        assert_eq!(
-            format!(
-                "{} - {}",
-                xliff_part("Codeunit", "ALR Labels"),
-                xliff_part("NamedType", "HelloLbl")
-            ),
-            "Codeunit 414859830 - NamedType 868134460"
-        );
     }
 }

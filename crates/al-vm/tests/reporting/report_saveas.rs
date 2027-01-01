@@ -465,6 +465,23 @@ report 68398 "Probe Caption Sources"
     }
 }
 
+// A `label(..)` entry in a report's own labels section, and one in an extension's.
+report 68388 "Probe Label Entry"
+{
+    ProcessingOnly = false;
+    dataset { dataitem(P; "Probe Rep Parent") { column(IdCol; Id) { } } }
+    labels { label(Ml; ENU = 'a', DEU = 'b') }
+}
+report 68389 "Probe Label Entry Base"
+{
+    ProcessingOnly = false;
+    dataset { dataitem(P; "Probe Rep Parent") { column(IdCol; Id) { } } }
+}
+reportextension 68389 "Probe Label Entry Ext" extends "Probe Label Entry Base"
+{
+    labels { label(Ml; ENU = 'a', DEU = 'b') }
+}
+
 // Declared labels and an IncludeCaption column on a report of two data items: the order of the two kinds of label is not pinned
 // (ReportMergerLabelsSM.al pins one data item).
 report 68397 "Probe Labels Both"
@@ -1466,6 +1483,24 @@ fn caption_labels_come_before_declared_labels_with_two_data_items() {
         text.contains("<Labels>|    <Label name=\"IdColCaption\">Id</Label>|    <Label name=\"Declared\">Declared label</Label>|  </Labels>"),
         "{text}"
     );
+}
+
+#[test]
+fn save_as_of_a_report_with_a_label_entry_is_refused_not_written_without_the_label() {
+    for id in [68388, 68389] {
+        let why = refusal(&format!(
+            "var H: Codeunit Helpers; begin exit(H.Dataset({id}, '')); end;"
+        ));
+        assert!(why.contains("label(Name; ..)"), "{id}: {why}");
+    }
+}
+
+#[test]
+fn word_xml_part_of_a_report_with_a_label_entry_is_refused_not_written_without_the_label() {
+    for id in [68388, 68389] {
+        let why = refusal(&format!("begin exit(Report.WordXmlPart({id})); end;"));
+        assert!(why.contains("label(Name; ..)"), "{id}: {why}");
+    }
 }
 
 #[test]

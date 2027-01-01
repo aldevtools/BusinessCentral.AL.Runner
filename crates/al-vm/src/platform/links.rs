@@ -21,65 +21,151 @@ use al_data::TableDef;
 /// Table "Record Link" (al-builtins platform.rs); the reach walk of al-testrun names it too.
 pub const RECORD_LINK: u32 = 2_000_000_068;
 
+/// The Record Link rows a rename moves: a filtered variable, the two fields it filters and writes, and the new RecordId.
+struct Links {
+    rows: Rec,
+    record_id: Value,
+    company: Value,
+    new_rid: Value,
+}
+
 impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
     /// per-company table, every row of another table (corpus:"Test Record Link Columns"
-    /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`).
+    /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`). A record that `ChangeCompany` or `RecordRef.Open` moved
+    /// to another company takes that company's rows in place of the current company's (assumption
+    /// `rename-other-company-moves-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests"). A temporary record there with links is refused.
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
-        if rec.borrow().company.is_some() && self.compiled_table(RECORD_LINK).is_some() {
-            return unsupported("Rename of a record in another company moves its record links (not pinned)");
+        let old = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().working_copy()));
+        old.borrow_mut().fields = old_fields.to_vec().into();
+        let other = rec.borrow().company.clone();
+        // Marked before the link move and what follows it. The before-rename triggers, `OnRename` and the store rename
+        // run earlier and fail unmarked, with main's error.
+        if other.is_some() && self.compiled_table(RECORD_LINK).is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameOtherCompanyMovesLinks);
         }
-        let Some(link_obj) = self.compiled_table(RECORD_LINK) else {
+        self.with_system_rights(|s| {
+            let Some(links) = s.links_of(t, &old, rec)? else {
+                return Ok(());
+            };
+            if other.is_some() && rec.borrow().temporary && !s.no_link(&links)? {
+                return unsupported("Rename of a temporary record in another company with record links (not pinned)");
+            }
+            let company = t
+                .per_company
+                .then(|| other.map_or_else(|| s.cx.company.to_string(), |c| c.to_string()));
+            if s.only_links_of(&links, company)? {
+                if rec.borrow().crm && !rec.borrow().temporary {
+                    return unsupported(
+                        "Rename of a row of a TableType = CRM table that has record links (not pinned)",
+                    );
+                }
+                s.point_links(links)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The links of a row that a rename's relation cascade re-keyed follow it: the rows of `company` for a per-company
+    /// table, every row (`None`) for another (assumption `rename-followed-row-moves-links`, corpus PR 2687, codeunit
+    /// "WB7 Rename Cascade Tests"). A `TableType = CRM` table keeps them, as before (not measured).
+    pub(crate) fn move_followed_row_links(
+        &mut self,
+        t: &TableDef,
+        object: usize,
+        (old_row, new_row): (&[Value], &[Value]),
+        company: Option<String>,
+    ) -> Result<(), Signal> {
+        if self.compiled_table(RECORD_LINK).is_none() {
             return Ok(());
+        }
+        let record = |s: &mut Self, row: &[Value]| {
+            let Value::Record(rec) = s.default_value(&RtType::Record(object as u32, false)) else {
+                unreachable!("a record type makes a record")
+            };
+            rec.borrow_mut().fields = row.to_vec().into();
+            rec
+        };
+        let (old, new) = (record(self, old_row), record(self, new_row));
+        if new.borrow().crm {
+            return Ok(());
+        }
+        self.with_system_rights(|s| {
+            let Some(links) = s.links_of(t, &old, &new)? else {
+                return Ok(());
+            };
+            if s.only_links_of(&links, company)? {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameFollowedRowMovesLinks);
+                s.point_links(links)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The platform moves record links with system rights: a set without any grant on Record Link renames
+    /// (corpus:"LT Y19 Perm Writes" Y19_P1_Rename, rename_rim), so the session's sets do not apply (ADR-062).
+    fn with_system_rights(&mut self, run: impl FnOnce(&mut Self) -> Result<(), Signal>) -> Result<(), Signal> {
+        let sets = self.permissions.take();
+        let done = run(self);
+        self.permissions = sets;
+        done
+    }
+
+    /// The links on `old`'s RecordId of a row of `t` that becomes `new`; `None` without a Record Link table, and for that
+    /// table's own rows.
+    fn links_of(&mut self, t: &TableDef, old: &Rec, new: &Rec) -> Result<Option<Links>, Signal> {
+        let Some(link_obj) = self.compiled_table(RECORD_LINK) else {
+            return Ok(None);
         };
         if t.object as usize == link_obj {
-            return Ok(());
+            return Ok(None);
         }
         let link_def = self.engine.tables[link_obj]
             .clone()
             .expect("a compiled table has a schema");
-        let pos = |id: u32| crate::platform::pos(&link_def, id).or_else(unsupported);
-        let old = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().clone()));
-        old.borrow_mut().fields = old_fields.to_vec().into();
-        let old_rid = self.record_op(RecordOp::RecordId, &old, &mut [])?;
-        let new_rid = self.record_op(RecordOp::RecordId, rec, &mut [])?;
-        let Value::Record(link) = self.default_value(&RtType::Record(link_obj as u32, false)) else {
+        let pos = |id: u32| {
+            crate::platform::pos(&link_def, id)
+                .map(|p| Value::Integer(p as i32))
+                .or_else(unsupported)
+        };
+        let (record_id, company) = (pos(2)?, pos(12)?);
+        let old_rid = self.record_op(RecordOp::RecordId, old, &mut [])?;
+        let new_rid = self.record_op(RecordOp::RecordId, new, &mut [])?;
+        let Value::Record(rows) = self.default_value(&RtType::Record(link_obj as u32, false)) else {
             unreachable!("a record type makes a record")
         };
-        self.record_op(
-            RecordOp::SetRange,
-            &link,
-            &mut [Value::Integer(pos(2)? as i32), old_rid],
-        )?;
-        if t.per_company {
-            let company = Value::Text(self.cx.company.clone().into());
-            self.record_op(
-                RecordOp::SetRange,
-                &link,
-                &mut [Value::Integer(pos(12)? as i32), company],
-            )?;
+        self.record_op(RecordOp::SetRange, &rows, &mut [record_id.clone(), old_rid])?;
+        Ok(Some(Links {
+            rows,
+            record_id,
+            company,
+            new_rid,
+        }))
+    }
+
+    fn no_link(&mut self, links: &Links) -> Result<bool, Signal> {
+        let empty = self.record_op(RecordOp::IsEmpty, &links.rows, &mut [])?;
+        al_builtins::ops::truthy(&empty)
+    }
+
+    /// Keeps the links of `company` (`None`: every one), and says whether there is one.
+    fn only_links_of(&mut self, links: &Links, company: Option<String>) -> Result<bool, Signal> {
+        if let Some(company) = company {
+            let args = &mut [links.company.clone(), Value::Text(company.into())];
+            self.record_op(RecordOp::SetRange, &links.rows, args)?;
         }
-        if !al_builtins::ops::truthy(&self.record_op(RecordOp::IsEmpty, &link, &mut [])?)? {
-            if rec.borrow().crm && !rec.borrow().temporary {
-                return unsupported("Rename of a row of a TableType = CRM table that has record links (not pinned)");
-            }
-            self.record_op(
-                RecordOp::ModifyAll,
-                &link,
-                &mut [Value::Integer(pos(2)? as i32), new_rid, Value::Boolean(false)],
-            )?;
-        }
+        Ok(!self.no_link(links)?)
+    }
+
+    fn point_links(&mut self, links: Links) -> Result<(), Signal> {
+        let args = &mut [links.record_id, links.new_rid, Value::Boolean(false)];
+        self.record_op(RecordOp::ModifyAll, &links.rows, args)?;
         Ok(())
     }
 
     /// The object index of the table with platform id `id`, if the program compiled it.
     pub(crate) fn compiled_table(&self, id: u32) -> Option<usize> {
-        self.engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(id) && o.table.is_some())
+        self.engine.program.objects.table(id)
     }
 
     pub(crate) fn record_links(

@@ -51,6 +51,9 @@ pub fn load_app(dir: &std::path::Path) -> Result<al_sema::workspace::AppSource, 
 /// What only an app's manifest says that `ModuleInfo` reports (publisher and version).
 #[derive(Debug, Clone, Default)]
 pub struct Manifest {
+    /// What the run's packages without AL source list (`deps::Dependencies::extend_run`): the same on every app of the
+    /// run, so that a run with no dependency app has it too.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     pub publisher: String,
     pub version: String,
     /// The files under the manifest's `resourceFolders`, named relative to their folder.
@@ -231,10 +234,11 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         }
     }
     resources.sort();
-    if let Some(logo) = manifest["logo"].as_str().map(|l| dir.join(l)).filter(|l| is_outside(l)) {
+    if let Some(logo) = al_deps::load::folder_logo_path(dir, manifest["logo"].as_str()).filter(|l| is_outside(l)) {
         outside.push(logo);
     }
     let manifest = Manifest {
+        unsourced: Default::default(),
         publisher: s("publisher"),
         version: s("version"),
         resources,
@@ -442,6 +446,9 @@ pub struct TestResult {
     /// (`ran after refused <what> (<reason>); the missing state may cause this`). A failure also carries it as the last
     /// line of its message; the JSON and JUnit writers name it for a pass only.
     pub ran_after_refused: Option<String>,
+    /// For a failure on a UI call no handler took: the errors caught and collected before it, one report line each
+    /// (`Session::errors_before_failure`, al-runner issue 12632). Empty otherwise. No part of the failure's message.
+    pub errors_before_failure: Vec<String>,
     /// For a not-run test: where the refusal was raised, the routines innermost first, or the routine a refusal decided
     /// before the run belongs to (al-runner issue 9971; the `raisedIn` and `refusedIn` of the JSON row). Tests refused at
     /// the same place share it.
@@ -482,6 +489,7 @@ impl TestResult {
             cells: None,
             skipped_by_option: false,
             ran_after_refused: None,
+            errors_before_failure: Vec::new(),
             refusal: None,
         }
     }
@@ -769,7 +777,7 @@ pub(crate) struct Unit {
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
     /// See `Scratch::leak`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// See `RunOptions::on_run_rows`.
     on_run_rows: OnRunRows,
     /// See `session_flags.rs`.
@@ -843,7 +851,7 @@ pub(crate) struct Scratch {
     /// See `Unit::hub_leg`. Not set (a run outside the corpus routing): runner 130450, as before the hub leg existed.
     hub_leg: bool,
     /// The tables an earlier codeunit with RequiredTestIsolation = Disabled left rows in; reading one notes it in `leak_hits`.
-    leak: Option<Arc<std::collections::BTreeSet<u32>>>,
+    leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
@@ -934,6 +942,9 @@ pub(crate) struct Scratch {
     pub(crate) after_refused: Vec<(String, Vec<after_refused::Step>)>,
     /// Where each refused test was refused (`refusal_sites.rs`), moved onto `TestResult::refusal`.
     pub(crate) refusal_sites: refusal_sites::RefusalSites,
+    /// The report lines of the errors before a failure (`keep_failure`), moved onto
+    /// `TestResult::errors_before_failure`.
+    pub(crate) errors_before: Vec<(String, Vec<String>)>,
 }
 
 /// How the tests of a codeunit ended (`Scratch::note_ended`).
@@ -952,6 +963,7 @@ impl Scratch {
             capture: Default::default(),
             order: Default::default(),
             messages: Default::default(),
+            errors_before: Default::default(),
             captured: Default::default(),
             frames: Default::default(),
             trace: Default::default(),
@@ -1167,6 +1179,7 @@ fn run_unit(
             assumptions,
             ran_after_refused: None,
             refusal: None,
+            errors_before_failure: Vec::new(),
         };
         match &result {
             Ok((done, _, _, hits, _, _)) => {
@@ -1302,7 +1315,8 @@ fn test_workers() -> usize {
         .clamp(1, 64)
 }
 
-/// Stack of a test thread: the VM recurses on the native stack per AL call (`MAX_CALL_DEPTH`).
+/// Stack of a test thread: the VM recurses on the native stack per AL call, up to `MAX_CALL_DEPTH` in one session and up to
+/// `MAX_OPEN_CALLS` in all sessions of a chain of started sessions.
 pub(crate) const TEST_STACK: usize = 256 << 20;
 
 /// Drops `value` on another thread. The process does not wait for it when it ends.
@@ -1454,6 +1468,8 @@ mod runner_reset;
 pub(crate) mod session_flags;
 mod single_fresh;
 mod single_lane;
+#[cfg(test)]
+mod started_open_tests;
 mod stop;
 mod strict_walk;
 mod suite_rows;

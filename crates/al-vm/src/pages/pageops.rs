@@ -287,6 +287,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().static_run_by_id = by_id;
                 st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
@@ -329,7 +330,7 @@ impl Session {
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
-                self.pending_add_in_reread(&st, method.method())?;
+                self.client_call_after_action(&st, method.method(), None)?;
                 self.factbox_line_call(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
@@ -353,7 +354,7 @@ impl Session {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
-                self.pending_add_in_reread(&page, method.method())?;
+                self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;
@@ -436,13 +437,19 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
-        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+        self.drop_client_place(st, name, !args.is_empty());
+        if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
+        }
+        // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
+        if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
+            st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;
         }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
-        if name != PageMethod::Close || st.borrow().unpinned_close {
+        let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
+        if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {
@@ -456,8 +463,7 @@ impl Session {
         {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
-            // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
             ));
@@ -592,19 +598,16 @@ impl Session {
                 PageMethod::Invoke => keep(st, left),
                 // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
                 PageMethod::OK if st.borrow().lookup => keep(st, left),
+                // The Invoke of the OK action reads the row (`get_record_only_read_row`).
+                PageMethod::OK if self.get_record_only_cell(st)? => {}
                 PageMethod::Previous => keep(st, left.after_previous()),
                 PageMethod::Close if left.prev() => {
                     return unsupported(
                         "TestPage.Close right after a Previous that followed a GoToKey on a list without OnAfterGetCurrRecord (what it reads is not pinned)",
                     );
                 }
-                PageMethod::Close
-                    if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
-                {
-                    let rec = self.page_rec(st);
-                    if self.stored_row(&rec)?.is_some() {
-                        self.populate_current(st)?;
-                    }
+                PageMethod::Close if !left.set() && method.recv() != PageRecv::Page && st.borrow().open => {
+                    self.read_at_close_after_goto(st, left.quiet())?;
                 }
                 PageMethod::Next | PageMethod::GoToKey | PageMethod::Last | PageMethod::First | PageMethod::Close => {}
                 // A read of the page itself is a field call as in `controls.rs` (kept for baseline case 68164
@@ -640,7 +643,9 @@ impl Session {
                     && method.recv() == PageRecv::Page
                     && !matches!(name, PageMethod::Run | PageMethod::RunModal) =>
             {
-                if matches!(name, PageMethod::Update | PageMethod::SaveRecord) && self.closed_after_modal_ok(st) {
+                if matches!(name, PageMethod::Update | PageMethod::SaveRecord)
+                    && (self.closed_after_modal_ok(st) || Self::closed_after_store(st))
+                {
                     return Ok(Value::Null);
                 }
                 return unsupported(format!(
@@ -709,7 +714,7 @@ impl Session {
                         true
                     }
                     (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
-                        self.sync_parts_after_move(st, name == PageMethod::First)?;
+                        self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::First))?;
                         true
                     }
                     (PageMethod::GoToKey, _) if self.quiet_parts(st, before.as_ref(), &waiting)? => false,
@@ -731,7 +736,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
-        Self::refuse_missed_forward_move(st, name, &r)?;
+        self.refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
     }
@@ -740,15 +745,18 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.refuse_update_after_row_trigger_ask(st, false)?;
+        self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
+        self.note_saved_scan_update(st, save);
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.drop_shown_vars(st, save);
-        self.keep_part_view(st)?;
+        self.keep_part_view(st, save)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
@@ -756,8 +764,11 @@ impl Session {
     }
 
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
+        self.save_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
+            self.refuse_host_ask_beside_hidden_part(st)?;
             st.borrow_mut().save_record_called = true;
+            st.borrow_mut().saves_asked += 1;
             self.save_record_on_code_inserted_line(st)?;
         }
         // CurrPage.SaveRecord() in the OnValidate of a part's control changes neither Rec nor xRec of the stored row; a new
@@ -848,7 +859,10 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let before = st.borrow().triggers_run;
+                let r = self.page_move(st, m)?;
+                Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
@@ -899,19 +913,11 @@ impl Session {
             | PageMethod::Print) => {
                 self.require_open(st)?;
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
-                    self.request_preview_print_pinned(st, m.name())?;
+                    self.request_preview_print_pinned(st, m.name(), false)?;
                 }
-                if m == PageMethod::OK && self.lookup_ok_on_no_row(st)? {
-                    // A list page variable in lookup mode whose view shows no row has no OK action
-                    // (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
-                    // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow).
-                    return Err(error_code(
-                        "The built-in action = OK is not found on the page.".to_string(),
-                        "TestActionNotFound",
-                    ));
-                }
-                if !self.builtin_offered(st, m.name()) {
-                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`).
+                if !self.modal_builtin_found(st, m.name())? {
+                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no
+                    // row: corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow).
                     return Err(error_code(
                         format!("The built-in action = {m} is not found on the page."),
                         "TestActionNotFound",
@@ -1086,7 +1092,11 @@ impl Session {
                     let on = ops::truthy(v)?;
                     self.build_next_form(st)?;
                     let mut s = st.borrow_mut();
+                    if s.relation_origin == Some(super::relation_lookup_close::RelationOrigin::Variable) {
+                        return unsupported("LookupMode set on a variable control's lookup page (not pinned)");
+                    }
                     s.lookup_set_in_open |= s.opening;
+                    s.editable_left.lookup_set_in_init |= s.editable_left.in_oninit;
                     s.set_lookup_mode(on);
                     drop(s);
                     Ok(Value::Null)
@@ -1129,7 +1139,14 @@ impl Session {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
                 if src.borrow().table != dst.borrow().table {
-                    return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
+                    // On `CurrPage` and on a page variable, on a row and on none (corpus PR 3022).
+                    assume(Assumption::OwnProcedureBesidePageMethod);
+                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                        message: "The table IDs do not match.".into(),
+                        code: "TableIdMismatch".into(),
+                        code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+                        ..Default::default()
+                    })));
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a
@@ -1163,7 +1180,8 @@ impl Session {
                         let s = st.borrow();
                         s.set_record.is_none() && !s.set_view
                     };
-                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st));
+                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st))
+                        || plain_dst && self.selection_after_opened_row_left(st);
                     empty_modal_worksheet =
                         plain_dst && self.empty_modal_worksheet_selection(st, &src, dst, &initial)?;
                     if empty_modal_worksheet {
@@ -1287,14 +1305,19 @@ impl Session {
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
                 // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
-                if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
-                    st.borrow_mut().selection = Some(fields.into_vec());
+                if let Some(fields) = fields.filter(|_| a == "LookupCancel") {
+                    let mut s = st.borrow_mut();
+                    // Pinned, so it goes before a row noted on the assumption (`modal_answer.rs` `note_left_record`).
+                    if s.selection.is_none() || s.selection_assumed.is_some() {
+                        s.selection = Some(fields.into_vec());
+                        s.selection_assumed = None;
+                    }
                 }
                 Ok(r)
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_action(st)
+                self.filter_line_new(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
@@ -1360,14 +1383,19 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
+                // A hidden part's Update records and saves nothing (`hidden_part_update.rs`).
+                if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
+                    return Ok(Value::Null);
+                }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
+                    self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
-                    self.validate_step_update_false(st);
+                    self.validate_step_update_false(st)?;
                     return Ok(Value::Null);
                 }
                 if self.marked_action_update_back_to_row(st, method)? {
@@ -1385,7 +1413,7 @@ impl Session {
             //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit);
             // - the page of a typed ModalPageHandler (`var P: Page`), with and without Refresh
             //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
-            // A page the test client shows, and a Refresh of an open page whose row triggers would run again, are not pinned.
+            // A shown page: `activate_shown`. A Refresh of an open page whose row triggers would run again is not pinned.
             PageMethod::Activate if method.recv() == PageRecv::Page => {
                 let refresh = matches!(args.first(), Some(Value::Boolean(true)));
                 let (open, typed) = {
@@ -1396,7 +1424,8 @@ impl Session {
                     return Ok(Value::Boolean(true));
                 }
                 if !(typed || self.is_hidden_part(st)) {
-                    return unsupported("Page.Activate on a page the test client shows (not pinned)");
+                    self.activate_shown(st, refresh)?;
+                    return Ok(Value::Boolean(true));
                 }
                 if refresh
                     && [
@@ -1420,6 +1449,7 @@ impl Session {
                     return unsupported("GoToRecord without a record");
                 };
                 let table = self.table(r)?;
+                crate::records::handed_back::note_read(r);
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
                 self.page_go_to_record(st, &mut key)
             }
@@ -1429,6 +1459,10 @@ impl Session {
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
     fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        if self.filter_line_store(st)? {
+            return Ok(());
+        }
+        self.filter_line_before_save(st)?;
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
             // (corpus:"Test Page Trigger Events", ModifyRecordEvent_PageDrivenSave_*).
@@ -1470,7 +1504,10 @@ impl Session {
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }
-            self.save_row(st)
+            self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
+            let saved = self.save_row(st);
+            self.pages.spelling.by_save_record = false;
+            saved
         }
     }
 
