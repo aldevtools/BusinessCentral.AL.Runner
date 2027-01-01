@@ -1,0 +1,20 @@
+# gate: al-vm/src/relations.rs, first_arm_that_applies (the own axes) and quoted_not_equal (the quote axes)
+own field type	cells	Code
+own condition kind	cells	filter
+own conditions in arm	cells	1
+own relation mixed by table extensions	cells	no
+own route	cells	Validate|TestPage SetValue
+own held value	rule
+own filter expression	rule
+own else arm	rule
+own field class	cells	Normal
+own value	cells	an argument
+quote field class	cells	Normal
+quote value	cells	an argument
+quote field type	cells	Code
+quote condition field	cells	itself
+quote arms	cells	one arm with one condition
+quote operator	cells	<>
+quote literal content	cells	quote characters only, a quoted value
+quote characters read	rule	0|1|3
+quote route	cells	Validate|TestPage SetValue|FieldRef.Relation|Rename of the target

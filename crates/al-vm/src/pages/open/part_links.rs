@@ -221,7 +221,7 @@ impl Session {
             if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
                 continue;
             }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
+            match self.validate_relation(&rec, &table, pos, now.clone(), false, None) {
                 Err(Signal::Error(e)) => return Ok(Some(e)),
                 other => other?,
             }
@@ -393,7 +393,7 @@ impl Session {
                 if top_level
                     && order != StampOrder::BlankRecord
                     && matches!(
-                        self.validate_relation(&rec, &table, pos, v.clone(), None),
+                        self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
                     )
                 {
