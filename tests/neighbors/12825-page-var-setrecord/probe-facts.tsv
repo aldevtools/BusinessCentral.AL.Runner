@@ -45,3 +45,5 @@ record state	outside the view	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
 record state	changed	corpus-pr3207:"LT PVS Tests"/ChangedRecordAfterView
 record state	not stored	corpus-pr3207:"LT PVS Tests"/UnsavedRecordAfterView
 record state	FlowField and Blob calculated or loaded in part	corpus-pr3207:"LT PVK Tests"/Card_CalculatedPartialAndBlobRecord_ValuesTaken
+version series	28	corpus-pr3207:"LT PVQ Tests"/FewerFields_FlowFieldBeyondThem_ByVersion
+version series	29	corpus-pr3207:"LT PVQ Tests"/FewerFields_FlowFieldBeyondThem_ByVersion

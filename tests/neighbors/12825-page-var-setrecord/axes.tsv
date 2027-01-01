@@ -13,3 +13,4 @@ page type	cells	Card|List|Document|Worksheet|ListPlus|ListPart|CardPart|Headline
 OnInit writes Rec	rule
 view filter	rule
 record state	rule
+version series	cells	28|29
