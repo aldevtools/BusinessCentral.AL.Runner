@@ -117,6 +117,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `recordref_closed.rs`: Never opened or closed RecordRef. Entry: `not_open`.
 - `sessionfns.rs`: Session-state builtins.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
+- `shared_elements.rs`: Arrays whose elements are one object (TextBuilder, Notification, XmlDocument, ErrorInfo, XmlNamespaceManager)… Entry: `share`, `clear`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Blob field streams. Entry: `BlobBuf`.
@@ -149,6 +150,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
 - `xml/attr_context.rs`: Select* from an attribute. Entry: `select_from_attribute`.
+- `xml/declaration.rs`: XML declarations ReadFrom refuses. Entry: `Check`.
 - `xml/read_stream_states.rs`: Stream ReadFrom. Entry: `never_opened`.
 - `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
 - `xml/lone_halves.rs`: half of a surrogate pair in a node. Entries: `value_arg`, `write_to`.
@@ -166,6 +168,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `autoinc/refusal.rs`: refusals of `Truncate`. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
+- `shared_elements.rs`: Reads, stores and clears an element of an array whose elements are one object; Notification `:=`… Entry: `Session::store_into_shared_element`.
+- `shared_elements/held.rs`: A reset of globals that hold such an array further down… Entry: `Session::reset_held`.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
 - `setup_ask_left.rs`: Whether a database event setup ask left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks. Entry: `add_frame`.
@@ -292,7 +296,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `stale_own_modify.rs`: Stale Modify; Modify after failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: Buffer row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report run: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/`: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
+- `reports/`: `dataset_limit.rs`, `item_view.rs`, `item_restart.rs`, `parameters_after_run.rs`, `run_setup.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
 - `report_placeholder/`: `mod.rs` writes a rendering save; `run_events.rs`, `later_events.rs`, `bound_during.rs`.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Save answers; `document_ready.rs` event.
@@ -313,9 +317,13 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_facts.rs`: unknowable install results (ADR-046). Entry: `InstallFacts`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
+- `install_session.rs`: Install sessions. Entry: `set_dependency_install_session`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Login session image.
 - `login_image/json.rs`: JSON trees in the login image. Entry: `Walker::json`, `Maker::json`.
+- `login_left_storage.rs`: Login storage; flagged reads. Entry: `note_login_storage_read`.
+- `login_routines.rs`: Apps, tables and fields a login met. Entry: `note_login_routine`, `login_apps`.
+- `login_touched.rs`: Allowlist of what a settled login may touch. Entry: `login_touched_other`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.

@@ -85,11 +85,20 @@ impl Session {
     ) -> Result<(), Signal> {
         let engine = self.engine.clone();
         let object = target.0.borrow().object as usize;
-        let fresh = self.cleared_slot_defaults(&engine.program.objects[object].globals);
+        let o = &engine.program.objects[object];
+        let fresh = self.cleared_slot_defaults(&o.globals);
         self.note_request_page_source(object, &fresh);
-        let mut inst = target.0.borrow_mut();
-        for (i, v) in fresh.into_iter().enumerate() {
-            if keep.contains(&i) {
+        // The running instance is in `seen` first: it can hold itself.
+        let mut seen = vec![Rc::as_ptr(target.0)];
+        for (i, mut v) in fresh.into_iter().enumerate() {
+            // `xRec` gets a new record, as before; the globals its table has stay with the record variable
+            // (corpus-pr2811:"COL ASO Twice Tests"/XRecGlobals_AfterClearAllInOnModify).
+            if !keep.contains(&i) && Some(i) != o.xrec_slot {
+                let old = target.0.borrow().globals[i].clone();
+                self.reset_held(&o.globals[i].ty, &old, &mut v, &mut seen)?;
+            }
+            let mut inst = target.0.borrow_mut();
+            if keep.contains(&i) || crate::shared_elements::reset_keeps(o, i, &inst.globals[i]) {
                 continue;
             }
             match temp {

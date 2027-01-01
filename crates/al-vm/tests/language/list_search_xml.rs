@@ -123,14 +123,37 @@ fn two_variables_without_an_assigned_value_refuse() {
         "XmlDocumentType",
     ] {
         refuses(ty, &format!("U: {ty}; U2: {ty};"), "L.Add(U);", "U2", ONE_ARRAY);
-        refuses(ty, &format!("B: array[2] of {ty};"), "L.Add(B[1]);", "B[2]", ONE_ARRAY);
+        if ty != "XmlDocument" {
+            refuses(ty, &format!("B: array[2] of {ty};"), "L.Add(B[1]);", "B[2]", ONE_ARRAY);
+        }
     }
+}
+
+/// The elements of an array of XmlDocument are one object, so a search finds the other one
+/// (corpus-pr2744:"COL List Search Xml States"/XmlDocumentList_Search_FilledArrayElement).
+/// There is no case in which each element gets a root: the second `Add` goes to the same document and fails
+/// (corpus-pr2811:"COL ASO XD Tests"/XmlDocument_Add_SecondRootThroughOtherElement).
+#[test]
+fn the_other_element_of_an_array_of_documents_is_found() {
     let docs = "B: array[2] of XmlDocument;";
     let fill = "B[1].Add(XmlElement.Create('a'));";
-    refuses("XmlDocument", docs, &format!("{fill} L.Add(B[1]);"), "B[2]", ONE_ARRAY);
-    refuses("XmlDocument", docs, &format!("{fill} L.Add(B[2]);"), "B[1]", ONE_ARRAY);
-    let both = format!("{fill} B[2].Add(XmlElement.Create('a')); L.Add(B[1]);");
-    refuses("XmlDocument", docs, &both, "B[2]", ONE_ARRAY);
+    for (setup, needle) in [
+        ("L.Add(B[1]);", "B[2]"),
+        (&format!("{fill} L.Add(B[1]);"), "B[2]"),
+        (&format!("{fill} L.Add(B[2]);"), "B[1]"),
+    ] {
+        take_hits();
+        let found = search(
+            "XmlDocument",
+            docs,
+            &format!("{setup} exit(Format(L.IndexOf({needle})));"),
+        );
+        assert_eq!(text(found), "1", "{setup}");
+        let hits = take_hits();
+        for id in [Assumption::ListSearchXml, Assumption::ArrayElementsShareOneObject] {
+            assert!(hits.contains(&id), "{setup}: {hits:?}");
+        }
+    }
 }
 
 #[test]
