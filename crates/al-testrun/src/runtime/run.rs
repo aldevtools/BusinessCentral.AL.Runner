@@ -1274,7 +1274,8 @@ fn run_codeunit_inner(
                                 )))
                             }
                         };
-                        let result = session.uncaught_not_opened(runner.rows_touched(session, result));
+                        let result = runner.rows_touched(session, result);
+                        let result = session.uncaught_not_opened(result);
                         session.set_runner_frames(String::new());
                         let timed_out = watchdog.and_then(Watchdog::finish);
                         let slept_out = session.sleep_budget_passed();

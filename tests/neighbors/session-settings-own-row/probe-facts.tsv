@@ -1,0 +1,25 @@
+# axis	value	cell
+session	test	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+session	started	corpus-prN:"LT SSI Tests"/SessionSettings_Init_StartedSessionOwnRowChange_ReadsTheRowUncommittedAndCommitted
+isolation of the test codeunit	Disabled	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+isolation of the test codeunit	Codeunit	corpus-prN:"LT SSI Unit Tests"/SessionSettings_Init_CodeunitIsolationOwnRowChange_ReadsTheRowUncommittedAndCommitted
+isolation of the test codeunit	Function	NOT MEASURED keeps main's answer
+client	with	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+client	without	NOT MEASURED keeps main's answer
+state of the own change	uncommitted	corpus-prN:"LT SSI Tests"/SessionSettings_Init_UncommittedRowNotReadBefore_ReadsTheNewRow
+state of the own change	committed	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+state of the own change	rolled back	corpus-prN:"LT SSI Tests"/SessionSettings_Init_ChangeRolledBackByAssertError_ReadsTheOldRow
+rolled back by	asserterror	corpus-prN:"LT SSI Tests"/SessionSettings_Init_ChangeRolledBackByAssertError_ReadsTheOldRow
+rolled back by	failed Codeunit.Run	corpus-prN:"LT SSI Tests"/SessionSettings_Init_ChangeInFailedCodeunitRun_ReadsTheOldRow
+changed field	language	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OneFieldUncommitted_ChangesThatFieldOnly
+changed field	locale	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OneFieldCommitted_ChangesThatFieldOnly
+changed field	time zone	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OneFieldCommitted_ChangesThatFieldOnly
+changed field	all three	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+blank value	no	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+blank value	yes	corpus-prN:"LT SSI Tests"/SessionSettings_Init_BlankValueInRow_ReadsBlank
+row	there	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+row	deleted	corpus-prN:"LT SSI Tests"/SessionSettings_Init_RowDeleted_ReadsTheRunningSession
+GlobalLanguage	as the row	corpus-prN:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+GlobalLanguage	other than the row	corpus-prN:"LT SSI Tests"/SessionSettings_Init_GlobalLanguageOtherThanRow_ReadsTheRow
+change of the starting session	committed	corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN
+change of the starting session	rolled back	corpus-prN:"LT SSI Tests"/SessionSettings_Init_StarterChangeRolledBack_StartedSessionReadsTheOldRow
