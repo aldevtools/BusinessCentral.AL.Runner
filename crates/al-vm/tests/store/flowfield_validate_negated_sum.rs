@@ -85,12 +85,17 @@ codeunit 69973 T
         exit(R + Format(H.NSumF) + '|' + Format(D.Amt));
     end;
 
-    procedure BothNotZero()
-    var H: Record "NS Header";
+    // H2 holds one row of -3: the FlowField is 3.
+    procedure BothNotZero(): Text
+    var H: Record "NS Header"; D: Record "NS Detail"; R: Text;
     begin
-        Seed();
-        H.Get('H1');
-        H.Validate(NSumF, 5.5);
+        D."Entry No." := 1; D.Owner := 'H2'; D.Amt := -3; D.Insert();
+        H.Code := 'H2'; H.Insert();
+        H.Validate(NSumF, 8);
+        R := Format(H.NSumF) + '|';
+        H.CalcFields(NSumF);
+        D.FindLast();
+        exit(R + Format(H.NSumF) + '|' + Format(D."Entry No.") + ' ' + D.Owner + ' ' + Format(D.Amt));
     end;
 
     [TryFunction]
@@ -159,11 +164,10 @@ fn validate_with_a_value_writes_the_difference_with_the_sign_turned() {
     assert_eq!(text(run_in(SRC, "T", "WithValue")), "0|5.5|5.5;|5.5|5 H0 -5.5");
 }
 
-// A sum and a value that are both not 0 are not pinned.
+// corpus:"FFM NSum Tests"/NSum_SumThree_ValidateEight: a sum of -3 and Validate with 8 write -5.
 #[test]
-fn a_value_on_a_negated_sum_that_is_not_zero_is_refused() {
-    let r = run_in(SRC, "T", "BothNotZero");
-    assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+fn a_value_on_a_negated_sum_that_is_not_zero_writes_the_difference() {
+    assert_eq!(text(run_in(SRC, "T", "BothNotZero")), "8|8|2 H2 -5");
 }
 
 // corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1: Validate without a value takes the value the variable holds, 0 after Get.

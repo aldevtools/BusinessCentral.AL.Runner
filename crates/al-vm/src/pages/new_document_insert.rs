@@ -86,7 +86,7 @@ impl Session {
             reopen: false,
             steps_assumption: None,
         });
-        self.inserted_outside_view(st, idx)
+        self.inserted_outside_view(st, idx, true)
     }
 
     /// Control `c` of page `object` is control Scan of pages 67997 and 67994 (corpus:"TPBK Tests"): bound to a page

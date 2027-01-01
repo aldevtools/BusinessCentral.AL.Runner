@@ -79,6 +79,10 @@ impl Session {
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
+            // Report text only, emptied when a test starts.
+            trapped: _,
+            // What ran between two marks (ADR-087): no mark outlives a call.
+            effect_log: _,
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
@@ -217,6 +221,10 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
+            // Set only while a Validate or Modify runs.
+            lookup_write: _,
+            // Set and read within one record method.
+            lookup_served: _,
             receiver: _,
             exited_with_value: _,
             field_error_form: _,
@@ -226,6 +234,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            started_open: _,
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
@@ -290,6 +299,7 @@ impl Session {
             media: _,
             media_removed: _,
             bulk_modify: _,
+            event_writes: _,
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,
@@ -347,6 +357,7 @@ impl Session {
             assumed_values_stored: _,
             tx: _,
             ui_state: _,
+            latest_selects: _,
             pages: _,
             events: _,
             coverage: _,
@@ -360,7 +371,7 @@ impl Session {
                 language: self.global_language(),
                 work_date: self.work_date,
             },
-            last_error: self.last_error.clone(),
+            last_error: (*self.last_error).clone(),
             error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
@@ -419,7 +430,7 @@ impl Session {
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);
-        self.last_error = left.last_error.clone();
+        self.unpark_last_error(left.last_error.clone());
         self.error_raised_in = left.error_raised_in;
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
@@ -460,12 +471,15 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         lock_timeout: _,
         lock_timeout_duration: _,
         committed_row_version: _,
+        set_versions: _,
         commit_counter: _,
         // Read only against the counts a record's version entry noted (`version_entry.rs`), and no record outlives the
         // install code: any value.
         write_counts: _,
         followed: _,
         ended: _,
+        // Each belongs to the running call of a page and is dead without its holder.
+        watches: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

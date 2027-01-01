@@ -216,7 +216,7 @@ impl Session {
     }
 
     /// The test's own OpenEdit or OpenView of a page that is no part, its mode not switched since, not in lookup mode.
-    fn opened_by_test_for_edit_or_view(s: &PageState) -> bool {
+    pub(super) fn opened_by_test_for_edit_or_view(s: &PageState) -> bool {
         (s.test_open_edit() || s.test_open_view()) && !s.mode_switched_since_open && !s.lookup
     }
 

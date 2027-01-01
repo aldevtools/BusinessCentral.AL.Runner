@@ -1181,7 +1181,10 @@ fn outcomes_with(
     let engine = Engine::new(l.program.clone(), blocked);
     let index = |name: &str| l.program.objects.iter().position(|o| o.name == name).unwrap();
     if !leak.is_empty() {
-        scratch.leak = Some(Arc::new(leak.iter().map(|t| index(t) as u32).collect()));
+        scratch.leak = Some(Arc::new(super::carry_after::Left {
+            tables: leak.iter().map(|t| index(t) as u32).collect(),
+            ..Default::default()
+        }));
     }
     run_codeunit_core(
         &engine,

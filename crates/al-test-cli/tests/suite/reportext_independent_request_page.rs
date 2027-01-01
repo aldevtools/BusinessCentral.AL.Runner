@@ -2,7 +2,8 @@
 //! each with OnOpenPage and OnClosePage and one field after the same base field (al-runner issue 7358; corpus
 //! corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder): the triggers run base first, then in the run
 //! order, and the parameters text lists the report's fields, then the extensions' in that order. A flagged pass (assumption
-//! `report-ext-independent-app-order`). Every neighbor shape keeps main's refusal.
+//! `report-ext-independent-app-order`). Every neighbor shape runs as ordinary code (al-runner issue 10580), with the trace BC 28.5
+//! gives, except a third extension that only extends the request page and SaveValues.
 
 use super::reportext_xapp_order::run_marked;
 use al_builtins::assumptions::Assumption;
@@ -163,8 +164,6 @@ fn refused(o: &Outcome, why: &str) -> bool {
 /// A base request page with a second field after the anchor.
 const TWO_BASE_FIELDS: &str = "area(Content) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; Caption = 'Base'; } field(OtherOpt; OtherOptValue) { ApplicationArea = All; } }";
 
-const TRIGGER_REFUSAL: &str = "changes the run and extends the request page: a trigger on the extension's request page";
-
 #[test]
 fn the_pinned_shape_runs_base_then_run_order_whatever_the_extension_ids() {
     // B's extension has the lower id and then the higher one: the order is the apps', not the ids'.
@@ -175,183 +174,271 @@ fn the_pinned_shape_runs_base_then_run_order_whatever_the_extension_ids() {
     }
 }
 
-#[test]
-fn other_request_page_triggers_keep_the_refusal() {
-    for triggers in [
-        "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); end;",
-        "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end; trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
-        "trigger OnOpenPage() begin {tag}Value := true; end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
-        "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); Log.Add('again'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
-        "trigger OnOpenPage() var X: Integer; begin Log.Add('{tag}:rp open'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
-    ] {
-        let (o, _) = run_shape(
-            63110,
-            63120,
-            Shape {
-                triggers: Some(triggers),
-                ..Default::default()
-            },
-        );
-        assert!(refused(&o, TRIGGER_REFUSAL), "{triggers}: {o:?}");
+/// The parameters text's fields, each with its value as written after its name.
+fn options(fields: &[(&str, &str)]) -> String {
+    fields
+        .iter()
+        .map(|(name, value)| format!("<Field name=\"{name}\"{value}"))
+        .collect()
+}
+
+const FALSE: &str = ">false</Field>";
+
+/// The call of `PINNED_TEST`, expecting the log `log` and the fields `fields`.
+fn observed(log: &str, fields: &[(&str, &str)]) -> Option<&'static str> {
+    let fields = options(fields);
+    Some(Box::leak(
+        format!(
+            r#"
+        Log.Take();
+        P := Report.RunRequestPage(Report::"XR Report");
+        Got := Log.Take();
+        if Got <> '{log}' then
+            Error('log: %1', Got);
+        if StrPos(P, '{fields}') = 0 then
+            Error('options: %1', P);"#
+        )
+        .into_boxed_str(),
+    ))
+}
+
+/// The pinned log and fields.
+const LOG: &str = "base:rp open;B:rp open;D:rp open;base:rp close;B:rp close;D:rp close;";
+const FIELDS: &[(&str, &str)] = &[("BaseOptValue", FALSE), ("BValue", FALSE), ("DValue", FALSE)];
+const WITH_OTHER: &[(&str, &str)] = &[
+    ("BaseOptValue", FALSE),
+    ("OtherOptValue", FALSE),
+    ("BValue", FALSE),
+    ("DValue", FALSE),
+];
+
+/// A measured shape: its name, the shape, and the log and fields BC showed.
+type Measured<'a> = (&'a str, Shape, &'a str, &'a [(&'a str, &'a str)]);
+
+/// Runs each shape and expects what BC showed: `log` and `fields` of its parameters text, as a flagged pass.
+fn runs_as_measured(shapes: &[Measured]) {
+    let wrong: Vec<String> = shapes
+        .iter()
+        .filter_map(|&(what, s, log, fields)| {
+            let s = Shape {
+                test: observed(log, fields),
+                ..s
+            };
+            let (o, hits) = run_shape(63110, 63120, s);
+            (o != Outcome::Pass || hits.is_empty()).then(|| format!("{what}: {o:?} {hits:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn triggers(t: &'static str) -> Shape {
+    Shape {
+        triggers: Some(t),
+        ..Default::default()
     }
 }
 
+/// BC 28.5 cells 23 to 27; corpus PR 2655, RpxExtRequestPageTwoApps.al (on corpus master, not pinned).
 #[test]
-fn neighbors_of_the_pinned_shape_keep_the_refusal() {
-    let shapes = [
+fn other_request_page_triggers_run() {
+    let written: &[(&str, &str)] = &[
+        ("BaseOptValue", FALSE),
+        ("BValue", ">true</Field>"),
+        ("DValue", ">true</Field>"),
+    ];
+    runs_as_measured(&[
+        (
+            "OnOpenPage alone",
+            triggers("trigger OnOpenPage() begin Log.Add('{tag}:rp open'); end;"),
+            "base:rp open;B:rp open;D:rp open;base:rp close;",
+            FIELDS,
+        ),
+        (
+            "with OnQueryClosePage",
+            triggers(
+                "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end; trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;",
+            ),
+            LOG,
+            FIELDS,
+        ),
+        (
+            "OnOpenPage writes the variable",
+            triggers(
+                "trigger OnOpenPage() begin {tag}Value := true; end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
+            ),
+            "base:rp open;base:rp close;B:rp close;D:rp close;",
+            written,
+        ),
+        (
+            "OnOpenPage logs twice",
+            triggers(
+                "trigger OnOpenPage() begin Log.Add('{tag}:rp open'); Log.Add('again'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
+            ),
+            "base:rp open;B:rp open;again;D:rp open;again;base:rp close;B:rp close;D:rp close;",
+            FIELDS,
+        ),
+        (
+            "OnOpenPage with a local",
+            triggers(
+                "trigger OnOpenPage() var X: Integer; begin Log.Add('{tag}:rp open'); end; trigger OnClosePage() begin Log.Add('{tag}:rp close'); end;",
+            ),
+            LOG,
+            FIELDS,
+        ),
+    ]);
+}
+
+/// BC 28.5 cells 28 to 32 run; a third extension that only extends the request page and SaveValues stay refused (33, 34).
+/// Corpus PR 2655, RpxExtRequestPageTwoApps.al (on corpus master, not pinned).
+#[test]
+fn neighbors_of_the_pinned_shape_run_or_keep_a_refusal() {
+    let d = Shape::default();
+    runs_as_measured(&[
         (
             "a field trigger",
             Shape {
                 field_extra: "trigger OnValidate() begin end;",
-                ..Default::default()
+                ..d
             },
+            LOG,
+            FIELDS,
         ),
         (
             "a field property",
             Shape {
                 field_extra: "Visible = true;",
-                ..Default::default()
+                ..d
             },
+            LOG,
+            FIELDS,
         ),
         (
             "another anchor",
             Shape {
                 base_layout: Some(TWO_BASE_FIELDS),
                 d_anchor: Some("OtherOpt"),
-                ..Default::default()
+                ..d
             },
+            LOG,
+            WITH_OTHER,
         ),
         (
             "a log codeunit that is not SingleInstance",
-            Shape {
-                plain_log: true,
-                ..Default::default()
-            },
+            Shape { plain_log: true, ..d },
+            "",
+            FIELDS,
         ),
         (
             "a dependency path between the apps",
-            Shape {
-                path: true,
-                ..Default::default()
-            },
+            Shape { path: true, ..d },
+            LOG,
+            FIELDS,
         ),
-        (
-            "a third extension of the request page",
-            Shape {
-                third: true,
-                ..Default::default()
-            },
-        ),
-    ];
-    for (what, s) in shapes {
+    ]);
+    for (s, why) in [
+        (Shape { third: true, ..d }, "does not change the run"),
+        (Shape { save_values: true, ..d }, "a request page with SaveValues"),
+    ] {
         let (o, _) = run_shape(63110, 63120, s);
-        assert!(refused(&o, TRIGGER_REFUSAL), "{what}: {o:?}");
+        assert!(refused(&o, why), "{why}: {o:?}");
     }
-    let (o, _) = run_shape(
-        63110,
-        63120,
-        Shape {
-            save_values: true,
-            ..Default::default()
-        },
-    );
-    assert!(refused(&o, "a request page with SaveValues"), "SaveValues: {o:?}");
 }
 
+/// BC 28.5 cells 35 to 45; corpus PR 2655, RpxExtRequestPageTwoApps.al (on corpus master, not pinned).
 #[test]
-fn a_base_request_page_or_callee_other_than_the_pinned_one_keeps_the_refusal() {
-    let shapes = [
+fn a_base_request_page_or_callee_other_than_the_pinned_one_runs() {
+    let d = Shape::default();
+    let props = |p: &'static str| Shape { base_props: p, ..d };
+    let base_triggers = |t: &'static str| Shape {
+        base_triggers: Some(t),
+        ..d
+    };
+    let layout = |l: &'static str| Shape {
+        base_layout: Some(l),
+        ..d
+    };
+    runs_as_measured(&[
         (
             "OnInit and OnQueryClosePage on the base",
-            Shape {
-                base_triggers: Some(
-                    "trigger OnInit() begin Log.Add('base:init'); end; trigger OnOpenPage() begin Log.Add('base:rp open'); end; trigger OnQueryClosePage(CloseAction: Action): Boolean begin Log.Add('base:query'); exit(true); end; trigger OnClosePage() begin Log.Add('base:rp close'); end;",
-                ),
-                ..Default::default()
-            },
+            base_triggers(
+                "trigger OnInit() begin Log.Add('base:init'); end; trigger OnOpenPage() begin Log.Add('base:rp open'); end; trigger OnQueryClosePage(CloseAction: Action): Boolean begin Log.Add('base:query'); exit(true); end; trigger OnClosePage() begin Log.Add('base:rp close'); end;",
+            ),
+            "base:init;base:rp open;B:rp open;D:rp open;base:query;base:rp close;B:rp close;D:rp close;",
+            FIELDS,
         ),
         (
             "no trigger on the base",
-            Shape {
-                base_triggers: Some(""),
-                ..Default::default()
-            },
+            base_triggers(""),
+            "B:rp open;D:rp open;B:rp close;D:rp close;",
+            FIELDS,
         ),
         (
             "a base trigger that does more than log",
-            Shape {
-                base_triggers: Some(
-                    "trigger OnOpenPage() begin BaseOptValue := true; end; trigger OnClosePage() begin Log.Add('base:rp close'); end;",
-                ),
-                ..Default::default()
-            },
+            base_triggers(
+                "trigger OnOpenPage() begin BaseOptValue := true; end; trigger OnClosePage() begin Log.Add('base:rp close'); end;",
+            ),
+            "B:rp open;D:rp open;base:rp close;B:rp close;D:rp close;",
+            &[("BaseOptValue", ">true</Field>"), ("BValue", FALSE), ("DValue", FALSE)],
         ),
         (
             "SourceTable on the base",
-            Shape {
-                base_props: "SourceTable = \"XR Row\";",
-                ..Default::default()
-            },
+            props("SourceTable = \"XR Row\";"),
+            LOG,
+            FIELDS,
         ),
         (
             "SaveValues = false stated on the base",
-            Shape {
-                base_props: "SaveValues = false;",
-                ..Default::default()
-            },
+            props("SaveValues = false;"),
+            LOG,
+            FIELDS,
         ),
-        (
-            "a second base field",
-            Shape {
-                base_layout: Some(TWO_BASE_FIELDS),
-                ..Default::default()
-            },
-        ),
+        ("a second base field", layout(TWO_BASE_FIELDS), LOG, WITH_OTHER),
         (
             "the anchor inside a group",
-            Shape {
-                base_layout: Some(
-                    "area(Content) { group(G) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; Caption = 'Base'; } } }",
-                ),
-                ..Default::default()
-            },
+            layout(
+                "area(Content) { group(G) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; Caption = 'Base'; } } }",
+            ),
+            LOG,
+            FIELDS,
         ),
         (
             "a base field without Caption",
-            Shape {
-                base_layout: Some("area(Content) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; } }"),
-                ..Default::default()
-            },
+            layout("area(Content) { field(BaseOpt; BaseOptValue) { ApplicationArea = All; } }"),
+            LOG,
+            FIELDS,
         ),
         (
             "Integer extension fields",
             Shape {
                 ext_type: Some("Integer"),
-                ..Default::default()
+                ..d
             },
+            LOG,
+            &[
+                ("BaseOptValue", FALSE),
+                ("BValue", ">0</Field>"),
+                ("DValue", ">0</Field>"),
+            ],
         ),
         (
             "Text extension fields",
             Shape {
                 ext_type: Some("Text[30]"),
-                ..Default::default()
+                ..d
             },
+            LOG,
+            &[("BaseOptValue", FALSE), ("BValue", " />"), ("DValue", " />")],
         ),
         (
             "a callee with an attribute",
             Shape {
                 add_attribute: "[NonDebuggable]",
-                ..Default::default()
+                ..d
             },
+            LOG,
+            FIELDS,
         ),
-    ];
-    let ran: Vec<String> = shapes
-        .into_iter()
-        .map(|(what, s)| (what, run_shape(63110, 63120, s).0))
-        .filter(|(_, o)| !refused(o, TRIGGER_REFUSAL))
-        .map(|(what, o)| format!("{what}: {o:?}"))
-        .collect();
-    assert!(ran.is_empty(), "{ran:#?}");
+    ]);
 }
 
 /// What the run-time gate (al-vm `pages/request_ok_only.rs`) says for every call, close and error it refuses.

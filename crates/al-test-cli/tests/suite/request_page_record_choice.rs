@@ -242,22 +242,16 @@ fn a_text_not_in_a_variant_on_an_option_field_of_a_global_record_is_refused() {
     refused("TextNotInVariant", "SetValue of");
 }
 
-/// Only a control of the shape the corpus file pins takes the field's type: directly in the content area, with no property but
-/// ApplicationArea and no trigger, bound to a field of a global record of the report that is not temporary, or to an Option field
-/// of an element of a global record array (corpus:report:"RPT RpOpt List"). Every other control keeps the base
-/// refusal.
+/// A data item's field, an Enum field of an array element of records and a control that is not editable are not measured:
+/// they do not take the field's type (corpus:report:"RPT RpOpt List"; `request_binding` in al-vm) and keep the base refusal.
+/// A Caption or an OptionCaption on the control leaves it the field's type (corpus pull request 3134, codeunit
+/// "LT RqM Tests").
 #[test]
 fn only_the_pinned_control_shape_takes_the_field_type() {
-    for name in [
-        "DataItemField",
-        "TemporaryRecordField",
-        "ArrayElementEnumField",
-        "NotEditableControl",
-        "ControlWithCaption",
-        "ControlWithOptionCaption",
-        "ControlWithOnValidate",
-        "ControlInGroup",
-    ] {
+    for name in ["ControlWithCaption", "ControlWithOptionCaption"] {
+        assert_eq!(outcome(name), Outcome::Pass, "{name}");
+    }
+    for name in ["DataItemField", "ArrayElementEnumField", "NotEditableControl"] {
         match outcome(name) {
             Outcome::NotRun(why) => assert!(
                 why.contains("SetValue on a control whose type is not known"),
@@ -265,6 +259,15 @@ fn only_the_pinned_control_shape_takes_the_field_type() {
             ),
             other => panic!("{name}: expected the base refusal, got {other:?}"),
         }
+    }
+}
+
+/// These have the declared type too: corpus pull request 3134, codeunit "LT RqM Tests". A record field in a group with and
+/// without OnValidate (R13Option, M1Shapes `tv2`), a temporary record field (M1Shapes `tmp`), no group (M1Shapes `bareR`).
+#[test]
+fn a_group_a_trigger_and_a_temporary_record_do_not_matter() {
+    for name in ["TemporaryRecordField", "ControlWithOnValidate", "ControlInGroup"] {
+        assert_eq!(outcome(name), Outcome::Pass, "{name}");
     }
 }
 

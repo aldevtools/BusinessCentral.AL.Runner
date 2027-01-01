@@ -36,6 +36,9 @@ pub struct Dependencies {
     pub lazy: Vec<Option<al_sema::LazySource>>,
     /// Per app of `apps`: the package file or the app folder it was read from.
     pub paths: Vec<PathBuf>,
+    /// The files read by a name an app folder's `app.json` declares, which may lie outside it
+    /// (`al_deps::load::Loaded::named_reads`).
+    pub named_reads: Vec<PathBuf>,
     /// The dependency apps that were skipped (no package with their source, or none at the declared version), as
     /// `` `Name` by Publisher ``.
     pub skipped: Vec<String>,
@@ -708,6 +711,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         application_aggregate,
         lazy,
         paths,
+        named_reads: loaded.named_reads,
         skipped,
         skipped_details,
         unsourced: std::sync::Arc::new(loaded.unsourced),

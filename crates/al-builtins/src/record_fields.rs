@@ -16,6 +16,7 @@
 //! the values: `Debug`, `into_vec` and the iterators give the values alone.
 
 use crate::assumptions::Assumption;
+use crate::key_walk::ReadId;
 use crate::value::Value;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
@@ -57,6 +58,9 @@ pub struct Fields {
     values: Values,
     /// The values that rest on an assumption, if any (see the module text).
     mark: Option<ValueMark>,
+    /// The read that filled the buffer, when a walk under a lookup sort key rests on it ([`crate::key_walk`]). It goes with
+    /// the values as the mark does.
+    read: ReadId,
 }
 
 #[derive(Clone)]
@@ -73,7 +77,19 @@ impl Fields {
         Fields {
             values: Values::Shared(values),
             mark: None,
+            read: ReadId::default(),
         }
+    }
+
+    /// The read a walk under a lookup sort key rests on; the default when none does.
+    #[inline]
+    pub fn read_id(&self) -> ReadId {
+        self.read
+    }
+
+    /// Names the read that filled the buffer (`RecordState::settle_key_walk`, and the login image's thaw).
+    pub fn set_read_id(&mut self, read: ReadId) {
+        self.read = read;
     }
 
     /// Whether the buffer still shares its values with another (copied on the first write).
@@ -113,6 +129,7 @@ impl From<Vec<Value>> for Fields {
         Fields {
             values: Values::Owned(v),
             mark: None,
+            read: ReadId::default(),
         }
     }
 }

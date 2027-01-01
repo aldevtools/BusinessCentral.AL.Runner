@@ -223,9 +223,11 @@ fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 }
 
 /// Whether builtin `id` leaves what it wrote into a `var` argument there although it raised: the statement form of a failed
-/// `GetModuleInfo` ([`get_module`]; corpus PR 1945, ModuleInfoEmpty.al:171-173, :237-241).
+/// `GetModuleInfo` ([`get_module`]; corpus PR 1945, ModuleInfoEmpty.al:171-173, :237-241), and a `StartSession` statement
+/// whose session did not open (corpus-pr2924:"LT SCH Tests", the SessionId cells).
 pub fn writes_var_on_error(id: crate::builtin_id::BuiltinId) -> bool {
-    id.name() == "NavApp.GetModuleInfo#1"
+    let name = id.name();
+    name == "NavApp.GetModuleInfo#1" || name.starts_with("Session.StartSession#")
 }
 
 /// A member read of the `ModuleInfo` a failed lookup left: BC raises a .NET exception that neither `asserterror` nor

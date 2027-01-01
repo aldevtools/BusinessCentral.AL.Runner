@@ -20,6 +20,9 @@ use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+pub(crate) use open_risk::class_method;
+mod reads_only;
+pub(crate) use reads_only::{place_reads_only, reads_only};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -543,8 +546,8 @@ impl Walk<'_> {
             | Expr::BaseInstance
             | Expr::ThisInstance
             | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => Ok(()),
+            | Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a, at, inst)),
             Expr::Unary(_, a)
             | Expr::Convert(_, a)
             | Expr::FieldOf(a, _)

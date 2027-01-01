@@ -30,8 +30,9 @@ fn lprop<'a>(l: &'a al_ir::LayoutDecl, name: &str) -> Option<&'a str> {
 
 const FORMATS: &[&str] = &["RDLC", "Word", "Excel", "Custom"];
 
-/// Whether the layout properties of the reportextensions of report `id` are rows of Report Layout List: the facts the run of
-/// such a report reads too (`al_ir::report_layouts::extension_layouts_measured`). Reads only the report and its extensions.
+/// Whether the layout properties of the reportextensions of report `id` are rows of Report Layout List: some extension has one,
+/// and no two name one file (`al_ir::report_layouts::distinct_files`). The app of the extension and the other declarations of
+/// the report do not matter. Reads only the report and its extensions.
 fn extension_rows_measured(c: &Catalog, id: u32) -> bool {
     let Some(base) = c
         .objects
@@ -40,15 +41,11 @@ fn extension_rows_measured(c: &Catalog, id: u32) -> bool {
     else {
         return false;
     };
-    let property = |o: usize, name: &str| prop(&c.full[o], name).map(|v| v.to_string());
-    let extensions: Vec<_> = (c.full.extensions(al_ir::ObjKind::Report, Some(id)).iter())
-        .map(|&i| al_ir::report_layouts::LayoutExtension {
-            same_app: c.objects[i].app == c.objects[base].app,
-            rendering: !c.full[i].layouts.is_empty(),
-            files: al_ir::report_layouts::layout_property_files(|n| property(i, n)),
-        })
+    let files = |o: usize| al_ir::report_layouts::layout_property_files(|n| prop(&c.full[o], n).map(|v| v.to_string()));
+    let added: Vec<_> = (c.full.extensions(al_ir::ObjKind::Report, Some(id)).iter())
+        .flat_map(|&i| files(i))
         .collect();
-    al_ir::report_layouts::extension_layouts_measured(|n| property(base, n), &extensions)
+    !added.is_empty() && al_ir::report_layouts::distinct_files(files(base).into_iter().chain(added))
 }
 
 /// Report Layout List: "Report ID" (1), Name (2), "Layout Format" (7), IsObsolete (16),

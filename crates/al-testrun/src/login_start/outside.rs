@@ -34,7 +34,7 @@
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
 //!   `field messages`, `field captured`, `field frames`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
-//!   `field slept`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
+//!   `field slept`, `field errors_before`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
 //!   `field leak_hits`, `field onrun_carry`, `field read_tables`, `field discovery`, `field on_run_rows`,
 //!   `field report_unpinned_errors`, `field skip_after_timeout`, `field stop`, `field stop_trigger`, `field runner`,
 //!   `field watch`, `field singles_past_stop`, `field singles_out`, `field unfinished_after_start`,
@@ -93,3 +93,5 @@
 //! - `crates/al-testrun/src/login_replay.rs` `static NEXT`: run (the numbers a backing that does not say who it is gets,
 //!   one per session, so its key matches no other key).
 //! - `crates/al-testrun/src/report_render.rs` `static STARTS`: run (a counter for the folder name of a render sidecar).
+//! - `crates/al-testrun/src/effect_check.rs` `static ON`: run (`AL_EFFECT_LOG_CHECK`, read once per process: a diagnostic
+//!   that prints one stderr line per test body and changes no outcome; the log it reads is the `Session`'s own).

@@ -228,11 +228,13 @@ mod choice_entry;
 pub(crate) mod client_part_filters;
 mod closed_on_no_row;
 mod document_handler_error;
+mod event_raise_sites;
 mod filter;
 mod filter_enum;
 mod filter_enum_text;
 mod filter_eq_text;
 mod filter_link_numbers;
+mod filter_new_line;
 mod filter_option_ne;
 mod filter_reading;
 mod find_field;
@@ -246,6 +248,7 @@ mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
+mod request_binding;
 mod typed_date_entry;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
@@ -256,6 +259,7 @@ mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
 mod param_read;
+mod part_close_order;
 mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;
@@ -267,6 +271,7 @@ mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_lookup_close_only;
+mod relation_lookup_variable;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
@@ -282,6 +287,7 @@ mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
+mod action_save;
 mod actions;
 mod blank_key_retyped;
 mod caption_class;
@@ -295,6 +301,7 @@ pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;
+mod close_without_row;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
@@ -333,6 +340,7 @@ mod blank_record;
 mod blank_record_held;
 mod close_in_action;
 mod control_as;
+mod expr_set_value;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
@@ -348,6 +356,7 @@ mod get_record_only_walk;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;
+mod goto_record_same_link;
 mod gotokey_find;
 pub(crate) mod handler_statements;
 mod held_page_part;
@@ -365,7 +374,11 @@ mod rendered_field;
 mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
+mod forced_close_events;
+mod given_row_at_close;
+pub(crate) mod key_spelling;
 mod lookup_next;
+mod lookup_ok_assigned;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
@@ -373,6 +386,7 @@ mod marked_only_action;
 mod marked_refill_goto;
 mod modal_after_action;
 mod modal_answer;
+mod modify_code_reports;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
@@ -382,6 +396,7 @@ mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
+pub(crate) use open::PageOpenDenial;
 pub(crate) mod pinned_shape;
 pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;
@@ -394,12 +409,16 @@ pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_b
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
+mod client_row;
+mod empty_open_refill;
 mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
+pub(crate) mod header_refill;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
+pub(crate) mod hidden_part_update;
 mod host_moved_part_rec;
 mod list_card_action;
 mod moved_rec_actions;
@@ -412,6 +431,7 @@ mod new_row_focus;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
+mod no_source_part_row_triggers;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
@@ -438,6 +458,7 @@ mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
+mod part_reread_after_host_rebuild;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
@@ -446,6 +467,8 @@ pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
+pub(crate) use modify_code_reports::ModifyCode;
+pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -460,12 +483,14 @@ pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
+mod temp_sheet_parts;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
+mod validation_left;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
@@ -493,7 +518,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }
@@ -508,12 +536,21 @@ impl Session {
     }
 
     /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
-    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
-    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
+    /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        self.every_page_holding_image(rc, false, measured)
+    }
+
+    /// The same check for TransferFields also considers the page's previous record.
+    pub(crate) fn every_page_holding_image(
+        &self,
+        rc: &Rec,
+        include_previous: bool,
+        measured: impl Fn(&PageState) -> bool,
+    ) -> bool {
         let objects = &self.engine.program.objects;
-        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
-        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
+        self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
                 return false;
             };
@@ -523,7 +560,8 @@ impl Session {
             let Ok(inst) = inst.try_borrow() else {
                 return false;
             };
-            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let same = |i| matches!(inst.globals.get(i), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let holds = same(slot) || (include_previous && objects[s.object as usize].xrec_slot.is_some_and(same));
             !holds || measured(&s)
         })
     }
@@ -627,6 +665,10 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onfindrecord" && self.declares(st, name) && self.link_without_provider_row(st).is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderNoRowPartRunsNoFind);
+            return Ok(Some(Value::Boolean(false)));
+        }
         if name == "onaftergetrecord" {
             self.note_row_read(st)?;
         }
@@ -646,6 +688,8 @@ impl Session {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
         }
+        // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
+        self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
@@ -745,7 +789,7 @@ impl Session {
         self.pages.ext_answers.clear();
         if result.is_ok() {
             for (n, e, r) in &page.ext_triggers {
-                if n == name {
+                if n == name && self.request_ext_trigger_runs(st, name) {
                     let inst = self.owner_instance(st, Some(*e));
                     match self.page_call(st, *e, *r, inst, args.clone()) {
                         Ok((Value::Boolean(b), _)) if has_value_exit(&engine.program.objects[*e].routines[*r].body) => {
@@ -1168,7 +1212,10 @@ impl Session {
         args: &mut [Value],
     ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
+        let heard = self.engine().events.is_subscribed(call.object, call.event);
+        let link = self.hide_link_without_provider_row(st, heard);
         let raised = self.with_released_row(st, |s| s.raise(call, args));
+        self.restore_link_without_provider_row(st, link);
         self.pages.page_events_running -= 1;
         raised
     }
@@ -1329,7 +1376,9 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
+        let link = self.hide_link_without_provider_row(st, true);
+        let result = self.with_released_row(st, |s| s.call_as(crate::EffectRole::Trigger, object, r, inst, args));
+        self.restore_link_without_provider_row(st, link);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

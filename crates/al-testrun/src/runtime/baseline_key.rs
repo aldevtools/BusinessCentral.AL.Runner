@@ -341,6 +341,7 @@ mod tests {
         // is read again.
         let listed = |id| Manifest {
             unsourced: std::sync::Arc::new(al_ir::UnsourcedObjects {
+                unlisted: Vec::new(),
                 packages: vec![al_ir::UnsourcedPackage {
                     app_id: "lib".into(),
                     name: "Lib".into(),

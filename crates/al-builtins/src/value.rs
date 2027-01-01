@@ -3,9 +3,15 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
+mod row_source;
+pub use row_source::RowSource;
+mod transfer;
+
 pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::collections::ListVec;
+use crate::marks::Transfer;
 use crate::page_handle::{ControlHandle, PageHandle};
+pub use crate::temp_table::{CopyPair, RowUse, TempId, TempTokenParts, VariantContent};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -311,6 +317,9 @@ pub struct QueryState {
     /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
     /// getter in (al-vm `query_getter_pins`).
     pub filter_calls: Vec<(usize, crate::query_column_filter::ColumnFilterCall)>,
+    /// The columns without a state in `filters` whose static ColumnFilter a `SetRange(Column)` took away for the rows
+    /// (assumption `query-outer-join-column-filter`, al-vm `query_join`).
+    pub cleared: Vec<usize>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
@@ -344,6 +353,7 @@ impl QueryState {
             filters: Vec::new(),
             filter_replaced: false,
             filter_calls: Vec::new(),
+            cleared: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,
@@ -358,244 +368,6 @@ impl QueryState {
     /// Notes a change of the filters or the row cap: only an open query is marked.
     pub fn metadata_changed(&mut self) {
         self.changed_while_open |= self.run.is_some();
-    }
-}
-
-/// The identity of the private table of a temporary record. Records that share the table (a record
-/// state clone, `Copy(x, true)`) hold clones of one `TempId`; when the last is dropped the id goes onto
-/// the session's release queue and the session frees the table, as `DotNetObject` hands its handle back
-/// (`Drop` never reaches into the session).
-#[derive(Clone)]
-pub struct TempId(Rc<TempToken>);
-
-struct TempToken {
-    id: u64,
-    release: Rc<RefCell<Vec<u64>>>,
-    /// The table was made for a record handed by value (al-vm `record_by_value`): the record it was copied from. The copy's Blob
-    /// fields may still share their buffers with that record and its rows.
-    by_value_of: Option<std::rc::Weak<RefCell<RecordState>>>,
-    /// The primary key of the row the table's last Insert stored while a Blob of the record was empty: a row that may share a
-    /// record's Blob buffer once the record moves on (al-vm `temp_blob_share.rs`). Where to look first, never more: the row is
-    /// looked up, and the other rows are still searched while holders stay unaccounted for.
-    empty_blob_insert_key: RefCell<Option<Vec<Value>>>,
-    /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
-    /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
-    empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
-    /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
-    /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
-    /// the table.
-    rows_unmeasured: std::cell::Cell<bool>,
-    /// The records that got the table as the target of `Record.Copy(x, true)`, each with the record it copied (al-vm
-    /// `clear_shared_codeunit.rs` counts them apart from the table's other sharers).
-    copy_targets: RefCell<Vec<CopyShare>>,
-}
-
-/// A live `target.Copy(source, true)` of a temporary table: the target, and the source while it lives.
-pub type CopyPair = (Rc<RefCell<RecordState>>, Option<Rc<RefCell<RecordState>>>);
-
-/// What [`TempId::image_parts`] reads of a temporary table's token.
-pub struct TempTokenParts {
-    pub id: u64,
-    /// The table was made for a record handed by value ([`TempId::is_by_value_copy`]).
-    pub by_value_copy: bool,
-    /// [`TempId::with_empty_blob_insert_key`].
-    pub empty_blob_insert_key: Option<Vec<Value>>,
-    /// [`TempId::empty_blob_inserter`].
-    pub empty_blob_inserter: Option<Rc<RefCell<RecordState>>>,
-    /// [`TempId::rows_unmeasured`].
-    pub rows_unmeasured: bool,
-    /// The live copy targets that still hold the table ([`TempId::copy_targets`]), as records.
-    pub copy_targets: Vec<CopyPair>,
-}
-
-/// One `target.Copy(source, true)` of a temporary table ([`TempId::note_copy_target`]).
-struct CopyShare {
-    target: std::rc::Weak<RefCell<RecordState>>,
-    source: std::rc::Weak<RefCell<RecordState>>,
-}
-
-impl Drop for TempToken {
-    fn drop(&mut self) {
-        self.release.borrow_mut().push(self.id);
-    }
-}
-
-impl TempId {
-    pub fn new(id: u64, release: Rc<RefCell<Vec<u64>>>) -> TempId {
-        TempId(Rc::new(TempToken {
-            id,
-            release,
-            by_value_of: None,
-            empty_blob_insert_key: RefCell::new(None),
-            empty_blob_inserter: RefCell::new(None),
-            rows_unmeasured: Default::default(),
-            copy_targets: Default::default(),
-        }))
-    }
-
-    /// The table of a temporary record's copy handed by value; `source` is the record it was copied from.
-    pub fn new_by_value_copy(id: u64, release: Rc<RefCell<Vec<u64>>>, source: &Rc<RefCell<RecordState>>) -> TempId {
-        TempId(Rc::new(TempToken {
-            id,
-            release,
-            by_value_of: Some(Rc::downgrade(source)),
-            empty_blob_insert_key: RefCell::new(None),
-            empty_blob_inserter: RefCell::new(None),
-            rows_unmeasured: Default::default(),
-            copy_targets: Default::default(),
-        }))
-    }
-
-    pub fn id(&self) -> u64 {
-        self.0.id
-    }
-
-    /// How many record states share the table (`Copy(x, true)`, a record state clone), this one included.
-    pub fn sharers(&self) -> usize {
-        Rc::strong_count(&self.0)
-    }
-
-    /// Marks the rows of the table as not measured (al-vm `variant_copy.rs`), for every record that shares it.
-    pub fn mark_rows_unmeasured(&self) {
-        self.0.rows_unmeasured.set(true);
-    }
-
-    /// The record state whose Insert [`TempId::note_empty_blob_insert`] last noted, while it lives (al-vm `login_image`
-    /// keeps the note).
-    pub fn empty_blob_inserter(&self) -> Option<Rc<RefCell<RecordState>>> {
-        self.0
-            .empty_blob_inserter
-            .borrow()
-            .as_ref()
-            .and_then(std::rc::Weak::upgrade)
-    }
-
-    /// Whether [`TempId::mark_rows_unmeasured`] marked the table.
-    pub fn rows_unmeasured(&self) -> bool {
-        self.0.rows_unmeasured.get()
-    }
-
-    /// Whether the table was made for a record handed by value ([`TempId::new_by_value_copy`]).
-    pub fn is_by_value_copy(&self) -> bool {
-        self.0.by_value_of.is_some()
-    }
-
-    /// The record a by-value copy was made from, while it lives ([`TempId::new_by_value_copy`]).
-    pub fn by_value_source(&self) -> Option<Rc<RefCell<RecordState>>> {
-        self.0.by_value_of.as_ref().and_then(std::rc::Weak::upgrade)
-    }
-
-    /// The Insert of `inserter` into the table stored a row while a Blob of the record was empty, under the primary key `key`
-    /// yields.
-    pub fn note_empty_blob_insert<'a>(
-        &self,
-        inserter: &Rc<RefCell<RecordState>>,
-        key: impl Iterator<Item = &'a Value>,
-    ) {
-        *self.0.empty_blob_inserter.borrow_mut() = Some(Rc::downgrade(inserter));
-        let mut slot = self.0.empty_blob_insert_key.borrow_mut();
-        let kept = slot.get_or_insert_with(Vec::new);
-        kept.clear();
-        kept.extend(key.cloned());
-    }
-
-    /// Whether `rec` is the record state whose Insert [`TempId::note_empty_blob_insert`] last noted.
-    pub fn empty_blob_inserted_by(&self, rec: &Rc<RefCell<RecordState>>) -> bool {
-        let inserter = self.0.empty_blob_inserter.borrow();
-        inserter
-            .as_ref()
-            .and_then(std::rc::Weak::upgrade)
-            .is_some_and(|r| Rc::ptr_eq(&r, rec))
-    }
-
-    /// `RecordRef.SetTable` wrote into a record of the table: no record state counts as the inserter any more.
-    pub fn forget_empty_blob_inserter(&self) {
-        *self.0.empty_blob_inserter.borrow_mut() = None;
-    }
-
-    /// `target.Copy(source, true)` gave `target` the table.
-    pub fn note_copy_target(&self, target: &Rc<RefCell<RecordState>>, source: &Rc<RefCell<RecordState>>) {
-        self.note_copy_target_of(target, Some(source));
-    }
-
-    /// [`TempId::note_copy_target`], also for a share whose source is gone (`None`): a session image (al-vm
-    /// `login_image`) notes again on its thaw what [`TempId::image_parts`] read.
-    pub fn note_copy_target_of(&self, target: &Rc<RefCell<RecordState>>, source: Option<&Rc<RefCell<RecordState>>>) {
-        let mut targets = self.0.copy_targets.borrow_mut();
-        targets.retain(|c| c.target.strong_count() > 0 && !std::ptr::eq(c.target.as_ptr(), Rc::as_ptr(target)));
-        targets.push(CopyShare {
-            target: Rc::downgrade(target),
-            source: source.map_or_else(std::rc::Weak::new, Rc::downgrade),
-        });
-    }
-
-    /// The live records [`TempId::note_copy_target`] noted that still hold this table, by address, each with the address
-    /// of the record it copied while that record lives.
-    pub fn copy_targets(&self) -> Vec<(usize, Option<usize>)> {
-        (self.live_copy_targets().iter())
-            .map(|(t, s)| (Rc::as_ptr(t) as usize, s.as_ref().map(|s| Rc::as_ptr(s) as usize)))
-            .collect()
-    }
-
-    /// Whether `target` got the table by `target.Copy(source, true)` ([`TempId::note_copy_target`]), the source still holds
-    /// it, and those two are the only record states that hold it.
-    pub fn held_by_one_copy_pair(&self, target: &Rc<RefCell<RecordState>>) -> bool {
-        let id = self.0.id;
-        self.sharers() == 2
-            && self.live_copy_targets().iter().any(|(t, source)| {
-                Rc::ptr_eq(t, target)
-                    && source.as_ref().is_some_and(|s| {
-                        s.try_borrow()
-                            .is_ok_and(|s| s.temp_id.as_ref().is_some_and(|t| t.id() == id))
-                    })
-            })
-    }
-
-    /// The live records [`TempId::note_copy_target`] noted that still hold this table, each with the record it copied while
-    /// that record lives.
-    fn live_copy_targets(&self) -> Vec<CopyPair> {
-        let id = self.0.id;
-        let holds = |r: &Rc<RefCell<RecordState>>| {
-            r.try_borrow()
-                .is_ok_and(|r| r.temp_id.as_ref().is_some_and(|t| t.id() == id))
-        };
-        (self.0.copy_targets.borrow().iter())
-            .filter_map(|c| c.target.upgrade().filter(holds).map(|t| (t, c.source.upgrade())))
-            .collect()
-    }
-
-    /// Everything the token holds, read through one destructure with no `..`, for a session image (al-vm `login_image`):
-    /// a field added to the token fails that image's compile here.
-    pub fn image_parts(&self) -> TempTokenParts {
-        let TempToken {
-            id,
-            // The session's release queue: the thaw makes the table in the thawn session, with that session's queue.
-            release: _,
-            by_value_of,
-            empty_blob_insert_key,
-            empty_blob_inserter,
-            rows_unmeasured,
-            copy_targets: _,
-        } = &*self.0;
-        TempTokenParts {
-            id: *id,
-            by_value_copy: by_value_of.is_some(),
-            empty_blob_insert_key: empty_blob_insert_key.borrow().clone(),
-            empty_blob_inserter: empty_blob_inserter.borrow().as_ref().and_then(std::rc::Weak::upgrade),
-            rows_unmeasured: rows_unmeasured.get(),
-            copy_targets: self.live_copy_targets(),
-        }
-    }
-
-    /// `f` of the key [`TempId::note_empty_blob_insert`] last noted.
-    pub fn with_empty_blob_insert_key<R>(&self, f: impl FnOnce(Option<&[Value]>) -> R) -> R {
-        f(self.0.empty_blob_insert_key.borrow().as_deref())
-    }
-}
-
-impl std::fmt::Debug for TempId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "TempId({})", self.0.id)
     }
 }
 
@@ -639,8 +411,8 @@ impl std::fmt::Debug for FilterGeneration {
     }
 }
 
-/// Everything a record variable carries.
-#[derive(Debug, Clone)]
+/// Everything a record variable carries. It has no `Clone`: a copy names its way ([`RecordState::transfer`]).
+#[derive(Debug)]
 pub struct RecordState {
     /// Object index of the table.
     pub table: u32,
@@ -781,6 +553,11 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// This RecordRef got its key through `GetTable` from a record with a measured lookup FlowField key, and was given no
+    /// other key since: `SetTable` then carries that key's mark (al-vm `records/flowfield_key.rs`).
+    pub get_table_lookup_key: bool,
+    /// Where the variable stands in its rows under a sort key with a lookup FlowField.
+    pub key_walk: crate::key_walk::KeyWalk,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
@@ -806,6 +583,8 @@ pub struct RecordState {
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
     pub auto_calc_dropped: bool,
+    /// The row the variable read in the order of a FlowField (see [`crate::flow_key_read::FlowKeyRead`]). Clones of the state keep it.
+    pub flow_key_read: Option<crate::flow_key_read::FlowKeyRead>,
     /// The filters an action's `RunPageLink` put on this Rec of the page it opened: a copy of Rec passed by value does not
     /// carry them (corpus:"ARLG Tests", `filters=` in OnOpenPage and OnAfterGetCurrRecord).
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
@@ -818,32 +597,13 @@ pub struct RecordState {
     /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
     /// [`RowSource`]).
     pub row_source: RowSource,
+    /// The record is the temporary `Rec` of a report instance, its request page's SourceTable record. It belongs to that
+    /// slot: a copy does not take it (al-vm `records/by_value_view/hand_on.rs` `note_request_page_source` sets it and names
+    /// who builds the slot).
+    pub request_page_source: bool,
     /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
     /// AL's `Mark` method.
     pub value_marks: crate::marks::Marks,
-}
-
-/// Where the row a record variable holds came from, for assumption `by-value-validate-hand-on` (corpus PR 2060,
-/// record/filters/ByValueHandOnView.al and ByValueHandOnTableProcedure.al). al-vm `records/row_source.rs` sets it after each
-/// record method and whole-record write; a copy (`Record.Copy`, `:=`, a record passed by value, xRec) carries it, except a copy
-/// of a page's Rec, which is [`RowSource::Unmeasured`]. A new variable holds [`RowSource::Measured`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RowSource {
-    /// A source a cell measures: no row yet, Get, FindLast, Find with '+', '-', '>' or '<', a whole record from such a row.
-    #[default]
-    Measured,
-    /// A FindFirst or FindSet, or a Next with no count after one: the reads a cell moves with Next.
-    Forward,
-    /// None a cell measures (another Find, GetBySystemId, a Next after any other read, Rename, Delete, TransferFields). It
-    /// stays until a measured read finds a row, or a Clear.
-    Unmeasured,
-}
-
-impl RowSource {
-    /// Whether a cell measures the source.
-    pub fn is_measured(self) -> bool {
-        self != RowSource::Unmeasured
-    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
@@ -1061,6 +821,7 @@ pub enum DatabaseHookEffect {
     Unmeasured,
     Unchanged,
     OneReadOrFilter,
+    FilteredStockReads,
 }
 
 /// The shared version source and the facts that belong to this particular copy.
@@ -1124,13 +885,17 @@ pub enum VersionHow {
     FindSetNextAfterModify,
     /// `GetBySystemId`.
     GetBySystemId,
+    /// A forward FindSet over an equality-filtered primary-key prefix in the batch-copy probe.
+    FilteredBatchFindSet,
     /// Another read: one through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
     OwnInsert,
     OwnModify,
     OwnRename,
-    /// Another write of the variable: through a RecordRef, or a Rename that rewrote related rows.
+    /// The variable's own Insert through a RecordRef.
+    OtherInsert,
+    /// Another write of the variable: a Rename through a RecordRef or one that rewrote related rows.
     OtherWrite,
 }
 
@@ -1201,6 +966,9 @@ pub struct RowOrigin {
     pub own_modified: bool,
     /// A read by a Find, FindFirst, FindLast, FindSet or Next, not by Get, gave the buffer its committed version.
     pub from_find: bool,
+    /// Whether a Get gave the version under LockTable, RecordRef.LockTable or the variable's own UpdLock. `None`: under
+    /// another locking ReadIsolation, which no cell has (al-vm `records/bulk_written_stale.rs`).
+    pub locked: Option<bool>,
     /// Which read gave the buffer its version, committed or written in the open transaction. Read by the xRec rule of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`) and by the lock in another
     /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
@@ -1253,6 +1021,7 @@ impl PartialEq for RowOrigin {
             lock_only,
             own_modified,
             from_find,
+            locked: _,
             read_by: _,
             read_at: _,
         } = *self;
@@ -1289,6 +1058,7 @@ impl RowOrigin {
             lock_only: false,
             own_modified: false,
             from_find: false,
+            locked: Some(false),
             read_by: ReadBy::NoRead,
             read_at: None,
         }
@@ -1376,30 +1146,69 @@ impl DirtyBase {
 }
 
 impl RecordState {
-    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
-    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
-    pub fn take_buffer(&mut self, src: &RecordState) {
-        self.fields = src.fields.clone();
-        self.take_buffer_marks(src);
+    /// `walk` is about the row the buffer holds now: both take the name of one read. A walk without a [`KeyWalk::row`]
+    /// takes the buffer as that read left it; one that has it keeps it (no row was read).
+    ///
+    /// [`KeyWalk::row`]: crate::key_walk::KeyWalk::row
+    pub fn settle_key_walk(&mut self, walk: crate::key_walk::KeyWalk) {
+        let read = crate::key_walk::ReadId::fresh();
+        self.fields.set_read_id(read);
+        self.key_walk = walk;
+        self.key_walk.stand.read = read;
+        if self.key_walk.row.is_empty() {
+            self.key_walk.row = self.fields.to_vec();
+        }
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
-    pub fn take_buffer_marks(&mut self, src: &RecordState) {
+    /// Ends the walk when the buffer is not the one it is about: a page or an assignment put another row into the variable.
+    pub fn end_key_walk_of_other_buffer(&mut self) {
+        if self.key_walk.stand.read != self.fields.read_id() {
+            self.key_walk = Default::default();
+        }
+    }
+
+    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
+    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself. The caller names
+    /// the `transfer` (ADR-088).
+    pub fn take_buffer(&mut self, src: &RecordState, transfer: Transfer) {
+        self.fields = src.fields.clone();
+        self.take_buffer_marks(src, transfer);
+    }
+
+    /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
+    pub fn take_mark_set(&mut self, src: &RecordState) {
+        self.marks = src.marks.clone();
+        self.marked_only = src.marked_only;
+    }
+
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
+    /// go on from another variable's row (`key_walk`). The value marks become those `transfer` carries from `src`.
+    pub fn take_buffer_marks(&mut self, src: &RecordState, transfer: Transfer) {
+        self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
+        self.value_marks = src.value_marks.transfer(transfer);
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
-    pub fn copy_buffer(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+    pub fn copy_buffer(
+        dst: &std::cell::RefCell<RecordState>,
+        src: &std::cell::RefCell<RecordState>,
+        transfer: Transfer,
+    ) {
         if !std::ptr::eq(dst, src) {
-            dst.borrow_mut().take_buffer(&src.borrow());
+            dst.borrow_mut().take_buffer(&src.borrow(), transfer);
         }
     }
 
     /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
-    pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+    pub fn copy_buffer_marks(
+        dst: &std::cell::RefCell<RecordState>,
+        src: &std::cell::RefCell<RecordState>,
+        transfer: Transfer,
+    ) {
         if !std::ptr::eq(dst, src) {
-            dst.borrow_mut().take_buffer_marks(&src.borrow());
+            dst.borrow_mut().take_buffer_marks(&src.borrow(), transfer);
         }
     }
 
@@ -1438,11 +1247,12 @@ impl RecordState {
     /// [`RecordState::security_filtering_unmeasured_copy`] as well, and so does a copy of an element of an array declared with
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
-    pub fn copy_as_new_variable(&self) -> RecordState {
-        let mut st = self.clone();
+    pub fn copy_as_new_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.transfer(transfer);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
+        st.request_page_source = false;
         if self.security_filtering_array {
             st.security_filtering_unmeasured_copy(self);
         }
@@ -1473,8 +1283,8 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self) -> RecordState {
-        let mut st = self.copy_as_new_variable();
+    pub fn copy_as_unmeasured_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+        let mut st = self.copy_as_new_variable(transfer);
         st.security_filtering_unmeasured_copy(self);
         st
     }
@@ -2893,68 +2703,5 @@ mod identical_tests {
 }
 
 #[cfg(test)]
-mod version_entry_tests {
-    use super::*;
-
-    /// The entry the variable's own Get gave it, with a failed Insert and a Delete of its own.
-    fn own_entry(key: Vec<Value>) -> VersionEntry {
-        let mut e = VersionEntry::own(VersionSource {
-            version: 7,
-            key: key.into(),
-            how: VersionHow::Get,
-            table_written: TableWritten::Written,
-            company: Some("CRONUS".into()),
-            tests: 1,
-            commits: 2,
-            rollbacks: 3,
-            writes: [4, 5, 6],
-            log: 8,
-        });
-        let h = e.0.as_mut().expect("an entry");
-        (h.failed_inserts, h.deleted) = (1, true);
-        e
-    }
-
-    /// Where the entry's key lives, and what the copy holding it has of its own: how it came, its failed Inserts and
-    /// whether it deleted its row.
-    fn key_at(e: &VersionEntry) -> *const Value {
-        e.0.as_ref().expect("an entry").source.key.as_ptr()
-    }
-    fn per_copy(e: &VersionEntry) -> (VersionVia, u32, bool) {
-        let s = e.0.as_ref().expect("an entry");
-        (s.via, s.failed_inserts, s.deleted)
-    }
-
-    /// A copy of a record (a clone of its state, `:=`, Record.Copy, a by-value parameter, GetTable) shares the source of
-    /// its row version instead of copying its key and company: a by-value Record argument made two copies of both per
-    /// call. What a copy holds of its own is still its own: how it came, no failed Insert yet, and the Delete carried.
-    #[test]
-    fn a_copy_shares_the_row_version_source() {
-        let own = own_entry(vec![Value::Integer(1), Value::Text("K".into())]);
-        let cloned = own.clone();
-        let by_value = own.carried(VersionVia::ByValue);
-        assert_eq!(key_at(&cloned), key_at(&own));
-        assert_eq!(key_at(&by_value), key_at(&own));
-        assert_eq!(per_copy(&own), (VersionVia::Own, 1, true));
-        assert_eq!(per_copy(&cloned), (VersionVia::Cloned, 0, true));
-        assert_eq!(per_copy(&by_value), (VersionVia::ByValue, 0, true));
-    }
-
-    /// A copy starts with no failed Insert of its own, but keeps that a copy it was made from had one, through any
-    /// number of copies (Copilot comment on train PR 9412: the nested-Validate gate reads it).
-    #[test]
-    fn a_copy_keeps_a_failed_insert_of_the_copy_it_came_from() {
-        let fresh = own_entry(vec![Value::Integer(1)]);
-        let before = |e: &VersionEntry| e.0.as_ref().expect("an entry").failed_insert_before_copy;
-        let assigned = fresh.carried(VersionVia::Assigned);
-        let again = assigned.carried(VersionVia::Assigned);
-        // What came through a RecordRef.SetTable stays so in every copy.
-        let mut set = fresh.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
-        set.now_via(VersionVia::ByValue);
-        assert_eq!(per_copy(&set).0, VersionVia::SetTable);
-        assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));
-        let mut clean = own_entry(vec![Value::Integer(1)]);
-        clean.0.as_mut().expect("an entry").failed_inserts = 0;
-        assert!(!before(&clean.carried(VersionVia::Assigned)));
-    }
-}
+#[path = "value_version_entry_tests.rs"]
+mod version_entry_tests;

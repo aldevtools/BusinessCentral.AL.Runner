@@ -10,7 +10,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr, OR_GROUP, row_passes_checked}
 use al_builtins::platform::Virtual;
 use al_builtins::value::Value;
 use al_data::{StoreError, TableDef};
-use al_ir::{ObjKind, UnsourcedObject};
+use al_ir::{ObjKind, UnsourcedObject, UnsourcedPackage};
 use std::borrow::Cow;
 
 /// The columns of a table that say which object a row is of, by field id.
@@ -151,11 +151,15 @@ impl Providers {
                 .iter()
                 .find(|o| c.kind.is_none_or(|k| k == o.kind) && names_object(t, &c, o, &filters));
             if let Some(o) = named {
-                let by = format!("`{}` by {}", package.name, package.publisher);
-                let why = al_ir::skipped_declares(o.kind.label(), i64::from(o.id), &o.name, &by);
-                return Err(StoreError::Refused(format!("{}: {why}", t.name)));
+                return Err(StoreError::Refused(format!("{}: {}", t.name, declared_in(package, o))));
             }
         }
         Ok(())
     }
+}
+
+/// The reason that names object `o` of the package without source `package`.
+pub(super) fn declared_in(package: &UnsourcedPackage, o: &UnsourcedObject) -> String {
+    let by = format!("`{}` by {}", package.name, package.publisher);
+    al_ir::skipped_declares(o.kind.label(), i64::from(o.id), &o.name, &by)
 }

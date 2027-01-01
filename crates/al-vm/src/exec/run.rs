@@ -435,7 +435,7 @@ impl Session {
                             call_stack: String::new(),
                             ..Default::default()
                         })),
-                        FaultKind::ControlAddIn { control, page } => self.control_add_in_call(control, page),
+                        FaultKind::ControlAddIn(call) => self.control_add_in_call(call),
                     });
                 }
                 Op::DotNetClear => self.dotnet.clear_null_string(),
@@ -530,7 +530,7 @@ impl Session {
                 Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
-                Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
+                Op::TryArgs { end, d, nested } => pc = self.op_try_args(chunk, f, pc, end, d, nested)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
                     if !self.op_foreach_next(&chunk.foreachs[s as usize], f)? {
@@ -554,15 +554,35 @@ impl Session {
     /// The arguments of a TryFunction call whose result is used (`Op::TryArgs`): runs `pc..stop`, which evaluates
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
-    fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
+    fn op_try_args(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        end: u32,
+        d: u16,
+        nested: bool,
+    ) -> Result<usize, Signal> {
+        let stop = end as usize;
         let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
-            // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
-            // error of the argument expression itself (a conversion, an overflow, a builtin) goes on at the call as before:
-            // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
-            Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
+            // An error of a procedure the arguments call is pinned (its frame is in the error's call stack already). Of the
+            // errors of the receiver and the argument expressions themselves only the use of an interface value is trapped
+            // here (runner issue 12871; assumption `unassigned-interface-read`), whatever object holds the TryFunction.
+            // Every other one (a conversion, a builtin, and the division by zero and the overflow that BC does raise there)
+            // goes on at the call as before.
+            Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.interface_use => Err(Signal::Error(e)),
+            // A nested call does not trap it either, and takes the mark off for the calls around it
+            // (`Compiler::mark_nested_try_args`).
+            Err(Signal::Error(mut e)) if nested && e.call_stack.is_empty() => {
+                e.raised_by.interface_use = false;
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e)) => {
+                if e.call_stack.is_empty() {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+                }
                 self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
@@ -619,6 +639,7 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
+                self.close_page_of_read_denial(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
@@ -794,6 +815,9 @@ impl Session {
             self.cap_loop_pass(cap_id(f, r));
         }
         let item = self.rendered_into_place(&site.var, item, f)?;
+        if f.bound_fields.is_some() {
+            self.loop_value(&site.var, &item, f)?;
+        }
         self.write(&site.var, item, f)?;
         if site.cap_loop.is_some() {
             self.cap_loop_var(&site.var, f);
@@ -809,6 +833,8 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
+        self.hand_records((object, routine), true, &site.record_params, &mut values);
+        self.next_call.own_records = self.own_record_args(&site.args, &values, f);
         // Taken by the callee's frame; cleared here too when the call ends before its frame (a refused or blocked call). The
         // frame's index stays noted in `iface_frames` while the call runs (records/running_call_xrec.rs reads it).
         self.next_interface_call = true;
@@ -816,6 +842,7 @@ impl Session {
         let result = self.finish_call(object, routine, inst, &site.args, values, false, f);
         self.iface_frames.pop();
         self.next_interface_call = false;
+        self.next_call = Default::default();
         result
     }
 
@@ -914,6 +941,10 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
+            AuxSite::InterfaceWaits { early } => {
+                crate::interfaces::note_late_read(&v, early.map(|r| take(f, r, nl)).as_ref());
+                v
+            }
             AuxSite::VarParam { i, store } => {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
@@ -1037,6 +1068,8 @@ impl Session {
         let slot_ty = self.place_type(&site.var, f);
         let kind = crate::interp::ForKind::of(&slot_ty);
         let counter = Self::for_counter(kind, i, &slot_ty)?;
+        // Only this check can raise: the one of the write sees a value this one let through.
+        self.loop_value(&site.var, &counter, f)?;
         self.write(&site.var, counter, f)
     }
 
@@ -1101,15 +1134,20 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
+        self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()
             },
             receiver: site.instance.is_some(),
+            own_records: self.own_record_args(&site.args, &values, f),
         };
         let r = self.call_site(
             site.object,
@@ -1224,13 +1262,13 @@ impl Session {
         result.map_err(|e| Self::name_builtin_refusal(site, e))
     }
 
-    /// A call on [`BuiltinSite::stream_local`] while local `i` holds a stream: the call sequence of `run_builtin` and
+    /// A call on [`BuiltinSite::in_place_local`] while local `i` holds a stream or a TextBuilder: the call sequence of `run_builtin` and
     /// `run_native` (the shared `builtin_prologue`, `value_builtin_guards` and `builtin_write_back`), with the native run on
     /// the local in place and the arguments on the stack. The write-back of the receiver is left out: it would put the same
-    /// stream back into the local (`write_as` of a stream handle into a local stores it as it is), and `in_read` and
-    /// `out_write` never put another value in their receiver (`al_builtins::stream::keeps_receiver`).
+    /// handle back into the local (`write_as` of such a handle into a local stores it as it is), and these natives never
+    /// put another value in their receiver (`al_builtins::stream::keeps_receiver`).
     #[inline(never)]
-    fn run_stream_builtin(
+    fn run_in_place_builtin(
         &mut self,
         site: &BuiltinSite,
         native: al_builtins::native::NativeFn,
@@ -1250,7 +1288,7 @@ impl Session {
         self.ret_used = site.ret_used;
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let ret = native(self, Some(&mut f.locals[i]), values).map_err(|e| Self::name_builtin_refusal(site, e))?;
-        debug_assert!(holds_stream(&f.locals[i]));
+        debug_assert!(holds_in_place_kind(&f.locals[i]));
         self.builtin_write_back(site.id, site.class, None, &site.args, values, drain_pending, f)
             .map_err(|e| Self::name_builtin_refusal(site, e))?;
         Ok(ret)
@@ -1258,7 +1296,7 @@ impl Session {
 
     /// The steps every builtin call takes on its evaluated operands before the guards: the
     /// audits, the record and Blob bookkeeping and the TextConstant arguments. Shared by `run_builtin`, `run_plain_builtin`
-    /// and `run_stream_builtin`.
+    /// and `run_in_place_builtin`.
     #[inline]
     fn builtin_prologue(
         &mut self,
@@ -1270,10 +1308,20 @@ impl Session {
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
-            hook.note_call(site.id);
+            let base_caller = matches!(hook, crate::stale_own_modify::HookGet::FilteredStock { .. })
+                .then(|| self.frames.last())
+                .flatten()
+                .map(|&object| &self.engine.program.objects[object])
+                .filter(|o| self.engine.program.apps[o.app as usize].id == al_ir::BASE_APPLICATION_APP_ID)
+                .map(|o| o.name.as_str());
+            hook.note_call(site.id, base_caller);
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
+        // The steps below look for a record, a reference to one or a TextConstant.
+        if values.iter().all(is_scalar) && recv.is_none_or(|r| is_scalar(r) || holds_in_place_kind(r)) {
+            return Ok(());
+        }
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::records::uncreated_import_end_for_operands(values);
@@ -1309,7 +1357,7 @@ impl Session {
         Ok(None)
     }
 
-    /// The guards of a builtin none of whose operands is by reference (`run_plain_builtin`, `run_stream_builtin`):
+    /// The guards of a builtin none of whose operands is by reference (`run_plain_builtin`, `run_in_place_builtin`):
     /// `temp_blob_share_guard` checks a Blob field only through a by-reference operand, so only the OutStreams the call
     /// takes are checked, then [`Self::builtin_guards`].
     #[inline]
@@ -1480,10 +1528,10 @@ impl Session {
     /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
-        let v = match (site.plain, site.native, site.stream_local) {
+        let v = match (site.plain, site.native, site.in_place_local) {
             (true, Some(native), _) => self.run_plain_builtin(site, native, f, nl),
-            (_, Some(native), Some(i)) if holds_stream(&f.locals[i as usize]) => {
-                self.run_stream_builtin(site, native, i as usize, f, nl)
+            (_, Some(native), Some(i)) if holds_in_place_kind(&f.locals[i as usize]) => {
+                self.run_in_place_builtin(site, native, i as usize, f, nl)
             }
             _ => self.run_builtin(site, f, nl),
         };
@@ -1549,15 +1597,20 @@ impl Session {
                     return r;
                 }
             }
-            return self.vm_class_call(
-                site.id,
-                site.class,
-                recv,
-                site.receiver_arg.as_ref(),
-                values,
-                site.ret_used,
-                f,
-            );
+            let modal = match (&recv, &site.receiver_arg) {
+                (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place)))
+                    if site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 =>
+                {
+                    Some((old.clone(), place))
+                }
+                _ => None,
+            };
+            let receiver = site.receiver_arg.as_ref();
+            let r = self.vm_class_call(site.id, site.class, recv, receiver, values, site.ret_used, f);
+            return match modal {
+                Some((old, place)) => self.report_after_run_modal(r, &old, place, f),
+                None => r,
+            };
         }
         let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
@@ -1681,7 +1734,11 @@ impl Session {
                     al_builtins::value::RtType::Array(_, element) => *element,
                     element => element,
                 };
-                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+                // Interfaces in a row of a 2D array, or in an array copied onto itself, are not measured.
+                let unmeasured = matches!(element, al_builtins::value::RtType::Interface(_))
+                    && (copy_array_row_back.is_some()
+                        || matches!(values.get(1), Some(Value::Array(b)) if std::rc::Rc::ptr_eq(a, b)));
+                copy_array_own = (!unmeasured).then(|| (a.clone(), a.borrow().clone(), element));
             }
         }
         let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {
@@ -1745,15 +1802,33 @@ fn mark_assigned_stream(v: &Value) {
     crate::dotnet::unstamp_out_stream(v);
 }
 
-/// A value [`Session::run_stream_builtin`] runs on: an InStream or OutStream handle.
+/// A value [`Session::run_in_place_builtin`] runs on: an InStream, OutStream or TextBuilder handle.
 #[inline(always)]
-fn holds_stream(v: &Value) -> bool {
+fn holds_in_place_kind(v: &Value) -> bool {
     matches!(
         v,
         Value::Library(
-            al_builtins::library_kind::LibraryKind::InStream | al_builtins::library_kind::LibraryKind::OutStream,
+            al_builtins::library_kind::LibraryKind::InStream
+                | al_builtins::library_kind::LibraryKind::OutStream
+                | al_builtins::library_kind::LibraryKind::TextBuilder,
             _
         )
+    )
+}
+
+/// A number, a Boolean or a text: it leads to no record and is no TextConstant.
+#[inline(always)]
+pub(super) fn is_scalar(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Boolean(_)
+            | Value::Byte(_)
+            | Value::Char(_)
+            | Value::Text(_)
+            | Value::Code(_)
     )
 }
 

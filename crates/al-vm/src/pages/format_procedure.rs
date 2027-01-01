@@ -74,7 +74,7 @@ impl Session {
         st.borrow_mut().field_format_texts.clear();
         let (open, goto, step) = {
             let s = st.borrow();
-            (s.open_read, s.format_procedure_goto, s.format_procedure_step)
+            (s.open_read, s.goto_record_moving, s.format_procedure_step)
         };
         if open {
             let Some(control) = self.format_procedure_open_pinned(st, &controls)? else {
@@ -358,9 +358,9 @@ impl Session {
     /// procedure the GoToRecord must fetch the row (`fill_format_procedures`): one that fetched nothing or raised an error refuses
     /// ([`go_to_record_after_open`]).
     pub(super) fn page_go_to_record(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        st.borrow_mut().format_procedure_goto = true;
+        st.borrow_mut().goto_record_moving = true;
         let r = self.page_go_to_key_captions(st, key);
-        st.borrow_mut().format_procedure_goto = false;
+        st.borrow_mut().goto_record_moving = false;
         let step = st.borrow().format_procedure_step;
         go_to_record_after_open(step, r)
     }
