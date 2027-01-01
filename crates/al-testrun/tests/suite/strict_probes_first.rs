@@ -424,6 +424,62 @@ fn an_unlisted_writer_through_a_database_event_only_is_not_held() {
     assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
 }
 
+/// The shape of Microsoft's change log: a subscriber of the database events keeps its setup in a SingleInstance codeunit
+/// and writes "Reached" for each row of "Both" when the setup switches it on. An unlisted codeunit, which runner 130450
+/// rolls back, writes that setup and has it read.
+const SWITCHED_LOG: &str = r#"
+table 50710 "Log Setup" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 50712 "Log Of Rows"
+{
+    SingleInstance = true;
+    procedure ReadSetup() var LogSetup: Record "Log Setup"; begin IsOn := not LogSetup.IsEmpty(); IsRead := true; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure TurnOn(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin if TableId = Database::"Both" then OnDatabaseInsert := true; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef) var R: Record "Reached";
+    begin
+        if RecRef.Number <> Database::"Both" then exit;
+        if not IsRead then ReadSetup();
+        if IsOn then begin R.K := 'LOG'; R.Insert(); end;
+    end;
+    var IsOn: Boolean; IsRead: Boolean;
+}
+codeunit 60699 "Unlisted Switches On"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure SwitchesOn() var S: Record "Log Setup"; Log: Codeunit "Log Of Rows"; begin S.K := 'A'; S.Insert(); Log.ReadSetup(); end;
+}
+"#;
+
+/// `PROBE` after the unlisted codeunit of `SWITCHED_LOG`.
+fn after_switched_log(opts: RunOptions) -> CorpusRuntime {
+    let rt = run_source(PROBE.replace("{more}", "") + SWITCHED_LOG, opts);
+    assert_eq!(outcome(&rt, 60699, "SwitchesOn"), Outcome::Pass);
+    rt
+}
+
+/// Condition 1 with such a codeunit: without a list (every `al-runner` run) both orders answer as before. The default order refuses the reader of "Reached"
+/// for the failed probe, and `--strict-order` runs every codeunit, so the reader meets the row the log wrote.
+#[test]
+fn a_writer_of_the_setup_of_a_database_event_changes_no_run_without_a_list() {
+    let rt = after_switched_log(RunOptions::default());
+    assert!(matches!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Fail(_)));
+    assert!(refused(&rt, 60702, "ReadsReached"), "{:?}", rt.results());
+    let strict = RunOptions {
+        strict_order: true,
+        ..Default::default()
+    };
+    let rt = after_switched_log(strict);
+    assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass);
+    let reads = outcome(&rt, 60702, "ReadsReached");
+    assert!(
+        matches!(&reads, Outcome::Fail(why) if format!("{why:?}").contains("reached 1")),
+        "{reads:?}"
+    );
+}
+
 /// The report has the outcome of an unlisted codeunit in the default order, once, also when it ran in BC's order before a
 /// listed one and ended otherwise there: this one needs the state of a listed setter.
 #[test]
