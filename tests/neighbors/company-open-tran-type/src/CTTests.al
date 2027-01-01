@@ -314,6 +314,27 @@ codeunit 50233 "CT Tests"
         Check('set', Start('virtual'));
     end;
 
+    // Corpus "LT CTX Tests" Later_S_NU: a Get of AllObj starts nothing at Snapshot.
+    [Test]
+    procedure A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set()
+    begin
+        Check('set', Start('allobj-snapshot'));
+    end;
+
+    // A standalone probe: a Get of Integer starts nothing at Browse.
+    [Test]
+    procedure A_Get_Of_Integer_At_Browse_Keeps_The_Set()
+    begin
+        Check('set', Start('int-browse'));
+    end;
+
+    // The runner does not know how a caught set is used, so it flags the test.
+    [Test]
+    procedure A_Set_Caught_By_A_Try_Function_Is_Flagged()
+    begin
+        Check('set', Start('try-set'));
+    end;
+
     // Main's answer: the first filtered Count of User is not known to be the first on the server. BC raises on it when it
     // is (corpus Table_USER, OWN_USER_CN; issue 12221). The same Count again is OWN_USER_CN_AGAIN.
     [Test]

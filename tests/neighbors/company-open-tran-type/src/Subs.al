@@ -40,6 +40,7 @@ codeunit 50231 "CT Subs"
         Numbers: Record Integer;
         Users: Record User;
         Sessions: Record "Active Session";
+        Objects: Record AllObj;
     begin
         if not Arm.Get(1) then
             exit;
@@ -117,7 +118,19 @@ codeunit 50231 "CT Subs"
                 begin T_filtered_ie.SetRange(Val, 0); if T_filtered_ie.IsEmpty() then; end;
             'get-first':
                 begin T_get_first.SetRange(Id, 1); if T_get_first.FindFirst() then; end;
+            'allobj-snapshot':
+                begin CurrentTransactionType(TransactionType::Snapshot); if Objects.Get(Objects."Object Type"::Codeunit, Codeunit::"CT Started") then; end;
+            'int-browse':
+                begin CurrentTransactionType(TransactionType::Browse); if Numbers.Get(7720) then; end;
+            'try-set':
+                if TrySetUpdate() then;
         end;
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [TryFunction]
+    local procedure TrySetUpdate()
+    begin
         CurrentTransactionType(TransactionType::Update);
     end;
 
