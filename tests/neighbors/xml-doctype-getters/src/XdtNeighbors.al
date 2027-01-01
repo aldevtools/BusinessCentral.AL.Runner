@@ -400,4 +400,19 @@ codeunit 78620 "XDT Neighbors"
         if StrPos(M, '<!DOCTYPE r [i]>') = 0 then
             Error('got %1', M);
     end;
+
+    [Test]
+    procedure SystemEmptiedBySetterOfThree()
+    begin
+        Dt := XmlDocumentType.Create('r', 'p', 's');
+        Dt.SetSystemId('');
+        Written('<!DOCTYPE r PUBLIC "p" "">');
+    end;
+
+    [Test]
+    procedure SystemEmptyByCreateOfThree()
+    begin
+        Dt := XmlDocumentType.Create('r', 'p', '');
+        Written('<!DOCTYPE r PUBLIC "p" "">');
+    end;
 }

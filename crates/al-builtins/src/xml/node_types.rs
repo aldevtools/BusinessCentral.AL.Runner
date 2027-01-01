@@ -546,9 +546,7 @@ pub(super) fn doctype_set_system(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: 
     let answer = doctype_set_system_value(c, r, a)?;
     with(&h, |d| {
         if let XData::DocType {
-            system,
-            system_emptied,
-            ..
+            system, system_emptied, ..
         } = d
         {
             *system_emptied = system.as_deref() == Some("");

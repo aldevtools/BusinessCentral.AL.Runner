@@ -6,3 +6,4 @@ written parts	cells	none|public|system|public and system|subset|public and subse
 getter of an absent property	cells	result used|statement
 type reached by	rule
 output	cells	WriteTo|document|XmlNode|Format|StrSubstNo|Format 9|Variant
+empty system identifier from	cells	setter|argument

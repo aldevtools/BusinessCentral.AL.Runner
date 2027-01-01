@@ -33,3 +33,4 @@ XDT Neighbors::QuotedSystemOfThree	ASSUMED xml-document-type-optional-parts (cor
 XDT Neighbors::SubsetOnlyInADocumentWrite	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::SystemAndSubsetIsWritten	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::SettersCompleteTheType	PINNED corpus:"LT P142 DocType Args"/P142_Setters_On_TwoArguments
+XDT Neighbors::SystemEmptiedBySetterOfThree	ASSUMED xml-document-type-optional-parts (corpus PR 3272)

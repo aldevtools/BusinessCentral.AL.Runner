@@ -118,8 +118,7 @@ fn a_write_after_a_setter_emptied_the_system_identifier_of_three_arguments_is_fl
     let hit = |body: &str| {
         al_builtins::assumptions::clear_hits();
         run(&format!("{body} exit(T);"));
-        al_builtins::assumptions::hit_bits()
-            .has(al_builtins::assumptions::Assumption::XmlDocumentTypeOptionalParts)
+        al_builtins::assumptions::hit_bits().has(al_builtins::assumptions::Assumption::XmlDocumentTypeOptionalParts)
     };
     let emptied = "Dt := XmlDocumentType.Create('r', 'p', 's'); Dt.SetSystemId('');";
     assert!(hit(&format!("{emptied} Dt.WriteTo(T);")));

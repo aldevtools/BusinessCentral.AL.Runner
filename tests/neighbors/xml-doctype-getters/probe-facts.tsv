@@ -32,3 +32,5 @@ output	Format	corpus-pr3237:"XDTF Format"/SubsetOnly
 output	StrSubstNo	corpus-pr3237:"XDTF Format"/SubsetOnly
 output	Format 9	corpus-pr3237:"XDTF Format"/SubsetOnly
 output	Variant	corpus-pr3237:"XDTF Format"/SubsetOnly
+empty system identifier from	setter	corpus-pr3272:"XDTP Parts"/Create3_SetSystemIdEmptyIsWrittenEmpty
+empty system identifier from	argument	corpus-pr3272:"XDTP Parts"/Create3_EmptySystemIdArgumentIsWrittenEmpty
