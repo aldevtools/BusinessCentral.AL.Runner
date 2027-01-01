@@ -1,6 +1,7 @@
 // A name is: how the page got its record, what the test called before the Invoke, and the action (a OnAction, r RunObject).
 // Each log is what BC showed in the cell of the standalone probe "Given" that the comment names: the close event, the answer
-// of RunModal, GetRecord or the caller's record. The Keep_* rows have no cell: main's answer.
+// of RunModal, GetRecord or the caller's record. The Keep_* rows hold main's answer.
+// BC gives (local BC, 28 series): Keep_otherrow and Keep_repeater `Ec 3:7c4;a OK;g 3:7c4;`, Keep_runobject `Ec 2:7c4;`.
 codeunit 93573 "GV Cells"
 {
     Subtype = Test;

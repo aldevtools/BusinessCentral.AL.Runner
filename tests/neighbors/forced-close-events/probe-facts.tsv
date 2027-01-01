@@ -170,7 +170,7 @@ given run by	Page.RunModal with a record	corpus-pr3203:NO-CORPUS-CASE-YET standa
 given run by	Page.RunModal with a record as a statement	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Stmt_M g1_a
 given run by	trapped Page.Run with a record	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Trap_M g1_a
 given run by	trapped Run of a Page variable after SetRecord	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell TrapVar_M g1_a
-given run by	RunObject action or list card or relation lookup	NOT MEASURED main's answer
+given run by	RunObject action of a list	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_runobject of neighbor app review-r8
 given lookup mode	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given lookup mode	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell LookRec_M g1_a
 given SetTableView	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
@@ -189,7 +189,7 @@ given table	database	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given table	temporary	corpus-pr3203:"LT GPK Tests"/SR_T_none
 given action route	OnAction	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given action route	RunObject codeunit with TableNo	corpus-pr3203:"LT GPK Tests"/SR_D_r_none
-given action route	OnAction that leaves another row in Rec	NOT MEASURED main's answer
+given action route	OnAction that leaves another row in Rec	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_otherrow of neighbor app review-r8
 given calls on the page	GoToKey and Invoke	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given calls on the page	Next	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M next_a
 given calls on the page	Previous twice	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M prev2_a
@@ -202,7 +202,7 @@ given calls on the page	GoToKey then a read	corpus-pr3203:NO-CORPUS-CASE-YET sta
 given calls on the page	GoToKey then a write	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_X g1sv_a
 given calls on the page	a read without a move	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_R rd_a
 given repeater	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given repeater	yes	NOT MEASURED main's answer
+given repeater	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_repeater of neighbor app review-r8
 given close subscriber	yes	corpus-pr3203:"LT GPK Tests"/SR_BS_none
 given close subscriber	record triggers only	corpus-pr3203:"LT GPK Tests"/R_none
 given close subscriber	none	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Quiet g_a
@@ -213,3 +213,4 @@ given row position	apart from the deleted one	corpus-pr3203:"LT GPK Tests"/SR_D_
 given row position	beside the deleted one	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell D_a_g0
 given OnOpenPage moves Rec	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given OnOpenPage moves Rec	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell MvVar_M g1_a
+given run by	list card or relation lookup	NOT MEASURED main's answer
