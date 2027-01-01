@@ -16,6 +16,7 @@
 use super::pinned_shape::{PartStep, PinnedPart, TestCall, props_in};
 use super::*;
 use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
 
 /// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
 /// host whose only trigger is OnAfterGetRecord (:278), with fields of Rec and several parts (:261..:270); a ListPart with
@@ -187,7 +188,8 @@ impl Session {
     /// `TP PCF Filter History Tests`). `before` is the number of group 0 filters before the change. Measured, each into a
     /// view that holds a row:
     /// - the first call on the page sets its only filter, dropping the row or keeping it
-    ///   (Find_ClearedFilter_ReadShowsFirstRow, Middle_KeepingFilter_ReadShowsBike);
+    ///   (Find_ClearedFilter_ReadShowsFirstRow); keeping the row, or from a later row, on the part of
+    ///   `card_keeping_row_part` alone (Find_FilteredToFirstRow_ClearedFilter_ReadsFromStart, Middle_KeepingFilter_ReadShowsBike);
     /// - after that one, served, and a `First()`, the only filter is taken off (Find_ClearedFilter_FirstIsFirstRow and its
     ///   siblings); on the part of `card_keeping_row_part` also without the `First()`, or with a `SetValue` after it
     ///   (Find_SetValueUnderFilter_ClearedFilter_FirstIsFirstRow);
@@ -229,11 +231,29 @@ impl Session {
             return Ok(false);
         }
         Ok(match (first_filter, before, after) {
-            (true, 0, 1) => true,
+            // A kept row, and a start on a later row, are measured on the part of `card_keeping_row_part` alone.
+            (true, 0, 1) => self.card_keeping_row_part(st) || self.filter_dropped_the_first_row(st)?,
             (false, 1, 0) => true,
             (false, 1, 1) => part && every_part && self.card_keeping_row_part(st),
             _ => false,
         })
+    }
+
+    /// Whether the part stands on the row that was first before the test's filter, and the filter left that row out.
+    fn filter_dropped_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        if self.row_in_view(&rec, &key)?.is_some() {
+            return Ok(false);
+        }
+        let mut unfiltered = rec.borrow().working_copy();
+        unfiltered.filters.retain(|f| f.group != 0);
+        let probe = Rc::new(RefCell::new(unfiltered));
+        self.ret_used = true;
+        match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
+            Value::Boolean(true) => Ok(Self::same_key(&self.row_key(&probe)?, &key)),
+            _ => Ok(false),
+        }
     }
 
     /// The test's calls that tell the history of `card_part_filter_lands_at_start`, the running one last, reads left out: on a
@@ -252,7 +272,7 @@ impl Session {
             .collect()
     }
 
-    /// The part of `TP PCF Find Host`, among the parts `card_find_part` admits.
+    /// The shape of the part of `TP PCF Find Host`, among the parts `card_find_part` admits.
     fn card_keeping_row_part(&self, st: &St) -> bool {
         let (host, _) = Self::tree_root(st);
         let object = host.borrow().object as usize;
@@ -266,7 +286,8 @@ impl Session {
 
     /// An unlinked ListPart with OnFindRecord or OnNextRecord, alone on a Card or Document page that has no source table and
     /// no trigger, opened with OpenEdit by the test, in its primary key, ascending: the parts of corpus PR 3216
-    /// (`TP PCF Part Clear Filter Tests`, `CARD_FIND_PAGES`). The part control sets no property but ApplicationArea, its
+    /// (`TP PCF Part Clear Filter Tests`, `CARD_FIND_PAGES`) and corpus PR 3266 (`TP PCF Filter History Tests`). A Document
+    /// host and a stored table are each measured with the part of `TP PCF Find Host` alone. The part control sets no property but ApplicationArea, its
     /// controls none but ApplicationArea and Editable. Any other page keeps main's path.
     pub(super) fn card_find_part(&self, st: &St) -> Result<bool, Signal> {
         let [find, next, agr, agcr] = [
@@ -294,7 +315,12 @@ impl Session {
         if !plain_order || self.has_source(&host) {
             return Ok(false);
         }
+        let find_shape = find && next && !agr && self.view_filters_rows(st);
         for host_type in [ir::PageType::Card, ir::PageType::Document] {
+            let document = host_type == ir::PageType::Document;
+            if ((document || !part_temporary) && !find_shape) || (document && !part_temporary) {
+                continue;
+            }
             let pin = PinnedPart {
                 host_type,
                 part_temporary,
@@ -322,8 +348,18 @@ impl Session {
         };
         let object = st.borrow().object as usize;
         let list_part = self.engine().object_facts[object].page_type == Some(ir::PageType::Other("listpart".into()));
+        let plain_rec = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            !r.marked_only
+                && r.filters
+                    .iter()
+                    .all(|f| f.group == 0 || f.group == super::filter_enum::VIEW_GROUP)
+        };
         Ok(opened
             && plain_order
+            && plain_rec
+            && self.unextended_table(st)?
             && list_part
             && self.declares(st, "onfindrecord")
             && self.declares(st, "onnextrecord")
@@ -331,10 +367,14 @@ impl Session {
             && !self.declares(st, "onaftergetcurrrecord")
             && self.view_filters_rows(st)
             && self.page_declares_within(st, CARD_FIND_PAGES.part_triggers, CARD_FIND_PAGES.part_properties)
-            && page_of(&self.engine(), st)
-                .controls
-                .iter()
-                .all(|c| props_in(&c.props, &["applicationarea", "editable"])))
+            && page_of(&self.engine(), st).controls.iter().all(|c| {
+                let plain = match c.kind {
+                    ir::ControlKind::Repeater => true,
+                    ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
+                    _ => false,
+                };
+                plain && props_in(&c.props, &["applicationarea", "editable"])
+            }))
     }
 
     /// Whether the part control sets no property but ApplicationArea, and the controls of the part page none but

@@ -22,6 +22,23 @@ codeunit 50101 "NB Tests"
     [Test]
     procedure ServedDocument()
     var
+        Host: TestPage "NB View Document";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure DocumentPartWithoutView()
+    var
         Host: TestPage "NB Document";
         Log: Codeunit "NB Log";
         Seen: Text;

@@ -507,3 +507,16 @@ page 50122 "NB ReadOnly Card"
         }
     }
 }
+
+page 50123 "NB View Document"
+{
+    PageType = Document;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB View Part") { }
+        }
+    }
+}

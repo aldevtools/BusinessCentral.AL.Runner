@@ -759,6 +759,17 @@ impl Session {
             .is_some_and(|v| v.to_ascii_lowercase().contains("where"))
     }
 
+    /// Whether the table of the page's Rec has no table extension and no event subscriber.
+    pub(super) fn unextended_table(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = self.table(&self.page_rec(st))?.object as usize;
+        Ok(engine.program.objects[object]
+            .table
+            .as_ref()
+            .is_some_and(|x| x.extensions.is_empty())
+            && !engine.events.any_subscriber_of(object))
+    }
+
     /// Whether `part` and its host are pages as `pin` lists them, every fact required:
     /// - the host: a top-level page of `pin.host_type` that declares no property but the plain ones and no trigger outside
     ///   `pin.host_triggers`; its controls are fields of Rec without a trigger, groups and this one part (other parts with
@@ -834,12 +845,7 @@ impl Session {
         }
         let rec = self.page_rec(part);
         let table = self.table(&rec)?;
-        let table_object = table.object as usize;
-        let table_ok = engine.program.objects[table_object]
-            .table
-            .as_ref()
-            .is_some_and(|x| x.extensions.is_empty())
-            && !engine.events.any_subscriber_of(table_object);
+        let table_ok = self.unextended_table(part)?;
         let sorts_only = |view: Option<&str>| view.is_none_or(|v| !v.to_ascii_lowercase().contains("where"));
         let link = host_page.controls[idx].part_link.as_ref();
         let link_fields: Option<Vec<usize>> = match link {
