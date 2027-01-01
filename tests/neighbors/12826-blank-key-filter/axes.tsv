@@ -1,10 +1,13 @@
-# gate: al-vm/src/pages/blank_record.rs, blank_row_filters_measured and blank_record_held.rs, hold_key_filter_error
+# gate: al-vm/src/pages/blank_record_filters.rs, lands_by_filters, blank_record_stamps and end_filtered_landing
 page type	cells	List|ListPlus
 filtered field type	cells	Code|Integer|Boolean|Date FlowFilter
 filter allows	cells	one value|many values
 filter source	cells	caller record|SetTableView|SourceTableView|OnOpenPage|OnOpenPage filter group|two groups
 PopulateAllFields	cells	absent|true
 source table	cells	stored|temporary
-error raised by	cells	Error|failed Get|TestField|FieldError|divide by zero
-error raised in	cells	OnValidate|OnNewRecord|OnAfterGetCurrRecord|event subscriber
-open mode	cells	RunModal|Run|trap
+error raised by	cells	Error|failed Get|TestField|FieldError|divide by zero|duplicate Insert
+error raised in	cells	OnValidate|OnNewRecord|OnAfterGetCurrRecord|event subscriber|table extension trigger|page extension
+open mode	cells	RunModal|Run|trap|OpenEdit
+field class and filter group	cells	Normal group 0|FlowField, FlowFilter and group -1
+key order	cells	equals field order|differs from field order
+relation on the key	cells	none|plain|two, the second after the first OnValidate|if() arm by one key const

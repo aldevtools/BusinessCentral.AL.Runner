@@ -29,3 +29,15 @@ error raised in	event subscriber	corpus-pr3217:"BKF Tests"/ErrorInTheNewRecordEv
 open mode	RunModal	corpus-pr3217:"BKF Tests"/ErrorInNewRecordIsHeld
 open mode	Run	corpus-pr3217:"BKF Tests"/ErrorInAfterGetCurrRecordIsHeldUnderPageRun
 open mode	trap	corpus-pr3217:"BKF Tests"/ErrorHeldOnATrappedPageLeavesNoRow
+open mode	OpenEdit	corpus-pr3217:"BKM Err Tests"/ViewOpenEditNewRecord
+error raised by	duplicate Insert	corpus-pr3239:"BKN Tests"/ErrorCodesUnderRunModal
+error raised in	table extension trigger	corpus-pr3217:"BKM Err Tests"/RunModalTableExtension
+error raised in	page extension	corpus-pr3217:"BKM Err Tests"/RunModalPageExtension
+field class and filter group	Normal group 0	corpus-pr3217:"BKM Shape Tests"/FieldClassAndFilterGroup
+field class and filter group	FlowField, FlowFilter and group -1	corpus-pr3217:"BKM Shape Tests"/FieldClassAndFilterGroup
+key order	equals field order	corpus-pr3217:"BKM Shape Tests"/KeyOrderEqualsFieldOrder
+key order	differs from field order	corpus-pr3217:"BKM Shape Tests"/KeyOrderDiffersFromFieldOrderRunModal
+relation on the key	none	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+relation on the key	plain	corpus-pr3217:"BKF Tests"/KeyValueWithItsRelatedRowIsTaken
+relation on the key	two, the second after the first OnValidate	corpus-pr3217:"BKM Shape Tests"/SecondRelationAfterTheFirstOnValidate
+relation on the key	if() arm by one key const	corpus-pr3239:"BKN Tests"/RelationMissIsHeld

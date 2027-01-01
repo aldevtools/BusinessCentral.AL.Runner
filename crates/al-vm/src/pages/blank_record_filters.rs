@@ -1,5 +1,5 @@
 //! The blank record of a List or ListPlus without the new-row line, opened over an empty view that has filters (al-runner issue
-//! 12826, corpus PR 3217 tests/al-language/pages/blank-record-key-filter; assumption `blank-record-key-filter`).
+//! 12826, corpus PR 3217 and corpus PR 3239 tests/al-language/pages/blank-record-key-filter; assumption `blank-record-key-filter`).
 //! `blank_record.rs` owns the count of landings and calls in here through `lands_by_filters` and `land_filtered_record`.
 //!
 //! The one rule: `blank_record_stamps` names the values (single-value filters on Normal key fields, with PopulateAllFields on
@@ -13,7 +13,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, RelationShape, UNPINNED_ERROR};
 use al_ir::FieldClass;
 
-/// What the code of an error in the landing does to the open (corpus PR 3217 ErrorCodesUnderRunModal, ErrorCodesUnderPageRun,
+/// What the code of an error in the landing does to the open (corpus PR 3239 ErrorCodesUnderRunModal, ErrorCodesUnderPageRun,
 /// ErrorCodesOnATrappedPage).
 #[derive(Debug, PartialEq)]
 enum AtOpen {
@@ -167,7 +167,7 @@ impl Session {
             let s = st.borrow();
             (s.object as usize, s.modal && s.page_run.is_none())
         };
-        // The one missed relation whose code is measured here and nowhere else (RelationMissIsHeld, the if() arm). Any other
+        // The one missed relation whose code is measured here and nowhere else (corpus PR 3239 RelationMissIsHeld, the if() arm). Any other
         // missed relation without a pinned code is not measured.
         if e.code == UNPINNED_ERROR && e.raised_by.relation == Some(RelationShape::IfArmByOneKeyConst) {
             e.code = "DB:NothingInsideFilter".into();
@@ -201,7 +201,7 @@ impl Session {
         Err(Signal::Error(Box::new(e)))
     }
 
-    /// The name in `Page <name> has to close.`: the Caption, else the ENU text of CaptionML, else the page's name (corpus PR 3217
+    /// The name in `Page <name> has to close.`: the Caption, else the ENU text of CaptionML, else the page's name (corpus PR 3239
     /// CaptionMLNamesThePageThatHasToClose). `None`: a page with a caption in another language than ENU, not measured.
     fn name_of_closed_page(&self, object: usize) -> Option<String> {
         let page = &self.engine.program.objects[object];
