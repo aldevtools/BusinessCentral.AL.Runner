@@ -29,6 +29,17 @@ quote	double	corpus-pr3227:"XDL Declaration Tests"/Standalone_Yes
 quote	single	corpus-pr3227:"XDL Declaration Tests"/Standalone_SingleQuotedYes
 blank around equals and line breaks	none	corpus-pr3227:"XDL Declaration Tests"/Standalone_Maybe
 blank around equals and line breaks	present	corpus-pr3227:"XDL Declaration Tests"/Standalone_Place
+source bytes	UTF-16 stream	corpus-pr3227:"XDL Declaration Tests"/Utf16_Stream_Faults
+source bytes	UTF-16 stream with a byte order mark	corpus-pr3227:"XDL Declaration Tests"/Utf16_Stream_Faults
+line break or tab	CR	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeName
+line break or tab	CRLF	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeName
+line break or tab	LF	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeName
+line break or tab	tab	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeName
+line break or tab	two breaks	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeName
+break inside a value	CR or LF in version	corpus-pr3227:"XDL Declaration Tests"/Break_InVersion
+break inside a value	CR or LF in standalone	corpus-pr3227:"XDL Declaration Tests"/Break_InStandalone
+break inside a value	CR, CRLF, LF or tab in encoding	corpus-pr3227:"XDL Declaration Tests"/Break_InEncoding
+break inside a value	tab in standalone	NOT MEASURED main's answer is kept
 stream encoding name	absent	corpus-pr3227:"XDL Declaration Tests"/VersionAndStandalone
 stream encoding name	names the bytes	corpus-pr3227:"XDL Declaration Tests"/Standalone_Yes
 stream encoding name	empty	corpus-pr3227:"XDL Declaration Tests"/Encoding_Empty_Stream

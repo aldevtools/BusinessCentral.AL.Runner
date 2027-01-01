@@ -1,4 +1,16 @@
 NB XD Declaration::Attribute_NoBlank	ASSUMED xml-read-declaration
+NB XD Declaration::Break_AroundEquals	ASSUMED xml-read-declaration
+NB XD Declaration::Break_BeforeName	ASSUMED xml-read-declaration
+NB XD Declaration::Break_EmptyEncoding_Stream	ASSUMED xml-read-declaration
+NB XD Declaration::Break_InEncoding	ASSUMED xml-read-declaration
+NB XD Declaration::Break_InStandalone	ASSUMED xml-read-declaration
+NB XD Declaration::Break_InVersion	ASSUMED xml-read-declaration
+NB XD Declaration::Break_NoAttributes	ASSUMED xml-read-declaration
+NB XD Declaration::Break_NoBlank	ASSUMED xml-read-declaration
+NB XD Declaration::Break_TwoLines	ASSUMED xml-read-declaration
+NB XD Declaration::Break_Version	ASSUMED xml-read-declaration
+NB XD Declaration::Utf16_Stream_EmptyEncoding	ASSUMED xml-read-declaration
+NB XD Declaration::Utf16_Stream_Faults	ASSUMED xml-read-declaration
 NB XD Declaration::Attribute_Repeated	ASSUMED xml-read-declaration
 NB XD Declaration::Attribute_Unknown	ASSUMED xml-read-declaration
 NB XD Declaration::Encoding_Empty_Stream	ASSUMED xml-read-declaration
