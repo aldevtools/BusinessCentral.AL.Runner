@@ -4,7 +4,6 @@
 //! `run_codeunit_core`.
 use super::after_refused;
 use super::al_runner::run_unit;
-use super::carry_after::Unnamed;
 use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
     login_once_on_hub, own_session_id, thaw_held,
@@ -801,7 +800,6 @@ fn run_codeunit_inner(
         },
         baseline,
         after_refusal: Default::default(),
-        moved: moved_objects(moved.as_ref()),
     };
     let mut opened = start.open(&mut session, scratch, &perturb, false);
     // Microsoft's login code refused where only System Application's login memos made it decide (`login::decide`): the
@@ -1603,10 +1601,10 @@ fn run_codeunit_inner(
     // What a test that did not pass leaves is not pinned there (the file header of corpus:"LT QU Codeunit A"). Under a runner's TestIsolation =
     // Disabled a failed test leaves what it committed and nothing else (corpus PR 735, the file header of corpus:"LT SD Isol Commit Reader",
     // IsolProbeReader.Codeunit.al:113-120 R3): only a test that was not run leaves something not known.
-    if let Some(from) = carried_from {
+    if let Some(start) = carried_from {
         carry_disabled(
             &mut session,
-            (from, (al_runner_object, &|| start.scratch(scratch, &perturb))),
+            start,
             runner_disabled.then_some(scratch.runner),
             &out,
             (engine, lowered),
@@ -1705,16 +1703,12 @@ fn not_run_after_panic(
     }
 }
 
-/// What `not_run_link.rs` `own_reach_that_bounds` asks of the run beside `changes_from`: its runner codeunit, and a
-/// session at the codeunit's start state.
-type OwnReach<'a> = (Option<usize>, &'a dyn Fn() -> Option<super::not_run_link::AtStart>);
-
 /// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
 /// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    ((start, rollbacks_at_start), (al_runner, at_start)): ((al_vm::Baseline, u64), OwnReach),
+    (start, rollbacks_at_start): (al_vm::Baseline, u64),
     runner: Option<Option<usize>>,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1757,36 +1751,17 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let mut unnamed = Unnamed::default();
+    let mut unbounded = false;
     let partial = unfinished.is_some() || after_refused.is_some();
-    // A test runner's own triggers are not in the own reach: it keeps the full one.
-    let own = |own_reach, known: fn(&_, &_) -> bool| match runner_disabled {
-        true => None,
-        false => super::not_run_link::own_reach_that_bounds(
-            session,
-            (engine, lowered),
-            own_reach,
-            known,
-            (changes_from, al_runner),
-            at_start,
-        ),
-    };
-    let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
-    if let Some((reach, measured)) = &reach {
-        // The tables the codeunit names bound what it left, unless a routine may write one it does not name.
-        let writes_unnamed = |r| super::not_run_link::writes_unbounded(engine, lowered, object, r);
-        if unfinished.is_some() && routines.clone().any(writes_unnamed) {
-            unnamed = match *measured {
-                true => Unnamed::Only(reach.writes.clone()),
-                false => Unnamed::Any,
-            };
-        }
+    let reach = partial.then(|| super::not_run_link::full_reach(engine, lowered, object));
+    if let Some(reach) = &reach {
         let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
+            unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
@@ -1797,7 +1772,7 @@ fn carry_disabled(
     let changeable = match &reach {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some((reach, _)) => super::not_run_link::storage_changeable(engine, lowered, reach),
+        Some(reach) => super::not_run_link::storage_changeable(engine, lowered, reach),
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
@@ -1824,7 +1799,7 @@ fn carry_disabled(
             BTreeSet::new()
         },
         tables,
-        unnamed,
+        unbounded,
         unfinished,
         storage_why,
         unpinned: left.unpinned,
@@ -1980,16 +1955,6 @@ struct Start<'a> {
     baseline: Option<&'a al_vm::Baseline>,
     /// The `after_refusal` of the last [`Start::open`]: [`Start::scratch`] opens the same way.
     after_refusal: std::cell::Cell<bool>,
-    /// The SingleInstance codeunits whose instances an earlier codeunit handed on; `None`: a manual binding with them.
-    moved: Option<BTreeSet<usize>>,
-}
-
-/// [`Start::moved`] of the single instances `moved`.
-fn moved_objects(moved: Option<&al_vm::single_track::MovedSingles>) -> Option<BTreeSet<usize>> {
-    match moved {
-        Some(m) if m.has_bindings() => None,
-        m => Some(m.into_iter().flat_map(|m| m.objects()).collect()),
-    }
 }
 
 /// The steps that make a test codeunit's session and bring it to its login, besides the restore of the install
@@ -2050,22 +2015,19 @@ impl Start<'_> {
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
-    /// could not run) and those an earlier codeunit left not known. `None` when a manual binding of an earlier codeunit moved
-    /// into the codeunit's session, or the open did not end. What the open relied on marks every later codeunit's tests through its own open.
-    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<super::not_run_link::AtStart> {
-        let moved = self.moved.clone()?;
+    /// could not run). `None` when single instances of an earlier codeunit moved into the codeunit's session, or the open
+    /// did not end. What the open relied on marks every later codeunit's tests through its own open.
+    fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<(Session, BTreeSet<u32>)> {
+        if self.steps.moved_in {
+            return None;
+        }
         let s = &self.steps;
         let mut session = session_on(s.engine, session_host(scratch), s.own_session, self.baseline, None);
         scratch.flags.apply(&mut session);
         let (skipped, (company_open, _)) =
             (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
-        let mut watched = with_skipped(company_open.watched().iter(), &skipped);
-        watched.extend(scratch.leak.iter().flat_map(|l| &l.unknown.tables));
-        Some(super::not_run_link::AtStart {
-            session,
-            watched,
-            moved,
-        })
+        let watched = with_skipped(company_open.watched().iter(), &skipped);
+        Some((session, watched))
     }
 
     /// `held_login::carried_marks` of the codeunit's session, without the carry mark where `held_login::mark_carried`
@@ -2226,9 +2188,11 @@ pub(crate) struct Carried {
     /// (`chain_walk.rs` `known_run`). The tables earlier links left stay known: a later link writes only its own
     /// `tables`.
     pub unknown: BTreeSet<u32>,
-    /// What a link that did not run to its end may have written beside the tables it names. Such a table counts as not
-    /// known when it is in `tables`, those later links add included (`carry_after/unnamed.rs` `unknown_tables`).
-    pub unnamed: Unnamed,
+    /// `tables` do not bound what a link that did not run to its end left (`not_run_link::writes_unbounded`: a part of
+    /// its reach is not known or writes a table not known statically, such as through a RecordRef), or a discovery pass
+    /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
+    /// those later links add included (`carry_after.rs` `follow`): main's answer.
+    pub unbounded: bool,
     /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
     /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub storage: al_vm::StorageSet,
@@ -2273,7 +2237,7 @@ impl Carried {
             tables: BTreeSet::new(),
             unfinished: None,
             unknown: BTreeSet::new(),
-            unnamed: Unnamed::default(),
+            unbounded: false,
             storage: Default::default(),
             unpinned: Default::default(),
             storage_by_reach: false,

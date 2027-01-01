@@ -584,11 +584,6 @@ impl MovedSingles {
     pub fn has_bindings(&self) -> bool {
         !self.bindings.is_empty()
     }
-
-    /// The SingleInstance codeunits whose instances move.
-    pub fn objects(&self) -> impl Iterator<Item = usize> + '_ {
-        self.singletons.keys().copied()
-    }
 }
 
 impl Session {

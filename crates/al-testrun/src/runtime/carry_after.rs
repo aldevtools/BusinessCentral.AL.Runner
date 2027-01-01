@@ -21,10 +21,6 @@
 use super::run::Carried;
 use super::*;
 use std::collections::BTreeSet;
-pub(crate) use unnamed::Unnamed;
-use unnamed::unknown_tables;
-
-mod unnamed;
 
 /// What a carry left, for `Unit::leak`.
 #[derive(Debug, Default)]
@@ -74,7 +70,7 @@ impl<'a> Refused<'a> {
 
 /// A codeunit that comes after the chain member that left a carry (with what the members before it left): what of the
 /// carry its run looks at and why that can be refused.
-pub(super) struct After {
+pub(super) struct After<'c> {
     /// The stores the carry changed, number sequences and isolated storage apart: a run that made a call of one of these
     /// kinds counts as reading what the carry left ([`After::read_storage`]). The two stores are separate in the runner and
     /// a call reads only its own, so a run of the other kind reads nothing of the carry (`al_vm::StorageKinds`).
@@ -85,8 +81,9 @@ pub(super) struct After {
     /// A discovery pass that did not run to its end left the carry, and the codeunit's static reach can touch number
     /// sequences or isolated storage (`Carried::storage_by_reach`): it counts as reading them whatever its run called.
     storage_by_reach: bool,
-    /// The tables of the carry whose rows are not known ([`unknown_tables`]).
-    unknown: BTreeSet<u32>,
+    /// The tables of the carry whose rows are not known (`Carried::unknown`; all of them when it is unbounded,
+    /// `Carried::unbounded`).
+    unknown: &'c BTreeSet<u32>,
     storage_why: Option<String>,
     unfinished: Option<String>,
     after_refused: Option<super::after_refused::Step>,
@@ -97,10 +94,10 @@ pub(super) struct After {
     served: bool,
 }
 
-impl After {
+impl<'c> After<'c> {
     /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left (`carry.hub_disabled`: every hub writer of it ran
     /// under Disabled isolation).
-    pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &Carried, oi: usize, leg: u8) -> Self {
+    pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &'c Carried, oi: usize, leg: u8) -> Self {
         After {
             storage: carry.storage.clone(),
             unpinned: carry.unpinned.clone(),
@@ -251,8 +248,8 @@ pub(super) enum Ran {
 
 /// What a link that left `left` carries on to the later links after `before`, what the links before it in its suite
 /// left. What it changed after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a
-/// known run (`ran`); what the links before them left stays known (`Carried::unknown`). What a link before may have
-/// written without naming it counts for the tables of this one too (`Carried::unnamed`, [`unknown_tables`]).
+/// known run (`ran`); what the links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded
+/// (`Carried::unbounded`): every table it names counts as not known ([`After::new`]).
 pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     let (known_run, can_change, takes_numbers) = match ran {
         Ran::Known => (true, al_vm::StorageKinds::NONE, false),
@@ -266,7 +263,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     }
     left.unknown.extend(before.unknown.iter().copied());
     left.tables.extend(before.tables.iter().copied());
-    left.unnamed.merge(&before.unnamed);
+    left.unbounded |= before.unbounded;
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
@@ -335,11 +332,16 @@ pub(super) fn widen_changed(changeable: al_vm::StorageKinds, mut set: al_vm::Sto
     set
 }
 
+/// The tables of `carry` whose rows are not known.
+fn unknown_tables(carry: &Carried) -> &BTreeSet<u32> {
+    if carry.unbounded { &carry.tables } else { &carry.unknown }
+}
+
 /// What `carry` left, for `Unit::leak`.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| {
         let unknown = al_vm::started_open::UnknownState {
-            tables: unknown_tables(c),
+            tables: unknown_tables(c).clone(),
             storage: c.unpinned.clone(),
         };
         Arc::new(Left {
@@ -535,7 +537,7 @@ mod tests {
     }
 
     /// After a discovery pass that did not run to its end, what it left is not bounded by any table (`not_known`,
-    /// `Unnamed::Any`): a link that ran after it and read nothing of it still wrote from a state that is not
+    /// `Carried::unbounded`): a link that ran after it and read nothing of it still wrote from a state that is not
     /// known, so a later codeunit that reads what that link wrote is refused, as on main (review of al-runner PR 10241,
     /// finding H1). One that reads a table no link wrote runs.
     #[test]

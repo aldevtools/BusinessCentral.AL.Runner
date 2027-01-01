@@ -39,19 +39,15 @@
 //! `write_raises_no_global_event`, which accepts the SingleInstance caches the ask fills in the dropped session) and
 //! made no NumberSequence or IsolatedStorage call; the own reach is known ([`own_reach_known`]: it writes no table not
 //! known statically, no global the ask can read and no session state other than number sequences and isolated
-//! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner and the
-//! tables the company opens of its started sessions changed. Any other shape, and a codeunit refused before it started
-//! (no session), keeps the full reach.
-//! A SingleInstance instance an earlier codeunit handed on is not in the scratch session, so an ask that reads a global
-//! of one does not count ([`AtStart::moved`]).
+//! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
+//! shape, a codeunit that ran in part (`run.rs` `carry_disabled`) and one refused before it started (no session) keep the
+//! full reach.
 //! What the company opens of the started sessions changed counts by name, however far the codeunit ran ([`note_opened`]).
 //! What a codeunit that ran in part and can start a session names counts too when a company open can change it
-//! ([`open_changes`]). One that stopped before its tests starts none outside Disabled isolation, and under it keeps the
-//! full reach.
+//! ([`open_changes`]). What only the open names keeps main's answer (issue 12163).
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
-//! ([`writes_unbounded`], `Carried::unnamed`). The own reach of a codeunit, when it is measured, bounds it: a table that
-//! only a company open names, and that a whole earlier codeunit wrote, then keeps main's answer (issue 12163).
+//! ([`writes_unbounded`], `Carried::unbounded`).
 //!
 //! What a chain codeunit that was not run as a whole leaves for the later codeunits (`not_run_link`):
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
@@ -60,7 +56,6 @@
 //! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`, `note_opened`.
 
 use super::blocked::tables_touched;
-use super::carry_after::Unnamed;
 use super::run::Carried;
 use super::written::{
     ReachFacts, ReachIndex, call_reach_facts, reach_facts, reach_with_related_rows, state,
@@ -172,9 +167,15 @@ fn leaves_unfollowed(f: &ReachFacts) -> bool {
 /// static reach (tests, handler functions, OnRun, with the subscribers of the database events when it writes a table) can
 /// change, both when a part of that reach is not known or not followed (`state::MAY_LEAVE`).
 pub(super) fn changeable_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> StorageKinds {
+    storage_changeable(engine, lowered, &full_reach(engine, lowered, oi))
+}
+
+/// The full static reach of codeunit `oi`: its tests, the handler functions they name and its OnRun, with the subscribers of
+/// the database events and of the related rows of a Rename ([`reach_with_related_rows`]). Only for answers that take tables
+/// and stores off what the codeunit may have changed: a reach that is too wide then keeps main's answer.
+pub(super) fn full_reach(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> ReachFacts {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let reach = reach_with_related_rows(&engine.events, lowered, &index, &link_roots(lowered, oi, false), true);
-    storage_changeable(engine, lowered, &reach)
+    reach_with_related_rows(&engine.events, lowered, &index, &link_roots(lowered, oi, false), true)
 }
 
 /// [`changeable_storage`] of reach `f`, with the stores it only reads that a company open can change ([`open_changes`]).
@@ -221,7 +222,7 @@ fn writes_bounded(f: &ReachFacts) -> bool {
 
 /// Whether routine `r` of object `oi` may write a table that neither its reach nor its record slots name
 /// ([`writes_bounded`]): the tables a carry names for it when it did not run to its end (`blocked::tables_touched`) do
-/// not bound what it left (`Carried::unnamed`).
+/// not bound what it left (`Carried::unbounded`).
 pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, r: usize) -> bool {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     !writes_bounded(&reach_facts(&engine.events, lowered, &index, oi, r))
@@ -234,62 +235,25 @@ pub(super) fn writes_unbounded(engine: &Arc<al_vm::Engine>, lowered: &Lowered, o
 /// codeunit that is neither SingleInstance nor `EventSubscriberInstance = Manual`, and when it writes one it reads no
 /// global of a SingleInstance codeunit (which could hand it an instance that codeunit holds).
 fn own_reach_known(own: &ReachFacts, lowered: &Lowered) -> bool {
-    own_reach_followed(own, lowered)
-        && held_globals(own, lowered).is_empty()
-        && own.state_writes & state::TRANSACTION_TYPE == 0
-}
-
-/// Whether an own reach (without the database events) is known up to the state [`asks_all_off`] sees the ask read: as
-/// [`own_reach_known`], but it may write SingleInstance globals ([`held_globals`]) and set the transaction type. A
-/// global of a codeunit with `EventSubscriberInstance = Manual` is not seen: its bound instance runs without a read of one.
-fn own_reach_followed(own: &ReachFacts, lowered: &Lowered) -> bool {
+    let facts = |o: usize| al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties);
+    let held = |o: usize| {
+        let f = facts(o);
+        f.single_instance || f.manual_subscriber
+    };
+    let reads_single = own.globals_read.iter().any(|&(o, _)| facts(o).single_instance);
     writes_bounded(own)
-        && (own.globals_written.iter()).all(|&(o, _)| !object_facts(lowered, o).manual_subscriber)
-        && own.state_writes & !(STORAGE | state::TRANSACTION_TYPE) == 0
+        && own.globals_written.iter().all(|&(o, _)| !held(o))
+        && (own.globals_written.is_empty() || !reads_single)
+        && own.state_writes & !STORAGE == 0
 }
 
-fn object_facts(lowered: &Lowered, o: usize) -> al_ir::ObjectFacts {
-    al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties)
-}
-
-/// The SingleInstance globals a setup subscriber has to read to see a global reach `own` wrote: those `own` writes, and
-/// when it writes a global of a codeunit that is not SingleInstance those it reads (one could hold that instance).
-fn held_globals(own: &ReachFacts, lowered: &Lowered) -> BTreeSet<al_vm::single_track::GlobalKey> {
-    let single = |g: &&(usize, usize)| object_facts(lowered, g.0).single_instance;
-    let mut held: BTreeSet<_> = own.globals_written.iter().filter(single).copied().collect();
-    if held.len() < own.globals_written.len() {
-        held.extend(own.globals_read.iter().filter(single));
-    }
-    held
-}
-
-/// A session at the start state of a codeunit (`run.rs` `Start::scratch`).
-pub(super) struct AtStart {
-    pub session: al_vm::Session,
-    /// The tables whose rows are not known there, or whose read refuses or marks a test.
-    pub watched: BTreeSet<u32>,
-    /// The SingleInstance codeunits whose instances an earlier codeunit handed on: `session` does not hold them.
-    pub moved: BTreeSet<usize>,
-}
-
-/// Asks scratch session `s` the `Global Triggers` setup of each table that `own` writes: `true` when every write of them
-/// raises no event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no
-/// NumberSequence or IsolatedStorage call, neither read nor set the transaction type, read none of `held` before writing
-/// it ([`held_globals`]) and no global of `moved`, read or wrote none of these tables and none of `watched` (the tables a test of the run session
-/// is watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
-fn asks_all_off(
-    AtStart {
-        session: s,
-        watched,
-        moved,
-    }: &mut AtStart,
-    tables: &BTreeSet<u32>,
-    held: &BTreeSet<al_vm::single_track::GlobalKey>,
-) -> bool {
-    s.store_mut().watch(tables.union(watched).copied().collect());
+/// Asks scratch session `s` the `Global Triggers` setup of each of `tables`: `true` when every write of them raises no
+/// event (`write_raises_no_global_event`) and the asks changed no row, hit no assumption, made no NumberSequence or
+/// IsolatedStorage call, read or wrote none of `tables` and none of `watched` (the tables a test of the run session is
+/// watched for, `run.rs` `Start::scratch`), and took no answer again that was made from one of them.
+fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>, watched: BTreeSet<u32>) -> bool {
+    s.store_mut().watch(tables.union(&watched).copied().collect());
     s.start_counting_storage_calls();
-    s.track_single_instances();
-    s.transaction_type_used();
     let from = s.store_mut().change_counter();
     take_hit_bits();
     let off = tables.iter().all(|&t| s.write_raises_no_global_event(t));
@@ -297,100 +261,47 @@ fn asks_all_off(
         && s.storage_calls().is_empty()
         && s.store_mut().watch_hits().is_empty()
         && s.store_mut().watch_again().is_empty()
-        && !s.transaction_type_used()
-        && (s.single_out()).is_some_and(|o| !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0)))
         && take_hit_bits() == HitBits::EMPTY
 }
 
-/// `own`, the own reach (without the database events) of a codeunit that ran in `session`, when that is all it can
-/// leave: `known` accepts the reach, the run changed no other table since `changes_from` than the Test Runner's tables
-/// al-runner writes for its runner codeunit `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the
-/// codeunit's start state) answers that none of its writes raises a `Global Triggers` event ([`asks_all_off`]). Else
-/// `None`: the full reach counts. The codeunit's own code, OnRun included, may not touch the runner's tables
-/// (`al_runner.rs` `Steps::rows_touched`), and every codeunit gets its own rows.
-///
-/// A session the codeunit started opened the company first. Of the subscribers of that open only what they changed in this
-/// run counts, not what their code names (issue 12163): the tables they changed count as written, and the setup may not
-/// read them.
-pub(super) fn own_reach_that_bounds(
-    session: &mut al_vm::Session,
-    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
-    mut own: ReachFacts,
-    known: fn(&ReachFacts, &Lowered) -> bool,
-    (changes_from, runner): (u64, Option<usize>),
-    scratch: impl FnOnce() -> Option<AtStart>,
-) -> Option<ReachFacts> {
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    if !known(&own, lowered) {
-        return None;
-    }
-    own.writes = index.changed_tables(lowered, &own);
-    let changed = session.store_mut().tables_changed_since(changes_from);
-    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let opened = &session.changed_by_started_opens().tables;
-    let counted = |t: &u32| own.writes.contains(t) || runner_rows.contains(t) || opened.contains(t);
-    if !changed.iter().all(counted) {
-        return None;
-    }
-    let held = held_globals(&own, lowered);
-    let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|mut at| {
-        at.watched.extend(opened);
-        asks_all_off(&mut at, &own.writes, &held)
-    });
-    take_hit_bits();
-    add_hit_bits(kept);
-    own.writes.extend(opened);
-    quiet.then_some(own)
-}
-
-/// What a codeunit under Disabled isolation that ran in part can leave otherwise than BC's run of it did: its full static
-/// reach when that is bounded and changes no other state, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
-/// `true` with it; without that the full reach. Both with the subscribers of the related rows of a Rename
-/// ([`reach_with_related_rows`]): the answer only takes tables and stores off what the codeunit may have changed, and a
-/// table that only this reach names is not added (`carry_after/unnamed.rs`).
-pub(super) fn partial_reach(
-    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
-    oi: usize,
-    own: impl FnOnce(ReachFacts, fn(&ReachFacts, &Lowered) -> bool) -> Option<ReachFacts>,
-) -> (ReachFacts, bool) {
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let roots = link_roots(lowered, oi, false);
-    let reach = |database_events| reach_with_related_rows(&engine.events, lowered, &index, &roots, database_events);
-    let full = reach(true);
-    if writes_bounded(&full) && full.state_writes & state::MAY_LEAVE == 0 {
-        return (full, false);
-    }
-    match own(reach(false), own_reach_followed) {
-        Some(own) => (own, true),
-        None => (full, false),
-    }
-}
-
 /// At the end of the run of chain codeunit `oi` that left nothing known (no [`Carried`]), while a chain walk asks
-/// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that is all it can leave
-/// ([`own_reach_that_bounds`]). Else notes nothing: the full reach counts.
+/// ([`STOPPED`]): notes the writes of its own reach ([`link_roots`] of `onrun_only`) when that reach is known, the run
+/// changed no other table since `changes_from` than the Test Runner's tables al-runner writes for its runner codeunit
+/// `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the codeunit's start state) answers that none
+/// of them raises a `Global Triggers` event ([`asks_all_off`]). Else notes nothing: the full reach counts. The codeunit's
+/// own code, OnRun included, may not touch the runner's tables (`al_runner.rs` `Steps::rows_touched`), and every
+/// codeunit gets its own rows.
 pub(crate) fn note_stopped(
     session: &mut al_vm::Session,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
     (oi, onrun_only): (usize, bool),
     (changes_from, runner): (u64, Option<usize>),
-    scratch: impl FnOnce() -> Option<AtStart>,
+    scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
 ) {
     let asked = STOPPED.with(|s| s.borrow().is_some());
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
         return;
     }
-    let roots = link_roots(lowered, oi, onrun_only);
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots = link_roots(lowered, oi, onrun_only);
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
-    let ran = (changes_from, runner);
-    if let Some(own) = own_reach_that_bounds(session, (engine, lowered), own, own_reach_known, ran, scratch) {
+    let changed = session.store_mut().tables_changed_since(changes_from);
+    let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
+    let writes = index.changed_tables(lowered, &own);
+    let other_changed = changed.difference(&runner_rows).any(|t| !writes.contains(t));
+    if !own_reach_known(&own, lowered) || other_changed {
+        return;
+    }
+    let kept = take_hit_bits();
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &writes, watched));
+    take_hit_bits();
+    add_hit_bits(kept);
+    if quiet {
         let own = OwnWrites {
             onrun_only,
             storage: storage_changed(&own),
-            writes: own.writes,
+            writes,
         };
         STOPPED.with(|s| s.borrow_mut().get_or_insert_default().own = Some(own));
     }
@@ -449,7 +360,7 @@ pub(super) fn not_run_link(
         .filter(|s| s.onrun_only == onrun_only);
     let own = own.map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
-    // name is not (`Carried::unnamed`).
+    // name is not (`Carried::unbounded`).
     let (mut tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
         let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
@@ -503,7 +414,7 @@ pub(super) fn not_run_link(
         baseline: None,
         unknown: tables.clone(),
         tables,
-        unnamed: Unnamed::any_if(unbounded),
+        unbounded,
         unfinished: Some(reason.clone()),
         unpinned: left.clone(),
         storage_why: (!left.is_empty()).then_some(reason),

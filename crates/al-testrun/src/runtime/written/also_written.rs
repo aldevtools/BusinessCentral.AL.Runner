@@ -5,8 +5,8 @@
 //! rewrites (al-vm `events_a_rename_raises`, assumption `rename-raises-related-row-events`), a Rename in the session company
 //! none. Which company a record names is not known statically: an earlier codeunit can have left another one in any object
 //! that outlives it. So no walk enters those subscribers but [`reach_with_related_rows`], which enters all of them. It is
-//! for the questions whose answer only takes a table or store off what a codeunit may have changed (`not_run_link.rs`; for
-//! the tables `carry_after/unnamed.rs` makes that hold): entering too many there keeps the wider answer.
+//! for the questions whose answer only takes a table or store off what a codeunit may have changed (`not_run_link.rs`
+//! `full_reach`, `open_changes`): entering too many there keeps the wider answer.
 
 use super::{AlsoWritten, BTreeSet, Lowered, ObjKind, ReachFacts, ReachIndex, Rec, Step, Walk, ops};
 use al_builtins::record_op::RecordOp;

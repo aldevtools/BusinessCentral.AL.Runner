@@ -166,7 +166,6 @@ impl Session {
     /// - once the transaction has started, [`Self::set_after_start`] says what a set does.
     pub(crate) fn current_transaction_type(&mut self, args: &[Value]) -> Result<Value, Signal> {
         use al_builtins::describe::Describe;
-        self.tx.type_used.set(true);
         let new = match args.first() {
             None | Some(Value::Null) => return Ok(Value::Option(self.transaction_type_seen()?, type_members())),
             Some(Value::Option(t, _)) => *t,
@@ -620,14 +619,8 @@ impl Session {
     /// (record/TxTypeUpdateReport.al TxU21 to TxU26 and TxU34 to TxU38, `commit-keeps-transaction-type`;
     /// session-system/TxTypeNextTestMethod.al TxN01 to TxN12, `transaction-type-carries-to-next-test`).
     pub(crate) fn transaction_type_seen(&self) -> Result<i32, Signal> {
-        self.tx.type_used.set(true);
         al_builtins::assumptions::add_hit_bits(self.tx.type_origin.marks);
         Ok(self.tx.transaction_type)
-    }
-
-    /// Whether AL code read or set the transaction type since the last call of this.
-    pub fn transaction_type_used(&self) -> bool {
-        self.tx.type_used.take()
     }
 
     /// A Commit keeps the type. At Update that is pinned (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit, and Update the

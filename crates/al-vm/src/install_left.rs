@@ -466,7 +466,6 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         phase: _,
         transaction_type: _,
         type_origin: _,
-        type_used: _,
         test_ended,
         runner_tx_rolled_back,
         lock_timeout: _,
