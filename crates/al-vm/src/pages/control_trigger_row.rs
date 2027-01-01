@@ -323,7 +323,11 @@ impl Session {
         let plain = st.borrow().mode == PageMode::View
             && (st.borrow().parts.is_empty() && st.borrow().hidden_parts.is_empty()
                 || !list && self.has_one_unlinked_list_part(st));
-        let placed = if rule == Rule::Refuses { self.order_measured(st) } else { plain };
+        let placed = if rule == Rule::Refuses {
+            self.order_measured(st)
+        } else {
+            plain
+        };
         let measured = placed && self.triggers_measured(st, rule, list, editable);
         Ok(measured.then_some(rule))
     }
@@ -393,7 +397,7 @@ impl Session {
             return false;
         }
         // OnModifyRecord of the page: Q15 records, H7_B5 refuses. Of an extension: H2_L10 refuses. Either one on a Card that
-        // refuses, without parts, over temporary rows, with OpenView: corpus-pr3224:"LT CRN Tests"/CR_DM_Next.
+        // refuses, without parts, over temporary rows, with OpenView: corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next.
         let card = || {
             !list
                 && rule == Rule::Refuses
@@ -540,9 +544,10 @@ impl Session {
         Ok(None)
     }
 
-    /// The frozen page: it refused a move off its changed row and has not closed since. Nothing the test does ends this, not a
-    /// second change of the row, a filter, a sort or a CurrPage.SaveRecord (corpus-pr3224:"LT CRN Tests"/LR_DM_Close,
-    /// LR_DU_Close, CR_AU_Close, LR_ASC_Next); only the next open of the page starts afresh ([`Self::forget_changed_row`]).
+    /// The frozen page: it refused a move off its changed row. A second change of the row, a filter, a sort or a
+    /// CurrPage.SaveRecord does not end this (corpus-pr3224:"LT CRN Tests"/LR_DM_Close, LR_DU_Close, CR_AU_Close,
+    /// LR_ASC_Next); the read an Update asks for (`frozen_page.rs`) and the next open of the page do
+    /// ([`Self::forget_changed_row`]).
     pub(super) fn holds_refused_row(st: &St) -> bool {
         matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused)
     }

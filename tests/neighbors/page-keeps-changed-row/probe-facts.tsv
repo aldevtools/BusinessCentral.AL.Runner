@@ -163,3 +163,75 @@ frozen step after second change	Next	corpus-pr3224:"LT FZP Tests"/TempView_Modif
 frozen step after second change	Close	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Close
 frozen second change trigger	OnDrillDown	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Next
 ModifyAllowed, Editable, OnModifyRecord	false,true,declared	corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next
+frozen update page	card with OnAfterGetRecord	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update row	second	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update change	cA	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update method	U	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update step	FH	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update step	N	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update step	C	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update step	FE	corpus-pr3253:"LT FZS Tests"/A_cA_U_FE
+frozen update step	FM	corpus-pr3253:"LT FZS Tests"/A_cA_U_FM
+frozen update step	KE	corpus-pr3253:"LT FZS Tests"/A_cA_U_KE
+frozen update step	KM	corpus-pr3253:"LT FZS Tests"/A_cA_U_KM
+frozen update step	SX	corpus-pr3253:"LT FZS Tests"/A_cA_U_SX
+frozen update step	P	corpus-pr3253:"LT FZS Tests"/A_cA_U_SX
+frozen update step	SY	corpus-pr3253:"LT FZS Tests"/A_cA_U_SY
+frozen update change	cD	corpus-pr3253:"LT FZS Tests"/A_cD_F_FO
+frozen update method	F	corpus-pr3253:"LT FZS Tests"/A_cD_F_FO
+frozen update step	FO	corpus-pr3253:"LT FZS Tests"/A_cD_F_FO
+frozen update page	list without record triggers	corpus-pr3253:"LT FZS Tests"/L_cA_U_FE
+frozen update page	list with OnAfterGetRecord	corpus-pr3253:"LT FZS Tests"/G_cA_U_FE
+frozen update step	L	corpus-pr3253:"LT FZS Tests"/G_cA_U_NL
+frozen update step	KO	corpus-pr3253:"LT FZS Tests"/G_cA_U_NKO
+frozen update step	GO	corpus-pr3253:"LT FZS Tests"/G_cA_U_NGO
+frozen update step	FN	corpus-pr3253:"LT FZS Tests"/A_cA_U_FN
+frozen update step	FP	corpus-pr3253:"LT FZS Tests"/A_cA_U_FP
+frozen update step	SK	corpus-pr3253:"LT FZS Tests"/A_cA_U_SK
+frozen update step	SF	corpus-pr3253:"LT FZS Tests"/A_cA_U_SF
+frozen update step	NEW	corpus-pr3253:"LT FZS Tests"/A_cA_U_NEW
+frozen update step	OK	corpus-pr3253:"LT FZS Tests"/A_cA_U_OK
+frozen update row	last	corpus-pr3253:"LT FZS Tests"/A4_cD_F_N
+frozen update method	S	corpus-pr3253:"LT FZS Tests"/A_cD_S_N
+frozen update page	card with OnInsertRecord	corpus-pr3253:"LT FZS Tests"/I_cD_S_N
+frozen update step	F	corpus-pr3253:"LT FZS Tests"/L_cA_U_F
+frozen update change	c0	corpus-pr3253:"LT FZS Tests"/G_c0_S_N
+frozen update method	X	corpus-pr3253:"LT FZS Tests"/G_cA_X_N
+frozen update change	cM	corpus-pr3253:"LT FZS Tests"/G_cM_U_N
+frozen update change	cO	corpus-pr3253:"LT FZS Tests"/G_cO_U_N
+frozen update change	cK	corpus-pr3253:"LT FZS Tests"/G_cK_U_N
+frozen update source table	temporary	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update ModifyAllowed	false	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update rows	4	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update key	one Integer field	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update open mode	OpenView	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update app	test app	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update OnModifyRecord	-	NOT MEASURED
+frozen update OnAfterGetCurrRecord	-	NOT MEASURED
+frozen update SetAscending	-	NOT MEASURED
+frozen update page	card, OnInsertRecord returns false	corpus-pr3253:"LT FZT Tests"/J_cD_S_N
+frozen update page	list, OnInsertRecord returns true	corpus-pr3253:"LT FZT Tests"/M_cD_S_N
+frozen update page	card, OnInsertRecord in a page extension	corpus-pr3253:"LT FZT Tests"/E_cD_S_N
+frozen update step	SE	corpus-pr3253:"LT FZT Tests"/A_cA_U_SE
+frozen update filter before the freeze	1..4	corpus-pr3253:"LT FZT Tests"/Af_cA_U_SE
+frozen update step	S4	corpus-pr3253:"LT FZT Tests"/Af_cA_U_S4
+frozen update step	K4	corpus-pr3253:"LT FZT Tests"/A_cA_U_K4
+frozen update step	F4	corpus-pr3253:"LT FZT Tests"/A_cA_U_F4
+frozen update open mode	OpenEdit	corpus-pr3253:"LT FZT Tests"/Ae_cA_U_N
+frozen update rows	30	corpus-pr3253:"LT FZT Tests"/Gb_cA_U_N
+frozen update step	K25	corpus-pr3253:"LT FZT Tests"/Gb_cA_U_K25
+frozen update step	K3	corpus-pr3253:"LT FZT Tests"/G_cA_U_K3GO
+frozen update step	K2	corpus-pr3253:"LT FZT Tests"/G_cA_U_NK2
+frozen update step	DN	corpus-pr3253:"LT FZT Tests"/G_cA_U_DN
+frozen update page	list with Editable = false	corpus-pr3253:"LT FZT Tests"/W_cA_U_N
+frozen update page	list, OnAfterGetRecord in a page extension	corpus-pr3253:"LT FZT Tests"/H_cA_U_N
+frozen update page	list sorted by a second key	corpus-pr3253:"LT FZT Tests"/Q_cA_U_N
+frozen update step	K1	corpus-pr3253:"LT FZT Tests"/Q_cA_U_K1
+frozen update page	list with a list part	corpus-pr3253:"LT FZT Tests"/V_cA_U_N
+frozen update page	list over database rows	corpus-pr3253:"LT FZT Tests"/D_cA_U_N
+frozen update TestPage.Edit or View after the refusal	-	NOT MEASURED
+frozen update a list part with rows or triggers	-	NOT MEASURED
+frozen update a database source table on a card	-	NOT MEASURED
+frozen update source table	database	corpus-pr3253:"LT FZT Tests"/D_cA_U_N
+frozen update order of rows	primary key ascending	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
+frozen update order of rows	second key ascending, temporary List with OnAfterGetRecord alone	corpus-pr3253:"LT FZT Tests"/Q_cA_U_N

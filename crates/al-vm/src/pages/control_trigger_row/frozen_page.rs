@@ -193,7 +193,10 @@ impl Session {
             self.read_frozen_row(st)?;
             let missed = matches!(answer, Ok(Some(Value::Boolean(false))) | Err(_));
             if missed
-                && matches!(m, PageMethod::GoToKey | PageMethod::GoToRecord | PageMethod::FindFirstField)
+                && matches!(
+                    m,
+                    PageMethod::GoToKey | PageMethod::GoToRecord | PageMethod::FindFirstField
+                )
                 && !self.is_list_page(st)
             {
                 self.walk_rows_back_to_this(st)?;
@@ -207,10 +210,8 @@ impl Session {
     fn gone_row_read_by_extension(&mut self, st: &St) -> Result<bool, Signal> {
         const GET: &str = "onaftergetrecord";
         let rec = self.page_rec(st);
-        let by_extension = rec.borrow().temporary
-            && self.is_list_page(st)
-            && !self.declares(st, GET)
-            && self.ext_declares(st, &[GET]);
+        let by_extension =
+            rec.borrow().temporary && self.is_list_page(st) && !self.declares(st, GET) && self.ext_declares(st, &[GET]);
         Ok(by_extension && self.gate_read(|s| s.stored_row(&rec))?.is_none())
     }
 

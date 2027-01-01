@@ -38,3 +38,23 @@ frozen step	cells	refused move|Next|Previous|First|Last|GoToKey held row|GoToKey
 frozen second change	cells	assigned|modified|modified with the same value|modified through another variable|CurrPage.SaveRecord|deleted, temporary row|deleted, database row|renamed
 frozen step after second change	cells	Next|Close
 frozen second change trigger	cells	OnDrillDown
+# gate: al-vm/src/pages/control_trigger_row/frozen_page.rs, save_or_update_on_frozen_page, order_measured, step_on_frozen_page, read_frozen_row
+frozen update page	cells	card with OnAfterGetRecord|list without record triggers|list with OnAfterGetRecord|card with OnInsertRecord|card, OnInsertRecord returns false|list, OnInsertRecord returns true|card, OnInsertRecord in a page extension|list with Editable = false|list, OnAfterGetRecord in a page extension|list sorted by a second key|list with a list part|list over database rows
+frozen update row	cells	second|last
+frozen update change	rule
+frozen update method	cells	U|F|S|X
+frozen update step	cells	FH|N|C|FE|FM|KE|KM|SX|P|SY|FO|L|KO|GO|FN|FP|SK|SF|NEW|OK|F|SE|S4|K4|F4|K25|K3|K2|DN|K1
+frozen update source table	cells	temporary|database
+frozen update ModifyAllowed	cells	false
+frozen update rows	no-shape	the only count the gate reads is whether a List holds more rows than one load (Last keeps the answer of main there)
+frozen update key	no-shape	the gate does not read the key of the source table
+frozen update open mode	rule
+frozen update app	no-shape	BC does not tell the app of the page apart (CLAUDE.md rule 3)
+frozen update OnModifyRecord	no-shape	the gate runs the OnModifyRecord of the page or an extension and reads no fact of it
+frozen update OnAfterGetCurrRecord	no-shape	only is_list_with_get_record_alone reads it, and such a List keeps the answer of a page without this rule
+frozen update SetAscending	no-shape	the gate reads the order the record has, not the call that set it (order of rows)
+frozen update filter before the freeze	no-shape	the gate does not read the filters of the page
+frozen update TestPage.Edit or View after the refusal	no-shape	BC crashes there, no answer is known and the step runs on the frozen page
+frozen update a list part with rows or triggers	no-shape	the gate asks whether a part is there; the rows and triggers of the part are not read
+frozen update a database source table on a card	no-shape	the gate reads the source table (source table) and the page type apart
+frozen update order of rows	cells	primary key ascending|second key ascending, temporary List with OnAfterGetRecord alone

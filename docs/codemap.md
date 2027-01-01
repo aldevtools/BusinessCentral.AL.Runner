@@ -183,6 +183,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/` (191 files): Page test client (ADR-012). Entry: `page_call`.
 - `pages/action_save.rs`: Client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/control_trigger_row.rs`: Row a control trigger changed. Entry: `hold_changed_row`.
+- `pages/control_trigger_row/frozen_page.rs`: Page that refused a move off its row. Entry: `step_on_frozen_page`.
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/expr_set_value.rs`: expression control after `New`. Entry: `control_set_value_or_refuse`.
