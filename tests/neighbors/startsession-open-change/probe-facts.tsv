@@ -64,15 +64,15 @@ company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/Op
 company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/InitFails_Modify_Commit
 company open of the session	a subscriber reads the changed row	corpus-pr3267:"LT SOC Tests"/OpenFails_ReadsTheChangedRow
 end of the session	Error with a literal before a Commit	corpus-pr3267:"LT SOC Tests"/SessionFailsBeforeACommit_Function_Commit
-record that holds the FlowField	marked	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Mark_Before and Mark_After
-record that holds the FlowField	MarkedOnly	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: MarkedOnly_Before and MarkedOnly_After
-route of the FlowField read	CalcFields	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Mark_Before and Mark_After
+record that holds the FlowField	marked	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
+record that holds the FlowField	MarkedOnly	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedOnlyRecord_BeforeTheModify and FlowField_OfAMarkedOnlyRecord
+route of the FlowField read	CalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
 route of the FlowField read	SetAutoCalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_AutoCalc_AfterTheModify
-route of the FlowField read	sort by the FlowField	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: SortOnly_Before and SortOnly_After
-route of the FlowField read	FieldRef.CalcField of a temporary record	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: TempRef_Before and TempRef_After
-route of the FlowField read	FieldRef.CalcField of a stored record	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Ref_Before and Ref_After
-route of the FlowField read	a page control	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: TempPage_Before and TempPage_After
-route of the FlowField read	a page control	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Page_Before and Page_After
-FlowField the formula reads on the way	none	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Mark_Before and Mark_After
-FlowField the formula reads on the way	in a condition on a source row	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Cond_Before and Cond_After
-FlowField the formula reads on the way	in a field() condition	local BC probe of the 28 series minor 5, standalone, not in corpus PR 3267 yet: Field_Before and Field_After
+route of the FlowField read	sort by the FlowField	corpus-pr3267:"LT SOC Tests"/FlowField_SortByIt_BeforeTheModify and FlowField_SortByIt_AfterTheModify
+route of the FlowField read	FieldRef.CalcField of a temporary record	corpus-pr3267:"LT SOC Tests"/FlowField_FieldRef_OfATemporaryRecord_BeforeTheModify and FlowField_FieldRef_OfATemporaryRecord
+route of the FlowField read	FieldRef.CalcField of a stored record	corpus-pr3267:"LT SOC Tests"/FlowField_FieldRef_OfAStoredRecord_BeforeTheModify and FlowField_FieldRef_OfAStoredRecord
+route of the FlowField read	a page control	corpus-pr3267:"LT SOC Tests"/FlowField_OnATemporaryPage_BeforeTheModify and FlowField_OnATemporaryPage
+route of the FlowField read	a page control	corpus-pr3267:"LT SOC Tests"/FlowField_OnAPage_BeforeTheModify and FlowField_OnAPage
+FlowField the formula reads on the way	none	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
+FlowField the formula reads on the way	in a condition on a source row	corpus-pr3267:"LT SOC Tests"/FlowField_BySourceCondition_BeforeTheModify and FlowField_BySourceCondition
+FlowField the formula reads on the way	in a field() condition	corpus-pr3267:"LT SOC Tests"/FlowField_ByFieldCondition_BeforeTheModify and FlowField_ByFieldCondition
