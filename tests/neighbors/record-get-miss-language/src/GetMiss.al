@@ -1,5 +1,6 @@
 // The text of a failed Record.Get under another GlobalLanguage. Served_* expect what BC 28.5 writes (corpus PR 2924,
 // StartedSessionHostValuesTests.al). Main_* are shapes nobody measured: they keep the English text.
+// Codeunit isolation has an app of its own: record-get-miss-language-codeunit-isolation.
 table 50100 "NB GM Row"
 {
     DataClassification = SystemMetadata;
@@ -200,22 +201,6 @@ codeunit 50110 "NB GM Tests"
         Row.PK := 'NOPE';
         asserterror Row.Modify();
         Lib.Expect('The NB GM Row does not exist. Identification fields and values: PK=''NOPE''');
-    end;
-}
-
-codeunit 50112 "NB GM Codeunit Isolation Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Codeunit;
-
-    [Test]
-    procedure Main_OtherIsolation()
-    var
-        Lib: Codeunit "NB GM Lib";
-    begin
-        GlobalLanguage(1031);
-        Lib.ExpectText(Lib.Miss(), 'The NB GM Row does not exist. Identification fields and values: PK=''NOPE''');
     end;
 }
 
