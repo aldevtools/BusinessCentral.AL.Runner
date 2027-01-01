@@ -10,6 +10,8 @@ use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
+mod frozen_page;
+
 /// The page trigger that a save of the row runs.
 const MODIFY: &str = "onmodifyrecord";
 
@@ -83,6 +85,10 @@ pub struct ChangedRow {
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
     is_stored: bool,
+    /// On the frozen page (`frozen_page.rs`): the running trigger saved the row through CurrPage.
+    page_saved: bool,
+    /// On the frozen page: a CurrPage.Update waits for its read of the row.
+    update_asked: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -160,9 +166,8 @@ impl Session {
     /// (corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First, P01_AE_Modify_First, P01_LU_Modify_First).
     pub(super) fn hold_changed_row(&mut self, st: &St, before: &mut RowBefore, m: PageMethod) -> Result<bool, Signal> {
         let watch = std::mem::replace(&mut self.pages.trigger_row, std::mem::take(&mut before.outer));
-        // A frozen page ([`Self::holds_refused_row`]): nothing a trigger does ends it or is read again.
         if Self::holds_refused_row(st) {
-            return Ok(true);
+            return self.trigger_ended_on_frozen_page(st, watch.modified, m);
         }
         let page_saved = st.borrow().saves_asked != before.saves_asked;
         let changed = self.trigger_changed_row(st, before);
@@ -221,6 +226,8 @@ impl Session {
             phase: Phase::Shown,
             refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
             is_stored,
+            page_saved: false,
+            update_asked: false,
         }))
     }
 
@@ -492,7 +499,7 @@ impl Session {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
         if Self::holds_refused_row(&st) {
-            return self.step_on_refused_row(&st, op, recv, args);
+            return self.step_on_frozen_page(&st, op, recv, args);
         }
         // An action of the page (its code does not run) and SetFilter (the filter is not set): cells H6_L09_Held_Action, CR_Held_X,
         // CR_Held_FILX.
@@ -533,20 +540,6 @@ impl Session {
     /// LR_DU_Close, CR_AU_Close, LR_ASC_Next); only the next open of the page starts afresh ([`Self::forget_changed_row`]).
     pub(super) fn holds_refused_row(st: &St) -> bool {
         matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused)
-    }
-
-    /// CurrPage.SaveRecord on a frozen page stores the row and runs OnModifyRecord of the page and its extensions, although
-    /// ModifyAllowed is false; the page stays frozen.
-    pub(super) fn save_record_on_frozen_page(&mut self, st: &St) -> Result<(), Signal> {
-        assume(Assumption::PageKeepsRowOfControlTrigger);
-        let rec = self.page_rec(st);
-        let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, MODIFY, vec![]))?;
-        if keep != Some(false) {
-            self.reset_table_globals(&rec)?;
-            self.modify_page_row(st, &rec, false)?;
-        }
-        st.borrow_mut().dirty = false;
-        Ok(())
     }
 
     /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
@@ -598,6 +591,10 @@ impl Session {
             (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {
                 "OK" => Value::Null,
                 "View" if !self.is_list_page(st) => Value::Null,
+                // BC crashes here; main refuses the step after a change that the drill-down did not store.
+                "Edit" | "View" if (st.borrow().changed_row.as_ref()).is_some_and(|h| h.refuses_other_steps) => {
+                    return unsupported(modify_denied::DRILL_DOWN_UNSAVED);
+                }
                 _ => return Ok(None),
             },
             _ => return Ok(None),

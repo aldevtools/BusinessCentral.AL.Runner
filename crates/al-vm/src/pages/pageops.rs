@@ -766,9 +766,6 @@ impl Session {
             self.refuse_host_ask_beside_hidden_part(st)?;
             st.borrow_mut().save_record_called = true;
             st.borrow_mut().saves_asked += 1;
-            if Self::holds_refused_row(st) {
-                return self.save_record_on_frozen_page(st).map(|()| Value::Null);
-            }
             self.save_record_on_code_inserted_line(st)?;
         }
         // CurrPage.SaveRecord() in the OnValidate of a part's control changes neither Rec nor xRec of the stored row; a new
@@ -1290,6 +1287,7 @@ impl Session {
             // `Close()` of a Page variable whose modal page closed: after its handler failed (corpus:"LT Closed Close Tests"/Close_AfterModalClosed
             // Close_AfterModalClosed) and after it closed with OK (corpus:"LT P82 Page Var"/AfterRunModal_Members).
             // So does `CurrPage.Close()` in OnOpenPage of a Card over no table opened with OpenEdit (`no_source_close_in_open_ignored`).
+            PageMethod::Close if method.recv() == PageRecv::Page && Self::holds_refused_row(st) => Ok(Value::Null),
             PageMethod::Close if method.recv() == PageRecv::Page && self.close_does_nothing(st) => self.ask_held(st),
             // In a Page-typed PageHandler of Page.Run the handler's Close does nothing: no trigger, and the handler goes on
             // (corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_Close `handler;closed;`).
@@ -1390,6 +1388,9 @@ impl Session {
                 // A hidden part's Update records and saves nothing (`hidden_part_update.rs`).
                 if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
                     return Ok(Value::Null);
+                }
+                if Self::holds_refused_row(st) {
+                    return self.save_or_update_on_frozen_page(st, method, save);
                 }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
