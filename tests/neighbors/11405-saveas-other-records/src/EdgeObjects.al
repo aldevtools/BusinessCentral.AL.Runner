@@ -36,6 +36,19 @@ enum 50307 "SOR Color"
     value(1; Blue) { }
 }
 
+xmlport 50308 "SOR Taker"
+{
+    schema
+    {
+        textelement(Root) { }
+    }
+
+    procedure Take(Other: Record "SOR Other"; var RecRef: RecordRef)
+    begin
+        RecRef.GetTable(Other);
+    end;
+}
+
 report 50319 "SOR NoItem"
 {
     trigger OnInitReport()
@@ -76,6 +89,8 @@ report 50318 "SOR Init"
         case Mode.Get() of
             'error':
                 Error('init failed');
+            'empty error':
+                Error('');
             'record error':
                 Row.Get(4711);
             'zero':
@@ -109,6 +124,8 @@ report 50320 "SOR Init NoPage"
         case Mode.Get() of
             'error':
                 Error('init failed');
+            'empty error':
+                Error('');
             'record error':
                 Row.Get(4711);
             'zero':

@@ -137,6 +137,40 @@ codeunit 50324 "SOR Edge Tests"
     end;
 
     [Test]
+    procedure InitEmptyError_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('empty error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitEmptyError_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('empty error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure InitEmptyError_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('empty error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitEmptyError_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('empty error');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
     procedure NoItem_Xml_RefOther_Static_Used()
     begin
         Prepare('');
@@ -318,6 +352,134 @@ codeunit 50324 "SOR Edge Tests"
         Prepare('');
         RecRef.Close();
         RecRef.Open(Database::Integer);
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    // A RecordRef from a record a procedure of an XmlPort took by value, whose view the runtime does not know.
+    local procedure ViewOfACopy()
+    var
+        Other: Record "SOR Other";
+        Taker: XmlPort "SOR Taker";
+    begin
+        Other.SetCurrentKey(Id);
+        Other.Ascending(false);
+        Other.FilterGroup(10);
+        Other.SetRange(Id, 1);
+        Other.FilterGroup(0);
+        Taker.Take(Other, RecRef);
+    end;
+
+    [Test]
+    procedure CopiedView_NoLayout_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_NoLayout_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Report.SaveAs(Report::"SOR NoLayout", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure CopiedView_NoLayout_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR NoLayout";
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_NoLayout_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR NoLayout";
+    begin
+        Prepare('');
+        ViewOfACopy();
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure CopiedView_Rdlc_Html_RefOther_Static_Used()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_Rdlc_Html_RefOther_Static_Statement()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Html, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure CopiedView_Rdlc_Html_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Rdlc";
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_Rdlc_Html_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Rdlc";
+    begin
+        Prepare('');
+        ViewOfACopy();
+        SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure CopiedView_Word_Xml_RefOther_Static_Used()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_Word_Xml_RefOther_Static_Statement()
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure CopiedView_Word_Xml_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Word";
+    begin
+        Prepare('');
+        ViewOfACopy();
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure CopiedView_Word_Xml_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Word";
+    begin
+        Prepare('');
+        ViewOfACopy();
         SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef);
         Finish('returned');
     end;

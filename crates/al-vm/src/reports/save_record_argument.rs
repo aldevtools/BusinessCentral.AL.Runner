@@ -132,7 +132,6 @@ impl Session {
         if seen {
             return Ok(None);
         }
-        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
         Ok(Some(NotRead { table, marks }))
     }
 
@@ -291,7 +290,7 @@ impl Session {
 
 /// The errors of OnInitReport the cells raise: `Error('text')` and a record that is not found.
 fn init_error_is_measured(e: &AlError) -> bool {
-    save_trigger_error::literal_error(e) || e.code == "DB:RecordNotFound"
+    (save_trigger_error::literal_error(e) && !e.message.is_empty()) || e.code == "DB:RecordNotFound"
 }
 
 /// A record as the pinned calls hand it over: of a database table, without a filter, a mark or another view.
