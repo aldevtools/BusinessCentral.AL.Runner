@@ -3,8 +3,10 @@ result of the TryFunction	rule
 callee is a TryFunction	rule
 nested in the arguments of another used TryFunction	cells	no
 source of the error in the argument	cells	unset interface
-use of the unset interface	rule
-argument source	cells	variable|array element|procedure result
+place of the use	rule
+use of the interface	rule
+object that holds the TryFunction	rule
+argument source	cells	variable|array element|procedure result|result of a method called through an interface
 argument source interface	cells	the parameter's own
 parameter type	cells	interface
 parameter passing	cells	by value

@@ -42,3 +42,35 @@ Try Argument Repro::UnsetInterface_IsTrapped_InIf	ASSUMED unassigned-interface-r
 NB TA Tests::Nested_InPlain	ASSUMED unassigned-interface-read
 NB TA Tests::Nested_Statement	ASSUMED unassigned-interface-read
 NB TA Tests::Nested_ThroughProcedure	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_OnUnset	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_OnUnsetLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_PlainLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_PlainLaterRaises	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnset	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnsetLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnsetLaterRaises	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Page_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Page_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Query_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Query_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Report_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Report_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Table_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Table_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::XmlPort_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::XmlPort_Own	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_AndArgumentUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_AssignedArgumentUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_CallOnUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_InIfNot	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_IndexFromUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_IntoVariable	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_ProcedureResultUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_ProcedureTakesUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_RecordIndexFromUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_UnsetBeforeArgumentCalls	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_Contains	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_InUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_IndexOf	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_LastIndexOf	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_Remove	ASSUMED unassigned-interface-read
