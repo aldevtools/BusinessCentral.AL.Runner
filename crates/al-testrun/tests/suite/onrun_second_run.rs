@@ -778,16 +778,28 @@ fn what_a_later_codeunit_finds_after_such_an_on_run_is_flagged() {
             IsolatedStorage.Set('L', 'x', DataScope::Module)
         else
             IsolatedStorage.Set('M', 'x', DataScope::Module);"#;
+    // The reader declares no isolation either: our run puts the codeunits under Disabled ("OS Reads Later") before the others.
+    let run_plain = |on_run: &str, body: &str| {
+        let objects = format!(
+            "codeunit 50904 \"OS Reads Plain\" {{ Subtype = Test;
+                [Test] procedure PlainReads() var V: Text; begin {body} end; }}"
+        );
+        Case {
+            properties: "",
+            on_run,
+            members: &reads(""),
+            objects: &objects,
+            ..Default::default()
+        }
+        .run()
+    };
     for (key, want) in [("L", "x"), ("M", "absent"), ("N", "absent")] {
-        let o = run_later(true, "", on_run, &reads(""), &expect(key, want));
-        passes_by_second_run(&o, "LaterReads");
+        passes_by_second_run(&run_plain(on_run, &expect(key, want)), "PlainReads");
     }
-    let o = run_later(true, "", on_run, &reads(""), "");
-    passes_by_one_run(&o, "LaterReads");
+    passes_by_one_run(&run_plain(on_run, ""), "PlainReads");
     // An OnRun that names no key an earlier codeunit changed leaves its reader as it was.
     let own = "IsolatedStorage.Set('L', 'x', DataScope::Module);";
-    let o = run_later(true, "", own, &reads(""), &expect("N", "absent"));
-    passes_by_one_run(&o, "LaterReads");
+    passes_by_one_run(&run_plain(own, &expect("N", "absent")), "PlainReads");
 }
 
 /// BC runs OnRun twice whatever isolation the codeunit declares: the toggle of a key that an earlier codeunit set leaves
