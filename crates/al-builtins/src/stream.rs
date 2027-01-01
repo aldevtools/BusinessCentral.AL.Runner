@@ -1025,6 +1025,8 @@ pub struct InState {
     pub ended_by_read_text: bool,
     /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
+    /// The Unicode decoder the variable keeps (`stream_text_reader`).
+    pub reader: crate::stream_text_reader::TextReader,
 }
 
 impl InState {
