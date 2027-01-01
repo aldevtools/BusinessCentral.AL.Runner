@@ -1,6 +1,6 @@
 //! `field(F)` of a SubPageLink with F a FlowFilter of the host: the part takes the host's filter on F, not the blank value of F
-//! (al-runner issue 12101, assumption `subpagelink-host-flowfilter`). The corpus pins the Enum cells (corpus PR 2919, "XA HXT
-//! Tests" Flow_* and FlowFilter_*); corpus PR 2983, "XA FFL Tests", measures Code, Date, Integer and Enum.
+//! (al-runner issue 12101, assumption `subpagelink-host-flowfilter`). Measured, not pinned yet: corpus PR 2919, "XA HXT
+//! Tests" Flow_* and FlowFilter_* (Enum), and corpus PR 2983, "XA FFL Tests" (Code, Date, Integer and Enum).
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -100,6 +100,83 @@ page 50905 "SPF Date Card"
             part(Box; "SPF Part")
             {
                 SubPageLink = Id = field(Id), "Date Filter" = field("Date Filter");
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
+codeunit 50905 "SPF Log"
+{
+    SingleInstance = true;
+    procedure Add() begin Calls += 1; end;
+    procedure Reset() begin Calls := 0; end;
+    procedure Get(): Integer begin exit(Calls); end;
+    var Calls: Integer;
+}
+
+page 50906 "SPF Act Card"
+{
+    PageType = Card;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        area(FactBoxes)
+        {
+            part(Box; "SPF Part")
+            {
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+                ApplicationArea = All;
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearDim)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange("Dim Filter");
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+
+page 50907 "SPF Find List"
+{
+    PageType = ListPart;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content) { repeater(R) { field(Id; Rec.Id) { ApplicationArea = All; } } }
+    }
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "SPF Log";
+    begin
+        Log.Add();
+        exit(Rec.Find(Which));
+    end;
+}
+
+page 50908 "SPF Find Card"
+{
+    PageType = Card;
+    SourceTable = "SPF Host";
+    layout
+    {
+        area(Content) { field(Id; Rec.Id) { ApplicationArea = All; } }
+        area(FactBoxes)
+        {
+            part(Rows; "SPF Find List")
+            {
+                SubPageLink = "Dim Filter" = field("Dim Filter");
                 ApplicationArea = All;
             }
         }
@@ -225,6 +302,67 @@ codeunit 50904 C
         P.Filter.SetFilter("Dim Filter", 'D1');
         exit(Read());
     end;
+
+    procedure ClearedByHostAction(): Text
+    var
+        H: Record "SPF Host";
+        A: TestPage "SPF Act Card";
+        Before: Text;
+    begin
+        Open(H);
+        H.SetRange("Dim Filter", 'D1');
+        A.Trap();
+        Page.Run(Page::"SPF Act Card", H);
+        Before := A.Box.Total.Value();
+        A.ClearDim.Invoke();
+        exit(Before + '>' + A.Box.Total.Value() + '[' + A.Box.Filters.Value() + ']');
+    end;
+
+    procedure HostMovesEq(): Text
+    begin
+        exit(HostMoves('=D1'));
+    end;
+
+    procedure HostMovesOr(): Text
+    begin
+        exit(HostMoves('D1|D2'));
+    end;
+
+    procedure HostMovesNotEqual(): Text
+    begin
+        exit(HostMoves('<>D1'));
+    end;
+
+    local procedure HostMoves(Filter: Text): Text
+    var
+        H: Record "SPF Host";
+        F: TestPage "SPF Find Card";
+        Log: Codeunit "SPF Log";
+    begin
+        Open(H);
+        H.Id := 'I';
+        H.Insert();
+        H.Get('H');
+        H.SetFilter("Dim Filter", Filter);
+        F.Trap();
+        Page.Run(Page::"SPF Find Card", H);
+        F.Rows.Last();
+        Log.Reset();
+        F.Next();
+        exit(Format(Log.Get()) + ':' + F.Rows.Id.Value());
+    end;
+
+    procedure GroupMinusOne(): Text
+    var
+        H: Record "SPF Host";
+    begin
+        Open(H);
+        H.FilterGroup(-1);
+        H.SetFilter("Dim Filter", 'D1');
+        H.FilterGroup(0);
+        Page.Run(Page::"SPF Card", H);
+        exit(Read());
+    end;
 }
 "#;
 
@@ -271,6 +409,26 @@ fn integer_and_enum_filters_pass_too() {
 #[test]
 fn a_filter_set_on_the_open_page_reaches_the_part() {
     assert_eq!(run("SetOnTheOpenPage"), ("1[Id: H, Dim Filter: D1]".into(), true));
+}
+
+/// Removing the host's filter while the page is open is not measured: the part takes the blank value again, as on main.
+#[test]
+fn a_removed_host_filter_keeps_the_blank_value() {
+    assert_eq!(run("ClearedByHostAction").0, "1>100[Id: H, Dim Filter: '']");
+}
+
+/// The host's filter does not change as the host moves, so a part with OnFindRecord is not read again.
+#[test]
+fn an_unchanged_filter_keeps_the_parts_rows() {
+    for routine in ["HostMovesEq", "HostMovesOr", "HostMovesNotEqual"] {
+        assert_eq!(run(routine), ("0:I".into(), true), "{routine}");
+    }
+}
+
+/// Only filter groups 0 and 2 are measured.
+#[test]
+fn a_filter_in_group_minus_one_is_not_served() {
+    assert_eq!(run("GroupMinusOne"), ("100[Id: H, Dim Filter: '']".into(), false));
 }
 
 /// BC differs by version here (corpus PR 2983 Date_BlankValue: the 28 series passes the filter `''`, the 29 series none), so a
