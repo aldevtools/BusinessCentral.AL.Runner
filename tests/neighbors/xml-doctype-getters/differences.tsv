@@ -14,7 +14,7 @@ XDT Neighbors::Create2_SetSystemId	ASSUMED xml-document-type-optional-parts (cor
 XDT Neighbors::Create3_SetName	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::Create3_SetPublicId	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::Create3_SetSubset	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
-XDT Neighbors::AbsentGetterAfterCreate2AsStatementRaises	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::AbsentGetterAfterCreate2AsStatementRaises	PINNED corpus:"LT P142 DocType Args"/P142_Create_TwoArguments
 XDT Neighbors::TypeReadBackFromADocument	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::TypeThroughXmlNode	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
 XDT Neighbors::FiveCallsInADocumentWrite	ASSUMED xml-document-type-optional-parts (corpus PR 3237)

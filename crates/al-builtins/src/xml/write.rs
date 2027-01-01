@@ -430,7 +430,8 @@ impl Writer {
                         Plan::Skip
                     }
                 } else {
-                    if *args != 4 && public.as_deref() == Some("") {
+                    // Two arguments with '' are pinned (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments).
+                    if *args == 3 && public.as_deref() == Some("") {
                         crate::assumptions::assume(crate::assumptions::Assumption::XmlDocumentTypeOptionalParts);
                     }
                     node_types::doctype_markup(name, public.as_deref(), system.as_deref(), subset.as_deref())

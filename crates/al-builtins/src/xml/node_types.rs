@@ -435,11 +435,12 @@ pub(super) fn doctype_recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
 
 /// The getter of `property` of a document type made by `Create` with `args` arguments. A present property answers true;
 /// an absent one answers false where the result is used, and raises as a statement (corpus:"LT P83 DocType Create"/Create_NameOnly,
-/// Create_ThreeArguments). Only the raise of a type made with one or three arguments, and every member of one made with
-/// four, are pinned; the rest is assumption `xml-document-type-optional-parts`.
+/// Create_ThreeArguments). The statement form on one to three arguments is pinned (corpus:"LT P142 DocType Args"/
+/// P142_Getters_On_NewTypes_BeforeSetters, P142_Create_TwoArguments), and every member of a type made with four. A used
+/// result, and an empty value of three arguments, are assumption `xml-document-type-optional-parts`.
 fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Value) -> NResult {
     let raises = property.is_none() && !c.ret_used();
-    if args != 4 && !(raises && args != 2) {
+    if args != 4 && (c.ret_used() || (args == 3 && property.as_deref() == Some(""))) {
         assume(Assumption::XmlDocumentTypeOptionalParts);
     }
     match property {
@@ -474,11 +475,19 @@ doctype_get!(doctype_get_subset, XData::DocType { subset, args, .. } => (*args, 
 
 macro_rules! doctype_set {
     ($fname:ident, $field:ident, $check:expr, $value:expr) => {
-        pub(super) fn $fname(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+        pub(super) fn $fname(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
             let h = doctype_recv(r)?;
             let v = arg_text(a, 0)?;
             let check: fn(&str) -> Result<(), Signal> = $check;
-            check(&v)?;
+            if let Err(e) = check(&v) {
+                // `SetName('')` with a used result answers false on a type made with three arguments
+                // (corpus:"LT P142 DocType Args"/P142_Setters_On_ThreeArguments_EmptyValues).
+                let three = with(&h, |d| matches!(d, XData::DocType { args: 3, .. }));
+                if three && v.is_empty() && c.ret_used() {
+                    return Ok(Value::Boolean(false));
+                }
+                return Err(e);
+            }
             with(&h, |d| {
                 if let XData::DocType { $field, args, .. } = d {
                     if *args != 4 {
