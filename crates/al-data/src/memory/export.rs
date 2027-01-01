@@ -218,7 +218,11 @@ impl MemStore {
                 None => _ = self.emptied.remove(slot),
             }
         }
-        for (moved, stamp) in held.moves.iter().filter(|(((_, object), _), _)| tables.contains(object)) {
+        for (moved, stamp) in held
+            .moves
+            .iter()
+            .filter(|(((_, object), _), _)| tables.contains(object))
+        {
             self.moves.insert(moved.clone(), *stamp);
         }
         for object in tables.iter().filter(|t| held.written.contains(t)) {

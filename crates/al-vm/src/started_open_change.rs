@@ -15,7 +15,7 @@ use crate::Session;
 use crate::records::Rec;
 use crate::state::{ByTableCompany, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RecordState, RtType, Value};
 use al_data::SnapshotStore;
 use al_data::memory::MemStore;
 
@@ -42,6 +42,11 @@ impl TableReads {
 
 pub(crate) type ReadsByTable = ByTableCompany<TableReads>;
 
+/// Whether a Get on this record is one the cells run: on a record nothing was set on.
+pub(crate) fn plain_get(r: &RecordState) -> bool {
+    crate::records::plain_view(r) && r.filters.is_empty()
+}
+
 /// A changed row: its table (object id) and primary key.
 type HeldRow = (u32, Vec<Value>);
 
@@ -53,6 +58,8 @@ pub(crate) struct OpenChange {
     began: Option<(u64, (u64, u64))>,
     /// The session reached a changed table in a way no cell measured.
     reached: bool,
+    /// Profile and company of the session user's User Personalization row are the committed ones.
+    profile_committed: bool,
 }
 
 impl OpenChange {
@@ -93,7 +100,8 @@ impl Session {
             && locks.isolation_lock_tables.is_empty()
             && locks.recordref_locks.is_empty()
             && locks.find_for_updates.is_empty();
-        let nothing_else = self.store.tables_rolled_back_since(0) == tables
+        let nothing_else = self.tx.transaction_type == 0
+            && self.store.tables_rolled_back_since(0) == tables
             && !self.store.virtual_write_pending()
             && open.deferred_insert.is_none()
             && open.inconsistent.is_empty()
@@ -111,13 +119,18 @@ impl Session {
         if self.background_session || self.works_elsewhere() || self.started_open.change.is_some() {
             return None;
         }
+        let rows = self.open_change_rows()?;
+        let held = self.store.clone();
+        // Without a row profile and company read as blank or refuse, so a new row with blank ones changes no answer.
+        let profile = |s: &Session| s.personalization_of_session_user().unwrap_or_default();
+        let open_profile = profile(self);
+        al_data::Store::rollback(&mut self.store);
         let change = OpenChange {
-            rows: self.open_change_rows()?,
+            rows,
             began: None,
             reached: false,
+            profile_committed: profile(self) == open_profile,
         };
-        let held = self.store.clone();
-        al_data::Store::rollback(&mut self.store);
         // The outer window keeps the watch alive while `held_get_begin` closes the inner one: a savepoint the session goes
         // back to then still holds the watch its windows are in.
         self.store.watch_window(Default::default());
@@ -161,11 +174,17 @@ impl Session {
         self.started_open.change.as_ref().is_some_and(|c| {
             !self.opening_company
                 && c.began == Some((self.tx.ended, self.latest_selects))
+                && self.tx.transaction_type == 0
                 && self.tx.open.locked_tables.is_empty()
                 && !self.tx.open.locks.lock_tx
                 && self.tx.open.locks.lock_unpinned.is_none()
                 && (c.rows.iter()).any(|(t, k)| *t == table && crate::records::same_key(k, key))
         })
+    }
+
+    /// Whether the open change left profile and company of the session user as they are committed.
+    pub(crate) fn held_profile_is_committed(&self) -> bool {
+        self.started_open.change.as_ref().is_some_and(|c| c.profile_committed)
     }
 
     /// Before a Get of AL code on the Record `rec`: a measured read of a changed row does not count as reaching its table.
@@ -176,7 +195,7 @@ impl Session {
         }
         let measured = {
             let r = rec.borrow();
-            !r.temporary && r.company.is_none() && self.reads_held_row(r.table, key)
+            plain_get(&r) && self.reads_held_row(r.table, key)
         };
         if measured {
             let hit = self.store.watch_window_end().is_some();

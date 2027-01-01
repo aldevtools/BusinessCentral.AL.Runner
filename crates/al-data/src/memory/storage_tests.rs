@@ -104,6 +104,35 @@ fn a_view_without_rows_counts_nothing_and_leaves_the_store() {
     assert_eq!(order(&view).0, ["1", "10"]);
 }
 
+/// The open rows of one table come back over a store that went on without them (al-vm `started_open_change.rs`): a commit
+/// keeps them, a rollback goes back to the committed rows, and the other table keeps what was committed meanwhile.
+#[test]
+fn open_rows_laid_over_a_later_store_commit_and_roll_back() {
+    let t = int_table();
+    let mut other = int_table();
+    other.object = t.object + 1;
+    let of = |s: &MemStore, t: &TableDef, no: &str| s.get(&cx("C"), t, &code(no)).unwrap().is_some();
+    let mut s = store();
+    s.delete(&cx("C"), &t, &code("9")).unwrap();
+    s.insert(&cx("C"), &t, row("2", 1, 1)).unwrap();
+    let held = s.clone();
+    s.rollback();
+    s.insert(&cx("C"), &other, row("5", 1, 1)).unwrap();
+    s.commit();
+    let tables = [t.object].into();
+    let seen = |s: &MemStore| (of(s, &t, "9"), of(s, &t, "2"), of(s, &other, "5"));
+    assert_eq!(seen(&s), (true, false, true), "before");
+    let open = s.with_open_tables(&held, &tables);
+    assert_eq!(seen(&open), (false, true, true), "open");
+    assert_eq!(open.tables_rolled_back_since(0), tables, "only the held table is open");
+    let (mut kept, mut undone) = (open.clone(), open);
+    kept.commit();
+    kept.rollback();
+    assert_eq!(seen(&kept), (false, true, true), "committed");
+    undone.rollback();
+    assert_eq!(seen(&undone), (true, false, true), "rolled back");
+}
+
 // A table marked as written stays marked in every copy of the store: a clone, a frozen store each thread thaws, a store
 // rebuilt from its export, through a commit and a later rollback (al-vm `records/op_inner.rs`, al-runner issue 8981).
 #[test]

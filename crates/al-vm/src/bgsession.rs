@@ -7,7 +7,7 @@
 //! The runtime runs the session's codeunit to its end inside the call, on this `Session` with the state of a new session
 //! swapped in: no SingleInstance codeunits, no manual subscriptions, no handler functions, no filters of the global
 //! filter group, no last error, a transaction of its own and its own id. Whatever no probe measures is refused: a start
-//! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
+//! while the starting session holds a lock or an uncommitted write other than those `started_open_change.rs` serves, a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
 //! lists, and a session its codeunit starts that fails or gets a record or a Timeout. Its UI calls are refused as UI outside a
