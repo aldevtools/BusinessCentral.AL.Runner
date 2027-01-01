@@ -279,7 +279,7 @@ pub struct Workspace {
     /// when written) to (subscriber object, index in its `subscribers`). The platform codeunits, which no app need declare, are
     /// found here (`codeunit_subscribers`).
     subscribers_of: HashMap<(ObjKind, String), Vec<(usize, usize)>>,
-    /// Event subscribers of scanned objects by the publisher object their name names (`subscribers_of`).
+    /// Event subscribers of scanned objects by publisher object; `scanned_subscriber_publishers` decides the objects.
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
@@ -913,7 +913,7 @@ impl Workspace {
             let o = &self.objects[i];
             for (si, sub) in o.subscribers.iter().enumerate() {
                 let kind = ObjKind::from_keyword(&sub.publisher_kind);
-                for p in self.scanned_subscriber_publishers(o.file, kind, &sub.publisher) {
+                for p in self.scanned_subscriber_publishers(o.file, kind, sub) {
                     self.subscribers_by_publisher.entry(p).or_default().push((i, si));
                 }
                 let name = sub.publisher.join(".").to_lowercase();
@@ -1014,8 +1014,8 @@ impl Workspace {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
     }
 
-    /// Subscribers (object, index in its `subscribers`) of scanned objects that name `publisher` as their publisher (see
-    /// `scanned_subscriber_publishers`).
+    /// Subscribers (object, index in its `subscribers`) of scanned objects indexed under `publisher`;
+    /// `scanned_subscriber_publishers` decides the objects.
     pub fn subscribers_of(&self, publisher: usize) -> Vec<(usize, usize)> {
         self.subscribers_by_publisher
             .get(&publisher)

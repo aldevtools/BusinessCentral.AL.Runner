@@ -379,8 +379,9 @@ pub enum Gate {
     /// BC 28 (corpus:"LT AG Cs Holder"/ExpectedRunnerFrames, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
     /// (corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
     CallStackRunnerFramesGoneFrom28,
-    /// The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub from BC 28, under the codeunit's
-    /// `RequiredTestIsolation`; on BC 27 it runs every codeunit under runner 130450 (Codeunit isolation). A difference of the
+    /// The corpus CI runs a test codeunit without handlers and with TestPermissions = Disabled through BC's TestRunnerHub
+    /// from BC 28, under the codeunit's `RequiredTestIsolation`; every other one, and on BC 27 every one, under runner
+    /// 130450 (Codeunit isolation). A difference of the
     /// CI's harness, not of the platform (codeunits/run-onrun/QuCommitIsolation.al:10-16, 36-39; the BC28PLUS
     /// guards of codeunits/run-onrun/RqIsolationModes.al mark the same difference, :38-41). Consumed by
     /// `al-test-cli` (`RunOptions::required_isolation`). The same harness difference keeps the Test Runner app's frames out of
@@ -1244,20 +1245,6 @@ pub fn report_column_operator_error_wrapped(bc_major: u16) -> Resolved<bool> {
 /// their CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so this becomes
 /// one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
 pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
-    const TABLE: &[(Span, bool)] = &[
-        (Span::major(27), false),
-        (Span::major(28), false),
-        (Span::major(29), true),
-    ];
-    resolve(TABLE, Key::new(bc_major, 0, 0))
-}
-
-/// Whether a `Record.Validate` statement hands Rec on by value as a fresh record on `bc_major` (assumption
-/// `by-value-validate-hand-on`): measured on BC 29 only (corpus PR 2060, open, cells ByValueHandOnView.al,
-/// ByValueHandOnTableProcedure.al and ByValueHandOnEdgeCells.al; its BC 27.5 and 28.5 legs have not run). BC 27 and 28 keep
-/// main's answer until they run, so this is false there on purpose and not a measured `false`. Consumed by `al-vm`
-/// records/by_value_view/hand_on.rs `Session::validate_statement_measured`.
-pub fn by_value_validate_statement_served(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), false),

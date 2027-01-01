@@ -427,7 +427,7 @@ impl Session {
         let child = {
             let h = host.borrow();
             match h.parts.as_slice() {
-                [(idx, child)] if h.format_procedure_goto && h.hidden_parts.is_empty() => Some((*idx, child.clone())),
+                [(idx, child)] if h.goto_record_moving && h.hidden_parts.is_empty() => Some((*idx, child.clone())),
                 _ => None,
             }
         };

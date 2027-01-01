@@ -7,7 +7,7 @@ use super::*;
 impl<'a> Lowerer<'a> {
     /// What `n` resolved to; a name a `with` statement supplied is read as the member it names.
     pub(crate) fn res(&self, n: &SyntaxNode) -> Option<&Res> {
-        let raw = self.checked.resolutions.get(&key(self.file, n));
+        let raw = self.raw_res(n);
         if let Some(a) = raw.and_then(Res::assumption) {
             self.assume(a);
         }
@@ -40,12 +40,7 @@ impl<'a> Lowerer<'a> {
 
     /// The record `n` is a member of, when a `with` statement supplied the name; else the implicit `Rec`.
     pub(crate) fn implicit_rec(&self, n: &SyntaxNode) -> L<ir::Place> {
-        match self
-            .checked
-            .resolutions
-            .get(&key(self.file, n))
-            .and_then(Res::with_stmt)
-        {
+        match self.raw_res(n).and_then(Res::with_stmt) {
             Some(w) => self
                 .with_places
                 .get(&w)
@@ -73,25 +68,17 @@ impl<'a> Lowerer<'a> {
 
     /// Whether a `with` statement supplied the name `n`.
     pub(crate) fn supplied_by_with(&self, n: &SyntaxNode) -> bool {
-        self.checked
-            .resolutions
-            .get(&key(self.file, n))
-            .is_some_and(|r| r.with_stmt().is_some())
+        self.raw_res(n).is_some_and(|r| r.with_stmt().is_some())
     }
 
     /// [`ty_of`](Self::ty_of) without the copy.
     pub(crate) fn ty_ref(&self, n: &SyntaxNode) -> &'a Ty {
         static UNKNOWN: Ty = Ty::Unknown;
-        let checked: &'a CheckResult = self.checked;
-        checked.types.get(&key(self.file, n)).unwrap_or(&UNKNOWN)
+        self.raw_ty(n).unwrap_or(&UNKNOWN)
     }
 
     pub(crate) fn ty_of(&self, n: &SyntaxNode) -> Ty {
-        self.checked
-            .types
-            .get(&key(self.file, n))
-            .cloned()
-            .unwrap_or(Ty::Unknown)
+        self.ty_ref(n).clone()
     }
 
     pub(crate) fn resolve_obj(&self, kind: ObjKind, name: &str) -> L<usize> {
@@ -999,6 +986,17 @@ fn is_identity_scalar(t: &RtType) -> bool {
             | RtType::Duration
             | RtType::Guid
     )
+}
+
+/// A `DotNet` result on its way into a by-value parameter or a table field with a length says so
+/// (`ir::OperandUse::StoreChecked`); every other expression is left as it is.
+pub(super) fn checked_store(value: ir::Expr) -> ir::Expr {
+    match value {
+        ir::Expr::DotNetCoerce(t @ (RtType::Text(Some(_)) | RtType::Code(Some(_))), x) => {
+            ir::Expr::DotNetCoerce(t, Box::new(ir::Expr::DotNetOperand(x, ir::OperandUse::StoreChecked)))
+        }
+        value => value,
+    }
 }
 
 /// Whether `e` is a call of the builtin `id`.

@@ -304,6 +304,7 @@ impl Session {
             false,
             "the TableRelation completion of a TestPage entry",
         )?;
+        self.group1_table_read(related.table.object)?;
         let first = if padded {
             // A text with a leading or trailing space completes nothing (Edges :682, :693); beside an exact key (inside the
             // filter) it takes the stored key when the trimmed text is that key in upper case (dialogs probe, _Project2
@@ -611,6 +612,7 @@ impl Session {
             return Ok(());
         };
         self.unseeded_read(&related, false, "the TableRelation completion of a TestPage entry")?;
+        self.group1_table_read(related.object)?;
         if Value::text_len(&found) > field_length as usize {
             let empty = matches!(&rec.borrow().fields[pos], Value::Code(t) if t.is_empty());
             if !empty {

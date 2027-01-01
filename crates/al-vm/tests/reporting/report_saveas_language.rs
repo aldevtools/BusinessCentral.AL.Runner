@@ -20,6 +20,9 @@ codeunit 50991 "SL Log"
     procedure SetMode(M: Text; L: Integer) begin Mode := M; Lang := L; end;
     procedure GetMode(): Text begin exit(Mode); end;
     procedure GetLang(): Integer begin exit(Lang); end;
+    var Stored: Report "SL Fmt";
+    procedure StoreGerman() begin Stored.Language := 1031; end;
+    procedure RunStored() begin Stored.UseRequestPage(false); Stored.Run(); end;
 }
 
 report 50992 "SL Report"
@@ -44,6 +47,8 @@ report 50992 "SL Report"
 
 report 50994 "SL Fmt"
 {
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
     dataset
     {
         dataitem(T; "SL Row")
@@ -198,16 +203,6 @@ codeunit 50993 "SL Tests"
         exit(SaveFmt(Rpt));
     end;
 
-    procedure VariableLanguageRun(): Text
-    var
-        Rpt: Report "SL Fmt";
-    begin
-        Rpt.Language := 1031;
-        Rpt.UseRequestPage(false);
-        Rpt.Run();
-        exit('ran');
-    end;
-
     procedure GlobalLanguageLabels(): Text
     var
         B: Record "SL Row";
@@ -322,8 +317,197 @@ codeunit 50993 "SL Tests"
         Save();
         exit(L.Take());
     end;
+
+    local procedure RunGerman(var Rpt: Report "SL Fmt")
+    begin
+        Rpt.Language := 1031;
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+    end;
+
+    procedure FirstRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        exit('ran');
+    end;
+
+    procedure SecondRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        Rpt.Run();
+    end;
+
+    procedure ExecuteAfterRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        Rpt.Execute('');
+        exit(Format(Rpt.Language));
+    end;
+
+    procedure SaveAfterRun(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        RunGerman(Rpt);
+        exit(SaveFmt(Rpt));
+    end;
+
+    procedure PrintGerman(): Text
+    var
+        Rpt: Report "SL Fmt";
+    begin
+        Rpt.Language := 1031;
+        Rpt.Print('');
+    end;
+
+    procedure RunInsideReport(): Text
+    var
+        Outer: Report "SL Outer";
+        L: Codeunit "SL Log";
+    begin
+        L.StoreGerman();
+        Outer.UseRequestPage(false);
+        Outer.Run();
+    end;
+
+    procedure CallerAfterInitLanguage(): Text
+    var
+        Rpt: Report "SL Init";
+    begin
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        exit(Format(true));
+    end;
+
+    procedure PdfInit1031()
+    var
+        B: Record "SL Row";
+        O: OutStream;
+    begin
+        B.Data.CreateOutStream(O);
+        GlobalLanguage(1031);
+        Report.SaveAs(Report::"SL Init Pdf", '', ReportFormat::Pdf, O);
+    end;
+}
+
+report 50997 "SL Outer"
+{
+    ProcessingOnly = true;
+    trigger OnPreReport()
+    var
+        L: Codeunit "SL Log";
+    begin
+        L.RunStored();
+    end;
+}
+
+report 50998 "SL Init"
+{
+    ProcessingOnly = true;
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 1031;
+    end;
+}
+
+report 50999 "SL Init Pdf"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
+    dataset { dataitem(T; "SL Row") { column(TId; Id) { } } }
+    trigger OnInitReport()
+    begin
+        CurrReport.Language := 1033;
+    end;
+}
+
+report 51000 "SL Trigger Pdf"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './sl.rdl';
+    dataset { dataitem(T; "SL Row") { column(TId; Id) { } } }
+    var L: Codeunit "SL Log";
+    trigger OnPreReport()
+    begin
+        case L.GetMode() of
+            'global': GlobalLanguage(L.GetLang());
+            'lang': CurrReport.Language := L.GetLang();
+            'region': CurrReport.FormatRegion := 'de-DE';
+            'session region': CurrReport.FormatRegion := 'en-US';
+        end;
+    end;
+}
+
+codeunit 51001 "SL Trigger Save"
+{
+    procedure Save(Id: Integer; Session: Integer; Mode: Text; Lang: Integer)
+    var
+        B: Record "SL Row";
+        L: Codeunit "SL Log";
+        O: OutStream;
+    begin
+        B.Data.CreateOutStream(O);
+        GlobalLanguage(Session);
+        L.SetMode(Mode, Lang);
+        if Id = 51000 then
+            Report.SaveAs(Id, '', ReportFormat::Pdf, O)
+        else
+            Report.SaveAs(Id, '', ReportFormat::Xml, O);
+    end;
 }
 "#;
+
+/// A start served over a refusal (Pdf in session 1031, Xml in session 3079) keeps that refusal when a trigger changes a
+/// language or the region: its measured cells change neither (assumption `report-language-every-start`; corpus PR 3091
+/// "Test Report Language Scope").
+#[test]
+fn a_trigger_that_changes_the_language_or_region_keeps_the_refusal_of_a_served_start() {
+    use al_builtins::value::Value;
+    let save = |id: i32, session: i32, mode: &str, lang: i32| {
+        al_testkit::run_with(
+            FIXTURE,
+            "SL Trigger Save",
+            "Save",
+            vec![
+                Value::Integer(id),
+                Value::Integer(session),
+                Value::Text(mode.into()),
+                Value::Integer(lang),
+            ],
+        )
+        .map(|_| ())
+    };
+    let mut wrong = Vec::new();
+    // "SL Report" (50992) has no `global` mode.
+    for (id, session) in [(51000, 1031), (50992, 3079)] {
+        for mode in ["", "session region"] {
+            if let Err(e) = save(id, session, mode, 0) {
+                wrong.push(format!("{id} in {session}, mode {mode:?}: {e:?}"));
+            }
+        }
+    }
+    for (id, session, mode, lang) in [
+        (51000, 1031, "region", 0),
+        (51000, 1031, "lang", 1033),
+        (51000, 1031, "global", 1033),
+        (50992, 3079, "region", 0),
+        (50992, 3079, "lang", 1033),
+    ] {
+        match save(id, session, mode, lang) {
+            Err(Signal::Unsupported(m)) if m.contains("SaveAs that started in language") => {}
+            other => wrong.push(format!(
+                "{id} in {session}, {mode} {lang}: expected the refusal, got {other:?}"
+            )),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
 
 fn assert_refused(routine: &str, needle: &str) {
     match al_testkit::run_in(FIXTURE, "SL Tests", routine) {
@@ -332,17 +516,22 @@ fn assert_refused(routine: &str, needle: &str) {
     }
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:546-570: a SaveAs in another language changes its formats and dataset, which is not built
-/// and stays refused. The region setter in a SaveAs is built (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*): the
+/// W3ReportObjectIdPreviewLanguage.al:546-570: a SaveAs in another language changes the words of its formats and its dataset.
+/// The region setter in a SaveAs is built (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*): the
 /// run goes on and the log reads `before=1033`. The language itself is kept (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack reads
 /// 1031 back).
 #[test]
-fn another_language_in_a_saveas_is_refused_and_a_region_is_accepted() {
+fn another_language_in_a_saveas_and_a_region_are_accepted() {
     assert_eq!(
         text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherLanguage")),
         "before=1033;"
     );
-    assert_refused("OtherLanguageFormat", "CurrReport.Language := 1031");
+    // The language changes the words, not the decimal format (corpus PR 3091 "Test Report Language Scope",
+    // SaveAsXml_1033To1031_SetInOnAfterGetRecord `n=1,234,567.89`).
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherLanguageFormat")),
+        "before=1033;1,234.5;"
+    );
     assert_eq!(
         text(al_testkit::run_in(FIXTURE, "SL Tests", "OtherRegion")),
         "before=1033;"
@@ -403,15 +592,63 @@ fn a_region_set_on_the_variable_carries_into_the_saveas() {
     );
 }
 
-/// Not pinned, refused: another language or region on the variable, both together, a Run of a variable with a language, and the
-/// Labels block in another language.
+/// Not pinned, refused: another language or region on the variable, both together, and a Run of a variable with a language.
 #[test]
 fn unpinned_variable_cultures_are_refused() {
     assert_refused("VariableLanguageOther", "1036");
     assert_refused("VariableRegionOther", "fr-FR");
     assert_refused("VariableLanguageAndRegion", "de-DE");
-    assert_refused("VariableLanguageRun", "Language");
-    assert_refused("GlobalLanguageLabels", "Labels");
+}
+
+/// A SaveAs Xml of a report variable in session 1031 writes a Labels block too (local BC 28 cell M_0_0_0_1, assumption
+/// `report-language-every-start`; corpus PR 3103 "Test Report Language Texts").
+#[test]
+fn a_saveas_in_session_1031_with_a_labels_block_is_served() {
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "GlobalLanguageLabels")),
+        "saved"
+    );
+}
+
+/// The variable's own Language is served in its first Run (corpus PR 3103 "Test Report Language Start"
+/// RunVariable1031_InitNone_NoRegion), also inside another report (corpus PR 3103 "Test Report Language Shapes"). A Run
+/// leaves a new instance, so a second Run shows the request page again (local BC 28 cell R0s; corpus PR 3103 "Test Report
+/// RunModal Raised" Run_ErrorInPreReport_NewInstance measures the same after a Run that raised).
+#[test]
+fn a_run_of_a_variable_with_a_language_leaves_a_new_instance() {
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "FirstRun")), "ran");
+    match al_testkit::run_in(FIXTURE, "SL Tests", "SecondRun") {
+        Err(Signal::Error(e)) if e.message == "Unhandled UI: RequestPage 50994" => {}
+        other => panic!("SecondRun: {other:?}"),
+    }
+    // The new instance has no language: Execute opens no page and reads -1 (local BC 28 cells A_SR0n, then A_NE0n), and a
+    // SaveAs runs in the caller's language (A_SR0n, then B_SXSXn).
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "ExecuteAfterRun")), "-1");
+    let saved = text(al_testkit::run_in(FIXTURE, "SL Tests", "SaveAfterRun"));
+    assert!(
+        saved.contains("<ReportDataSet name=\"SL Fmt\" id=\"50994\" language=\"en-US\""),
+        "{saved}"
+    );
+    // A Print of this report is refused before its language is looked at.
+    assert_refused("PrintGerman", "Report.Print");
+    assert_eq!(text(al_testkit::run_in(FIXTURE, "SL Tests", "RunInsideReport")), "");
+}
+
+/// A language OnInitReport set in a Run leaves with the run: the caller's Format is in its own language (local BC 28 cell
+/// A_NR0i; corpus PR 2444 "LT RLN Tests" RLN_AloneRun_OnInitReport_*).
+#[test]
+fn a_language_set_in_oninitreport_leaves_with_the_run() {
+    assert_eq!(
+        text(al_testkit::run_in(FIXTURE, "SL Tests", "CallerAfterInitLanguage")),
+        "Yes"
+    );
+}
+
+/// A Pdf in session 1031 is served only for a run in the session language throughout. OnInitReport can set another one, which
+/// is not measured there.
+#[test]
+fn a_session_1031_pdf_of_a_report_with_oninitreport_is_refused() {
+    assert_refused("PdfInit1031", "Report.SaveAs as Pdf in language 1031");
 }
 
 /// corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns and corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS: `CurrReport.Language := 1031`

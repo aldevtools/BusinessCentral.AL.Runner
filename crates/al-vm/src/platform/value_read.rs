@@ -8,15 +8,32 @@
 //! another table (`recmeta.rs`) and a FlowField's CalcFormula (`flowfields.rs`).
 
 use super::assumed_value::assumed_value_database_read;
+use super::objects::{ALL_OBJ, ALL_OBJ_WITH_CAPTION};
 use super::relation_field_no_readers::Reader;
 use crate::{Engine, Session, Signal};
 use al_builtins::assumptions::assume;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{RecordState, Value};
+use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The platform's Key table, several of whose values can rest on an assumption (`fields::key_row_mark`).
+/// The platform's Key table.
 pub(crate) const KEY_TABLE: u32 = 2_000_000_063;
+
+/// Whether rows of the platform table with object id `id` can have a mark of their own ([`row_mark`]).
+pub(crate) fn has_row_mark(id: u32) -> bool {
+    matches!(id, KEY_TABLE | ALL_OBJ | ALL_OBJ_WITH_CAPTION)
+}
+
+/// The mark of the values of `row`, a row of the database table of program object `object` (`t`): of the Key table
+/// (`fields::key_row_mark`), or the cut names of AllObj and AllObjWithCaption (`object_names::value_mark`).
+pub(crate) fn row_mark(engine: &Engine, object: usize, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
+    match engine.program.objects[object].id? {
+        KEY_TABLE => super::fields::key_row_mark(engine, t, row),
+        id => super::object_names::value_mark(engine, id, t, row),
+    }
+}
 
 impl Session {
     /// `reader` reads the field at `pos` of the row of `rec`, or every field of it (`None`).
@@ -39,8 +56,8 @@ impl Session {
 pub(crate) fn database_row_value_read(engine: &Engine, object: usize, row: &[Value], at: usize) {
     column_read(engine, object, at);
     assumed_value_database_read(engine, object, row, at);
-    if let (true, Some(t)) = (engine.table_facts[object].key_table, &engine.tables[object])
-        && let Some(m) = super::fields::key_row_mark(engine, t, row).filter(|m| m.covers(at))
+    if let (true, Some(t)) = (engine.table_facts[object].row_marked, &engine.tables[object])
+        && let Some(m) = row_mark(engine, object, t, row).filter(|m| m.covers(at))
     {
         assume(m.assumption);
     }

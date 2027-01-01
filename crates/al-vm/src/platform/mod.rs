@@ -16,6 +16,7 @@
 //!
 //! Entry points: `Ident`, `Providers`, `pos`, `blank`.
 
+mod api_web_service;
 mod application_row;
 mod apps;
 pub(crate) mod assumed_value;
@@ -48,11 +49,12 @@ mod links;
 pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
+pub(crate) mod object_names;
 pub(crate) mod objects;
 mod page_action_promoted;
 mod page_temporary;
 mod pages;
-mod permission_set_rel;
+pub(crate) mod permission_set_rel;
 mod permissions;
 pub(crate) mod profile_settings;
 pub(crate) mod profiles;
@@ -116,6 +118,8 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// Whether install code runs (`Session::set_install_scope`, its one writer).
+    pub install_scope: std::cell::Cell<bool>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -527,7 +531,8 @@ impl Providers {
     }
 
     fn kind(&self, t: &TableDef) -> Virtual {
-        self.served[t.object as usize].expect("serves() was true")
+        let kind = self.served[t.object as usize].expect("serves() was true");
+        api_web_service::as_served(kind, self.events.install_scope.get())
     }
 
     /// One `Tenant Media` row per imported media object, in id order: ID, Description, Content, Mime
@@ -608,9 +613,9 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                // The icon of a logo: its Content, Mime Type, Height and Width (`MediaObject::logo_icon`).
                 match o.logo_icon {
-                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    Some(assumed) => mat::Entry::ok(row).assuming(assumed),
                     None => mat::Entry::ok(row),
                 }
             })
@@ -771,6 +776,10 @@ impl Providers {
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         self.session_table_read(kind)?;
+        // Also a read that finds no row rests on it.
+        if kind == Virtual::ApiWebService {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ApiWebServiceRows);
+        }
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(self.mat(t, reports::layout_list_rows(self, t)))));
@@ -897,6 +906,7 @@ impl Providers {
             Virtual::TableRelations => metadata::table_relations_rows(self, t),
             Virtual::ApplicationObjectMetadata => objects::application_object_metadata_rows(self, t),
             Virtual::QueryMetadata => metadata::query_metadata_rows(self, t),
+            Virtual::ApiWebService => api_web_service::rows(self, t),
             Virtual::ReportLayoutList => reports::layout_list_rows(self, t),
             Virtual::ReportMetadata => reports::report_metadata_rows(self, t),
             Virtual::ReportDataItems => reports::report_data_item_rows(self, t),
@@ -1131,7 +1141,7 @@ impl VirtualTables for Providers {
     }
 
     fn write_refusal(&self, t: &TableDef) -> Option<String> {
-        (self.served.get(t.object as usize) == Some(&Some(Virtual::Unprovided))).then(|| {
+        (self.serves(t) && self.kind(t) == Virtual::Unprovided).then(|| {
             format!(
                 "platform table '{}' ({}) has no provider",
                 t.name,

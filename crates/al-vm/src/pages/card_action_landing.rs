@@ -86,7 +86,7 @@ impl Session {
         if !Self::same_values(&rec.borrow().fields, &stored) {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".to_string().into())])?,
@@ -113,7 +113,7 @@ impl Session {
 
     /// Whether a row that passes Rec's filters is the row `start` or comes after it in the key order.
     fn match_from(&mut self, rec: &Rec, start: &[Value]) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = start.to_vec().into();
         for how in ["=", ">"] {
             self.ret_used = true;

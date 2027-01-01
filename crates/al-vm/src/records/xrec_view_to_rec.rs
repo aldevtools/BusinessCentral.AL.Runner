@@ -218,7 +218,7 @@ impl View {
 
     /// Whether `r` has this view.
     fn is_of(&self, r: &RecordState) -> bool {
-        let mut with = r.clone();
+        let mut with = r.working_copy();
         self.clone().put(&mut with);
         View::same(&with, r)
     }

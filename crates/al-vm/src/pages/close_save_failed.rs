@@ -15,6 +15,7 @@
 //! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`). A new
 //! row started after OpenView is inserted at the Close, not at the next control (`insert_waits_for_close`).
 
+use super::modify_record_xrec::PageSave;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -131,7 +132,14 @@ impl Session {
         // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
         let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
         st.borrow_mut().close.saving = measured;
+        let left = route == Route::TestClose && {
+            let s = st.borrow();
+            s.save_failed_beside_action || s.close.save_failed()
+        };
+        let save = left.then(|| PageSave::LeftEdit(Rc::as_ptr(&self.page_rec(st)) as usize));
+        let outer = std::mem::replace(&mut self.pages.page_save, save);
         let r = self.save_row(st);
+        self.pages.page_save = outer;
         st.borrow_mut().close.saving = false;
         if let Err(Signal::Error(e)) = &r {
             self.pages.close_save_error = Some((**e).clone());
@@ -151,6 +159,18 @@ impl Session {
         let Err(Signal::Error(e)) = r else { return None };
         if !self.top_level(st) {
             return None;
+        }
+        // A TestField error held before an action left the edit for this Close: its save fails once more and the error is dropped,
+        // as at the second Close after a failed one (`close_after_failed_save`; cells M02CardTestField and M05ListTestField).
+        if code == "TestField" && st.borrow().save_failed_beside_action && self.measured_state(st).is_some() {
+            assume(Assumption::TestPageRowReread);
+            assume(Assumption::CloseSaveErrorPageTypes);
+            {
+                let mut s = st.borrow_mut();
+                (s.dirty, s.save_failed_beside_action) = (false, false);
+            }
+            self.mark_closed_by_test(st);
+            return Some(Ok(Value::Null));
         }
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -176,7 +196,15 @@ impl Session {
         let mut retries = false;
         if !pinned {
             let (_, row) = self.measured_state(st)?;
-            retries = measured_source(&code, row)? == Source::TestField;
+            let source = measured_source(&code, row).or_else(|| {
+                // Every other error of the save of a changed row, also a dialog's, is held as Error() is (cells SM_N_C, PM_N_C,
+                // RR_N_C, X_C and DM_C).
+                let held =
+                    row == Row::Changed && self.holds_every_save_error(st) && !self.stopped_before_any_write(&code);
+                held.then(|| assume(Assumption::TestPageRowReread))
+                    .map(|()| Source::Plain)
+            })?;
+            retries = source == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
@@ -500,6 +528,17 @@ impl Session {
         Some(Ok(Value::Null))
     }
 
+    /// `ValidationErrorCount()` right after a `Close()` whose save of a changed row failed: 1, and the failure stays (assumption
+    /// `testpage-row-reread`, cells SM_N_C, ERS_C, DT_C and TFS_C). `None` for every other state.
+    pub(super) fn error_count_after_failed_close(&self, st: &St) -> Option<Value> {
+        let s = st.borrow();
+        let held = s.close.save_failed_and_uncorrected() && !s.draft && self.holds_every_save_error(st);
+        held.then(|| {
+            assume(Assumption::TestPageRowReread);
+            Value::Integer(1)
+        })
+    }
+
     /// A page whose failed save at Close was on a page type only the probe measured forgets the failure: a later call the
     /// probe did not measure, and a new open, are as on a page that never failed. `true` when it did.
     pub(super) fn forget_assumed_failed_save(&self, st: &St) -> bool {
@@ -585,6 +624,9 @@ impl Session {
             }
         }
         self.refuse_after_list_edit_back_control(c, method.method())?;
+        if !assigns && super::runobject::reads_outside_view(&c.page, method.method()) {
+            return Ok(());
+        }
         self.refuse_unpinned_state_only(&c.page)
     }
 }

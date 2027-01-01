@@ -310,9 +310,11 @@ codeunit 50351 T
 "#;
 
 // corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ: ModifyAll(.., false) stamps a row that keeps its value.
+// This table has no trigger, so ModifyAll(.., true) is one statement and stamps it too: assumption
+// bulk-write-route-stale-buffer (corpus PR 3137), local BC cell `First_maqt`.
 #[test]
-fn modifyall_without_triggers_stamps_a_row_that_keeps_its_value() {
-    assert_eq!(text(run_in(BULK, "T", "F")), "No/Yes");
+fn modifyall_as_one_statement_stamps_a_row_that_keeps_its_value() {
+    assert_eq!(text(run_in(BULK, "T", "F")), "Yes/Yes");
 }
 
 const ORDER: &str = r#"
