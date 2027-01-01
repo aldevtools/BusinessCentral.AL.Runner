@@ -17,6 +17,37 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 /// The page properties of the cells' host and parts (a part also `Editable = false`).
 const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
 
+/// Whether the filter a host passed to a part again is the one the part has: [`crate::records::same_expr`], and equal
+/// values of the forms it answers false for, whose reading or text is not pinned. Only a part's link asks this.
+fn same_passed_expr(a: &FilterExpr, b: &FilterExpr) -> bool {
+    use FilterExpr as F;
+    match a {
+        F::Range(..)
+        | F::Eq(_)
+        | F::RangeSame(_)
+        | F::Ne(_)
+        | F::Lt(_)
+        | F::Le(_)
+        | F::Gt(_)
+        | F::Ge(_)
+        | F::Like(..)
+        | F::NotLike(..) => crate::records::same_expr(a, b),
+        F::Or(x) => matches!(b, F::Or(y) if same_passed_exprs(x, y)),
+        F::And(x) => matches!(b, F::And(y) if same_passed_exprs(x, y)),
+        F::AtSignAlone(x) => matches!(b, F::AtSignAlone(y) if x == y),
+        F::AtSignAloneCode(x) => matches!(b, F::AtSignAloneCode(y) if x == y),
+        F::EmptyViewValue => matches!(b, F::EmptyViewValue),
+        F::NumCode(x) => matches!(b, F::NumCode(y) if same_passed_expr(x, y)),
+        F::UnpinnedText(x) => matches!(b, F::UnpinnedText(y) if same_passed_expr(x, y)),
+        F::UnpinnedMatch(x, t) => matches!(b, F::UnpinnedMatch(y, u) if t == u && same_passed_expr(x, y)),
+        F::TrimmedIn(x) => matches!(b, F::TrimmedIn(y) if x == y),
+    }
+}
+
+fn same_passed_exprs(a: &[FilterExpr], b: &[FilterExpr]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_passed_expr(a, b))
+}
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -105,7 +136,7 @@ impl Session {
                         }
                         // Both name no row: the Provider still passes none.
                         (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
-                        (x, y) => carries_filter(a.field) && crate::records::same_expr(x, y),
+                        (x, y) => carries_filter(a.field) && same_passed_expr(x, y),
                     }
             }))
     }
