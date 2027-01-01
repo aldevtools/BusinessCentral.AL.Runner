@@ -809,7 +809,7 @@ impl Session {
         if rec.borrow().ascending {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
     }
@@ -1008,7 +1008,7 @@ impl Session {
     /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
     /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
     pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
@@ -2498,7 +2498,7 @@ impl Session {
 
     /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
     pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut []),

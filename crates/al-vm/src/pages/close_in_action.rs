@@ -65,7 +65,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = shown.fields.clone().into();
         Ok(self.stored_row(&probe)?.is_some())
     }
@@ -89,7 +89,7 @@ impl Session {
         if !(untouched || read_back) || !shown.same_view(&rec.borrow()) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = shown.fields.clone().into();
         Ok(self
             .stored_row(&probe)?

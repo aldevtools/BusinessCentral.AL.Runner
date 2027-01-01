@@ -13,6 +13,7 @@
 
 use super::Rec;
 use crate::Session;
+use al_builtins::marks::Transfer;
 use al_builtins::ops;
 use al_builtins::record_fields::Fields;
 use al_builtins::value::{RecordState, Value};
@@ -216,16 +217,16 @@ pub(crate) struct InitialFields {
 }
 
 /// A copy of `rec`'s state with `fields` as its field values. Rec's own fields are left out of the copy instead of being
-/// copied only to be replaced (issue 6133: NP Retail's tables are wide).
-pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
+/// copied only to be replaced (issue 6133: NP Retail's tables are wide). The caller names the `transfer` (ADR-088).
+pub(crate) fn state_with_fields(rec: &Rec, fields: Fields, transfer: Transfer) -> RecordState {
     let mut st = match rec.try_borrow_mut() {
         Ok(mut r) => {
             let own = std::mem::take(&mut r.fields);
-            let st = r.clone();
+            let st = r.transfer(transfer);
             r.fields = own;
             st
         }
-        Err(_) => rec.borrow().clone(),
+        Err(_) => rec.borrow().transfer(transfer),
     };
     st.fields = fields;
     st
