@@ -92,6 +92,9 @@ impl Session {
     /// (corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA, with Page.Run
     /// corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A and corpus-pr3214:"RPM Create Part Typed Later"/Z_R_C, with a
     /// content part corpus-pr3214:"RPM Create Part Typed Later"/Q_D_A, and corpus-pr3214:"RPM Create Part Typed Later"/Z_F_A).
+    /// A temporary record handed to `Page.Run` answers the same (corpus-pr3214:"RPM Create Part Typed Later"/T_Plain, T_TPlain),
+    /// and so does a page or an extension with OnModifyRecord, which runs before the store and, where it answers false, stops
+    /// it (corpus-pr3214:"RPM Create Part Typed Later"/R_Mod, T_Mod, C_Mod, R_ModF, T_ModF, C_ModF, R_Ext, R_ExtF, T_TModF).
     /// A row that left the filters of the Create action goes the earlier way (`create_blank_key_rows.rs`).
     fn caught_document_saves_first(&self, st: &St) -> Result<bool, Signal> {
         let caught = {

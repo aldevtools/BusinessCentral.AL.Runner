@@ -274,6 +274,11 @@ impl Session {
         }
     }
 
+    /// Rec as the running step of a field control found it; `None` while no such step runs.
+    pub(super) fn validate_step_before(st: &St) -> Option<Vec<Value>> {
+        st.borrow().validate_step.as_ref().map(|step| step.before.clone())
+    }
+
     /// The step starts its page triggers: the table's validation of field `pos` ran on Rec, which was `before`. On a pinned page
     /// the page's xRec becomes `before` when the value changed the field; elsewhere the page keeps the xRec it holds.
     pub(super) fn validate_step_begin(

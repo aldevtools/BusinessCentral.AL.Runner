@@ -19,6 +19,17 @@ use super::{Cursor, PageState, St, page_of};
 use crate::records::same_key;
 use crate::{Session, Signal};
 
+/// Which step asks for a save of the page's row (`save_row_by`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SaveStep {
+    /// An action runs next.
+    Action,
+    /// Code of a FactBox saves the edit this module leaves pending (`explicit_save_step`).
+    KeptEdit,
+    /// Close, a move and every other step.
+    Other,
+}
+
 /// The new row of the measured Create action that opened `p`, as it started, also after it was stored and while the page
 /// stands on it (`Session::on_started_row`). A row the page moved to and a row `New()` started are not measured (al-runner
 /// issue 12791).
@@ -143,6 +154,35 @@ impl Session {
             c.open && c.dirty && !c.draft
         };
         edited && self.started_factbox(child)
+    }
+
+    /// What `CurrPage.SaveRecord` and `CurrPage.Update(true)` ask of the save. Called by the code of such a FactBox they store
+    /// the edit that Close and a move leave pending, also from a page variable control; OnModifyRecord then sees as xRec the
+    /// row the running SetValue found (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL, C_Save_NX, C_UpdT_CL, C_UpdT_NX,
+    /// C_Upd_CL, C_N_ExtraSave, C_N_VarSave, C_N_VarUpdT). Called by the OnValidate of a host control they store nothing
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT).
+    pub(super) fn explicit_save_step(&mut self, st: &St) -> SaveStep {
+        let on_row = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft
+        };
+        if !on_row {
+            return SaveStep::Other;
+        }
+        let now = self.page_rec(st).borrow().fields.to_vec();
+        if Self::same_values(&now, &self.page_xrec_fields(st)) || !self.started_factbox(st) {
+            return SaveStep::Other;
+        }
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let by_host = host.is_some_and(|h| h.borrow().control_onvalidate.is_some());
+        let own = st.borrow().control_onvalidate.is_some();
+        if by_host && !own {
+            return SaveStep::Other;
+        }
+        if own {
+            self.set_xrec_fields(st, Self::validate_step_before(st).unwrap_or(now));
+        }
+        SaveStep::KeptEdit
     }
 
     /// Where part `child` stands on its host, when `call_on_started_part` answers for it.

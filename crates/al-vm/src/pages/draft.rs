@@ -2,6 +2,7 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
+use super::new_row_links::SaveStep;
 use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
 use super::state::ModalRun;
@@ -798,15 +799,15 @@ impl Session {
 
     /// `save_row` before an action: it also stores a row that `save_row_by` otherwise leaves unsaved.
     pub(super) fn save_row_for_action(&mut self, st: &St) -> Result<(), Signal> {
-        self.save_row_by(st, true).map(|_| ())
+        self.save_row_by(st, SaveStep::Action).map(|_| ())
     }
 
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.
     pub(super) fn save_row_outcome(&mut self, st: &St) -> Result<Option<PageModify>, Signal> {
-        self.save_row_by(st, false)
+        self.save_row_by(st, SaveStep::Other)
     }
 
-    fn save_row_by(&mut self, st: &St, action: bool) -> Result<Option<PageModify>, Signal> {
+    pub(super) fn save_row_by(&mut self, st: &St, step: SaveStep) -> Result<Option<PageModify>, Signal> {
         self.early_store_ends(st);
         let (cursor, draft, dirty) = {
             let s = st.borrow();
@@ -834,7 +835,7 @@ impl Session {
         // BC shows what a SetValue wrote on a stored row of such a FactBox; Close and a move do not store it, an action of the
         // part or of the host does, also after a move that stayed on the row, so the edit stays pending
         // (corpus-pr3214:"RPM Create Part Typed Later"/S_F_SV, U_F_SV, V_F_NX, V_F_AC, V_F_HA, X_F_PRAC, X_F_FIAC).
-        if !action && self.started_factbox(st) {
+        if step == SaveStep::Other && self.started_factbox(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -847,7 +848,10 @@ impl Session {
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
             let inserted = std::mem::take(&mut s.inserted_row_unsaved);
-            inserted || (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+            inserted
+                || step == SaveStep::KeptEdit
+                || (held && s.running_action.is_some())
+                || (changed && s.part_call_saving.is_some())
         };
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
