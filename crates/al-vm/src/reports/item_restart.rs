@@ -59,7 +59,9 @@ impl Session {
         let link = &run.item(r).link;
         left.filters
             .retain(|f| f.group != LINK_GROUP || !link.iter().any(|&(own, _)| own == f.field));
-        if left.runs_as(&kept.view, &t) {
+        // `runs_as` does not compare the filters of the DataItemTableView, which a Reset or Clear takes away
+        // (corpus-pr3194:"QCL Item View Tests"/A_Reset, corpus-pr3194:"QCL Item View Tests"/A_Clear).
+        if left.runs_as(&kept.view, &t) && crate::records::same_filters(&left.filters, &kept.view.filters) {
             return Ok(None);
         }
         kept.view.clone().put(&mut rec.borrow_mut());
