@@ -2339,6 +2339,7 @@ impl Session {
         } else {
             BulkServe::Main
         };
+        let media = Rc::<crate::records::StatementMedia>::default();
         let mut bulk = self.bulk_rows(&t, rec, GlobalOp::Modify, rows);
         while let Some(mut row) = self.next_bulk_row(&t, &mut bulk)? {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
@@ -2389,14 +2390,18 @@ impl Session {
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
+            self.tx.modify_all_media = Some(media.clone());
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.in_bulk_row(&bulk, &copy, |s| {
                 s.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)])
             });
             self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
+            self.tx.modify_all_media = None;
             r?;
         }
+        let cx = self.cx_for(rec, &t)?;
+        self.release_statement_media(&cx, &t, &media)?;
         Ok(Value::Null)
     }
 

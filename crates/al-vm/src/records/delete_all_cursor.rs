@@ -108,7 +108,7 @@ impl Session {
             if in_scan_order {
                 self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             } else {
-                self.delete_row(t, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule, false)?;
+                self.delete_row(t, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             }
             let after = {
                 let c = cr.cursor.borrow();

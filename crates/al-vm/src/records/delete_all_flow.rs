@@ -46,13 +46,15 @@ impl Session {
         let (key, ascending) = (rec.borrow().key, rec.borrow().ascending);
         // One fresh set of table globals for all rows (ADR-021 decision 6), as the other row-by-row DeleteAll.
         let shared = al_builtins::value::TableGlobals::new_shared();
+        let (media, cx) = (StatementMedia::default(), self.cx_for(rec, t)?);
         if run {
             // Each row is found after the previous one is deleted, so the filters see the earlier deletes.
             let mut after = None;
             while let Some(row) = self.scan(rec, t, ascending, after.take())? {
                 after = Some(position(t, key, &row));
-                self.delete_flow_row(t, rec, row, &shared, true)?;
+                self.delete_flow_row(t, rec, row, &shared, true, &media)?;
             }
+            self.release_statement_media(&cx, t, &media)?;
             return Ok(Value::Null);
         }
         let mut rows = Vec::new();
@@ -62,8 +64,9 @@ impl Session {
             rows.push(row);
         }
         for row in rows {
-            self.delete_flow_row(t, rec, row, &shared, false)?;
+            self.delete_flow_row(t, rec, row, &shared, false, &media)?;
         }
+        self.release_statement_media(&cx, t, &media)?;
         Ok(Value::Null)
     }
 
@@ -74,9 +77,10 @@ impl Session {
         row: Vec<Value>,
         shared: &al_builtins::value::TableGlobals,
         run: bool,
+        media: &StatementMedia,
     ) -> Result<(), Signal> {
         let row = super::delete_all::row_record(t, rec, row, shared);
-        self.delete_row(t, &row, run, None, None, false)?;
+        self.delete_row(t, &row, run, None, Some(media))?;
         Ok(())
     }
 }

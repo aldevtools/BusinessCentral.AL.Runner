@@ -689,6 +689,7 @@ impl Session {
                 let run = arg_bool(args, 0)?;
                 let ret_used = self.ret_used;
                 let caller = self.take_modify_caller();
+                let bulk_media = self.tx.modify_all_media.take();
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
                 self.document_service_trigger_refused(&t, rec, run, "Modify")?;
@@ -850,8 +851,8 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
-                        let old = stored_row.as_deref();
-                        let let_go = self.media_let_go_by_modify(&cx, &t, rec, old, &row, caller)?;
+                        let rows = (stored_row.as_deref(), &row[..]);
+                        let media = self.media_at_store_modify(&cx, &t, rec, rows, caller, bulk_media)?;
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename
                         // (corpus:"Test Blob Rename Isolation"/TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue);
                         // one written after the Insert and never modified does.
@@ -866,7 +867,9 @@ impl Session {
                             self.run_ext_trigger(&t, "OnAfterModify", rec, xrec.as_ref())?;
                         }
                         self.table_event(&t, "onaftermodifyevent", rec, xrec.as_ref(), run, None)?;
-                        self.release_pending(&cx, &t, let_go)?;
+                        if let Some(media) = media {
+                            self.release_statement_media(&cx, &t, &media)?;
+                        }
                         Ok(Value::Boolean(true))
                     }
                     WriteOutcome::NotFound => {

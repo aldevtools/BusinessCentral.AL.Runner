@@ -59,7 +59,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
-use delete_all_media::StatementMedia;
+pub(crate) use delete_all_media::StatementMedia;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
@@ -1018,30 +1018,8 @@ impl Session {
         Ok(())
     }
 
-    /// A Modify or Delete let go of media `id` that field `pos` of table `t` held: the media leaves Tenant Media unless another
-    /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
-    /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
-    /// table or field holds is not pinned and refused. The removal is undone by a rollback (`Session::rollback_transaction`).
-    pub(super) fn release_media(
-        &mut self,
-        cx: &al_data::AccessContext,
-        t: &TableDef,
-        pos: usize,
-        id: [u8; 16],
-    ) -> Result<(), Signal> {
-        self.refuse_stored_tenant_media(id)?;
-        // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
-        // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
-        // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
-        // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
-        if self.row_holds_guid(cx, t, pos, id)? {
-            return Ok(());
-        }
-        self.remove_media_items([id]);
-        Ok(())
-    }
-
-    /// Whether a row of `t` holds `id` in field `pos`.
+    /// Whether a row of `t` holds `id` in field `pos`: such a row keeps a media that a write let go of
+    /// (streams/media/TestMediaPngImport.al:297-334 Media_Replace_WhileAnotherRowSharesTheMedia).
     pub(super) fn row_holds_guid(
         &mut self,
         cx: &al_data::AccessContext,
@@ -1103,6 +1081,22 @@ impl Session {
         }
     }
 
+    /// Drops `ids` from the membership of `set` alone: their Tenant Media rows stay. A rollback puts them back.
+    fn drop_members(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            let mut sets = self.media.sets.borrow_mut();
+            let Some(members) = sets.get_mut(&set) else { return };
+            let (Some(at), Some(obj)) = (
+                members.iter().position(|i| *i == id),
+                self.media.objects.borrow().get(&id).cloned(),
+            ) else {
+                continue;
+            };
+            members.remove(at);
+            self.media_removed.0.push((id, obj, Some((set, at))));
+        }
+    }
+
     /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
     /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
     /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
@@ -1147,8 +1141,8 @@ impl Session {
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
-    /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
-    /// `own_delete`: the row of a `Delete` of one row (when its media go: `media_release.rs`).
+    /// `set_rule`: the `DeleteAll` statement that lets go of the row's media at its end (`media_release.rs`); none: this
+    /// `Delete` does.
     fn delete_row(
         &mut self,
         t: &TableDef,
@@ -1156,7 +1150,6 @@ impl Session {
         run: bool,
         delete_all: Option<RowOf>,
         set_rule: Option<&StatementMedia>,
-        own_delete: bool,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let _row = self.begin_delete_all_row(rec, run);
@@ -1289,7 +1282,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                let pending = self.media_at_store_delete(&cx, t, held, set_rule, (own_delete, run))?;
+                let media = self.media_at_store_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }
@@ -1305,7 +1298,9 @@ impl Session {
                 self.in_row_place(RowPlace::AfterDeleteEvent, |s| {
                     s.table_event(t, "onafterdeleteevent", rec, None, run, None)
                 })?;
-                self.release_pending(&cx, t, pending)?;
+                if let Some(media) = media {
+                    self.release_statement_media(&cx, t, &media)?;
+                }
                 Ok(Value::Boolean(true))
             }
             WriteOutcome::NotFound => self.fail(t, &row, false),

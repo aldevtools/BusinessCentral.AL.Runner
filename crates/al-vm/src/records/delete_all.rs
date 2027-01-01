@@ -30,7 +30,7 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(t, rec, run, None, None, true)?;
+        let deleted = self.delete_row(t, rec, run, None, None)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -154,7 +154,7 @@ impl Session {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
             let row_of = rows_of_al.then_some(RowOf::Snapshot(rec));
-            self.in_bulk_row(&bulk, &row, |s| s.delete_row(t, &row, run, row_of, set_rule, false))?;
+            self.in_bulk_row(&bulk, &row, |s| s.delete_row(t, &row, run, row_of, set_rule))?;
         }
         Ok(())
     }
@@ -279,7 +279,6 @@ impl Session {
             rec,
             &StatementFacts {
                 rows_of_al,
-                run,
                 events,
                 global,
                 user_rows,
@@ -292,8 +291,7 @@ impl Session {
                 row_code,
                 events,
                 unmeasured: global || user_rows,
-                // The rule for the code behind the rows takes the route those rows take without it.
-                media_rule: set_rule.as_ref().is_some_and(|r| !r.runs_after_code),
+                media_rule: set_rule.as_ref().is_some_and(StatementMedia::first_row_cells),
             };
             self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
             if let Some(rule) = &set_rule {
@@ -307,7 +305,7 @@ impl Session {
             );
         }
         if let Some(rule) = &set_rule {
-            self.note_rows_in_order(t, rec, rule)?;
+            self.note_rows_in_order(cx, t, rec, rule)?;
         }
         self.store_delete_all(rec, cx, t, &filters)?;
         if let Some(rule) = &set_rule {

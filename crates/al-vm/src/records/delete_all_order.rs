@@ -223,7 +223,7 @@ impl Session {
             records: vec![Rc::downgrade(row), Rc::downgrade(rec)],
             ..RunningRow::default()
         });
-        let deleted = self.delete_row(t, row, run, delete_all, set_rule, false);
+        let deleted = self.delete_row(t, row, run, delete_all, set_rule);
         let ran = self.row_code_unmeasured.borrow_mut().pop().unwrap_or_default();
         match deleted {
             Err(Signal::Error(_)) => return unsupported(UNMEASURED),
