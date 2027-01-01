@@ -416,6 +416,24 @@ codeunit 50102 "LG4N Form Tests"
         Check('d1 d2 |3:0 4:0 ', Got + '|' + Rows());
     end;
 
+    // B3_FlowFlt_DeleteAll_gain_other: nothing reads a FlowField here; login-group1-writes-review-r5 has the values.
+    [Test]
+    procedure FlowFilterInEvent_DeleteAll()
+    var
+        S: Record "LG4N Item";
+        W: Record "LG4N Item";
+        Got: Text;
+    begin
+        Seed();
+        S.FilterGroup(1);
+        S.SetFilter(Qty, '1..4');
+        Events.Arm(2);
+        W.DeleteAll(true);
+        Got := Events.Read();
+        // The log only: Rows() sets filters over the set the event changed, which the runner refuses.
+        Check('d1 d2 d3 d4 ', Got);
+    end;
+
     // No cell has a range with one end on a BigInteger: refused.
     [Test]
     procedure OpenBigInteger_DeleteAll()
@@ -431,20 +449,6 @@ codeunit 50102 "LG4N Form Tests"
         W.DeleteAll(true);
         Got := Events.Read();
         Check('d3 d4 |1:0 2:0 ', Got + '|' + Rows());
-    end;
-
-    // B3_FlowFlt_DeleteAll_replace_other: nothing reads a FlowField here; login-group1-writes-review-r5 has the values.
-    [Test]
-    procedure FlowFilterInEvent_DeleteAll()
-    var
-        S: Record "LG4N Item";
-        W: Record "LG4N Item";
-    begin
-        Seed();
-        S.FilterGroup(1);
-        S.SetFilter(Qty, '1..4');
-        Events.Arm(2);
-        W.DeleteAll(true);
     end;
 }
 

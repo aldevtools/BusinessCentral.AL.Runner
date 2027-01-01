@@ -86,14 +86,17 @@ impl Session {
             SetOfNow::Serve
         } else if !over_other_set {
             return None;
-        } else if [GlobalOp::Modify, GlobalOp::Delete].iter().any(|&op| self.global_asked_on(t, op)) {
+        } else if [GlobalOp::Modify, GlobalOp::Delete]
+            .iter()
+            .any(|&op| self.global_asked_on(t, op))
+        {
             SetOfNow::Refuse
         } else if !self.global_setup_noted(t) {
             SetOfNow::Undecided
         } else {
             return None;
         };
-        Some((use_, now.iter().cloned().collect()))
+        Some((use_, now.to_vec()))
     }
 
     /// `rec` is the record of the RecordRef that the running event of a statement's row holds.

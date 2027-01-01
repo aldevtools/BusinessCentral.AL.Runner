@@ -555,7 +555,10 @@ fn a_flowfilter_given_to_the_set_in_a_bulk_write_shows_in_the_event_and_is_refus
     }
     for procedure in ["ReadByAnotherRef", "ReadByATriggerRef"] {
         let why = al_testkit::refusal(al_testkit::run_in(FLOW, "C", procedure));
-        assert!(why.contains("got another FlowFilter in the statement"), "{procedure}: {why}");
+        assert!(
+            why.contains("got another FlowFilter in the statement"),
+            "{procedure}: {why}"
+        );
     }
     assert!(run("FlowFilterGivenBeforeModifyAll").contains("9:1"));
 }
