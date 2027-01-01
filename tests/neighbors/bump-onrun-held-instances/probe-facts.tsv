@@ -13,3 +13,5 @@ OnRun result	no error	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWri
 OnRun result	error	NOT MEASURED the probe has no writer whose OnRun raises an error
 default order, instance global read by a run	not written by an earlier codeunit	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
 default order, instance global read by a run	written by an earlier codeunit	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+default order, manual binding	no earlier codeunit can make one	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
+default order, manual binding	an earlier codeunit can make one	corpus-pr2941:"LT IRR Held Writer E"/OnlyTheSecondRunHearsTheBinding

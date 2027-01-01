@@ -159,8 +159,9 @@ impl<'a> Earlier<'a> {
         Earlier { lane, refused, k }
     }
 
-    /// Whether one of `runs` of the codeunit read a single instance global that an earlier codeunit can write: BC's second run
-    /// of OnRun finds what that one left, ours a fresh instance. A reach that is not fully known can write every global.
+    /// Whether an earlier codeunit can leave something BC's second run of OnRun finds and ours, with fresh instances, does
+    /// not: a manual binding, or a single instance global that one of `runs` of the codeunit read. A reach that is not fully
+    /// known can write every global.
     pub(super) fn can_write_what(&self, engine: &Arc<Engine>, runs: [&UnitResult; 2]) -> bool {
         let Lane { lowered, units, .. } = *self.lane;
         let u = &units[self.k];
@@ -171,9 +172,6 @@ impl<'a> Earlier<'a> {
             return true;
         };
         let read: BTreeSet<&GlobalKey> = a.observed.keys().chain(b.observed.keys()).collect();
-        if read.is_empty() {
-            return false;
-        }
         let sessions = streams(units, self.lane.place, &|_| true, self.lane.suites);
         let before = (sessions.iter())
             .filter_map(|ks| ks.iter().position(|&k| k == self.k).map(|at| &ks[..at]))
@@ -186,7 +184,8 @@ impl<'a> Earlier<'a> {
             .collect();
         let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
         let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[]);
-        f.unknown.is_some() || read.into_iter().any(|g| f.globals_written.contains(g))
+        f.state_writes & super::written::state::BINDING != 0
+            || !read.is_empty() && (f.unknown.is_some() || read.into_iter().any(|g| f.globals_written.contains(g)))
     }
 }
 

@@ -973,10 +973,15 @@ fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {
 
 /// The default order gives each codeunit fresh single instances (ADR-070), so a second run would not find what an earlier
 /// codeunit left there, which BC's finds (cells "B None" of the probe app C12189S): main's answer when an earlier codeunit
-/// can write a global that one of the two runs read. One that only the codeunit itself writes is no such global.
+/// can write a global that one of the two runs read, or can bind a subscriber: a binding that a single instance holds stays
+/// for BC's second run as well. One that only the codeunit itself writes is no such global.
 #[test]
 fn the_default_order_keeps_mains_answer_when_a_run_read_a_single_instance_an_earlier_codeunit_writes() {
-    for (earlier, view, served) in [("S.Add('A');", "AO", false), ("if S.View() = '' then;", "O", true)] {
+    for (earlier, view, served) in [
+        ("S.Add('A');", "AO", false),
+        ("if S.View() = '' then;", "O", true),
+        ("S.Bind();", "O", false),
+    ] {
         let objects = format!(
             r#"
 codeunit 50899 "OS Leaves"
@@ -990,7 +995,10 @@ codeunit 50904 "OS State"
     var Seen: Text;
     procedure Add(T: Text) begin Seen += T; end;
     procedure View(): Text begin exit(Seen); end;
+    procedure Bind() begin BindSubscription(Listener); end;
+    var Listener: Codeunit "OS Listener";
 }}
+codeunit 50906 "OS Listener" {{ EventSubscriberInstance = Manual; }}
 codeunit 50905 "OS Notes" {{ trigger OnRun() var S: Codeunit "OS State"; begin S.Add('O'); end; }}"#
         );
         let members = format!(

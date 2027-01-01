@@ -7,3 +7,4 @@ test runner	cells	130450
 OnRun result	cells	no error
 # gate: al-testrun/src/runtime/onrun_held.rs, Earlier::can_write_what (the default order; main keeps its answer for the other value)
 default order, instance global read by a run	cells	not written by an earlier codeunit
+default order, manual binding	cells	no earlier codeunit can make one

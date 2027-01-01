@@ -1,6 +1,6 @@
 # key	entry
-# Not run on both with the same text; the head result carries one more id. The second run does not serve these:
-# an earlier codeunit writes the single instance ("HI Writer"), or a manual binding of an earlier codeunit stays.
+# Not run on both with the same text; the head result carries one more id. The second run does not serve these: an
+# earlier codeunit writes the single instance ("HI Writer") or can bind a subscriber ("HI Binds").
 HI Writer::SecondRunFindsTheInstance	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
 HI After Binding::BindingStays	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
 HI Sole Writer::FindsOneRunOfItsOwn	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
