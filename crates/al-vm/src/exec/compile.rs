@@ -151,7 +151,6 @@ pub(super) struct Compiler<'a> {
 
 type R<T> = Result<T, ()>;
 
-/// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 /// An expression whose evaluation cannot fail: a constant or a plain variable.
 fn trivial(e: &ir::Expr) -> bool {
     matches!(
@@ -160,6 +159,7 @@ fn trivial(e: &ir::Expr) -> bool {
     )
 }
 
+/// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 fn pure(e: &ir::Expr) -> bool {
     use ir::Expr as E;
     match e {
@@ -462,6 +462,7 @@ impl<'a> Compiler<'a> {
             ids::LIST_ADD_1
             | ids::LIST_ADDRANGE_1
             | ids::LIST_ADDRANGE_2
+            | ids::LIST_ADDRANGEINTERFACES_1
             | ids::LIST_INSERT_1
             | ids::LIST_REMOVE_1
             | ids::LIST_REMOVEAT_1
@@ -543,6 +544,20 @@ impl<'a> Compiler<'a> {
         self.chunk.faults.push(k);
         let k = (self.chunk.faults.len() - 1) as u32;
         self.emit(Op::Fault { k });
+    }
+
+    /// A control add-in call (`ir::Expr::ControlAddInCall`): the arguments run, then the add-in's error is raised.
+    fn add_in_call(&mut self, control: &str, page: &str, as_declared: bool, args: &'a [ir::Expr]) -> R<()> {
+        for a in args {
+            self.expr_any(a)?;
+        }
+        self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
+            control: control.to_string(),
+            page: page.to_string(),
+            as_declared,
+            evaluated: !args.is_empty(),
+        }));
+        Ok(())
     }
 
     fn expr_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
@@ -641,6 +656,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -672,7 +688,7 @@ impl<'a> Compiler<'a> {
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
                 let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| self.variable_ty(p));
                 for (i, a) in all.iter().enumerate() {
-                    let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
+                    let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b) || appended_cut(*id, b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
                     regs.push(r);
                     kept.push(arg);
@@ -680,7 +696,7 @@ impl<'a> Compiler<'a> {
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
                 let plain = !page_run_variant && plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
-                let stream_local = native.and(stream_local(
+                let in_place_local = native.and(in_place_local(
                     *id,
                     receiver_reg,
                     receiver_arg.as_ref(),
@@ -700,7 +716,7 @@ impl<'a> Compiler<'a> {
                     args: kept,
                     ret_used: *ret_used,
                     plain,
-                    stream_local,
+                    in_place_local,
                     temp_blob,
                     page_run_variant,
                 });
@@ -744,6 +760,7 @@ impl<'a> Compiler<'a> {
                     recv,
                     arg_regs: Vec::new(),
                     args: Vec::new(),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.ifaces.len() - 1) as u32;
                 if !plain {
@@ -830,10 +847,12 @@ impl<'a> Compiler<'a> {
                 message: message.clone(),
                 code: code.clone(),
             }),
-            E::ControlAddInCall { control, page } => self.fault(FaultKind::ControlAddIn {
-                control: control.clone(),
-                page: page.clone(),
-            }),
+            E::ControlAddInCall {
+                control,
+                page,
+                as_declared,
+                args,
+            } => self.add_in_call(control, page, *as_declared, args)?,
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
         }
@@ -1759,6 +1778,11 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
+    /// `CallSite::record_params` of a call with `args`.
+    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[(u16, crate::variant_copy::RecordArg)]> {
+        crate::variant_copy::record_params(self.program, args, &self.locals_ty, self.params, self.by_var)
+    }
+
     /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter
     /// (`CallSite::local_values`): the lowering hands one into its parameter's type as `Convert(Record, Load(Local))`.
     fn local_values(&self, args: &'a [ir::Arg]) -> Box<[u16]> {
@@ -1943,10 +1967,20 @@ fn place_free_of_global(p: &ir::Place, g: usize, depth: u8) -> bool {
     }
 }
 
-/// [`BuiltinSite::stream_local`]: the local register of the receiver of an `InStream.Read` or `OutStream.Write` with at most
-/// two arguments (`al_builtins::stream::keeps_receiver`), when the receiver is that local in place (`arg_reg`) and its
-/// declared type is the stream type.
-fn stream_local<'t>(
+/// `a` is the text of a `TextBuilder.Append` or `AppendLine` and a `CopyStr` whose own arguments are [`pure`]: evaluating it
+/// cuts a text the operands hold, so it neither reads nor writes the builder, runs no AL code and cannot suspend. The
+/// receiver then stays in place as it does for a pure text. Every other builtin keeps the receiver in a temporary.
+fn appended_cut(id: al_builtins::builtin_id::BuiltinId, a: &ir::Arg) -> bool {
+    matches!(id, ids::TEXTBUILDER_APPEND_1 | ids::TEXTBUILDER_APPENDLINE_1)
+        && matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(),
+            ir::Expr::Builtin { id, receiver: None, args, .. } if *id == ids::TEXT_COPYSTR_1
+                && args.iter().all(|x| matches!(x, ir::Arg::Value(v) if pure(v)))))
+}
+
+/// [`BuiltinSite::in_place_local`]: the local register of the receiver of a builtin that keeps its
+/// receiver (`al_builtins::stream::keeps_receiver`) with at most two arguments, when the receiver is that local in place
+/// (`arg_reg`) and its declared type is a stream or a TextBuilder.
+fn in_place_local<'t>(
     id: al_builtins::builtin_id::BuiltinId,
     receiver_reg: Option<u16>,
     receiver: Option<&ir::Arg>,
@@ -1957,12 +1991,14 @@ fn stream_local<'t>(
     let Some(ir::Arg::Ref(ir::Place::Local(i))) = receiver else {
         return None;
     };
-    let stream = matches!(
+    let handle = matches!(
         local_ty(*i),
-        Some(RtType::Library(LibraryKind::InStream | LibraryKind::OutStream))
+        Some(RtType::Library(
+            LibraryKind::InStream | LibraryKind::OutStream | LibraryKind::TextBuilder
+        ))
     );
     let r = u16::try_from(*i).ok()?;
-    (stream && receiver_reg == Some(r) && n_args <= 2 && al_builtins::stream::keeps_receiver(id)).then_some(r)
+    (handle && receiver_reg == Some(r) && n_args <= 2 && al_builtins::stream::keeps_receiver(id)).then_some(r)
 }
 
 /// A registered native whose receiver and arguments are all values and that `run_builtin` does not handle itself
@@ -1984,5 +2020,5 @@ fn plain_builtin(
 
 mod discarded_operand;
 #[cfg(test)]
-#[path = "stream_local_tests.rs"]
-mod stream_local_tests;
+#[path = "in_place_local_tests.rs"]
+mod in_place_local_tests;

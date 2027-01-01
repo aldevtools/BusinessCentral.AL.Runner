@@ -384,12 +384,23 @@ impl Session {
     /// - the row version a served nested `Modify(true)` wrote makes a `Modify` or `Delete` of that row through a buffer that does
     ///   not hold it raise DB:RecordChanged ([`Self::raise_if_written_since`], assumption `row-written-during-statement`).
     ///   `entry`: the row's key, its stored version and the store's change counter when the statement began; `None` for a `Rename`.
+    ///
+    /// A page's save before an action is no statement of AL code: the Insert error its triggers left pending is raised here too, and
+    /// the row stays as it was (cells CS_T10 to LO_T10, assumption `testpage-row-reread`).
     pub(crate) fn before_row_write(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         entry: Option<(&[Value], Option<&Value>, u64)>,
     ) -> Result<(), Signal> {
+        self.note_write_asked(rec, t);
+        if self.pages.page_save
+            == Some(crate::pages::modify_record_xrec::PageSave::BeforeAction(
+                Rc::as_ptr(rec) as usize,
+            ))
+        {
+            self.raise_deferred_insert_of(t, rec)?;
+        }
         let Some((facts, produced)) = self.operation_on(rec) else {
             return Ok(());
         };

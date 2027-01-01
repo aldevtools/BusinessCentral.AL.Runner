@@ -2,6 +2,7 @@
 //! with format strings other than `<Precision,..>` and `<Standard Format,2>` (al-runner issue 5737; corpus
 //! corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow, corpus:"LT AT Precision Std Format 2"/RoRoRow, corpus:"LT AT Precision Std Format 2"/RoQsValues, corpus:"LT AT Precision Std Format 2"/RoRoValues, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, tests RO_*, tables 87356 and 88442).
 
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::workspace::AppSource;
@@ -53,8 +54,72 @@ table 87393 "FS R6901 Row"
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
+codeunit 87394 "FS Region State"
+{
+    SingleInstance = true;
+    var
+        D: Decimal;
+        Spec: Text;
+        Len: Integer;
+        Which: Integer;
+        Out: Text;
+
+    procedure Put(NewD: Decimal; NewSpec: Text; NewLen: Integer; NewWhich: Integer)
+    begin
+        D := NewD;
+        Spec := NewSpec;
+        Len := NewLen;
+        Which := NewWhich;
+    end;
+
+    procedure Run()
+    var
+        Row: Record "FS Qs Row";
+        RoRow: Record "FS Ro Row";
+    begin
+        RoRow.DP22 := D;
+        Row.UnitAmt := D;
+        Row.Custom := D;
+        case Which of
+            1:
+                Out := Format(RoRow.DP22, Len, Spec);
+            2:
+                Out := Format(Row.UnitAmt, Len, Spec);
+            3:
+                Out := Format(Row.Custom, Len, Spec);
+        end;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Out);
+    end;
+}
+report 87395 "FS Region"
+{
+    UseRequestPage = false;
+    ProcessingOnly = true;
+
+    trigger OnPreReport()
+    var
+        State: Codeunit "FS Region State";
+    begin
+        // 'en-US' in a report started by Run is no region (`al-vm` `reports/format_region.rs`), so de-DE.
+        CurrReport.FormatRegion := 'de-DE';
+        State.Run();
+    end;
+}
 codeunit 87391 C
 {
+    procedure Regional(D: Decimal; Spec: Text; Len: Integer; Which: Integer): Text
+    var
+        State: Codeunit "FS Region State";
+    begin
+        State.Put(D, Spec, Len, Which);
+        Report.Run(Report::"FS Region", false);
+        exit(State.Get());
+    end;
+
     // The nine values of R6901DecimalFieldFormat.al, row N: the fields P04 to Plain and a Decimal variable, or only Amt.
     procedure R6901(Spec: Text; Len: Integer; N: Integer; Amount: Boolean): Text
     var
@@ -169,15 +234,53 @@ codeunit 87391 C
         Row.DP22 := 5;
         case Which of
             1:
-                exit(Format(Row.DP22, 0, '<Integer><Comma,.><Decimals>'));
+                exit(Format(Row.DP22, 0, '<Standard Format,1><Comma,.>'));
             2:
-                begin
-                    Row.DP22 := -0.001;
-                    exit(Format(Row.DP22, 0, '<Standard Format,0>'));
-                end;
+                exit(Format(Row.DP22, 0, '<1000Character,.><Integer Thousand>'));
             3:
                 exit(Format(Row.DP22, 0, '<Year4>'));
         end;
+    end;
+
+    procedure Expr(D: Decimal; Spec: Text; Len: Integer): Text
+    var
+        Row: Record "FS Qs Row";
+    begin
+        Row.Custom := D;
+        exit(Format(Row.Custom, Len, Spec));
+    end;
+
+    procedure UnitAmount(D: Decimal; Spec: Text; Len: Integer): Text
+    var
+        Row: Record "FS Qs Row";
+    begin
+        Row.UnitAmt := D;
+        exit(Format(Row.UnitAmt, Len, Spec));
+    end;
+
+    procedure UnitAmountRef(D: Decimal; Spec: Text; Len: Integer): Text
+    var
+        Row: Record "FS Qs Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Row.UnitAmt := D;
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(3);
+        exit(Format(FRef, Len, Spec));
+    end;
+
+    // One value: the field with DecimalPlaces 2:2, a Decimal variable, and a FieldRef to the field.
+    procedure Issue12400(D: Decimal; Spec: Text): Text
+    var
+        Row: Record "FS Ro Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+    begin
+        Row.DP22 := D;
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(2);
+        exit(Format(Row.DP22, 0, Spec) + '|' + Format(D, 0, Spec) + '|' + Format(FRef, 0, Spec));
     end;
 }
 "#;
@@ -351,8 +454,229 @@ fn format_strings_on_decimal_places_fields() {
     }
 }
 
-/// A code the probes did not measure on a field (`<Comma,..>`, a date code), and a standard format of a negative value that rounds to
-/// zero, stay refused.
+/// Corpus PR 3028, codeunit "LT Dec Field Fmt Strings" (assumption `decimal-field-format-string`): the 2:2 field, a Decimal
+/// variable and a FieldRef.
+#[test]
+fn field_variable_and_fieldref_strings() {
+    let cases = [
+        ("12", "<Integer><Comma,.><Decimals>", "12.00|12|12"),
+        (
+            "1234.5678",
+            "<Integer><Comma,.><Decimals>",
+            "1234.57|1234.5678|1234.5678",
+        ),
+        ("-0.001", "<Standard Format,0>", "-0.00|-0.001|-0.001"),
+        ("-0.5", "<1000Character,.><Integer Thousand><Decimals>", "0.50|0.5|0.5"),
+        (
+            "1234.5678",
+            "<1000Character,.><Integer Thousand><Decimals>",
+            "1,234.57|1,234.5678|1,234.5678",
+        ),
+    ];
+    for (d, spec, want) in cases {
+        let args = vec![Value::Decimal(d.parse().unwrap()), Value::Text(spec.into())];
+        match call("29.0", "Issue12400", args) {
+            Ok(Value::Text(t)) => assert_eq!(t.as_str(), want, "{d} {spec}"),
+            other => panic!("{d} {spec}: {other:?}"),
+        }
+    }
+}
+
+fn one(bc: &str, routine: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
+    let args = vec![
+        Value::Decimal(d.parse().unwrap()),
+        Value::Text(spec.into()),
+        Value::Integer(len),
+    ];
+    call(bc, routine, args).map(|v| match v {
+        Value::Text(t) => t.to_string(),
+        other => panic!("{d} {spec}: {other:?}"),
+    })
+}
+
+fn expr(bc: &str, d: &str, spec: &str, len: i32) -> Result<String, Signal> {
+    one(bc, "Expr", d, spec, len)
+}
+
+/// A lone `<Standard Format,0|1|9>` in any spelling, with and without a Length: the unit amount (2:5), the field with an
+/// AutoFormatExpression (1:1) and a FieldRef to the unit amount, the same on the 27 series (corpus PR 3028).
+#[test]
+fn lone_standard_formats_take_the_places_of_every_field_kind() {
+    let cases = [
+        ("-0.000001", "<Standard Format,0>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("-0.000001", "<Standard Format,1>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("-0.000001", "<Standard Format,9>", 0, "-0.00", "-0.0", "-0.000001"),
+        ("12", "<Standard Format,0>", 8, "   12.00", "    12.0", "      12"),
+        ("1234.5678", "<Standard Format,0>", 4, "1,23", "1,23", "1,23"),
+        ("-1234.5", "<Standard Format,9>", 4, "-123", "-123", "-123"),
+        ("-1234.5", "<Standard Format,9>", -20, "-1234.50", "-1234.5", "-1234.5"),
+        ("12", "<standard format,0>", 0, "12.00", "12.0", "12"),
+        ("12", "<STANDARD FORMAT,9>", 0, "12.00", "12.0", "12"),
+        (
+            "-0.000001",
+            "<Standard format,1>",
+            8,
+            "   -0.00",
+            "    -0.0",
+            "-0.00000",
+        ),
+    ];
+    let mut wrong = vec![];
+    for bc in ["27.0", "28.0"] {
+        for (d, spec, len, unit, custom, fieldref) in cases {
+            for (routine, want) in [("UnitAmount", unit), ("Expr", custom), ("UnitAmountRef", fieldref)] {
+                let got = one(bc, routine, d, spec, len);
+                if !matches!(&got, Ok(t) if t == want) {
+                    wrong.push(format!("{bc} {routine} {d} {spec} {len}: want {want:?}, got {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Another spelling of a lone standard format on a unit amount gave the variable's text before. Where a Length cuts the
+/// added zeros off, the text is still that one and takes no mark of the field's rule.
+#[test]
+fn a_length_that_cuts_the_added_zeros_off_is_not_flagged() {
+    let mut marked = vec![];
+    for (d, len, want, flagged) in [("1234", 5, "1,234", false), ("12", -4, "12.0", true)] {
+        clear_hits();
+        let got = one("28.0", "UnitAmount", d, "<standard format,0>", len).unwrap();
+        let has = take_hits().contains(&Assumption::DecimalFieldFormatString);
+        if got != want || has != flagged {
+            marked.push(format!("{d} {len}: got {got:?}, flagged {has}"));
+        }
+    }
+    assert!(marked.is_empty(), "{}", marked.join("\n"));
+}
+
+fn regional(d: &str, spec: &str, len: i32, which: i32) -> Result<String, Signal> {
+    let args = vec![
+        Value::Decimal(d.parse().unwrap()),
+        Value::Text(spec.into()),
+        Value::Integer(len),
+        Value::Integer(which),
+    ];
+    call("28.0", "Regional", args).map(|v| match v {
+        Value::Text(t) => t.to_string(),
+        other => panic!("{d} {spec}: {other:?}"),
+    })
+}
+
+/// Under de-DE every spelling of a lone standard format has the field's places and the region's separators; format 9 keeps the
+/// point (corpus PR 3028, codeunit LT Decimal Field Fmt Region).
+#[test]
+fn lone_standard_formats_under_a_format_region_take_places_and_separators() {
+    let mut wrong = vec![];
+    for (which, places) in [(1, "00"), (2, "00"), (3, "0")] {
+        for (spec, point) in [
+            ("<Standard Format,0>", ','),
+            ("<standard format,0>", ','),
+            ("<STANDARD FORMAT,1>", ','),
+            ("<Standard format,9>", '.'),
+        ] {
+            for (value, shown) in [("12", "12"), ("-0.000001", "-0")] {
+                // A unit amount shows five places, so -0.000001 is no negative zero with two; both read `-0,00` there.
+                let want = format!("{shown}{point}{places}");
+                let got = regional(value, spec, 0, which);
+                if !matches!(&got, Ok(t) if *t == want) {
+                    wrong.push(format!("{which} {spec} {value}: want {want:?}, got {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The separator string is marked on a unit amount, whether the variable's text is the field's or not: the variable itself
+/// needs the assumption for it. A Length that cuts the added zeros of another spelling off leaves a clean text on every
+/// field kind.
+#[test]
+fn a_unit_amount_keeps_the_mark_of_the_separator_string() {
+    let string = "<1000Character,.><Integer Thousand><Decimals>";
+    let mut wrong = vec![];
+    for (routine, d, spec, len, want, flagged) in [
+        ("UnitAmount", "1234.56", string, 0, "1,234.56", true),
+        ("UnitAmount", "1234", string, 0, "1,234.00", true),
+        ("Expr", "1234", "<standard format,0>", 5, "1,234", false),
+        ("Expr", "1234", "<standard format,0>", 0, "1,234.0", true),
+    ] {
+        clear_hits();
+        let got = one("28.0", routine, d, spec, len);
+        let has = take_hits().contains(&Assumption::DecimalFieldFormatString);
+        if !matches!(&got, Ok(t) if t == want) || has != flagged {
+            wrong.push(format!("{routine} {d} {spec} {len}: got {got:?}, flagged {has}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Shapes nobody measured keep the answer they had before the field's rule: another lone standard format with a Length, and
+/// a `<1000Character,x>` string that the runner rejects on a variable, which a unit amount rejects too. The blank
+/// `<1000Character, >` before the grouped integer is measured: the unit amount takes its places, also on the 27 series
+/// (corpus PR 3028, codeunit LT Decimal Field Fmt Region).
+#[test]
+fn unmeasured_strings_keep_their_former_answer() {
+    for bc in ["27.0", "28.0"] {
+        let r = expr(bc, "12", "<Standard Format,3>", 8);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc}: {r:?}");
+        assert_eq!(
+            one(bc, "UnitAmount", "12", "<Standard Format,2>", 0).unwrap(),
+            "12.00",
+            "{bc}"
+        );
+        let dot = "<1000Character,.><Integer Thousand>";
+        let r = one(bc, "UnitAmount", "1234.5678", dot, 0);
+        assert!(matches!(r, Err(Signal::Error(_))), "{bc}: {r:?}");
+        let blank = "<1000Character, ><Integer Thousand><Decimals>";
+        let got = one(bc, "UnitAmount", "1234.5678912", blank, 0).unwrap();
+        assert_eq!(got, "1,234.56789", "{bc}");
+        let r = expr(bc, "1234.5678", dot, 0);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{bc}: {r:?}");
+    }
+    // The blank string on a field with an expression is measured from BC 28 (same corpus PR), not on the 27 series.
+    let blank = "<1000Character, ><Integer Thousand><Decimals>";
+    let r = expr("27.0", "1234.5678", blank, 0);
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert_eq!(expr("28.0", "1234.5678", blank, 0).unwrap(), "1,234.6");
+}
+
+/// A field with an AutoFormatExpression is measured on the 27 series for a lone standard format and for
+/// `<Standard Format,0> EUR`: it refuses what it refused, and another covered string keeps the text it had (no fewest places
+/// and no minus in `<Standard Format,0>`).
+#[test]
+fn expression_fields_keep_their_answers_on_the_27_series() {
+    for (d, spec) in [
+        ("12", "<Integer><Comma,.><Decimals>"),
+        ("-0.001", "<Standard Format,0> x"),
+    ] {
+        let r = expr("27.0", d, spec, 0);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{d} {spec}: {r:?}");
+    }
+    assert_eq!(expr("27.0", "12", "<Standard Format,0> EUR", 0).unwrap(), "12.0 EUR");
+    assert_eq!(expr("27.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5");
+    assert_eq!(expr("28.0", "5", "x <Standard Format,0>", 0).unwrap(), "x 5.0");
+    assert_eq!(expr("27.0", "12", "<Integer><Decimals>", 0).unwrap(), "12.0");
+    assert_eq!(expr("28.0", "12", "<Integer><Comma,.><Decimals>", 0).unwrap(), "12.0");
+}
+
+/// A unit amount without an expression on the 27 series: the measured strings use the field's places, every other string is
+/// the variable's text.
+#[test]
+fn unit_amount_keeps_its_answers_on_the_27_series() {
+    for (bc, d, spec, want) in [
+        ("27.0", "5", "<Decimals>", ".00"),
+        ("27.0", "12", "<Integer><Comma,.><Decimals>", "12.00"),
+        ("28.0", "12", "<Integer><Comma,.><Decimals>", "12.00"),
+        // Not measured on the 27 series: the variable's text.
+        ("27.0", "5", "<Integer><Comma,;><Decimals>", "5"),
+    ] {
+        assert_eq!(one(bc, "UnitAmount", d, spec, 0).unwrap(), want, "{bc} {spec}");
+    }
+}
+
+/// Strings that the runner refuses on a Decimal variable or reads wrongly there, and a date code, stay refused on a field.
 #[test]
 fn unpinned_field_format_strings_are_refused() {
     for which in [1, 2, 3] {

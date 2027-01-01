@@ -296,8 +296,8 @@ fn blank_text_into_the_first_named_member_with_a_blank_caption_names_it() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LastField")), "Yes");
 }
 
-// Measured on an Enum variable of the routine's `var` section and an Enum field only: a FieldRef, a global and a parameter
-// refuse.
+// The Caption `''` on a later member is measured on an Enum variable of the routine's `var` section and an Enum field only: a
+// global and a parameter refuse it, and so does a FieldRef.
 #[test]
 fn blank_text_into_a_named_blank_caption_member_of_another_place_is_refused() {
     for r in ["LastFieldRef", "LastGlobal", "LastParameter"] {

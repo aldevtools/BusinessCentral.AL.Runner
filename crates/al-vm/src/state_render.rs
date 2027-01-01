@@ -50,7 +50,7 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
 /// table's id (`temp_tables` numbers it), the record methods the variable ran (al-builtins `MethodTrail`) and the source of
 /// its row (`RowSource`, the runtime's own bookkeeping for the hand-on of a Validate, not AL-visible state).
 pub(crate) fn compared(r: &RecordState) -> RecordState {
-    let mut view = r.clone();
+    let mut view = r.working_copy();
     view.temp_id = None;
     view.methods = Default::default();
     view.row_source = Default::default();
@@ -319,12 +319,18 @@ impl<'a> Render<'a> {
         }
         let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
-            (Some(t), true) if !t.rows_unmeasured() => {
+            (Some(t), true) if !t.rows_watched() => {
                 let n = self.temp_table(t.id());
                 temp = Some(n);
-                format!("temp table {n}")
+                match t.variant_content() {
+                    al_builtins::value::VariantContent::Shared => format!("temp table {n}"),
+                    al_builtins::value::VariantContent::Assigned => format!("temp table {n} of an assigned Variant"),
+                    al_builtins::value::VariantContent::Unmeasured => {
+                        format!("temp table {n} of an unmeasured Variant")
+                    }
+                }
             }
-            (Some(_), true) => return Err("temporary Record whose rows are not measured".into()),
+            (Some(_), true) => return Err("temporary Record whose rows rest on an assumption".into()),
             (None, false) => format!(
                 "table {}",
                 self.session.engine.program.objects[r.table as usize].id.unwrap_or(0)
@@ -391,7 +397,7 @@ impl<'a> Render<'a> {
 
     /// Where a buffer's row version came from (`RecordState::row_origin`): its version by `version_of`, the commit count
     /// then as the Commits since (the stale-buffer rules read it only as equal to the count now or one less,
-    /// `stale_buffer_origin.rs`, `locking_read_cells.rs`), the write log position by `log_mark`, the rest as it is.
+    /// `stale_buffer_origin.rs`, `locking_reads.rs`), the write log position by `log_mark`, the rest as it is.
     fn origin(&self, o: &al_builtins::value::RowOrigin, temp: Option<usize>) -> String {
         let al_builtins::value::RowOrigin {
             own_write,
@@ -401,6 +407,7 @@ impl<'a> Render<'a> {
             lock_only,
             own_modified,
             from_find,
+            locked,
             read_by,
             read_at,
         } = *o;
@@ -410,7 +417,7 @@ impl<'a> Render<'a> {
             read_in_write_tx,
             lock_only,
             own_modified,
-            from_find,
+            (from_find, locked),
             read_by,
             read_at.map(|m| self.log_mark(m)),
         );
@@ -1007,7 +1014,7 @@ mod tests {
         };
         let crm = Value::Record(Rc::new(RefCell::new(RecordState {
             crm: true,
-            ..real.borrow().clone()
+            ..real.borrow().working_copy()
         })));
         assert_eq!(
             render.value(&crm, 0),
@@ -1015,16 +1022,16 @@ mod tests {
         );
         let disagree = Value::Record(Rc::new(RefCell::new(RecordState {
             temporary: true,
-            ..real.borrow().clone()
+            ..real.borrow().working_copy()
         })));
         assert_eq!(
             render.value(&disagree, 0),
             Err("Record whose temporary flag and table disagree".into())
         );
-        temp.borrow().temp_id.as_ref().unwrap().mark_rows_unmeasured();
+        temp.borrow_mut().temp_id.as_mut().unwrap().flag_rows();
         assert_eq!(
             render.value(&globals[1], 0),
-            Err("temporary Record whose rows are not measured".into())
+            Err("temporary Record whose rows rest on an assumption".into())
         );
     }
 

@@ -205,7 +205,11 @@ impl Session {
         } else {
             None
         };
-        let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let blank = Rc::new(RefCell::new(
+            self.page_rec(&related)
+                .borrow()
+                .transfer(al_builtins::marks::Transfer::PageRun),
+        ));
         let close_only = self.relation_close_only(st, idx, field, &related);
         self.lookup_pre_open(&related, &blank, start)?;
         let origin = if close_only {

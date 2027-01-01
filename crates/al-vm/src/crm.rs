@@ -451,7 +451,9 @@ impl Session {
             self.move_connection_check(rc, ret)?;
             if is_stored_crm(rc) {
                 // A record of its own, which belongs to the default connection (Record_Exit_Bound of corpus PR 2598).
-                let result = rc.borrow().copy_as_new_variable();
+                let result = rc
+                    .borrow()
+                    .copy_as_new_variable(al_builtins::marks::Transfer::ReturnValue);
                 return Err(Signal::Exit(Some(Value::Record(Rc::new(RefCell::new(result))))));
             }
         }
