@@ -52,6 +52,325 @@ page 79700 "NB PVS Card"
         Opened: Text;
 }
 
+table 79702 "NB PVS Place"
+{
+    fields
+    {
+        field(11; First; Code[20]) { }
+        field(12; Second; Integer) { }
+        field(13; Third; Integer) { }
+    }
+    keys { key(PK; First) { Clustered = true; } }
+}
+
+pageextension 79700 "NB PVS Card Ext" extends "NB PVS Card"
+{
+    procedure ExtReadsRec(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name);
+    end;
+
+    procedure ExtReadsOwn(): Text
+    begin
+        exit(Own + '.');
+    end;
+
+    var
+        Own: Text;
+}
+
+page 79701 "NB PVS Init Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+
+    trigger OnInit()
+    begin
+        Rec.Name := 'init';
+    end;
+
+    procedure Describe(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name + ' [' + Rec.GetFilters() + ']');
+    end;
+}
+
+page 79702 "NB PVS Temp Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+
+    procedure Describe(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name + ' [' + Rec.GetFilters() + ']');
+    end;
+}
+
+page 79703 "NB PVS List Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PVS Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { ApplicationArea = All; } } } }
+
+    procedure Describe(): Text
+    begin
+        exit(Inner());
+    end;
+
+    local procedure Inner(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name + ' [' + Rec.GetFilters() + ']');
+    end;
+}
+
+page 79704 "NB PVS Prompt"
+{
+    PageType = PromptDialog;
+    Extensible = false;
+    SourceTable = "NB PVS Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+
+    procedure Describe(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name + ' [' + Rec.GetFilters() + ']');
+    end;
+}
+
+codeunit 79701 "NB PVS Source Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+        F: Record "NB PVS Row";
+        Got: Record "NB PVS Row";
+        Place: Record "NB PVS Place";
+
+    local procedure Init()
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        Row."No." := 'B';
+        Row.Name := 'second';
+        Row.Grp := 2;
+        Row.Insert();
+        Commit();
+        F.Reset();
+        Clear(F);
+        F.SetRange(Grp, 1);
+        Got.Reset();
+        Clear(Got);
+        Place.First := 'P';
+        Place.Second := 5;
+        Place.Third := 6;
+    end;
+
+    local procedure Seen(T: Text)
+    begin
+        Error('CELL %1', T);
+    end;
+
+    local procedure GotText(): Text
+    begin
+        exit(Got."No." + '/' + Got.Name + '/' + Format(Got.Grp) + ' [' + Got.GetFilters() + ']');
+    end;
+
+    [Test]
+    procedure BlankRecordAfterView()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Clear(Row);
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure ExtensionReadsRecord()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtReadsRec());
+    end;
+
+    [Test]
+    procedure ExtensionReadsOwnVariable()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtReadsOwn());
+    end;
+
+    [Test]
+    procedure OtherTableTwoOfThreePlaces()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetRecord(Place);
+        Card.GetRecord(Got);
+        Seen(Got."No." + '/' + Format(Got.Grp));
+    end;
+
+    [Test]
+    procedure OtherTableAfterRecord()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetRecord(Place);
+        Card.GetRecord(Got);
+        Seen(Got."No." + '/' + Format(Got.Grp));
+    end;
+
+    [Test]
+    procedure RecordAfterOtherTable()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetRecord(Place);
+        Card.SetRecord(Row);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure GetRecordAlone()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure GetRecordAfterProcedure()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.Constant();
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure GetRecordAfterRecord()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure InitCardRecord()
+    var
+        Card: Page "NB PVS Init Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure InitCardViewGetRecord()
+    var
+        Card: Page "NB PVS Init Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure TempCardRecord()
+    var
+        Card: Page "NB PVS Temp Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.Describe());
+    end;
+
+    [Test]
+    procedure TempCardRecordGetRecord()
+    var
+        Card: Page "NB PVS Temp Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure TempCardRecordAfterOtherTableGetRecord()
+    var
+        Card: Page "NB PVS Temp Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetRecord(Place);
+        Card.SetRecord(Row);
+        Card.GetRecord(Got);
+        Seen(GotText());
+    end;
+
+    [Test]
+    procedure ListPartRecordThroughInnerProcedure()
+    var
+        Part: Page "NB PVS List Part";
+    begin
+        Init();
+        Part.SetTableView(F);
+        Part.SetRecord(Row);
+        Seen(Part.Describe());
+    end;
+
+    [Test]
+    procedure PromptDialogRecord()
+    var
+        Prompt: Page "NB PVS Prompt";
+    begin
+        Init();
+        Prompt.SetTableView(F);
+        Prompt.SetRecord(Row);
+        Seen(Prompt.Describe());
+    end;
+
+    [Test]
+    procedure PromptDialogGetRecord()
+    var
+        Prompt: Page "NB PVS Prompt";
+    begin
+        Init();
+        Prompt.GetRecord(Got);
+        Seen(GotText());
+    end;
+}
+
 codeunit 79700 "NB PVS Tests"
 {
     Subtype = Test;

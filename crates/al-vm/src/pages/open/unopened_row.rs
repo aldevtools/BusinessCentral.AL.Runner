@@ -46,24 +46,23 @@ impl Session {
     fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
         let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
         let mut fields = self.initial_fields(table);
-        let (pairs, _) = self.fields_by_position(table, other);
-        for &(to, from) in &pairs {
+        for (to, from) in self.fields_by_position(table, other) {
             fields[to] = given.borrow().fields[from].clone();
         }
         let mut rec = rec.borrow_mut();
+        st.borrow_mut().rec_row_assumed |= !Self::same_values(&rec.fields, &fields);
         rec.fields = fields;
         rec.holds_own_insert = false;
         rec.row_id = None;
         rec.value_marks = Default::default();
-        st.borrow_mut().rec_row_assumed = !pairs.is_empty();
     }
 
     /// The fields of `table` and of `other` (positions in each) that stand at one place among the stored fields with one type,
-    /// Option and Enum counted as one, and whether that is every field of `table`.
-    fn fields_by_position(&self, table: usize, other: usize) -> (Vec<(usize, usize)>, bool) {
+    /// Option and Enum counted as one.
+    fn fields_by_position(&self, table: usize, other: usize) -> Vec<(usize, usize)> {
         use al_builtins::value::RtType;
         let (Some(to), Some(from)) = (&self.engine.tables[table], &self.engine.tables[other]) else {
-            return (Vec::new(), false);
+            return Vec::new();
         };
         let stored = |t: &al_data::TableDef| -> Vec<usize> {
             let own = t.fields.iter().enumerate();
@@ -76,20 +75,9 @@ impl Session {
             (choice(a) && choice(b)) || std::mem::discriminant(a) == std::mem::discriminant(b)
         };
         let pairs = stored(to).into_iter().zip(stored(from));
-        let pairs: Vec<_> = pairs
+        pairs
             .filter(|&(t, f)| one_type(&to.fields[t].ty, &from.fields[f].ty))
-            .collect();
-        let own = to.fields.iter().filter(|f| f.id < 2_000_000_000).count();
-        let all = pairs.len() == own;
-        (pairs, all)
-    }
-
-    /// Rec holds the record of another table that SetRecord handed over and has fields that record gave no value.
-    fn lacks_fields_of_given(&self, st: &St) -> bool {
-        self.unopened_rec_and_given(st).is_some_and(|(rec, given)| {
-            let (own, other) = (rec.borrow().table as usize, given.borrow().table as usize);
-            own != other && !self.fields_by_position(own, other).1
-        })
+            .collect()
     }
 
     /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record's values and keeps its filters,
@@ -104,8 +92,10 @@ impl Session {
             if rec.borrow().table != given.borrow().table {
                 return self.seed_from_other_table(st, &rec, &given);
             }
-            rec.borrow_mut().take_buffer(&given.borrow(), Transfer::PageRun);
-            st.borrow_mut().rec_row_assumed = true;
+            // A record with the values Rec holds already changes nothing a page procedure can read.
+            let (mut rec, given) = (rec.borrow_mut(), given.borrow());
+            st.borrow_mut().rec_row_assumed |= !Self::same_values(&rec.fields, &given.fields);
+            rec.take_buffer(&given, Transfer::PageRun);
         }
     }
 
@@ -115,7 +105,6 @@ impl Session {
         self.never_ran_page_var(st)
             && !st.borrow().cleared_by_error
             && self.unopened_row_measured(st)
-            && !self.lacks_fields_of_given(st)
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.
