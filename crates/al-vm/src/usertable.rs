@@ -114,6 +114,43 @@ impl Session {
         Some((profile, app, company))
     }
 
+    /// The language id, locale id and time zone `SessionSettings.Init` reads: those of the session user's User
+    /// Personalization row, not of the running session. `GlobalLanguage(1031)` with a row of 1033 reads 1033
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST), a row changed to 1031 and Tokyo time reads that
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN). Measured in a test session with a client under Disabled
+    /// isolation and in the sessions it starts, with all three set on the row; anywhere else, the running session's.
+    pub(crate) fn session_settings_locale(&self) -> (i32, i32, String) {
+        let identity = &self.host.identity;
+        let running = (self.global_language(), identity.locale_id(), identity.time_zone());
+        let in_disabled_test = self.in_test_codeunit && self.hub_disabled;
+        if !(self.started_with_client() && (self.background_session || in_disabled_test)) {
+            return running;
+        }
+        match self.personalization_locale() {
+            Some(row) if row != running => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                row
+            }
+            _ => running,
+        }
+    }
+
+    /// Language id, locale id and time zone of the session user's row; `None` without a row or with one of them blank.
+    fn personalization_locale(&self) -> Option<(i32, i32, String)> {
+        let t = self.table_def(2_000_000_073)?;
+        let sid = self.host.identity.user_security_id();
+        let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        let id_of = |id: u32| match &row[t.fields.iter().position(|f| f.id == id)?] {
+            Value::Integer(n) if *n > 0 => Some(*n),
+            _ => None,
+        };
+        let zone_at = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case("Time Zone"))?;
+        match &row[zone_at] {
+            Value::Text(z) | Value::Code(z) if !z.is_empty() => Some((id_of(12)?, id_of(27)?, z.to_string())),
+            _ => None,
+        }
+    }
+
     pub(crate) fn table_def(&self, id: u32) -> Option<Arc<TableDef>> {
         self.compiled_table(id).and_then(|i| self.engine.tables[i].clone())
     }
