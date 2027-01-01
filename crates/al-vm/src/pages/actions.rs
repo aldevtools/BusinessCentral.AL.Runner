@@ -1039,11 +1039,9 @@ impl Session {
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         // Before that read comes the row a temporary list opened on row 1 stands on, when another row was read last.
-        let row_one = match page_of(&engine, st).controls[idx] {
-            ref c if c.run_object.is_none() && c.trigger("onaction").is_some() => {
-                self.row_one_list_before_action(st)?
-            }
-            _ => None,
+        let row_one = match self.action_does_nothing(st, idx) {
+            true => self.row_one_list_before_action(st)?,
+            false => None,
         };
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an

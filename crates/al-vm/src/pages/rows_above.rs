@@ -218,7 +218,7 @@ impl Session {
         }
     }
 
-    /// An action on such a list: the row it stands on is read first when another row was read last, as a First or Last past
+    /// An action whose OnAction holds nothing (`action_does_nothing`; the cells invoke no other body) on such a list: the row it stands on is read first when another row was read last, as a First or Last past
     /// the rows held does (the probe's `Call_*_Walked_Action*` cells). The row's key, for `row_one_list_after_action`.
     pub(super) fn row_one_list_before_action(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
