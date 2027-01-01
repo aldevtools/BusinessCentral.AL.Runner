@@ -147,3 +147,11 @@ OnFindRecord part of a host that went to a key before New()	false	corpus-pr3190:
 OnFindRecord part of a host that went to a key before New()	true	NOT MEASURED no corpus case; the runner differs from a probe app there (cells DO_FC_empty, DO_FC_twice)
 earlier New() of the same host	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
 earlier New() of the same host	true	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_HostActionNewKey
+host DelayedInsert	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+host DelayedInsert	true	NOT MEASURED no corpus case; a probe app has it (cells DO_CU_ok0, DO_CU_dup0), not implemented
+GoToKey of the host before New() that found no row	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+GoToKey of the host before New() that found no row	true	NOT MEASURED no corpus case; a probe app has it (cell DO_CU_miss0), not implemented
+New() that stays on a line whose insert failed	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+New() that stays on a line whose insert failed	true	NOT MEASURED no corpus case; a probe app has it (cells DO_CU_dup0, DO_CU_dupHA0), not implemented
+pass on the untyped new line of a List before New() again	false	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+pass on the untyped new line of a List before New() again	true	NOT MEASURED no corpus case; a probe app has it (cell LI_CU_afterHA0), not implemented

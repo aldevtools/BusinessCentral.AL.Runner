@@ -95,6 +95,33 @@ fn a_find_record_part_after_the_host_went_to_a_key_refuses_at_new() {
     );
 }
 
+/// The host facts the pass is not served for keep the refusal (`serves_host_new`; probe cells DO_CU_ok0, DO_CU_miss0,
+/// DO_CU_dup0, LI_CU_afterHA0): DelayedInsert, a GoToKey that found no row, a `New()` that stays on the line whose insert
+/// failed, and a List whose new line had an action.
+#[test]
+fn a_host_the_pass_is_not_measured_for_refuses() {
+    let page = "PageType = Document;\n    SourceTable = \"HNO Head\";";
+    let delayed = format!("{page}\n    DelayedInsert = true;");
+    let list = page.replace("Document", "List");
+    let open = "        P.OpenEdit();\n        P.New();\n        Log.Reset();\n        P.\"No.\".SetValue('N1');\n";
+    assert!(FIXTURE.contains(page) && FIXTURE.matches(open).count() == 1);
+    for (host, before_new, after_new) in [
+        (delayed.as_str(), "", ""),
+        (page, "if P.GoToKey('ZZ') then;", ""),
+        (page, "", "P.\"No.\".SetValue('H1'); P.New();"),
+        (list.as_str(), "", "P.Look.Invoke(); P.New();"),
+    ] {
+        let steps = open.replace("P.New();", &format!("{before_new} P.New(); {after_new}"));
+        let src = FIXTURE.replacen(page, host, 1).replace(open, &steps);
+        let outcomes = run_with_deps(&[], &src);
+        assert!(
+            outcomes.iter().any(|(name, o)| name.contains("EditRowNewKey")
+                && matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+            "{steps}: {outcomes:?}"
+        );
+    }
+}
+
 /// Visible() of a part's field swallows the error of the insert it makes; the refusal names the failed insert, not a false
 /// from OnInsertRecord.
 #[test]

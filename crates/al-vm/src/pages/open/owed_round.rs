@@ -33,30 +33,6 @@ pub enum OwedRound {
     OnlyQuiet(Unmeasured),
 }
 
-/// The line a part held before the `New()` of its host (`PageState::line_before_new`).
-#[derive(Clone, Debug)]
-pub struct LineBeforeNew {
-    line: HeldXRec,
-    /// The part showed the line as this `New()` ran; else it is left from an earlier one and gives xRec only.
-    at_this_new: bool,
-}
-
-impl LineBeforeNew {
-    fn shown(line: HeldXRec) -> Self {
-        LineBeforeNew {
-            line,
-            at_this_new: true,
-        }
-    }
-
-    fn of_earlier_new(self) -> Self {
-        LineBeforeNew {
-            at_this_new: false,
-            ..self
-        }
-    }
-}
-
 /// What a call that is not measured does on the line of `New()`: what it does without this module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unmeasured {
@@ -132,26 +108,40 @@ impl Session {
         self.engine.object_facts[host.borrow().object as usize].page_type_lower()
     }
 
-    /// Whether part `st` is of the shape that the host's `New()` leaves alone: a ListPart linked by at least one entry, no
-    /// Provider, on a Card, Document, ListPlus, List or Worksheet host that is no part. A part without a link and a part whose
-    /// only code is OnFindRecord are refilled as without this module.
+    /// The one owner of the host facts the pass is served for; on any other host `New()` and the calls after it do what they do
+    /// without this module (`new_leaves_part_alone`, `leave_line_unmeasured`).
+    /// - A Card, Document, ListPlus, List or Worksheet that is no part, with DelayedInsert off: with it, the second pass of a
+    ///   typed key is linked to that key already (standalone cells DO_CU_ok0, DO_CU_dup0).
+    /// - Every GoToKey of the page found its row: a missed one gives another trace for any part (standalone cell DO_CU_miss0).
+    /// - It is not on a line whose insert failed (`leave_row`; `start_draft` clears it): a `New()` that stays there owes one
+    ///   more round at the next key (standalone cell DO_CU_dup0).
+    /// - A List on an untyped new line ran no pass there, as an action does (standalone cell LI_CU_afterHA0).
+    fn serves_host_new(&self, host: &St) -> bool {
+        let h = host.borrow();
+        let started_line = !(h.draft && h.refused);
+        let ran = |c: &St| matches!(c.borrow().owed_round, OwedRound::Ran(_) | OwedRound::RanInAction(_));
+        h.host.is_none()
+            && matches!(
+                self.host_page_type(host),
+                "card" | "document" | "listplus" | "list" | "worksheet"
+            )
+            && effective_prop(&self.engine, h.object as usize, "DelayedInsert")
+                .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")))
+            && !h.tree_call_set.page_missed_key()
+            && started_line
+            && (h.dirty || !self.unsaved_list(host) || !Self::parts_since_new(host).iter().any(|(_, c)| ran(c)))
+    }
+
+    /// Whether part `st` is of the shape that the `New()` of a measured host leaves alone: a ListPart linked by at least one
+    /// entry, no Provider. A part without a link and a part whose only code is OnFindRecord are refilled as without this
+    /// module.
     fn owed_round_shape(&self, st: &St) -> bool {
         let Some((host, control)) = Self::host_control_of(st) else {
             return false;
         };
         let part = st.borrow().object as usize;
-        // On a host with DelayedInsert the second pass of a typed key is linked to that key already (standalone cells
-        // DO_CU_ok0, DO_CU_dup0), which is not implemented.
-        let host_object = host.borrow().object as usize;
-        let delayed = !effective_prop(&self.engine, host_object, "DelayedInsert")
-            .is_ok_and(|v| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("false")));
-        !delayed
-            && host.borrow().host.is_none()
+        self.serves_host_new(&host)
             && self.engine.object_facts[part].page_type_lower() == "listpart"
-            && matches!(
-                self.host_page_type(&host),
-                "card" | "document" | "listplus" | "list" | "worksheet"
-            )
             && !self.declares_or_ext_declares(st, "onnextrecord")
             && page_of(&self.engine, &host).controls[control]
                 .part_link
@@ -184,9 +174,8 @@ impl Session {
         let h = host.borrow();
         if h.mode != PageMode::View {
             return Ok(h.mode == PageMode::Edit
-                // A GoToKey that found no row: any part (standalone cell DO_CU_miss0).
-                && (h.tree_call_set.page_missed_key()
-                    || h.tree_call_set.page_went_to_key() && self.declares(child, "onfindrecord")));
+                && h.tree_call_set.page_went_to_key()
+                && self.declares(child, "onfindrecord"));
         }
         if self.host_page_type(host) == "worksheet" || h.tree_call_set.page_action() {
             return Ok(true);
@@ -265,7 +254,7 @@ impl Session {
         }
         let unsaved_list = Self::host_control_of(st).is_some_and(|(h, _)| self.unsaved_list(&h));
         let held = st.borrow().line_before_new.clone().filter(|_| !unsaved_list);
-        Some(held.map(|h| h.line).unwrap_or_else(|| {
+        Some(held.unwrap_or_else(|| {
             let table = self.page_rec(st).borrow().table as usize;
             HeldXRec::read(self.initial_fields(table).into_vec())
         }))
@@ -285,28 +274,25 @@ impl Session {
 
     /// A `New()` of host `st` ends what its parts owed for an earlier one, so that every gate and `line_before_new` are read
     /// again from each part as it stands; the refills of this one `New()` share them. A part that shows no row since the
-    /// earlier one keeps that one's line (cell M_Doc_ProcNewKey). A `New()` that starts no line, because it fails or stays on
-    /// the line whose insert failed, changes neither.
+    /// earlier one keeps that one's line (cell M_Doc_ProcNewKey). A `New()` that fails changes neither. Before and after the
+    /// step the host must be one the pass is served for (`serves_host_new`).
     pub(in crate::pages) fn host_new<T>(
         &mut self,
         st: &St,
         step: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
-        let ran = |c: &St| matches!(c.borrow().owed_round, OwedRound::Ran(_) | OwedRound::RanInAction(_));
-        let parts = Self::parts_since_new(st);
-        if self.unsaved_list(st) && !st.borrow().dirty && parts.iter().any(|(_, c)| ran(c)) {
-            // A List whose untyped new line had an action: not implemented (standalone cell LI_CU_afterHA0).
-            self.leave_line_unmeasured(st, &parts)?;
+        if !self.serves_host_new(st) {
+            self.leave_line_unmeasured(st, &Self::parts_since_new(st))?;
         }
         let earlier: Vec<_> = Self::open_parts_with_hidden(st)
             .into_iter()
             .map(|(_, part)| {
                 let mut p = part.borrow_mut();
-                let line = p.line_before_new.take();
+                let line = p.line_before_new.clone();
                 // The parts are refilled after this call (`PageMethod::New`), so the line of an earlier `New()` stays here
                 // and any older one goes.
-                if p.owed_round.since_new() {
-                    p.line_before_new = line.clone().map(LineBeforeNew::of_earlier_new);
+                if !p.owed_round.since_new() {
+                    p.line_before_new = None;
                 }
                 let owed = std::mem::take(&mut p.owed_round);
                 drop(p);
@@ -314,25 +300,18 @@ impl Session {
             })
             .collect();
         let r = self.within_host_new(st, step);
-        if r.is_err() || Self::stayed_on_failed_line(st) {
+        let measured = self.serves_host_new(st);
+        if r.is_err() || !measured {
             for (part, owed, line) in earlier {
                 let mut p = part.borrow_mut();
                 p.owed_round = owed;
                 p.line_before_new = line;
             }
         }
-        if r.is_ok() && Self::stayed_on_failed_line(st) {
-            // BC runs one more round at the next key (standalone cell DO_CU_dup0), which is not implemented.
+        if r.is_ok() && !measured {
             self.leave_line_unmeasured(st, &Self::parts_since_new(st))?;
         }
         r
-    }
-
-    /// Whether the last `New()` of `st` started no line: the insert of its new line failed and it stays there
-    /// (`leave_row`). `start_draft` clears the fact.
-    fn stayed_on_failed_line(st: &St) -> bool {
-        let s = st.borrow();
-        s.draft && s.refused
     }
 
     /// The refill of part `child` by the running `New()` of `host`: whether BC leaves the part alone, which then owes its
@@ -344,9 +323,6 @@ impl Session {
         child: &St,
     ) -> Result<bool, Signal> {
         if !host.borrow().new_saving || !self.has_source(child) || !self.owed_round_shape(child) {
-            return Ok(false);
-        }
-        if Self::stayed_on_failed_line(host) {
             return Ok(false);
         }
         let typed = child.borrow().dirty;
@@ -391,9 +367,9 @@ impl Session {
                 // since then, which is the blank one of that `New()` (cell M_Doc_ProcNewKey).
                 let earlier = child.borrow().line_before_new.clone();
                 let held = if shown {
-                    Some(LineBeforeNew::shown(HeldXRec::read(rec.borrow().fields.to_vec())))
+                    Some(HeldXRec::read(rec.borrow().fields.to_vec()))
                 } else if earlier.is_none() && child.borrow().held_row.is_some() {
-                    Some(LineBeforeNew::shown(self.held_row_on_blank_landing(child)?))
+                    Some(self.held_row_on_blank_landing(child)?)
                 } else {
                     earlier
                 };

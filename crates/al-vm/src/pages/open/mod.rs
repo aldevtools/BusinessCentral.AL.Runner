@@ -25,7 +25,7 @@ mod or_group;
 mod owed_host_insert;
 mod owed_round;
 use owed_round::EmptyPartAtNew;
-pub use owed_round::{LineBeforeNew, OwedRound};
+pub use owed_round::OwedRound;
 mod page_open;
 mod part_links;
 pub(in crate::pages) use part_links::part_call_after_link_validate_failed;

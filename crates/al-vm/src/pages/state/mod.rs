@@ -1452,7 +1452,7 @@ pub struct PageState {
     /// A part: the blank round it owes since the `New()` of its host (`open/owed_round.rs`).
     pub owed_round: crate::pages::open::OwedRound,
     /// A part: the line it held before that `New()`, read only while `owed_round` is set (`Session::line_before_new`).
-    pub line_before_new: Option<crate::pages::open::LineBeforeNew>,
+    pub line_before_new: Option<crate::pages::part_held_row::HeldXRec>,
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the
     /// current one (`array_element_editable.rs`).
     pub new_line_entry: crate::pages::array_element_editable::NewLineEntry,

@@ -85,6 +85,32 @@ page 54726 "NHE List Move"
             part(Lines; "NHE Lines Act") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
         }
     }
+    actions
+    {
+        area(Processing)
+        {
+            action(Look) { ApplicationArea = All; trigger OnAction() begin Log.Add('h.act:' + Rec."No."); end; }
+        }
+    }
+
+    var
+        Log: Codeunit "NHE Log";
+}
+
+page 54727 "NHE Doc Delayed"
+{
+    PageType = Document;
+    SourceTable = "NHE Host";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NHE Lines Act") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
+        }
+    }
 }
 
 codeunit 54704 "NHE Shape Tests"
@@ -182,6 +208,37 @@ codeunit 54704 "NHE Shape Tests"
         P.New();
         Log.Add('|');
         P.Lines.Look.Invoke();
+        Stop();
+    end;
+
+    // The next two hosts are not served: New() is refused as on main.
+    [Test]
+    procedure DelayedInsertHostNewKey()
+    var
+        P: TestPage "NHE Doc Delayed";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure ListSecondNewAfterActionThenKey()
+    var
+        P: TestPage "NHE List Move";
+    begin
+        Init();
+        P.OpenEdit();
+        P.New();
+        P.Look.Invoke();
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
         Stop();
     end;
 }
