@@ -259,23 +259,41 @@ impl Session {
     }
 
     /// Refuses a `SetRange` or `SetFilter` in filter group 1 on a FlowFilter of `table` while a row of a statement over the set
-    /// of another variable is written. BC gives the FlowFields of that event the new filter at once (cells B3_FlowFlt_*
-    /// of standalone-lg4-round-3-cells-3aca46f5acd6.json), the runtime does not.
-    pub(super) fn refuse_flow_filter_in_bulk_row(&self, table: u32, args: &[Value]) -> Result<(), Signal> {
-        let schema = self.engine.program.objects[table as usize].table.as_ref();
-        let flow_filter = match args.first() {
-            Some(Value::Integer(p)) => (usize::try_from(*p).ok())
-                .and_then(|p| schema.and_then(|s| s.fields.get(p)))
-                .is_some_and(|f| f.flow_filter),
-            _ => false,
+    /// of another variable is written and the session knows that a database event of the statement is on. BC gives the
+    /// FlowFields of that event the new filter at once (cells B3_FlowFlt_* of
+    /// standalone-lg4-round-3-cells-3aca46f5acd6.json, FT_* of standalone-lg6-round-5-cells-e6f6acbc480b.json), the
+    /// runtime does not. A table trigger of the first row can come before the answer: [`Session::flow_filter_gained`].
+    pub(super) fn refuse_flow_filter_in_bulk_row(&self, rec: &Rec, table: u32, args: &[Value]) -> Result<(), Signal> {
+        let field = match args.first() {
+            Some(Value::Integer(p)) => usize::try_from(*p).ok(),
+            _ => None,
         };
-        if flow_filter && self.event_writes.other_set_tables.contains(&table) {
+        let event_on = || {
+            self.table(rec)
+                .is_ok_and(|t| [GlobalOp::Modify, GlobalOp::Delete].iter().any(|&op| self.global_asked_on(&t, op)))
+        };
+        if self.event_writes.other_set_tables.contains(&table)
+            && field.is_some_and(|f| self.is_flow_filter(table, f))
+            && event_on()
+        {
             return unsupported(
                 "a filter in filter group 1 (the global group) on a FlowFilter in a database event of a DeleteAll or \
                  ModifyAll over the set of another record",
             );
         }
         Ok(())
+    }
+
+    /// The statement that asked for the setup of `table` itself has the database event of `op` on, and the set of `table` has
+    /// a FlowFilter that is not in `before`, the set at the start: a table trigger of the first row gave it before the ask.
+    pub(super) fn flow_filter_gained(&self, rec: &Rec, table: u32, op: GlobalOp, before: &[FieldFilter]) -> bool {
+        let now = self.global_group1.filters.by_table.get(&table);
+        matches!(op, GlobalOp::Modify | GlobalOp::Delete)
+            && self.table(rec).is_ok_and(|t| self.global_asked_on(&t, op))
+            && now.is_some_and(|e| {
+                (e.filters.iter())
+                    .any(|f| self.is_flow_filter(table, f.field) && !before.iter().any(|b| b.field == f.field))
+            })
     }
 
     /// The view that the event of the write of `rec` shows, where `rec` is the row of the statement that runs.

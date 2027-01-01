@@ -763,7 +763,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.worker_set_measured(rec, table, method, args)?;
-        self.refuse_flow_filter_in_bulk_row(table, args)?;
+        self.refuse_flow_filter_in_bulk_row(rec, table, args)?;
         self.global_group1.note_worker_session(table);
         self.global_group1.note_worker_filter(table);
         let set = self.group1_set(rec, table, method, args)?;
@@ -1213,7 +1213,10 @@ impl Session {
         rec.borrow_mut().filters.retain(|f| f.group != 1);
         // The session's first write of a table asks for the setup inside the write: only here is its answer known.
         if let Some(op) = asks
-            && (self.database_trigger_unmeasured(rec, op, &filters) || self.group2_without_event(rec))
+            && (self.database_trigger_unmeasured(rec, op, &filters)
+                || self.group2_without_event(rec)
+                || self.setup_ask_unmeasured(rec, op)
+                || self.flow_filter_gained(rec, table, op, &filters))
             && let Ok(t) = self.table(rec)
         {
             return unsupported(format!(

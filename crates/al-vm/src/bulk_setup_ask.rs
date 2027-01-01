@@ -1,10 +1,11 @@
 //! When the first `ModifyAll` or `DeleteAll` on a table asks for its database trigger setup (assumption
 //! `group-one-filter-forms-other-variable`, rule 11; standalone run standalone-lg4-round-3-cells-3aca46f5acd6.json, cells B4
-//! and B5, on a table an app declares).
+//! and B5, and standalone-lg6-round-5-cells-e6f6acbc480b.json, cells 51000 to 51012, on a table an app declares).
 //!
-//! BC asks before any code of the table, also over no row. Only a statement with RunTrigger true on a table with its own
-//! OnModify (`ModifyAll`) or OnDelete (`DeleteAll`) asks later: after that trigger of the first row, and over no row never.
-//! The runner follows this but for the `DeleteAll` with its own OnDelete ([`SetupAsk::FirstBcLater`]).
+//! BC asks before any code of the table, also over no row. Only a statement with RunTrigger true on a table with a trigger for
+//! it, the table's own OnModify (`ModifyAll`) or OnDelete (`DeleteAll`) or a table extension's OnBefore, On or OnAfter one,
+//! asks later: right before the database event of the first row, and over no row never. An extension's OnAfter trigger alone
+//! moves the ask too. The runner follows this but for the `DeleteAll` with such a trigger ([`SetupAsk::FirstBcLater`]).
 //! Entry point: `Session::bulk_setup_asked`.
 
 use crate::Session;
@@ -19,10 +20,10 @@ use al_data::TableDef;
 enum SetupAsk {
     /// Before the rows, as BC does.
     First,
-    /// The write of the first row asks itself. BC does so for a table's own OnModify; the trigger of a table extension and a
-    /// platform table are not measured.
+    /// The write of the first row asks itself. BC does so where a modify trigger runs; a platform table and a license that
+    /// limits Read are not measured ([`Session::setup_ask_unmeasured`]).
     InRow,
-    /// Before the rows, where BC asks after the OnDelete of the first row: the runner picks the way it deletes the rows
+    /// Before the rows, where BC asks after the delete triggers of the first row: the runner picks the way it deletes the rows
     /// before the first one is gone.
     FirstBcLater,
 }
@@ -30,25 +31,32 @@ enum SetupAsk {
 impl Session {
     /// Where the bulk write of `op`, `Modify` or `Delete`, on a stored record of `t` asks.
     fn bulk_setup_ask(&self, t: &TableDef, op: GlobalOp, run: bool) -> SetupAsk {
-        if op == GlobalOp::Delete {
-            return match run && self.table_trigger(t, "OnDelete").is_some() {
-                true => SetupAsk::FirstBcLater,
-                false => SetupAsk::First,
-            };
-        }
-        let of_extension = || {
-            ["OnBeforeModify", "OnModify", "OnAfterModify"]
-                .iter()
-                .any(|n| !self.ext_triggers(t, n).is_empty())
+        let (own, of_extension) = match op {
+            GlobalOp::Delete => ("OnDelete", ["OnBeforeDelete", "OnDelete", "OnAfterDelete"]),
+            _ => ("OnModify", ["OnBeforeModify", "OnModify", "OnAfterModify"]),
         };
-        let trigger = run && (self.table_trigger(t, "OnModify").is_some() || of_extension());
-        // No cell measures a license that does not give Read in full: the ask keeps the place it had (issue 11762).
-        let id = self.engine.program.objects.heads()[t.object as usize].id;
-        let read_limited = id.is_some_and(|id| !self.engine.license_leaves_read(id));
-        match trigger || read_limited || !self.normal_table_of_an_app(t) {
-            true => SetupAsk::InRow,
-            false => SetupAsk::First,
+        let trigger = run
+            && (self.table_trigger(t, own).is_some()
+                || of_extension.iter().any(|n| !self.ext_triggers(t, n).is_empty()));
+        match op {
+            GlobalOp::Delete if trigger => SetupAsk::FirstBcLater,
+            GlobalOp::Delete => SetupAsk::First,
+            _ if trigger || !self.setup_ask_table_measured(t) => SetupAsk::InRow,
+            _ => SetupAsk::First,
         }
+    }
+
+    /// `t` is a table as the cells have it: an app declares it, and no license limits its Read (issue 11762).
+    fn setup_ask_table_measured(&self, t: &TableDef) -> bool {
+        let id = self.engine.program.objects.heads()[t.object as usize].id;
+        self.normal_table_of_an_app(t) && id.is_none_or(|id| self.engine.license_leaves_read(id))
+    }
+
+    /// The bulk write of `op` on `rec` asked for the setup itself, its database event is on, and no cell has the place of the
+    /// ask on its table.
+    pub(crate) fn setup_ask_unmeasured(&self, rec: &Rec, op: GlobalOp) -> bool {
+        matches!(op, GlobalOp::Modify | GlobalOp::Delete)
+            && (self.table(rec)).is_ok_and(|t| self.global_asked_on(&t, op) && !self.setup_ask_table_measured(&t))
     }
 
     /// Asks the setup of `t` for the bulk write of `op` on `rec`, where it is asked before the rows. `assumed`: only the cells
