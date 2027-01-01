@@ -145,6 +145,20 @@ fn a_contradicted_assumption_with_a_test_that_does_not_run_is_serving_pending_to
     assert!(written.ends_with(&rows("-", &ALL)), "{written}");
 }
 
+/// A partial run (one test selected) shows the wrong value, but what it did not run is no evidence: no `pending-serve`
+/// line.
+#[test]
+fn a_partial_run_of_a_contradicted_assumption_lists_nothing_as_serving_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending.txt");
+    let fx = contradicted(&ALL);
+    std::fs::write(&file, format!("corpus {}\n{}", pin(fx.root()), rows("7", &ALL))).unwrap();
+    let both = format!("{FX_PRESENT},{FX_NOT_RUN}");
+    let (_, out) = awaiting_of(&both, &fx, &["--explain", "Fixture_AlsoPasses"], &file);
+    assert!(out.contains(&format!("\ncontradicted-by-pin {ID}: ")), "{out}");
+    assert!(!out.contains("\npending-serve "), "{out}");
+}
+
 /// A listed assumption does not carry a new wrong case in at the same pin: a case that did not run on one version when
 /// the bump wrote the rows and is wrong there now fails the check, and the update refuses it.
 #[test]
