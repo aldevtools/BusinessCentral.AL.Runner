@@ -249,7 +249,7 @@ fn page_shape(s: &PageState) -> Option<Shape> {
 /// trigger that changes the row is not measured (the temporary source table of corpus PR 2246, filled
 /// in OnOpenPage, keeps main's path). `caption_trigger`: the page's one trigger may be the measured
 /// OnOpenPage, which only sets the caption (`sets_only_the_caption`).
-fn runs_no_code(engine: &crate::Engine, object: usize, table_object: usize, caption_trigger: bool) -> bool {
+pub(crate) fn runs_no_code(engine: &crate::Engine, object: usize, table_object: usize, caption_trigger: bool) -> bool {
     let objects = &engine.program.objects;
     let Some(page) = objects[object].page.as_ref() else {
         return false;

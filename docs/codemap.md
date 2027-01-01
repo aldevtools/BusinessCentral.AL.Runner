@@ -150,6 +150,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
 - `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
 - `xml/attr_context.rs`: Select* from an attribute. Entry: `select_from_attribute`.
+- `xml/declaration.rs`: XML declarations ReadFrom refuses. Entry: `Check`.
 - `xml/read_stream_states.rs`: Stream ReadFrom. Entry: `never_opened`.
 - `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
 - `xml/lone_halves.rs`: half of a surrogate pair in a node. Entries: `value_arg`, `write_to`.
