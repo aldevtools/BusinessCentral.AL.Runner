@@ -25,6 +25,14 @@ pub(super) fn format_decimal_field(
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let mode = int_arg(args, 4).unwrap_or(0);
+    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
+    // `DecimalPlaces = a :` is measured from the 28 series; before it main's answer stays: the plain Decimal, and a refusal
+    // under StrSubstNo, Message or Error.
+    if mode == SUBSTITUTED_MINIMUM && !from28 {
+        return Err(Signal::unsupported(
+            "StrSubstNo, Message or Error %n of a Decimal field with this DecimalPlaces or AutoFormat: its places are not pinned (docs/probes-needed.md)",
+        ));
+    }
     if let EXPRESSION_BESIDE_PLACES | SUBSTITUTED_MINIMUM = mode {
         assume(Assumption::DecimalFieldPlacesSource);
         args[4] = Value::Integer(if mode == EXPRESSION_BESIDE_PLACES { 3 } else { 0 });
@@ -33,11 +41,14 @@ pub(super) fn format_decimal_field(
     let places = args.get(3).and_then(text_of).and_then(|t| parse_format_places(&t));
     let no_maximum = matches!(places, Some((_, NO_MAXIMUM)));
     if no_maximum && FieldKind::of_mode(mode) == FieldKind::DecimalPlaces {
-        return field_over_plain(ctx, args);
+        return match (from28, by_string(args)) {
+            (true, _) => field_over_plain(ctx, args),
+            (false, true) => format_2(ctx, None, &mut args[..3]),
+            (false, false) => format_1(ctx, None, &mut args[..3]),
+        };
     }
     // A unit amount without an expression has 2:5 places under a format number too, and wins over DecimalPlaces beside it.
     // Measured from BC 28.
-    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
     if mode == UNIT_AMOUNT_BESIDE_PLACES {
         args[4] = Value::Integer(0);
         if !from28 {
@@ -68,6 +79,40 @@ pub(super) fn field_over_plain(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<
         false => format_1(ctx, None, &mut plain),
     };
     field_over(ctx, format_plain, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::native::tests::{TestCtx, t};
+    use crate::value::Value;
+    use rust_decimal::Decimal;
+
+    /// `DecimalPlaces = a :` is measured from the 28 series; on the 27 series main's answer stays, and a StrSubstNo of it
+    /// stays refused.
+    #[test]
+    fn a_minimum_only_field_keeps_the_plain_decimal_before_the_28_series() {
+        let format = |bc: &str, mode: i64| {
+            let mut ctx = TestCtx::default();
+            let version = al_version::BcVersion::parse(bc).unwrap();
+            ctx.target = Some(al_version::Target::for_bc(version));
+            let mut args = vec![
+                Value::Decimal(Decimal::new(12345, 1)),
+                Value::Integer(0),
+                Value::Integer(0),
+                t("3:"),
+                Value::Integer(i32::try_from(mode).expect("a mode")),
+            ];
+            crate::native::lookup("System.FormatDecimalField#1").expect("registered")(&mut ctx, None, &mut args)
+        };
+        let text = |r| match r {
+            Ok(Value::Text(s)) => s.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(format("27.5", 0)), "1,234.5");
+        assert_eq!(text(format("28.0", 0)), "1,234.500");
+        assert!(format("27.5", super::SUBSTITUTED_MINIMUM).is_err());
+        assert_eq!(text(format("28.0", super::SUBSTITUTED_MINIMUM)), "1,234.500");
+    }
 }
 
 /// The text by the field's places under the assumption. The answer of `former`, without this mark, stays where both are the

@@ -55,6 +55,9 @@ impl FormatCtx for TestCtx {
     fn language(&self) -> i32 {
         self.language.unwrap_or(1033)
     }
+    fn format_gate(&self, gate: al_version::Gate) -> bool {
+        al_version::gate_on(self.target.as_ref(), gate)
+    }
 }
 impl Ctx for TestCtx {
     fn gate(&self, gate: al_version::Gate) -> bool {
