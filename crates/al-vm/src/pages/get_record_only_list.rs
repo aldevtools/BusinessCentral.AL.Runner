@@ -367,6 +367,7 @@ impl Session {
     ) -> Result<Option<(bool, Vec<Value>)>, Signal> {
         if block.is_none() {
             let key = self.row_key(&self.page_rec(st))?;
+            self.row_one_list_after_goto(st, &key)?;
             let at_last = {
                 let s = st.borrow();
                 s.window.at(&key).is_some_and(|at| s.window.loads_on_at(at))

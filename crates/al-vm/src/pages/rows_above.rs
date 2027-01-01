@@ -1,9 +1,7 @@
 //! The rows above the row a list opened on (`read_rows_above_the_moved_rec`, `fill_temp_list_from_rec`).
 
 use super::*;
-use crate::pages::pinned_shape::TestCall;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -199,46 +197,26 @@ impl Session {
         Ok(())
     }
 
-    /// A list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`) is measured for First,
-    /// Last, Next, Previous, value and property reads, GoToKey, GoToRecord and an action (the probe's `*_RecOnRow1_*` and
-    /// `Call_*` cells). An action that stays on its row keeps unread edges (`row_one_list_after_action`). Any other test call that is no such
-    /// move or value read forgets them: the rows already read stay held, and the list moves in them as one that never left
-    /// rows unread.
-    pub(super) fn forget_row_one_unread_rows(s: &mut PageState, call: TestCall, method: PageMethod) {
-        use PageMethod as M;
-        if call != TestCall::Read
-            && !matches!(method, M::First | M::Last | M::Next | M::Previous)
-            && !matches!(
-                method,
-                M::AssertEquals | M::AsBoolean | M::AsDate | M::AsDateTime | M::AsDecimal | M::AsInteger | M::AsTime
-            )
-            && s.moved_rec_open_partial.is_some_and(|e| e.row_one)
-        {
-            s.moved_rec_open_partial = None;
-        }
-    }
-
-    /// An action whose OnAction holds nothing (`action_does_nothing`; the cells invoke no other body) on such a list: the row it stands on is read first when another row was read last, as a First or Last past
-    /// the rows held does (the probe's `Call_*_Walked_Action*` cells). The row's key, for `row_one_list_after_action`.
-    pub(super) fn row_one_list_before_action(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+    /// An action on a list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`): the row
+    /// it stands on is read first when another row was read last, as a First or Last past the rows held does (the probe's
+    /// `Call_*_Walked_Action*` and `Forget_*_Action*` cells). Whether it was such a list, for `row_one_list_after_action`.
+    /// A GoToKey, GoToRecord or property read leaves its unread rows as they are (`Forget_*`).
+    pub(super) fn row_one_list_before_action(&mut self, st: &St) -> Result<bool, Signal> {
         if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
-            return Ok(None);
+            return Ok(false);
         }
         let key = self.row_key(&self.page_rec(st))?;
         if st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
             self.populate_current(st)?;
         }
-        // Forgotten until `row_one_list_after_action` finds the page on the same row again: an action that leaves another
-        // row in Rec is not measured.
-        st.borrow_mut().moved_rec_open_partial = None;
-        Ok(Some(key))
+        Ok(true)
     }
 
-    /// The action read the list again around the row it still stands on: the rows past the ones it holds are unread, and a
-    /// later First or Last reads on to them as after the open (the probe's `Call_*_ActionLast` cells).
-    pub(super) fn row_one_list_after_action(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
+    /// The action read the list again around the row it stands on, the one it left in Rec: the rows past the ones it holds
+    /// are unread, and a later First, Last or Next reads on to them as after the open (the probe's `Call_*_ActionLast`,
+    /// `Forget_*_ActionGet_*`). Only while the view is still the open's: primary key order and no filter.
+    pub(super) fn row_one_list_after_action(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let now = self.row_key(&rec)?;
         let edges = {
             let s = st.borrow();
             s.window
@@ -246,7 +224,7 @@ impl Session {
                 .map(|f| f.stored.clone())
                 .zip(s.window.last().map(|l| l.stored.clone()))
         };
-        let Some((first, last)) = edges.filter(|_| st.borrow().open && Self::same_key(&now, key)) else {
+        let Some((first, last)) = edges.filter(|_| st.borrow().open && Self::in_open_view(&rec.borrow())) else {
             return Ok(());
         };
         let above = self.rows_past(&rec, first, -1)?;
@@ -261,8 +239,29 @@ impl Session {
         Ok(())
     }
 
+    /// A GoToKey or GoToRecord that lands on the last row such a list holds, with rows unread below, reads on as the
+    /// Next() onto that row does (the probe's `Edge_*LastHeld_Next` cells).
+    pub(super) fn row_one_list_after_goto(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
+        let held = {
+            let s = st.borrow();
+            let reads_on = s.moved_rec_open_partial.is_some_and(|e| e.row_one && e.below)
+                && s.window.last().is_some_and(|w| Self::same_key(&w.key, key));
+            if !reads_on || s.window.len() < 2 {
+                return Ok(());
+            }
+            s.window.len()
+        };
+        self.read_a_block(st, false, held - 2)?;
+        Ok(())
+    }
+
+    /// Whether `rec` is still in the view of `temp_list_opens_from_rec`: primary key order, no filter, not marked only.
+    pub(super) fn in_open_view(rec: &RecordState) -> bool {
+        rec.filters.is_empty() && !rec.marked_only && Self::primary_key_view(rec)
+    }
+
     /// Whether the view of `rec` has a row `step` from the stored row `from`.
-    fn rows_past(&mut self, rec: &Rec, from: Vec<Value>, step: i32) -> Result<bool, Signal> {
+    pub(super) fn rows_past(&mut self, rec: &Rec, from: Vec<Value>, step: i32) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = from.into();
         self.ret_used = true;
