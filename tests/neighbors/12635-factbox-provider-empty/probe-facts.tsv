@@ -42,9 +42,9 @@ Provider area	Content	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_Provi
 Provider area	FactBoxes	NOT MEASURED no cell has it
 Provider layout	repeater	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderLosesItsRows_FactBoxGroupIsHidden
 Provider layout	without repeater	NOT MEASURED no cell has it
-rows return without Update	shown again	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsReturn_FirstOnAHiddenByFindPart
-rows return without Update	filter removed	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_First
-rows return without Update	row inserted	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_First
+rows return without Update	shown again	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsReturn_HiddenByFind_FirstAnswersNo
+rows return without Update	filter removed	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo
+rows return without Update	row inserted	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_FirstAnswersYes
 rows come back	one row with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows
 rows come back	one row without OnFindRecord	corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo
 rows come back	more than one row	NOT MEASURED no cell has it

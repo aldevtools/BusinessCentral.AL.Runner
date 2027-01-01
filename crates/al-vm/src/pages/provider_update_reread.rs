@@ -105,20 +105,24 @@ impl Session {
             .map(|(_, part)| part.clone())
     }
 
-    /// A part without OnFindRecord that a reread left without a row, whose Rec the host's trigger put on one (an Insert):
-    /// it shows that row and the FactBox follows, without an `Update`
+    /// A temporary part without OnFindRecord on a Card host that a reread left without a row, whose Rec the host's
+    /// trigger put on the one row of its view (an Insert): it shows that row and the FactBox follows, without an `Update`
     /// (corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_FirstAnswersYes).
     fn show_row_inserted_without_update(&mut self, host: &St) -> Result<(), Signal> {
+        if self.engine.object_facts[host.borrow().object as usize].page_type != Some(ir::PageType::Card) {
+            return Ok(());
+        }
         for (control, part) in self.shown_and_hidden_parts(host) {
-            if !part.borrow().update_reread_no_row
+            if Self::shown_part(host, control).is_none()
+                || !part.borrow().update_reread_no_row
                 || part.borrow().cursor != Cursor::None
+                || !self.page_rec(&part).borrow().temporary
                 || self.declares(&part, "onfindrecord")
-                || !self.rec_holds_a_row(&part)?
+                || !self.rec_on_the_only_row(&part)?
             {
                 continue;
             }
             al_builtins::assumptions::assume(ENTRY);
-            part.borrow_mut().update_reread_no_row = false;
             self.read_rows_around_found(&part, false)?;
             self.find_first_after_no_row(host, control);
             let synced = self.sync_dependents(&part);
@@ -128,6 +132,19 @@ impl Session {
             synced?;
         }
         Ok(())
+    }
+
+    fn rec_on_the_only_row(&mut self, part: &St) -> Result<bool, Signal> {
+        if self.view_row_count(part)? != 1 {
+            return Ok(false);
+        }
+        let rec = self.page_rec(part);
+        let table = self.table(&rec)?;
+        let key = self.row_key(&rec)?;
+        let view = self.view_rows(&rec, 1)?;
+        Ok(view
+            .iter()
+            .any(|fields| Self::same_key(&table.primary_key(fields), &key)))
     }
 
     /// Whether the part's Rec, blank since the reread, is on a row again.
@@ -269,6 +286,8 @@ impl Session {
             && !self.declares(part, "onaftergetrecord")
             && !self.declares(part, "onaftergetcurrrecord")
             && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord")
+            // A stored Provider is measured without them only.
+            && (self.page_rec(part).borrow().temporary || !self.declares(part, "onfindrecord"))
     }
 
     /// A temporary FactBox with OnFindRecord, or a stored one without it; neither with OnNextRecord.
