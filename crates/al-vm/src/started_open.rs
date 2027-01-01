@@ -7,7 +7,7 @@
 //! further inside a chain it refuses the start (`bgsession.rs`), which gives the open of the session the test starts back too.
 //!
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`),
-//! `Session::caught_not_opened` (called by `caught_errors.rs`), `lone_start` (from `exec/mod.rs` `LoneBody::of`).
+//! `Session::caught_not_opened` (called by `caught_errors.rs`), [`Session::uncaught_not_opened`] (the test result), `lone_start` (from `exec/mod.rs` `LoneBody::of`).
 
 use crate::Session;
 use crate::caught_errors::TrappedBy;
@@ -84,6 +84,15 @@ pub(crate) struct OpenError {
 /// The text inside the error of a StartSession statement when a subscriber raised `Error('')` (standalone app, the 28 series).
 const EMPTY_ERROR: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
+
+/// `e` with the text and the code of a StartSession statement whose session did not open.
+fn wrapped(e: AlError, text: String) -> AlError {
+    AlError {
+        message: text,
+        code: "DB:Ok".into(),
+        ..e
+    }
+}
 
 /// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
 /// A company-open subscriber that reads it keeps main's answer: the session opens as if it had no subscriber.
@@ -287,7 +296,11 @@ impl Session {
                 (Ok(()), _) => continue,
                 (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. }) if form.answers(&e) => {
                     self.started_open.open_error = self.open_error_of(&e, step);
-                    Opened::Failed
+                    // A subscriber's own error whose text no cell gives: a statement keeps main's answer.
+                    match (form, e.raised_by.chain_end, &self.started_open.open_error) {
+                        (StartForm::OfTest, None, None) => Opened::NotServed,
+                        _ => Opened::Failed,
+                    }
                 }
                 _ => Opened::NotServed,
             };
@@ -434,7 +447,8 @@ impl Session {
         let mut frames = e.call_stack.replace('\n', "\\");
         match step {
             OpenStep::Open(..) => {}
-            // Microsoft's subscriber of OnCompanyOpen raises the event; its line is the one of the 28 series, minor 5.
+            // Microsoft's subscriber of OnCompanyOpen raises the event. Line 18 is measured on the 28 series; the source of
+            // `Init` is the same in every version al-testrun `started_open.rs` names.
             OpenStep::Initialization { .. } if !of_chain => {
                 let app = e.call_stack.lines().last()?.split_once(" - ")?.1;
                 frames += &format!("\\\"System Initialization Impl.\"(CodeUnit 151).Init line 18 - {app}");
@@ -463,21 +477,35 @@ impl Session {
         let routines_left = e.frames().len().checked_sub(self.call_stack.len());
         // A subscriber's own error has more measured catches than the end of a chain: an asserterror with other statements,
         // one around a procedure that holds the statement, and a Codeunit.Run whose OnRun does (a standalone app, the 28 series).
+        // How many procedures are between the statement and the catcher is not a shape of its own.
         let gets_text = match (by, routines_left) {
             (TrappedBy::AssertError { lone }, Some(0)) if !of_chain || matches!(lone, LoneBody::StartSession) => false,
             (TrappedBy::TryFunction, Some(1)) => true,
-            (TrappedBy::AssertError { .. } | TrappedBy::GuardedRun, Some(1)) if !of_chain => true,
+            (TrappedBy::TryFunction | TrappedBy::AssertError { .. } | TrappedBy::GuardedRun, Some(1..)) if !of_chain => {
+                true
+            }
             _ => return Some(e),
         };
         assume(match of_chain {
             true => Assumption::StartedSessionChain,
             false => Assumption::StartedSessionCompanyOpen,
         });
-        gets_text.then(|| AlError {
-            message: text,
-            code: "DB:Ok".into(),
-            ..e
-        })
+        gets_text.then(|| wrapped(e, text))
+    }
+
+    /// The result of a test: no AL code caught the error of its StartSession statement whose session did not open because of a
+    /// subscriber's own error, so the test fails with the text (a standalone app, the 28 series). Any other result stays.
+    pub fn uncaught_not_opened<T>(&mut self, result: Result<T, Signal>) -> Result<T, Signal> {
+        match result {
+            Err(Signal::Error(e)) if e.raised_by.chain_end == Some(ChainEnd::NotOpened) => {
+                let Some(OpenError { text, .. }) = self.started_open.open_error.take_if(|o| !o.of_chain) else {
+                    return Err(Signal::Error(e));
+                };
+                assume(Assumption::StartedSessionCompanyOpen);
+                Err(Signal::Error(Box::new(wrapped(*e, text))))
+            }
+            result => result,
+        }
     }
 
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
