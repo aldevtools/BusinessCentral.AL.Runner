@@ -1,0 +1,11 @@
+# key	entry
+LGS Set Tests::Appear_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell Appear1_DeleteAll_Rec)
+LGS Set Tests::Appear_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell Appear1_ModifyAll_Rec)
+LGS Set Tests::ReplaceText_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell ReplaceTxtFilter_DeleteAll_Ref)
+LGS Set Tests::ReplaceDecimal_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell ReplaceDecFilter_DeleteAll_Ref)
+LGS Set Tests::ReplaceCodeKey_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell ReplaceKeyFilter_ModifyAll_Ref)
+LGS Set Tests::ReplaceFlowField_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell ReplaceFlowFilter_ModifyAll_Ref)
+LGS Set Tests::SecondFilterAdded_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell Add_writerHolds_bySecond_DeleteAll_Ref)
+LGS Set Tests::SecondFilterAdded_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell Add_writerHolds_bySecond_ModifyAll_Ref)
+LGS First Write Tests::FirstWrite_SetKept_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell First_ModifyAll_keep_pk_Rec)
+LGS First Write Tests::FirstWrite_SetReplaced_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, cell First_ModifyAll_replace_pk_Rec)

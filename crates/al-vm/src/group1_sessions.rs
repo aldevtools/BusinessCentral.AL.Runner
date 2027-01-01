@@ -20,7 +20,7 @@
 //! as they were after the task (:489, :521) ([`Group1Filters::enter_worker`], [`Group1Filters::leave_worker`]). What the
 //! worker may do on a table whose entry it runs without is in `worker.rs`.
 //!
-//! Modules: `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
+//! Modules: `bulk` (the rows of a DeleteAll or ModifyAll with a database event per row, and what the event shows), `forms` (the group 1 filter set as one per table: what a variable that does not hold it reads, and what a
 //! second variable's SetFilter or SetRange changes; assumption `group-one-filter-forms-other-variable`), `key_entry` (an
 //! entry on a Code key field), `main_rows` (rows read without the set, beside a call only the assumption runs), `running_export` (the set changes while an XmlPort reads the table),
 //! `worker` (a page background task's worker). `measured_read` here holds the calls corpus:"REC FG1 Other Variable"
@@ -28,6 +28,7 @@
 //! Entry points: `Session::set_global_group_filter`, `group1_use`, `with_group1`, `end_group1_install_session`, `Group1Filters::enter_worker`, `leave_worker`, `worker_owns_group1` (the query
 //! cache's key of a worker's own group 1 filters).
 
+mod bulk;
 mod forms;
 mod key_entry;
 mod main_rows;
@@ -45,6 +46,8 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
+use bulk::put_group1;
+pub(crate) use bulk::{EventWrites, HandedRef, note_shown_view_read};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Weak;
@@ -201,8 +204,9 @@ pub(crate) struct Group1Filters {
     /// While a worker runs: the tables the test session held a group 1 entry on when it started (`enter_worker`). What is in
     /// group 1 now on any other table is the worker's.
     worker_parked: Option<Vec<u32>>,
-    /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
-    sharing: bool,
+    /// The record that reads or writes with group 1 filters another record set (`Session::with_group1`), not its own. Weak:
+    /// `GetTable` counts the handles of a record.
+    sharing: Option<Weak<RefCell<RecordState>>>,
     main_rows: main_rows::MainRows,
 }
 
@@ -245,7 +249,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing
+            && sharing.is_none()
     }
 
     /// The entries, for a session image of the login: `None` when the state holds more than entries no record refers to (a
@@ -266,7 +270,7 @@ impl Group1Filters {
             && worker_filtered.is_empty()
             && worker_ended.is_empty()
             && worker_parked.is_none()
-            && !sharing;
+            && sharing.is_none();
         if !alone {
             return None;
         }
@@ -362,7 +366,7 @@ impl Group1Filters {
     /// set on another table (corpus:"LT G1S XA Log"/OnAfterLogin), which the worker starts without
     /// (BgTaskWorkerFilterGroup1.al:322-:471). Not a record that reads another record's filters.
     pub(crate) fn worker_owns_group1(&self, table: u32) -> bool {
-        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && !self.sharing
+        matches!(&self.worker_parked, Some(parked) if !parked.contains(&table)) && self.sharing.is_none()
     }
 
     /// What the worker may do on table `table`, when the worker runs without the test session's entry of it.
@@ -817,8 +821,7 @@ impl Session {
         };
         if measured_view && measured_form {
             let mut r = rec.borrow_mut();
-            r.filters.retain(|f| f.group != 1);
-            r.filters.extend(entry.filters.iter().cloned());
+            put_group1(&mut r, entry.filters.iter().cloned());
             r.filters.group1_from_set = Some(entry.signature.as_str().into());
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
             return Ok(());
@@ -1049,6 +1052,7 @@ impl Session {
         if entry.by_rule {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }
+        self.show_group2_of_writer(rec);
         let (temporary, own, group, view_measured) = {
             let r = rec.borrow();
             (
@@ -1201,19 +1205,22 @@ impl Session {
             return f(self);
         };
         // An old group 1 filter of the record is never read again: the table's set replaces it.
-        rec.borrow_mut().filters.retain(|f| f.group != 1);
-        rec.borrow_mut().filters.extend(filters);
-        let sharing = std::mem::replace(&mut self.global_group1.sharing, true);
+        put_group1(&mut rec.borrow_mut(), filters.iter().cloned());
+        let sharing = self.global_group1.sharing.replace(Rc::downgrade(rec));
         let r = f(self);
         self.global_group1.sharing = sharing;
         rec.borrow_mut().filters.retain(|f| f.group != 1);
+        // The session's first write of a table asks for the setup inside the write: only here is its answer known.
         if let Some(op) = asks
+            && (self.stale_flow_read(rec, table, op)
+                || self.database_trigger_unmeasured(rec, op, &filters)
+                || self.group2_without_event(rec)
+                || self.setup_ask_unmeasured(rec, op))
             && let Ok(t) = self.table(rec)
-            && self.global_asked_on(&t, op)
         {
             return unsupported(format!(
                 "a write on {}, whose filter group 1 (the global group) another record filters, with its global database \
-                 trigger on (not pinned)",
+                 trigger on, or with its own filters in filter group 2 and no such trigger (not pinned)",
                 t.name
             ));
         }

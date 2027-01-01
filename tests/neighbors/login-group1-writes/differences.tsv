@@ -1,0 +1,13 @@
+# key	entry
+LGW Tests::AskOrder_SetupAskedBeforeTheEvent	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::CalledCodeunit_Insert	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::InstallCode_WritesWithTheEventsOn	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::MaskRename_Insert	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2953)
+LGW Tests::RecordRef_InsertModifyDelete	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::Record_DeleteAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::Record_InsertModifyRenameDelete	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::Record_ModifyAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::Record_WriterHoldsTheSetItself	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953)
+LGW Tests::MaskRename_Rename	REFUSED Rename on a record of a table with a filter in filter group 1
+LGW Tests::DeleteAll_SubscriberDeletesAnotherRow	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2953)
+LGW Tests::NoSet_DeleteAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Count_DeleteAll, cell ABC_DeleteAll_Rec_none_f0_nothing; issue 12201)

@@ -17,6 +17,7 @@ use super::delete_all_shape::RowByRow;
 use super::insert_delete_xrec::RowOf;
 use super::same_dep_cell::{BulkRow, BulkServe};
 use super::*;
+use crate::globaltriggers::GlobalOp;
 
 impl Session {
     /// `Delete(run)` of `rec` on `t`, after the refusals of the Delete arm of `record_op_inner`: the row, and for a stored Tenant
@@ -102,7 +103,7 @@ impl Session {
         let restarts = !(rec.borrow().marked_only && rec.borrow().marks.is_empty());
         if rec.borrow().marked_only {
             // The scan passes the marked rows only (`Session::mark_passes`); `read` counts no read of AL code.
-            let rows = self.rows_in_order(rec, t, true, false)?;
+            let rows = self.rows_in_order(rec, t, true, false, None)?;
             let in_filters = (self.store_for(rec)?)
                 .read_silently(|s| s.count(cx, t, filters))
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
@@ -139,7 +140,8 @@ impl Session {
         // observes it (`Session::same_dep_bulk_row`); every other one clears them (`row_record`).
         let keep_filters = rows_of_al
             && self.same_dep_bulk_row(t, &rec.borrow(), BulkRow::DeleteAll, (rows.len(), run))? == BulkServe::Row;
-        for row in rows {
+        let mut bulk = self.bulk_rows(t, rec, GlobalOp::Delete, rows);
+        while let Some(row) = self.next_bulk_row(t, &mut bulk)? {
             // A row an earlier row's OnDelete deleted is not visited: BC finds the next row of the table as
             // it is then. Not pinned; Requisition Line's OnDelete deletes the lines that follow it
             // (Tests-SCM-Manufacturing B42538_UserIDOnReqLine; assumption delete-all-skips-rows-deleted-meanwhile).
@@ -151,35 +153,30 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(
-                t,
-                &row,
-                run,
-                rows_of_al.then_some(RowOf::Snapshot(rec)),
-                set_rule,
-                false,
-            )?;
+            let row_of = rows_of_al.then_some(RowOf::Snapshot(rec));
+            self.in_bulk_row(&bulk, &row, |s| s.delete_row(t, &row, run, row_of, set_rule, false))?;
         }
         Ok(())
     }
 
     /// The rows of `rec`'s view, read one after the other in the direction `forward` of `Session::scan`.
     pub(super) fn rows_in_view(&mut self, rec: &Rec, t: &TableDef, forward: bool) -> Result<Vec<Vec<Value>>, Signal> {
-        self.rows_in_order(rec, t, forward, true)
+        self.rows_in_order(rec, t, forward, true, None)
     }
 
     /// The rows of `rec`'s view in its order. `as_read`: as an AL read gives them (`Session::scan`, which refuses a row whose
-    /// Time the column holds past the day in the order of its key), else as the store holds them.
-    pub(super) fn rows_in_order(
+    /// Time the column holds past the day in the order of its key), else as the store holds them. `after`: only the rows after
+    /// this position.
+    pub(crate) fn rows_in_order(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         forward: bool,
         as_read: bool,
+        mut after: Option<Vec<Value>>,
     ) -> Result<Vec<Vec<Value>>, Signal> {
         let key = rec.borrow().key;
         let mut rows = Vec::new();
-        let mut after = None;
         loop {
             let next = if as_read {
                 self.scan(rec, t, forward, after.take())?
@@ -194,7 +191,7 @@ impl Session {
     }
 
     /// Whether the table of `rec` (`t`, read through `cx`) still holds a row with the primary key of `row`.
-    pub(super) fn row_stored(
+    pub(crate) fn row_stored(
         &mut self,
         rec: &Rec,
         t: &TableDef,
@@ -226,9 +223,7 @@ impl Session {
         // for rows: a row the setup subscriber inserts is deleted (corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable), and a table
         // with no row asks too (corpus:"Probe Environment Contracts"/GlobalTriggers_PlainTable_FlagsAreSetOnlyBySubscribersOfTheOnAfterEvent, `GtTable.DeleteAll()` on an
         // empty table). A temporary record is not pinned and stays as it was.
-        if !temporary {
-            self.global_setup_asked(t)?;
-        }
+        self.bulk_setup_asked(t, rec, GlobalOp::Delete, run, false)?;
         let n = self
             .store_for(rec)?
             .count(cx, t, &filters)

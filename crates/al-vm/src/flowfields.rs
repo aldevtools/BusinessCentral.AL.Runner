@@ -1131,12 +1131,6 @@ impl Session {
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
         let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
-            // MarkedOnly narrows the sum as it narrows Count and FindSet
-            // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
-            if !Self::mark_passes(rec, &t, row)? {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
-                return Ok(());
-            }
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
                 stored.read(&t, row, p);
@@ -1144,7 +1138,7 @@ impl Session {
             }
             Ok(())
         };
-        if flow_field_filters.is_empty() {
+        if flow_field_filters.is_empty() && !rec.borrow().marked_only {
             self.each_row_of(Some(rec), &cx, &t, &filters, &mut add)?;
         } else {
             // The sum is over the rows whose FlowField value passes the filter (corpus:"LT CSFF CalcSums":
@@ -1155,7 +1149,13 @@ impl Session {
                 Ok(())
             })?;
             for row in rows {
-                if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
+                // MarkedOnly narrows the sum as it narrows Count and FindSet
+                // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
+                if !self.mark_passes(rec, &t, &row)? {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
+                    continue;
+                }
+                if flow_field_filters.is_empty() || self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                     add(&row)?;
                 }
             }

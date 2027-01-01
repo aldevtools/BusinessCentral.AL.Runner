@@ -76,6 +76,8 @@ mod get_variant_key_conversions;
 mod getview_enum_ordinal;
 mod getview_option_ordinal;
 mod global_filter_group;
+mod group1_event_view;
+mod group1_multi_filter;
 mod hostvalues;
 mod init_after_load_fields;
 mod installed_app_compatibility;
