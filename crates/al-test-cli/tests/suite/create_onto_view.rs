@@ -297,7 +297,10 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
     // the stored host answer as any other part, so nothing is flagged.
     let stored = "if C.Lines.\"No.\".Value <> 'K1' then Error('lines'); C.Lines.First(); if C.Lines.\"No.\".Value <> 'K1' then Error('lines');";
     let (outcome, flagged) = plain_create("COP Keyed", "Keyed", "N.\"No.\" := 'K1'; N.Insert();", stored);
-    assert!(matches!(outcome, Outcome::Pass) && !flagged, "flagged {flagged}, {outcome:?}");
+    assert!(
+        matches!(outcome, Outcome::Pass) && !flagged,
+        "flagged {flagged}, {outcome:?}"
+    );
     // The rules belong to the row the open started: a stored row the page moved to, and a row New() started, link as before.
     let moved = "D.\"No.\" := 'A'; D.Insert(); C.GoToRecord(D); C.Memo.SetValue('M1');";
     assert!(!plain_create_flagged("COP Blank", "Unlinked", moved));
