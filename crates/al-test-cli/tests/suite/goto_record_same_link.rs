@@ -24,11 +24,8 @@ fn a_part_with_an_unchanged_link_is_left_alone_by_goto_record() {
             name.starts_with("Served_") && !moved,
             "{name}: {marks:?}"
         );
-        // Previous_SameCode gets to its row with a served Next.
-        assert_eq!(
-            marks.contains(&B),
-            moved || name == "Previous_SameCode",
-            "{name}: {marks:?}"
-        );
+        // Previous_SameCode gets to its row with a served Next; the FactBox of Next_CaptionedPart is served beside the subform.
+        let beside = name == "Previous_SameCode" || name == "Next_CaptionedPart";
+        assert_eq!(marks.contains(&B), moved || beside, "{name}: {marks:?}");
     }
 }
