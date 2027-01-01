@@ -2,8 +2,8 @@
 //! corpus PR 2262). BC deletes the rows of the statement, each with its OnDelete, and lets go of their Media and MediaSet
 //! items once, after the last row: every deleted row's Media leaves Tenant Media (kept while a row outside the statement
 //! holds it), and of the MediaSets only the first deleted row whose set holds items does, its items kept while a set that a
-//! surviving row holds contains them. The sets of the later rows keep their items. A Delete of one row releases its Media
-//! and items at once (`Session::delete_row`).
+//! surviving row holds contains them. The sets of the later rows keep their items. A Delete of one row is a
+//! statement of its own (`media_release.rs`).
 //!
 //! Pins and probes (corpus `tests/al-language/record/crud/RecordPathsUnpinned.al:328` `DeleteAll_MediaRows_TenantMedia`,
 //! `deleteall` and `deleteall_true` '0/1' against `delete_each` '0/0': two rows with one Media and one set item each, an

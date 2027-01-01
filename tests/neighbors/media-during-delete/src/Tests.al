@@ -412,11 +412,16 @@ codeunit 97105 "NB MDD Tests"
     [Test]
     procedure ModifyClearsPlain()
     var
-        Row: Record "NB MDD Plain";
-        Old: Record "NB MDD Plain";
+        Row: Record "NB MDD Silent";
+        Old: Record "NB MDD Silent";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
     begin
-        Plain(Row, 1);
-        Old.Get(1);
+        Row."No." := 77;
+        Stream(InS, Temp, 'c');
+        Row.Content.ImportStream(InS, 'a.txt');
+        Row.Insert();
+        Old.Get(77);
         Clear(Row.Content);
         Row.Modify();
         Done(Format(Old.Content.HasValue()));

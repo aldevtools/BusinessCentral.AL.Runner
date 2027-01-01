@@ -1,4 +1,9 @@
-# gate: al-vm/src/records/media_release.rs (media_at_store_delete, media_let_go_by_modify) and records/delete_all_media.rs (set_rule)
+# gate: al-vm/src/records/media_release.rs (follows_statement_rule, held_elsewhere, media_at_store_modify) and records/delete_all_media.rs (set_rule)
+table of the record	cells	of an app
+ChangeCompany called on the record	cells	no
+what else holds the value	cells	nothing
+statement that modifies	cells	Modify of one row
+MediaSets a Modify clears	cells	one
 MediaSet a Delete of two sets lets go of	rule
 RunTrigger of a Delete of two sets	cells	true
 media fields of a DeleteAll with code	cells	two MediaSets|two Media

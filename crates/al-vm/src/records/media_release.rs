@@ -8,7 +8,8 @@
 //!
 //! The rule serves only the shapes the two probes measure: `Session::follows_statement_rule` for the record and
 //! `held_elsewhere` for the value. Every other write lets go at the store write (`release_at_store_write`), and a value a
-//! Modify cleared then stays.
+//! Modify cleared then stays. Two marks of a media keep a later write on that answer too: `unserved` (a write without the
+//! rule dropped it) and `refused` (the rule served a Delete that is refused without it).
 //!
 //! The assumption is noted where the result shows. `mark_before` records for each id a write touches whether the answer
 //! without the rule has it in Tenant Media; a read whose answer differs is flagged (`MediaStore::note_read`,
