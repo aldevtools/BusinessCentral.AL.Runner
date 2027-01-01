@@ -1108,6 +1108,7 @@ impl Session {
             }
             let held = self.request_ext_held_value(st, idx)?;
             self.run_ext_validate(st, &ext_before, rec_bound, &from_validation)?;
+            self.note_create_validate_filters(st);
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
                     let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));

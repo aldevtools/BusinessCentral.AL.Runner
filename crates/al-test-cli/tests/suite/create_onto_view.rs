@@ -40,6 +40,12 @@ page 61201 "COV Card"
             field(Raises; Rec.Memo) { trigger OnValidate() begin Error('own'); end; }
             field(ExtRaises; Rec.Memo) { }
             field(ExtFilters; Rec.Memo) { }
+            field(ExtFiltersTyped; Rec.Memo) { }
+            field(ExtFiltersHeld; Rec.Memo) { }
+            field(ExtClears; Rec.Memo) { }
+            field(ExtResets; Rec.Memo) { }
+            field(ExtResetsBefore; Rec.Memo) { }
+            field(ExtResetsAndWrites; Rec.Memo) { }
             field(ExtChanges; Rec.Memo) { }
             field(Opens; Rec.Memo) { trigger OnValidate() begin Page.RunModal(Page::"COV Wide Card"); end; }
             field(ExtOpens; Rec.Memo) { }
@@ -77,6 +83,21 @@ pageextension 61202 "COV Ext" extends "COV Card"
     {
         modify(ExtRaises) { trigger OnAfterValidate() begin Error('ext'); end; }
         modify(ExtFilters) { trigger OnAfterValidate() begin Rec.SetRange(Memo, 'X'); end; }
+        modify(ExtFiltersTyped) { trigger OnAfterValidate() begin Rec.SetRange(Memo, Rec.Memo); end; }
+        modify(ExtFiltersHeld) { trigger OnAfterValidate() begin Rec.SetRange("Sell-to No.", Rec."Sell-to No."); end; }
+        modify(ExtClears) { trigger OnAfterValidate() begin Rec.SetRange("Sell-to No."); end; }
+        modify(ExtResets) { trigger OnAfterValidate() begin Rec.Reset(); end; }
+        modify(ExtResetsBefore) { trigger OnBeforeValidate() begin Rec.Reset(); end; }
+        modify(ExtResetsAndWrites)
+        {
+            trigger OnAfterValidate()
+            var H: Record "COV Host";
+            begin
+                H."No." := 'H9';
+                H.Insert();
+                Rec.Reset();
+            end;
+        }
         modify(ExtChanges) { trigger OnAfterValidate() begin Rec."Sell-to No." := 'X'; end; }
         modify(ExtOpens) { trigger OnAfterValidate() begin Page.RunModal(Page::"COV Wide Card"); end; }
     }
@@ -125,7 +146,7 @@ fn refusal(step: &str, after: &str) -> String {
 #[test]
 fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_insert_outside_the_view() {
     // The control's own trigger, and the code of a page extension on a control without one.
-    for control in ["Other", "Own", "Raises", "ExtFilters"] {
+    for control in ["Other", "Own", "Raises"] {
         let why = refusal(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(
             why.contains("an OnValidate that raised, wrote or changed a field or a filter"),
@@ -134,6 +155,25 @@ fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_inse
     }
     // An error of extension code comes out as on main (corpus-pr3192:"RPM Create Outside View"/X_E).
     for control in ["Quiet", "ExtChanges", "ExtRaises"] {
+        let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
+        assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
+    }
+}
+
+#[test]
+fn a_filter_set_by_the_validation_code_decides_whether_the_inserted_row_is_outside_the_view() {
+    // The step is a TryFunction and `outcome` fails with `nothing raised` when it returns. The row is stored with a blank
+    // Memo and a blank Sell-to No., so a filter on the typed Memo leaves it outside.
+    for control in ["ExtFilters", "ExtFiltersTyped"] {
+        let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
+        assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
+    }
+    for control in ["ExtClears", "ExtResets", "ExtFiltersHeld"] {
+        let served = format!("{:?}", outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();"));
+        assert!(served.contains("nothing raised"), "{control}: {served}");
+    }
+    // Not measured, so the error stays: the filter goes before the value is validated, or the code also writes a row.
+    for control in ["ExtResetsBefore", "ExtResetsAndWrites"] {
         let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
     }

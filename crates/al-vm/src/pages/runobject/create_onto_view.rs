@@ -37,8 +37,12 @@ pub(in crate::pages) fn reads_outside_view(st: &St, call: PageMethod) -> bool {
 
 /// The page as the insert of a SetValue outside its filters left it, before the control's own OnValidate runs.
 pub(crate) struct OutsideValidate {
+    /// The row as it was inserted.
+    inserted: Vec<Value>,
+    /// That row with the value the SetValue gave its field.
     fields: Vec<Value>,
-    filters: Vec<al_builtins::filter::FieldFilter>,
+    /// The filters once OnBeforeValidate ran.
+    filters:Vec<al_builtins::filter::FieldFilter>,
     writes: (i64, u64),
     /// Whether the control has an OnValidate of its own.
     own: bool,
@@ -82,6 +86,7 @@ impl Session {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         self.pages.create_validate = Some(OutsideValidate {
+            inserted: rec.fields.to_vec(),
             fields: rec.fields.to_vec(),
             filters: rec.filters.to_vec(),
             writes: self.write_mark(),
@@ -97,7 +102,18 @@ impl Session {
         }
     }
 
-    /// The end of such a SetValue: no measured code changed a filter. Code of a page extension or a subscriber
+    /// Takes the filters OnBeforeValidate code left into that note, on a control without an OnValidate of its own: no cell
+    /// has such code change a filter, so it does not count as a change.
+    pub(in crate::pages) fn note_create_validate_filters(&mut self, st: &St) {
+        if self.pages.create_validate.as_ref().is_some_and(|before| !before.own) {
+            let filters = self.page_rec(st).borrow().filters.to_vec();
+            self.pages.create_validate.as_mut().expect("just checked").filters = filters;
+        }
+    }
+
+    /// The end of such a SetValue. OnAfterValidate code of a page extension or a subscriber may change the filters: the view
+    /// error is raised when the row as it was inserted, without the typed value, is outside the filters of that moment, and
+    /// not otherwise (corpus-pr3246:"RPM Create Validate Filter"/X_Sell_FL, X_Sell_FC, X_Memo_FM and the same with S_). Code of a page extension or a subscriber
     /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
     /// X_C, S_W, S_C); an error of that code comes out as the validation error of the field instead of the view error
     /// (X_E, S_E). An OnValidate of the control itself is measured without any of these (O_Q). Any other outcome is refused,
@@ -113,9 +129,23 @@ impl Session {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         let raised = matches!(set, Err(Signal::Error(_)));
-        let quiet = !raised && Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes;
-        let measured = crate::records::same_filters(&rec.filters, &before.filters) && (!before.own || quiet);
-        if measured {
+        let wrote = self.write_mark() != before.writes;
+        let same_filters = crate::records::same_filters(&rec.filters, &before.filters);
+        if !before.own {
+            let facts = &self.engine.field_facts[rec.table as usize];
+            let normal = |f: &al_builtins::filter::FieldFilter| facts[f.field].class == ir::FieldClass::Normal;
+            // Code that also raised or wrote a row is not measured with a changed filter: the error stays.
+            if !same_filters
+                && !raised
+                && !wrote
+                && rec.filters.iter().all(normal)
+                && al_builtins::filter::all_match(&rec.filters, &before.inserted)?
+            {
+                self.pages.set_value_insert_error = None;
+            }
+            return set;
+        }
+        if same_filters && !raised && !wrote && Self::same_values(&rec.fields, &before.fields) {
             return set;
         }
         st.borrow_mut().unpinned_close = true;
