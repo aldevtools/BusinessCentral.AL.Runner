@@ -407,6 +407,10 @@ impl Session {
         if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
             return refuse("a session that the codeunit of a started session starts and that fails");
         }
+        // Also of a session that did not open its company (corpus-pr3254:"LT STO Tests").
+        if timeout_ms.is_some() {
+            assume(Assumption::StartSessionTimeoutNotReached);
+        }
         // The statement form raises; the caller writes the id of the session first (`unopened_session_id`).
         if self.started_open.failed {
             self.background_notes = starter_notes;
@@ -432,9 +436,6 @@ impl Session {
         // (Y30StartSessionIsolDisabled.al Y30_StartSession_NoTimeout_Control: `active_after_start` true while it sleeps).
         if self.slept_in_test != slept_before && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse("a session that waits with Sleep (it would run alongside the starting session)");
-        }
-        if timeout_ms.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartSessionTimeoutNotReached);
         }
         let end = match ran {
             Ok(Value::Boolean(true)) => Ok(id),

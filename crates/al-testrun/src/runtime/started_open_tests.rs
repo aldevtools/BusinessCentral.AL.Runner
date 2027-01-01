@@ -122,6 +122,20 @@ fn an_error_in_an_on_company_open_subscriber_makes_start_session_return_false() 
     assert_eq!(started(&[open]), "false:");
 }
 
+/// The same with a Timeout answers false too, and the pass carries the Timeout assumption beside the one of the open
+/// (corpus-pr3254:"LT STO Tests").
+#[test]
+fn a_start_with_a_timeout_whose_open_fails_carries_the_timeout_assumption() {
+    let timed = "codeunit 50947 Timed { procedure Start(): Text var I: Integer; begin exit(Format(StartSession(I, Codeunit::Started, 60000), 0, 9)); end; }";
+    let src = format!("{BASE} {timed} {}", sub(50920, "OnCompanyOpen", "Error('boom');"));
+    assert_eq!(
+        call_of(&mut session(&[("A", &[], &src, true)]), "Timed", "Start"),
+        "false"
+    );
+    assert!(marked());
+    assert!(hit_bits().has(Assumption::StartSessionTimeoutNotReached));
+}
+
 /// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
 #[test]
 fn an_error_in_an_on_company_open_completed_subscriber_lets_the_session_go_on() {
