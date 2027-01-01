@@ -38,4 +38,4 @@ state of the company	deleted and inserted again	corpus-pr3187:"LT OC Remade Comp
 state of the company	deleted	corpus-pr3187:"LT OC Remade Company Tests"/DeletedCompany_StartSessionAndChangeCompanyFail
 state of the company	a copy of the session company	NOT MEASURED by a corpus test in this name; a standalone app on the 28 series reads the session company's rows there
 reader	record or RecordRef switched before the company's delete	NOT MEASURED by a corpus test; a standalone app on the 28 series gets an error from every such read of a Microsoft table
-reader	a session started in the company, and the test after itcorpus-pr3187:"LT OC Session Sweep Tests"/StartSession_MyCompany_AddsNoRowInASweptTable
+reader	a session started in the company, and the test after it	corpus-pr3187:"LT OC Session Sweep Tests"/StartSession_MyCompany_AddsNoRowInASweptTable
