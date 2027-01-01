@@ -6,6 +6,7 @@ enum 50100 "RXN Cat"
     value(1; One) { Caption = 'enum-one'; }
     value(2; NoCap) { }
     value(3; Empty) { Caption = ''; }
+    value(4; "") { Caption = 'none-cap'; }
 }
 
 table 50100 "RXN Row"
@@ -28,6 +29,25 @@ table 50100 "RXN Row"
     {
         key(PK; Id) { Clustered = true; }
     }
+
+    procedure GetCat(): Enum "RXN Cat"
+    begin
+        exit(Cat);
+    end;
+}
+
+// A report extension's host: columns added to an item and in an added item.
+report 50103 "RXN Host"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "RXN Row")
+        {
+            column(Id; Id) { }
+        }
+    }
 }
 
 // Every column the change reaches. A run of this report is a flagged pass.
@@ -43,6 +63,8 @@ report 50100 "RXN Rpt"
             column(OwnEmpty; Blank) { }
             column(OwnEmptyQual; Row.Blank) { }
             column(VarEmpty; GEmpty) { }
+            column(VarNone; GNone) { }
+            column(TProc; Row.GetCat) { }
 
             dataitem(Child; Integer)
             {
@@ -54,6 +76,7 @@ report 50100 "RXN Rpt"
             begin
                 GEnum := Cat;
                 GEmpty := Blank;
+                GNone := Enum::"RXN Cat".FromInteger(4);
             end;
         }
     }
@@ -73,6 +96,7 @@ report 50100 "RXN Rpt"
         Ctl: Integer;
         GEnum: Enum "RXN Cat";
         GEmpty: Enum "RXN Cat";
+        GNone: Enum "RXN Cat";
 }
 
 // Only columns that keep main's text. A run of this report is a clean pass.
@@ -102,7 +126,7 @@ report 50102 "RXN Plain"
         GOpt: Option Alpha,Beta;
 }
 
-reportextension 50101 "RXN Plain Ext" extends "RXN Plain"
+reportextension 50101 "RXN Host Ext" extends "RXN Host"
 {
     dataset
     {
@@ -110,6 +134,16 @@ reportextension 50101 "RXN Plain Ext" extends "RXN Plain"
         {
             column(ExtVar; ExtEnum) { }
             column(ExtEmpty; Blank) { }
+            column(ExtOwn; Row.Cat) { }
+            column(ExtFmt; Format(Blank)) { }
+        }
+        addlast(Row)
+        {
+            dataitem(XChild; "RXN Row")
+            {
+                column(ChildOwn; XChild.Cat) { }
+                column(ChildPar; Row.Cat) { }
+            }
         }
         modify(Row)
         {
@@ -229,15 +263,41 @@ codeunit 50100 "RXN Tests"
     end;
 
     [Test]
-    procedure ReportExtensionColumnKeepsMain()
+    procedure TableProcedureWithoutParentheses()
     begin
-        CheckPlain('ExtVar', 'enum-one');
+        Check('TProc', 'One');
     end;
 
     [Test]
-    procedure ReportExtensionEmptyCaptionKeepsMain()
+    procedure EmptyMemberName()
     begin
-        CheckPlain('ExtEmpty', '3');
+        Check('VarNone', '');
+    end;
+
+    [Test]
+    procedure ReportExtensionVariable()
+    begin
+        CheckReport(Report::"RXN Host", 'ExtVar', 'One');
+    end;
+
+    [Test]
+    procedure ReportExtensionEmptyCaption()
+    begin
+        CheckReport(Report::"RXN Host", 'ExtEmpty', '');
+    end;
+
+    [Test]
+    procedure ReportExtensionOwnFieldAndFormat()
+    begin
+        CheckReport(Report::"RXN Host", 'ExtOwn', 'enum-one');
+        CheckReport(Report::"RXN Host", 'ExtFmt', '3');
+    end;
+
+    [Test]
+    procedure ReportExtensionDataItem()
+    begin
+        CheckReport(Report::"RXN Host", 'ChildOwn', 'enum-one');
+        CheckReport(Report::"RXN Host", 'ChildPar', 'One');
     end;
 
     [Test]
