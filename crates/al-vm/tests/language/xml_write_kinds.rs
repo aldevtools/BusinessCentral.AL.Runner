@@ -96,7 +96,7 @@ codeunit 50312 Z
     var R: Record B; OutS: OutStream; A: XmlAttribute;
     begin
         R.Data.CreateOutStream(OutS); A := XmlAttribute.Create('a', 'plain'); A.WriteTo(OutS);
-        R.CalcFields(Data); exit(R.Data.Length);
+        exit(R.Data.Length);
     end;
 
     procedure AttributeTwice(): Integer
@@ -182,28 +182,23 @@ fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
 }
 
 #[test]
-fn an_iso_8859_1_document_with_a_character_that_encoding_has_no_byte_for_is_refused() {
-    // XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*` writes only characters ISO-8859-1 has a byte for;
-    // every other ISO-8859-1 document keeps main's refusal.
+fn a_built_iso_8859_1_document_writes_a_character_without_a_byte_as_a_reference() {
+    // Assumed `xml-write-declared-encoding`, 74 bytes with `<r>&#x20AC;</r>`:
+    // corpus-pr2976:"XWP Writers Behind Tests"/BuiltDocument_CharacterWithoutAByte_IsWrittenAsReference
     let r = al_testkit::run_in(STREAM, "Z", "Latin1DocumentWithEuro");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("does not declare encoding utf-8")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(74))), "{r:?}");
 }
 
 #[test]
-fn a_second_write_of_a_pair_not_measured_runs_main_s_write_from_main_s_position() {
-    // Pinned (XmlWriteToStreamWriters.al:412 `XmlAttribute_Prefixes`): the attribute (7 bytes, no mark) leaves the position at 7 where main's write leaves it at 0;
-    // the comment after it is no pair 77587 measured, so it writes as on main, from 0 (13 bytes over the 7). After an element
-    // main's position is past it, and main refuses the comment.
+fn a_comment_behind_an_attribute_or_an_element_writes_where_the_matrix_measured() {
+    // Assumed `xml-write-declared-encoding`: an attribute leaves the position behind its 7 bytes, so the 10 bytes of the comment
+    // follow without a mark; an element leaves it at 0, so the comment goes over it with a mark (3 + 10).
+    // corpus-pr2976:"XWM Stream Writer Matrix Tests"/BehindXmlAttribute_EverySecondWriter
+    // corpus-pr2976:"XWM Node Matrix Tests"/BehindXmlElement_EverySecondWriter
     let r = al_testkit::run_in(STREAM, "Z", "AttributeThenComment");
-    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(13))), "{r:?}");
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(17))), "{r:?}");
     let r = al_testkit::run_in(STREAM, "Z", "ElementThenComment");
-    assert!(
-        matches!(&r, Err(al_builtins::native::Signal::Unsupported(m)) if m.contains("on a stream that was written to")),
-        "{r:?}"
-    );
+    assert!(matches!(r, Ok(al_builtins::value::Value::Integer(13))), "{r:?}");
 }
 
 #[test]

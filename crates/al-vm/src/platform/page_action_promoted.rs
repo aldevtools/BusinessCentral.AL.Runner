@@ -8,7 +8,8 @@
 //! Category_ name) and every read of another shape.
 
 use super::mat::Entry;
-use super::pos;
+use crate::platform::column;
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::Object;
@@ -65,10 +66,14 @@ pub(super) fn promoted_rows(
         .enumerate()
         .map(|(i, name)| {
             let mut r = key.clone();
-            r[pos(t, 2)] = Value::Integer(base + i as i32);
-            r[pos(t, 3)] = Value::Integer(base + i as i32);
-            r[pos(t, 8)] = Value::Text(super::objects::truncate(&name, 120).into());
-            Entry::ok(r).in_name_set(pos(t, 8), vec![pos(t, 2), pos(t, 3)], why.clone())
+            set!(r, t, 2, Value::Integer(base + i as i32));
+            set!(r, t, 3, Value::Integer(base + i as i32));
+            set!(r, t, 8, Value::Text(super::objects::truncate(&name, 120).into()));
+            match column(t, 8) {
+                Some(name) => Entry::ok(r).in_name_set(name, columns(t, &[2, 3]), why.clone()),
+                // Without Name no filter can leave a stand-in out, so a read that could see one refuses.
+                None => Entry::poisoned(r, why.clone()),
+            }
         })
         .collect())
 }

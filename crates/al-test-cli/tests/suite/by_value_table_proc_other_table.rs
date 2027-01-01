@@ -472,7 +472,7 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
 }
 
 /// Shapes beside the pinned cells that corpus PR 2875 measures: the pinned view, flagged
-/// (assumption `by-value-table-routine-shapes`).
+/// (assumption `by-value-beside-pinned-cells`).
 #[test]
 fn a_by_value_record_in_a_shape_beside_the_pinned_cells_is_flagged() {
     let neighbors = [

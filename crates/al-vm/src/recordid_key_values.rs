@@ -1,11 +1,10 @@
 //! The key text of `Evaluate(RecordId, '<table>: <key>')`: its split into values (`split_key_text`, every place), and the
-//! reader of the key layouts corpus PR 1877 measures for Evaluate into a RecordId variable, by table name and by number
-//! (assumption `evaluate-record-id-key-values`; format-evaluate/EvaluateRecordIdEmptyKeyValues.al,
-//! EvaluateRecordIdKeyErrors.al). Entry points: `split_key_text`, `Session::measured_key_values`,
+//! reader of the pinned key layouts for Evaluate into a RecordId variable, by table name and by number (codeunits "ERK Empty
+//! Values A", "ERK Empty Values B", "ERK Key Errors", "ERK Value Forms", "ERK Value Forms AssertError", "ERK Format 9 Empty
+//! Values" and "ERK Format 9 Key Errors" of the corpus). Entry points: `split_key_text`, `Session::measured_key_values`,
 //! `Session::measured_key_text`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -22,7 +21,7 @@ pub(crate) enum KeyText {
 
 /// Splits the key text `k` (corpus:"LT EVR Tests"/Evaluate_WrongNumberOfValues,
 /// RoundTrip_KeyValueWithComma). A quote inside a value that does not start with one is a character (`A"B` reads `A"B`,
-/// EvaluateRecordIdKeyErrors.al:567).
+/// corpus:"ERK Key Errors"/RecordId_Quote_2).
 pub(crate) fn split_key_text(k: &str) -> KeyText {
     let mut parts = Vec::new();
     let mut rest = k;
@@ -66,25 +65,6 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
     KeyText::Parts(parts)
 }
 
-/// Who reads a key text of `Evaluate(RecordId, ...)`: any place but a RecordId variable, or a RecordId variable whose table the
-/// text names by name or by table number (al-vm `refs.rs` `evaluate_record_id_text`).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum KeyReader {
-    Place,
-    VariableByName,
-    VariableByNumber,
-}
-
-/// The answer main gave for a key text whose answer is `r` on the path of `reader`. By table number main answered a refused
-/// key text false, clean (`refs.rs` `evaluate_record_id_text` maps a `Signal::Unsupported` there to `Ok(None)`); by name
-/// the refusal is main's answer.
-fn main_answer(reader: KeyReader, r: Result<Option<Vec<Value>>, Signal>) -> Result<Option<Vec<Value>>, Signal> {
-    match (reader, r) {
-        (KeyReader::VariableByNumber, Err(Signal::Unsupported(..))) => Ok(None),
-        (_, r) => r,
-    }
-}
-
 /// The kind of a key field in the measured layouts, by the type of the field.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -120,9 +100,13 @@ fn kind(ty: &RtType) -> Option<Kind> {
     })
 }
 
-/// The primary keys of three and four fields corpus PR 1877 measures (EvaluateRecordIdEmptyKeyValues.al:1761 CCI, :1817
-/// ICC, :1873 CIC, :1929 CICI, :2029 ICIC, :2129 DOGC: a Date, an Option, a Guid and a Code field; EvaluateRecordIdValueForms.al:
-/// 1891 Integer-Integer-Code).
+/// The pinned primary keys of three and four fields: corpus:"ERK Empty Values B"/RecordId_EmptyValues_CCI,
+/// corpus:"ERK Empty Values B"/RecordId_EmptyValues_ICC,
+/// corpus:"ERK Empty Values B"/RecordId_EmptyValues_CIC,
+/// corpus:"ERK Empty Values B"/RecordId_EmptyValues_CICI_ByNumber,
+/// corpus:"ERK Empty Values B"/RecordId_EmptyValues_ICIC_ByNumber,
+/// corpus:"ERK Empty Values B"/RecordId_EmptyValues_DOGC_ByNumber (a Date, an Option, a Guid and a Code field) and
+/// corpus:"ERK Value Forms"/RecordId_ValueForms_IntegerIntegerCode.
 const MEASURED_LONG_KEYS: [&[Kind]; 7] = {
     use Kind::*;
     [
@@ -136,9 +120,12 @@ const MEASURED_LONG_KEYS: [&[Kind]; 7] = {
     ]
 };
 
-/// Whether `kinds` is a primary key corpus PR 1877 measures: one field of any of the twelve kinds (EvaluateRecordIdEmptyKeyValues.al:
-/// 508-860), two fields of which one is a Code field and the other of any kind, before or after it (:860-1272, :1313-1761),
-/// two Integer fields (EvaluateRecordIdValueForms.al:1850), or one of [`MEASURED_LONG_KEYS`].
+/// Whether `kinds` is a pinned primary key: one field of any of the twelve kinds
+/// (corpus:"ERK Empty Values A"/RecordId_EmptyValues_Code and the test of each other kind
+/// there), two fields of which one is a Code field and the other of any kind, after it
+/// (corpus:"ERK Empty Values B"/RecordId_EmptyValues_CodeText and its neighbors) or before it
+/// (corpus:"ERK Empty Values A"/RecordId_EmptyValues_TextCode and its neighbors), two Integer fields
+/// (corpus:"ERK Value Forms"/RecordId_ValueForms_IntegerInteger), or one of [`MEASURED_LONG_KEYS`].
 fn measured_layout(kinds: &[Kind]) -> bool {
     match kinds {
         [_] => true,
@@ -147,22 +134,23 @@ fn measured_layout(kinds: &[Kind]) -> bool {
     }
 }
 
-/// How an Option key field is declared, among the declarations corpus PR 1877 measures.
+/// How an Option key field is declared, among the pinned declarations.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OptionShape {
-    /// No blank member, no OptionCaption, no OptionCaptionML (EvaluateRecordIdEmptyKeyValues.al:74, :188, :310, :460:
-    /// `OptionMembers = Alpha,Beta` only).
+    /// No blank member, no OptionCaption, no OptionCaptionML (`OptionMembers = Alpha,Beta` only,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_Option_One).
     Plain,
-    /// An OptionCaption or an OptionCaptionML, not both, and no blank member (EvaluateRecordIdValueForms.al:15 table 92056,
-    /// :25 table 92057).
+    /// An OptionCaption or an OptionCaptionML, not both, and no blank member
+    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaption,
+    /// corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaptionML).
     Captions,
-    /// The first member blank and no other, no OptionCaption, no OptionCaptionML (EvaluateRecordIdValueForms.al:35 table
-    /// 92058: `OptionMembers = " ",Alpha,Beta`).
+    /// The first member blank and no other, no OptionCaption, no OptionCaptionML
+    /// (`OptionMembers = " ",Alpha,Beta`, corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank).
     BlankFirst,
 }
 
 impl Session {
-    /// The shape of the Option field at `p` with `members`; `None` for a declaration no probe measures.
+    /// The shape of the Option field at `p` with `members`; `None` for a declaration no corpus test pins.
     fn option_shape(&self, t: &TableDef, p: usize, members: &[String]) -> Option<OptionShape> {
         let caption = self.field_property(t, p, "OptionCaption").is_some();
         let caption_ml = self.field_property(t, p, "OptionCaptionML").is_some();
@@ -178,9 +166,9 @@ impl Session {
         }
     }
 
-    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is declared as the probe's:
-    /// [`OptionShape::Plain`] in any measured layout, the other shapes as the only key field (EvaluateRecordIdValueForms.al:
-    /// 1717-1849 measures them in one-field keys only); `None` otherwise.
+    /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is declared as in the corpus:
+    /// [`OptionShape::Plain`] in any measured layout, the other shapes as the only key field (the corpus has
+    /// them in one-field keys only); `None` otherwise.
     fn measured_kinds(&self, t: &TableDef) -> Option<Vec<Kind>> {
         let mut kinds = Vec::new();
         for &p in &t.keys[0] {
@@ -207,9 +195,10 @@ impl Session {
     }
 
     /// Whether `measured_key_values` reads the key text `k` of table `t` with format number `number`: number 0 or 9
-    /// (EvaluateRecordIdFormat9.al measures 9 on every key text of the probe; no other number is measured), a measured
-    /// layout, and no value that is not quoted has blanks around it (no probe measures one), but for a key text of blanks
-    /// only of a one-field Option key whose first member is blank (EvaluateRecordIdValueForms.al:1809 `num  `, `name  `).
+    /// (codeunits "ERK Format 9 Empty Values" and "ERK Format 9 Key Errors" pin 9 on every key text; no other number is
+    /// pinned), a pinned layout, and no value that is not quoted has blanks around it (not pinned), but for a key text of
+    /// blanks only of a one-field Option key whose first member is blank
+    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `, `name  `).
     pub(crate) fn measured_key_text(&self, t: &TableDef, k: &str, number: i64) -> bool {
         (number == 0 || number == 9)
             && self.measured_kinds(t).is_some()
@@ -223,31 +212,30 @@ impl Session {
     }
 
     /// The key values of `k` for Evaluate into a RecordId variable, when `measured_key_text` holds (the caller checks it):
-    /// - a quote not closed and characters after a closing quote: `Ok(None)`, the RecordID error (EvaluateRecordIdKeyErrors.al:
-    ///   551-679, :695 by number, :714 by name);
+    /// - a quote not closed and characters after a closing quote: `Ok(None)`, the RecordID error
+    ///   (corpus:"ERK Key Errors"/RecordId_Quote_1 to `_9`,
+    ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Number_AssertError,
+    ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Name_AssertError);
     /// - a key text of blanks only (a one-field Option key whose first member is blank): no key values, as an empty key text
-    ///   (EvaluateRecordIdValueForms.al:1809 `num  `);
-    /// - one trailing empty value that is not quoted is dropped (`A,5,` reads `A,5`, EvaluateRecordIdEmptyKeyValues.al:1349);
-    ///   then more values than fields: `Ok(None)` (EvaluateRecordIdKeyErrors.al:535);
+    ///   (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `);
+    /// - one trailing empty value that is not quoted is dropped (`A,5,` reads `A,5`,
+    ///   corpus:"ERK Empty Values B"/RecordId_EmptyValues_CodeInteger);
+    ///   then more values than fields: `Ok(None)` (corpus:"ERK Key Errors"/RecordId_RejectedKey_30);
     /// - each value as `measured_parts` reads it; an error is the caller's to turn into the last error when the result is
-    ///   used, and is raised as a statement (EvaluateRecordIdKeyErrors.al:71-535; codeunit 92062 "ERK Value Forms
-    ///   AssertError").
-    ///
-    /// The assumption flags only an answer that differs from main's (`main_answer`): main gave every other one. An error where
-    /// main also rejected the text flags its readers only (`AlError::read_hits`).
+    ///   used, and is raised as a statement (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`;
+    ///   corpus:"ERK Value Forms AssertError"/RecordId_AssertError_Integer_One and its neighbors).
     pub(crate) fn measured_key_values(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        reader: KeyReader,
     ) -> Result<Option<Vec<Value>>, Signal> {
         let Some(kinds) = self.measured_kinds(t) else {
             return Err(Signal::unsupported(
-                "Evaluate into a RecordId of a key layout corpus PR 1877 does not measure",
+                "Evaluate into a RecordId of a key layout that is not pinned",
             ));
         };
-        let r = match split_key_text(k) {
+        match split_key_text(k) {
             KeyText::Unclosed | KeyText::AfterQuote => Ok(None),
             KeyText::Parts(_) if k.trim().is_empty() => Ok(Some(Vec::new())),
             KeyText::Parts(mut parts) => {
@@ -256,35 +244,23 @@ impl Session {
                 }
                 self.measured_parts(t, &kinds, &parts, number)
             }
-        };
-        let r = main_answer(reader, r);
-        let place = main_answer(reader, self.place_key_values(t, k, number));
-        if same_answer(&r, &place) {
-            return r;
-        }
-        match (r, place) {
-            // Main rejected the text too (false, or raised as a statement): only a reader of the error sees the new answer.
-            (Err(Signal::Error(mut e)), Ok(None) | Err(Signal::Error(_))) => {
-                e.read_hits = e.read_hits.with(Assumption::EvaluateRecordIdKeyValues);
-                Err(Signal::Error(e))
-            }
-            (r, _) => {
-                assume(Assumption::EvaluateRecordIdKeyValues);
-                r
-            }
         }
     }
 
     /// The key values of `parts` (the trailing empty value dropped) for `measured_key_values`
-    /// (EvaluateRecordIdValueForms.al:145-1935, the same with format number 9 in its `xml` column; EvaluateRecordIdFormat9.al):
+    /// (codeunit "ERK Value Forms", corpus:"ERK Value Forms"/RecordId_ValueForms_Integer_One and the test of
+    /// each other kind; format number 9 in its `xml` column and in the "ERK Format 9" codeunits):
     /// - more values than fields: `Ok(None)`;
     /// - a key of a Code and a Text field: the pinned reader of that key (corpus:"LT Y68 Small Tests"/Q5_Evaluate_RecordId_CodeAndText_Forms, corpus:"LT Y68 Small Tests"/Q5_Format_RecordId_CodeAndText_Rows, corpus:"LT Y68 Small Tests"/AddKey, corpus:"LT Y68 Small Tests"/Rows);
     /// - an empty value (not quoted, `""`, or `" "` but for a Text field) of a Code, Text, Date, Time or DateTime field is the
-    ///   empty value of its type, a Text `" "` keeps its blank (EvaluateRecordIdEmptyKeyValues.al:536);
+    ///   empty value of its type, a Text `" "` keeps its blank
+    ///   (corpus:"ERK Empty Values A"/RecordId_EmptyValues_Text);
     /// - an Option field reads its value with `option_key_part` (measured): a member name in any case, a caption, an ordinal
-    ///   (EvaluateRecordIdKeyErrors.al:215-263; EvaluateRecordIdValueForms.al:628-766, :1717-1849);
+    ///   (corpus:"ERK Value Forms"/RecordId_ValueForms_Option_One, `_Option_Before`, `_Option_After`,
+    ///   corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaption,
+    ///   corpus:"ERK Value Forms"/RecordId_ValueForms_OptionCaptionML);
     /// - a Boolean field reads an empty value as the empty text: `" "` fails with `The value "" can't be evaluated into type
-    ///   Boolean.` (EvaluateRecordIdValueForms.al:904-1040);
+    ///   Boolean.` (corpus:"ERK Value Forms"/RecordId_ValueForms_Boolean_One, `_Boolean_Before`, `_Boolean_After`);
     /// - every other value is read as Evaluate reads its field's type with `number`, and a value that is none fails with that
     ///   type's error, the value as written in it (`The value " " can't be evaluated into type Integer.`; Guid
     ///   InvalidGuidFormat; Enum InvalidOptionString).
@@ -326,17 +302,5 @@ impl Session {
             key.push(r?);
         }
         Ok(Some(key))
-    }
-}
-
-/// Whether the answer `r` of a measured key text is main's answer `place` (`main_answer` of `Session::place_key_values`,
-/// pinned by the citations of `evaluate_record_key`): the same key values, both no key, or the same error. Only another
-/// answer (a refusal of main included) is the assumption's and flagged.
-fn same_answer(r: &Result<Option<Vec<Value>>, Signal>, place: &Result<Option<Vec<Value>>, Signal>) -> bool {
-    match (r, place) {
-        (Ok(Some(a)), Ok(Some(b))) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)),
-        (Ok(None), Ok(None)) => true,
-        (Err(Signal::Error(a)), Err(Signal::Error(b))) => a == b,
-        _ => false,
     }
 }

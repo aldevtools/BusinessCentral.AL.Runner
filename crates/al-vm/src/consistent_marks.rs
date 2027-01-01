@@ -203,7 +203,8 @@ impl ArgFilter {
     }
 }
 
-/// The record argument of a guarded run, kept to compare as the run ends: corpus PR 1598 measured only an inner codeunit
+/// The filters and marks a record holds, kept to compare later: an action of a page (`pages/expr_set_value.rs`), and the
+/// record argument of a guarded run, compared as the run ends. For the run, corpus PR 1598 measured only an inner codeunit
 /// that leaves the argument's filters, current filter group, marked rows and MarkedOnly as the caller set them, and a mark
 /// the argument itself sets
 /// (`_MarkRec_Fails`, step `frec`).
@@ -233,7 +234,7 @@ impl ArgRecord {
     }
 
     /// Whether the argument has the filters, current filter group, marked rows and MarkedOnly it started with.
-    fn filters_kept(&self) -> bool {
+    pub(crate) fn filters_kept(&self) -> bool {
         let r = self.rec.borrow();
         let same_key =
             |a: &Vec<Value>, b: &Vec<Value>| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));

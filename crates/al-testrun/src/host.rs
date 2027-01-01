@@ -113,6 +113,19 @@ pub fn set_environment(environment: al_host::Environment) {
     let _ = ENVIRONMENT.set(environment);
 }
 
+/// The application identifier of the server a run is compared with. Set once at start-up, by `al-test-cli` alone.
+static MEASURED_APPLICATION_IDENTIFIER: OnceLock<String> = OnceLock::new();
+
+/// Makes every session answer what the measured server answered.
+pub fn set_measured_application_identifier(identifier: String) {
+    let _ = MEASURED_APPLICATION_IDENTIFIER.set(identifier);
+}
+
+/// The identifier set by [`set_measured_application_identifier`].
+pub fn measured_application_identifier() -> Option<&'static str> {
+    MEASURED_APPLICATION_IDENTIFIER.get().map(String::as_str)
+}
+
 /// The server base address of the run (`--server-url`, ADR-042). A server sets it per request, so it is not set-once.
 static SERVER_URL: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
 
@@ -303,7 +316,8 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
     );
     let host = host
         .with_server_url(&server_url().0)
-        .with_public_base_urls(public_base_urls());
+        .with_public_base_urls(public_base_urls())
+        .with_measured_application_identifier(measured_application_identifier().map(str::to_string));
     match FILES_DIR.get() {
         Some(dir) => host.with_files(DirFileSystem::new(dir.clone())),
         None => host,

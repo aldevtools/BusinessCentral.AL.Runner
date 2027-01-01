@@ -1,31 +1,96 @@
 # key	entry
+BP N10::ThirdTable_ProcedureObsolete	ASSUMED by-value-beside-pinned-cells
+BP N12::OwnTable_CalleeObsolete	ASSUMED by-value-beside-pinned-cells
+BP N13::OwnTable_CalleeTry	ASSUMED by-value-beside-pinned-cells
+BP N14::OwnTable_CallerTry	ASSUMED by-value-beside-pinned-cells
+BP N15::List_OwnLocalProcedureObsolete	ASSUMED by-value-beside-pinned-cells
+BP N16::OwnTable_CallerObsolete	ASSUMED by-value-beside-pinned-cells
+BP N1::OtherTable_ReadIsolationFromTest	ASSUMED by-value-beside-pinned-cells
+BP N2::OtherTable_ReadIsolationDeclaredKey	ASSUMED by-value-beside-pinned-cells
+BP N3::OtherTable_CalleeObsolete	ASSUMED by-value-beside-pinned-cells
+BP N4::OtherTable_CalleeTryUsed	ASSUMED by-value-beside-pinned-cells
+BP N5::OtherTable_CalleeTryStatement	ASSUMED by-value-beside-pinned-cells
+BP N6::OtherTable_CallerTryUsed	ASSUMED by-value-beside-pinned-cells
+BP N7::OtherTable_CallerTryStatement	ASSUMED by-value-beside-pinned-cells
+BP N8::OtherTable_VirtualTable	ASSUMED by-value-beside-pinned-cells
+BP N9::ThirdTable_OnRename	ASSUMED by-value-beside-pinned-cells
 BP Page Tests::List_OwnLocalProcedure	PINNED corpus:"REC BVPage Tests"/ByValue_PageRec_Group0_OwnLocalProc
 BP Tests::OtherTable_Filter	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_Group0Filter
 BP Tests::OtherTable_FlowFilterGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
 BP Tests::OtherTable_KeyDescendingGroup2	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_RichView
-BP Tests::OtherTable_SecondParameter	ASSUMED by-value-table-later-parameter
+BP Tests::OtherTable_ReadIsolationPrimaryKey	ASSUMED by-value-beside-pinned-cells
+BP Tests::OtherTable_SecondParameter	ASSUMED by-value-beside-pinned-cells
 BP Tests::OwnTable_Filter	PINNED corpus:"BVO By Value Local Copy Tests"/ByValueLocal_Table_DateView_DateOp_CopyHasNoFilters
 BP Tests::OwnTable_FlowFilterGroup2	PINNED corpus:"BVF View Facts Tests"/Table_FilterGroup2
 BP Tests::OwnTable_KeyDescendingInGroup2	PINNED corpus:"BVF View Facts Tests"/Table_Combined
-BP Tests::OwnTable_SecondParameter	ASSUMED by-value-table-later-parameter
-BP Tests::ThirdTable_OnDelete	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnDelete
+BP Tests::OwnTable_SecondParameter	ASSUMED by-value-beside-pinned-cells
+BP Tests::ThirdTable_OnDelete	ASSUMED by-value-beside-pinned-cells
 BP Tests::ThirdTable_OnInsert	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableTrigger
-BP Tests::ThirdTable_OnModify	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnModify
+BP Tests::ThirdTable_OnModify	ASSUMED by-value-beside-pinned-cells
 BP Tests::ThirdTable_OnValidate	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromOtherTableOnValidate
 BP Tests::ThirdTable_Procedure	PINNED corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_FromTableProcedure
-BP Tests::OtherTable_ReadIsolationPrimaryKey	ASSUMED by-value-table-routine-shapes
-BP N10::ThirdTable_ProcedureObsolete	ASSUMED by-value-table-routine-shapes
-BP N12::OwnTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
-BP N13::OwnTable_CalleeTry	ASSUMED by-value-table-routine-shapes
-BP N14::OwnTable_CallerTry	ASSUMED by-value-table-routine-shapes
-BP N15::List_OwnLocalProcedureObsolete	ASSUMED by-value-table-routine-shapes
-BP N1::OtherTable_ReadIsolationFromTest	ASSUMED by-value-table-routine-shapes
-BP N2::OtherTable_ReadIsolationDeclaredKey	ASSUMED by-value-table-routine-shapes
-BP N3::OtherTable_CalleeObsolete	ASSUMED by-value-table-routine-shapes
-BP N4::OtherTable_CalleeTryUsed	ASSUMED by-value-table-routine-shapes
-BP N5::OtherTable_CalleeTryStatement	ASSUMED by-value-table-routine-shapes
-BP N6::OtherTable_CallerTryUsed	ASSUMED by-value-table-routine-shapes
-BP N7::OtherTable_CallerTryStatement	ASSUMED by-value-table-routine-shapes
-BP N8::OtherTable_VirtualTable	ASSUMED by-value-table-routine-shapes
-BP N9::ThirdTable_OnRename	ASSUMED by-value-table-routine-shapes
-BP N16::OwnTable_CallerObsolete	ASSUMED by-value-table-routine-shapes
+BVFC By Value Call Facts::ByValueFacts_CardPart_Company	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_CardPart_Integer	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Card_Company_LocalToOwn	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Card_Integer_LocalToOwn	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Card_ReadIsolation_LocalToOwn	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Card_ReadIsolation_LocalToPart	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_List_OwnProcedureCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_List_OwnProcedureInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_List_OwnProcedureNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_List_OwnProcedureObsolete	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_List_OwnProcedureTryFunction	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CalleeCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CalleeInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CalleeNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CodeunitCallerCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CodeunitCallerInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CodeunitCallerNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_CodeunitCallerObsolete	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_FirstOfThreeParameters	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_FirstOfTwoParameters	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_MarkedOnlyWithoutMark	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_SystemTable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_TestMethodWithHandler	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableCallerCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableCallerInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableCallerNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableCallerTryFunction	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableOnDelete	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableOnModify	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableOnRename	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_ThirdTableOnValidate	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_OtherTable_VirtualTable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CalleeCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CalleeInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CalleeNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CallerCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CallerInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_CallerNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_TableExt_FirstOfThreeParameters	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CalleeCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CalleeInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CalleeNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CallerCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CallerInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_CallerNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Table_FirstOfThreeParameters	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_RowProcedureCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_RowProcedureInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_RowProcedureNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_RowProcedureObsolete	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_ViaProcedureCommitBehavior	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_ViaProcedureInherentPermissions	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_ViaProcedureNonDebuggable	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_ViaProcedureObsolete	ASSUMED by-value-beside-pinned-cells
+BVFC By Value Call Facts::ByValueFacts_Worksheet_ViaProcedureTryFunction	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_List_OwnProcedureScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_OtherTable_CalleeScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_OtherTable_CodeunitCallerScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_OtherTable_ThirdTableCallerScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_TableExt_CalleeScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_TableExt_CallerScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_Table_CalleeScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_Table_CallerScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_Worksheet_RowProcedureScope	ASSUMED by-value-beside-pinned-cells
+BVFS By Value Call Facts::ByValueScope_Worksheet_ViaProcedureScope	ASSUMED by-value-beside-pinned-cells

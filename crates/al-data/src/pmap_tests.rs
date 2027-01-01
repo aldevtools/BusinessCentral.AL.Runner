@@ -142,6 +142,33 @@ fn boundary_keys_and_empty_map() {
     assert_eq!(p.iter().next_back(), Some((&u64::MAX, &u64::MAX)));
 }
 
+/// A key that ignores case, as a key of two spellings does: the map holds the key last written, with the value.
+#[test]
+fn an_insert_over_an_equal_key_takes_its_spelling() {
+    #[derive(Clone, Debug)]
+    struct Folded(&'static str);
+    impl PartialEq for Folded {
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other).is_eq()
+        }
+    }
+    impl Eq for Folded {}
+    impl PartialOrd for Folded {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for Folded {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            self.0.to_lowercase().cmp(&other.0.to_lowercase())
+        }
+    }
+    let mut p: PMap<Folded, u64> = PMap::default();
+    p.insert(Folded("a"), 1);
+    assert_eq!(p.insert(Folded("A"), 2), Some(1));
+    assert_eq!(p.iter().map(|(k, v)| (k.0, *v)).collect::<Vec<_>>(), [("A", 2)]);
+}
+
 #[test]
 fn a_clone_shares_until_either_side_writes() {
     let mut a: PMap<u64, u64> = (0..500u64).map(|k| (k, k)).collect();

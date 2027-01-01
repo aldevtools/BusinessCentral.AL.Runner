@@ -74,6 +74,12 @@ fn the_store_tells_which_tables_changed_and_whether_a_watched_one_was_accessed()
     assert_eq!(s.watch_window_end(), Some(7));
     assert_eq!(s.watch_hit(), Some(7), "the watch keeps its own");
     assert_eq!(s.watch_window_end(), None, "closed");
+    // Windows nest: an access counts for every open one, and closing the inner one leaves the outer one open.
+    s.watch_window([7].into());
+    s.watch_window([8].into());
+    s.count(&c, &t, &[]).unwrap();
+    assert_eq!(s.watch_window_end(), None, "the inner window does not hold 7");
+    assert_eq!(s.watch_window_end(), Some(7), "the outer one saw it");
 }
 
 // ---- the key seek (ADR-035): a scan starts where the filters on the leading key fields start ----

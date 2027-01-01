@@ -38,7 +38,7 @@ type ProcedureControl = (usize, (usize, usize));
 impl Session {
     /// The controls of the page that name no AutoFormatExpression of their own over a table field whose AutoFormatExpression
     /// calls a procedure ([`calls_procedure`]).
-    fn format_procedure_controls(&self, st: &St) -> Vec<usize> {
+    pub(super) fn format_procedure_controls(&self, st: &St) -> Vec<usize> {
         if !self.has_source(st) {
             return Vec::new();
         }
@@ -74,7 +74,7 @@ impl Session {
         st.borrow_mut().field_format_texts.clear();
         let (open, goto, step) = {
             let s = st.borrow();
-            (s.open_read, s.format_procedure_goto, s.format_procedure_step)
+            (s.open_read, s.goto_record_moving, s.format_procedure_step)
         };
         if open {
             let Some(control) = self.format_procedure_open_pinned(st, &controls)? else {
@@ -268,7 +268,7 @@ impl Session {
     /// The statement that is calling `TestPage.OpenEdit` is a statement of its own, and the next one is the `GoToRecord` of the same
     /// TestPage variable on a plain variable, its answer unused: between the two no AL code runs, so what the OpenEdit alone ran
     /// cannot be read (corpus:"PG6 AF Procedure Control"/RunBase reads only after both). A GoToRecord that fetches no row would let it be
-    /// read; today pages/gotokey_find.rs (`refuse_statement_miss_off_list`) refuses that on a Card, and
+    /// read; pages/gotokey_find.rs (`refuse_statement_miss_off_list`) lets such a miss raise on a plain Card without such a control only, and
     /// [`Session::page_go_to_record`] refuses its answer or error itself.
     fn open_edit_then_go_to_record(&self) -> bool {
         let (Some(&object), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
@@ -358,9 +358,9 @@ impl Session {
     /// procedure the GoToRecord must fetch the row (`fill_format_procedures`): one that fetched nothing or raised an error refuses
     /// ([`go_to_record_after_open`]).
     pub(super) fn page_go_to_record(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        st.borrow_mut().format_procedure_goto = true;
+        st.borrow_mut().goto_record_moving = true;
         let r = self.page_go_to_key_captions(st, key);
-        st.borrow_mut().format_procedure_goto = false;
+        st.borrow_mut().goto_record_moving = false;
         let step = st.borrow().format_procedure_step;
         go_to_record_after_open(step, r)
     }

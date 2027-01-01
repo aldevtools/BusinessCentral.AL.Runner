@@ -111,6 +111,10 @@ fn object(p: &mut Parser) {
 
 /// `{ member* }`
 fn body(p: &mut Parser) {
+    body_of(p, member);
+}
+
+fn body_of(p: &mut Parser, member: fn(&mut Parser)) {
     p.start(ObjectBody);
     p.expect(LBrace);
     while !p.at_eof() && !p.at(RBrace) {
@@ -165,6 +169,8 @@ pub(crate) fn section_from(p: &mut Parser, cp: Option<crate::builder::Checkpoint
     let is_move = ["moveafter", "movebefore", "movefirst", "movelast"]
         .iter()
         .any(|k| p.at_kw(k));
+    // The `labels` section of a report or report extension has members of its own.
+    let is_labels = p.at_kw("labels");
     p.bump_any();
     if is_event {
         // `event Name(...)`: the name follows the keyword.
@@ -192,7 +198,7 @@ pub(crate) fn section_from(p: &mut Parser, cp: Option<crate::builder::Checkpoint
         p.finish();
     }
     if p.at(LBrace) {
-        body(p);
+        body_of(p, if is_labels { labels_member } else { member });
     } else if is_event || is_move {
         // Microsoft's control add-ins leave the `;` off an event now and then
         // (`BarcodeScannerProviderAddIn.ControlAddIn.al`), and the AL compiler accepts it. It
@@ -205,6 +211,53 @@ pub(crate) fn section_from(p: &mut Parser, cp: Option<crate::builder::Checkpoint
     p.finish();
 }
 
+/// A member of a `labels` section: a property (`Name = 'text', Comment = ..;`) or `label(..)`. `label` is a keyword
+/// here, and the AL compiler takes no other section.
+fn labels_member(p: &mut Parser) {
+    if p.at_kw("label") {
+        label_entry(p);
+    } else if p.at(Semicolon) || matches!(p.current(), Ident | QuotedIdent) && p.nth(1) == Eq {
+        member(p);
+    } else {
+        p.err_and_bump("expected a label");
+    }
+}
+
+/// `label(Name; [Language = 'text' {, Language = 'text'}])`: no positional text, and no `;` or body after it
+/// (the form: corpus PR 3103, codeunit 53845; what is rejected: alc 30.0.43). `Comment` is one of the names; which
+/// names are languages is not a matter of the grammar. A `;` after an entry and `label = 'text'` are syntax errors
+/// of the older compilers too (alc 16.2.28 and 17.0.34), so no version takes them.
+fn label_entry(p: &mut Parser) {
+    p.start(Section);
+    p.bump_any();
+    p.start(SectionArgs);
+    p.expect(LParen);
+    if !p.eat(Ident) && !p.eat(QuotedIdent) {
+        p.error("expected a label name");
+    }
+    p.expect(Semicolon);
+    while !p.at(RParen) {
+        if !p.eat(Ident) && !p.eat(QuotedIdent) {
+            p.error("expected a language");
+            break;
+        }
+        p.expect(Eq);
+        p.expect(StringLit);
+        if !p.eat(Comma) {
+            break;
+        }
+        if p.at(RParen) {
+            p.error("A list must end with a member; not a separator ,.");
+        }
+    }
+    p.expect(RParen);
+    p.finish();
+    if p.at(Semicolon) {
+        p.err_and_bump("a `label(..)` entry takes no `;`");
+    }
+    p.finish();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +265,40 @@ mod tests {
 
     fn f(src: &str) -> String {
         dump(src, source_file)
+    }
+
+    /// The forms the AL compiler accepts and rejects in a `labels` section (alc 30.0.43; corpus PR 3103 declares the
+    /// `label(Name; ENU = .., DEU = ..)` form).
+    #[test]
+    fn labels_section_takes_properties_and_multilanguage_label_entries() {
+        for body in [
+            "label(L; ENU = 'a', DEU = 'b')",
+            "LABEL(\"My L\"; \"ENU\" = 'a', Comment = 'c') label(label; ENU = '') label(E; )",
+            "P = 'a'; label(L; ENU = 'a') Q = 'b', Comment = 'c', MaxLength = 5, Locked = true; label(M; ENU = 'm')",
+        ] {
+            let src = format!("report 1 R {{ labels {{ {body} }} }}");
+            assert_eq!(errors(&src, source_file), 0, "{body}");
+        }
+        for body in [
+            "label(L; ENU = 'a');",
+            "label(L; 'a')",
+            "label(L; 'a');",
+            "label(L; 'a', Comment = 'c')",
+            "label(L; ENU = 'a') { }",
+            "label(L; ENU = 'a', )",
+            "label(L; ENU = 'a', Locked = true)",
+            "label(L; 1031 = 'a')",
+            "label(L; ENU = 'a'; Comment = 'c')",
+            "label(L)",
+            "label = 'a';",
+            "other(L; ENU = 'a')",
+        ] {
+            let src = format!("report 1 R {{ labels {{ {body} }} }}");
+            assert!(errors(&src, source_file) > 0, "accepted: {body}");
+        }
+        // A `label` control of a page is another thing: an expression and a body.
+        let page = "page 1 P { layout { area(Content) { label(L; 'a') { } } } }";
+        assert_eq!(errors(page, source_file), 0);
     }
 
     #[test]

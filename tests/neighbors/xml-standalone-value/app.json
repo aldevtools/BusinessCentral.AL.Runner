@@ -1,0 +1,18 @@
+{
+  "id": "7c2e9a41-0b3d-4f6e-8a12-128720000002",
+  "name": "Neighbors 12872 XML declaration",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 54872, "to": 54879 }],
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}

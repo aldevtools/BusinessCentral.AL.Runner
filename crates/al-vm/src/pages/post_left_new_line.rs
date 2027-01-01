@@ -298,6 +298,7 @@ impl Session {
             close: true,
             ok: false,
             walk: false,
+            set_filter: false,
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
@@ -450,7 +451,7 @@ impl Session {
         let Some((page, subscribers)) = self.new_line_code(object, table) else {
             return Ok(None);
         };
-        let all_rows = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all_rows = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut a = all_rows.borrow_mut();
             a.filters.clear();

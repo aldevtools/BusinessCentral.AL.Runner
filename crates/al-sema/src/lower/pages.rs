@@ -322,7 +322,7 @@ impl Lowerer<'_> {
                     }
                     Some(crate::pages::Source::Var(v)) => {
                         let slot = match raw.owner {
-                            None => globals.iter().position(|g| g.name.eq_ignore_ascii_case(&v)),
+                            None => own_slot(globals.iter().map(|g| g.name.as_str()), &v),
                             Some(e) => self.ext_slots[e].get(&v.to_lowercase()).copied(),
                         };
                         match slot {
@@ -498,6 +498,8 @@ impl Lowerer<'_> {
                 run_object,
                 action_ref,
                 prop_texts,
+                client_xor: client_xor_errors(raw, obj),
+                moved: raw.moved,
                 var_field,
                 var_slot,
                 array_element_field,
@@ -558,6 +560,7 @@ impl Lowerer<'_> {
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
             dropped_parts: layout.dropped_parts,
+            user_controls: layout.user_controls,
         }
     }
 
@@ -1016,6 +1019,27 @@ fn action_ref(sec: &ast::Section, layout: &crate::pages::Layout) -> Option<ir::A
     })
 }
 
+/// `Control::client_xor` of a control of the page `obj` itself: the properties no `modify` block sets.
+fn client_xor_errors(raw: &crate::pages::RawControl, obj: &ast::Object) -> Vec<(String, String)> {
+    let Some(id) = obj.id().filter(|_| raw.owner.is_none() && raw.modifies.is_empty()) else {
+        return Vec::new();
+    };
+    let expressions: Vec<(String, String)> = raw
+        .section
+        .properties()
+        .map(|p| (p.name().to_ascii_lowercase(), p.value_text()))
+        .filter(|(n, v)| ["visible", "enabled", "editable", "hidevalue"].contains(&n.as_str()) && v.contains(" xor "))
+        .collect();
+    if expressions.is_empty() {
+        return Vec::new();
+    }
+    let globals: Vec<String> = obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect();
+    expressions
+        .into_iter()
+        .filter_map(|(n, v)| Some((n, crate::pages::xor_client_error(v.trim(), id, &globals)?)))
+        .collect()
+}
+
 fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     ir::Control {
         name: name.to_string(),
@@ -1034,6 +1058,8 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         run_object: None,
         action_ref: None,
         prop_texts: Vec::new(),
+        client_xor: Vec::new(),
+        moved: false,
         var_field: None,
         var_slot: None,
         array_element_field: None,
@@ -1051,6 +1077,13 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     }
 }
 
+/// The slot of the variable `v` that a control of the object itself names: a global, or else a variable of the report's own
+/// `requestpage` section, whose slot name has a prefix (`lower/shared.rs`).
+fn own_slot<'a>(names: impl Iterator<Item = &'a str> + Clone, v: &str) -> Option<usize> {
+    let find = |wanted: &str| names.clone().position(|n| n.eq_ignore_ascii_case(wanted));
+    find(v).or_else(|| find(&format!("requestpage.{v}")))
+}
+
 /// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
 /// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
 fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
@@ -1062,6 +1095,7 @@ fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTree
                 .map(|n| n.to_lowercase()),
         );
     }
+    names.extend(crate::pages::served_section_names(obj));
     names
 }
 

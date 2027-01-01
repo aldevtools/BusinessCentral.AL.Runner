@@ -5,17 +5,18 @@
 use super::tests::{outcomes, with_baseline};
 use super::*;
 
-/// Two request pages of two reports, each extended by a report extension whose request page has a trigger (refused while
-/// lowering, so the handler's parameter type is not lowered either), and one handler per report (al-runner issue 8100).
+/// Two request pages of two reports, each extended by a report extension whose request page has OnInit, a trigger kind no
+/// case measures there (refused while lowering, so the handler's parameter type is not lowered either), and one handler
+/// per report (al-runner issue 8100).
 const TWO_REQUEST_PAGES: &str = r#"
 report 60200 "Inv" { ProcessingOnly = true; dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); } }
   requestpage { layout { area(Content) { group(Options) { field(A; A) { } } } } } var A: Boolean; }
 report 60201 "Cr" { ProcessingOnly = true; dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); } }
   requestpage { layout { area(Content) { group(Options) { field(B; B) { } } } } } var B: Boolean; }
 reportextension 60210 "Inv Ext" extends "Inv" { requestpage { layout { addlast(Options) { field(X; X) { } } }
-  trigger OnOpenPage() begin X := true; end; } trigger OnPostReport() begin if X then; end; var X: Boolean; }
+  trigger OnInit() begin X := true; end; } trigger OnPostReport() begin if X then; end; var X: Boolean; }
 reportextension 60211 "Cr Ext" extends "Cr" { requestpage { layout { addlast(Options) { field(X; X) { } } }
-  trigger OnOpenPage() begin X := true; end; } trigger OnPostReport() begin if X then; end; var X: Boolean; }
+  trigger OnInit() begin X := true; end; } trigger OnPostReport() begin if X then; end; var X: Boolean; }
 "#;
 
 #[test]

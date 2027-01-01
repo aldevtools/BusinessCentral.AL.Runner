@@ -228,7 +228,7 @@ impl<'a> Walker<'a> {
                 let lv = borrowed(cell.try_borrow(), &path, "library value")?;
                 Ok(Node::Library(kind.clone(), self.library(&kind, &cell, &lv, &path)?))
             }
-            Holder::Blob(b) => Ok(Node::Blob(b.borrow().clone())),
+            Holder::Blob(b) => Ok(Node::Blob(Box::new(b.borrow().clone()))),
             Holder::TempTable(t) => {
                 let t = t.clone();
                 self.temp_table(&t, &path).map(Node::TempTable)
@@ -319,6 +319,7 @@ impl<'a> Walker<'a> {
             filters,
             filter_replaced,
             filter_calls,
+            cleared,
             top,
             security_filtering,
             run,
@@ -328,6 +329,9 @@ impl<'a> Walker<'a> {
             closed,
             plain_variable,
         } = q;
+        if !cleared.is_empty() {
+            return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+        }
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
         }
