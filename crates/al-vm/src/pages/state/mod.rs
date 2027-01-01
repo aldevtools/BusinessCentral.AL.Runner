@@ -576,7 +576,7 @@ pub struct PageState {
     pub shown_since_open: bool,
     /// This part read its rows at a host move that left its link as it was (`goto_record_same_link.rs`).
     pub read_at_unchanged_link: bool,
-    /// The host's key when this part last read by its link.
+    /// The host's key when this part was last synced to its link.
     pub host_key_read: Option<Vec<Value>>,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
