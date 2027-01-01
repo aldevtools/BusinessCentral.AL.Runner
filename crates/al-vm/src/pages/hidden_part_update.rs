@@ -78,7 +78,7 @@ impl Session {
 
     /// The `Visible` of control `idx` of `st` now, read without handing the page's view back to the client: the trigger
     /// that runs keeps its per-field `SetAscending` (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending).
-    fn visible_keeping_view(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+    pub(super) fn visible_keeping_view(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         let records = self.page_records(st);
         let bits: Vec<_> = records.iter().map(|r| r.borrow().field_descending).collect();
         let visible = self.control_visible(st, idx);
