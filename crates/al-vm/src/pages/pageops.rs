@@ -57,7 +57,7 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
-        if let Some(skipped) = self.changed_row_step(recv.as_deref(), method)? {
+        if let Some(skipped) = self.changed_row_step(recv.as_deref(), method, args)? {
             return Ok(skipped);
         }
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
@@ -473,6 +473,7 @@ impl Session {
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
+        let held_row_keeps_part = self.held_row_keeps_part(st, name)?;
         let before = self.host_row_before(st, name)?;
         let journal_before = self.journal_before_move(st, name)?;
         let waiting = if st.borrow().host.is_none() && !st.borrow().parts.is_empty() {
@@ -697,6 +698,8 @@ impl Session {
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {
                 self.sync_dependents_then_host_follows(st, name)?;
+            } else if held_row_keeps_part {
+                // `control_trigger_row.rs`: the part reads nothing.
             } else if self.journal_part_stays(st, name, journal_before.as_ref())? {
                 // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
             } else {
@@ -855,7 +858,9 @@ impl Session {
                     PageMethod::OpenView => PageMode::View,
                     _ => PageMode::New,
                 };
-                self.page_open(st, mode)
+                let r = self.page_open(st, mode)?;
+                Self::note_last_row(st, method.method(), true);
+                Ok(r)
             }
             PageMethod::Close if method.recv() != PageRecv::Page => self.close_on_changed_row(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {

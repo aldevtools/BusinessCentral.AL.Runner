@@ -104,9 +104,6 @@ impl Session {
         if !st.borrow().save_aborted {
             return Ok(None);
         }
-        if let Some(answer) = self.move_after_refused_row(st, how)? {
-            return Ok(Some(answer));
-        }
         match how {
             PageMethod::Next => Ok(Some(Value::Boolean(false))),
             _ => unsupported(format!(

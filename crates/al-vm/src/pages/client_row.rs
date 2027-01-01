@@ -7,9 +7,10 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Notes a move or GoToKey that found a row; `changed_row_step` sets `LastRow::Other` before every call that may move the page.
+    /// Notes an open, a move or a GoToKey that found a row; `changed_row_step` sets `LastRow::Other` before the calls no cell has.
     pub(super) fn note_last_row(st: &St, method: PageMethod, found: bool) {
         let by = match method {
+            PageMethod::OpenView => LastRow::ByOpen,
             PageMethod::Last => LastRow::ByLast,
             PageMethod::Next | PageMethod::GoToKey => LastRow::ByStep,
             _ => LastRow::Other,

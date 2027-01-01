@@ -39,9 +39,11 @@ pub enum RowRoute {
 /// The test's last move, as far as `Last` of a Card asks for it (`control_trigger_row.rs`). Reads and control triggers do not count.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LastRow {
-    /// No move, or a call no cell has before `Last`.
+    /// A call no cell has before `Last`.
     #[default]
     Other,
+    /// `OpenView`.
+    ByOpen,
     /// `Last`.
     ByLast,
     /// `Next` or `GoToKey` that found a row.

@@ -86,7 +86,7 @@ impl Session {
     }
 
     /// Whether part control `idx` of `st` holds a ListPart with no SubPageLink, view or Provider, outside the FactBoxes.
-    fn unlinked_list_part(&self, st: &St, idx: usize, part: &St) -> bool {
+    pub(super) fn unlinked_list_part(&self, st: &St, idx: usize, part: &St) -> bool {
         let object = part.borrow().object as usize;
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];

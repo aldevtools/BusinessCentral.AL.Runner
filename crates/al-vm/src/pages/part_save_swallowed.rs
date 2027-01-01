@@ -163,12 +163,8 @@ impl Session {
             (false, None, First) => super::Value::Boolean(true),
             // The shown row is the only one the search looks at (M_HostFindFirstFieldSame, _KeySame, _Stored, _Statement).
             (false, None, FindFirstField) => {
-                let shown = match args {
-                    [super::Value::TestControl(c), wanted] => match control_of(c).target {
-                        ControlTarget::Control(idx) => Self::variant_matches(&self.control_value(st, idx)?, wanted),
-                        _ => return Ok(None),
-                    },
-                    _ => return Ok(None),
+                let Some(shown) = self.shown_row_matches(st, args)? else {
+                    return Ok(None);
                 };
                 if shown {
                     super::Value::Boolean(true)
@@ -200,6 +196,17 @@ impl Session {
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
         Ok(Some(answer))
+    }
+
+    /// Whether the row the page shows has the value a FindFirstField with `args` looks for; `None`: not a control of the page.
+    pub(super) fn shown_row_matches(&mut self, st: &St, args: &[Value]) -> Result<Option<bool>, Signal> {
+        let [super::Value::TestControl(c), wanted] = args else {
+            return Ok(None);
+        };
+        let ControlTarget::Control(idx) = control_of(c).target else {
+            return Ok(None);
+        };
+        Ok(Some(Self::variant_matches(&self.control_value(st, idx)?, wanted)))
     }
 
     /// GoToRecord or GoToKey to the key `want` on host `st` after a swallowed error: whether it is the row the page shows, the
