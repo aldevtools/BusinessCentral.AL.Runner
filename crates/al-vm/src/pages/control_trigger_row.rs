@@ -89,8 +89,6 @@ pub struct ChangedRow {
     page_saved: bool,
     /// On the frozen page: a CurrPage.Update waits for its read of the row.
     update_asked: bool,
-    /// On the frozen page: after the next step First, Last and Previous are not measured.
-    moves_unmeasured: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -220,14 +218,13 @@ impl Session {
             return Ok(None);
         };
         let denied = matches!(rule, Rule::RecordsAtClose | Rule::Refuses);
-        // BC runs OnAfterGetRecord of such a list later than the page does here (corpus-pr3253:"LT FZU Tests"/X_cA_N): main's
-        // refusal stays.
+        // A List that records at Close and whose OnAfterGetRecord has code: the cells have a stored row of a temporary table
+        // (corpus-pr3253:"LT FZU Tests"/X_cM_N). Of an assigned row and of a database row BC runs the trigger at another time
+        // than the page does here (X_cA_N, Y_cM_N): main's path.
         if rule == Rule::RecordsAtClose
-            && m == PageMethod::DrillDown
-            && !is_stored
-            && self.is_list(st)
-            && self.list_read_runs_get_record(st)
+            && self.is_list_page(st)
             && !self.get_record_runs_no_code(st)
+            && !(is_stored && rec.borrow().temporary)
         {
             return Ok(None);
         }
@@ -241,7 +238,6 @@ impl Session {
             is_stored,
             page_saved: false,
             update_asked: false,
-            moves_unmeasured: false,
         }))
     }
 
@@ -335,7 +331,7 @@ impl Session {
             && (st.borrow().parts.is_empty() && st.borrow().hidden_parts.is_empty()
                 || !list && self.has_one_unlinked_list_part(st));
         let placed = if rule == Rule::Refuses {
-            self.order_measured(st)
+            self.freeze_measured(st)
         } else {
             plain
         };

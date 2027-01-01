@@ -6,11 +6,11 @@
 //!   of the frozen page; after the read the page is a normal page again.
 
 use super::*;
+use al_builtins::builtin_id::ids;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page; `None`: no frozen page, or an `Update` in an
-    /// order that no cell has. Such an `Update` keeps the answer of a page that is not frozen.
+    /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page; `None`: no frozen page.
     pub(in crate::pages) fn save_or_update_on_frozen_page(
         &mut self,
         st: &St,
@@ -18,12 +18,6 @@ impl Session {
         save: bool,
     ) -> Result<Option<Value>, Signal> {
         if !Self::holds_refused_row(st) {
-            return Ok(None);
-        }
-        if op != PageOp::PageSaveRecord && !self.order_measured(st) && !self.turned_order_measured(st) {
-            let mut s = st.borrow_mut();
-            s.changed_row = None;
-            s.save_aborted = true;
             return Ok(None);
         }
         assume(Assumption::PageKeepsRowOfControlTrigger);
@@ -37,62 +31,43 @@ impl Session {
         Ok(Some(Value::Null))
     }
 
-    /// Whether the cells have the order of the rows, for the move a page refuses and for the read after an `Update`: the primary
-    /// key, ascending, or another key, ascending, on a List over temporary rows whose row trigger is OnAfterGetRecord (Q_cA_U_N).
-    /// The second question is needed too: the test can turn the order of a frozen page.
-    pub(super) fn order_measured(&self, st: &St) -> bool {
+    /// The one question before a page freezes: whether the cells have the page. Rows in the primary key, ascending. When code of
+    /// the page or of an extension can save or update a frozen page, also temporary rows, and a Card
+    /// (corpus-pr3253:"LT FZS Tests"/A_cA_U_N, turned corpus-pr3253:"LT FZU Tests"/A_Z_U_N) or a List whose row trigger is
+    /// OnAfterGetRecord (corpus-pr3253:"LT FZS Tests"/G_cA_U_N, turned corpus-pr3253:"LT FZU Tests"/G_Z_U_N): the test can turn
+    /// the order of a frozen page, and only these have a cell for that. Every other page takes main's path.
+    pub(super) fn freeze_measured(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
-        let r = rec.borrow();
-        Self::in_primary_key_ascending(&r)
-            || r.temporary && r.ascending && !r.marked_only && self.is_list_with_get_record_alone(st)
+        let temporary = rec.borrow().temporary;
+        Self::in_primary_key_ascending(&rec.borrow())
+            && (temporary && (!self.is_list_page(st) || self.is_list_with_get_record_alone(st))
+                || !self.page_code_saves_or_updates(st))
     }
 
-    /// Whether the cells have an `Update` after the test turned the order of a frozen page: the primary key, descending, over
-    /// temporary rows, on a Card or on a List whose row trigger is OnAfterGetRecord
-    /// (corpus-pr3253:"LT FZU Tests"/A_Z_U_N, G_Z_U_N).
-    fn turned_order_measured(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
-        let mut turned = rec.borrow().working_copy();
-        let descending = !turned.ascending;
-        turned.ascending = true;
-        descending
-            && turned.temporary
-            && Self::in_primary_key_ascending(&turned)
-            && (!self.is_list_page(st) || self.is_list_with_get_record_alone(st))
+    /// Whether a routine of the page or of an extension of it calls `CurrPage.SaveRecord` or `CurrPage.Update`.
+    fn page_code_saves_or_updates(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let extensions = page_of(&engine, st).extensions.iter().copied();
+        std::iter::once(object).chain(extensions).any(|o| {
+            (0..engine.program.objects[o].routines.len())
+                .any(|r| Self::routine_calls(&engine, o, r, &[ids::PAGE_SAVERECORD_1, ids::PAGE_UPDATE_1]))
+        })
     }
 
-    /// Stores the row and runs OnModifyRecord of the page and its extensions, although ModifyAllowed is false. A temporary row
-    /// that the trigger deleted is inserted again. A database row that the trigger renamed is not stored: the page goes back
-    /// to the row it held.
+    /// Stores the row and runs OnModifyRecord of the page and its extensions, although ModifyAllowed is false. A row that the
+    /// trigger deleted is inserted again.
     fn save_frozen_row(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         st.borrow_mut().dirty = false;
-        let held = (st.borrow().changed_row.as_ref()).map(|h| h.fields.clone());
-        let temporary = rec.borrow().temporary;
-        if let Some(held) = held.filter(|_| !temporary) {
-            let table = self.table(&rec)?;
-            if !Self::same_key(&table.primary_key(&held), &self.row_key(&rec)?) {
-                rec.borrow_mut().fields = held.into();
-                return Ok(());
-            }
-        }
         const INSERT: &str = "oninsertrecord";
-        if temporary && self.stored_row(&rec)?.is_none() {
+        if self.stored_row(&rec)?.is_none() {
             // OnInsertRecord of the page or an extension; BelowxRec is Yes on a List. After No nothing is stored.
             let below = Value::Boolean(self.is_list_page(st));
             if self.page_trigger_answer(st, INSERT, vec![below])? != Some(false) {
                 self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
             }
             return Ok(());
-        }
-        let has_parts = !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty();
-        if has_parts
-            && !temporary
-            && let Some(stored) = self.gate_read(|s| s.stored_row(&rec))?
-            && let Some(h) = st.borrow_mut().changed_row.as_mut()
-            && (h.stored.as_ref()).is_some_and(|then| Self::same_but_unwritten_blobs(then, &stored))
-        {
-            h.moves_unmeasured |= !Self::same_but_unwritten_blobs(&stored, &rec.borrow().fields);
         }
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, MODIFY, vec![]))?;
         if keep != Some(false) {
@@ -145,18 +120,8 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
         let m = op.method();
-        let (asked, unmeasured) =
-            (st.borrow().changed_row.as_ref()).map_or((false, false), |h| (h.update_asked, h.moves_unmeasured));
-        // After such a save BC reads the row of a page with parts again, and how often is not measured: main's refusal stays.
-        if unmeasured && matches!(m, PageMethod::First | PageMethod::Last | PageMethod::Previous) {
-            st.borrow_mut().save_aborted = true;
-            return self.move_after_refused_save(st, m);
-        }
+        let asked = (st.borrow().changed_row.as_ref()).is_some_and(|h| h.update_asked);
         if !asked {
-            if m == PageMethod::Ascending && self.turns_database_list(st, args)? {
-                Self::forget_changed_row(st);
-                return Ok(None);
-            }
             return self.step_on_refused_row(st, op, recv, args);
         }
         // Last on a list longer than one load reads the last rows first, in an order that is not built: main's refusal stays.
@@ -226,19 +191,6 @@ impl Session {
             }
         }
         answer
-    }
-
-    /// Whether `Ascending` turns the rows of a List over a database table that run OnAfterGetRecord. BC keeps the page frozen and
-    /// its next Update reads in the turned order (corpus-pr3253:"LT FZU Tests"/D_Z_U_N, D_Z_F_N): not built, so the page does
-    /// what main does from there.
-    fn turns_database_list(&self, st: &St, args: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
-        let r = rec.borrow();
-        let turns = match args {
-            [up] => ops::truthy(up)? != r.ascending,
-            _ => false,
-        };
-        Ok(turns && !r.temporary && self.is_list_with_get_record_alone(st))
     }
 
     /// A temporary list whose held row is gone and whose OnAfterGetRecord only an extension has: no cell has an action there, so
@@ -314,7 +266,8 @@ impl Session {
         if stored && self.gate_read(|s| s.row_in_view(&rec, &key))?.is_none() {
             let list_read = self.is_list_with_get_record_alone(st);
             let mut s = st.borrow_mut();
-            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
+            s.changed_row = None;
+            s.save_aborted = false;
             s.dirty = false;
             s.client_arrival.frozen_list_read = list_read;
             return Ok(false);
@@ -369,25 +322,21 @@ impl Session {
         assume(Assumption::PageKeepsRowOfControlTrigger);
         {
             let mut s = st.borrow_mut();
-            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
+            s.changed_row = None;
+            s.save_aborted = false;
             s.dirty = false;
             s.client_arrival.frozen_list_read = list_read;
         }
         self.populate_current(st)
     }
 
-    /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A database row that the trigger deleted is
-    /// not read on a Card, and the page stays frozen (corpus-pr3253:"LT FZU Tests"/B_cD_F); a List goes to the row after it
-    /// (D_cD_F). A Card over temporary rows does not see what another variable stored.
+    /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A Card does not see what another
+    /// variable stored.
     fn read_frozen_row(&mut self, st: &St) -> Result<(), Signal> {
         assume(Assumption::PageKeepsRowOfControlTrigger);
         let rec = self.page_rec(st);
         let now = self.stored_row(&rec)?;
-        let temporary = rec.borrow().temporary;
         let then = (st.borrow().changed_row.as_ref()).and_then(|h| h.stored.clone());
-        if !temporary && now.is_none() && then.is_some() && !self.is_list_page(st) {
-            return Ok(());
-        }
         // The row is gone: the page goes to the row after it.
         if now.is_none()
             && let Some(near) = self.nearest_row(&rec)?
@@ -396,23 +345,19 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
+            s.changed_row = None;
+            s.save_aborted = false;
             s.dirty = false;
             s.refresh.ask_by_update(false);
         }
         // A list with OnAfterGetRecord alone reads the rows from the held one on, then those before it.
         if self.is_list_with_get_record_alone(st) && self.stored_row(&rec)?.is_some() {
             let key = self.row_key(&rec)?;
-            let other_key = rec.borrow().ascending && !Self::in_primary_key_ascending(&rec.borrow());
-            if other_key {
-                self.populate_current(st)?;
-            }
             st.borrow_mut().client_arrival.frozen_list_read = true;
             self.read_list_again_from_row_in_view(st, &rec, &key, false)?;
         }
         self.run_refresh(st)?;
         if let (Some(now), Some(then)) = (now, then)
-            && temporary
             && !self.is_list_page(st)
             && Self::same_key(
                 &self.table(&rec)?.primary_key(&now),

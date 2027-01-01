@@ -1076,7 +1076,7 @@ impl Session {
 
     /// Whether routine `routine` of object `object` calls one of the builtins `wanted` itself, in any statement or expression
     /// (`for_each_expr_post`); a call in a procedure it calls does not count.
-    fn routine_calls(
+    pub(super) fn routine_calls(
         engine: &crate::Engine,
         object: usize,
         routine: usize,
