@@ -38,10 +38,12 @@ impl Session {
     /// Whether the rule for the row a modal page left by an action covers page `st` after the running action: a measured page
     /// whose filters and marks the action left alone. Every other one keeps `settle_after_action` and the close before the rule.
     fn left_row_rule(&self, st: &St) -> bool {
-        self.left_row_page(st)
-            && self.modal_record_rule(st)
-            && !Self::shows_marked_view(st)
-            && !self.view_changed_by_action(st)
+        self.left_row_page(st) && self.modal_record_rule(st) && self.view_left_alone(st)
+    }
+
+    /// Whether page `st` shows no marked view and the running action changed neither its filters nor its marks.
+    fn view_left_alone(&self, st: &St) -> bool {
+        !Self::shows_marked_view(st) && !self.view_changed_by_action(st)
     }
 
     /// Whether `Page.RunModal(Id, Rec)` as a value hands back the row its Card closed on, where `left_row_rule` does not cover the
@@ -63,8 +65,7 @@ impl Session {
             && self.kept_row_parts(st)
             && !self.has_own_repeater(st)
             && !self.runs_record_triggers(st)
-            && !Self::shows_marked_view(st)
-            && !self.view_changed_by_action(st)
+            && self.view_left_alone(st)
     }
 
     /// The running action called `CurrPage.SaveRecord()` and asked for no Update.
