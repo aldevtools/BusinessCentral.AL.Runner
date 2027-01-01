@@ -2305,7 +2305,7 @@ fn evaluate_with_max(
             if place == Place::Variable
                 && short_us_date::takes(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text) =>
         {
-            short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
+            short_us_date::read(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text)?
         }
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,

@@ -222,44 +222,48 @@ pub(super) fn measured(c: &dyn Ctx, datetime: bool, text: &str) -> bool {
     crate::format::en_us_session(c) && measured_cell(datetime, c.ret_used(), text).is_some()
 }
 
-/// Whether `evaluate_with_max` reads `text` here with the format number `number`: every [`measured`] text without a number
-/// or with 0. The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`; corpus PR NEWPR compares them over these
-/// texts); a Date text the default reader answers by itself stays there, unmarked: one with no time
-/// (corpus:"LT DtT Evaluate"/Date_Other_Formats) or a rejected one.
+/// Whether `evaluate_with_max` reads `text` here with the format number `number`: every [`measured`] text without a number or
+/// with 0, 1 or 2.
 pub(super) fn takes(c: &dyn Ctx, number: Option<&Value>, datetime: bool, text: &str) -> bool {
-    if !measured(c, datetime, text) {
-        return false;
-    }
-    match number {
-        None | Some(Value::Integer(0)) => true,
-        Some(Value::Integer(1 | 2)) if datetime || !default_reader_answers_date(c.ret_used(), text) => {
-            assume(Assumption::EvaluateFormatOneTwo);
-            true
-        }
-        _ => false,
-    }
-}
-
-/// Whether the readers of `evaluate.rs` answer a Date text [`measured`] took, but for its last error.
-fn default_reader_answers_date(ret_used: bool, text: &str) -> bool {
-    measured_cell(false, ret_used, text)
-        .is_none_or(|(s, cell)| s.tail == Tail::None || readers_answer(false, &s, &cell, text))
+    matches!(number, None | Some(Value::Integer(0..=2))) && measured(c, datetime, text)
 }
 
 /// The reading of a text [`measured`] took. The text of a last error left by a used result is the assumption's in every cell:
 /// the pinned tests read its code alone. Where only the last error of a cell is the assumption's, every reader of it marks the entry.
-pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed, Signal> {
+/// The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`; corpus PR NEWPR compares them over these texts). A Date
+/// text the readers of `evaluate.rs` reject by themselves keeps their result unmarked with them, and its last error is the
+/// assumption's.
+pub(super) fn read(c: &mut dyn Ctx, number: Option<&Value>, datetime: bool, text: &str) -> Result<Parsed, Signal> {
     let ret_used = c.ret_used();
     let Some((s, cell)) = measured_cell(datetime, ret_used, text) else {
         return unsupported(format!("Evaluate of `{text}` outside the shapes of EvalShortUsDate.al"));
     };
-    let marks = match pinned(datetime, ret_used, &s) {
-        true => Marks::Text,
-        false if readers_answer(datetime, &s, &cell, text) => Marks::LastError,
-        false => {
-            assume(Assumption::EvaluateDateVariableTimeDropped);
-            Marks::Text
+    let pinned = pinned(datetime, ret_used, &s);
+    let readers_answer = readers_answer(datetime, &s, &cell, text);
+    let mut entries = HitBits::EMPTY.with(Assumption::EvaluateDateVariableTimeDropped);
+    let one_or_two = matches!(number, Some(Value::Integer(1 | 2)));
+    if one_or_two {
+        entries = entries.with(Assumption::EvaluateFormatOneTwo);
+        if !readers_answer {
+            assume(Assumption::EvaluateFormatOneTwo);
         }
+    }
+    if !pinned && !readers_answer {
+        assume(Assumption::EvaluateDateVariableTimeDropped);
+    }
+    // A pinned cell, and one whose result is marked, mark the text only.
+    let (read_hits, text_hits) = match readers_answer && (one_or_two || !pinned) {
+        true => (entries, HitBits::EMPTY),
+        false => (HitBits::EMPTY, entries),
+    };
+    let used_error = |message: String, code: &str| {
+        Parsed::RejectedUsedError(Box::new(AlError {
+            message,
+            code: code.into(),
+            read_hits,
+            text_hits,
+            ..Default::default()
+        }))
     };
     Ok(match cell {
         Cell::DateOnly => match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
@@ -267,7 +271,7 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
             p @ Parsed::Value(Value::Date(_, false)) => p,
             _ => return unsupported(format!("Evaluate of `{text}`: a date part not measured")),
         },
-        Cell::DateInvalid if ret_used => used_error("The date is not valid.".into(), "DateInvalid", marks),
+        Cell::DateInvalid if ret_used => used_error("The date is not valid.".into(), "DateInvalid"),
         Cell::DateInvalid => Parsed::RejectedWith("The date is not valid.", "DateInvalid"),
         Cell::LastError(e) => used_error(
             match e {
@@ -279,31 +283,8 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
                 }
             },
             "Evaluate",
-            marks,
         ),
     })
-}
-
-/// Which readers of the last error a used result leaves mark the entry: those of its text, or every one.
-#[derive(Clone, Copy)]
-enum Marks {
-    Text,
-    LastError,
-}
-
-fn used_error(message: String, code: &str, marks: Marks) -> Parsed {
-    let entry = HitBits::EMPTY.with(Assumption::EvaluateDateVariableTimeDropped);
-    let (read_hits, text_hits) = match marks {
-        Marks::Text => (HitBits::EMPTY, entry),
-        Marks::LastError => (entry, HitBits::EMPTY),
-    };
-    Parsed::RejectedUsedError(Box::new(AlError {
-        message,
-        code: code.into(),
-        read_hits,
-        text_hits,
-        ..Default::default()
-    }))
 }
 
 #[cfg(test)]
@@ -403,7 +384,7 @@ mod tests {
             let mut ctx = TestCtx::default();
             ctx.result_ignored = statement;
             take_hits();
-            assert!(read(&mut ctx, datetime, text).is_ok(), "{text}");
+            assert!(read(&mut ctx, None, datetime, text).is_ok(), "{text}");
             let hit = take_hits().contains(&Assumption::EvaluateDateVariableTimeDropped);
             assert_eq!(hit, marked, "{datetime} {statement} {text}");
         }
@@ -437,7 +418,7 @@ mod tests {
             (true, "13/04/25 25:00", "Evaluate", "\" 25:00\""),
             (true, "01/04/25 13:00 PM", "DateInvalid", "The date is not valid."),
         ] {
-            let Ok(Parsed::RejectedUsedError(e)) = read(&mut TestCtx::default(), datetime, text) else {
+            let Ok(Parsed::RejectedUsedError(e)) = read(&mut TestCtx::default(), None, datetime, text) else {
                 panic!("{text}");
             };
             assert!(e.code == code && e.message.contains(quoted), "{text}: {}", e.message);
@@ -450,7 +431,7 @@ mod tests {
     fn read_refuses_a_text_that_is_not_a_cell() {
         let mut ctx = TestCtx::default();
         assert!(matches!(
-            read(&mut ctx, true, "01/04/25 24:00"),
+            read(&mut ctx, None, true, "01/04/25 24:00"),
             Err(Signal::Unsupported(_))
         ));
     }

@@ -468,6 +468,17 @@ codeunit 50104 "NBR Date Open"
             Error('not evaluated');
         H.IsEqual('2100-01-04', Format(DT2Date(D), 0, 9));
     end;
+
+    [Test]
+    procedure Date_Used_Month13_Number1_Code()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '13/04/25', 1) then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
 }
 
 codeunit 50107 "NBR Date Rejected"
