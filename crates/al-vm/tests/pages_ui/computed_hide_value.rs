@@ -10,12 +10,12 @@ page 69951 "HC List"
     PageType = List; SourceTable = "HC Row"; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { repeater(Lines) {
         field(Served; Rec.Qty) { HideValue = Rec.Flag; }
-        field(NotVar; Rec.Qty) { HideValue = not Var; }
+        field(NotVar; Rec.Qty) { HideValue = not Shade; }
         field(Greater; Rec.Qty) { HideValue = Rec.Qty > 0; }
-        field(VarCtl; Rec.Qty) { HideValue = Var; }
+        field(VarCtl; Rec.Qty) { HideValue = Shade; }
         field(Name; Rec.Name) { }
     } } }
-    var Var: Boolean;
+    var Shade: Boolean;
 }
 page 69952 "HC Card"
 {
