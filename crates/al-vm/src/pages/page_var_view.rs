@@ -63,6 +63,9 @@ impl Session {
         }
         let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
         assume(under);
+        if under == Assumption::PageVarSetRecordAfterTableview {
+            self.keep_view_of_other_table(&rec, r);
+        }
         Err(Signal::Error(Box::new(al_builtins::native::AlError {
             message: format!(
                 "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."

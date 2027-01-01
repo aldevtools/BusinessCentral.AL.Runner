@@ -1448,7 +1448,7 @@ pub struct PageState {
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
     /// Which record the last SetRecord before the first run handed Rec. A SetTableView after it changes only the filters.
-    pub unopened_fill: super::open::unopened_row::UnopenedFill,
+    pub(in crate::pages) unopened_fill: super::open::unopened_row::UnopenedFill,
     /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
     pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.

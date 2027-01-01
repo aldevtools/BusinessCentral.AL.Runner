@@ -112,6 +112,29 @@ impl Session {
             || !Self::same_values(&r.fields, &self.initial_fields(r.table as usize))
     }
 
+    /// `SetTableView` with a record of another table raises, and its filters stay on a Rec that had none (al-runner issue
+    /// 12825). Only where the page's table has a field of the same number and type for each; else Rec's filters stand as they were.
+    pub(in crate::pages) fn keep_view_of_other_table(&self, rec: &Rec, given: &Rec) {
+        let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
+        let own_field = |pos: usize| {
+            let id = self.engine.tables[other].as_ref()?.fields[pos].id;
+            let own = self.engine.tables[table].as_ref()?.fields.iter();
+            let to = own.map(|f| f.id).position(|own_id| own_id == id)?;
+            self.slots_of_one_type((table, to), (other, pos)).then_some(to)
+        };
+        let filters: Option<Vec<_>> = (given.borrow().filters.iter())
+            .map(|f| {
+                let mut f = f.clone();
+                f.field = own_field(f.field)?;
+                Some(f)
+            })
+            .collect();
+        let mut rec = rec.borrow_mut();
+        if let Some(filters) = filters.filter(|_| rec.filters.is_empty()) {
+            rec.filters = filters;
+        }
+    }
+
     /// The slots of a table's record buffer, as positions of its fields: the stored fields in order, then the FlowFields and
     /// FlowFilters in order. The platform's own fields are none.
     fn slots(&self, table: usize) -> Vec<usize> {

@@ -810,6 +810,64 @@ page 79708 "NB PVS Split"
     end;
 }
 
+page 79709 "NB PVS Save Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB PVS Row";
+
+    procedure Write(N: Text[30])
+    begin
+        Rec.Name := N;
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+
+    procedure Filters(): Text
+    begin
+        exit(Rec.GetFilters());
+    end;
+}
+
+codeunit 79707 "NB PVS Main Kept Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+        Other: Record "NB PVS Other";
+
+    [Test]
+    procedure WorksheetStoredRowWriteThenUpdate()
+    var
+        Sheet: Page "NB PVS Save Sheet";
+    begin
+        Row.DeleteAll();
+        Row.Init();
+        Row."No." := 'A';
+        Row.Name := 'first';
+        Row.Insert();
+        Row.Get('A');
+        Sheet.SetRecord(Row);
+        Sheet.Write('page');
+        Sheet.Save();
+        Row.Get('A');
+        Error('CELL %1', Row.Name);
+    end;
+
+    [Test]
+    procedure OtherTableViewRaisesAndKeepsItsFilter()
+    var
+        Sheet: Page "NB PVS Save Sheet";
+    begin
+        Other.SetRange("No.", 'X');
+        asserterror Sheet.SetTableView(Other);
+        Error('CELL %1', Sheet.Filters());
+    end;
+}
+
 codeunit 79706 "NB PVS Update Tests"
 {
     Subtype = Test;

@@ -26,9 +26,12 @@ impl Session {
             if Self::same_values(&rec.borrow().fields, &fresh) {
                 return Ok(Value::Null);
             }
-            if st.borrow().unopened_fill != UnopenedFill::OwnTable {
-                if self.saves_line_after_other_table(st, &rec, &fresh)? {
-                    assume(Assumption::PageVarSetRecordAfterTableview);
+            let other_table = st.borrow().unopened_fill != UnopenedFill::OwnTable;
+            if other_table || !self.saving_update_measured(st, &rec) {
+                if self.saves_line_page_code_wrote(st, &rec, &fresh)? {
+                    if other_table {
+                        assume(Assumption::PageVarSetRecordAfterTableview);
+                    }
                     self.never_run_insert(st, &rec, &fresh)?;
                 }
                 return Ok(Value::Null);
@@ -45,11 +48,32 @@ impl Session {
         Ok(Value::Null)
     }
 
-    /// Whether `never_run_update` inserts Rec after SetRecord of another table's record. BC saves such a Rec in that other table,
-    /// which is not served (al-runner issue 12940): what the page's own code wrote decides here, as if SetRecord had left Rec alone. Nothing written, or
-    /// a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into the page's table.
-    /// Anything else is refused.
-    fn saves_line_after_other_table(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
+    /// Whether the cells measured what a saving Update does to a record of the page's own table: a Card or List page with no
+    /// property beside these, not locked by code or a lookup, over a record of this company
+    /// (corpus pull request 3207 and the observe runs of `page-var-setrecord-after-tableview`).
+    fn saving_update_measured(&self, st: &St, rec: &Rec) -> bool {
+        const PROPS: &[(&str, Option<&str>)] = &[
+            ("PageType", Some("Card")),
+            ("PageType", Some("List")),
+            ("SourceTable", None),
+            ("SourceTableTemporary", None),
+            ("AutoSplitKey", None),
+            ("ApplicationArea", None),
+            ("UsageCategory", None),
+            ("Caption", None),
+        ];
+        let s = st.borrow();
+        let locked = s.editable_off || s.lookup;
+        !locked
+            && !rec.borrow().change_company_called
+            && super::read_only_host_part::page_props_measured(&self.engine, s.object as usize, PROPS)
+    }
+
+    /// Whether `never_run_update` inserts Rec where what the page's own code wrote decides, as if SetRecord had left Rec alone: on
+    /// a page no cell measures, and after SetRecord of another table's record, which BC saves in that other table (not served,
+    /// al-runner issue 12940). Nothing written, or a row with that key: no save. A page with AutoSplitKey and a line without a
+    /// number: the insert, into the page's table. Anything else is refused.
+    fn saves_line_page_code_wrote(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
         let saved_before = !Self::same_values(&self.page_xrec_fields(st), fresh);
         if saved_before && self.row_exists(rec)? {
             return Ok(false);
@@ -67,10 +91,13 @@ impl Session {
             return Ok(false);
         }
         if !(numbers_it && self.declares_auto_split_key(st)) {
-            return unsupported(
+            return unsupported(if st.borrow().unopened_fill == UnopenedFill::OwnTable {
+                "CurrPage.Update(true) or Update() of a page variable that never ran, over a new record its code filled, in a shape \
+                 the corpus does not pin (no AutoSplitKey or a numbered line, on a page no cell measures)"
+            } else {
                 "CurrPage.Update(true) or Update() of a page variable that never ran, over a record of another table that its code \
-                 changed (BC saves it in the other table)",
-            );
+                 changed (BC saves it in the other table)"
+            });
         }
         // The number came with the other table's record: BC modifies or inserts that line in the other table.
         Ok(!rec_numbered)
