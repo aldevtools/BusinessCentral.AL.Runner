@@ -297,13 +297,10 @@ impl Session {
         pk: &[Value],
         stored: Option<&[Value]>,
     ) -> Result<(), Signal> {
-        let (Some(at_call), Some(i)) = (stored, t.fields.iter().position(|f| f.id == 2_000_000_005)) else {
+        let Some(at_call) = stored else {
             return Ok(());
         };
-        let version = |row: &[Value]| match row.get(i) {
-            Some(Value::BigInteger(n)) => *n,
-            _ => 0,
-        };
+        let version = |row: &[Value]| crate::version_entry::row_version(t, row);
         let mine = version(&rec.borrow().fields);
         if rec.borrow().temporary || mine == 0 || mine >= version(at_call) {
             return Ok(());
