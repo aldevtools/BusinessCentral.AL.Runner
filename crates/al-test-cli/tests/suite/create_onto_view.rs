@@ -41,8 +41,35 @@ page 61201 "COV Card"
             field(ExtRaises; Rec.Memo) { }
             field(ExtFilters; Rec.Memo) { }
             field(ExtChanges; Rec.Memo) { }
+            field(Opens; Rec.Memo) { trigger OnValidate() begin Page.RunModal(Page::"COV Wide Card"); end; }
+            field(ExtOpens; Rec.Memo) { }
         }
     }
+}
+table 61202 "COV Wide"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Low; Code[10]) { }
+        field(3; F3; Code[10]) { }
+        field(4; F4; Code[10]) { }
+        field(5; F5; Code[10]) { }
+        field(6; F6; Code[10]) { }
+        field(7; F7; Code[10]) { }
+        field(8; F8; Code[10]) { }
+        field(9; F9; Code[10]) { }
+        field(10; F10; Code[10]) { }
+        field(11; F11; Code[10]) { }
+        field(12; High; Code[10]) { }
+    }
+    keys { key(PK; "No.") { } }
+}
+page 61203 "COV Wide Card"
+{
+    PageType = Card;
+    SourceTable = "COV Wide";
+    layout { area(Content) { field(Low; Rec.Low) { } field(High; Rec.High) { } } }
 }
 pageextension 61202 "COV Ext" extends "COV Card"
 {
@@ -51,6 +78,7 @@ pageextension 61202 "COV Ext" extends "COV Card"
         modify(ExtRaises) { trigger OnAfterValidate() begin Error('ext'); end; }
         modify(ExtFilters) { trigger OnAfterValidate() begin Rec.SetRange(Memo, 'X'); end; }
         modify(ExtChanges) { trigger OnAfterValidate() begin Rec."Sell-to No." := 'X'; end; }
+        modify(ExtOpens) { trigger OnAfterValidate() begin Page.RunModal(Page::"COV Wide Card"); end; }
     }
 }
 "#;
@@ -58,14 +86,20 @@ pageextension 61202 "COV Ext" extends "COV Card"
 /// The outcome of `step`, called as a TryFunction, and then `after`. The TestPages are globals of the test codeunit: the end of
 /// the scope of a local one would refuse first and hide the reason.
 fn outcome(step: &str, after: &str) -> Outcome {
+    outcome_with_handler("", "", step, after)
+}
+
+/// [`outcome`] with a modal page handler: `uses` is the attribute of the test, `handler` the procedure.
+fn outcome_with_handler(uses: &str, handler: &str, step: &str, after: &str) -> Outcome {
     let src = format!(
         "{OBJECTS}
 codeunit 61200 T
 {{
     Subtype = Test;
     var H: TestPage \"COV Host Card\"; C: TestPage \"COV Card\";
+    {handler}
     [TryFunction] local procedure Step() begin {step} end;
-    [Test] procedure P()
+    [Test] {uses} procedure P()
     var R: Record \"COV Host\";
     begin
         R.\"No.\" := 'H1';
@@ -102,6 +136,29 @@ fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_inse
     for control in ["Quiet", "ExtChanges", "ExtRaises"] {
         let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
+    }
+}
+
+#[test]
+fn a_set_value_on_a_modal_page_of_the_validation_leaves_the_note_of_the_create_page_alone() {
+    // `High` lies beyond the fields of the Create page's table, `Low` within them.
+    for field in ["Low", "High"] {
+        let handler = format!(
+            "[ModalPageHandler] procedure Typing(var W: TestPage \"COV Wide Card\") begin W.{field}.SetValue('W'); end;"
+        );
+        let run = |control: &str| {
+            let step = format!("C.{control}.SetValue('M1');");
+            outcome_with_handler("[HandlerFunctions('Typing')]", &handler, &step, "C.Close();")
+        };
+        // Code of an extension keeps the answer it had before the note existed.
+        let served = run("ExtOpens");
+        assert!(matches!(served, Outcome::Pass), "{field}: {served:?}");
+        // The check of the control's own OnValidate still runs after the nested call.
+        let why = format!("{:?}", run("Opens"));
+        assert!(
+            why.contains("an OnValidate that raised, wrote or changed a field or a filter"),
+            "{field}: {why}"
+        );
     }
 }
 

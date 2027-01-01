@@ -148,8 +148,11 @@ impl Session {
             let mut s = st.borrow_mut();
             s.inserted_row_unsaved &= s.dirty;
         }
+        // The note belongs to one SetValue: one on another page inside its triggers takes and gives back the outer note.
+        let outer_note = self.pages.create_validate.take();
         let written = self.control_set_value_now(st, idx, args, &mut old);
         let written = self.create_validate_done(st, written);
+        self.pages.create_validate = outer_note;
         let failed_insert = self.pages.set_value_insert_error.take();
         // The next save modifies the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
         if old.saves_again && written.is_ok() && failed_insert.is_none() {
