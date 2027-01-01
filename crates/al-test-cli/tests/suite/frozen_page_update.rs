@@ -61,6 +61,15 @@ fn an_update_on_a_frozen_page_reads_as_measured_and_keeps_mains_answer_beside() 
             assert_eq!(held, flagged, "{name}");
         }
     }
+    // Ascending turns a database list before its Update: BC reads in the turned order, which is not built, so the page
+    // answers as main does (corpus PR 3253, codeunit "LT FZU Tests", D_Z_U_N). The refused move before it keeps the id.
+    let (outcome, held) = of("D_Z_U_N");
+    let text = format!("{outcome:?}");
+    assert!(
+        text.contains("OBS</ gr4 gr3 gr2 gr1 gr4 4n4 / u v4d gr4 / N 4n4 / qc4 cl4 | 1n1 2c 3n3 4n4>"),
+        "{text}"
+    );
+    assert!(held);
     // Only an extension has OnAfterGetRecord: no cell has an action after the row is gone, so main's refusal stays.
     let (outcome, _) = of("H_DU_GO");
     let text = format!("{outcome:?}");

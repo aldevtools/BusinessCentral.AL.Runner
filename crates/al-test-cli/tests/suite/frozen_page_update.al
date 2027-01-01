@@ -179,6 +179,21 @@ pageextension 50127 "FU H Ext" extends "FU H"
     trigger OnAfterGetRecord() begin X.Add('xr' + Format(Rec."No.")); end;
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin X.Add('xi'); exit(false); end;
 }
+// "FU G" over the database table.
+page 50128 "FU J"
+{
+    PageType = List; SourceTable = "FU Row"; ModifyAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+        field(No; Rec."No.") { }
+        field(Status; Rec.Status) { }
+        field(DD; 'dd') { trigger OnDrillDown() begin L.First_(Rec); end; }
+        field(DD2; 'dd2') { trigger OnDrillDown() begin L.Second(Rec); if L.Updates() then CurrPage.Update(); L.Add('v' + Format(Rec."No.") + Rec.Status); end; }
+    } } }
+    var L: Codeunit "FU Log";
+    trigger OnAfterGetRecord() begin L.Add('gr' + Format(Rec."No.")); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
+    trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
+}
 codeunit 50121 "FU Tests"
 {
     Subtype = Test;
@@ -198,6 +213,32 @@ codeunit 50121 "FU Tests"
     [Test] procedure E_U_N() begin E('N,C'); end;
     [Test] procedure F_U_N() begin F('N,C'); end;
     [Test] procedure H_DU_GO() begin H('GO,C'); end;
+    [Test] procedure D_Z_U_N() begin DZ(); end;
+
+    // Ascending turns the database list before the drill-down asks for the Update.
+    local procedure DZ()
+    var P: TestPage "FU J"; O: Text;
+    begin
+        L.Start('cA', 'U', true);
+        P.OpenView(); P.Next(); P.DD.Drilldown(); Commit();
+        asserterror begin L.B(P.Next()); Step(); end;
+        L.After(); L.Cut();
+        foreach O in 'Z,D,N,C'.Split(',') do begin
+            L.Add('/');
+            asserterror begin
+                case O of
+                    'Z': P.Filter.Ascending(false);
+                    'D': P.DD2.Drilldown();
+                    'N': L.B(P.Next());
+                    'C': P.Close();
+                end;
+                if O in ['N', 'Z'] then L.Add(P.No.Value() + P.Status.Value());
+                Step();
+            end;
+            L.After();
+        end;
+        Done();
+    end;
 
     local procedure Done()
     begin

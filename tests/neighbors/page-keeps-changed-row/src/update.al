@@ -179,6 +179,21 @@ pageextension 50131 "NU H Ext" extends "NU H"
     trigger OnAfterGetRecord() begin X.Add('xr' + Format(Rec."No.")); end;
     trigger OnInsertRecord(BelowxRec: Boolean): Boolean begin X.Add('xi'); exit(false); end;
 }
+// "NU G" over the database table.
+page 50139 "NU J"
+{
+    PageType = List; SourceTable = "NU Row"; ModifyAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+        field(No; Rec."No.") { }
+        field(Status; Rec.Status) { }
+        field(DD; 'dd') { trigger OnDrillDown() begin L.First_(Rec); end; }
+        field(DD2; 'dd2') { trigger OnDrillDown() begin L.Second(Rec); if L.Updates() then CurrPage.Update(); L.Add('v' + Format(Rec."No.") + Rec.Status); end; }
+    } } }
+    var L: Codeunit "NU Log";
+    trigger OnAfterGetRecord() begin L.Add('gr' + Format(Rec."No.")); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
+    trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
+}
 codeunit 50132 "NU Tests"
 {
     Subtype = Test;
@@ -200,6 +215,33 @@ codeunit 50132 "NU Tests"
     [Test] procedure L_cA_U_OK() begin LP('OK'); end;
     [Test] procedure L_cA_U_NEW() begin LP('NEW,N,C'); end;
     [Test] procedure H_DU_GO() begin H('GO,C'); end;
+    [Test] procedure D_Z_U_N() begin DZ('Z,D,N,C'); end;
+    [Test] procedure D_U_Z_N() begin DZ('D,Z,N,C'); end;
+
+    // A database list: Ascending turns it before the Update (D_Z_U_N) or after it (D_U_Z_N).
+    local procedure DZ(Steps: Text)
+    var P: TestPage "NU J"; O: Text;
+    begin
+        L.Start('cA', 'U', true);
+        P.OpenView(); P.Next(); P.DD.Drilldown(); Commit();
+        asserterror begin L.B(P.Next()); Step(); end;
+        L.After(); L.Cut();
+        foreach O in Steps.Split(',') do begin
+            L.Add('/');
+            asserterror begin
+                case O of
+                    'Z': P.Filter.Ascending(false);
+                    'D': P.DD2.Drilldown();
+                    'N': L.B(P.Next());
+                    'C': P.Close();
+                end;
+                if O in ['N', 'Z'] then L.Add(P.No.Value() + P.Status.Value());
+                Step();
+            end;
+            L.After();
+        end;
+        Done();
+    end;
 
     local procedure Done()
     begin

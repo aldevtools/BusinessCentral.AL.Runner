@@ -235,3 +235,5 @@ frozen update a database source table on a card	-	NOT MEASURED
 frozen update source table	database	corpus-pr3253:"LT FZT Tests"/D_cA_U_N
 frozen update order of rows	primary key ascending	corpus-pr3253:"LT FZS Tests"/A_cA_U_FH
 frozen update order of rows	second key ascending, temporary List with OnAfterGetRecord alone	corpus-pr3253:"LT FZT Tests"/Q_cA_U_N
+frozen update turned database list	Ascending turns a database List with OnAfterGetRecord alone before the Update	corpus-pr3253:"LT FZU Tests"/D_Z_U_N
+unstored drill-down, OnAfterGetRecord of a List that records at Close	with code	corpus-pr3253:"LT FZU Tests"/X_cA_N
