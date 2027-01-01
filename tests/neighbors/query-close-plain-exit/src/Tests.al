@@ -127,12 +127,6 @@ codeunit 61090 "QPE Tests"
     end;
 
     [Test]
-    procedure ExtensionNamed_FalseAtTheEnd()
-    begin
-        BaseNamed('false', 'X;');
-    end;
-
-    [Test]
     procedure ExtensionNamed_FalseByReference()
     begin
         BaseNamed('varfalse', 'X;');
@@ -157,12 +151,6 @@ codeunit 61090 "QPE Tests"
     end;
 
     [Test]
-    procedure ExtensionNamed_ClearedAfterAssignment()
-    begin
-        BaseNamed('clear', 'X;');
-    end;
-
-    [Test]
     procedure ExtensionNamed_ClearedOnly()
     begin
         BaseNamed('clearonly', 'X;');
@@ -184,6 +172,19 @@ codeunit 61090 "QPE Tests"
         State.Start('', '');
         Report.RunModal(Report::"QPE Report False", true);
         Check('Q;Q;Pre;');
+    end;
+
+    // The two refused rows stay last: a refused test marks the ones that run after it.
+    [Test]
+    procedure ExtensionNamed_FalseAtTheEnd()
+    begin
+        BaseNamed('false', 'X;');
+    end;
+
+    [Test]
+    procedure ExtensionNamed_ClearedAfterAssignment()
+    begin
+        BaseNamed('clear', 'X;');
     end;
 
     local procedure Unnamed(Form: Text; Expected: Text)
