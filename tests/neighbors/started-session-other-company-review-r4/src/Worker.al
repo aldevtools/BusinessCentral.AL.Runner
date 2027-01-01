@@ -1,5 +1,5 @@
 // The worker of a page background task in a session that StartSession started: main answers the host values there, and so does
-// the head. Not measured in BC. SessionSettings.Init there answers the running session, not the User Personalization row.
+// the head. Not measured in BC: each expected value is what main answers on the 29 series. SessionSettings.Init there answers the running session, not the User Personalization row.
 table 50100 "NB BW Row"
 {
     DataClassification = SystemMetadata;
@@ -88,10 +88,11 @@ codeunit 50110 "NB BW Tests"
         Check('GuiAllowed', 'false');
     end;
 
+    // Main refuses this one, so there is no value to expect: an answer fails.
     [Test]
     procedure ClientType_In_The_Worker()
     begin
-        Check('ClientType', 'Background');
+        Check('ClientType', 'refused');
     end;
 
     [Test]

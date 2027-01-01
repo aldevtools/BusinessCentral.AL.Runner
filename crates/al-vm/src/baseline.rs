@@ -845,10 +845,7 @@ impl Session {
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
-        // Rows put back take no value away from the session: what it read itself stands.
-        if b.wrong_read.is_some() {
-            self.started_open.wrong_read.set(b.wrong_read);
-        }
+        self.take_wrong_read(b.wrong_read);
         self.later_codeunit_sequences = b.later_codeunit_sequences.clone();
         self.mark_later_codeunit_sequences();
         self.access_notes.from_tests = (b.sequences_from_tests.iter())

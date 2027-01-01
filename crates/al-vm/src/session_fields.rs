@@ -184,7 +184,8 @@ macro_rules! session_fields {
                 in_test_codeunit,
                 isolation_from_hub,
                 hub_disabled,
-                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`).
+                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`),
+                // besides `wrong_read`, which the image carries next to these fields (`Session::take_wrong_read`).
                 started_open [own_key_field],
                 // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,

@@ -77,12 +77,21 @@ impl Session {
     /// The running code gets a value (`what`) of which a cell shows that BC answers another one. A test keeps it, whether the test
     /// itself or a session it started gets it, unless the test also starts a session in another company. A later test method
     /// can keep using the value, so the test session remembers the read to its end, and so does each later codeunit that
-    /// starts from what this one left (`Baseline::wrong_read`).
+    /// starts from what this one left (`Baseline::wrong_read`) and each session that takes its login from an image
+    /// (`login_image.rs`).
     pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
         if self.background_session || (self.in_test_codeunit && self.hub_disabled) {
             self.started_open.wrong_read.set(Some(what));
         }
         self.no_wrong_read_beside_it()
+    }
+
+    /// This session takes rows or instances of a session that got `left` ([`Session::known_wrong_read`]). They take no value
+    /// away from this session: what it read itself stands.
+    pub(crate) fn take_wrong_read(&self, left: Option<&'static str>) {
+        if left.is_some() {
+            self.started_open.wrong_read.set(left);
+        }
     }
 
     /// A test method starts: a session an earlier one started in another company is not its own.
