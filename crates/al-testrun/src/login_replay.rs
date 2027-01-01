@@ -28,8 +28,8 @@ mod rows_digest;
 use al_vm::{Engine, Session};
 pub(crate) use difference::differences;
 use difference::{Interned, KINDS, StateKept, StoredRow, stored_rows};
-pub(crate) use key_parts::differing;
-pub(crate) use rows_digest::{committed_tables_digest, table_digest};
+pub(crate) use key_parts::{differing, store_table_digests};
+pub(crate) use rows_digest::committed_tables_digest;
 use std::sync::{Mutex, PoisonError};
 
 /// Why a session has no key ([`Key::of`]): it then runs its login.

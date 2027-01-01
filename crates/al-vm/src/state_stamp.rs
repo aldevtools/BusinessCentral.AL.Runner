@@ -180,11 +180,6 @@ impl LeftChange {
 }
 
 impl LeftStamp {
-    /// The isolated storage at that moment.
-    pub(crate) fn isolated_storage(&self) -> &BTreeMap<(String, String), (String, bool, bool)> {
-        &self.state.isolated_storage
-    }
-
     /// What differs between `self` and `later`, other than rows and group 1 filters.
     pub fn changed(&self, later: &LeftStamp) -> LeftChange {
         let (a, b) = (&self.state, &later.state);

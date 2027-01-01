@@ -322,13 +322,9 @@ fn open_company(
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
     let hits = hits
         | aside(|| {
-            before_login.settle(
-                steps.lowered,
-                session,
-                &mut wrote,
-                &scratch.installs.logins,
-                |data, login_as| fresh_login(start, data, Some(login_as), skipped_installs, scratch, after_refusal),
-            )
+            before_login.settle(steps.lowered, session, &scratch.installs.logins, |data, login_as| {
+                fresh_login(start, data, Some(login_as), skipped_installs, scratch, after_refusal)
+            })
         })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.

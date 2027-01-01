@@ -75,7 +75,14 @@ impl Session {
     /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
     /// tables whose rows differ (runner issue 10078).
     pub fn auto_increment_tables_differing(&self, other: &Session) -> std::collections::BTreeSet<u32> {
-        let (mine, theirs) = (&self.autoinc, &other.autoinc);
+        (self.auto_increment_counters()).tables_differing(&other.auto_increment_counters())
+    }
+}
+
+impl AutoIncrementCounters {
+    /// [`Session::auto_increment_tables_differing`] of the sessions the counters were taken from.
+    pub fn tables_differing(&self, other: &AutoIncrementCounters) -> std::collections::BTreeSet<u32> {
+        let (mine, theirs) = (&self.0, &other.0);
         (mine
             .iter()
             .filter(|(k, v)| theirs.get(*k).map(|c| c.last) != Some(v.last)))
@@ -83,7 +90,9 @@ impl Session {
         .map(|((_, t), _)| *t)
         .collect()
     }
+}
 
+impl Session {
     /// The AutoIncrement field of the table, if it has one this runtime can drive.
     pub(crate) fn auto_increment_field(&self, t: &TableDef) -> Result<Option<usize>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]

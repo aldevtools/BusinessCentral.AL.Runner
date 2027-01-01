@@ -1,40 +1,40 @@
-//! What the login of a partner dependency app left that does not depend on the logins before it (al-runner issue 12677,
-//! assumption `partner-login-isolated-storage`). BC logs in once per company at each publish of an app and then once in the
-//! test session, so other sessions logged in before the test session did, and how many depends on the tool.
+//! Whether what the logins leave depends on how many logins ran, for the login of a partner dependency app that changes
+//! isolated storage (al-runner issue 12677, assumption `partner-login-isolated-storage`). BC logs in once per company at
+//! each publish of an app and then once in the test session, so other sessions logged in before the test session did, and
+//! how many depends on the tool.
 //!
-//! A login does what its code does with the state it finds and with its own session (id, time, client, Guids). So the
-//! logins of [`OTHERS`] and then the test session's run aside, one after the other, on the data from before the test
-//! session's login ([`Before`]). Where all of these and the test session's own login find alike what login code reads,
-//! the next login of either kind finds it alike too and does the same, and so on for any number of logins. No number is
-//! measured or assumed. What that covers:
-//! - Read: an isolated storage entry a login did not write itself before (al-vm `LoginReads`; any DataScope, any app), a
-//!   table a partner subscriber touched, by its rows without the system fields, and the number sequences. One that
-//!   differs: the codeunit is not run, as a later login may do anything, also write what no login here wrote.
-//! - An entry nobody reads and that the test session's login leaves otherwise without the others: its read is refused. One
-//!   it writes from its own session or clock is alike in both, and served.
-//! - A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
-//!   `partner_login::raise`: the codeunit is not run. A deleted entry is one that is not there.
-//! - SingleInstance globals start new in each session: a read of one that differs is refused. Manual bindings and group 1
-//!   filters must be alike in the test session's own login and in the last one here.
-//! - Tables the other logins wrote are refused as those the test session's login wrote: the rows compare without the system
-//!   fields, which a later write moves.
+//! A login does what its code does with the data it finds and with its own session (id, time, client, Guids). So the data
+//! is settled where a login leaves the same after another login as without it. The logins of two other sessions, [`FIRST`]
+//! and [`SECOND`], and of the test session run aside on the data from before the test session's login ([`Before`]):
+//! - SECOND after FIRST leaves what SECOND leaves alone, and the test session after both leaves what its own login left.
+//! - Then each login takes back what the one before it did, so by induction any number of logins before the test session
+//!   leaves what its own login left. No number is measured or assumed.
 //!
-//! Not seen: a login that compares its own session id, clock, client, company or user with a constant neither kind of
-//! login here meets; a copy made before the first test by a test runner event subscriber, in a codeunit whose own reach
-//! does not use isolated storage (main's answer).
+//! Compared is the whole data ([`Data`]), whoever wrote it: every row of every table with its system fields, the
+//! AutoIncrement counters, the number sequences and isolated storage. The two logins compared are of the same session, so
+//! what one stores of its own id, clock or Guids is alike. A login that counts logins anywhere, or moves a row version at
+//! each login, is not settled: the codeunit is not run (main's answer).
+//!
+//! Session state, of the test session's own login and its login aside: SingleInstance globals start new in each session, and
+//! a read of one that differs is refused. Manual bindings, the group 1 filters, the session language and WorkDate must be
+//! alike. A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
+//! `partner_login::raise`: the codeunit is not run.
+//!
+//! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
+//! here meets; `Database.LastUsedRowVersion` read by a login; a copy made before the first test by a test runner event
+//! subscriber, in a codeunit whose own reach does not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!
 //! Entry points: [`Before::of`], [`Before::settle`].
 
 use crate::install::{CompanyOpenWrites, NotOpened};
+use crate::login_replay::{LinesDigest, store_table_digests};
 use al_builtins::assumptions::HitBits;
 use al_sema::lower::Lowered;
-use al_vm::{Baseline, COUNTS_LOGINS, Engine, LeftStamp, LoginReads, Session, TextsRead, TimeAt};
-use std::collections::BTreeSet;
+use al_vm::{AutoIncrementCounters, Baseline, COUNTS_LOGINS, Engine, LeftStamp, Session, TextsRead, TimeAt};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-
-const DAY_MS: i64 = 86_400_000;
 
 /// A login of another session before the test session's, without a client, as one that installs an app (al-vm
 /// `Session::set_install_without_client`).
@@ -45,20 +45,19 @@ struct OtherLogin {
     guid_seed: i32,
 }
 
-/// Two, so that a login without a client also runs on what one left. The ids are far from those of install sessions
-/// (al-vm `install_session.rs`) and of the session runner 130450 runs its codeunits in.
-const OTHERS: &[OtherLogin] = &[
-    OtherLogin {
-        session_id: 900_001_000,
-        earlier_ms: 2 * DAY_MS,
-        guid_seed: 900_001,
-    },
-    OtherLogin {
-        session_id: 900_002_000,
-        earlier_ms: DAY_MS,
-        guid_seed: 900_002,
-    },
-];
+/// A day before [`SECOND`], which is of the test session's day: a login may count the logins of one day, or the days. The
+/// ids are far from those of install sessions (al-vm `install_session.rs`) and of the session runner 130450 runs its
+/// codeunits in.
+const FIRST: OtherLogin = OtherLogin {
+    session_id: 900_001_000,
+    earlier_ms: 86_400_000,
+    guid_seed: 900_001,
+};
+const SECOND: OtherLogin = OtherLogin {
+    session_id: 900_002_000,
+    earlier_ms: 1_000,
+    guid_seed: 900_002,
+};
 
 /// A clock that is `by` milliseconds behind another.
 struct Behind {
@@ -102,13 +101,11 @@ impl LoginAs {
         host
     }
 
-    /// Before the login of `session`, which has its data: the data of a login before it holds later stamps, which
-    /// would move the clock on. Every table is watched, for `PartnerLogin::accessed`.
+    /// Before the login of `session`, which has its data: the data of a login before it holds later stamps and Guid draws,
+    /// which would move the clock and the Guids on.
     pub(super) fn begin(&self, session: &mut Session) {
         session.set_install_without_client(self.other.is_some());
         session.set_time(self.at, self.other.map_or(0, |other| other.earlier_ms));
-        let tables = 0..session.engine.program.objects.len() as u32;
-        session.store_mut().watch(tables.collect());
     }
 }
 
@@ -129,46 +126,48 @@ pub(super) struct Key {
     pub(super) numbers_unmeasured: Option<Arc<str>>,
 }
 
-/// The rows of some tables without the system fields, per company and table that holds one.
-type Rows = std::collections::BTreeMap<(String, u32), crate::login_replay::LinesDigest>;
-
-/// What a login leaves.
-struct Left {
+/// What a login leaves: its session state, and the whole data.
+struct Data {
+    /// Also the number sequences and isolated storage.
     stamp: LeftStamp,
-    /// The rows of [`Others::accessed`].
-    rows: Rows,
+    /// Every table that holds a row, by all its fields.
+    rows: BTreeMap<(String, u32), LinesDigest>,
+    /// What `rows` leaves out: the tables emptied, the companies copied and deleted.
+    marks: al_data::memory::CommittedMarks,
+    auto_increment: AutoIncrementCounters,
+}
+
+impl Data {
+    /// `None`: a row has no form to compare.
+    fn of(session: &mut Session) -> Option<Data> {
+        let engine = session.engine.clone();
+        let store = session.store_mut();
+        Some(Data {
+            rows: store_table_digests(&engine, store).ok()?,
+            marks: store.committed_marks(),
+            stamp: session.left_stamp(),
+            auto_increment: session.auto_increment_counters(),
+        })
+    }
+
+    /// Whether the data is the same, the session state apart.
+    fn same(&self, other: &Data) -> bool {
+        let stamp = self.stamp.changed(&other.stamp);
+        !stamp.isolated_storage
+            && !stamp.number_sequences
+            && self.rows == other.rows
+            && self.marks == other.marks
+            && self.auto_increment.tables_differing(&other.auto_increment).is_empty()
+    }
 }
 
 /// The logins that ran aside.
 struct Others {
-    /// What each left; the test session's is the last.
-    left: Vec<Left>,
-    reads: Vec<LoginReads>,
-    accessed: BTreeSet<u32>,
-    /// The tables they wrote.
-    tables: BTreeSet<u32>,
+    /// What the test session's leaves after the other two; `None`: the second of these leaves otherwise after the first.
+    last: Option<Data>,
     hits: HitBits,
     /// The resource texts each of these logins read.
     read: Vec<TextsRead>,
-}
-
-/// The rows of `tables` in `session`; `None`: one has no form to compare.
-fn rows(session: &mut Session, tables: &BTreeSet<u32>) -> Option<Rows> {
-    let defs = session.engine.clone();
-    let mut out = Rows::new();
-    for table in (session.store_mut().committed_rows()).filter(|t| tables.contains(&t.object) && !t.is_empty()) {
-        let def = defs.tables[table.object as usize].as_deref()?;
-        let own = |row: &al_data::Row| -> al_data::Row {
-            (row.iter().zip(&def.fields))
-                .filter(|(_, field)| field.id < 2_000_000_000)
-                .map(|(value, _)| value.clone())
-                .collect()
-        };
-        let rows: Vec<al_data::Row> = table.rows().map(own).collect();
-        let digest = crate::login_replay::table_digest(table.company, table.object, rows.len(), rows.iter()).ok()?;
-        out.insert((table.company.to_string(), table.object), digest);
-    }
-    Some(out)
 }
 
 /// What the other logins of a run left, so that the codeunits that start alike run them once. `None`: they did not end,
@@ -225,15 +224,14 @@ impl Before {
         }
     }
 
-    /// Settles `session`, whose login just ran and noted `wrote`, where its codeunit can read the isolated storage the
-    /// login changed (`partner_login::login_storage_unsettled`). `login`: a new session on the data given, after its
-    /// login, as the session given; `None`: the login did not end. `kept`: what the run knows of these logins. Returns
-    /// the assumptions the other logins took. `Err`, main's answer: the codeunit is not run.
+    /// Settles `session`, whose login just ran, where its codeunit can read the isolated storage the login changed
+    /// (`partner_login::login_storage_unsettled`). `login`: a new session on the data given, after its login, as the
+    /// session given; `None`: the login did not end. `kept`: what the run knows of these logins. Returns the assumptions
+    /// the other logins took. `Err`, main's answer: the codeunit is not run.
     pub(super) fn settle(
         self,
         lowered: &Lowered,
         session: &mut Session,
-        wrote: &mut CompanyOpenWrites,
         kept: &RunLogins,
         login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
     ) -> Result<HitBits, NotOpened> {
@@ -255,17 +253,8 @@ impl Before {
             None => run().map(|(others, _)| Arc::new(others)),
         }
         .ok_or_else(not_run)?;
-        let own = Left {
-            stamp: session.left_stamp(),
-            rows: rows(session, &others.accessed).ok_or_else(not_run)?,
-        };
-        let Some(last) = others
-            .left
-            .last()
-            .filter(|_| others.alike_where_read(&own, session.take_login_reads()))
-        else {
-            return Err(not_run());
-        };
+        let last = others.last.as_ref().ok_or_else(not_run)?;
+        let own = Data::of(session).filter(|own| own.same(last)).ok_or_else(not_run)?;
         let differ = own.stamp.changed(&last.stamp);
         if differ.session.is_some() || !own.stamp.group1_changed(&last.stamp).is_empty() {
             return Err(not_run());
@@ -279,59 +268,35 @@ impl Before {
                 )));
             }
         }
-        wrote.partner_login.tables.extend(&others.tables);
-        session.settle_login_storage(&last.stamp);
+        session.login_storage_is_settled();
         Ok(others.hits)
     }
 }
 
-impl Others {
-    /// Whether `own`, which read `reads`, and all of these find alike what one of them read.
-    fn alike_where_read(&self, own: &Left, reads: LoginReads) -> bool {
-        let stamps: Vec<&LeftStamp> = std::iter::once(own).chain(&self.left).map(|left| &left.stamp).collect();
-        let same = |left: &Left| left.rows == own.rows && !own.stamp.changed(&left.stamp).number_sequences;
-        self.left.iter().all(same) && !self.reads.iter().chain([&reads]).any(|reads| reads.differ(&stamps))
-    }
-}
-
-/// Runs the logins of [`OTHERS`] and then the test session's, each on what the one before left, the first on `installed`;
-/// also whether another codeunit may take what they left. `None`: one did not end.
+/// Runs [`SECOND`] on `installed` and after [`FIRST`], and the test session's login after both where the two leave the
+/// same; also whether another codeunit may take what they left. `None`: one did not end.
 fn run_others(
     installed: &Baseline,
     at: TimeAt,
     login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
 ) -> Option<(Others, bool)> {
-    let mut ran: Vec<(Session, CompanyOpenWrites)> = Vec::new();
-    for other in OTHERS.iter().map(Some).chain([None]) {
-        let data = ran.last_mut().map(|(session, _)| session.capture_baseline());
-        ran.push(login(data.as_ref().unwrap_or(installed), &LoginAs { other, at })?);
-    }
-    let hits = al_builtins::assumptions::hit_bits();
-    let of = |tables: fn(&crate::partner_login::PartnerLogin) -> &BTreeSet<u32>| -> BTreeSet<u32> {
-        (ran.iter().flat_map(|(_, wrote)| tables(&wrote.partner_login)).copied()).collect()
-    };
-    let (accessed, tables) = (of(|l| &l.accessed), of(|l| &l.tables));
-    let mut others = Others {
-        left: Vec::new(),
-        reads: Vec::new(),
-        accessed,
-        tables,
-        hits,
-        read: Vec::new(),
-    };
-    let mut shared = true;
-    for (session, _) in &mut ran {
-        others.reads.push(session.take_login_reads());
-        others
-            .read
-            .push(TextsRead::now(session.resource_reads(), &session.engine));
+    let (mut read, mut shared) = (Vec::new(), true);
+    let mut run = |data: &Baseline, other| {
+        let (session, _) = login(data, &LoginAs { other, at })?;
+        read.push(TextsRead::now(session.resource_reads(), &session.engine));
         shared &= !session.test_object_was_read();
-        others.left.push(Left {
-            rows: rows(session, &others.accessed)?,
-            stamp: session.left_stamp(),
-        });
-    }
-    Some((others, shared))
+        Some(session)
+    };
+    let alone = Data::of(&mut run(installed, Some(&SECOND))?)?;
+    let first = run(installed, Some(&FIRST))?.capture_baseline();
+    let mut second = run(&first, Some(&SECOND))?;
+    let last = if Data::of(&mut second)?.same(&alone) {
+        Some(Data::of(&mut run(&second.capture_baseline(), None)?)?)
+    } else {
+        None
+    };
+    let hits = al_builtins::assumptions::hit_bits();
+    Some((Others { last, hits, read }, shared))
 }
 
 #[cfg(test)]
@@ -364,10 +329,7 @@ mod tests {
             let run = || {
                 runs.set(runs.get() + 1);
                 let others = Others {
-                    left: Vec::new(),
-                    reads: Vec::new(),
-                    accessed: Default::default(),
-                    tables: Default::default(),
+                    last: None,
                     hits: Default::default(),
                     read: Vec::new(),
                 };

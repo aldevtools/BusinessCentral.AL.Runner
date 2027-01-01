@@ -140,6 +140,127 @@ fn a_value_that_changes_at_the_tenth_login() {
     a_value_that_changes_at_login(10);
 }
 
+/// `Stage` once `n` logins were counted: no login these runs make reaches 5.
+fn stage(n: &str) -> String {
+    format!("if {n} >= 5 then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');")
+}
+
+/// A login that counts in the row `key` of table `Row`.
+fn counts_in_a_row(key: &str) -> String {
+    format!(
+        "if not R.Get('{key}') then begin R.K := '{key}'; R.Insert(); end; R.V += 1; R.Modify(); {}",
+        stage("R.V")
+    )
+}
+
+#[test]
+fn a_count_in_a_table() {
+    assert_not_run(&run(&counts_in_a_row("N"), ""));
+}
+
+// The refused install code leaves its tables unknown, and the session open watches those.
+#[test]
+fn a_count_in_a_table_beside_a_skipped_install() {
+    let skipped = "table 60960 Src { fields { field(1; K; Integer) { } field(2; A; Text[50]) { } } }
+        table 60961 Dst { fields { field(1; K; Integer) { } field(2; A; Code[10]) { } } }
+        codeunit 60950 Inst { Subtype = Install;
+            trigger OnInstallAppPerCompany() var D: DataTransfer; S: Record Src; T: Record Dst;
+            begin S.K := 1; S.Insert(); T.K := 1; T.Insert(); D.SetTables(Database::Src, Database::Dst);
+                D.AddJoin(S.FieldNo(A), T.FieldNo(A)); D.AddFieldValue(S.FieldNo(K), T.FieldNo(K)); D.CopyFields(); end; }";
+    // The install session's login stored `Stage` already: `At` is what the test session's changes. A login that changes no
+    // entry leaves the codeunit to main's answer, which runs it.
+    let login = format!(
+        "IsolatedStorage.Set('At', Format(CurrentDateTime(), 0, 9)); {}",
+        counts_in_a_row("N")
+    );
+    assert_not_run(&run_with(skipped, &login, ""));
+}
+
+/// The login of the partner app changes a key of its own; the app under test counts the logins, in `count`, and stores
+/// `Stage`.
+fn the_app_under_test_counts(event: &str, count: &str) {
+    let own = format!(
+        "table 60960 Cnt {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
+        codeunit 60950 Own {{
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)]
+            local procedure L() var C: Record Cnt; T: Text; N: Integer; begin {count} {} end; }}",
+        stage("N")
+    );
+    assert_not_run(&run_with(
+        &own,
+        "IsolatedStorage.Set('Fixed', '1');",
+        "IsolatedStorage.Get('Stage', T); if T <> 'ready' then Error('stage %1', T);",
+    ));
+}
+
+#[test]
+fn a_count_of_the_app_under_test_in_a_table() {
+    the_app_under_test_counts(
+        "OnCompanyOpenCompleted",
+        "if not C.Get('N') then begin C.K := 'N'; C.Insert(); end; C.V += 1; C.Modify(); N := C.V;",
+    );
+}
+
+#[test]
+fn a_count_of_the_app_under_test_in_isolated_storage() {
+    let count = "if IsolatedStorage.Get('N', T) then Evaluate(N, T); N += 1; IsolatedStorage.Set('N', Format(N));";
+    the_app_under_test_counts("OnCompanyOpen", count);
+    the_app_under_test_counts("OnCompanyOpenCompleted", count);
+}
+
+// No row is left, but the counter goes on.
+#[test]
+fn a_count_in_an_auto_increment_key() {
+    let table = "table 60960 Auto { fields { field(1; No; Integer) { AutoIncrement = true; } } }
+        codeunit 60950 Own {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
+            local procedure L() var A: Record Auto; N: Integer;
+            begin A.Insert(); N := A.No; A.Delete(); STAGE end; }";
+    assert_not_run(&run_with(
+        &table.replace("STAGE", &stage("N")),
+        "IsolatedStorage.Set('Fixed', '1');",
+        "IsolatedStorage.Get('Stage', T); if T <> 'ready' then Error('stage %1', T);",
+    ));
+}
+
+// The logins before the test session are of its day and of earlier ones: neither count may be missed.
+#[test]
+fn a_count_of_the_logins_of_one_day_or_of_the_days() {
+    for (same, other) in [("N += 1", "N := 1"), ("", "N += 1")] {
+        let login = format!(
+            "if IsolatedStorage.Get('Count', T) then Evaluate(N, T);
+            if IsolatedStorage.Get('Day', T) and (T = Format(Today())) then begin {same} end else begin {other} end;
+            IsolatedStorage.Set('Day', Format(Today())); IsolatedStorage.Set('Count', Format(N)); {}",
+            stage("N")
+        );
+        assert_not_run(&run(&login, ""));
+    }
+}
+
+// The row is the same after each login but for its row version, which BC moves at each Modify.
+#[test]
+fn a_change_of_the_row_version_the_login_reads() {
+    let login = "if not R.Get('N') then begin R.K := 'N'; R.Insert(); IsolatedStorage.Set('V', Format(R.SystemRowVersion)); end;
+        R.Modify(); R.Get('N'); IsolatedStorage.Get('V', T); Evaluate(B, T);
+        if R.SystemRowVersion > B + 5 then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    assert_not_run(&run(
+        &login.replace("Evaluate(B, T)", "Evaluate(N, T)").replace("> B", "> N"),
+        "",
+    ));
+}
+
+// What a login stores of its own session, and a row it makes only once, do not depend on the logins before it.
+#[test]
+fn a_login_that_stores_its_own_session_runs() {
+    let login = "IsolatedStorage.Set('Session', Format(SessionId())); IsolatedStorage.Set('At', Format(CurrentDateTime(), 0, 9));
+        IsolatedStorage.Set('Id', CreateGuid()); R.K := 'S'; R.V := SessionId(); if not R.Insert() then R.Modify(); R.Delete();";
+    let rt = run(login, "");
+    let [result] = rt.results() else {
+        panic!("one test");
+    };
+    assert_eq!(result.outcome, Outcome::Pass);
+}
+
 // A login without a client is one that ran aside: the test session's login does not take this assumption itself, and what
 // the run serves rests on what those logins did.
 #[test]

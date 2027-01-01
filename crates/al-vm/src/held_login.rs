@@ -38,9 +38,6 @@ pub struct HeldLogin {
 pub struct HeldLogins {
     pub hub: Option<Arc<HeldLogin>>,
     pub runner: Option<Arc<HeldLogin>>,
-    /// The data holds isolated storage whose value or presence depends on how many logins ran, held or not
-    /// (`Session::settle_login_storage`): a later codeunit that starts from it does not know which keys.
-    pub(crate) storage_counts: bool,
 }
 
 impl Session {
