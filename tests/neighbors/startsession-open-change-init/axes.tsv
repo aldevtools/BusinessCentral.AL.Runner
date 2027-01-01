@@ -1,0 +1,2 @@
+# gate: al-vm/src/started_open_change.rs, put_back_open_change
+event whose subscriber fails	cells	OnAfterInitialization
