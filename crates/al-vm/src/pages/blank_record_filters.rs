@@ -10,7 +10,50 @@ use super::blank_record::{Cause, NoRow};
 use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
 use al_ir::FieldClass;
+
+/// What the code of an error in the landing does to the open (corpus PR 3217 ErrorCodesUnderRunModal, ErrorCodesUnderPageRun,
+/// ErrorCodesOnATrappedPage).
+#[derive(Debug, PartialEq)]
+enum AtOpen {
+    Held,
+    /// A FormAbort: RunModal keeps the text, every other route says `Page <name> has to close.`.
+    PageAbort,
+    /// The open raises the error, `:TargetInvocation` after the first part of its code.
+    Wrapped,
+    /// The open raises the error as it is.
+    Raised,
+    NotMeasured,
+}
+
+fn at_open(e: &AlError) -> AtOpen {
+    match e.code.as_str() {
+        "Dialog"
+        | "DB:RecordNotFound"
+        | "DB:PrimRecordNotFound"
+        | "DB:NothingInsideFilter"
+        | "DB:TableIsEmpty"
+        | "DB:NotIntervalFilter"
+        | "DB:NoFilter" => AtOpen::Held,
+        // A missed table relation whose code is not pinned (corpus PR 3217 RelationMissIsHeld, the if() arm).
+        _ if e.raised_by.relation.is_some() => AtOpen::Held,
+        "TestField" | "AL:DivideByZero" | "AL:Overflow" | "AL:MetadataNotFound" => AtOpen::PageAbort,
+        "Evaluate"
+        | "IndexOutOfBounds"
+        | "StringLengthExceeded"
+        | "KeyNotFound"
+        | "ArgumentOutOfRange"
+        | "InvalidJsonData"
+        | "OutsidePermittedRange"
+        | "Filter:CSide"
+        | "MissingUIHandler"
+        | "RecordNotOpened"
+        | "FieldNotFound" => AtOpen::Wrapped,
+        "NCLCSRTS:TableErrorStr" | "DB:RecordExists" | "DB:BadSearchMethod" => AtOpen::Raised,
+        _ => AtOpen::NotMeasured,
+    }
+}
 
 impl Session {
     /// Whether the landing at the open follows the rule of this module. `measured` is `blank_row_measured`: with filters on Integer
@@ -105,41 +148,74 @@ impl Session {
             Ok(Landing::Done) => Ok(false),
             Ok(Landing::NewRecordFailed(e)) if measured => self.hold_or_abort(st, Cause::Open, true, e),
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
-            | Err(Signal::Error(e)) => self.end_filtered_landing(st, *e).map(|()| false),
+            | Err(Signal::Error(e)) => match self.end_filtered_landing(st, *e)? {
+                true => Ok(false),
+                // Main's answer: the page opens on a blank record and no error is seen.
+                false => {
+                    self.page_rec(st).borrow_mut().fields = before;
+                    Ok(false)
+                }
+            },
             Err(other) => Err(other),
         }
     }
 
     /// What an error `e` raised anywhere in the landing does to the open: a key field's OnValidate, table extension or relation,
-    /// OnNewRecord, OnAfterGetCurrRecord or a subscriber (corpus PR 3217, five raise points on five routes).
-    /// - `Dialog` and `DB:RecordNotFound`: held. The open succeeds and the error is the last error.
-    /// - Every other code ends the open and no close trigger runs. `TestField` and the platform's own `AL:` errors become a FormAbort:
-    ///   RunModal keeps the text, every other route says `Page <name> has to close.`. The rest leave as they were raised.
-    fn end_filtered_landing(&mut self, st: &St, mut e: al_builtins::native::AlError) -> Result<(), Signal> {
+    /// OnNewRecord, OnAfterGetCurrRecord or a subscriber (corpus PR 3217, five raise points on five routes; its error codes:
+    /// `at_open`). `Ok(true)`: held, the open succeeds and the error is the last error. `Err`: the open ends and no close trigger
+    /// runs. `Ok(false)`: not measured.
+    fn end_filtered_landing(&mut self, st: &St, mut e: AlError) -> Result<bool, Signal> {
         let (object, run_modal) = {
             let s = st.borrow();
             (s.object as usize, s.modal && s.page_run.is_none())
         };
-        match e.code.as_str() {
-            "Dialog" => {
-                e.code = "Dialog:TargetInvocation".into();
-                return self.hold_error(e);
-            }
-            "DB:RecordNotFound" => return self.hold_error(e),
-            "TestField" | "AL:DivideByZero" if run_modal => e.code = "ClientPageAbort:FormAbort".into(),
-            "TestField" | "AL:DivideByZero" => {
-                let class = e.code.split(':').next().unwrap_or_default().to_string();
-                let mut abort = self.page_close_for_permission(object);
-                if let Signal::Error(a) = &mut abort {
-                    a.code = format!("FormAbort:{class}");
+        let class = e.code.split(':').next().unwrap_or_default().to_string();
+        match at_open(&e) {
+            AtOpen::Held => {
+                if class == "Dialog" {
+                    e.code = "Dialog:TargetInvocation".into();
                 }
-                self.mark_closed(st);
-                return Err(abort);
+                return self.hold_error(e).map(|()| true);
             }
-            _ => {}
+            // Under RunModal BC gives this one a long text of its own, which is not pinned.
+            AtOpen::PageAbort if run_modal && e.code == "AL:MetadataNotFound" => return Ok(false),
+            AtOpen::PageAbort if run_modal => e.code = "ClientPageAbort:FormAbort".into(),
+            AtOpen::PageAbort => {
+                let Some(shown) = self.name_of_closed_page(object) else {
+                    return Ok(false);
+                };
+                e = AlError {
+                    message: format!("Page {shown} has to close."),
+                    code: format!("FormAbort:{class}"),
+                    ..Default::default()
+                };
+            }
+            AtOpen::Wrapped => e.code = format!("{class}:TargetInvocation"),
+            AtOpen::Raised => {}
+            AtOpen::NotMeasured => return Ok(false),
         }
         self.mark_closed(st);
         Err(Signal::Error(Box::new(e)))
+    }
+
+    /// The name in `Page <name> has to close.`: the Caption, else the ENU text of CaptionML, else the page's name (corpus PR 3217
+    /// CaptionMLNamesThePageThatHasToClose). `None`: a page with a caption in another language than ENU, not measured.
+    fn name_of_closed_page(&self, object: usize) -> Option<String> {
+        let page = &self.engine.program.objects[object];
+        let prop = |name: &str| {
+            let found = page.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
+            found.map(|(_, v)| v.as_str())
+        };
+        let (caption, ml) = (prop("Caption"), prop("CaptionML"));
+        if (caption.is_some() || ml.is_some()) && al_builtins::format::FormatCtx::language(self) != 1033 {
+            return None;
+        }
+        let shown = match (caption, ml) {
+            (Some(c), _) => Some(unquote(c)),
+            (None, Some(ml)) => crate::platform::objects::ml_entry(ml, "ENU").ok()?,
+            (None, None) => None,
+        };
+        Some(shown.unwrap_or_else(|| page.name.clone()))
     }
 
     /// GoToKey of the test. On a list that shows its quiet blank record, a page without a landing trigger, it answers No and reads
