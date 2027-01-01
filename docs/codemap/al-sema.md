@@ -18,6 +18,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `platform_beside_own`.
 - `pages.rs`: Pages for the test client (ADR-012). Entry: `expand`.
 - `queries.rs`: Query objects (corpus query/). Entry: `QueryLayout`.
+- `quoted_filter.rs`: A constant filter written as one AL string, and how a `CalcFormula` reads it. Entry: `calc_formula_read`.
 - `relation.rs`: `TableRelation` property text → arms. Entry: `ParsedArm`.
 - `reports.rs`: Report objects: dataset walk, columns. Entry: `layout`.
 - `reports/column_source.rs`: Report column sources: one parser, measured shapes.
