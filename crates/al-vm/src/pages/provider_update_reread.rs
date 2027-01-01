@@ -71,8 +71,8 @@ impl Session {
     /// Where a part with rows in its view is measured. One row, standing on it: every served shape. More than one row
     /// (first row, or any of three): only `Update(false)` on a Card host over a temporary part with OnFindRecord. Rows
     /// coming back: one row, on any part an earlier reread left without one (a chain of the two measured steps;
-    /// corpus-pr3129 "FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows, corpus-pr3183 the
-    /// same without OnFindRecord, NoUpdate_ProviderFilterRemoved_FirstAnswersNo).
+    /// corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderGetsItsRowsBack_FactBoxGroupShows, without
+    /// OnFindRecord corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderFilterRemoved_FirstAnswersNo).
     fn measured_reread_with_rows(&mut self, host: &St, part: &St, save: bool, rows: i32) -> Result<bool, Signal> {
         let rec = self.page_rec(part);
         let stands = part.borrow().cursor == Cursor::Row;
@@ -107,7 +107,7 @@ impl Session {
 
     /// A part without OnFindRecord that a reread left without a row, whose Rec the host's trigger put on one (an Insert):
     /// it shows that row and the FactBox follows, without an `Update`
-    /// (corpus-pr3183 "FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_First).
+    /// (corpus-pr3183:"FPE Provider Empty Tests"/NoUpdate_ProviderRowsInserted_FirstAnswersYes).
     fn show_row_inserted_without_update(&mut self, host: &St) -> Result<(), Signal> {
         for (control, part) in self.shown_and_hidden_parts(host) {
             if !part.borrow().update_reread_no_row
@@ -145,8 +145,9 @@ impl Session {
         let stands = part.borrow().cursor == Cursor::Row;
         let mut found = stands && self.nav_find(part, "=>")?;
         if !found {
-            // With several rows the second find starts on the last row of the view (corpus-pr3183 "FPE Provider Empty
-            // Tests"/UpdateFalse_TwoRowProviderHidesAll_FactBoxFollows `L.find(=><)=false:20000`, four rows `40000`).
+            // With several rows the second find starts on the last row of the view (
+            // corpus-pr3183:"FPE Provider Empty Tests"/UpdateFalse_TwoRowProviderHidesAll_FactBoxFollows
+            // `L.find(=><)=false:20000`, four rows `40000`).
             let rec = self.page_rec(part);
             if stands && let Some(last) = self.view_rows(&rec, MEASURED_ROWS as usize)?.pop() {
                 rec.borrow_mut().fields = last.into();
