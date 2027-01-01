@@ -647,6 +647,103 @@ page 79705 "NB PVS Picture Card"
     layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
 }
 
+table 79704 "NB PVS Flow"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Cnt; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB PVS Row");
+        }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79706 "NB PVS Flow Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Flow";
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+
+    procedure ReadsCnt(): Text
+    begin
+        exit(Format(Rec.Cnt));
+    end;
+
+    procedure CopyReadsCnt(): Text
+    var
+        Copied: Record "NB PVS Flow";
+    begin
+        Copied := Rec;
+        exit(Format(Copied.Cnt));
+    end;
+
+    procedure RefReadsCnt(): Text
+    var
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(Rec);
+        exit(Format(Ref.Field(2).Value));
+    end;
+
+    procedure WritesThenReadsCnt(): Text
+    begin
+        Rec.Cnt := 5;
+        exit(Format(Rec.Cnt));
+    end;
+}
+
+codeunit 79705 "NB PVS Flow Tests"
+{
+    Subtype = Test;
+
+    local procedure Handed(var Card: Page "NB PVS Flow Card")
+    var
+        Other: Record "NB PVS Other";
+    begin
+        Other."No." := 'X';
+        Card.SetRecord(Other);
+    end;
+
+    [Test]
+    procedure RecFlowFieldBeyondOtherTable()
+    var
+        Card: Page "NB PVS Flow Card";
+    begin
+        Handed(Card);
+        Error('CELL %1', Card.ReadsCnt());
+    end;
+
+    [Test]
+    procedure CopyOfRecFlowField()
+    var
+        Card: Page "NB PVS Flow Card";
+    begin
+        Handed(Card);
+        Error('CELL %1', Card.CopyReadsCnt());
+    end;
+
+    [Test]
+    procedure RecordRefOfRecFlowField()
+    var
+        Card: Page "NB PVS Flow Card";
+    begin
+        Handed(Card);
+        Error('CELL %1', Card.RefReadsCnt());
+    end;
+
+    [Test]
+    procedure FlowFieldWrittenThenRead()
+    var
+        Card: Page "NB PVS Flow Card";
+    begin
+        Handed(Card);
+        Error('CELL %1', Card.WritesThenReadsCnt());
+    end;
+}
+
 // Main refuses each test of this codeunit. It stays the last one, so that no other test runs after a refused one.
 codeunit 79704 "NB PVS Unrun Get Tests"
 {
@@ -746,5 +843,48 @@ codeunit 79704 "NB PVS Unrun Get Tests"
         Card.SetRecord(Other);
         Card.GetRecord(Picture);
         Error('CELL %1', Picture."No." + '/' + Picture.Name);
+    end;
+
+    [Test]
+    procedure GetRecordFlowFieldBeyondOtherTable()
+    var
+        Card: Page "NB PVS Flow Card";
+        Flow: Record "NB PVS Flow";
+    begin
+        Handed(Card);
+        Card.GetRecord(Flow);
+        Error('CELL %1', Flow.Cnt);
+    end;
+
+    [Test]
+    procedure GetRecordCodeBesideTheFlowField()
+    var
+        Card: Page "NB PVS Flow Card";
+        Flow: Record "NB PVS Flow";
+    begin
+        Handed(Card);
+        Card.GetRecord(Flow);
+        Error('CELL %1', Flow."No.");
+    end;
+
+    [Test]
+    procedure AssignedGetRecordFlowField()
+    var
+        Card: Page "NB PVS Flow Card";
+        Flow: Record "NB PVS Flow";
+        Copied: Record "NB PVS Flow";
+    begin
+        Handed(Card);
+        Card.GetRecord(Flow);
+        Copied := Flow;
+        Error('CELL %1', Copied.Cnt);
+    end;
+
+    local procedure Handed(var Card: Page "NB PVS Flow Card")
+    var
+        Other: Record "NB PVS Other";
+    begin
+        Other."No." := 'X';
+        Card.SetRecord(Other);
     end;
 }

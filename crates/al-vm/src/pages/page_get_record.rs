@@ -149,10 +149,15 @@ impl Session {
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
     pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
-        let fields = src.borrow().fields.clone();
+        // Read before the write, which ends the mark when `dst` is `src`.
+        let (fields, mark) = {
+            let src = src.borrow();
+            (src.fields.clone(), src.buffer_assumption.clone())
+        };
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
         let as_read = al_builtins::marks::Transfer::PageGetRecord;
         al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
+        Self::carry_past_end(dst, mark);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static

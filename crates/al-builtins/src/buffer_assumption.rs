@@ -14,13 +14,9 @@ pub struct BufferAssumption {
 }
 
 impl BufferAssumption {
-    /// The assumption of a read that raises: of field `pos`, or of the whole buffer (`None`).
-    pub fn raises(&self, pos: Option<usize>) -> Option<crate::assumptions::Assumption> {
-        let raises = match pos {
-            Some(p) => self.past_end.contains(p),
-            None => !self.past_end.is_empty(),
-        };
-        raises.then_some(self.under)
+    /// The assumption of a read of field `pos` that raises.
+    pub fn raises(&self, pos: usize) -> Option<crate::assumptions::Assumption> {
+        self.past_end.contains(pos).then_some(self.under)
     }
 
     /// `fields` are the ones past the end under `under` from now on. A mark of another assumption stays.

@@ -78,8 +78,15 @@ impl Session {
         FieldSet::Of(past.map(|(i, _)| i).collect())
     }
 
-    /// A read of field `pos` of `rec`, or of the whole record (`None`), that BC ends with its index error.
-    pub(crate) fn past_source_end_read(rec: &Rec, pos: Option<usize>) -> Result<(), Signal> {
+    /// A page handed the buffer marked `of_src` to the record `dst`: a field whose read raises there raises on `dst` too.
+    pub(in crate::pages) fn carry_past_end(dst: &Rec, of_src: Option<BufferAssumption>) {
+        if let Some(mark) = of_src.filter(|m| m.under == UNDER) {
+            BufferAssumption::set_past_end(&mut dst.borrow_mut().buffer_assumption, UNDER, mark.past_end);
+        }
+    }
+
+    /// A read of field `pos` of `rec` that BC ends with its index error.
+    pub(crate) fn past_source_end_read(rec: &Rec, pos: usize) -> Result<(), Signal> {
         let raises = (rec.borrow().buffer_assumption.as_ref()).and_then(|m| m.raises(pos));
         let Some(under) = raises else {
             return Ok(());
