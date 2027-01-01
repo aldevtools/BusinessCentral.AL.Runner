@@ -268,6 +268,57 @@ codeunit 97105 "NB MDD Tests"
         Done(Seen.Get());
     end;
 
+    local procedure Silent(var Row: Record "NB MDD Silent"; CountMedia: Boolean)
+    var
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        Quiet: Codeunit "NB MDD Quiet";
+    begin
+        Row.DeleteAll();
+        Row."No." := 1;
+        Stream(InS, Temp, 'silent');
+        Row.Content.ImportStream(InS, 'a.txt');
+        Row.Insert();
+        Row.Get(1);
+        Quiet.Reset(CountMedia);
+    end;
+
+    // No media is read while it is held back: these pass without a flag, as on main.
+    [Test]
+    procedure DeleteWithSilentSubscriber()
+    var
+        Row: Record "NB MDD Silent";
+        Quiet: Codeunit "NB MDD Quiet";
+    begin
+        Silent(Row, false);
+        Row.Delete(true);
+        if (Quiet.Get() <> 1) or Row.Content.HasValue() then
+            Error('%1 %2', Quiet.Get(), Row.Content.HasValue());
+    end;
+
+    [Test]
+    procedure DeleteAllWithSilentSubscriber()
+    var
+        Row: Record "NB MDD Silent";
+        Quiet: Codeunit "NB MDD Quiet";
+    begin
+        Silent(Row, false);
+        Row.DeleteAll(true);
+        if (Quiet.Get() <> 1) or Row.Content.HasValue() then
+            Error('%1 %2', Quiet.Get(), Row.Content.HasValue());
+    end;
+
+    [Test]
+    procedure DeleteWithSubscriberCountingTenantMedia()
+    var
+        Row: Record "NB MDD Silent";
+        Quiet: Codeunit "NB MDD Quiet";
+    begin
+        Silent(Row, true);
+        Row.Delete(true);
+        Done(Format(Quiet.Get()));
+    end;
+
     // Last: the refusal would mark every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()

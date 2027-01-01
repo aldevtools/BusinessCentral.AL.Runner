@@ -1043,6 +1043,7 @@ impl Session {
         self.commits += 1;
         self.bg_note_commit();
         self.sequence_tx_commit();
+        self.media.commit_held_back();
         self.note_tx_end(true);
         self.sql.committed();
         self.truncate_undo.clear();

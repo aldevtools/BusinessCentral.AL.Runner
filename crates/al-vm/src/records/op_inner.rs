@@ -851,7 +851,7 @@ impl Session {
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
                         let replaced = match (stored_row.as_deref(), rec.borrow().temporary) {
-                            (Some(old), false) => self.media_replaced_by_modify(&t, old, &row, run)?,
+                            (Some(old), false) => self.media_replaced_by_modify(&cx, &t, old, &row)?,
                             _ => Default::default(),
                         };
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename

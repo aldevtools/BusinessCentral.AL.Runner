@@ -291,6 +291,10 @@ pub struct MediaStore {
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Sets whose items a `Delete` of one row let go of, out of the membership too (al-vm `records/media_release.rs`).
     pub emptied_by_delete: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// Media a write would have taken out at once, but keeps until the code behind it has run (al-vm
+    /// `records/media_release.rs`): only a read of one sees the difference. The flag: a Commit keeps the mark, which a
+    /// rollback would take away.
+    pub held_back: Rc<RefCell<HashMap<Id, bool>>>,
 }
 
 impl MediaStore {
@@ -300,6 +304,31 @@ impl MediaStore {
         if self.emptied_by_delete.borrow().contains(&set) && self.sets.borrow().get(&set).is_none_or(Vec::is_empty) {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
+    }
+
+    /// Every read of the media object `id` asks here first: one that is held back is there only under the assumption.
+    pub fn note_read(&self, id: Id) {
+        if self.held_back.borrow().contains_key(&id) && self.objects.borrow().contains_key(&id) {
+            assume(Assumption::MediaReleasedAfterDeleteEvents);
+        }
+    }
+
+    /// Every read of the Tenant Media table asks here first: it lists the held back media too.
+    pub fn note_table_read(&self) {
+        let objects = self.objects.borrow();
+        if self.held_back.borrow().keys().any(|id| objects.contains_key(id)) {
+            assume(Assumption::MediaReleasedAfterDeleteEvents);
+        }
+    }
+
+    /// A Commit: a rollback takes back none of what was held back before it.
+    pub fn commit_held_back(&self) {
+        self.held_back.borrow_mut().values_mut().for_each(|committed| *committed = true);
+    }
+
+    /// A rollback: the rows whose write held a media back since the last Commit are there again.
+    pub fn roll_back_held_back(&self) {
+        self.held_back.borrow_mut().retain(|_, committed| *committed);
     }
 }
 
@@ -500,6 +529,9 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     }
     // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
+    if let Some(m) = c.media_store() {
+        m.note_read(id);
+    }
     Ok(Value::Boolean(
         c.media_store().is_none_or(|m| !m.removed.borrow().contains(&id)),
     ))
@@ -621,6 +653,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // call.rs).
         return Ok(Value::Boolean(false));
     }
+    store(c)?.note_read(id);
     let Some(obj) = store(c)?.objects.borrow().get(&id).cloned() else {
         // A media another holder let go exports nothing and answers false (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
         // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete export_result`, `export_nonempty`).
@@ -773,6 +806,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Insert of the ID of a Tenant Media row an AL Insert stored (not pinned)");
     }
     let s = store(c)?;
+    s.note_read(m);
     if m == [0; 16] || !s.objects.borrow().contains_key(&m) {
         return Ok(Value::Boolean(false));
     }
@@ -988,6 +1022,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     // or whether it does is not pinned (a JPEG, see above), so the file is written with the mark of a re-encoded media and a look at
     // it is refused (as Media.ExportStream does).
     for id in &items {
+        store(c)?.note_read(*id);
         let obj = store(c)?.objects.borrow().get(id).cloned();
         match obj {
             Some(o) if o.pending.is_none() && matches!(o.file_column, Some(FileColumn::Bare(_))) => {

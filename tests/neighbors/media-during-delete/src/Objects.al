@@ -83,3 +83,50 @@ codeunit 97104 "NB MDD Seen"
         Add('t' + Format(Rec.Content.HasValue()) + Format(Rec.Other.HasValue()) + ';');
     end;
 }
+
+// Delete and Modify events that read no media, unless a test asks for the Tenant Media count.
+table 97106 "NB MDD Silent"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Content; Media) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 97107 "NB MDD Quiet"
+{
+    SingleInstance = true;
+
+    var
+        CountMedia: Boolean;
+        Calls: Integer;
+
+    procedure Reset(NewCountMedia: Boolean)
+    begin
+        CountMedia := NewCountMedia;
+        Calls := 0;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(Calls);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Silent", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "NB MDD Silent")
+    var
+        TenantMedia: Record "Tenant Media";
+    begin
+        Calls += 1;
+        if CountMedia then
+            Calls := 100 + TenantMedia.Count();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Silent", 'OnAfterModifyEvent', '', false, false)]
+    local procedure AfterModify(var Rec: Record "NB MDD Silent")
+    begin
+        Calls += 1;
+    end;
+}

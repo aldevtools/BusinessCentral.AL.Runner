@@ -1126,6 +1126,7 @@ impl Session {
         {
             return unsupported("Delete of a Tenant Media row a MediaSet or Media Resources holds (not pinned)");
         }
+        self.media.note_read(id);
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {
             Some(obj) => {
@@ -1287,7 +1288,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                let pending = self.media_at_store_delete(&cx, t, held, set_rule, own_delete, run)?;
+                let pending = self.media_at_store_delete(&cx, t, held, set_rule, own_delete)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }

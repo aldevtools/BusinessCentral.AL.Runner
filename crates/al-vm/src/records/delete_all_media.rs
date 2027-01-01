@@ -264,14 +264,8 @@ impl Session {
         self.media.sets.borrow().get(&set).map_or(0, Vec::len)
     }
 
-    /// A statement that `runs_after_code` is flagged at its first row that holds media: that code sees them still there,
-    /// also when it fails before the statement ends.
+    /// Notes a deleted row's Media and sets for the end of the statement.
     pub(super) fn note_row(&self, rule: &StatementMedia, held: MediaHeld) {
-        if rule.runs_after_code
-            && (!held.media.is_empty() || held.sets.iter().any(|&(_, set)| self.items_in(set) > 0))
-        {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
         rule.rows.set(rule.rows.get() + 1);
         let one_each =
             held.media.len() == 1 && held.sets.len() == 1 && held.sets.iter().all(|&(_, set)| self.items_in(set) == 1);
@@ -315,7 +309,11 @@ impl Session {
         // A set that a surviving row of the table holds is skipped as an emptied one is: the next set lets go (corpus PR 2262
         // `Holders_SurvivingRow`, the `da` and `dat` cells of "set id of row 1 survives").
         let mut kept_by_holder = false;
-        for (pos, set) in rule.candidates.take() {
+        let candidates = rule.candidates.take();
+        // With code behind the rows and no set holding items, every Media is gone as after a release per row: nothing of
+        // this rule shows, and a read before it is `MediaStore::note_read`'s.
+        let nothing_shows = rule.runs_after_code && candidates.is_empty();
+        for (pos, set) in candidates {
             if self.row_holds_guid(cx, t, pos, set)? {
                 kept_by_holder = true;
                 continue;
@@ -324,7 +322,7 @@ impl Session {
             released = Some(set);
             break;
         }
-        if rule.held_any.get() {
+        if rule.held_any.get() && !nothing_shows {
             let pinned = rule.pinned_shape
                 && rule.rows.get() == 2
                 && rule.one_each.get()

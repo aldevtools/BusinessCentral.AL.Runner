@@ -65,6 +65,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
             return Some(al_builtins::native::invalid_guid_format());
         };
+        self.media.note_read(id);
         let held = id == [0; 16]
             || match kind {
                 LibraryKind::Media => self.media.objects.borrow().contains_key(&id),

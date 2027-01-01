@@ -6,10 +6,12 @@
 //!
 //! A deleted row of any other route (a RecordRef or FlowField-filtered `DeleteAll`, a statement `Session::set_rule` does
 //! not take) releases at its store delete, as before: those shapes are not measured.
+//!
+//! The assumption is noted where the later release shows: at a read of a held back media (`hold_back`,
+//! `MediaStore::note_read`) or of a set this emptied (`MediaStore::note_members_read`), not at the write.
 
 use super::delete_all_media::{MediaHeld, StatementMedia};
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 
 /// What one row's write still has to let go of once the code behind it has run.
 #[derive(Default)]
@@ -22,7 +24,6 @@ impl Session {
     /// The store deleted a row of `t` that held `held`. A row of a `DeleteAll` with `rule` is noted for the end of the
     /// statement. A `Delete` of one row (`own_delete`, `Delete(run)`) checks the refusals now and gives back what
     /// `release_pending` lets go of. Any other row releases at once.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn media_at_store_delete(
         &mut self,
         cx: &al_data::AccessContext,
@@ -30,9 +31,11 @@ impl Session {
         held: MediaHeld,
         rule: Option<&StatementMedia>,
         own_delete: bool,
-        run: bool,
     ) -> Result<PendingMedia, Signal> {
         if let Some(rule) = rule {
+            if rule.runs_after_code {
+                self.hold_back(cx, t, &held.media, &held.sets)?;
+            }
             self.note_row(rule, held);
             return Ok(PendingMedia::default());
         }
@@ -53,20 +56,38 @@ impl Session {
         for &(i, set) in &held.sets {
             self.refuse_shared_set(cx, t, i, set)?;
         }
-        let items = held
-            .sets
-            .iter()
-            .any(|(_, set)| self.media.sets.borrow().get(set).is_some_and(|m| !m.is_empty()));
-        if (items || !held.media.is_empty())
-            && (run && !self.ext_triggers(t, "OnAfterDelete").is_empty()
-                || self.listened(t, "onafterdeleteevent", None)?)
-        {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
+        self.hold_back(cx, t, &held.media, &held.sets)?;
         Ok(PendingMedia {
             media: held.media,
             sets: held.sets,
         })
+    }
+
+    /// Marks the media and the set items of a written row that no row holds any more: a release at this write would take
+    /// them out here, so a read of one until they go (or after, when they stay) is a flagged pass (`MediaStore::note_read`).
+    fn hold_back(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        media: &[(usize, [u8; 16])],
+        sets: &[(usize, [u8; 16])],
+    ) -> Result<(), Signal> {
+        let mut gone = Vec::new();
+        for &(i, id) in media {
+            if !self.row_holds_guid(cx, t, i, id)? {
+                gone.push(id);
+            }
+        }
+        for &(i, set) in sets {
+            if !self.row_holds_guid(cx, t, i, set)? {
+                gone.extend(self.media.sets.borrow().get(&set).into_iter().flatten());
+            }
+        }
+        let mut held_back = self.media.held_back.borrow_mut();
+        for id in gone {
+            held_back.entry(id).or_insert(false);
+        }
+        Ok(())
     }
 
     /// Lets go of `pending`: a media or set that a row holds by now stays (a copy or re-insert of the row by the code
@@ -114,10 +135,10 @@ impl Session {
     /// pinned; a cleared field keeps it, and the caller leaves a temporary record out.
     pub(super) fn media_replaced_by_modify(
         &mut self,
+        cx: &al_data::AccessContext,
         t: &TableDef,
         old: &[Value],
         row: &[Value],
-        run: bool,
     ) -> Result<PendingMedia, Signal> {
         let mut pending = PendingMedia::default();
         for (i, f) in t.fields.iter().enumerate() {
@@ -133,12 +154,7 @@ impl Session {
                 pending.media.push((i, *was));
             }
         }
-        if !pending.media.is_empty()
-            && (run && !self.ext_triggers(t, "OnAfterModify").is_empty()
-                || self.listened(t, "onaftermodifyevent", None)?)
-        {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
+        self.hold_back(cx, t, &pending.media, &[])?;
         Ok(pending)
     }
 }
