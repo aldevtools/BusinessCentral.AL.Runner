@@ -30,5 +30,5 @@ NB OC Tests::Delete_Test_Company_Row	REFUSED Delete of the session company's row
 NB OC Tests::Delete_Test_Company_Row	REFUSED Delete of the session company's row in the Company table	29
 NB OC Tests::Area_In_Started_Session	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-company-open,started-session-host-values,started-session-other-company (corpus PR 2924, 2935)	28
 NB OC Tests::Area_In_Started_Session	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-company-open,started-session-host-values,started-session-other-company (corpus PR 2924, 2935)	29
-NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test in which a record error was built in English	28
-NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test in which a record error was built in English	29
+NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test session in which a record error was built in English	28
+NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test session in which a record error was built in English	29

@@ -5,4 +5,4 @@ record argument	cells	none
 timeout argument	cells	none
 call form	rule
 new session ends	cells	without an error
-read known to be wrong in the same test	cells	none
+read known to be wrong in the test session so far	cells	none
