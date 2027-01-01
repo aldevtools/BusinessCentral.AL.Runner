@@ -330,11 +330,15 @@ impl<'a> Parser<'a> {
             return Ok(());
         };
         let value_at = self.i + 1;
-        let Some(len) = s[value_at..].find(quote) else {
-            return Ok(());
+        let (raw, fault) = match s[value_at..].find(quote) {
+            Some(len) => {
+                let raw = &s[value_at..value_at + len];
+                (raw, check.value(name, raw))
+            }
+            None if s[value_at..].contains("?>") => ("", check.unclosed()),
+            None => return Ok(()),
         };
-        let raw = &s[value_at..value_at + len];
-        match check.value(name, raw) {
+        match fault {
             None => Ok(()),
             Some(Fault::SyntaxAtQuote) => self.fail_declaration(SYNTAX, value_at - 1),
             Some(Fault::SyntaxAtValue) => self.fail_declaration(SYNTAX, value_at),
@@ -383,11 +387,15 @@ impl<'a> Parser<'a> {
             match n.as_str() {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
-                    if v != "1.0" {
-                        let pinned_place = self.line_pos(value_at);
-                        self.declaration_failed = true;
-                        // A lone CR counts as a line break only by `xml-read-declaration`.
-                        self.declaration_assumed |= self.line_pos(value_at) != pinned_place;
+                    // A name directly after the value is the fault BC reports first (`xml-read-declaration`).
+                    let checked = check.as_ref().is_some_and(Check::on);
+                    if v != "1.0" && !(checked && self.peek().is_some_and(is_name_start)) {
+                        if checked {
+                            let pinned_place = self.line_pos(value_at);
+                            self.declaration_failed = true;
+                            // A lone CR counts as a line break only by `xml-read-declaration`.
+                            self.declaration_assumed |= self.line_pos(value_at) != pinned_place;
+                        }
                         return self.fail_at(&format!("Version number '{v}' is invalid."), value_at);
                     }
                     version = v;

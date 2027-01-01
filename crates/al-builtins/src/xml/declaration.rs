@@ -2,7 +2,8 @@
 //! encoding and standalone take. Assumed `xml-read-declaration`. An XmlPort import and the other readers do not ask.
 //!
 //! The attributes are `version`, then `encoding`, then `standalone`, only `version` required. `standalone` is exactly
-//! `yes` or `no`. Neither it nor `version` takes a reference or a line break, and `encoding` takes no line break or tab.
+//! `yes` or `no`. No value takes a line break or tab, and only `encoding` takes a reference. A quote that is never
+//! closed is a fault at its value.
 //! In a declaration that does not read, CR, CRLF and LF each end a line, a tab is one column.
 
 /// Where the text of the document came from.
@@ -73,14 +74,18 @@ impl Check {
         }
         let reference = raw.contains(['&', '<']);
         let broken = raw.contains(['\r', '\n']);
+        let tab = raw.contains('\t');
         match name {
-            "version" | "standalone" if reference || broken => Some(Fault::SyntaxAtValue),
-            // A tab in standalone has no cell.
-            "standalone" if raw.contains('\t') => None,
+            "version" | "standalone" if reference || broken || tab => Some(Fault::SyntaxAtValue),
             "standalone" if raw != "yes" && raw != "no" => Some(Fault::SyntaxAtQuote),
             "encoding" => self.encoding(raw),
             _ => None,
         }
+    }
+
+    /// The fault of a value whose closing quote is missing, in a declaration that still ends with `?>`.
+    pub(super) fn unclosed(&self) -> Option<Fault> {
+        self.on().then_some(Fault::SyntaxAtValue)
     }
 
     /// A Text takes any encoding name without a line break or tab. An InStream also refuses the empty one; another name

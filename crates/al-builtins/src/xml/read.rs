@@ -270,10 +270,13 @@ pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool)
         .trim_start();
     let quote = after.chars().next()?;
     let value = after[1..].split(quote).next().unwrap_or("");
-    // An empty name is the declaration check's own fault (`declaration.rs`, assumed `xml-read-declaration`). It checks a
-    // declaration only, where a blank follows `<?xml`, not a processing instruction such as `<?xml-stylesheet`.
-    let empty_in_declaration = value.is_empty() && rest.starts_with([' ', '\t', '\r', '\n']);
-    if value.eq_ignore_ascii_case("utf-16") || empty_in_declaration {
+    // An empty name and a quote never closed are the declaration check's own faults (`declaration.rs`, assumed
+    // `xml-read-declaration`). It checks a declaration only, where a blank follows `<?xml`, not a processing instruction
+    // such as `<?xml-stylesheet`.
+    // `after` ends where `decl` ends, so the quote stands `after.len()` before that.
+    let unclosed = matches!(quote, '"' | '\'') && !rest[decl.len() - after.len() + 1..].contains(quote);
+    let faulty = (value.is_empty() || unclosed) && rest.starts_with([' ', '\t', '\r', '\n']);
+    if value.eq_ignore_ascii_case("utf-16") || faulty {
         return None;
     }
     const DECL8: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";

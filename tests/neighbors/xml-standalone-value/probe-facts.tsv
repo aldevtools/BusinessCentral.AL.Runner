@@ -39,7 +39,8 @@ line break or tab	two breaks	corpus-pr3227:"XDL Declaration Tests"/Break_BeforeN
 break inside a value	CR or LF in version	corpus-pr3227:"XDL Declaration Tests"/Break_InVersion
 break inside a value	CR or LF in standalone	corpus-pr3227:"XDL Declaration Tests"/Break_InStandalone
 break inside a value	CR, CRLF, LF or tab in encoding	corpus-pr3227:"XDL Declaration Tests"/Break_InEncoding
-break inside a value	tab in standalone	NOT MEASURED main's answer is kept
+break inside a value	tab in version or standalone	corpus-pr3243:"XDM Declaration Tests"/Standalone_Tab
+closing quote	never closed	corpus-pr3243:"XDM Declaration Tests"/Quote_NeverClosed
 stream encoding name	absent	corpus-pr3227:"XDL Declaration Tests"/VersionAndStandalone
 stream encoding name	names the bytes	corpus-pr3227:"XDL Declaration Tests"/Standalone_Yes
 stream encoding name	empty	corpus-pr3227:"XDL Declaration Tests"/Encoding_Empty_Stream
