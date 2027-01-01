@@ -413,6 +413,23 @@ codeunit 78938 "FFN Region Code Tests"
     end;
 }
 
+codeunit 78939 "FFN Region Length Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Region_Length()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+        Rep: Report "FFN Region Report";
+    begin
+        Data.Setup(R);
+        Rep.SetCase(4);
+        Rep.RunModal();
+    end;
+}
+
 codeunit 78930 "FFN Currency Five Tests"
 {
     Subtype = Test;
