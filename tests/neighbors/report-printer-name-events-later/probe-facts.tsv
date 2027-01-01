@@ -216,3 +216,26 @@ arguments of SetupPrinters and GetFilename	Word, UseRequestPage false; Report.Ru
 arguments of SetupPrinters and GetFilename	RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Args_D_run_0
 arguments of SetupPrinters and GetFilename	a report with a Caption property	NOT MEASURED which Caption BC passes
 arguments of SetupPrinters and GetFilename	the payload values	NOT MEASURED only the 19 keys are
+args.word	route.runmodal,exec,var,varmodal	corpus-pr3196:"Test PNT Forward"::Args_W_exec
+args.word	rows.0	corpus-pr3196:"Test PNT Forward"::Args_W_exec_0
+args.word.norequestpage	route.exec	corpus-pr3196:"Test PNT Forward"::Args_X_exec
+args.rdlc	rows.0	corpus-pr3196:"Test PNT Forward"::Args_D_exec_0
+args.caption	Caption	corpus-pr3196:"Test PNT Forward"::Name_Cap_R
+args.caption	CaptionML.ENU	corpus-pr3196:"Test PNT Forward"::Name_ML1_R
+args.caption	CaptionML.two.languages.1031	corpus-pr3196:"Test PNT Forward"::Name_ML2_R_deu
+args.caption	empty	corpus-pr3196:"Test PNT Forward"::Name_CapNone_R
+args.filename	slash	corpus-pr3196:"Test PNT Forward"::Name_Slash_R
+args.filename	other.characters	corpus-pr3196:"Test PNT Forward"::Name_CapBad_R
+args.filename	dot.inside	corpus-pr3196:"Test PNT Forward"::Name_Dot_R
+args.filename	dot.end	corpus-pr3196:"Test PNT Forward"::Name_EndDot_R
+args.filename	space.end	corpus-pr3196:"Test PNT Forward"::Name_Space_R
+args.record	other.variable.SetTableView	corpus-pr3196:"Test PNT Forward"::View_Other2_0
+args.record	own.SetTableView	corpus-pr3196:"Test PNT Forward"::View_Own
+args.record	run.with.record	corpus-pr3196:"Test PNT Forward"::View_Rec_0
+args.record	run.with.unfiltered.record	corpus-pr3196:"Test PNT Forward"::View_RecOpen
+args.unmeasured	SaveAs routes	NOT MEASURED not in the probe
+args.unmeasured	payload values	NOT MEASURED not in the probe
+args.unmeasured	backslash after the last dot of a caption	NOT MEASURED not in the probe
+args.unmeasured	caption over 250 characters	NOT MEASURED not in the probe
+args.unmeasured	record run through RunModal or Execute	NOT MEASURED not in the probe
+args.unmeasured	SetRecord (reports have none)	NOT MEASURED not in the probe

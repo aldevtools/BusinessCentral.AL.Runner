@@ -349,13 +349,14 @@ codeunit 50472 "PL Main Tests"
             Error('the document event of a run that quit was raised');
     end;
 
-    // BC calls it (cell Args_D_run); which Caption it passes for a report with a Caption of its own is not measured.
+    // The report's Caption is passed, and its file name (cell Name_Cap_R).
     [Test]
-    procedure FileNameArgumentsOfACaptionedReport_NotCalled()
+    procedure FileNameArgumentsOfACaptionedReport()
     var
         Row: Record "PN Row";
         FileName: Codeunit "PL File Name Args";
         Log: Codeunit "PN Log";
+        Said: Text;
     begin
         Row.DeleteAll();
         Row."No." := 1;
@@ -363,7 +364,8 @@ codeunit 50472 "PL Main Tests"
         Log.Take();
         BindSubscription(FileName);
         Report.Run(Report::"PL Captioned");
-        if Log.Take() <> '' then
-            Error('the subscriber was called');
+        Said := Log.Take();
+        if Said <> StrSubstNo('%1,A caption of its own,.pdf,A caption of its own.pdf,%2;', 50414, false) then
+            Error('the arguments differ: %1', Said);
     end;
 }

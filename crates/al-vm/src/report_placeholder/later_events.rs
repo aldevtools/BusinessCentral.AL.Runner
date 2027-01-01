@@ -196,6 +196,7 @@ impl Session {
             let r = rec.borrow();
             item.table == Some(r.table as usize)
                 && !r.temporary
+                && !r.change_company_called
                 && !r.marked_only
                 && r.marks.is_empty()
                 && r.ascending
