@@ -330,6 +330,7 @@ impl Session {
             }
             e.page_abort = Some(Box::new(PageAbort {
                 text,
+                class: e.code.split(':').next().unwrap_or_default().to_string(),
                 opened_at: self.call_stack.len(),
             }));
         }

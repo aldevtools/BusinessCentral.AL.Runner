@@ -69,6 +69,9 @@ pub struct AlError {
 pub struct PageAbort {
     /// `Page <caption> has to close.`
     pub text: String,
+    /// The class of the error inside it, as raised: a test page boundary that rewraps the code on the way out does not
+    /// change what the abort answers (local BC runs for runner PR 10778, cells PT_Plain, PT_Deeper and PT_OnOpen).
+    pub class: String,
     /// The call depth of the frame that opened the page: an `asserterror` in a frame above it reads the abort, one in the
     /// same frame the error inside it.
     pub opened_at: usize,
@@ -257,13 +260,13 @@ impl AlError {
 
     /// The last error after an `asserterror` at call depth `depth` caught this error: a page abort answers the error inside it
     /// with the code `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when a
-    /// deeper frame opened the page (local BC runs for runner PR 10778: R_* in the same frame; T_*, A_*, U1_*, G1_* and EV_Tf in
-    /// a deeper one, EV_Tf a plain procedure). Any other error is unchanged.
+    /// deeper frame opened the page (local BC runs for runner PR 10778: R_*, PT_Same and PT_RunSame in the same frame; T_*,
+    /// A_*, U1_*, G1_*, EV_Tf, PT_Plain, PT_Deeper and PT_OnOpen in a deeper one). Any other error is unchanged.
     pub fn caught_by_assert_error(mut self, depth: usize) -> AlError {
         let Some(abort) = self.page_abort.take() else {
             return self;
         };
-        let class = self.code.split(':').next().unwrap_or_default();
+        let class = abort.class;
         if abort.opened_at > depth {
             self.code = format!("FormAbort:{class}");
             self.message = abort.text;
