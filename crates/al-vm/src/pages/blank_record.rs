@@ -112,7 +112,16 @@ impl Session {
         };
         let main = main_runs(&f, cause);
         let measured = self.blank_row_measured(st);
-        let served = bc_runs(&f).filter(|bc| *bc == main || measured);
+        let bc = bc_runs(&f);
+        // A list without the new-row line lands once on BC; main landed it only when `measured`. The filtered shapes beside
+        // that gate are `blank-record-key-filter` (the open only: BC leaves the record blank after a test filter).
+        let filtered = !measured
+            && cause == Cause::Open
+            && matches!(f.kind, Kind::List | Kind::ListPlus)
+            && (bc, main) == (Some(1), 0)
+            && self.blank_row_filters_measured(st)?;
+        let served = bc.filter(|bc| *bc == main || measured || filtered);
+        let before = filtered.then(|| self.page_rec(st).borrow().fields.clone());
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
         if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
@@ -122,6 +131,12 @@ impl Session {
             return Ok(served.is_some());
         }
         let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
+        // Flagged only where main's answer differs: a body ran, or Rec holds other values than it did.
+        if before.is_some_and(|b| {
+            !Self::same_values(&b, &self.page_rec(st).borrow().fields) || self.landing_dispatches_a_body(st)
+        }) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
+        }
         if runs == 1 || held {
             st.borrow_mut()
                 .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
@@ -215,6 +230,34 @@ impl Session {
     /// (BRY *_HandedFilter*Blank), and not a page that declares OnFindRecord under RunModal (BC reads OnFindRecord twice there,
     /// BRY CFind/LFind/WFind/XFind_PageRunModal_EmptyView_Quiet_First; the runner's landing reads it once).
     pub(super) fn blank_row_measured(&self, st: &St) -> bool {
+        self.blank_row_shape(st, |f| f.ty == RtType::Integer)
+    }
+
+    /// The gate of `blank-record-key-filter`: `blank_row_measured`'s page facts, filters on Code, Integer, Boolean or Date
+    /// FlowFilter fields, and every value the landing would stamp found by its table relation (a missing related row would
+    /// refuse the open, which main runs).
+    fn blank_row_filters_measured(&mut self, st: &St) -> Result<bool, Signal> {
+        let shape = self.blank_row_shape(st, |f| {
+            matches!(f.ty, RtType::Code(_) | RtType::Integer | RtType::Boolean)
+                || (f.flow_filter && f.ty == RtType::Date)
+        });
+        if !shape || !self.has_source(st) {
+            return Ok(false);
+        }
+        let (_, stamps) = self.filter_stamps(st)?;
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        for (pos, v) in &stamps {
+            probe.borrow_mut().fields[*pos] = v.clone();
+        }
+        Ok(stamps
+            .into_iter()
+            .all(|(pos, v)| self.validate_relation(&probe, &table, pos, v, None).is_ok()))
+    }
+
+    /// The page facts of the blank-record gates, with `ty` deciding which filtered fields they hold.
+    fn blank_row_shape(&self, st: &St, ty: impl Fn(&ir::Field) -> bool) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
             && !page_of(&engine, st)
@@ -224,17 +267,13 @@ impl Session {
         let modal_find = st.borrow().modal && self.declares_or_ext_declares(st, "onfindrecord");
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        let table = engine.program.objects[rec.table as usize]
-            .id
-            .and_then(|id| self.table_def(id));
+        let table = engine.program.objects[rec.table as usize].table.as_ref();
         part_free
             && !modal_find
-            && rec.filters.iter().all(|f| {
-                table
-                    .as_ref()
-                    .and_then(|t| t.fields.get(f.field))
-                    .is_some_and(|d| d.ty == RtType::Integer)
-            })
+            && rec
+                .filters
+                .iter()
+                .all(|f| table.and_then(|t| t.fields.get(f.field)).is_some_and(&ty))
     }
 
     /// One landing of the blank record: OnFindRecord's record re-initialized, OnNewRecord and its followers. `true`: OnNewRecord
