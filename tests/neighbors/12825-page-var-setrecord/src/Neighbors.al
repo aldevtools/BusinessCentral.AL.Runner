@@ -858,12 +858,12 @@ codeunit 79707 "NB PVS Main Kept Tests"
     end;
 
     [Test]
-    procedure OtherTableViewRaisesAndKeepsItsFilter()
+    procedure OtherTableViewOnAWorksheet()
     var
         Sheet: Page "NB PVS Save Sheet";
     begin
         Other.SetRange("No.", 'X');
-        asserterror Sheet.SetTableView(Other);
+        Sheet.SetTableView(Other);
         Error('CELL %1', Sheet.Filters());
     end;
 
@@ -997,6 +997,294 @@ codeunit 79706 "NB PVS Update Tests"
     end;
 }
 
+table 79706 "NB PVS Both"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Cnt; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB PVS Row");
+        }
+        field(4; Flt; Integer) { FieldClass = FlowFilter; }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 79707 "NB PVS Flt"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Flt; Integer) { FieldClass = FlowFilter; }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 79708 "NB PVS Capt"
+{
+    Caption = 'NB PVS Shown Name';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79711 "NB PVS Both Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Both";
+
+    procedure Describe(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name);
+    end;
+}
+
+page 79712 "NB PVS Flt Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Flt";
+
+    procedure Describe(): Text
+    begin
+        exit(Rec."No." + '/' + Rec.Name);
+    end;
+}
+
+page 79713 "NB PVS False Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+
+    procedure Write(N: Text[30])
+    begin
+        Rec.Name := N;
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        exit(false);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(false);
+    end;
+}
+
+page 79714 "NB PVS Capt Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Capt";
+
+    procedure Filters(): Text
+    begin
+        exit(Rec.GetFilters());
+    end;
+}
+
+page 79715 "NB PVS Raise List"
+{
+    PageType = List;
+    SourceTable = "NB PVS Row";
+
+    trigger OnInit()
+    begin
+        Error('raised in OnInit');
+    end;
+}
+
+// One test for each shape next to a cell. Main and head answer them the same, except where differences.tsv has a row.
+codeunit 79708 "NB PVS Narrow Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+        Line: Record "NB PVS Line";
+        Other: Record "NB PVS Other";
+
+    local procedure Init()
+    begin
+        Row.DeleteAll();
+        Line.DeleteAll();
+        Row.Init();
+        Row."No." := 'A';
+        Row.Name := 'first';
+    end;
+
+    local procedure Rows(): Text
+    var
+        T: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                T += Row."No." + '=' + Row.Name + ';';
+            until Row.Next() = 0;
+        exit(T);
+    end;
+
+    [Test]
+    procedure FlowFieldAndFlowFilterInOneTable()
+    var
+        Card: Page "NB PVS Both Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure OtherTableIntoTableWithFlowFilter()
+    var
+        Card: Page "NB PVS Flt Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure SourceWithFilteredFlowFilter()
+    var
+        Flt: Record "NB PVS Flt";
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Flt."No." := 'F';
+        Flt.Name := 'flt';
+        Flt.SetRange(Flt, 5);
+        Card.SetRecord(Flt);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure SecondUpdateAfterInsert()
+    var
+        Card: Page "NB PVS Save Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.Write('one');
+        Card.Save();
+        Card.Write('two');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure SecondUpdateAfterModify()
+    var
+        Card: Page "NB PVS Save Card";
+    begin
+        Init();
+        Row.Insert();
+        Card.SetRecord(Row);
+        Card.Write('one');
+        Card.Save();
+        Card.Write('two');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure FirstLineBesideAStoredLine()
+    var
+        Given: Record "NB PVS Line";
+        Split: Page "NB PVS Split";
+        T: Text;
+    begin
+        Init();
+        Line.Doc := 'D';
+        Line.Line := 10000;
+        Line.Insert();
+        Given.Doc := 'D';
+        Split.SetRecord(Given);
+        Split.Write('page');
+        Split.Save();
+        if Line.FindSet() then
+            repeat
+                T += Format(Line.Line) + '=' + Line.Note + ';';
+            until Line.Next() = 0;
+        Error('CELL %1', T);
+    end;
+
+    [Test]
+    procedure InsertTriggerAnswersFalse()
+    var
+        Card: Page "NB PVS False Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure ModifyTriggerAnswersFalse()
+    var
+        Card: Page "NB PVS False Card";
+    begin
+        Init();
+        Row.Insert();
+        Card.SetRecord(Row);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure ModifyTriggerAnswersFalseNoPageWrite()
+    var
+        Card: Page "NB PVS False Card";
+    begin
+        Init();
+        Row.Insert();
+        Row.Name := 'given';
+        Card.SetRecord(Row);
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure OtherTableViewOnACardWithCaption()
+    var
+        Card: Page "NB PVS Capt Card";
+    begin
+        Other.SetRange("No.", 'X');
+        Card.SetTableView(Other);
+        Error('CELL %1', Card.Filters());
+    end;
+
+    [Test]
+    procedure OtherTableViewOnACard()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Other.SetRange("No.", 'X');
+        Card.SetTableView(Other);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure ListWithRaisingOnInitAtTheView()
+    var
+        List: Page "NB PVS Raise List";
+    begin
+        Init();
+        List.SetTableView(Row);
+        Error('CELL no error');
+    end;
+}
+
 // Main refuses each test of this codeunit. It stays the last one, so that no other test runs after a refused one.
 codeunit 79704 "NB PVS Unrun Get Tests"
 {
@@ -1082,6 +1370,16 @@ codeunit 79704 "NB PVS Unrun Get Tests"
         Init();
         Card.SetTableView(F);
         Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure ListWithRaisingOnInitAtGetRecord()
+    var
+        List: Page "NB PVS Raise List";
+    begin
+        Init();
+        List.GetRecord(Got);
         SeenGot();
     end;
 

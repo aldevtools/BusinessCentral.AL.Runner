@@ -111,9 +111,10 @@ impl Session {
         };
         let one_kind = |table: usize| {
             let stored = self.engine.tables[table].as_ref().expect("table");
-            let flow_filter = fields(table).iter().any(|f| f.flow_filter);
-            let pairs = stored.fields.iter().zip(fields(table));
-            !(flow_filter && pairs.into_iter().any(|(s, f)| !s.stored && !f.flow_filter))
+            let is_filter = |pos: &usize| fields(table)[*pos].flow_filter;
+            let unstored = self.slots(table).into_iter().filter(|&pos| !stored.fields[pos].stored);
+            let (filters, flow_fields): (Vec<_>, Vec<_>) = unstored.partition(is_filter);
+            filters.is_empty() || flow_fields.is_empty()
         };
         let other = given.table as usize;
         let filtered = (given.filters.iter()).any(|f| fields(other).get(f.field).is_some_and(|f| f.flow_filter));
