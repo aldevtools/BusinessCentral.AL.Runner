@@ -200,8 +200,8 @@ impl Session {
                 };
                 // The reading marks no assumption: a rename that goes on does not rest on it.
                 let (follows, _) = al_builtins::assumptions::with_marks_apart(|| -> Result<bool, Signal> {
-                    Ok(self.arm_takes_renamed_row(t, &r.arm, new)?
-                        && !self.rows_that_follow(&cx, t, &child, r, held.clone(), new)?.is_empty())
+                    Ok(self.arm_takes_renamed_row(t, &r.arm, None, new)?
+                        &&!self.rows_that_follow(&cx, t, &child, r, held.clone(), new)?.is_empty())
                 });
                 if follows.unwrap_or(false) {
                     return unsupported(format!(
@@ -215,26 +215,46 @@ impl Session {
     }
 
     /// Whether the renamed row, now `new`, passes the constants and filters of the arm's where() on the related table (the
-    /// `field()` links are per referencing row: `rows_that_follow`).
-    fn arm_takes_renamed_row(&self, t: &TableDef, arm: &ir::RelationArm, new: &[Value]) -> Result<bool, Signal> {
+    /// `field()` links are per referencing row: `rows_that_follow`). With `old`, a condition that has a literal reading
+    /// (`where_literal`) is read so, against the row before the rename.
+    pub(crate) fn arm_takes_renamed_row(
+        &self,
+        t: &TableDef,
+        arm: &ir::RelationArm,
+        old: Option<&[Value]>,
+        new: &[Value],
+    ) -> Result<bool, Signal> {
         let mut takes = true;
         for w in arm.wheres.iter().flatten() {
-            if let ir::RelationWhere::Value { related, text, .. } = w {
-                let expr = self
-                    .parse_filter_text(text, &t.fields[*related].ty)
-                    .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?;
+            if let ir::RelationWhere::Value {
+                related, text, literal, ..
+            } = w
+            {
+                let literal = old.and_then(|old| {
+                    let expr = self.where_literal(t, *related, text, literal.as_deref())?;
+                    Some((expr, old))
+                });
+                let (expr, row) = match literal {
+                    Some(read) => read,
+                    None => {
+                        let expr = self
+                            .parse_filter_text(text, &t.fields[*related].ty)
+                            .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?;
+                        (expr, new)
+                    }
+                };
                 // A value the filter cannot compare does not count as failing it (hard rule 4; issue 6924).
-                if let Some(e) = expr.compare_error(&new[*related]) {
+                if let Some(e) = expr.compare_error(&row[*related]) {
                     return Err(rename_refusal(e));
                 }
-                takes &= expr.matches(&new[*related])?;
+                takes &= expr.matches(&row[*related])?;
             }
         }
         Ok(takes)
     }
 
     /// The rows of `child` whose field holds `old_value` and to which the arm of `r` applies, read before any is rewritten.
-    fn rows_that_follow(
+    pub(crate) fn rows_that_follow(
         &self,
         cx: &al_data::AccessContext,
         t: &TableDef,
@@ -516,7 +536,12 @@ impl Session {
             if rename_equal(&old[rel], &new[rel])? {
                 continue;
             }
-            if !self.arm_takes_renamed_row(t, &r.arm, new)? {
+            let (takes, by_filter) = self.rename_arm_takes(t, &r.arm, old, new)?;
+            if by_filter != Some(takes) {
+                let companies = std::iter::once(&*own.company).chain(others.iter().map(String::as_str));
+                self.mark_literal_rename(t, &child, r, companies, &old[rel], new);
+            }
+            if !takes {
                 continue;
             }
             let ty = &child.fields[r.pos].ty;
@@ -527,6 +552,11 @@ impl Session {
                     // What the other companies' rows do with a key that does not convert is not measured.
                     if !others.is_empty() {
                         return unsupported(holds_other_companies(t, &child));
+                    }
+                    // Only the literal reading takes the arm: what a key that does not convert does there is not
+                    // measured, and the rows stay.
+                    if by_filter == Some(false) {
+                        continue;
                     }
                     // Owned by `rename_short_field.rs`: a measured skip, the measured error, or a refusal.
                     let call = RenameCall {
