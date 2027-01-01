@@ -12,6 +12,9 @@ open mode	no-shape	the trigger computes its answer before the page reads it
 close button	no-shape	the trigger computes its answer before the page reads it
 xmlport handler	no-shape	the trigger of an XmlPort request page is never asked in a test
 app kind	no-shape	BC does not tell the app of a trigger apart (CLAUDE.md rule 3)
-# gate: al-vm/src/pages/request_query_close.rs, started_by_run_modal
-report start	cells	Report.RunModal(Id)|Report.RunModal(Id, true)
-request page extension	cells	none
+# gate: al-vm/src/pages/request_query_close.rs, request_veto_measured and ext_query_close_served
+report start	rule
+request page extension	cells	none|OnQueryClosePage alone
+handler end	rule
+report dataset	rule
+extension answer	rule

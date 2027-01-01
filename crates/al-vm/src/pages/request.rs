@@ -614,8 +614,12 @@ impl Session {
         }
         // An error of a close trigger at this close is measured with code Dialog on both sides, the handler's and the trigger's
         // (corpus PR 2966 `*HandlerRaises`); without close triggers of an extension also only at a page no earlier close failed.
+        // Of the extension pages only those `platform_closes_ext_triggers` names, not those of `ext_query_close_served`.
         let errors_measured = raised_by_error(&err.code)
-            && (ext_closes || (!st.borrow().close.error() && self.request_close_error_measured(st)));
+            && match ext_closes {
+                true => self.platform_closes_ext_triggers(st),
+                false => !st.borrow().close.error() && self.request_close_error_measured(st),
+            };
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),

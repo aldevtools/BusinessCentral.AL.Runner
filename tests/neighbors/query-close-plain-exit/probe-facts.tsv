@@ -56,3 +56,15 @@ xmlport handler	none	corpus-pr3194:"QCL Tests"/Port_Fall_NoHandler
 xmlport handler	of a report with the same number	corpus-pr3194:"QCL Tests"/Port_Fall_OK
 named return value	named	corpus-pr3194:"QCL Tests"/Card_Clear
 app kind	one app, Cloud	corpus-pr3194:"QCL Tests"/Card_Clear
+report start	Report.Run(Id)	corpus-pr3194:"QCL Ext Tests"/ErrorExt_Run
+report start	Report.RunModal(Id) with an extension	corpus-pr3194:"QCL Ext Tests"/OneModal_OK
+report start	Run on a report variable	corpus-pr3194:"QCL Ext Tests"/VariableRun_OK
+report start	Run(Id, true, false, Rec)	corpus-pr3194:"QCL Ext Tests"/RecordRun_Leave
+report start	RunRequestPage	corpus-pr3194:"QCL Ext Tests"/Params_Leave
+request page extension	OnQueryClosePage alone	corpus-pr3194:"QCL Ext Tests"/Two_OK
+handler end	returns	corpus-pr3194:"QCL Ext Tests"/Params_Leave
+handler end	raises	corpus-pr3194:"QCL Ext Tests"/Error_Variable
+report dataset	data items	corpus-pr3194:"QCL Ext Tests"/Params_Leave
+report dataset	none	corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave
+extension answer	all Yes	corpus-pr3194:"QCL Ext Tests"/YesModal_Leave
+extension answer	one No	corpus-pr3194:"QCL Ext Tests"/Base_Leave

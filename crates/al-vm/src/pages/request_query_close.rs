@@ -54,9 +54,15 @@ impl Session {
     /// Whether the platform's close of a page the handler left open, closed with an OK or Cancel that was vetoed, or left by an
     /// error (corpus-pr3194:"QCL Ext Tests"/ErrorExt_Run), may run the triggers `ext_query_close_only` names: every other fact
     /// as on a page without extensions. Also where all of them answer Yes: the page left open closes and the report does not
-    /// run (corpus-pr3194:"QCL Ext Tests"/YesModal_Leave, corpus-pr3194:"QCL Ext Tests"/Plain_Leave).
+    /// run (corpus-pr3194:"QCL Ext Tests"/YesModal_Leave, corpus-pr3194:"QCL Ext Tests"/Plain_Leave). An earlier close of the
+    /// page at which a trigger raised is not measured on these pages.
     pub(super) fn ext_query_close_served(&self, st: &St) -> bool {
-        let served = self.ext_query_close_only(st) && self.handler_calls_measured(st) && self.request_veto_measured(st);
+        let close = st.borrow().close.clone();
+        let served = !close.query_message_delivered()
+            && close.failed_query_code().is_none()
+            && self.ext_query_close_only(st)
+            && self.handler_calls_measured(st)
+            && self.request_veto_measured(st);
         if served {
             assume(Assumption::RequestPageQueryCloseFalseHandler);
         }
