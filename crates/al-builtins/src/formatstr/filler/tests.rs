@@ -58,17 +58,45 @@ fn only_a_changed_answer_is_marked() {
     }
 }
 
-/// Shapes without a cell keep the refusal: a DateTime, 0T, other elements, two fillers in a row, a text longer than its width.
+/// The rule for a Date and a Time: numbers pad on the left, names on the right, `#` centers, a text that does not fit
+/// stays as the element writes it.
+#[test]
+fn a_filler_pads_a_date_or_time_element() {
+    for (v, template, expected) in [
+        (&date(), "<Year,4><Filler Character,*>", "**16"),
+        (&date(), "<Quarter,3><Filler Character,#>|", "#1#|"),
+        (&date(), "<Day,4><Filler Character,#>|", "#5##|"),
+        (&date(), "<Month Text,3><Filler Character,*>|", "Mar|"),
+        (&date(), "<Month Text,7><Filler Character,#>|", "March##|"),
+        (&date(), "<Month><Filler Character,0>|", "3|"),
+        (&time(), "<Seconds,4><Filler Character, >|", "   7|"),
+    ] {
+        let (r, hit) = fmt(v, template);
+        assert_eq!(r.unwrap(), expected, "{template}");
+        assert!(hit, "{template}");
+    }
+}
+
+/// A second `<Integer,N>` was padded with the filler behind the first one before, so a changed text is marked.
+#[test]
+fn a_second_integer_that_changed_is_marked() {
+    let d = Value::Decimal(rust_decimal::Decimal::new(12301, 2));
+    let (r, hit) = fmt(&d, "<Integer,6><Filler Character,0><Integer,6>|");
+    assert_eq!(r.unwrap(), "000123   123|");
+    assert!(hit);
+}
+
+/// Shapes without a cell keep the refusal: a DateTime, 0T, two fillers in a row, and `#` that pads before a further
+/// filler or on `<Thousands>` of 0.
 #[test]
 fn unmeasured_dates_and_times_are_refused() {
     let dt = Value::DateTime(i64::from(day_from_civil(2016, 3, 5) - 1) * 86_400_000 + 32_707_001);
     for (v, template) in [
         (&dt, "<Day,4><Filler Character,*>"),
         (&Value::Time(0), "<Hours24,4><Filler Character,*>"),
-        (&date(), "<Year,4><Filler Character,*>"),
         (&date(), "<Day,4><Filler Character,#><Filler Character,*>"),
-        (&date(), "<Month Text,3><Filler Character,*>"),
-        (&time(), "<Seconds,4><Filler Character,*>"),
+        (&date(), "<Day,3><Filler Character,#><Day,4><Filler Character,#>"),
+        (&time(), "<Thousands,4><Filler Character,#>"),
     ] {
         let (r, hit) = fmt(v, template);
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{template}: {r:?}");

@@ -10,7 +10,7 @@
 //!
 //! Text values have their own rule (`text_codes`, `text_template`).
 
-use super::Numeric;
+use super::{Numeric, second_dec};
 use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
@@ -65,12 +65,12 @@ pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric, diffe
         _ => part.clone(),
     };
     // `<Integer,N>` with its own filler is pinned (corpus:"LT P86 Format Decimal"/Str_Mid_3 `s23`, `s24`); it is assumed
-    // only where a filler of another element stands behind it.
+    // only where the text differs from the one with the last filler behind the first `<Integer>` code of the string.
     let pinned = match name {
         "Integer" => pad_left(
             part.trim_start_matches(' '),
             width,
-            last_behind(pieces, i).unwrap_or(' '),
+            behind_first_integer(pieces).unwrap_or(' '),
         ),
         _ => part,
     };
@@ -86,9 +86,12 @@ pub(super) fn mark(differs: bool) {
     }
 }
 
-/// The last filler anywhere behind the element at `i`.
-fn last_behind(pieces: &Pieces, i: usize) -> Option<char> {
-    pieces[i + 1..]
+/// The last filler anywhere behind the first `<Integer>` or `<Integer,N>` code.
+fn behind_first_integer(pieces: &Pieces) -> Option<char> {
+    let first = pieces
+        .iter()
+        .position(|(code, t)| *code && (*t == "Integer" || t.starts_with("Integer,")))?;
+    pieces[first + 1..]
         .iter()
         .rev()
         .filter(|(is_code, _)| *is_code)
@@ -110,21 +113,52 @@ fn measured_moment(v: &Value) -> bool {
     matches!(v, Value::Date(..)) || matches!(v, Value::Time(t) if *t != 0)
 }
 
+const DATE_ELEMENTS: [&str; 11] = [
+    "Day",
+    "Month",
+    "Month Text",
+    "Year",
+    "Year4",
+    "Week",
+    "Weekday",
+    "Weekday Text",
+    "Quarter",
+    "Week Year",
+    "Week Year4",
+];
+
+const TIME_ELEMENTS: [&str; 7] = [
+    "Hours24",
+    "Hours12",
+    "Minutes",
+    "Seconds",
+    "Second dec",
+    "Thousands",
+    "AM/PM",
+];
+
 /// The elements of a Date or Time measured with a filler: the name, and the width if it has one.
 fn moment_element<'a>(v: &Value, text: &'a str) -> Option<(&'a str, Option<usize>)> {
     let (name, width) = match text.split_once(',') {
-        Some((name, w)) => (name, Some(w.parse().ok()?)),
+        Some((name, w)) => (name, Some(w.parse().ok().filter(|w| *w > 0)?)),
         None => (text, None),
     };
     let measured = measured_moment(v)
-        && match (v, width) {
-            (Value::Date(..), Some(_)) => matches!(name, "Day" | "Month" | "Year4" | "Month Text"),
-            (Value::Date(..), None) => name == "Day",
-            (Value::Time(_), Some(_)) => matches!(name, "Hours24" | "Minutes"),
-            (Value::Time(_), None) => name == "Hours24",
-            _ => false,
+        && match v {
+            Value::Date(..) => DATE_ELEMENTS.contains(&name),
+            _ => TIME_ELEMENTS.contains(&name),
         };
     measured.then_some((name, width))
+}
+
+/// Whether the caller reads a `<Filler Character,0>` behind the element `text` itself, with a pinned result
+/// (corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1, corpus:"LT DtT Format"/QR_Time_Format_StampStrings).
+fn caller_pads_zero(v: &Value, text: &str) -> bool {
+    matches!(
+        text,
+        "Hours24,2" | "Hours12,2" | "Minutes,2" | "Seconds,2" | "Day,2" | "Month,2" | "Year4" | "Year,2"
+    ) || matches!(v, Value::Date(..)) && ["Day,", "Month,", "Year4,", "Year,"].iter().any(|p| text.starts_with(p))
+        || matches!(v, Value::Time(_)) && second_dec::without_width(text)
 }
 
 /// The one filler of the Date or Time element at `i`; two in a row are not measured there.
@@ -134,38 +168,47 @@ fn of_moment(pieces: &Pieces, i: usize) -> Option<char> {
     (!another).then_some(c)
 }
 
-/// The Date or Time element at `i` padded with its filler. `None`: not measured. `unpadded` gives the text of an element
-/// without a width.
+/// The Date or Time element at `i` padded with its filler. `None`: not measured, or read by the caller. `render` gives
+/// the text of a code as the string without the filler writes it.
+///
+/// The measured rule: the element's text without a width is padded to the width, names, `<AM/PM>` and `<Second dec>` on
+/// the right, numbers on the left, and `#` centers a number (the odd character goes behind). A text that does not fit
+/// stays as the element writes it with that width.
 pub(super) fn moment(
     v: &Value,
     pieces: &Pieces,
     i: usize,
-    unpadded: impl FnOnce(&str) -> Result<String, String>,
+    render: impl Fn(&str) -> Result<String, String>,
 ) -> Option<Result<String, String>> {
     let c = of_moment(pieces, i)?;
     let (name, width) = moment_element(v, pieces[i].1)?;
-    // `0` after these is pinned and read by the caller (corpus:"LT AJ Scalars"/Format_FillerCharacter_OnDate_1,
-    // corpus:"LT DtT Format"/QR_Time_Format_StampStrings).
-    if c == '0' && (width == Some(2) || width.is_some() && matches!(v, Value::Date(..)) && name != "Month Text") {
+    if c == '0' && caller_pads_zero(v, pieces[i].1) {
         return None;
     }
-    let text = match unpadded(name) {
+    let text = match render(name) {
         Ok(text) => text,
         Err(e) => return Some(Err(e)),
     };
     let width = width.unwrap_or(0);
-    // A text longer than its width is not measured with a filler.
-    if width > 0 && text.chars().count() > width {
+    let length = text.chars().count();
+    if width > 0 && length > width {
+        assume(Assumption::FormatFillerElement);
+        return Some(render(pieces[i].1));
+    }
+    let pad = width.saturating_sub(length);
+    // `#` that pads shows another text where a further filler follows, and on `<Thousands>` of 0: neither has a rule.
+    let another = pieces.iter().skip(i + 3).any(|(code, t)| *code && character(t).is_some());
+    if c == '#' && pad > 0 && (another || name == "Thousands" && text == "0") {
         return Some(Err(format!(
-            "a filler after `<{}>` that cuts its text (not pinned)",
+            "`<Filler Character,#>` that pads `<{}>` here (not pinned)",
             pieces[i].1
         )));
     }
     assume(Assumption::FormatFillerElement);
-    Some(Ok(if name == "Month Text" {
-        pad_right(&text, width, c)
-    } else {
-        pad_left(&text, width, c)
+    Some(Ok(match name {
+        "Month Text" | "Weekday Text" | "AM/PM" | "Second dec" => pad_right(&text, width, c),
+        _ if c == '#' => pad_right(&pad_left(&text, length + pad / 2, c), width, c),
+        _ => pad_left(&text, width, c),
     }))
 }
 
