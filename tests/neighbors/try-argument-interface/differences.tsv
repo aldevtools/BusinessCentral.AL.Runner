@@ -80,3 +80,6 @@ TAE Receiver Tests::Search_InUnset	ASSUMED unassigned-interface-read
 TAE Receiver Tests::Search_IndexOf	ASSUMED unassigned-interface-read
 TAE Receiver Tests::Search_LastIndexOf	ASSUMED unassigned-interface-read
 TAE Receiver Tests::Search_Remove	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Body	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_BodyStatement	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_BodyDropped	ASSUMED unassigned-interface-read

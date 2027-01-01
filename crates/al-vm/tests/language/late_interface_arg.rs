@@ -53,6 +53,26 @@ codeunit 50738 C
         exit(Seen + '|' + GetLastErrorText());
     end;
 
+    procedure SearchesInTheBodyOfATryFunction(): Text
+    var
+        Ok: Boolean;
+    begin
+        Ok := TrySearch();
+        Seen := Format(Ok) + '|' + GetLastErrorText();
+        asserterror TrySearch();
+        exit(Seen + '|' + GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TrySearch()
+    var
+        Squares: List of [Codeunit Square];
+        Square: Codeunit Square;
+        Found: Integer;
+    begin
+        Found := Squares.IndexOf(Square);
+    end;
+
     procedure LaterArgumentDivides(): Text
     var
         Shape: Interface IShape;
@@ -76,6 +96,13 @@ fn run(proc: &str) -> (String, bool) {
 fn a_list_of_codeunits_supports_no_search() {
     let error = "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavCodeunitHandle'.";
     assert_eq!(run("SearchesAListOfCodeunits"), (format!("No|{error}|{error}"), true));
+}
+
+/// corpus-pr3226:"TAE Codeunit Search Tests"/IndexOf_Empty_Body and IndexOf_Empty_BodyDropped, until they are pinned.
+#[test]
+fn a_search_in_the_body_of_a_try_function_raises_the_same() {
+    let error = "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavCodeunitHandle'.";
+    assert_eq!(run("SearchesInTheBodyOfATryFunction"), (format!("No|{error}|{error}"), true));
 }
 
 #[test]

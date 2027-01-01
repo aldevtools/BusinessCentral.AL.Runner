@@ -76,6 +76,45 @@ codeunit 77320 "NB TA Search Tests"
     end;
 
     [Test]
+    procedure Codeunits_Body()
+    var
+        Ok: Boolean;
+    begin
+        Ok := TrySearch(false);
+        Check(Ok);
+    end;
+
+    [Test]
+    procedure Codeunits_BodyStatement()
+    var
+        Ok: Boolean;
+    begin
+        Items.Add(Item);
+        Ok := TrySearch(true);
+        Check(Ok);
+    end;
+
+    [Test]
+    procedure Codeunits_BodyDropped()
+    begin
+        asserterror TrySearch(false);
+        if StrPos(GetLastErrorText(), 'NavCodeunitHandle') = 0 then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TrySearch(Statement: Boolean)
+    var
+        Found: Integer;
+    begin
+        if Statement then
+            Items.Remove(Item)
+        else
+            Found := Items.IndexOf(Item);
+        Ran := true;
+    end;
+
+    [Test]
     procedure TableExtension_Unset()
     var
         Row: Record "NB TA Ext Row";
