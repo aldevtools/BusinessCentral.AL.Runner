@@ -2122,8 +2122,8 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            // A stored row of a FactBox on a Create host stays unsaved and is not read again (`save_row_by`;
-            // corpus-pr3192:"RPM Create Part Typed Later"/X_F_HM, X_F_HMAC).
+            // A stored row of a FactBox on a Create host is not saved here (`save_row_by`). BC also keeps the edit shown
+            // (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM, X_F_HMAC); the part is still read again (al-runner issue 12845).
             let left_unsaved = !child.borrow().draft && self.started_factbox(&child);
             if pending && !left_unsaved && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;

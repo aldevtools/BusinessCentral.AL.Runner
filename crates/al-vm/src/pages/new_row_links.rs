@@ -53,7 +53,7 @@ impl Session {
     /// The value a link reads from field `field` of the unsaved row of `host` that started as `started`, by the type of the
     /// field and whether it is in the primary key:
     /// - outside the key, Code and Integer: the value the row holds (corpus-pr3192:"RPM Create Part Link"/NC_0, NI_0), a typed
-    ///   one too (corpus-pr3192:"RPM Create Part Typed Later"/H_D_H2, H_F_H2);
+    ///   one too (corpus-pr3214:"RPM Create Part Typed Later"/H_D_H2, H_F_H2);
     /// - Integer in the key: the value the row holds, a typed one too (corpus-pr3192:"RPM Create Part Key Start"/I_R, I_T);
     /// - Option or Enum in the key: the value the row started with, while nothing else was typed
     ///   (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart);
@@ -88,7 +88,7 @@ impl Session {
     /// the host is new or edited and not stored. A content part stores the host first, whatever the call; a part in the
     /// FactBoxes only at a write (`writes`, a SetValue) and at an action
     /// (corpus-pr3192:"RPM Create Part First Call", corpus-pr3192:"RPM Create Part Other Calls" and
-    /// corpus-pr3192:"RPM Create Part Typed Later"). It does so at a later call too, and after something was typed into the
+    /// corpus-pr3214:"RPM Create Part Typed Later"). It does so at a later call too, and after something was typed into the
     /// host. `Ok(true)`: the call was handled here; `Ok(false)`: another part, or a stored host whose edit the call saves.
     pub(super) fn call_on_started_part(
         &mut self,
@@ -152,13 +152,13 @@ impl Session {
     /// such a part, or a move no cell has, which goes the way of any other part.
     ///
     /// - First on the first row reads and saves nothing, also while that row holds a typed value
-    ///   (corpus-pr3192:"RPM Create Part Typed Later"/H_D_SV, H_F_SV).
+    ///   (corpus-pr3214:"RPM Create Part Typed Later"/H_D_SV, H_F_SV).
     /// - First off the untouched line New() started, and GoToKey onto another row, read the row twice and run
-    ///   OnAfterGetCurrRecord (corpus-pr3192:"RPM Create Part Typed Later"/H_D_NW, S_F_NW, S_F_GK).
+    ///   OnAfterGetCurrRecord (corpus-pr3214:"RPM Create Part Typed Later"/H_D_NW, S_F_NW, S_F_GK).
     /// - Last on a part in the FactBoxes does the same: it is not editable, so it has no blank line to pass
-    ///   (corpus-pr3192:"RPM Create Part Typed Later"/S_F_LA, S_L_LA). A content part passes it (`part_last_first`).
-    /// - Next on the last row of a FactBox answers No and reads nothing (corpus-pr3192:"RPM Create Part Typed Later"/X_F_NN,
-    ///   X_L_NN, X_F_UN, U_F_NX).
+    ///   (corpus-pr3214:"RPM Create Part Typed Later"/S_F_LA, S_L_LA). A content part passes it (`part_last_first`).
+    /// - Next on the last row of a FactBox answers No and reads nothing (corpus-pr3214:"RPM Create Part Typed Later"/X_F_NN,
+    ///   X_L_NN, X_F_UN, U_F_SVNX).
     pub(super) fn started_part_move(
         &mut self,
         st: &St,

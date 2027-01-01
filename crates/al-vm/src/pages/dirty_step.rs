@@ -423,7 +423,7 @@ impl Session {
                 let h = top.borrow();
                 h.open && h.mode == PageMode::New && h.dirty && !h.draft && h.cursor == Cursor::Row
             };
-            // A FactBox on a Create host leaves that edit until Close (corpus-pr3192:"RPM Create Part Typed Later"/H_F_NW).
+            // A FactBox on a Create host leaves that edit until Close (corpus-pr3214:"RPM Create Part Typed Later"/H_F_NW).
             if stored_new && !self.started_factbox(st) {
                 self.save_row(&top)?;
             }

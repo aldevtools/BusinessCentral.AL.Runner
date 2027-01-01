@@ -833,7 +833,7 @@ impl Session {
         }
         // BC shows what a SetValue wrote on a stored row of such a FactBox; Close and a move do not store it, an action of the
         // part or of the host does, also after a move that stayed on the row, so the edit stays pending
-        // (corpus-pr3192:"RPM Create Part Typed Later"/S_F_SV, U_F_SV, V_F_NX, V_F_AC, V_F_HA, X_F_PRAC, X_F_FIAC).
+        // (corpus-pr3214:"RPM Create Part Typed Later"/S_F_SV, U_F_SV, V_F_NX, V_F_AC, V_F_HA, X_F_PRAC, X_F_FIAC).
         if !action && self.started_factbox(st) {
             return Ok(None);
         }
