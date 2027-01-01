@@ -158,10 +158,11 @@ impl Session {
     pub(super) fn hold_changed_row(&mut self, st: &St, before: &mut RowBefore, m: PageMethod) -> Result<bool, Signal> {
         let watch = std::mem::replace(&mut self.pages.trigger_row, std::mem::take(&mut before.outer));
         let page_saved = st.borrow().saves_asked != before.saves_asked;
-        if !page_saved && !self.trigger_changed_row(st, before) {
+        let changed = self.trigger_changed_row(st, before);
+        if !page_saved && !changed {
             return Ok(self.shown_changed_row(st)?.is_some());
         }
-        let next = match self.trigger_changed_row(st, before) {
+        let next = match changed {
             true => self.row_after_trigger(st, before, watch.modified, page_saved, m)?,
             false => None,
         };
@@ -355,8 +356,9 @@ impl Session {
         if WALKS.iter().any(|t| self.declares(st, t)) || self.ext_declares(st, &WALKS) {
             return false;
         }
-        // OnQueryClosePage changes no answer of a Card, nor of a List that refuses the save (corpus-pr3198:"LT CRN Tests"/
-        // CS_Last_NextEnd, CX_Last_NextEnd, LR_GR3_Close). OnAfterGetCurrRecord: cards GSN, GRN and GXN.
+        // OnQueryClosePage changes no answer of a Card, nor of a List that refuses the save
+        // (corpus-pr3198:"LT CRN Tests"/CS_Last_NextEnd, CX_Last_NextEnd, LR_GR3_Close).
+        // OnAfterGetCurrRecord: cards GSN, GRN and GXN.
         if list
             && (self.declares(st, "onaftergetcurrrecord")
                 || rule != Rule::Refuses && self.declares(st, "onqueryclosepage"))
@@ -785,42 +787,33 @@ impl Session {
     /// saves it before any key (H4_C01_M_Mid_KeyOther, H4_C01_M_Edge_KeyMissing).
     pub(super) fn go_to_key_on_changed_row(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         self.refuse_key_after_dropped_value(st, key)?;
-        let held = self.shown_changed_row(st)?;
-        if held.is_none() {
+        let Some(held) = self.shown_changed_row(st)? else {
             let answer = self.page_go_to_key_captions(st, key)?;
             self.show_dropped_value(st);
             return Ok(answer);
-        }
+        };
         let list = self.is_list_page(st);
         let own = Self::same_key(&self.row_key(&self.page_rec(st))?, key);
         let first = self.on_first_list_row(st)?;
-        let rule = held.as_ref().map(|h| h.rule);
-        let shows = match &held {
-            Some(h) => h.rule == Rule::Shows || self.rows_show_held(st, h)?,
-            None => false,
-        };
+        let shows = held.rule == Rule::Shows || self.rows_show_held(st, &held)?;
         if own && first && !shows {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(Value::Boolean(true));
         }
         // H6_L09_Held_KeyOther.
-        if rule == Some(Rule::Refuses) {
+        if held.rule == Rule::Refuses {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             self.refuse_move(st)?;
             return self.held_row_found(own);
         }
-        match held {
-            Some(h) if !list && h.is_stored && self.second_save_runs_no_code(st)? => {
-                st.borrow_mut().changed_row = None;
-            }
-            Some(h) if h.rule == Rule::Saves && (own || !list) => {
-                assume(Assumption::PageKeepsRowOfControlTrigger);
-                Self::save_changed_row_now(st);
-            }
-            // `rows_show_held`: the row's own key answers from the rows of the page, the row stays held.
-            Some(_) if own && first && rule != Some(Rule::Shows) => {}
-            Some(_) => self.let_go_of_changed_row(st)?,
-            None => {}
+        if !list && held.is_stored && self.second_save_runs_no_code(st)? {
+            st.borrow_mut().changed_row = None;
+        } else if held.rule == Rule::Saves && (own || !list) {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            Self::save_changed_row_now(st);
+        } else if !(own && first && held.rule != Rule::Shows) {
+            // Otherwise (`rows_show_held`) the row's own key answers from the rows of the page and the row stays held.
+            self.let_go_of_changed_row(st)?;
         }
         self.page_go_to_key_captions(st, key)
     }
