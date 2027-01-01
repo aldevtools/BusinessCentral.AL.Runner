@@ -29,42 +29,31 @@ impl Session {
         fields: &[usize],
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        if asked.is_none() || child.borrow().dirty {
+        // Whether the host stands on another row than at the part's last read, however it got there (a move, a walk, a
+        // filter, an action that moved `Rec`).
+        let moved = if self.has_source(host) {
+            let rec = self.page_rec(host);
+            let table = self.table(&rec)?;
+            let host_key = table.primary_key(&rec.borrow().fields);
+            child
+                .borrow_mut()
+                .host_key_read
+                .replace(host_key.clone())
+                .is_some_and(|read| !Self::same_values(&read, &host_key))
+        } else {
+            false
+        };
+        if (asked.is_none() && !moved) || child.borrow().dirty {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        let same = {
-            let rec = self.page_rec(child);
-            // A `field()` entry into a FlowFilter carries the host's filter, in any form: compared as a filter.
-            let facts = &self.engine.field_facts[self.table(&rec)?.object as usize];
-            let carries_filter = |field: usize| {
-                facts[field].class == ir::FieldClass::FlowFilter
-                    && link
-                        .entries
-                        .iter()
-                        .any(|e| matches!(e, LinkEntry::Field(pf, _) if *pf == field))
-            };
-            let r = rec.borrow();
-            let old: Vec<&FieldFilter> = r
-                .filters
-                .iter()
-                .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                .collect();
-            old.len() == fresh.len()
-                && old.iter().zip(fresh).all(|(a, b)| {
-                    a.field == b.field
-                        && match (&a.expr, &b.expr) {
-                            (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                    && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                            }
-                            // Both name no row: the Provider still passes none.
-                            (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
-                            (x, y) => carries_filter(a.field) && crate::records::same_expr(x, y),
-                        }
-                })
-        };
-        let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        let same = self.same_link_filters(child, link, fresh, fields)?;
+        let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
+        // (`no_source_part_row_triggers.rs`).
+        if !keeps && same && moved {
+            child.borrow_mut().read_at_unchanged_link = true;
+        }
         // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
         // Previous (find-records parts) or with `Some(true)` (Provider).
         // A find-records part is the other caller's even when another page's move runs.
@@ -80,6 +69,67 @@ impl Session {
             self.note_link_read(child)?;
         }
         Ok(keeps)
+    }
+
+    /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
+    fn same_link_filters(
+        &mut self,
+        child: &St,
+        link: &ir::PartLink,
+        fresh: &[FieldFilter],
+        fields: &[usize],
+    ) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        // A `field()` entry into a FlowFilter carries the host's filter, in any form: compared as a filter.
+        let facts = &self.engine.field_facts[self.table(&rec)?.object as usize];
+        let carries_filter = |field: usize| {
+            facts[field].class == ir::FieldClass::FlowFilter
+                && link
+                    .entries
+                    .iter()
+                    .any(|e| matches!(e, LinkEntry::Field(pf, _) if *pf == field))
+        };
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = r
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        Ok(old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
+                        (x, y) => carries_filter(a.field) && crate::records::same_expr(x, y),
+                    }
+            }))
+    }
+
+    /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
+    /// has, outside the shape that leaves it alone: it would then run triggers BC may not.
+    pub(super) fn will_reread_unchanged_link(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let read = child.borrow().host_key_read.clone();
+        let Some(read) = read else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let host_key = table.primary_key(&rec.borrow().fields);
+        if Self::same_values(&read, &host_key) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        Ok(self.same_link_filters(child, link, &fresh, &fields)?
+            && !self.goto_record_link_shape(host, control, child)?)
     }
 
     /// Notes the state of `child`'s table: its link is about to make the part read its rows.

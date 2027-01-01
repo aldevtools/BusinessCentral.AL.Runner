@@ -44,15 +44,37 @@ codeunit 50101 "SP Log"
     SingleInstance = true;
     var Log: Text; Row: Record "SP Row";
     procedure Add(Entry: Text) begin Log += Entry + ';'; end;
+    procedure Take(var Number: Integer) begin Log += Format(Number); end;
     procedure AddTwice(Entry: Text) begin Add(Entry); Add(Entry); end;
     procedure CountRows() begin Log += Format(Row.Count()); end;
     procedure Again(Entry: Text) begin Add(Entry); if Entry = '' then Again('x'); end;
     procedure Endless(Run: Boolean): Boolean begin exit(Run); end;
 }}
+table 50120 "SP Line" {{ fields {{ field(1; Seq; Integer) {{ AutoIncrement = true; }} field(2; Line; Text[250]) {{ }} }} keys {{ key(PK; Seq) {{ }} }} }}
+codeunit 50121 "SP Trace"
+{{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean; Held: Record "SP Line"; Nested: List of [List of [Text]];
+    procedure Add(Line: Text)
+    var Entry: Record "SP Line";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, MaxStrLen(Entry.Line));
+            Entry.Insert();
+        end;
+    end;
+    procedure AddRunTrigger(Line: Text) var Entry: Record "SP Line"; begin Entry.Line := Line; Entry.Insert(true); end;
+    procedure AddHeld(Line: Text) begin Clear(Held); Held.Line := Line; Held.Insert(); end;
+    procedure AddFound() var Entry: Record "SP Line"; begin if Entry.FindLast() then; Lines.Add(Entry.Line); end;
+    procedure AddNested() begin Nested.Add(Lines); end;
+}}
 codeunit 50102 "SP Own"
 {{
-    var Log: Text;
+    var Log: Text; Lines: List of [Text];
     procedure Add(Entry: Text) begin Log += Entry; end;
+    procedure AddLine(Entry: Text) begin Lines.Add(Entry); end;
+    procedure AddRow(Entry: Text) var Row: Record "SP Line"; begin Row.Line := Entry; Row.Insert(); end;
 }}
 page 50103 "SP Part"
 {{
@@ -60,7 +82,7 @@ page 50103 "SP Part"
     layout {{ area(Content) {{ repeater(R) {{ field(Id; Rec.Id) {{ }} }} }} }}
     trigger OnQueryClosePage(CloseAction: Action): Boolean begin {query} end;
     trigger OnClosePage() begin {close} end;
-    var SLog: Codeunit "SP Log"; Own: Codeunit "SP Own"; Counter: Integer;
+    var SLog: Codeunit "SP Log"; Own: Codeunit "SP Own"; Counter: Integer; Trace: Codeunit "SP Trace"; Mine: List of [Text];
     {members}
 }}
 page 50104 "SP Other"
@@ -133,6 +155,85 @@ fn close_code_that_cannot_tell_the_instances_apart_is_not_flagged() {
     assert!(!flagged(&condition), "a condition over a SingleInstance codeunit");
 }
 
+/// The shared log of the corpus ("SH Trace", codeunit 53001): a list of a SingleInstance codeunit, and a row of a log table.
+#[test]
+fn close_code_that_appends_to_a_shared_log_is_not_flagged() {
+    let appends = Part {
+        query: "Trace.Add('q(' + Format(CloseAction) + ')'); exit(true);",
+        close: "Trace.Add('c');",
+        ..PLAIN
+    };
+    assert!(!flagged(&appends), "fixed texts to a list and a log table");
+}
+
+#[test]
+fn a_log_that_can_tell_the_instances_apart_is_flagged() {
+    let closes = |close| Part { close, ..PLAIN };
+    let cases = [
+        ("a log line with Rec", closes("Trace.Add(Format(Rec.Id));")),
+        ("a list of the page", closes("Mine.Add('c');")),
+        ("a list of a codeunit of the page", closes("Own.AddLine('c');")),
+        ("a row of a codeunit of the page", closes("Own.AddRow('c');")),
+        ("an insert that runs the trigger", closes("Trace.AddRunTrigger('c');")),
+        ("a record the log keeps", closes("Trace.AddHeld('c');")),
+        ("a row that is read", closes("Trace.AddFound();")),
+        ("a list of lists", closes("Trace.AddNested();")),
+        (
+            "a subscriber of the insert",
+            Part {
+                close: "Trace.Add('c');",
+                objects: r#"codeunit 50106 "SP Sub" {
+                [EventSubscriber(ObjectType::Table, Database::"SP Line", 'OnAfterInsertEvent', '', false, false)]
+                local procedure OnInserted(var Rec: Record "SP Line") begin end; }"#,
+                ..PLAIN
+            },
+        ),
+    ];
+    let unflagged: Vec<&str> = cases
+        .iter()
+        .filter_map(|(what, part)| (!flagged(part)).then_some(*what))
+        .collect();
+    assert_eq!(unflagged, Vec::<&str>::new());
+}
+
+/// The `Rec` of a subscriber of a close event is the record of the instance, not a record of the log.
+#[test]
+fn a_subscriber_of_the_log_that_uses_its_record_parameter_is_flagged() {
+    let events = [
+        (
+            "OnQueryClosePageEvent",
+            r#"var Rec: Record "SP Row"; var AllowClose: Boolean"#,
+        ),
+        ("OnClosePageEvent", r#"var Rec: Record "SP Row""#),
+    ];
+    let bodies = [
+        "Lines.Add(Format(Rec.Id));",
+        "Entry.Line := Format(Rec.Id); Entry.Insert();",
+        "Rec.Host := 1;",
+        "if Never then Rec.Insert();",
+    ];
+    let mut unflagged = Vec::new();
+    for (event, signature) in events {
+        for body in bodies {
+            let objects = format!(
+                r#"codeunit 50106 "SP Sub" {{
+                SingleInstance = true;
+                var Lines: List of [Text]; Never: Boolean;
+                [EventSubscriber(ObjectType::Page, Page::"SP Part", '{event}', '', false, false)]
+                local procedure OnEvent({signature}) var Entry: Record "SP Line"; begin {body} end; }}"#
+            );
+            let part = Part {
+                objects: objects.leak(),
+                ..PLAIN
+            };
+            if !flagged(&part) {
+                unflagged.push((event, body));
+            }
+        }
+    }
+    assert_eq!(unflagged, Vec::<(&str, &str)>::new());
+}
+
 #[test]
 fn close_code_that_uses_anything_else_is_flagged() {
     let closes = |close| Part { close, ..PLAIN };
@@ -161,6 +262,8 @@ fn close_code_that_uses_anything_else_is_flagged() {
         ("CurrPage", closes("SLog.Add(CurrPage.Caption());")),
         ("a page variable read", closes("SLog.Add(Format(Counter));")),
         ("a page variable written", closes("Counter := 1;")),
+        ("a page variable as a var parameter", closes("SLog.Take(Counter);")),
+        ("a field of Rec as a var parameter", closes("SLog.Take(Rec.Id);")),
         ("a filter of the page", closes("SLog.Add(Rec.GetFilters());")),
         ("a codeunit of the page", closes("Own.Add('c');")),
         ("a database read in a followed procedure", closes("SLog.CountRows();")),
