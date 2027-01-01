@@ -436,7 +436,13 @@ impl Session {
         let plain_view = {
             let rec = self.page_rec(st);
             let r = rec.borrow();
-            r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.key == 0 && r.ascending && !r.temporary
+            !st.borrow().link_flow_unfiltered
+                && r.filters.is_empty()
+                && r.marks.is_empty()
+                && !r.marked_only
+                && r.key == 0
+                && r.ascending
+                && !r.temporary
         };
         if !plain_view
             || !last_statement_of(body_of(asserted), self.call_stack[asserted].pos)
