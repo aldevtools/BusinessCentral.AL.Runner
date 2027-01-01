@@ -1255,7 +1255,7 @@ impl Session {
         };
         let probe = {
             let r = rec.borrow();
-            let mut p = r.clone();
+            let mut p = r.working_copy();
             p.fields = row.to_vec().into();
             p.temporary = false;
             p.auto_calc.clear();
