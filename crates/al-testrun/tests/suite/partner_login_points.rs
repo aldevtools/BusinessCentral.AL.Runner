@@ -162,7 +162,9 @@ fn a_login_between_two_steps() {
     let stores = "IsolatedStorage.Set('Stage', 'between')";
     let counts = "if IsolatedStorage.Contains('Seen') then IsolatedStorage.Set('Again', '1')
         else IsolatedStorage.Set('Seen', '1')";
-    let login = |at: &str, does: &str| format!("if {at} then begin {does}; end; IsolatedStorage.Set('Any', '1');");
+    // `At` makes the test session's login change an entry, which it has to for the codeunit to be judged here.
+    let at_login = "IsolatedStorage.Set('At', Format(CurrentDateTime(), 0, 9));";
+    let login = |at: &str, does: &str| format!("if {at} then begin {does}; end; {at_login}");
     // After Company-Initialize.
     let after_init = "C.Get('INIT') and not R.Get('SETUP')";
     let main = |stage: &str| format!("{} {}", installs(60950, "SETUP"), reads(stage));
