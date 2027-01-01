@@ -768,6 +768,41 @@ codeunit 97105 "NB MDD Tests"
         Done(Format(Old.Content.HasValue()));
     end;
 
+    // Main's answer: the OnDelete trigger clears a holder in another table, and no row holds the Media at the delete.
+    [Test]
+    procedure DeleteWhoseTriggerClearsAHolderInAnotherTable()
+    var
+        Row: Record "NB MDD Trigger";
+        Holder: Record "NB MDD Plain";
+    begin
+        Plain(Holder, 1);
+        Row."No." := 1;
+        Row.Content := Holder.Content;
+        Row.Insert();
+        Seen.Reset();
+        Row.Delete(true);
+        Done(Seen.Get() + Format(Row.Content.HasValue()));
+    end;
+
+    // Main's answer: a row of a platform table.
+    [Test]
+    procedure PlatformRowDeleteWithEvent()
+    var
+        Row: Record "Tenant Report Layout";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+    begin
+        Row."Report ID" := Report::"NB MDD Report";
+        Row.Name := 'NB';
+        Row."Layout Format" := Row."Layout Format"::Custom;
+        Stream(InS, Temp, 'l');
+        Row.Layout.ImportStream(InS, 'a.txt');
+        Row.Insert();
+        Seen.Reset();
+        Row.Delete(true);
+        Done(Seen.Get() + Format(Row.Layout.HasValue()));
+    end;
+
     // Last: it was refused on an earlier head, and a refusal marks every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()
@@ -781,5 +816,34 @@ codeunit 97105 "NB MDD Tests"
         Second.Modify();
         Row.Delete(true);
         Done(Seen.Get());
+    end;
+}
+
+// One test in a codeunit of its own, since a refusal marks every test after it.
+codeunit 97116 "NB MDD Refused Tests"
+{
+    Subtype = Test;
+
+    // Main refuses the Delete. The head refuses the RecordRef clear of the last holder, which it does not serve.
+    [Test]
+    procedure SharedSetDeleteWithNestedRecordRefClear()
+    var
+        Row: Record "NB MDD Nested Set";
+        Second: Record "NB MDD Nested Set";
+        Temp: Record "NB MDD Blob";
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Temp.Data.CreateOutStream(OutS);
+        OutS.WriteText('s');
+        Temp.Data.CreateInStream(InS);
+        Row."No." := 1;
+        Row.Pics.ImportStream(InS, 'p');
+        Row.Insert();
+        Second."No." := 2;
+        Second.Pics := Row.Pics;
+        Second.Insert();
+        Row.Delete(true);
+        Error('%1', Row.Pics.Count());
     end;
 }

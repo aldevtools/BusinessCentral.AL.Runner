@@ -179,6 +179,77 @@ codeunit 97112 "NB MDD Nested Clear"
     end;
 }
 
+// The delete event of row 1 clears, through a RecordRef, the MediaSet of row 2, which holds the same one.
+table 97113 "NB MDD Nested Set"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Pics; MediaSet) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 97115 "NB MDD Nested Set Clear"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Nested Set", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "NB MDD Nested Set")
+    var
+        Second: Record "NB MDD Nested Set";
+        Ref: RecordRef;
+    begin
+        if Rec."No." <> 1 then
+            exit;
+        Second.Get(2);
+        Clear(Second.Pics);
+        Ref.GetTable(Second);
+        Ref.Modify();
+    end;
+}
+
+// The OnDelete trigger clears the Media of a row of another table, which holds the same one.
+table 97114 "NB MDD Trigger"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Content; Media) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+
+    trigger OnDelete()
+    var
+        Holder: Record "NB MDD Plain";
+    begin
+        Holder.Get(1);
+        Clear(Holder.Content);
+        Holder.Modify();
+    end;
+}
+
+// A row of Tenant Report Layout needs the report it belongs to.
+report 97118 "NB MDD Report"
+{
+}
+
+codeunit 97117 "NB MDD More Events"
+{
+    var
+        Seen: Codeunit "NB MDD Seen";
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Trigger", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterTrigger(var Rec: Record "NB MDD Trigger")
+    begin
+        Seen.Add('d' + Format(Rec.Content.HasValue()) + ';');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Tenant Report Layout", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterPlatformRow(var Rec: Record "Tenant Report Layout")
+    begin
+        Seen.Add('d' + Format(Rec.Layout.HasValue()) + ';');
+    end;
+}
+
 // Delete and Modify events that read no media, unless a test asks for the Tenant Media count.
 table 97106 "NB MDD Silent"
 {
