@@ -18,6 +18,7 @@
 //! leaves without the note: Y48FindOrphans.al:412 `FO_ClearedField` pins that.
 
 use super::delete_all_media::{MediaHeld, StatementMedia, media_fields};
+use super::sql_range::ModifyCaller;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -203,22 +204,25 @@ impl Session {
         cx: &al_data::AccessContext,
         t: &TableDef,
         rec: &Rec,
-        old: &[Value],
+        old: Option<&[Value]>,
         row: &[Value],
-        of_record_statement: bool,
+        caller: ModifyCaller,
     ) -> Result<PendingMedia, Signal> {
         let mut pending = PendingMedia {
             by_modify: true,
             ..Default::default()
         };
         let (media, sets) = media_fields(t);
+        let Some(old) = old else {
+            return Ok(pending);
+        };
         if rec.borrow().temporary || (media.is_empty() && sets.is_empty()) {
             return Ok(pending);
         }
         let app_table = self.engine.program.objects[t.object as usize]
             .id
             .is_some_and(|id| id < 2_000_000_000);
-        let measured = of_record_statement && app_table && rec.borrow().company.is_none();
+        let measured = caller == ModifyCaller::Statement && app_table && rec.borrow().company.is_none();
         let (was, now) = (MediaHeld::of_row(t, old), MediaHeld::of_row(t, row));
         for (i, id) in was.media {
             match now.media.iter().find(|(n, _)| *n == i) {

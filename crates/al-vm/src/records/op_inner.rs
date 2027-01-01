@@ -850,13 +850,8 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
-                        let let_go = match stored_row.as_deref() {
-                            Some(old) => {
-                                let statement = caller == ModifyCaller::Statement;
-                                self.media_let_go_by_modify(&cx, &t, rec, old, &row, statement)?
-                            }
-                            None => Default::default(),
-                        };
+                        let old = stored_row.as_deref();
+                        let let_go = self.media_let_go_by_modify(&cx, &t, rec, old, &row, caller)?;
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename
                         // (corpus:"Test Blob Rename Isolation"/TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue);
                         // one written after the Insert and never modified does.
