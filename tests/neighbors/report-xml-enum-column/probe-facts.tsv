@@ -14,3 +14,9 @@ member kind	captioned	corpus-pr3236:"LT RXE Column Tests"/VariableSourcesWriteTh
 member kind	empty caption	corpus-pr3236:"LT RXE Column Tests"/OwnItemFieldWritesTheCaption
 member kind	unknown ordinal	corpus-pr3236:"LT RXE Column Tests"/ParenthesizedTernaryAndProcedureFieldsWriteTheMemberName
 member kind	extension member	corpus-pr3236:"LT RXE Column Tests"/ParenthesizedTernaryAndProcedureFieldsWriteTheMemberName
+column source	own table procedure	corpus-pr3236:"LT RXE Column Tests"/OwnTableProcedureWritesTheMemberName
+column source	own item field in other casing	corpus-pr3236:"LT RXE Column Tests"/OwnFieldInOtherCasingAndFromATableExtensionWritesTheCaption
+column source	own table extension field	corpus-pr3236:"LT RXE Column Tests"/OwnFieldInOtherCasingAndFromATableExtensionWritesTheCaption
+column owner	report extension	corpus-pr3236:"LT RXE Column Tests"/ReportExtensionColumnsFollowTheSameRule
+column owner	report extension data item	corpus-pr3236:"LT RXE Column Tests"/DataItemOfAReportExtensionFollowsTheSameRule
+member kind	blank or empty name	corpus-pr3236:"LT RXE Column Tests"/EmptyAndBlankMemberNamesAreWrittenAsTheyAre
