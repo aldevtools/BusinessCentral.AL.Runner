@@ -1746,14 +1746,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    let v = crate::blob_transfer::moved(
-                        Some(&rec.borrow().fields[pos]),
-                        v,
-                        crate::blob_transfer::BlobMove::Validate,
-                        crate::blob_transfer::Holder::Other,
-                        || crate::blob_transfer::FieldKind::Plain,
-                    )?;
-                    self.write_validated(rec, pos, v);
+                    self.write_validated_moved(rec, pos, v)?;
                 }
                 let (xrec, nest) =
                     self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);

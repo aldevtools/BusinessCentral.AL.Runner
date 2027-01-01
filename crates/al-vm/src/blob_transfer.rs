@@ -1291,6 +1291,24 @@ fn refused_before(how: BlobMove, s: &Source) -> bool {
 }
 
 impl Session {
+    /// [`Session::write_validated`] of the value a Validate moves into field `pos` ([`BlobMove::Validate`]).
+    pub(crate) fn write_validated_moved(
+        &self,
+        rec: &Rc<RefCell<RecordState>>,
+        pos: usize,
+        v: Value,
+    ) -> Result<(), Signal> {
+        let v = moved(
+            Some(&rec.borrow().fields[pos]),
+            v,
+            BlobMove::Validate,
+            Holder::Other,
+            || FieldKind::Plain,
+        )?;
+        self.write_validated(rec, pos, v);
+        Ok(())
+    }
+
     /// What record state `r` is as the source of a move ([`Holder::of`] with the session's commit count).
     pub(crate) fn holder(&self, r: &RecordState) -> Holder {
         Holder::of(r, self.commits)
