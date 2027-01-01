@@ -51,8 +51,6 @@ pub struct StartedOpen {
     unknown: std::rc::Rc<UnknownState>,
     /// Where the running session is in the chain of sessions that started each other.
     pub(crate) chain: crate::bgsession::Chain,
-    /// What the opens of the sessions the codeunit started changed ([`Session::changed_by_started_opens`]).
-    changed: UnknownState,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
@@ -100,8 +98,6 @@ struct Before {
     /// What the test read so far: what an undone open read does not count.
     watch: al_data::memory::WatchSaved,
     storage_calls: crate::StorageCalls,
-    /// What earlier opens changed: a session inside this open adds what its own open changed, and an undo takes that back.
-    changed: UnknownState,
     /// Whole, not the save's ids: an undone cancellation leaves no restored task (`task-cancel-rolled-back`).
     tasks: crate::tasks::Tasks,
 }
@@ -180,13 +176,6 @@ impl Session {
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
     pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
         self.started_open.plan = plan.into();
-        self.started_open.changed = Default::default();
-    }
-
-    /// The tables, sequences and isolated storage keys the company opens of the sessions started since
-    /// [`Session::set_started_open`] changed.
-    pub fn changed_by_started_opens(&self) -> &UnknownState {
-        &self.started_open.changed
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.
@@ -220,7 +209,6 @@ impl Session {
             trigger_setups: self.trigger_setups_asked(),
             watch: self.store.watch_save(),
             storage_calls,
-            changed: self.started_open.changed.clone(),
             tasks: self.tasks.clone(),
         };
         let unknown = self.started_open.unknown.clone();
@@ -303,10 +291,6 @@ impl Session {
             self.started_open.asks = asks | marks;
         }
         self.mark_tables_changed_since(counter, marks);
-        let changed = self.store.tables_changed_since(counter);
-        self.started_open.changed.tables.extend(changed);
-        let changed = self.storage_differs(&before.isolated_storage, &before.sequences);
-        self.started_open.changed.storage.merge(&changed);
         if self.isolated_storage != before.isolated_storage {
             self.store.write_kept(KeptState::IsolatedStorage, marks);
         }
@@ -383,7 +367,6 @@ impl Session {
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
         self.add_storage_calls(&before.storage_calls);
-        self.started_open.changed = before.changed;
         self.demo_written.put_back(demo_written);
         self.tasks = before.tasks;
         self.media

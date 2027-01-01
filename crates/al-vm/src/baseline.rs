@@ -602,41 +602,25 @@ impl Session {
 
     /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
     pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
-        self.storage_differs(&start.isolated_storage, &start.sequences)
-    }
-
-    /// What differs from the stores `isolated` and `sequences`.
-    pub(crate) fn storage_differs(
-        &self,
-        isolated: &std::collections::HashMap<(String, String), (String, bool, bool)>,
-        sequences: &std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    ) -> crate::StorageSet {
         let mut kinds = StorageKinds::NONE;
-        if self.isolated_storage != *isolated {
+        if self.isolated_storage != start.isolated_storage {
             kinds = kinds.with(StorageKind::IsolatedStorage);
         }
-        if self.sequences != *sequences {
+        if self.sequences != start.sequences {
             kinds = kinds.with(StorageKind::Sequences);
         }
         crate::StorageSet::new(
             kinds,
-            crate::SeqScope::Keys(self.sequence_keys_from(sequences)),
-            crate::storage_kind::iso_slots_differ(isolated, &self.isolated_storage),
+            crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+            crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
         )
     }
 
     /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
     /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
     pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
-        self.sequence_keys_from(&start.sequences)
-    }
-
-    fn sequence_keys_from(
-        &self,
-        start: &std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    ) -> std::collections::BTreeSet<(String, String)> {
-        let changed = (self.sequences.iter()).filter(|(k, v)| start.get(*k) != Some(*v));
-        let removed = start.keys().filter(|k| !self.sequences.contains_key(*k));
+        let changed = (self.sequences.iter()).filter(|(k, v)| start.sequences.get(*k) != Some(*v));
+        let removed = (start.sequences.keys()).filter(|k| !self.sequences.contains_key(*k));
         changed.map(|(k, _)| k).chain(removed).cloned().collect()
     }
 

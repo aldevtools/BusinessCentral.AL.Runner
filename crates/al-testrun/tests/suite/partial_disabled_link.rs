@@ -368,16 +368,13 @@ codeunit 51807 "Stopped Starter"
 }
 "#;
 
-/// A codeunit that stops before its tests, after the company open of the session it started changed something: the same
-/// rule as for a partial one.
+/// A codeunit that stops before its tests, after the company open of the session it started changed something: the later
+/// readers keep the answer they had before a partial codeunit's tables were bounded.
 #[test]
-fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_its_later_readers_only() {
+fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_no_later_reader() {
     let o = opened_by("", &format!("{CHANGES} {NAMES}"), STOPS);
     assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
-    for test in CHANGED_READERS {
-        not_run(&o, test);
-    }
-    for test in NAMED_READERS {
+    for test in CHANGED_READERS.iter().chain(&NAMED_READERS) {
         assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
     }
 }
@@ -402,28 +399,26 @@ fn chained(id: &str, before: &str, first: Option<&str>, sibling: &str, more: &st
 const NOT_SERVED: &str = "Sleep(1);";
 
 /// What an inner session's company open changed counts only while the open around it stands: an open that is undone gives
-/// the rows, the numbers and the keys back, so it refuses no later reader, of a partial codeunit or of a stopped one.
+/// the rows, the numbers and the keys back, so it refuses no later reader.
 #[test]
 fn what_an_undone_open_changed_through_an_inner_session_refuses_no_later_reader() {
-    for (before, more) in [("", STOPS), (START, "")] {
-        let undone = chained("N", before, None, NOT_SERVED, more);
-        let refused: Vec<&str> = (CHANGED_READERS.into_iter().chain(NAMED_READERS))
-            .filter(|test| outcome(&undone, test) != &Outcome::Pass)
-            .collect();
-        assert!(refused.is_empty(), "{more}: {refused:?}: {undone:?}");
-        // [`NAMES`] is behind `if N <> 0`. With the session id in `N`, the statements `StartSession(N, ...); ... if N <> 0 then
-        // begin Named.Insert(); ...` of the open that stands change what it names, too. With the id in `Chain` it names only.
-        for (id, named_changed) in [("N", true), ("Chain", false)] {
-            let stands = chained(id, before, None, "", more);
-            for test in CHANGED_READERS {
+    let undone = chained("N", START, None, NOT_SERVED, "");
+    let refused: Vec<&str> = (CHANGED_READERS.into_iter().chain(NAMED_READERS))
+        .filter(|test| outcome(&undone, test) != &Outcome::Pass)
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}: {undone:?}");
+    // [`NAMES`] is behind `if N <> 0`. With the session id in `N`, the statements `StartSession(N, ...); ... if N <> 0 then
+    // begin Named.Insert(); ...` of the open that stands change what it names, too. With the id in `Chain` it names only.
+    for (id, named_changed) in [("N", true), ("Chain", false)] {
+        let stands = chained(id, START, None, "", "");
+        for test in CHANGED_READERS {
+            not_run(&stands, test);
+        }
+        for test in NAMED_READERS {
+            if named_changed {
                 not_run(&stands, test);
-            }
-            for test in NAMED_READERS {
-                if named_changed {
-                    not_run(&stands, test);
-                } else {
-                    assert_eq!(outcome(&stands, test), &Outcome::Pass, "{more}: {test}: {stands:?}");
-                }
+            } else {
+                assert_eq!(outcome(&stands, test), &Outcome::Pass, "{test}: {stands:?}");
             }
         }
     }

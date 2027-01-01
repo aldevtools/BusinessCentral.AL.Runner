@@ -208,11 +208,11 @@ impl ChainWalk<'_> {
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
-                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(Default::default()));
+                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
                     let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
-                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take());
+                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();

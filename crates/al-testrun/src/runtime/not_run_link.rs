@@ -42,7 +42,7 @@
 //! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
 //! shape, a codeunit that ran in part (`run.rs` `carry_disabled`) and one refused before it started (no session) keep the
 //! full reach.
-//! What the company opens of the started sessions changed counts by name, however far the codeunit ran ([`note_opened`]).
+//! What the company opens of its started sessions changed is not looked for: the later codeunits keep their answer.
 //! What a codeunit that ran in part and can start a session names counts too when a company open can change it
 //! ([`open_changes`]). What only the open names keeps main's answer (issue 12163).
 //!
@@ -53,7 +53,7 @@
 //! its OnRun's writes, under Disabled its tests' writes, under runner 130450 the numbers its tests
 //! took through their own calls (tests and their handler functions, `handlers::unit_roots`), not what
 //! its session wrote when it opened the company (the login); a codeunit that can leave none of these
-//! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`, `note_opened`.
+//! leaves the state it was given. Entry points: `not_run_link`, `note_stopped`.
 
 use super::blocked::tables_touched;
 use super::run::Carried;
@@ -70,21 +70,13 @@ use std::sync::Arc;
 
 thread_local! {
     /// What the last run link left without its database events ([`note_stopped`]). The chain walk sets it to
-    /// the default before a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
-    pub(crate) static STOPPED: RefCell<Option<StoppedSession>> = const { RefCell::new(None) };
-}
-
-/// What a run link that left nothing known (`Carried`) changed.
-#[derive(Debug, Default)]
-pub(crate) struct StoppedSession {
-    /// What the company opens of the sessions it started changed, by name, however far it ran ([`note_opened`]).
-    opened: al_vm::started_open::UnknownState,
-    own: Option<OwnWrites>,
+    /// `Some(None)` before a run link and takes it after (`chain_walk.rs`); `None`: no chain walk asks.
+    pub(crate) static STOPPED: RefCell<Option<Option<StoppedSession>>> = const { RefCell::new(None) };
 }
 
 /// What a chain codeunit that left nothing known (`Carried`) wrote, measured at its end ([`note_stopped`]).
 #[derive(Debug)]
-struct OwnWrites {
+pub(crate) struct StoppedSession {
     /// The roots it was measured for ([`link_roots`]).
     onrun_only: bool,
     /// The tables its own reach writes, none of whose writes raises a `Global Triggers` event.
@@ -279,7 +271,7 @@ pub(crate) fn note_stopped(
     (changes_from, runner): (u64, Option<usize>),
     scratch: impl FnOnce() -> Option<(al_vm::Session, BTreeSet<u32>)>,
 ) {
-    let asked = STOPPED.with(|s| s.borrow().is_some());
+    let asked = STOPPED.with(|s| matches!(*s.borrow(), Some(None)));
     if !asked || super::run::CARRIED.with(|c| c.borrow().is_some()) {
         return;
     }
@@ -298,23 +290,13 @@ pub(crate) fn note_stopped(
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
-        let own = OwnWrites {
+        let stopped = StoppedSession {
             onrun_only,
             storage: storage_changed(&own),
             writes,
         };
-        STOPPED.with(|s| s.borrow_mut().get_or_insert_default().own = Some(own));
+        STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }
-}
-
-/// At the end of the run of a chain codeunit, also one that stopped before its tests, while a chain walk asks ([`STOPPED`]):
-/// notes what the company opens of the sessions it started changed. BC committed that in those sessions.
-pub(super) fn note_opened(session: &al_vm::Session) {
-    STOPPED.with(|s| {
-        if let Some(stopped) = s.borrow_mut().as_mut() {
-            stopped.opened = session.changed_by_started_opens().clone();
-        }
-    });
 }
 
 /// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
@@ -355,13 +337,10 @@ pub(super) fn not_run_link(
     let o = &lowered.program.objects[oi];
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots = link_roots(lowered, oi, onrun_only);
-    let own = stopped
-        .and_then(|s| s.own.as_ref())
-        .filter(|s| s.onrun_only == onrun_only);
-    let own = own.map(|s| (s.writes.clone(), s.storage, false));
+    let own = (stopped.filter(|s| s.onrun_only == onrun_only)).map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
     // name is not (`Carried::unbounded`).
-    let (mut tables, mut storage, unbounded) = own.unwrap_or_else(|| {
+    let (tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
         let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
         for &(_, r) in &roots {
@@ -385,12 +364,7 @@ pub(super) fn not_run_link(
             storage |= storage_changed(&f).without(StorageKind::IsolatedStorage);
         }
     }
-    let mut changed = al_vm::StorageSet::any_of(storage);
-    if let Some(s) = stopped {
-        tables.extend(&s.opened.tables);
-        changed.merge(&s.opened.storage);
-    }
-    if tables.is_empty() && changed.is_empty() {
+    if tables.is_empty() && storage.is_empty() {
         return Carried::nothing();
     }
     let who = if onrun_only {
@@ -409,7 +383,7 @@ pub(super) fn not_run_link(
         why.chars().take(160).collect::<String>()
     );
     let changeable = storage | changeable_storage(engine, lowered, oi);
-    let left = super::carry_after::widen_changed(changeable, changed);
+    let left = super::carry_after::widen_changed(changeable, al_vm::StorageSet::any_of(storage));
     Carried {
         baseline: None,
         unknown: tables.clone(),

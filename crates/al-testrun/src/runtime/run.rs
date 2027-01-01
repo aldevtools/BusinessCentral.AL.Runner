@@ -1816,7 +1816,7 @@ fn carry_disabled(
 }
 
 /// The codeunit's tests are done: its profile (if any) is kept (`profiling::end`), and the single instances it leaves
-/// are returned (`singles_out`). What the opens of its started sessions changed is noted (`not_run_link::note_opened`).
+/// are returned (`singles_out`).
 fn ended(
     session: &mut Session,
     lowered: &Lowered,
@@ -1826,7 +1826,6 @@ fn ended(
     scratch: &mut Scratch,
 ) -> Option<al_vm::single_track::SingleOut> {
     crate::profiling::end(session, &lowered.program, object, times);
-    super::not_run_link::note_opened(session);
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
