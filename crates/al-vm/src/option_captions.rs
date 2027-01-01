@@ -105,14 +105,19 @@ impl Session {
                 list: Some(list),
                 pinned: false,
             }),
-            None => source(false),
+            // The source list under its own language, as a Variant of the field shows it
+            // (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed).
+            None => source(
+                al_builtins::format::FormatCtx::language(self) == 1033
+                    && pinned_shape(plain, &literal, &literal, members),
+            ),
         }
     }
 
     /// The app and XLIFF unit of property `property` of field `pos` of `t` (table object `o`), declared (`kind` `Field`) or
     /// modified (`Change`) by table extension `extension`, or by the table itself. The ids are the compiler's: an extension
     /// in the table's own app writes `Table <table>`.
-    fn field_unit(
+    pub(crate) fn field_unit(
         &self,
         t: &al_data::TableDef,
         pos: usize,
@@ -165,7 +170,10 @@ impl Session {
             .get(t.object as usize)
             .filter(|o| o.kind == al_ir::ObjKind::Table)?;
         let declares = |k| self.field_property(t, pos, k).is_some();
-        if o.table.as_ref()?.fields.get(pos)?.caption_modified || declares("CaptionML") || declares("CaptionClass") {
+        if !o.table.as_ref()?.fields.get(pos)?.caption_set_by.is_empty()
+            || declares("CaptionML")
+            || declares("CaptionClass")
+        {
             return None;
         }
         let caption = self

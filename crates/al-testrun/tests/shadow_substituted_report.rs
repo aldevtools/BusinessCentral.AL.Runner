@@ -246,6 +246,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 /// The outcome of the test `name`, which (by the final `Error`) carries the log of the triggers that ran.
 fn run(main: &str, name: &str) -> Outcome {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

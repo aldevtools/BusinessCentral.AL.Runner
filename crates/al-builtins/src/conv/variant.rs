@@ -4,6 +4,8 @@
 //! (corpus:"LT FRTF WrongType", corpus:"LT CX Scalars").
 
 use super::Kind;
+use super::variant_raises::{raise, try_argument_is_assumed};
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 
@@ -58,39 +60,83 @@ fn target_of(code: i32) -> Option<RtType> {
 /// unassigned Variant, the record slots, the flag's text) apply to it and to no argument or `exit`.
 pub const AT_ASSIGNMENT: i32 = 1 << 12;
 
-/// The code of a `Variant.Into#1` that raises, for a Text or (`code`) a Code place.
-pub fn raising_code(code: bool) -> i32 {
-    let kind = if code { Kind::Code } else { Kind::Text };
-    kind_code(kind).unwrap_or_default() | RAISES_TYPE_CONVERSION
+/// Added by the lowering where BC is measured to raise for every content of a Variant variable that is no text
+/// ([`raises_into_text`]): `Target := V` and `exit(V)` for a Text or Code (corpus:"LT Y31 Cv Variant"/Variant_To_Text, corpus:"LT Y31 Cv Variant"/Variant_To_Code10).
+pub const FROM_VARIABLE: i32 = 1 << 14;
+
+/// Added to [`FROM_VARIABLE`] where the target is a Text or Code field (corpus:"LT Y31 Cv Variant"/Variant_To_FText10,
+/// corpus:"LT Y31 Cv Variant"/Variant_To_FCode10): a content that does not raise is handed on as it is, the field write converts
+/// it; a Byte is its character.
+pub const INTO_FIELD: i32 = 1 << 15;
+
+/// Added where the corpus has no pin yet and the probe of assumption `variant-no-text-into-text` measured the source and the
+/// place: every content that is no text raises. A cell with a pin (a variable at `:=`, `exit` and a field, a by-value argument) leaves no
+/// mark.
+pub const MEASURED: i32 = 1 << 17;
+
+/// Added to `BY_VALUE_ARGUMENT`: the callee is a TryFunction whose result is used.
+pub const TRY_CALL: i32 = 1 << 18;
+
+/// Added to [`MEASURED`]: the argument of `TextBuilder.Append`, where a number, a Boolean, a date and a time are pinned
+/// (corpus:"LT TBV Tests"/Variant_Dates, corpus:"LT TBV Tests"/Variant_Decimals, corpus:"LT TBV Tests"/Variant_OtherTypes,
+/// corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result) and leave no mark.
+pub const BUILDER_APPEND: i32 = 1 << 19;
+
+/// Added to [`MEASURED`]: an argument of a builtin, a List or Dictionary method among them. A Byte and an unassigned Variant mark
+/// the entry too, and a TextConst, which the probe does not have, stays refused.
+pub const BUILTIN_ARGUMENT: i32 = 1 << 20;
+
+/// Added to [`BUILTIN_ARGUMENT`]: a List or Dictionary method.
+pub const COLLECTION_ARGUMENT: i32 = 1 << 21;
+
+const PLACES: i32 = FROM_VARIABLE
+    | INTO_FIELD
+    | BY_VALUE_ARGUMENT
+    | MEASURED
+    | TRY_CALL
+    | BUILDER_APPEND
+    | BUILTIN_ARGUMENT
+    | COLLECTION_ARGUMENT;
+
+/// Whether a Variant holding `v` raises TypeConversion into a Text or Code: a number, an Option or Enum, a Boolean, a date, a
+/// time or a Duration, blank or not (the `CvVariant` cells of the matrix that are errors; corpus:"LT Y31 Cv Variant"/Variant_To_Text,
+/// corpus:"LT Y31 Cv Variant"/Variant_To_Code10). A number the runner only counts (`Value::is`) is a number here too. A platform
+/// enum, TransactionType too, is no Option here: it is not pinned and goes the way of any other value.
+pub fn raises_into_text(v: &Value) -> bool {
+    let transaction_type = matches!(v, Value::Option(_, members) if crate::sysenum::is_transaction_type(members));
+    !transaction_type && RAISING.iter().any(|kind| v.is(kind))
 }
 
-/// `Some(code)` for a [`raising_code`]: whether its place is a Code.
-pub fn raises_into(code: i32) -> Option<bool> {
-    (code & RAISES_TYPE_CONVERSION != 0).then(|| code == raising_code(true))
+const RAISING: &[&str] = &[
+    "integer",
+    "biginteger",
+    "decimal",
+    "option",
+    "boolean",
+    "date",
+    "time",
+    "datetime",
+    "duration",
+];
+
+/// [`raises_into_text`], and the contents only the probe has: a TransactionType, a RecordId, a Record and a RecordRef.
+pub fn no_text(v: &Value) -> bool {
+    raises_into_text(v)
+        || matches!(v, Value::Option(_, members) if crate::sysenum::is_transaction_type(members))
+        || v.is("recordid")
+        || v.is("record")
+        || v.is("recordref")
 }
 
-/// Added by the lowering to the code of a Text or Code target where its own guard found that the Variant's content does not
-/// go into it: the call raises [`option_field_variant::guarded_conversion_error`](super::option_field_variant).
-pub const RAISES_TYPE_CONVERSION: i32 = 1 << 14;
-
-/// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`; `None` where no case pins
-/// it. English; German into a Text (corpus:"LT P147 Date To Text"/P147_DateVariant_German); Danish (corpus PR 2594,
-/// localization/app-xliff/TranslatedOptionSwitchDa.al, measured for a held Option field).
-pub fn text_conversion_text(language: i32, code: bool) -> Option<String> {
-    let nav = if code { "NavCode" } else { "NavText" };
-    match (language, code) {
-        (1033, _) => Some(format!(
-            "The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.{nav} value."
-        )),
-        (1031, false) => Some(format!(
-            "Der Ausdruck Microsoft.Dynamics.Nav.Runtime.NavIndirectValue kann nicht in einen Microsoft.Dynamics.Nav.Runtime.{nav}-Wert typkonvertiert werden."
-        )),
-        (1030, _) => Some(format!(
-            "Udtrykket Microsoft.Dynamics.Nav.Runtime.NavIndirectValue kan ikke typekonverteres til en Microsoft.Dynamics.Nav.Runtime.{nav}-v\u{e6}rdi."
-        )),
-        _ => None,
-    }
+/// Whether these arguments of `Variant.Into#1` raise before the value is read ([`FROM_VARIABLE`]), so a number whose size is
+/// not known answers too.
+pub fn raises_unread(args: &[Value]) -> bool {
+    matches!(args, [v, Value::Integer(code)] if code & FROM_VARIABLE != 0 && raises_into_text(v))
 }
+
+/// Added at a by-value Text or Code argument: a content that raises is handed on as it is and the callee's binding raises
+/// (al-vm `Session::call_inner`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers).
+pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 
 /// The code of `Variant.Into#1` for a Variant used as an AL condition (`if V then`, `while`, `until`, `not V`).
 pub const AS_CONDITION: i32 = 1 << 13;
@@ -98,32 +144,69 @@ pub const AS_CONDITION: i32 = 1 << 13;
 fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let v = a.first().cloned().unwrap_or(Value::Null);
     let held = matches!(v, Value::CaptionedOption(_));
-    let code = match a.get(1) {
-        Some(Value::Integer(c)) => *c,
-        _ => 0,
+    let Some(&Value::Integer(code)) = a.get(1) else {
+        return Ok(v);
     };
-    if let Some(code) = raises_into(code) {
-        return Err(super::option_field_variant::guarded_conversion_error(
-            ctx.language(),
-            held,
-            code,
-        ));
-    }
-    let target = target_of(code & !AT_ASSIGNMENT);
-    let text_target = match target {
+    let text_target = match target_of(code & !(AT_ASSIGNMENT | PLACES)) {
         Some(RtType::Text(_)) => Some(false),
         Some(RtType::Code(_)) => Some(true),
         _ => None,
     };
-    super::option_field_variant::conversion_error(ctx.language(), held, text_target, into_slot(v, a))
+    let raised = |v: &Value| Err(raise(ctx.language(), v, text_target == Some(true), code));
+    if raises_unread(a) {
+        return raised(&v);
+    }
+    let measured = code & MEASURED != 0;
+    if code & TRY_CALL != 0 && try_argument_is_assumed(&v) {
+        assume(Assumption::VariantNoTextIntoText);
+    }
+    // The callee's binding raises (`BY_VALUE_ARGUMENT`).
+    if code & BY_VALUE_ARGUMENT != 0 && no_text(&v) {
+        return Ok(v);
+    }
+    if measured && no_text(&v) {
+        return raised(&v);
+    }
+    // What BC gives for a DateFormula (its text as `Format` shows it) and into a Code for an unassigned Variant.
+    if let (true, Value::DateFormula(f), 1033) = (measured, &v, ctx.language()) {
+        assume(Assumption::VariantNoTextIntoText);
+        return Ok(Value::Text(crate::datefns::formula_text(f).into()));
+    }
+    let v = match v {
+        Value::TextConst(..) if code & BUILTIN_ARGUMENT != 0 => {
+            super::text_constant::read(v, super::text_constant::Reader::Builtin("a builtin's Text parameter"))?
+        }
+        v => v,
+    };
+    let unassigned = matches!(v, Value::Null);
+    // A List and a Dictionary took an unassigned Variant before the entry.
+    if code & BUILTIN_ARGUMENT != 0 && (matches!(v, Value::Byte(_)) || (unassigned && code & COLLECTION_ARGUMENT == 0))
+    {
+        assume(Assumption::VariantNoTextIntoText);
+    }
+    if measured && unassigned && text_target == Some(true) && code & INTO_FIELD == 0 {
+        // Only at `:=`: an argument and an `exit` took it before the entry.
+        if code & AT_ASSIGNMENT != 0 {
+            assume(Assumption::VariantNoTextIntoText);
+        }
+        return Ok(v);
+    }
+    if code & INTO_FIELD != 0 && !matches!(v, Value::Byte(_)) {
+        return Ok(v);
+    }
+    let result = into_slot(v, code);
+    // The probe does not have any other content that raises: it stays refused.
+    if code & BUILTIN_ARGUMENT != 0 && matches!(result, Err(Signal::Error(_))) {
+        return Err(Signal::unsupported(
+            "a Variant holding this content as the Text argument of a builtin (not pinned: docs/probes-needed.md \"Variant\")",
+        ));
+    }
+    super::option_field_variant::conversion_error(ctx.language(), held, text_target, result)
 }
 
-/// `v` into the slot the second argument of `Variant.Into#1` names.
-fn into_slot(v: Value, a: &[Value]) -> Result<Value, Signal> {
-    let code = match a.get(1) {
-        Some(Value::Integer(c)) => *c,
-        _ => return Ok(v),
-    };
+/// `v` into the slot `code`, the second argument of `Variant.Into#1`, names.
+fn into_slot(v: Value, code: i32) -> Result<Value, Signal> {
+    let code = code & !PLACES;
     if code == AS_CONDITION {
         return as_condition(v);
     }
@@ -222,5 +305,38 @@ pub fn variant_into(v: Value, t: &RtType) -> Result<Value, Signal> {
             }
         }
         _ => Ok(v),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conv::{Family, Verdict, verdict};
+
+    #[test]
+    fn a_content_raises_into_a_text_where_the_matrix_pins_an_error() {
+        let values = [
+            Value::Integer(0),
+            Value::BigInteger(0),
+            Value::Decimal(Default::default()),
+            Value::Char(65),
+            Value::Byte(65),
+            Value::Option(0, vec!["A".to_string()].into()),
+            Value::Text("a".into()),
+            Value::Code("A".into()),
+            Value::Guid([0; 16]),
+            Value::Duration(0),
+            Value::Boolean(false),
+            Value::Date(0, false),
+            Value::Time(0),
+            Value::DateTime(0),
+        ];
+        for v in values {
+            let kind = crate::conv::engine::kind_of_value(&v).unwrap();
+            for target in [Kind::Text, Kind::Code] {
+                let pinned = matches!(verdict(Family::CvVariant, kind, target), Some(Verdict::Error(..)));
+                assert_eq!(raises_into_text(&v), pinned, "{kind:?}");
+            }
+        }
     }
 }

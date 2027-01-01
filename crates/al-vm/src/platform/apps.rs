@@ -8,7 +8,8 @@
 //! (corpus:"Test Reten Pol Allowed Tables").
 
 use super::mat::{Entry, Mat, SharedMat};
-use super::{Providers, blank, ids, pos};
+use super::{Providers, blank, ids};
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use std::sync::{Arc, Mutex};
@@ -81,13 +82,13 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
         .filter_map(|(_, a)| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(id);
-            r[pos(t, 2)] = Value::Guid(ids::package_id(id));
-            r[pos(t, 3)] = Value::Text(a.name.clone().into());
-            r[pos(t, 4)] = Value::Text(a.publisher.clone().into());
+            set!(r, t, 1, Value::Guid(id));
+            set!(r, t, 2, Value::Guid(ids::package_id(id)));
+            set!(r, t, 3, Value::Text(a.name.clone().into()));
+            set!(r, t, 4, Value::Text(a.publisher.clone().into()));
             let v = version(&a.version)?;
             for (n, part) in v.iter().enumerate() {
-                r[pos(t, 5 + n as u32)] = Value::Integer(*part);
+                set!(r, t, 5 + n as u32, Value::Integer(*part));
             }
             // Compatibility Major to Revision are 0, Hash Algorithm 1 and Extension Type 2, for the apps under test and for
             // Microsoft's alike; the compatibility parts do not follow the version (System Application and Base Application,
@@ -102,11 +103,11 @@ pub(super) fn nav_app_installed_app_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             // pinned: unknown, so a read is refused. The column counts as pinned since the pin reads it, so the cell itself
             // must refuse.
             if t.fields.iter().any(|f| f.id == 13) {
-                r[pos(t, 13)] = super::unknown(t, 13, &format!("app '{}'", a.name));
+                set!(r, t, 13, super::unknown(t, 13, &format!("app '{}'", a.name)));
             }
             // "Published As" follows how the app was published ([`route`]).
             let (route, assumed) = route(a, global);
-            r[pos(t, 16)] = super::option(t, 16, route.published_as());
+            set!(r, t, 16, super::option(t, 16, route.published_as()));
             let entry = Entry::ok(r);
             Some(match assumed {
                 Some(x) => entry.assuming(x),
@@ -132,38 +133,48 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let pkg = ids::package_id(id);
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
-            r[pos(t, 2)] = Value::Guid(pkg);
-            r[pos(t, 3)] = Value::Guid(id);
-            r[pos(t, 4)] = Value::Text(a.name.clone().into());
-            r[pos(t, 5)] = Value::Text(a.publisher.clone().into());
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
+            set!(r, t, 2, Value::Guid(pkg));
+            set!(r, t, 3, Value::Guid(id));
+            set!(r, t, 4, Value::Text(a.name.clone().into()));
+            set!(r, t, 5, Value::Text(a.publisher.clone().into()));
             let v = version(&a.version)?;
             for (n, part) in v.iter().enumerate() {
-                r[pos(t, 6 + n as u32)] = Value::Integer(*part);
+                set!(r, t, 6 + n as u32, Value::Integer(*part));
             }
             // "Published As" (11) and "Tenant ID" (12) follow how the app was published ([`route`]): a per-tenant app
             // carries `TenantId()`, a global one a blank.
             let (route, assumed) = route(a, global);
-            r[pos(t, 11)] = super::option(t, 11, route.published_as());
-            r[pos(t, 12)] = Value::Text(match route {
-                Route::Dev => p.ident.tenant_id.clone().into(),
-                Route::Global => String::new().into(),
-            });
+            set!(r, t, 11, super::option(t, 11, route.published_as()));
+            set!(
+                r,
+                t,
+                12,
+                Value::Text(match route {
+                    Route::Dev => p.ident.tenant_id.clone().into(),
+                    Route::Global => String::new().into(),
+                })
+            );
             // Description holds the manifest's description as UTF-8 text (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps:
             // a value for the corpus app, Base Application, System Application and Application; the corpus app's text). An app
             // whose manifest was not read, or whose description is empty, is not pinned: unknown rather than a blank Blob.
-            r[pos(t, 15)] = match a.description.as_deref() {
-                Some(d) if !d.is_empty() => {
-                    let blob = al_builtins::stream::new_blob();
-                    al_builtins::stream::write_bytes(&blob, d.as_bytes());
-                    Value::Blob(blob)
+            set!(
+                r,
+                t,
+                15,
+                match a.description.as_deref() {
+                    Some(d) if !d.is_empty() => {
+                        let blob = al_builtins::stream::new_blob();
+                        al_builtins::stream::write_bytes(&blob, d.as_bytes());
+                        Value::Blob(blob)
+                    }
+                    _ => super::unknown(
+                        t,
+                        15,
+                        &format!("app '{}': its manifest's description is not known", a.name),
+                    ),
                 }
-                _ => super::unknown(
-                    t,
-                    15,
-                    &format!("app '{}': its manifest's description is not known", a.name),
-                ),
-            };
+            );
             // Logo (20): blank (null MediaId, no Media row) for an app whose app.json declares no logo (onprem
             // corpus:"PZ Published App Columns"/Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps); the media id of a logo [`served_logo`] serves; else unknown.
             // A logo served by an assumption marks every read of the row ([`Entry::assuming_in`], the Logo column).
@@ -171,10 +182,10 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             match served_logo(a, assumed, p.engine().target.as_ref()) {
                 Logo::None => {}
                 Logo::Picture { assumed, .. } => {
-                    r[pos(t, 20)] = Value::Guid(ids::logo_media_id(id));
+                    set!(r, t, 20, Value::Guid(ids::logo_media_id(id)));
                     logo_assumed = assumed;
                 }
-                Logo::Unknown(whose) => r[pos(t, 20)] = super::unknown(t, 20, &whose),
+                Logo::Unknown(whose) => set!(r, t, 20, super::unknown(t, 20, &whose)),
             }
             // The columns the row fills above, and those whose default the corpus pins for every app (13, 30, 31). The others (Brief, the links, Blob, the source and build columns of
             // corpus:"LT Y48 Published App") are filled for the Application row only: here unknown, a read is refused.
@@ -183,7 +194,7 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             let entry = Entry::ok(r);
             Some(match (assumed, logo_assumed) {
                 (Some(x), _) => entry.assuming(x),
-                (None, Some(x)) => entry.assuming_in(x, vec![pos(t, 20)]),
+                (None, Some(x)) => entry.assuming_in(x, columns(t, &[20])),
                 (None, None) => entry,
             })
         })
@@ -259,15 +270,21 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
         })?;
     let field = |name: &str| t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name));
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Guid(media_id);
+    set!(r, t, 1, Value::Guid(media_id));
     let blob = al_builtins::stream::new_blob();
     al_builtins::stream::write_bytes(&blob, bytes);
     #[cfg(test)]
     LOGO_BLOBS_WRITTEN.with(|c| c.set(c.get() + 1));
-    r[field("Content")?] = Value::Blob(blob);
-    r[field("Mime Type")?] = Value::Text(mime.into());
-    r[field("Height")?] = Value::Integer(height);
-    r[field("Width")?] = Value::Integer(width);
+    for (name, value) in [
+        ("Content", Value::Blob(blob)),
+        ("Mime Type", Value::Text(mime.into())),
+        ("Height", Value::Integer(height)),
+        ("Width", Value::Integer(width)),
+    ] {
+        if let Some(at) = field(name) {
+            r[at] = value;
+        }
+    }
     let Some(x) = assumed else {
         return Some(Entry::ok(r));
     };
@@ -307,8 +324,10 @@ const MEASURED_JPEG_SIZE: (i32, i32) = (8, 8);
 /// Type `image/png`. A JPEG built as the measured one ([`al_builtins::media::jfif_logo_size`]) of the measured size, 8 x 8, is
 /// served the same (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE, cross-app fixture E's logo.jpg) on a row that rests on no assumption (the
 /// fixture's row rests on none), Mime Type `image/png` before BC 29 and `image/jpeg` from BC 29 (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).
-/// The other logos of open corpus PR 1594 are served by assumption `app-logo-jpeg-sizes` ([`al_builtins::media::measured_jpeg_logo`]). Every other logo,
-/// a JPEG on a row that rests on an assumption, and an app whose manifest was not read, are not pinned.
+/// The other logos of open corpus PR 1594 are served by assumption `app-logo-jpeg-sizes` ([`al_builtins::media::measured_jpeg_logo`]).
+/// Every other complete JPEG, GIF or BMP is served by assumption `app-logo-picture-formats`
+/// ([`al_builtins::media_picture::picture`]), on a row that rests on no assumption. Every other file (ICO, TIFF, damaged),
+/// such a picture on a row that rests on an assumption, and an app whose manifest was not read, are not pinned.
 fn served_logo<'a>(
     a: &'a al_ir::AppInfo,
     row_assumed: Option<al_builtins::assumptions::Assumption>,
@@ -333,30 +352,26 @@ fn served_logo<'a>(
         let assumed = Some(al_builtins::assumptions::Assumption::AppLogoJpegSizes);
         return picture((w, h), "image/jpeg", assumed);
     }
-    let jpeg_mime = if al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29) {
-        "image/jpeg"
-    } else {
-        "image/png"
-    };
-    match (
-        al_builtins::media::png_size(bytes),
-        al_builtins::media::jfif_logo_size(bytes),
-        row_assumed,
-    ) {
-        (Some(size), _, _) => picture(size, "image/png", None),
-        (None, Some(MEASURED_JPEG_SIZE), None) => picture(MEASURED_JPEG_SIZE, jpeg_mime, None),
-        (None, Some((width, height)), None) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is {width} x {height}: only the measured 8 x 8 is pinned, and assumption \
-             app-logo-jpeg-sizes covers the logo files of open corpus PR 1594 only, on BC 27 and 29",
-            a.name
-        )),
-        (None, Some(_), Some(other)) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is served only on a row that rests on no assumption (this row rests on '{}')",
+    let from_29 = al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29);
+    if let Some(size) = al_builtins::media::png_size(bytes) {
+        return picture(size, "image/png", None);
+    }
+    if row_assumed.is_none() && al_builtins::media::jfif_logo_size(bytes) == Some(MEASURED_JPEG_SIZE) {
+        let mime = if from_29 { "image/jpeg" } else { "image/png" };
+        return picture(MEASURED_JPEG_SIZE, mime, None);
+    }
+    match (al_builtins::media_picture::picture(bytes), row_assumed) {
+        (Some(p), None) => {
+            let assumed = Some(al_builtins::assumptions::Assumption::AppLogoPictureFormats);
+            picture(p.size, p.mime(from_29), assumed)
+        }
+        (Some(_), Some(other)) => Logo::Unknown(format!(
+            "app '{}', whose logo is served only on a row that rests on no assumption (this row rests on '{}')",
             a.name,
             other.info().id
         )),
-        (None, None, _) => Logo::Unknown(format!(
-            "app '{}', whose logo is neither a PNG nor a JPEG built as the measured one (the Media row of another picture is not pinned)",
+        (None, _) => Logo::Unknown(format!(
+            "app '{}', whose logo is no PNG and no complete JPEG, GIF or BMP (the Media row of another file is not pinned)",
             a.name
         )),
     }
@@ -373,9 +388,9 @@ pub(super) fn nav_app_extra_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         .filter_map(|a| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
-            r[pos(t, 2)] = Value::Boolean(true);
-            r[pos(t, 3)] = Value::Boolean(true);
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
+            set!(r, t, 2, Value::Boolean(true));
+            set!(r, t, 3, Value::Boolean(true));
             Some(Entry::ok(r))
         })
         .chain(application_runtime_row(p, t, true))
@@ -387,10 +402,10 @@ pub(super) fn nav_app_extra_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 fn application_runtime_row(p: &Providers, t: &TableDef, extra: bool) -> Option<Entry> {
     let id = super::application_row::application_id(p)?;
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Guid(super::application_row::runtime_package_id(id));
+    set!(r, t, 1, Value::Guid(super::application_row::runtime_package_id(id)));
     if extra {
-        r[pos(t, 2)] = Value::Boolean(true);
-        r[pos(t, 3)] = Value::Boolean(true);
+        set!(r, t, 2, Value::Boolean(true));
+        set!(r, t, 3, Value::Boolean(true));
     }
     Some(Entry::ok(r))
 }
@@ -405,7 +420,7 @@ pub(super) fn installed_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
         .filter_map(|a| {
             let id = al_builtins::ops::parse_guid(&a.id)?;
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(ids::runtime_package_id(id, a.dependency));
+            set!(r, t, 1, Value::Guid(ids::runtime_package_id(id, a.dependency)));
             Some(Entry::ok(r))
         })
         .chain(application_runtime_row(p, t, false))
@@ -418,8 +433,8 @@ mod tests {
     use al_builtins::assumptions::Assumption;
 
     /// A JPEG logo on a row that rests on an assumption is not served, so neither the row's Logo nor a Media row has it; on a
-    /// row that rests on none the measured 8 x 8 one is served without an assumption, and one of another size is not served.
-    /// A file that is no picture is not served either way.
+    /// row that rests on none the measured 8 x 8 one is served without an assumption, and one of another size through
+    /// `app-logo-picture-formats`. A file that is no picture is not served either way.
     #[test]
     fn a_jpeg_logo_is_served_only_on_a_row_without_an_assumption() {
         let app = |logo: Vec<u8>| al_ir::AppInfo {
@@ -442,7 +457,14 @@ mod tests {
         let sof = wide.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
         wide[sof + 8] = 16;
         assert_eq!(al_builtins::media::jfif_logo_size(&wide), Some((16, 8)));
-        assert!(matches!(served_logo(&app(wide), None, None), Logo::Unknown(why) if why.contains("8 x 8")));
+        assert!(matches!(
+            served_logo(&app(wide), None, None),
+            Logo::Picture {
+                size: (16, 8),
+                assumed: Some(Assumption::AppLogoPictureFormats),
+                ..
+            }
+        ));
         assert!(
             matches!(served_logo(&app(bytes), global, None), Logo::Unknown(why) if why.contains("dependency-published-as-global"))
         );
@@ -450,8 +472,8 @@ mod tests {
     }
 
     /// Assumption `app-logo-jpeg-sizes` serves a JPEG with the probe's JFIF header in a measured size on BC 27 and 29 only, on
-    /// a row that rests on no other assumption, with Mime Type image/jpeg; one fact changed at a time keeps main's answer: BC
-    /// 28, another size, another JFIF header, a row that rests on an assumption.
+    /// a row that rests on no other assumption, with Mime Type image/jpeg; BC 28, another size or another JFIF header run
+    /// through `app-logo-picture-formats` instead, and a row that rests on an assumption is not served.
     #[test]
     fn a_jpeg_logo_of_a_measured_size_is_served_by_its_assumption_only_as_measured() {
         let app = |logo: Vec<u8>| al_ir::AppInfo {
@@ -480,19 +502,21 @@ mod tests {
             }
         }
         let g = app(sized(535, 534, measured_header));
-        assert!(matches!(served_logo(&g, None, target(28).as_ref()), Logo::Unknown(_)));
         let global = Some(Assumption::DependencyPublishedAsGlobal);
         assert!(matches!(served_logo(&g, global, target(29).as_ref()), Logo::Unknown(_)));
-        let other_size = app(sized(300, 300, measured_header));
-        assert!(matches!(
-            served_logo(&other_size, None, target(29).as_ref()),
-            Logo::Unknown(_)
-        ));
+        // Outside that entry the content check of `app-logo-picture-formats` serves the file.
         let dpi96 = app(sized(535, 534, [1, 1, 1, 0, 0x60, 0, 0x60, 0, 0]));
-        assert!(matches!(
-            served_logo(&dpi96, None, target(29).as_ref()),
-            Logo::Unknown(_)
-        ));
+        let other_size = app(sized(300, 300, measured_header));
+        for (logo, major) in [(&g, 28), (&other_size, 29), (&dpi96, 29)] {
+            assert!(matches!(
+                served_logo(logo, None, target(major).as_ref()),
+                Logo::Picture {
+                    mime: "image/jpeg",
+                    assumed: Some(Assumption::AppLogoPictureFormats),
+                    ..
+                }
+            ));
+        }
         // The pinned 8 x 8 logo with the probe's header stays pinned: image/png on 27, no assumption.
         let e = app(sized(8, 8, measured_header));
         assert!(matches!(

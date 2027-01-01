@@ -56,10 +56,16 @@ pub const GROUP_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.Grou
 pub const ROLE_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.RoleInfo";
 pub const SERVICE_PLAN_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo";
 pub const SKU_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.SkuInfo";
+/// The type of `SkuInfo.PrepaidUnits`.
+pub const LICENSE_UNITS_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.LicenseUnitsInfo";
 pub const GRAPH_LIST: &str = "<collection of the in-memory Graph>";
-/// The walk of a `foreach` over a [`GRAPH_LIST`].
+/// The walk of a `foreach` or `GetEnumerator` over a [`GRAPH_LIST`].
 pub const GRAPH_LIST_ENUMERATOR: &str = "<walk over a collection of the in-memory Graph>";
 pub const USER_ACCOUNT_HELPER: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper";
+/// The array `NavUserAccountHelper.GetPermissionSetRelations` answers and one of its items (System Application
+/// `dotnet.al`, assembly `Microsoft.Dynamics.Nav.NavUserAccount`; al-vm `dotnet/permission_set_relations.rs`).
+pub const PERMISSION_SET_RELATION_ARRAY: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]";
+pub const PERMISSION_SET_RELATION: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation";
 /// `System.Environment`: only `GetEnvironmentVariable` is served, and it answers "not set" for every variable (owner
 /// decision 2026-10-30, issue 6222). Its result is a null string, so it is typed as a value known at run time (`Object`).
 pub const ENVIRONMENT: &str = "System.Environment";
@@ -75,6 +81,8 @@ pub const AL_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavALExc
 pub const TEST_FIELD_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavTestFieldException";
 pub const NCL_EVALUATE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEvaluateException";
 pub const DIVIDE_BY_ZERO_EXCEPTION: &str = "System.DivideByZeroException";
+/// The exception of a failed `BindSubscription` or `UnbindSubscription` (`ExceptionKind::EventBinding`).
+pub const NCL_EVENT_BINDING_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEventBindingException";
 /// The exception `GetLastErrorObject` answers after a .NET exception of a DotNet call, and its inner exception, the .NET
 /// exception (al-vm `dotnet/invoke_exception.rs`; corpus PR 1365, onprem-dotnet corpus:"DnExc Outcome").
 /// The inner one is no real CLR type name: a registry type of the .NET exception's own name would take the members of the host's
@@ -117,6 +125,11 @@ pub fn is_client_capability(clr_type: &str) -> bool {
     ]
     .contains(&clr_type)
 }
+
+/// System Application's page 1990 "Checklist Banner" asks it in OnOpenPage (al-runner issue 12430). Its static
+/// `IsAvailable()` answers No like the types of [`is_client_capability`], but only for the declarations of the assumption
+/// `run-on-client-tour-is-available`, until corpus PR 3036 is pinned.
+pub const CLIENT_TOUR: &str = "Microsoft.Dynamics.Nav.Client.Capabilities.Tour";
 
 /// The members of a `[RunOnClient]` variable whose call raises DotNetFromAlNotSupported in a test session (besides the
 /// constructor): `Create` (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:186-209, :282-302), Environment.MachineName (:138-150)
@@ -248,6 +261,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (SERVICE_PLAN_INFO, "CapabilityStatus", Ret::Text),
     (SKU_INFO, "SkuInfo", Ret::Object),
     (SKU_INFO, "ServicePlans", Ret::Object),
+    (SKU_INFO, "SkuId", Ret::Object),
+    (SKU_INFO, "SkuPartNumber", Ret::Text),
+    (SKU_INFO, "CapabilityStatus", Ret::Text),
+    (SKU_INFO, "ObjectId", Ret::Text),
+    (SKU_INFO, "ConsumedUnits", Ret::Integer),
+    (SKU_INFO, "PrepaidUnits", Ret::Object),
+    (LICENSE_UNITS_INFO, "LicenseUnitsInfo", Ret::Object),
+    (LICENSE_UNITS_INFO, "Enabled", Ret::Integer),
+    (LICENSE_UNITS_INFO, "Suspended", Ret::Integer),
+    (LICENSE_UNITS_INFO, "Warning", Ret::Integer),
+    (GRAPH_LIST, "GetEnumerator", Ret::Object),
+    (GRAPH_LIST_ENUMERATOR, "MoveNext", Ret::Boolean),
+    (GRAPH_LIST_ENUMERATOR, "Current", Ret::Object),
+    (GRAPH_LIST_ENUMERATOR, "Reset", Ret::Void),
     (TENANT_INFO, "InitialDomain", Ret::Text),
     (TENANT_INFO, "CountryLetterCode", Ret::Text),
     (TENANT_INFO, "PreferredLanguage", Ret::Text),
@@ -304,6 +331,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     ),
     (USER_ACCOUNT_HELPER, "GetEffectivePermissionForObject", Ret::Text),
     (USER_ACCOUNT_HELPER, "IsPermissionSetAssigned", Ret::Boolean),
+    (USER_ACCOUNT_HELPER, "GetPermissionSetRelations", Ret::Object),
+    (PERMISSION_SET_RELATION_ARRAY, "Length", Ret::Integer),
+    (PERMISSION_SET_RELATION_ARRAY, "GetValue", Ret::Object),
+    (PERMISSION_SET_RELATION, "RoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "AppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "Scope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelatedRoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "RelatedAppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "RelatedScope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelationType", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Indent", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Status", Ret::Integer),
+    (PERMISSION_SET_RELATION, "ExcludedByParent", Ret::Boolean),
+    (PERMISSION_SET_RELATION, "PartiallyIncluded", Ret::Boolean),
     (AKV_PROVIDER, "AzureKeyVaultAppSecretProvider", Ret::Object),
     (
         AKV_PROVIDER,
@@ -313,6 +354,8 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (AKV_PROVIDER, "TryGetAzureKeyVaultSecret", Ret::Boolean),
     (TEST_EXECUTION, "IsInTestMode", Ret::Boolean),
     (COPILOT_FUNCTIONS, "IsPlatformAuthorizationConfigured", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinGeo", Ret::Boolean),
+    (COPILOT_FUNCTIONS, "IsWithinEUDB", Ret::Boolean),
     (ENVIRONMENT, "GetEnvironmentVariable", Ret::Object),
     (PERMISSION_TEST_HELPER, "PermissionTestHelper", Ret::Object),
     (PERMISSION_TEST_HELPER, "Clear", Ret::Void),
@@ -359,6 +402,12 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (TEST_FIELD_EXCEPTION, "Equals", Ret::Boolean),
     (NCL_EVALUATE_EXCEPTION, "GetBaseException", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "Equals", Ret::Boolean),
+    (NCL_EVENT_BINDING_EXCEPTION, "Message", Ret::Text),
+    (NCL_EVENT_BINDING_EXCEPTION, "GetType", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "InnerException", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "ToString", Ret::Text),
+    (NCL_EVENT_BINDING_EXCEPTION, "GetBaseException", Ret::Object),
+    (NCL_EVENT_BINDING_EXCEPTION, "Equals", Ret::Boolean),
     (RUNTIME_TYPE, "Equals", Ret::Boolean),
     (RUNTIME_TYPE, "FullName", Ret::Text),
     (CAMERA_PROVIDER, "IsAvailable", Ret::Boolean),

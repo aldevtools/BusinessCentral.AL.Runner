@@ -1,10 +1,12 @@
 //! The YAML reader of `ReadFromYaml`: a libyaml-style scanner (`scan`), a parser and the conversion to the tree BC hands
 //! on to JSON. Every rule here is measured by the cells of the corpus probes of al-runner issue 8580, identical on every
-//! BC major the corpus runs, read through the assumption `read-from-yaml-probed-shapes` until they are pinned:
+//! BC major the corpus runs (those of PR 2884 so far on a local BC 28.5 only), read through the assumption `read-from-yaml-probed-shapes` until they are pinned:
 //! - PR 1493 `tests/al-language/json/JsonYamlBlankLines.al` (codeunit 75620),
 //! - PR 1515 `tests/al-language/json/JsonYamlUtf8.al` (codeunit 75621),
 //! - PR 1519 `tests/al-language/json/JsonYamlPunctMatrix.al` (codeunit 75623),
-//! - PR 1530 `tests/al-language/json/JsonYamlRemaining.al` (codeunit 79892).
+//! - PR 1530 `tests/al-language/json/JsonYamlRemaining.al` (codeunit 79892),
+//! - PR 2884 `tests/al-language/json/json/JsonYamlReaderRules.al` (codeunit 77482, `ReadFromYaml_` in front of names like
+//!   `NullWord_AsKey`).
 //!
 //! Cell names below (`tg4`, `ck22`, `ml13`...) are the cells of PR 1530 unless another file is named. A shape no cell
 //! measures refuses (`Fail::Refuse`).
@@ -196,6 +198,8 @@ enum Node {
         v: String,
         style: Style,
         tag: Option<String>,
+        /// A `:` came after it (`Tok::Scalar`).
+        key: bool,
     },
     Seq {
         items: Vec<Node>,
@@ -217,6 +221,8 @@ struct Parser {
     depth: usize,
     /// The anchored nodes with the nodes they hold and their depth, to bound what the aliases expand to.
     expanded: usize,
+    /// Whether a rule of corpus PR 2884 read a flow form that was the YAML error before it (`scan::Scan::relaxed`).
+    relaxed: bool,
 }
 
 /// A text read as a YAML tree, and whether a rule of corpus PR 1549 decided it: then the read runs through the
@@ -244,13 +250,24 @@ pub(crate) fn document(text: &str, stream: bool) -> Read {
     }
     let scan = scan::tokens(&chars);
     let marked = scan.marked || chars.iter().any(|&c| !measured_char(c));
-    let doc = scan.toks.and_then(|t| tree(&chars, t, scan.unicode_breaks));
+    let doc = scan
+        .toks
+        .and_then(|t| tree(&chars, t, scan.unicode_breaks, scan.relaxed));
     Read { doc, marked }
+}
+
+/// The failure `e` of a text. `relaxed`: a rule of corpus PR 2884 read a flow form in it that was the YAML error before; where a
+/// shape follows that no probe measured, it still is.
+fn settle(e: Fail, relaxed: bool) -> Fail {
+    match e {
+        Fail::Refuse(_) if relaxed => Fail::Bad,
+        e => e,
+    }
 }
 
 /// The tokens `t` of `chars` as a YAML tree; `unicode_breaks` is the number of U+0085, U+2028 and U+2029 the scanner
 /// read where corpus PR 1549 measured them.
-fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
+fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize, relaxed: bool) -> Res<Yaml> {
     let mut p = Parser {
         t,
         i: 1,
@@ -259,12 +276,17 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
         version: Version::None,
         depth: 0,
         expanded: 0,
+        relaxed,
     };
-    let root = p.stream()?;
+    let root = p.stream();
+    let root = root.map_err(|e| scan::uncatchable(&p.t, settle(e, p.relaxed)))?;
     // A tagged scalar as the document: `!!int`, `!!bool` and `!!str` with a value are measured (corpus PR 1549
     // JsonYamlFinalTags.al `Top1_1`-`Top1_3`, `Top1_8`); they read as a number, a Boolean or a text, which is no object.
     // An empty `!!null` document is the YAML error, as `!!null` is everywhere (`Top1_10`).
-    if let Some(Node::Scalar { v, style, tag: Some(t) }) = &root {
+    if let Some(Node::Scalar {
+        v, style, tag: Some(t), ..
+    }) = &root
+    {
         let kind = tags::kind(t);
         let null_word = *style == Style::Plain && tags::plain_null(v);
         let measured = (matches!(kind, Kind::Int | Kind::Bool | Kind::Str) && !null_word && !v.is_empty())
@@ -277,7 +299,7 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
     }
     let doc = match root {
         None => Yaml::Null,
-        Some(n) => convert(&n, p.version)?,
+        Some(n) => convert(&n, p.version).map_err(|e| settle(e, p.relaxed))?,
     };
     if chars.iter().filter(|&&c| unicode_break(c)).count() != unicode_breaks {
         return Err(Fail::Refuse(
@@ -287,11 +309,18 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
     Ok(doc)
 }
 
+/// A plain key that is empty, starts with a `:` or holds a `?`, which only the rules of corpus PR 2884 read (`FlowColon_EmptyKey`,
+/// `FlowPlain_FirstCharacter`).
+fn colon_key(k: &Node) -> bool {
+    matches!(k, Node::Scalar { v, style: Style::Plain, tag: None, key: true } if v.is_empty() || v.starts_with(':') || v.contains('?'))
+}
+
 fn empty() -> Node {
     Node::Scalar {
         v: String::new(),
         style: Style::Plain,
         tag: None,
+        key: false,
     }
 }
 
@@ -307,9 +336,6 @@ impl Parser {
     }
 
     fn stream(&mut self) -> Res<Option<Node>> {
-        while *self.peek() == Tok::DocEnd {
-            self.i += 1;
-        }
         if *self.peek() == Tok::StreamEnd {
             return Ok(None);
         }
@@ -357,7 +383,7 @@ impl Parser {
         } else {
             self.node(true, false)?
         };
-        if *self.peek() == Tok::DocEnd {
+        while *self.peek() == Tok::DocEnd {
             self.i += 1;
         }
         // A directive no tag uses is measured for a named handle with the core prefix only (`Directives1_22`); every
@@ -439,9 +465,9 @@ impl Parser {
                 items: self.indentless_seq()?,
                 tag,
             },
-            Tok::Scalar(v, style) => {
+            Tok::Scalar(v, style, key) => {
                 self.i += 1;
-                Node::Scalar { v, style, tag }
+                Node::Scalar { v, style, tag, key }
             }
             Tok::FlowSeqStart => Node::Seq {
                 items: self.flow_seq()?,
@@ -463,6 +489,7 @@ impl Parser {
                 v: String::new(),
                 style: Style::Plain,
                 tag,
+                key: false,
             },
             _ => return Err(Fail::Bad),
         };
@@ -504,6 +531,24 @@ impl Parser {
         Ok(items)
     }
 
+    /// The node of a key; `question` for one after a `?` in a flow form. A null word is no error (not measured: the word is the
+    /// key, as before `NullWord_AsKey`) where an anchor or an alias stands before it, or after such a `?` with no `:` after it.
+    fn key_node(&mut self, block: bool, indentless: bool, question: bool) -> Res<Node> {
+        let start = self.i;
+        let mut node = self.node(block, indentless)?;
+        let marked = self.t[start..self.i]
+            .iter()
+            .any(|t| matches!(t, Tok::Anchor(_) | Tok::Alias(_)));
+        let unmeasured = marked || (question && *self.peek() != Tok::Value);
+        if let Node::Scalar { v, key, .. } = &mut node
+            && unmeasured
+            && !v.is_empty()
+        {
+            *key |= tags::plain_null(v);
+        }
+        Ok(node)
+    }
+
     fn block_map(&mut self) -> Res<Vec<(Node, Node)>> {
         self.i += 1;
         let mut pairs = Vec::new();
@@ -513,7 +558,7 @@ impl Parser {
                     let k = if matches!(self.peek(), Tok::Key | Tok::Value | Tok::BlockEnd) {
                         empty()
                     } else {
-                        self.node(true, true)?
+                        self.key_node(true, true, false)?
                     };
                     let v = if *self.peek() == Tok::Value {
                         self.i += 1;
@@ -559,14 +604,14 @@ impl Parser {
                 let k = if matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowSeqEnd) {
                     empty()
                 } else {
-                    self.node(false, false)?
+                    self.key_node(false, false, true)?
                 };
                 let v = if *self.peek() == Tok::Value {
                     self.i += 1;
                     if matches!(self.peek(), Tok::FlowEntry | Tok::FlowSeqEnd) {
                         empty()
                     } else {
-                        self.node(false, false)?
+                        self.flow_value(&k)?
                     }
                 } else {
                     empty()
@@ -581,59 +626,99 @@ impl Parser {
         }
     }
 
+    /// Whether an anchor, a tag or an alias stands between the token `from` and the next one.
+    fn decorated(&self, from: usize) -> bool {
+        self.t[from.min(self.i)..self.i].iter().any(Tok::decorates)
+    }
+
+    /// The value after the `:` of the key `k` in a flow form. An anchor, a tag or an alias after the `:` of a `colon_key` is
+    /// not measured: the YAML error, as before that rule.
+    fn flow_value(&mut self, k: &Node) -> Res<Node> {
+        if colon_key(k) && self.peek().decorates() {
+            return Err(Fail::Bad);
+        }
+        self.node(false, false)
+    }
+
     fn flow_map(&mut self) -> Res<Vec<(Node, Node)>> {
         self.i += 1;
         let mut pairs = Vec::new();
+        let mut pair = self.i;
+        // A key written with `?` and no `:` after it.
+        let mut bare = false;
         let mut first = true;
         loop {
             if *self.peek() == Tok::FlowMapEnd {
                 self.i += 1;
                 return Ok(pairs);
             }
+            let mut missing = false;
             if !first {
-                if *self.peek() != Tok::FlowEntry {
+                // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`
+                // (`FlowMapping_MissingComma`), but not after a pair that holds an anchor, a tag or an alias, or after a key with a `?` and no `:`
+                // (not measured: the YAML error, as before that rule).
+                if *self.peek() == Tok::FlowEntry {
+                    self.i += 1;
+                } else if bare || self.decorated(pair) || !matches!(self.peek(), Tok::Scalar(..)) {
                     return Err(Fail::Bad);
+                } else {
+                    self.relaxed = true;
+                    missing = true;
                 }
-                self.i += 1;
                 if *self.peek() == Tok::FlowMapEnd {
                     self.i += 1;
                     return Ok(pairs);
                 }
             }
             first = false;
-            if *self.peek() == Tok::Key {
+            let explicit = *self.peek() == Tok::Key;
+            if explicit {
                 self.i += 1;
-                let k = if matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
-                    empty()
-                } else {
-                    self.node(false, false)?
-                };
-                let v = if *self.peek() == Tok::Value {
-                    self.i += 1;
-                    if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
-                        empty()
-                    } else {
-                        self.node(false, false)?
-                    }
-                } else {
-                    empty()
-                };
-                pairs.push((k, v));
-            } else {
-                // `{a, b}`: keys with no value (`fm4`).
-                let k = self.node(false, false)?;
-                let v = if *self.peek() == Tok::Value {
-                    self.i += 1;
-                    if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
-                        empty()
-                    } else {
-                        self.node(false, false)?
-                    }
-                } else {
-                    empty()
-                };
-                pairs.push((k, v));
             }
+            let before = pair;
+            pair = self.i;
+            let k = if explicit && matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
+                empty()
+            } else {
+                self.key_node(false, false, explicit)?
+            };
+            // Nor is it after a pair that holds one.
+            if colon_key(&k) && self.t[before..pair].iter().any(Tok::decorates) {
+                return Err(Fail::Bad);
+            }
+            // A whole pair after a missing `,` is not measured.
+            if missing && *self.peek() == Tok::Value {
+                return Err(Fail::Bad);
+            }
+            bare = explicit && *self.peek() != Tok::Value;
+            // `{a, b}`: keys with no value (`fm4`).
+            let v = if !explicit && !self.decorated(pair) && !matches!(k, Node::Scalar { .. }) {
+                empty()
+            } else if *self.peek() == Tok::Value {
+                self.i += 1;
+                if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
+                    empty()
+                } else {
+                    let v = self.flow_value(&k)?;
+                    if matches!(v, Node::Scalar { .. }) && !matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
+                        return Err(Fail::Bad);
+                    }
+                    v
+                }
+            } else if let (false, Tok::Scalar(v, style, key)) = (explicit || self.decorated(pair), self.peek().clone())
+            {
+                self.i += 1;
+                self.relaxed = true;
+                Node::Scalar {
+                    v,
+                    style,
+                    tag: None,
+                    key,
+                }
+            } else {
+                empty()
+            };
+            pairs.push((k, v));
         }
     }
 }
@@ -697,23 +782,44 @@ fn collection_tag(tag: Option<&str>, map: bool) -> Res<()> {
 /// key is the YAML error (`Keys1_10`).
 fn key_text(k: &Node, version: Version) -> Res<String> {
     match k {
-        Node::Scalar { v, style, tag: None } => {
-            if v.is_empty() && *style == Style::Plain {
+        Node::Scalar { v, style, tag, key } => {
+            let kind = tag.as_deref().map(tags::kind);
+            // `NullWord_AsKey`, with no tag and with `!!str`; another tag is not measured.
+            if *style == Style::Plain && !key && tags::plain_null(v) && matches!(kind, None | Some(Kind::Str)) {
                 return Err(Fail::Bad);
             }
-            Ok(v.clone())
+            match kind {
+                None => Ok(v.clone()),
+                Some(kind) => tags::key(kind, v, *style, version),
+            }
         }
-        Node::Scalar { v, style, tag: Some(t) } => tags::key(tags::kind(t), v, *style, version),
-        Node::Seq { tag, .. } => collection_tag(tag.as_deref(), false).map(|()| "(Collection)".into()),
-        Node::Map { tag, .. } => collection_tag(tag.as_deref(), true).map(|()| "(Collection)".into()),
+        Node::Seq { tag, .. } => collection_key(k, tag.as_deref(), false, version),
+        Node::Map { tag, .. } => collection_key(k, tag.as_deref(), true, version),
+    }
+}
+
+/// A flow collection as a key. Its members are read too: an error in one is the error of the whole text; a member no probe
+/// measured does not stop the read, as the key shows none of it.
+fn collection_key(k: &Node, tag: Option<&str>, map: bool, version: Version) -> Res<String> {
+    collection_tag(tag, map)?;
+    match convert(k, version) {
+        Err(Fail::Bad) => Err(Fail::Bad),
+        Ok(_) | Err(Fail::Refuse(_)) => Ok("(Collection)".into()),
     }
 }
 
 fn convert(n: &Node, version: Version) -> Res<Yaml> {
     match n {
-        Node::Scalar { v, style, tag: Some(t) } => tagged_scalar(v, *style, t, version),
-        Node::Scalar { v, style, tag: None } => {
-            let null = *style == Style::Plain && tags::plain_null(v);
+        Node::Scalar {
+            v, style, tag: Some(t), ..
+        } => tagged_scalar(v, *style, t, version),
+        Node::Scalar {
+            v,
+            style,
+            tag: None,
+            key,
+        } => {
+            let null = *style == Style::Plain && !key && tags::plain_null(v);
             Ok(if null { Yaml::Null } else { Yaml::Text(v.clone()) })
         }
         Node::Seq { items, tag } => {

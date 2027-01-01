@@ -11,7 +11,7 @@ use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
 use crate::report_placeholder::SaveOutput;
-use crate::report_save::{self as save, DataItems, Extensions, Kind, ReportFacts, Selection, Stored};
+use crate::report_save::{self as save, DataItems, Extensions, Kind, ReadySeen, ReportFacts, Selection, Stored};
 use crate::state::{MeasuredPage, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{AlError, ExceptionKind};
@@ -150,8 +150,22 @@ fn cells_insert(t: &TxWrite) -> bool {
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
 /// SetupPrinters subscriber).
-fn literal_error(e: &AlError) -> bool {
+pub(super) fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
+}
+
+/// Whether the answer of a SaveAs whose OnPostReport failed with `e`, once its output was written, is measured
+/// ([`Session::false_or_raise`]; assumptions `saveas-init-and-post-report-error`, `report-document-ready-event`).
+pub(super) fn answered_after_output(e: &AlError) -> bool {
+    is_cancel(&e.code) || literal_error(e)
+}
+
+/// Whether the answer is measured for a save whose document the event had before OnPostReport raised `e`: the outputs of
+/// [`measured_output`], and Pdf and Word of an RDLC report
+/// (corpus-pr3091:"Test Report Ready Triggers"/ExtendedReport_PostReportError_SkipsExtensionPostReport).
+pub(super) fn answered_after_event(e: &AlError, schema: &Schema, format: &str) -> bool {
+    let rdlc = matches!(format, "Pdf" | "Word") && schema.report().default_layout_kind == "rdlc";
+    answered_after_output(e) && (rdlc || measured_output(e, schema, format))
 }
 
 /// The outputs of the OnPostReport cells of `saveas-init-and-post-report-error`: the Xml dataset (no layout and an RDLC, a Word
@@ -674,8 +688,8 @@ impl Session {
     /// last error and nothing is written, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
     /// `Error('literal')`, to a stream, whatever the format and the layout (assumption `saveas-init-and-post-report-error`).
     /// The statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
-    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
-    /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
+    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef raise it; a RecordRef
+    /// of a table the report does not read is answered before this (`save_record_argument.rs`). What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
     /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
     pub(super) fn static_save_init(
         &mut self,
@@ -693,9 +707,10 @@ impl Session {
         }
     }
 
-    /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
+    /// After the document event, before the OnPostReport of `run` and of its extensions (`end_of_run`). Only a run that writes the dataset of a SaveAs counts, not a
     /// report that a trigger of it runs.
     pub(super) fn save_items_done(&mut self, run: &Run) {
+        run.items_done.set(true);
         if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
             dataset.items_done = true;
         }
@@ -704,8 +719,11 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
-    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
+    /// in an earlier trigger or in a column leaves the stream alone. A document the event served went to its subscriber
+    /// before OnPostReport ran (`hand_over_document`). `standard`: no Custom layout; `ready`: with a subscriber to
+    /// OnDocumentReady the test codeunit names nothing is written, with one it only sees because it is bound the save is
+    /// refused where the output would be written (no cell says what BC leaves). Answers whether the output was written:
+    /// then the error is answered as those cells
     /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
     /// is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
@@ -713,25 +731,30 @@ impl Session {
         e: &AlError,
         schema: &Schema,
         call: &FailedSave<'_>,
-        (target, standard): (SaveTarget, bool),
+        (target, (standard, ready)): (SaveTarget, (bool, ReadySeen)),
         written: Option<Dataset>,
     ) -> Result<bool, Signal> {
         let Some(dataset) = written.filter(|d| d.items_done) else {
             return Ok(false);
         };
         let measured = standard
+            && ready != ReadySeen::Named
             && call.plain_stream
             && measured_output(e, schema, call.format)
-            && (is_cancel(&e.code) || literal_error(e));
+            && answered_after_output(e);
         if !measured {
             return Ok(false);
         }
-        let output = self
-            .dataset_header(schema)
-            .and_then(|header| dataset.finish_counted(&header));
-        let Ok((bytes, rows, _)) = output else {
+        let Some((bytes, rows, _)) = self.output_before_end(schema, dataset)? else {
             return Ok(false);
         };
+        if ready == ReadySeen::BoundOnly {
+            return Err(Signal::unsupported(format!(
+                "a failed Report.SaveAs of report \"{}\" with a bound subscriber to OnDocumentReady that the test \
+                 codeunit does not name (what BC leaves in the stream is not pinned)",
+                schema.name()
+            )));
+        }
         assumptions::assume(Assumption::SaveasInitAndPostReportError);
         self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
         Ok(true)
@@ -798,11 +821,11 @@ impl Session {
             // GetLastErrorText and GetLastErrorCode are refused.
             (ir::ReportLayout::None, false) => {
                 if std::mem::take(&mut self.report.zero_date_view_failed) {
-                    self.last_error = *e;
+                    self.replace_last_error(*e);
                 } else if cover == Cover::Pinned {
                     self.hold_error(*e)?;
                 } else {
-                    self.last_error = al_builtins::native::unpinned_error();
+                    self.replace_last_error(al_builtins::native::unpinned_error());
                 }
                 Ok(Value::Boolean(false))
             }

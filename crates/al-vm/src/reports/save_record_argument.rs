@@ -1,15 +1,17 @@
 //! The RecordRef argument of a `Report.SaveAs` to a stream where BC stops the save for it: a Variant that holds another value than a
 //! RecordRef, and a RecordRef of a table no data item of the report reads. Entry points: `save_variant_argument` (before the
-//! platform's own method starts) and `save_over_other_table` (after OnInitReport, before the layout and the parameters are read).
-//! Pinned for the static form as Pdf and Xml without parameters (corpus:"SXT SaveAs Other Table Tests"); every other shape runs
-//! through the assumption `saveas-record-argument`.
+//! platform's own method starts), and `save_table_not_read` with `answer_table_not_read` (after OnInitReport, before the layout and
+//! the parameters are read). Pinned for the static form as Pdf and Xml without parameters (corpus:"SXT SaveAs Other Table Tests");
+//! the other shapes run through the assumption `saveas-record-argument`. Where the save without this module raises the same error,
+//! it still does, without a mark (`ends_in_no_data_item`).
 
 use super::*;
-use al_builtins::assumptions::{self, Assumption};
+use al_builtins::assumptions::{self, Assumption, HitBits};
 use al_builtins::native::{AlError, unpinned_text_error};
 use al_builtins::text::Txt;
 
 const ENGLISH: i32 = 1033;
+const GERMAN: i32 = 1031;
 const PROBE: &str = "saveas-record-argument";
 
 /// A `Report.SaveAs` to a stream, as the two rules read it.
@@ -41,6 +43,14 @@ impl<'a> RecordSave<'a> {
     }
 }
 
+/// A table no data item of the report reads, of a save BC's answer is measured for ([`Session::save_table_not_read`]).
+#[derive(Clone, Copy)]
+pub(super) struct NotRead {
+    table: u32,
+    /// The marks of the check for subscribers, which count only where this module answers.
+    marks: HitBits,
+}
+
 impl Session {
     /// A Variant that holds a record or a value of a simple type, handed on as the RecordRef, raises TypeConversion, also where the
     /// result is used, and whatever the report is: the static form before anything runs, the variable form after OnInitReport and the request page's OnInit
@@ -63,19 +73,21 @@ impl Session {
             assumptions::assume(Assumption::SaveasRecordArgument);
         }
         Err(match error {
-            Signal::Error(e) => Signal::Error(Box::new(self.english_text_only(*e))),
+            Signal::Error(e) => {
+                let german = || al_builtins::conv::record_ref_conversion_text(GERMAN);
+                Signal::Error(Box::new(self.in_session_language(*e, german)))
+            }
             other => other,
         })
     }
 
     /// [`Self::save_variant_argument`] on report variable `inst`: the request page's OnInit runs before the raise where nothing ran it
-    /// yet, and the next start of the variable does not run it again. `quit`: OnInitReport quit the report; whether the page's OnInit
-    /// then runs is not measured.
+    /// yet, also after CurrReport.Quit in OnInitReport, and the next start of the variable does not run it again. With SaveValues that
+    /// next start reads the stored values.
     pub(super) fn save_variant_on_variable(
         &mut self,
         inst: &Inst,
         schema: &Schema,
-        quit: bool,
         call: RecordSave<'_>,
     ) -> Result<(), Signal> {
         let Err(error) = self.save_variant_argument(Some(schema.report()), call) else {
@@ -86,81 +98,147 @@ impl Session {
             || self.report.report_save_tried.iter().any(same)
             || self.request_page_init_done(inst);
         if !ran {
-            if quit && schema.report().has_request_page {
-                return unsupported(
-                    "a SaveAs with a Variant after CurrReport.Quit in OnInitReport of a report with a request page (not pinned)",
-                );
-            }
-            if self.object_saves_values(schema.object) {
-                return unsupported(
-                    "a SaveAs with a Variant on a report variable whose request page has SaveValues (when the stored values are read is not pinned)",
-                );
-            }
             self.request_page_init_at_first_use(inst)?;
         }
         Err(error)
     }
 
-    /// The answer of a save with a RecordRef of a table that no data item of the report or of its extensions reads:
-    /// ReportNoDataItem, raised by the statement form and held as the last error of the false answer
-    /// (corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_RecordRef,
-    /// corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_VariantOfRecordRef). It comes after OnInitReport and the request
-    /// page's OnInit, and before the parameters, the layout and the format are looked at. `None`: the save goes on.
-    /// `quit`: OnInitReport of the report variable quit the report.
-    pub(super) fn save_over_other_table(
-        &mut self,
+    /// The table of the RecordRef where no data item of the report or of its extensions reads it and BC's answer to the save is
+    /// measured. `None`: the save goes on as without this rule, also while a subscriber the test can see listens to an event BC
+    /// raises around the save and this runtime does not.
+    pub(super) fn save_table_not_read(
+        &self,
         inst: &Inst,
         schema: &Schema,
-        quit: bool,
         call: RecordSave<'_>,
-        target: &SaveTarget,
-    ) -> Result<Option<Value>, Signal> {
+        (target, custom): (&SaveTarget, bool),
+    ) -> Result<Option<NotRead>, Signal> {
         let Some(view) = call.record_ref.and_then(open_record_ref) else {
             return Ok(None);
         };
         let table = view.borrow().table;
         let report = schema.report();
         let culture = report.format_region.is_some() || self.variable_culture_of(inst).is_some();
-        if quit
+        if custom
             || matches!(target, SaveTarget::File(_))
             || report.processing_only
             || culture
+            || property_gates::save_as_declaration_refusals(schema).is_err()
             || self.report_reads(schema, table)
         {
             return Ok(None);
         }
+        let (seen, marks) = assumptions::with_marks_apart(|| self.save_event_seen(schema, call));
+        if seen {
+            return Ok(None);
+        }
         self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
-        // For Xml BC raises no layout event, and SubstituteReport only for the static form.
-        if call.format != "Xml" || !(call.by_variable || report.layout == ir::ReportLayout::Rdlc) {
-            let what = format!("Report.SaveAs as {}", call.format);
-            self.refuse_layout_event_subscribers(schema, &what, &[], None, self.bound_at())?;
+        Ok(Some(NotRead { table, marks }))
+    }
+
+    /// Whether a subscriber the test can see listens to an event of this save: for Xml BC raises SubstituteReport alone, and only for
+    /// the static form (an RDLC report's is raised before this, `save_as_raises_events`); for the other formats the layout events.
+    fn save_event_seen(&self, schema: &Schema, call: RecordSave<'_>) -> bool {
+        let since = self.since(self.bound_at(), self.design_time_selection().is_some());
+        if call.format != "Xml" {
+            let own = self.report_management_object();
+            return (self.refuse_layout_event_subscribers(schema, "a save", &[], own, since)).is_err();
         }
-        let pinned = plain_record(&view.borrow()) && self.record_save_is_pinned(report, call);
-        if call.by_variable {
-            self.report_mark_started(inst, Started::SaveAs);
-        } else {
-            // An error in OnInitReport is answered as in a save without the record, which never gets that far.
-            let failed =
-                save_trigger_error::FailedSave::of(call.format, 1, (target, call.parameters, None), call.result_used);
-            match self.static_save_init(inst, &failed)? {
-                Ok(false) => {}
-                Ok(true) => {
-                    return unsupported("CurrReport.Quit in OnInitReport of a SaveAs over another table (not pinned)");
+        !call.by_variable
+            && schema.report().layout != ir::ReportLayout::Rdlc
+            && !matches!(
+                self.render_event_subscriber(schema, "substitutereport", None, since),
+                Ok(None)
+            )
+    }
+
+    /// Whether the save without this rule reaches the same ReportNoDataItem as BC, before its format and layout are judged
+    /// (`report_save_core` asks that afterwards): the statement form, with no OnInit of the request page left to run, a layout of
+    /// some kind, and next to parameters only a RecordRef `report_record_ref` reads. Such a save keeps its way.
+    pub(super) fn ends_in_no_data_item(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        call: RecordSave<'_>,
+    ) -> Result<bool, Signal> {
+        let engine = self.engine.clone();
+        let page = engine.program.objects[schema.object].page.as_ref();
+        let page_init = page.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "oninit"));
+        if call.result_used
+            || (page_init && !self.request_page_init_done(inst))
+            || self.platform_text_language() == Some(GERMAN)
+            || (call.format != "Xml" && self.no_valid_layout(schema)?.is_some())
+        {
+            return Ok(false);
+        }
+        let form = match call.by_variable {
+            true => RefCall::VariableSaveAs,
+            false => RefCall::StaticSaveAs,
+        };
+        let end = self.report_record_ref(inst, schema, call.record_ref, !call.parameters.is_empty(), form);
+        Ok(matches!(end, Err(Signal::Error(_))))
+    }
+
+    /// The answer of a save over `table`, which no data item reads ([`Self::save_table_not_read`]): ReportNoDataItem, raised by the
+    /// statement form and held as the last error of the false answer
+    /// (corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_RecordRef,
+    /// corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_VariantOfRecordRef). It comes after OnInitReport and the request
+    /// page's OnInit, and before the parameters, the layout and the format are looked at. An error of OnInitReport goes first, and the
+    /// static form with its result used answers false for it (corpus-pr3288:"SRE SaveAs Record Edge Tests"). `quit`: OnInitReport of the report variable quit the report.
+    pub(super) fn answer_table_not_read(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        mut quit: bool,
+        call: RecordSave<'_>,
+        NotRead { table, marks }: NotRead,
+    ) -> Result<Value, Signal> {
+        assumptions::add_hit_bits(marks);
+        if !call.by_variable {
+            quit = match self.report_init(inst) {
+                // Any other error, and the cancel of MaximumDatasetSize, is raised as in a save over a table the report reads.
+                Err(Signal::Error(e)) if call.result_used && init_error_is_measured(&e) => {
+                    assumptions::assume(Assumption::SaveasRecordArgument);
+                    return self.false_or_raise(e, true);
                 }
-                Err(answer) => return Ok(Some(answer)),
-            }
+                init => init?,
+            };
+        } else if !quit {
+            // After a Quit the variable counts as one whose save ended early: a second save is refused (`save_variable_start`).
+            self.report_mark_started(inst, Started::SaveAs);
         }
-        if !pinned {
+        if quit {
+            return self.quit_over_table_not_read(inst, schema);
+        }
+        let plain = (call.record_ref.and_then(open_record_ref)).is_some_and(|view| plain_record(&view.borrow()));
+        if !(plain && self.record_save_is_pinned(schema.report(), call)) {
             assumptions::assume(Assumption::SaveasRecordArgument);
         }
         self.request_page_init_unshown(inst, schema)?;
         match self.report_no_data_item(schema, table) {
             Signal::Error(e) => {
-                let e = Box::new(self.english_text_only(*e));
-                self.false_or_raise(e, call.result_used).map(Some)
+                let german = || {
+                    let o = &self.engine.program.objects[table as usize];
+                    let id = crate::object_ids::declared_id(o.id).unwrap_or_default();
+                    format!(
+                        "Der Bericht {} hat kein DataItem, das die in der SetTableView-Funktion definierte Tabelle (Tabelle {id} {}) nutzt.",
+                        schema.name(),
+                        o.name
+                    )
+                };
+                let e = Box::new(self.in_session_language(*e, german));
+                self.false_or_raise(e, call.result_used)
             }
             refusal => Err(refusal),
         }
+    }
+
+    /// CurrReport.Quit in OnInitReport ends such a save without an error, after the page's OnInit; its result is false
+    /// (corpus-pr3288:"SRE SaveAs Record Edge Tests").
+    pub(super) fn quit_over_table_not_read(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
+        assumptions::assume(Assumption::SaveasRecordArgument);
+        self.request_page_init_unshown(inst, schema)?;
+        Ok(Value::Boolean(false))
     }
 
     /// The report of a static call, none for a number no report has.
@@ -198,13 +276,22 @@ impl Session {
             && [report.on_init, report.on_pre, report.on_post, report.on_pre_rendering] == [None; 4]
     }
 
-    /// `e` as it is in English; in another language BC translates the text, which no pin holds, so only the code can be read.
-    fn english_text_only(&self, e: AlError) -> AlError {
+    /// `e` as it is in English, or with its German text (corpus-pr2894:"SXT SaveAs Other Table Tests"/SaveAs_GlobalLanguage1031); in another language BC translates the text, which no cell holds, so only the code can be read.
+    fn in_session_language(&self, mut e: AlError, german: impl FnOnce() -> String) -> AlError {
         match self.platform_text_language() {
             Some(ENGLISH) => e,
+            Some(GERMAN) => {
+                e.message = german();
+                e
+            }
             _ => unpinned_text_error(&e.code, PROBE),
         }
     }
+}
+
+/// The errors of OnInitReport the cells raise: `Error('text')` and a record that is not found.
+fn init_error_is_measured(e: &AlError) -> bool {
+    save_trigger_error::literal_error(e) || e.code == "DB:RecordNotFound"
 }
 
 /// A record as the pinned calls hand it over: of a database table, without a filter, a mark or another view.

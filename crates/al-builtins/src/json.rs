@@ -40,8 +40,8 @@ use scalars::*;
 mod text_number;
 mod used_return;
 mod var;
-pub use var::{array_element_copy, node_handle};
-use var::{handle_of, object_on};
+pub use var::{array_element_copy, node_handle, partial_object, unpinned_object};
+use var::{handle_of, handle_reading, object_on};
 mod walk;
 mod yaml;
 use yaml::{read_from_yaml, write_to_yaml};
@@ -55,6 +55,9 @@ pub struct JsonCell {
     pub parent: Option<Weak<RefCell<LibraryValue>>>,
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
+    /// The assumption the content of this node rests on (a member of `var::partial_object`): every read records it, also
+    /// in a later test that kept the object or a token of it.
+    pub assumed: Option<crate::assumptions::Assumption>,
     /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
     /// `unassigned_null`, which documents its lifecycle.
     pub unassigned_null: bool,
@@ -137,24 +140,12 @@ fn conversion(from: &str, to: &str) -> Signal {
 
 const NAV_JSON_VALUE: &str = "Microsoft.Dynamics.Nav.Runtime.NavJsonValue";
 
-/// A JsonObject whose content is not pinned: every method on it, and its `Format`, is refused with `why`.
-pub fn unpinned_object(why: &'static str) -> Value {
-    let h = Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
-        node: JsonNode::Object(Vec::new()),
-        parent: None,
-        unpinned: Some(why),
-        unassigned_null: false,
-        added_scalar: false,
-        left_behind: false,
-    })));
-    object_on("JsonObject", h)
-}
-
 fn new_handle(node: JsonNode) -> Handle {
     Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
         node,
         parent: None,
         unpinned: None,
+        assumed: None,
         unassigned_null: false,
         added_scalar: false,
         left_behind: false,
@@ -168,7 +159,9 @@ fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     }
 }
 
+/// The one way to the content of a node, so also a walk or a write of a container records what each member rests on.
 fn with_node<T>(h: &Handle, f: impl FnOnce(&mut JsonNode) -> T) -> T {
+    var::note_assumed(h);
     match &mut *h.borrow_mut() {
         LibraryValue::Json(c) => f(&mut c.node),
         _ => unreachable!("checked by handle_of"),
@@ -193,6 +186,9 @@ fn deep_clone(h: &Handle) -> Handle {
     });
     let out = new_handle(node);
     unassigned_null::copied(h, &out);
+    if let (LibraryValue::Json(from), LibraryValue::Json(to)) = (&*h.borrow(), &mut *out.borrow_mut()) {
+        to.assumed = from.assumed;
+    }
     adopt_children(&out);
     out
 }
@@ -372,18 +368,30 @@ fn write_decimal(d: Decimal, out: &mut String) {
 
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
 /// (corpus:"Test Json Xml Deep Contracts", corpus:"Test JsonObject" JsonObject_WriteTo_SerializesJSON). An undefined value and an
-/// infinite number are refused: only `WriteTo(Text)` was measured with them (`write_to_text`).
-fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
+/// infinite number are refused: only `WriteTo(Text)` (`write_to_text`) and `Format` (`write_text`) were measured with them.
+pub(crate) fn write(h: &Handle, out: &mut String) -> Result<(), Signal> {
     write_by(h, out, Writer::Other)
 }
 
-/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` only.
+/// Who writes a JSON text: an undefined value and an infinite number were measured in `WriteTo(Text)` and `Format` only.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Writer {
     /// `WriteTo(Text)` of a JsonObject, JsonArray, JsonValue or JsonToken.
     WriteToText,
-    /// Every other writer: `WriteTo(OutStream)`, `Format`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
+    /// `Format` writes both alike (assumption `format-json-any-content`).
+    Format,
+    /// Every other writer: `WriteTo(OutStream)`, `GetText` of a container, `WriteToYaml`, `WriteWithSecretsTo`.
     Other,
+}
+
+impl Writer {
+    /// Whether the text of an undefined value and of an infinite number is known for this writer.
+    fn writes_undefined_and_infinite(self) -> bool {
+        if self == Writer::Format {
+            crate::assumptions::assume(crate::assumptions::Assumption::FormatJsonAnyContent);
+        }
+        self != Writer::Other
+    }
 }
 
 /// The written text of an infinite number: .NET writes the double as a string.
@@ -427,10 +435,10 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
         }
         Step::Scalar(Scalar::Null) => out.push_str("null"),
         // `undefined`, alone and inside an object or an array (corpus:"LT JsT Value Setters"/NullAndUndefined, corpus:"LT JsT Value Setters"/UndefinedInContainers; corpus:"LT JsT ReadFrom"/ArrayReadFrom).
-        Step::Scalar(Scalar::Undefined) if writer == Writer::WriteToText => out.push_str("undefined"),
+        Step::Scalar(Scalar::Undefined) if writer.writes_undefined_and_infinite() => out.push_str("undefined"),
         Step::Scalar(Scalar::Undefined) => return unsupported("serialising an undefined JsonValue"),
         // corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2.
-        Step::Scalar(Scalar::Infinite { negative }) if writer == Writer::WriteToText => {
+        Step::Scalar(Scalar::Infinite { negative }) if writer.writes_undefined_and_infinite() => {
             out.push_str(infinite_text(negative))
         }
         Step::Scalar(Scalar::Infinite { .. }) => {
@@ -642,7 +650,10 @@ fn object_contains(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 }
 
 fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv(r)?;
+    let h = match r {
+        Some(v) => handle_reading(v, crate::native::text_of(&a[0]).as_deref())?,
+        None => return unsupported("JSON method without a receiver"),
+    };
     match object_get_child(&h, &a[0])? {
         Some(child) => {
             a[1] = object_on("JsonToken", child);
@@ -1362,11 +1373,11 @@ fn load_text(
         };
         return Ok(Some(Unread { error, not_json }));
     };
-    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` decides.
-    match &before {
-        None => unassigned_null::first_use_read(var, &parsed),
-        Some(b) if b.in_container => {}
-        Some(b) => unassigned_null::copied(&b.old, &parsed),
+    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` documents it.
+    if let Some(b) = &before
+        && !b.in_container
+    {
+        unassigned_null::copied(&b.old, &parsed);
     }
     var::repoint(var, before.as_ref(), parsed);
     Ok(None)
@@ -2295,7 +2306,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
 
 /// The compact text of a JSON value, as `WriteTo(Text)` gives it (for `Format`).
 pub fn write_text(h: &Handle, out: &mut String) -> Result<(), Signal> {
-    write(h, out)
+    write_by(h, out, Writer::Format)
 }
 
 #[cfg(test)]
@@ -2307,6 +2318,38 @@ mod tests {
             Value::Library(_, h) => h,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Of a [`partial_object`] only `Get` of a known key answers.
+    #[test]
+    fn a_partial_object_answers_get_of_a_known_key_only() {
+        let c = &mut crate::native::tests::TestCtx::default();
+        let id = crate::assumptions::Assumption::ReportDocumentReadyEvent;
+        let mut o = partial_object("not pinned", &[("documenttype", "text/xml", id)]);
+        let key = |k: &str| Value::Text(k.into());
+        let mut a = [key("documenttype"), Value::Boolean(false)];
+        // Each read records the assumption, also of an object or a token an earlier test kept.
+        crate::assumptions::clear_hits();
+        assert!(matches!(object_get(c, Some(&mut o), &mut a), Ok(Value::Boolean(true))));
+        assert!(crate::assumptions::take_hits().contains(&id));
+        assert!(matches!(a[1], Value::Library(..)));
+        assert!(handle_of(&a[1]).is_ok());
+        assert!(crate::assumptions::take_hits().contains(&id));
+        let refused = |r: Result<Value, Signal>| matches!(&r, Err(Signal::Unsupported(w)) if w == "not pinned");
+        assert!(refused(object_get(
+            c,
+            Some(&mut o),
+            &mut [key("DocumentType"), Value::Boolean(false)]
+        )));
+        assert!(refused(object_contains(c, Some(&mut o), &mut [key("documenttype")])));
+        assert!(handle_of(&o).is_err());
+        // Also when the token sits in another container that is written.
+        let kept = new_handle(JsonNode::Object(vec![("k".into(), node_handle(cell_of(&a[1])))]));
+        crate::assumptions::clear_hits();
+        let mut out = String::new();
+        write_text(&kept, &mut out).unwrap();
+        assert_eq!(out, r#"{"k":"text/xml"}"#);
+        assert!(crate::assumptions::take_hits().contains(&id));
     }
 
     /// A text that does not parse leaves both variables of a copy over the node they shared.
@@ -2335,14 +2378,17 @@ mod tests {
         assert!(parse("{\"a\":\"\\ud83d\\ude00\"}").is_ok());
     }
 
-    /// An undefined value and an infinite number are written only by `WriteTo(Text)` (corpus:"LT JsT Value Setters"/NullAndUndefined,
-    /// corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip); every other writer (`WriteTo(OutStream)`, Format, WriteToYaml) refuses.
+    /// An undefined value and an infinite number are written by `WriteTo(Text)` (corpus:"LT JsT Value Setters"/NullAndUndefined,
+    /// corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip) and by `Format`; every other writer (`WriteTo(OutStream)`, WriteToYaml) refuses.
     #[test]
-    fn undefined_and_infinite_are_written_only_by_write_to_text() {
+    fn undefined_and_infinite_are_written_only_by_write_to_text_and_format() {
         for node in [Scalar::Undefined, Scalar::Infinite { negative: true }] {
             let arr = new_handle(JsonNode::Array(vec![new_handle(JsonNode::Scalar(node))]));
             let mut text = String::new();
             assert!(write_by(&arr, &mut text, Writer::WriteToText).is_ok());
+            let mut formatted = String::new();
+            assert!(write_text(&arr, &mut formatted).is_ok());
+            assert_eq!(formatted, text);
             assert!(text == "[undefined]" || text == "[\"-Infinity\"]", "{text}");
             let r = write(&arr, &mut String::new());
             assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
@@ -2362,6 +2408,11 @@ mod tests {
     fn a_decimal_text_just_above_the_range_refuses() {
         let r = decimal_from_text("999999999999999.9900001");
         assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        let r = decimal_from_text("999999999999999.991");
+        assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
+        // Kept to 18 digits this is 1,000,000,000,000,000: the range error, as for that number.
+        let r = decimal_from_text("999999999999999.9996");
+        assert!(r.is_err() && !matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
         let r = decimal_from_text("-9999999999999999.99");
         assert!(r.is_err() && !matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
         assert!(matches!(decimal_from_text("999999999999999.99"), Ok(Value::Decimal(_))));

@@ -4,21 +4,22 @@
 //! A run starts a data item from what OnInitReport left on it, with the stored view put over it at the first use, or from the
 //! caller's `SetTableView`. What a procedure of the report sets on it between the first use and the run never counts. So the first
 //! use keeps a copy of each view (`Taken::items`), `SetTableView` renews it, and the start puts it back. A report without
-//! SaveValues (issue 11879) and the data items a reportextension adds are not measured and stay out.
+//! SaveValues (issue 11879) and the data items a reportextension adds stay out of that. What OnPreReport does to a view is gone at
+//! OnPreDataItem for every report and every data item (`after_pre_report`).
 //! Entry points: `start_item_views` (by `values.rs`), `after_pre_report` (by `reports.rs`).
 
 use super::values::{BodyLeft, Saved, user_filters};
 use super::*;
 use crate::hostvalues::same_value;
 use crate::records::View;
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::{Instance, RecordState};
 use al_data::TableDef;
 
 impl View {
     /// The view of a record nothing touched.
-    pub(super) fn first() -> Self {
+    pub(crate) fn first() -> Self {
         Self {
             filters: Vec::new().into(),
             decimal_cut_filters: Vec::new(),
@@ -32,16 +33,38 @@ impl View {
         }
     }
 
+    /// Whether this is the view of a record nothing touched.
+    pub(crate) fn is_first(&self) -> bool {
+        self.filters.is_empty() && self.only_filters()
+    }
+
+    /// Whether nothing but filters was set on this view.
+    pub(crate) fn only_filters(&self) -> bool {
+        (self.filter_group, self.key, self.ascending, self.field_descending) == (0, 0, true, 0)
+            && self.adhoc.is_none()
+            && !self.marked_only
+            && self.marks.is_empty()
+    }
+
     /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
     fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         self.filter_group == other.filter_group && self.selects_as(other, t)
+    }
+
+    /// Whether this view and `other` are the same but for their filters: sorting, marks and active filter group.
+    pub(crate) fn same_beside_filters(&self, other: &Self, t: &TableDef) -> bool {
+        self.filter_group == other.filter_group && self.sorts_and_marks_as(other, t)
     }
 
     /// Whether this view and `other` have the same filters, sorting and marks. The active filter group does not count.
     fn selects_as(&self, other: &Self, t: &TableDef) -> bool {
         crate::records::same_filters(&user_filters(&self.filters), &user_filters(&other.filters))
             && same_order(&self.filters, &other.filters)
-            && (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
+            && self.sorts_and_marks_as(other, t)
+    }
+
+    fn sorts_and_marks_as(&self, other: &Self, t: &TableDef) -> bool {
+        (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
             && self.marked_only == other.marked_only
             && self.marks.len() == other.marks.len()
             && (self.marks.iter().zip(&other.marks))
@@ -77,7 +100,7 @@ fn same_order(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
 /// direction nothing set since is that of `first` again.
 fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
     let mut own = View::of(r);
-    let mut took = r.clone();
+    let mut took = r.working_copy();
     first.clone().put(&mut took);
     merge_stored(&mut took, &stored.borrow());
     if crate::records::same_filters(&user_filters(&own.filters), &user_filters(&took.filters)) {
@@ -156,7 +179,7 @@ pub(super) fn stored_item(stored: &Saved, slot: usize, page: bool) -> Option<Rec
         None => Some(held.clone()),
         Some(left) if left.changed => None,
         Some(left) => {
-            let mut held = held.borrow().clone();
+            let mut held = held.borrow().working_copy();
             held.filter_group = left.group;
             Some(Rc::new(RefCell::new(held)))
         }
@@ -232,7 +255,7 @@ impl Session {
     }
 
     /// The report's own data items of `inst`: (global slot, record).
-    pub(super) fn own_item_records(&self, inst: &Rc<RefCell<Instance>>) -> Vec<(usize, Rec)> {
+    pub(crate) fn own_item_records(&self, inst: &Rc<RefCell<Instance>>) -> Vec<(usize, Rec)> {
         let i = inst.borrow();
         let report = self.engine.program.objects[i.object as usize].report.as_ref();
         (report.iter().flat_map(|r| &r.items))
@@ -271,20 +294,29 @@ impl Session {
         }
     }
 
-    /// Gives data item `rec` of `inst` the view `before` back that it held before OnPreReport: all of it (`whole`), which rests on
-    /// assumption `report-ext-save-values` where more than the filters changed, or only the filters.
+    /// Gives data item `rec` of `inst` the view `before` back that it held before OnPreReport, whatever started the run: the
+    /// filters (reports/TestReportRuntimeContracts.al:371-390), the key, the direction, the marks and the filter group
+    /// (corpus-pr3257:"QCL View Tests"/View_Key, corpus-pr3257:"QCL View Tests"/View_Mark,
+    /// corpus-pr3257:"QCL View Tests"/View_Group). Where more than the filters changed it rests on an assumption:
+    /// `report-ext-save-values` for an `own` data item of a SaveValues report (corpus pull request 2736, "RPT SVS Item Start
+    /// Tests"), else `report-pre-report-view-gone`.
     pub(crate) fn after_pre_report(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
         rec: &Rec,
         before: View,
-        whole: bool,
+        own: bool,
     ) -> Result<(), Signal> {
-        rec.borrow_mut().filters = before.filters.clone();
         let t = self.table(rec)?;
-        if whole && !View::of(&rec.borrow()).runs_as(&before, &t) {
-            before.put(&mut rec.borrow_mut());
-            self.rests_on_stored(inst);
+        let more_than_filters = !View::of(&rec.borrow()).same_beside_filters(&before, &t);
+        before.put(&mut rec.borrow_mut());
+        if more_than_filters {
+            let object = inst.borrow().object as usize;
+            if own && self.object_saves_values(object) {
+                self.rests_on_stored(inst);
+            } else {
+                assume(Assumption::ReportPreReportViewGone);
+            }
         }
         Ok(())
     }
@@ -314,7 +346,7 @@ impl Session {
     /// a record that holds none, or that is started.
     pub(crate) fn without_stored_view(&self, rec: &Rec) -> Option<Rec> {
         let OnStored { first, stored, .. } = self.item_on_stored(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().working_copy();
         copy.view_assumptions.clear();
         without_stored(&rec.borrow(), first, &stored).put(&mut copy);
         Some(Rc::new(RefCell::new(copy)))

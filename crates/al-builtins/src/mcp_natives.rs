@@ -5,7 +5,7 @@
 //! Application is the only caller and keeps the first 250 characters of a description (`MCPDynToolModeFeature.LoadSystemTools`,
 //! `MCPDataQueryToolsFeature`), so a description is pinned up to that length: `bc_actions_search`, whose stored text is 250
 //! characters, is answered with those. The answer is the same on every call (corpus:"LT Y71 MCP Config Card"/SystemTools_RepeatedOpen_SameAnswer). `GetParentMCPTools` reads the
-//! `Api Web Service` table and stays refused.
+//! `Api Web Service` table, whose rows are al-vm `platform/api_web_service.rs`.
 
 use crate::native::{Ctx, Signal};
 use crate::value::Value;

@@ -1,5 +1,6 @@
 //! Lowering of calls.
 use super::*;
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast::NodeText;
 
 /// Whether `r` is the bare name `CurrPage`.
@@ -20,10 +21,30 @@ impl Lowerer<'_> {
             self.coverage_test_id_call(id, receiver, args)?;
             self.moved_stub_method(id, receiver, args.len())?;
             let currpage = receiver.is_some_and(is_currpage_name);
-            crate::own_named_page_methods::save_record_refusal(self.ws, self.oi, id, currpage, args.len())?;
+            let beside_own = match receiver {
+                Some(r) if !currpage => self.page_variable_selection_beside_own(id, r),
+                _ => crate::own_named_page_methods::beside_own_gate(self.ws, self.oi, id, currpage, node)?,
+            };
+            if let Some(a) = beside_own {
+                self.assume(a);
+            }
         }
         self.own_named_caption(node, receiver, resolution.as_ref())?;
         Ok(resolution)
+    }
+
+    /// The assumption of the platform `SetSelectionFilter` on the page variable `receiver` whose page declares an own one
+    /// this code can reach (a `local` one of another object takes no part: the call stays main's, unmarked).
+    fn page_variable_selection_beside_own(&self, id: &str, receiver: &SyntaxNode) -> Option<Assumption> {
+        if id != "Page.SetSelectionFilter#1" || receiver.kind() != SyntaxKind::NameRef {
+            return None;
+        }
+        let Ty::Object(ObjKind::Page, name) = self.ty_ref(receiver) else {
+            return None;
+        };
+        let page = self.resolve_obj(ObjKind::Page, name).ok()?;
+        crate::own_named_page_methods::reaches_selection(self.ws, page, self.oi)
+            .then_some(Assumption::OwnProcedureBesidePageMethod)
     }
 
     /// `own_named_caption` for `target`, the target of an assignment.
@@ -614,12 +635,10 @@ impl Lowerer<'_> {
                             }
                         }
                         let value = self.expr_into(&p.ty, a)?;
-                        // A Variant handed to a by-value Text or Code parameter goes in as it is: the callee's binding converts it, and
-                        // raises TypeConversion for a number, Boolean, Date, Enum or Option (types/variant/
-                        // corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text").
-                        // The cells the matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character).
                         if matches!(p.ty, Ty::Text(_) | Ty::Code(_)) && matches!(self.ty_ref(a), Ty::Variant) {
-                            out.push(ir::Arg::Value(self.variant_into(&p.ty, value)?));
+                            let statement = node.parent().is_some_and(|p| p.kind() == SyntaxKind::ExprStmt);
+                            let try_result = try_call && !statement;
+                            out.push(self.variant_into_text_param(&p.ty, value, (object, routine), try_result)?);
                             continue;
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of
@@ -671,10 +690,13 @@ impl Lowerer<'_> {
                             continue;
                         }
                         let place = self.argument_place(receiver_kind, object, routine);
-                        out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
+                        let value = self.converted_arg(place, &p.ty, a, value)?;
+                        out.push(ir::Arg::Value(super::convert::checked_store(value)));
                     }
                 }
                 self.calls.push((object, routine));
+                let types = sig.params.iter().map(|p| &p.ty);
+                self.unread_publisher_args(object, routine, types, &mut out)?;
                 Ok(ir::Expr::Call {
                     object,
                     routine,
@@ -843,15 +865,6 @@ impl Lowerer<'_> {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
-                } else if id == "TextBuilder.Append#1"
-                    && args.first().is_some_and(|a| {
-                        matches!(self.ty_of(a), Ty::Variant)
-                            && matches!(self.res(a), Some(Res::Local(_) | Res::Global(_)))
-                    })
-                {
-                    // A Variant variable holding a number raises (corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result);
-                    // a `FieldRef.Value()` argument goes to `TextBuilder.AppendFieldValue#1`.
-                    "TextBuilder.AppendVariant#1".to_string()
                 } else if (id == "System.Format#1" || id == "System.Format#2") && decimal_field_places.is_some() {
                     "System.FormatDecimalField#1".to_string()
                 } else if id == "System.Format#1" && auto_format_field.is_some() {
@@ -1066,13 +1079,15 @@ impl Lowerer<'_> {
                             a.text()
                         ));
                     }
-                    let elem = self.builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a);
+                    let elem = self
+                        .builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a)
+                        .or_else(|| (i == 0).then(|| self.text_argument_slot(&id, &p.ty, a)).flatten());
                     // CopyArray writes into its destination in place, so both arrays are passed as places: the destination can be a
                     // row of a two-dimensional array (a copy that is written back), and the source's dimensions are checked at run time.
                     out.push(if p.by_var || (id == "System.CopyArray#1" && i < 2) {
                         self.ref_arg(&id, i, a)?
                     } else if let Some(el) = elem {
-                        ir::Arg::Value(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?)))
+                        ir::Arg::Value(self.slot_arg(&id, &el, a)?)
                     // A Variant argument with a standard format number 3 to 8 raises an error that names the type
                     // 'Variant' (corpus:"LT ScT Fmt Integer"): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
@@ -1144,7 +1159,7 @@ impl Lowerer<'_> {
                             other => other,
                         }
                     } else {
-                        ir::Arg::Value(self.expr(a)?)
+                        ir::Arg::Value(self.builtin_value_arg(a)?)
                     });
                 }
                 self.evaluate_option_field_args(&id, &emit_id, args, option_captions, &mut out)?;
@@ -1226,7 +1241,7 @@ impl Lowerer<'_> {
     fn enum_receiver(&mut self, r: &SyntaxNode, id: &str) -> L<Box<ir::Arg>> {
         let object = if let Some(Res::NamespacedEnumReceiver(ei)) = self.res(r) {
             let ei = *ei;
-            self.assume(al_builtins::assumptions::Assumption::NamespacedEnumReceiver);
+            self.assume(Assumption::NamespacedEnumReceiver);
             ei
         } else {
             let Ty::Enum(name) = self.ty_of(r) else {
@@ -1304,7 +1319,7 @@ impl Lowerer<'_> {
     /// table and another app's table extension declare with the same parameters (`same_signature_in_two_objects`).
     fn report_item_same_name_refusal(&self, node: &SyntaxNode) -> L<()> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         match self.checked.diagnostic_at(app, path, at, &["AR1006"]) {
             Some(d) => Err(d.message.clone()),
             None => Ok(()),
@@ -1331,7 +1346,7 @@ impl Lowerer<'_> {
     /// extension (`twin_call_refusal`). An overload chosen by an assumed rule (AR1009) marks the assumption.
     fn proc_call_refusal(&mut self, node: &SyntaxNode, object: usize, offset: usize) -> L<()> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         let here = |code: &str| self.checked.diagnostic_at(app, path, at, &[code]);
         if let Some(d) = here("AR1008") {
             return Err(d.message.clone());
@@ -1361,7 +1376,7 @@ impl Lowerer<'_> {
     /// (an app below the runtime floor calls a builtin AL Runner cannot clear for it; al-runner issue 5573).
     pub(crate) fn runtime_refusal(&self, node: &SyntaxNode) -> Option<String> {
         let (app, path) = (self.ws.files[self.file].app, &self.ws.files[self.file].path);
-        let at: usize = node.text_range().start().into();
+        let at = self.file_offset(node);
         self.checked
             .diagnostic_at(app, path, at, &["AL0666", "AR1007"])
             .map(|d| format!("{} {}", d.code, d.message))
@@ -1535,10 +1550,11 @@ impl Lowerer<'_> {
         // `CurrPage.<AddIn>.Method()`: the add-in was never created, so the call raises an error when it runs (ADR-027
         // section 3 row 18; corpus:"LT AC ControlAddIn" TZ_*), and code that never reaches it runs (Base Application's
         // "Item Tracking Lines" calls its barcode add-in only after the client said it is supported).
-        if callee.kind() == SyntaxKind::MemberExpr {
-            if let Some(control) = callee.children().next().and_then(|b| self.usercontrol_name(&b)) {
-                return Ok(self.control_add_in_call(node, control, args));
-            }
+        if callee.kind() == SyntaxKind::MemberExpr
+            && let Some(base) = callee.children().next()
+            && let Some(control) = self.usercontrol_name(&base)
+        {
+            return self.control_add_in_call(node, &base, control, args);
         }
         // A procedure of a control add-in called through a `ControlAddIn` variable or parameter (al-runner issue 6154: a page
         // part keeps the add-in its host page handed it, and a flag guards every call). Which add-in such a variable holds,

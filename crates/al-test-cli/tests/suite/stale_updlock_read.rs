@@ -1,7 +1,8 @@
 //! A stale buffer from the variable's own Insert, four Commits later, after a transaction that reads another table under
 //! ReadIsolation UpdLock (Find, as No. Series takes a number) and writes other tables only: the Modify raises DB:RecordChanged,
 //! as after a plain Get (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged and the contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner issue 6287).
-//! Five Commits and an UpdLock read of the buffer's own table are not pinned and stay refused.
+//! Five Commits decide as four (a locking read changes nothing and the Commit count does not matter, al-runner issue 12180); a
+//! Find of the buffer's own table under UpdLock is not measured and stays refused.
 
 use al_testkit::outcomes_in;
 
@@ -30,7 +31,7 @@ codeunit 50103 T
         asserterror Row.Modify(true);
         Verify();
     end;
-    [Test] procedure UpdLockFiveIsRefused()
+    [Test] procedure UpdLockFive()
     var Row: Record "P4 Row";
     begin
         Prepare(Row, 5);
@@ -99,8 +100,7 @@ fn an_updlock_read_of_another_table_four_commits_later_raises_record_changed() {
     let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));
     assert_eq!(get("UpdLockFour"), "Some(Pass)");
     assert_eq!(get("PlainFour"), "Some(Pass)");
-    for t in ["UpdLockFiveIsRefused", "UpdLockOwnTableIsRefused"] {
-        let g = get(t);
-        assert!(g.contains("NotRun"), "{t}: {g}");
-    }
+    assert_eq!(get("UpdLockFive"), "Some(Pass)");
+    let g = get("UpdLockOwnTableIsRefused");
+    assert!(g.contains("NotRun"), "{g}");
 }

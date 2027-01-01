@@ -61,7 +61,8 @@ pub(crate) enum BeforeNew {
 }
 
 /// The row the SetValue after `New()` inserted, which main has not stored: what a first field read on a part may do with
-/// its edit (`parts.rs` `first_part_access`).
+/// its edit, where the first call on the part did not store it already (`part_call_stores_pending.rs`, any state but
+/// `Dropped`; `parts.rs` `first_part_access`).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum TypedRow {
     /// No such row, or a later call inserts it on main too.
@@ -71,15 +72,15 @@ pub(crate) enum TypedRow {
     Typed,
     /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
-    /// A part write, a blank to the typed Code control, a zero to the typed Integer control or the served part read
-    /// followed: in no cell, and a later part read keeps main's answer: nothing is saved or refused while main has not
-    /// inserted the row, main's own path afterwards. Stays until the row is left.
+    /// A part write, a blank to the typed Code control, a zero to the typed Integer control or a stored first part call
+    /// followed: a later part read keeps main's answer, nothing is saved or refused while main has not inserted the row, main's
+    /// own path afterwards. The first call on a part stores the edit after a blank or a zero too
+    /// (New_CodeRestored_LinesValue, New_IntegerRestored_LinesValue). Stays until the row is left.
     AsMain,
-    /// The part read is saving the row.
-    Saving,
     /// A write dropped the pending edit (corpus PR 2610): the cells then read a part and close, and nothing else.
     Dropped,
-    /// Another call that inserts nothing on main followed: in no cell, so the read is refused.
+    /// Another call that inserts nothing on main followed. The first call on a part stores the edit as after no call
+    /// (New_Enabled_LinesValue); a read that comes to `first_part_access` with it is in no cell and is refused.
     Unmeasured,
 }
 
@@ -454,7 +455,7 @@ fn page_code_plain(engine: &crate::Engine, object: usize, o: &ir::Object, page: 
     o.properties
         .iter()
         .all(|(k, _)| PAGE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
-        && o.routines.is_empty()
+        && o.written_routines().next().is_none()
         && page.triggers.is_empty()
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()
@@ -554,32 +555,43 @@ fn part_page_measured(engine: &crate::Engine, object: usize) -> bool {
         && table_plain(engine, table).is_some_and(|t| t.routines.is_empty())
 }
 
+/// Whether every declared field of `table` is a stored one with no property, code or default of its own that changes a
+/// new row.
+pub(super) fn fields_plain(engine: &crate::Engine, table: usize) -> bool {
+    let Some(t) = engine.program.objects[table].table.as_ref() else {
+        return false;
+    };
+    t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
+        f.stored
+            && !f.auto_increment
+            && !f.relation
+            && f.init.is_none()
+            && f.init_text.is_none()
+            && f.on_validate.is_none()
+            && f.on_lookup.is_none()
+            && f.ext_before_validate.is_empty()
+            && f.ext_after_validate.is_empty()
+            && only_table_properties(&f.properties)
+    })
+}
+
+/// Whether `props` are only those of `TABLE_PROPERTIES`, which change nothing a test sees.
+fn only_table_properties(props: &[(String, String)]) -> bool {
+    props
+        .iter()
+        .all(|(k, _)| TABLE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
+}
+
 /// Table `table` (object index) declares what every table of the cells declares: `TABLE_PROPERTIES` only, on the table and
 /// on each field (but the platform's own), one key, no field trigger, no table extension and no subscriber. Its own code is
 /// the caller's to check.
 fn table_plain(engine: &crate::Engine, table: usize) -> Option<&ir::Object> {
     let o = &engine.program.objects[table];
-    let only_table_properties = |props: &[(String, String)]| {
-        props
-            .iter()
-            .all(|(k, _)| TABLE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
-    };
     let t = o.table.as_ref()?;
     let plain = only_table_properties(&o.properties)
         && t.keys.len() == 1
         && t.extensions.is_empty()
-        && t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
-            f.stored
-                && !f.auto_increment
-                && !f.relation
-                && f.init.is_none()
-                && f.init_text.is_none()
-                && f.on_validate.is_none()
-                && f.on_lookup.is_none()
-                && f.ext_before_validate.is_empty()
-                && f.ext_after_validate.is_empty()
-                && only_table_properties(&f.properties)
-        })
+        && fields_plain(engine, table)
         && !engine.events.any_subscriber_of(table);
     plain.then_some(o)
 }

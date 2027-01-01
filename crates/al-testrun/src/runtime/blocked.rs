@@ -28,7 +28,7 @@ pub(crate) fn run_install_codeunits(
     session: &mut Session,
     order: crate::stability::MethodOrder,
 ) -> Vec<al_vm::SkippedInstall> {
-    crate::install::run_apps_under_test(lowered, session, order)
+    crate::install::run_apps_under_test(lowered, session, order, &mut None)
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
@@ -424,7 +424,16 @@ pub fn calls_before_run(lowered: &Lowered, o: usize, r: usize, out: &mut Vec<(us
     let start = out.len();
     lowered.driven_into(o, r, out);
     let driven = out.split_off(start);
-    out.extend(driven.into_iter().filter(|&(q, ri)| !is_page_procedure(lowered, q, ri)));
+    // A `ShowMandatory` routine runs only when a test reads the property, which keeps its text: what it calls is followed
+    // by no static refusal.
+    let show_mandatory = |q: usize, ri: usize| {
+        (lowered.program.objects[q].routines.get(ri)).is_some_and(al_ir::Routine::is_show_mandatory)
+    };
+    out.extend(
+        driven
+            .into_iter()
+            .filter(|&(q, ri)| !is_page_procedure(lowered, q, ri) && !show_mandatory(q, ri)),
+    );
 }
 
 /// Whether routine `r` of object `o` is a procedure of a page, page extension, report or report extension: not a trigger,

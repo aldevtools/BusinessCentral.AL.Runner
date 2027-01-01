@@ -121,6 +121,7 @@ impl Session {
             }
             r => r?,
         };
+        let ret = self.get_into_field(id, args, &values, ret, ret_used, f)?;
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => {
                 let unchanged = before.is_some_and(|b| b.identical(&v));
@@ -140,7 +141,7 @@ impl Session {
     /// What every builtin call does after its native returned: the surrogate audit (ADR-068 item 3: a builtin that read a
     /// text with half of a surrogate pair without an audit refuses), the write-back of the receiver (`recv`, when it is by
     /// reference) and of the by-reference operands, then the background task the call enqueued (`drain_pending` says one
-    /// further out was already waiting). Shared by `run_native` and `run_stream_builtin`.
+    /// further out was already waiting). Shared by `run_native` and `run_in_place_builtin`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn builtin_write_back(
         &mut self,
@@ -153,9 +154,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.bound_fields.is_some() {
-            self.var_decimal_builtin_back(id, args, values, f)?;
-        }
         if let Some((p, v, unchanged)) = recv {
             let how = if unchanged {
                 Store::HandedBack
@@ -358,22 +356,7 @@ impl Session {
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
         let own = self.clear_all_unwatched(&f.instance, f)?;
         let globals = f.instance.borrow().globals.clone();
-        let site = crate::clear_shared_codeunit::ClearAllSite {
-            instance: &f.instance,
-            object: f.object,
-            routine: f.routine,
-            locals: &f.locals,
-            globals: &globals,
-        };
-        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
-        let in_place: Vec<usize> = keep
-            .iter()
-            .copied()
-            .chain(self.bound_temp_stores(object, &site, &keep))
-            .collect();
-        let bound = self.clear_all_bound_globals(&globals, &in_place, Some(object))?;
-        let mut keep: Vec<usize> = keep.into_iter().chain(bound).collect();
-        keep.extend(self.clear_all_in_place(object, &site, &keep)?);
+        let keep = self.clear_all_keep(object, &f.instance, f, &globals, keep)?;
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         self.marked_wrote(&f.instance);
         self.clear_all_store(own, &keep, TempRecords::KeepTables(&kept_tables))?;
@@ -419,52 +402,62 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// `keep`, with the globals of `instance` (of object `owner`, values `globals`) whose codeunit instance the `ClearAll()`
+    /// in `f` resets in place. The one path for the running object and for the other part of a table record.
+    fn clear_all_keep(
+        &mut self,
+        owner: usize,
+        instance: &Rc<RefCell<Instance>>,
+        f: &Frame,
+        globals: &[Value],
+        mut keep: Vec<usize>,
+    ) -> Result<Vec<usize>, Signal> {
+        let (object, routine, locals) = (f.object, f.routine, &f.locals);
+        let site = crate::clear_shared_codeunit::ClearAllSite {
+            instance,
+            object,
+            routine,
+            locals,
+            globals,
+        };
+        // A bound store with temporary rows in a measured cell is reset in place by `clear_all_in_place`.
+        let stores = self.bound_temp_stores(owner, &site, &keep);
+        let in_place = [keep.as_slice(), &stores].concat();
+        keep.extend(self.clear_all_bound_globals(globals, &in_place, Some(owner))?);
+        keep.extend(self.clear_all_in_place(owner, &site, &keep)?);
+        Ok(keep)
+    }
+
     /// The globals (not in `keep`) that `ClearAll()` leaves pointing at their instance because the instance is bound by
     /// `BindSubscription`. Real BC keeps the bound instance in the variable and its binding, and resets the instance's own
     /// globals (the file header of corpus:"EVT BindSub ClearAll Tests", ClearAll_HolderWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_HolderWithBoundGlobal_Binding and
     /// ClearAll_TestCodeunitWithBoundGlobal_Binding corpus:"EVT BindSub ClearAll Tests"/ClearAll_TestCodeunitWithBoundGlobal_Binding; al-runner issue 6974).
-    /// Pinned only for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
-    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual").
-    /// Everything else is refused: an array of codeunits, a page extension's global (`owner` None), a bound instance with
-    /// a TableNo record, or with a global of any other kind (records, temporary records, codeunits, arrays, numbers, ...);
-    /// one whose temporary table holds rows names its shape (`Session::bound_temp_rows_refusal`).
+    /// Pinned here for a codeunit's global (`owner` Some) whose bound instance has no TableNo record and only Text globals
+    /// (the probe's subscriber "LT BSK Manual" has one global, `Tag: Text`, corpus:"LT BSK Manual"). Any other shape goes
+    /// to the one rule (`clear_all_shared_instance`); where that does not cover it, [`Session::bound_text_only`] refuses.
     fn clear_all_bound_globals(
         &mut self,
         globals: &[Value],
         keep: &[usize],
         owner: Option<usize>,
     ) -> Result<Vec<usize>, Signal> {
-        let refuse = || {
-            Err(Signal::Unsupported(
-                "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)"
-                    .into(),
-            ))
-        };
         let mut kept = Vec::new();
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) || !self.holds_bound_codeunit(v) {
                 continue;
             }
-            let Value::Codeunit(rc) = v else { return refuse() };
-            let Some(owner) = owner else { return refuse() };
-            if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
-                return Err(refusal);
-            }
-            let object = rc.borrow().object as usize;
+            let rc = match self.bound_text_only(owner, i, v) {
+                Ok(rc) => rc,
+                Err(refusal) => match owner {
+                    Some(owner) if self.clear_all_shared_instance(owner, i, v)? => {
+                        kept.push(i);
+                        continue;
+                    }
+                    _ => return Err(refusal),
+                },
+            };
             let engine = self.engine.clone();
-            let o = &engine.program.objects[object];
-            if o.rec_slot.is_some() {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)"
-                        .into(),
-                ));
-            }
-            if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
-                return Err(Signal::Unsupported(
-                    "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)"
-                        .into(),
-                ));
-            }
+            let o = &engine.program.objects[rc.borrow().object as usize];
             let fresh = self.cleared_slot_defaults(&o.globals);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
@@ -475,6 +468,32 @@ impl Session {
             kept.push(i);
         }
         Ok(kept)
+    }
+
+    /// The bound instance of `v`, global `i` of `owner`, when it has the pinned shape of
+    /// [`Session::clear_all_bound_globals`], else the refusal that names what it has instead.
+    fn bound_text_only(&self, owner: Option<usize>, i: usize, v: &Value) -> Result<Rc<RefCell<Instance>>, Signal> {
+        let refuse = |why: &'static str| Err(Signal::Unsupported(why.into()));
+        let unpinned =
+            "ClearAll of this global codeunit variable whose instance is bound by BindSubscription (not pinned)";
+        let (Value::Codeunit(rc), Some(owner)) = (v, owner) else {
+            return refuse(unpinned);
+        };
+        if let Some(refusal) = self.bound_temp_rows_refusal(owner, i, v) {
+            return Err(refusal);
+        }
+        let o = &self.engine.program.objects[rc.borrow().object as usize];
+        if o.rec_slot.is_some() {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a TableNo record (not pinned)",
+            );
+        }
+        if o.globals.iter().any(|g| !matches!(g.ty, RtType::Text(_))) {
+            return refuse(
+                "ClearAll of a global codeunit variable whose bound instance has a global that is not Text (not pinned)",
+            );
+        }
+        Ok(rc.clone())
     }
 
     /// The rest of `ClearAll()` in a table or a table extension: the globals of the other instances of the record
@@ -517,7 +536,9 @@ impl Session {
             let temp = TempRecords::Refuse(
                 "ClearAll in a table or table extension whose other part has a global temporary record (not pinned)",
             );
-            self.clear_all_store(unwatched, &slots(o), temp)?;
+            let globals = inst.borrow().globals.clone();
+            let keep = self.clear_all_keep(o, &inst, f, &globals, slots(o))?;
+            self.clear_all_store(unwatched, &keep, temp)?;
         }
         Ok(Value::Null)
     }
@@ -526,7 +547,13 @@ impl Session {
     /// (corpus:"PAA Area Control Tests").
     pub(crate) fn application_area(&mut self, set: Option<Value>) -> Result<Value, Signal> {
         match set {
-            None => Ok(Value::Text(self.application_areas.clone().into())),
+            None => {
+                // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
+                if self.background_session && self.started_with_client() {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                }
+                Ok(Value::Text(self.application_areas.clone().into()))
+            }
             Some(Value::Text(t) | Value::Code(t)) => {
                 // Tags are `#` and letters or digits, separated by commas (corpus:"LT PlT Session":
                 // ApplicationArea_SetTwiceAndInvalid); whether a well-formed tag exists is not pinned.
@@ -812,24 +839,9 @@ impl Session {
                     // call's), else none.
                     let proc_xrec = self.table_proc_xrec(object, &rc, f);
                     let caller_xrec = match &proc_xrec {
-                        crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
-                            Some(x.clone())
-                        }
-                        _ => None,
-                    };
-                    // Under a nested Validate the procedure may read the shared xRec, not change it: other values, another view
-                    // (`XrecView`: filters, marks, key, sort), or a first assignment (the `assigned` mark set where it was clear,
-                    // which `AreFieldsLoaded` reads) refuse on every way out.
-                    let read_only = match &proc_xrec {
-                        crate::records::ProcXrec::SharedReadOnly(x) => {
-                            let xs = x.borrow();
-                            Some((
-                                x.clone(),
-                                xs.fields.clone(),
-                                crate::records::XrecView::of(&xs),
-                                xs.assigned,
-                            ))
-                        }
+                        crate::records::ProcXrec::Shared(x)
+                        | crate::records::ProcXrec::SharedPinned(x)
+                        | crate::records::ProcXrec::SharedAssumed(x) => Some(x.clone()),
                         _ => None,
                     };
                     let handle = Rc::as_ptr(&rc) as usize;
@@ -851,10 +863,9 @@ impl Session {
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
                         }
-                        (crate::records::ProcXrec::PlainMarked(fields, mark, read_under), Some(Some(x))) => {
+                        (crate::records::ProcXrec::PlainMarked(fields, read_under), Some(Some(x))) => {
                             let mut x = x.borrow_mut();
                             x.fields.clone_from(fields);
-                            x.unpinned_buffer = *mark;
                             x.buffer_assumption = Some((*read_under).into());
                         }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
@@ -870,27 +881,16 @@ impl Session {
                     } else {
                         false
                     };
-                    if let Some(x) = &caller_xrec {
-                        self.shared_proc_xrec.push(x.clone());
-                    }
+                    let shared = self.enter_shared_proc(&proc_xrec);
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
                         let left = self.plain_proc_xrec.pop();
                         self.left_rename_rest_call(left);
                     }
-                    if caller_xrec.is_some() {
-                        self.shared_proc_xrec.pop();
+                    if shared {
+                        self.leave_shared_xrec();
                     }
                     Self::leave_record(&inst, saved);
-                    if let Some((x, fields, view, assigned)) = read_only {
-                        let xs = x.borrow();
-                        if (xs.assigned && !assigned)
-                            || !crate::records::XrecView::of(&xs).same(&view)
-                            || !Self::same_values(&xs.fields, &fields)
-                        {
-                            return Err(Signal::unsupported(crate::records::XREC_CHANGED_UNDER_NESTED_VALIDATE));
-                        }
-                    }
                     return r;
                 }
                 // A query procedure runs with the query it was called on as its own state.
@@ -1041,6 +1041,10 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
+        if try_call {
+            self.effect_log
+                .run_begin(crate::EffectRole::TryFunction, object, routine);
+        }
         let mock_assigns = self.dotnet.mock_param_assigns;
         let shared_event = facts.publisher && self.shared_to_event();
         self.dotnet.shared_in_event += u32::from(shared_event);
@@ -1053,6 +1057,8 @@ impl Session {
         self.receiver.bound.truncate(json_bound);
         self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
+            self.effect_log
+                .run_end(crate::EffectRole::TryFunction, || crate::effect_log::ended(&result));
             self.leave_used_try();
         }
         if watched > 0 {
@@ -1358,7 +1364,8 @@ impl Session {
                 let var_recordref = r.locals.get(i).is_some_and(|l| {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
-                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
+                let how = self.handed_back(p, &v, f);
+                self.write_back(p, v, f, how.unwrap_or(Store::CallBack { var_recordref }))?;
             }
         }
         Ok(())
@@ -1691,7 +1698,7 @@ impl Session {
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
                             Some((arr, start, len)) => {
-                                let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
+                                let row = crate::shared_elements::row(&arr, start, len);
                                 self.array_origins.note(&row, &arr, start);
                                 Ok(Value::Array(row))
                             }
@@ -1703,6 +1710,7 @@ impl Session {
                 let v = arr.borrow()[flat].clone();
                 // An OutStream read from an array element (`dotnet::note_element_stream`).
                 crate::dotnet::note_element_stream(&mut self.dotnet, &v);
+                self.note_shared_element_read(&v, base, f);
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
@@ -1802,9 +1810,10 @@ impl Session {
     fn write_record_field(
         &mut self,
         rc: &Rc<RefCell<al_builtins::value::RecordState>>,
-        pos: usize,
+        (base, pos): (&ir::Place, usize),
         v: Value,
         how: Store,
+        f: &Frame,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
@@ -1813,9 +1822,8 @@ impl Session {
             _ => crate::consistent_marks::BufferWrite::Other,
         };
         self.note_write_after_consistent(rc, write);
-        // The range check of the measured writers (`ops::field_write_range`); a `var` argument's write-back
-        // (`Store::CallBack`; BC checks at the `:=` inside the callee, `FieldWrite::VarArgument` in
-        // `var_decimal_field.rs`) and a builtin's keep main's store.
+        // The range check of an assignment (`ops::field_write_range`). A `var` argument's write-back (`Store::CallBack`)
+        // was checked at the write inside the callee, a `Get` into the field before its write-back (`var_decimal_field.rs`).
         if let Value::Decimal(d) = &v {
             let write = match how {
                 Store::Assign => Some(ops::FieldWrite::Assign),
@@ -1823,7 +1831,7 @@ impl Session {
                 _ => None,
             };
             if let Some(write) = write {
-                self.decimal_field_range(rc, pos, *d, write)?;
+                self.decimal_field_range(rc, pos, *d, write, || self.pinned_holder(base, f))?;
             }
         }
         let mut r = rc.borrow_mut();
@@ -1846,6 +1854,7 @@ impl Session {
             Store::CallBack { .. } => r.load.write_mark.written() || !v.identical(&r.fields[pos]),
             _ => true,
         };
+        self.cut_temp_blobs_by_key(&mut r, pos, &v);
         r.before_field_write();
         crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         r.touched = true;
@@ -1862,7 +1871,7 @@ impl Session {
     }
 
     /// `value`, a Validate's new value of field `pos` of `rec`, after the range check (`ops::field_write_range`): an AL
-    /// `Validate` and `FieldRef.Validate` are the measured sites; every other site keeps main's store.
+    /// `Validate`, also with a Variant, and `FieldRef.Validate`; every other site keeps main's store.
     pub(crate) fn range_checked(
         &self,
         site: Option<&crate::records::ValidateSite>,
@@ -1870,34 +1879,31 @@ impl Session {
         pos: usize,
         value: Value,
     ) -> Result<Value, Signal> {
-        let write = match site {
-            Some(crate::records::ValidateSite::AlRecordValidate) => ops::FieldWrite::Validate,
-            Some(crate::records::ValidateSite::FieldRef) => ops::FieldWrite::FieldRefValidate,
-            _ => return Ok(value),
-        };
-        if let Value::Decimal(d) = &value {
-            self.decimal_field_range(rec, pos, *d, write)?;
+        use crate::records::ValidateSite as Site;
+        if let Value::Decimal(d) = &value
+            && matches!(
+                site,
+                Some(Site::AlRecordValidate | Site::AlRecordValidateVariant | Site::FieldRef)
+            )
+        {
+            self.decimal_field_range(rec, pos, *d, ops::FieldWrite::Other, || false)?;
         }
         Ok(value)
     }
 
-    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`): the value is tested
-    /// first, the field's kind (stored, and the record temporary or not) only for a value past the range.
+    /// The range check of `write` putting `d` into field `pos` of `rec` (`ops::field_write_range`); `route_pinned` as in
+    /// `ops::WrittenField`.
     pub(crate) fn decimal_field_range(
         &self,
         rec: &Rc<RefCell<al_builtins::value::RecordState>>,
         pos: usize,
         d: rust_decimal::Decimal,
         write: ops::FieldWrite,
+        route_pinned: impl FnOnce() -> bool,
     ) -> Result<(), Signal> {
-        ops::field_write_range(d, write, || {
-            let r = rec.borrow();
-            let stored = self.engine.program.objects[r.table as usize]
-                .table
-                .as_ref()
-                .and_then(|s| s.fields.get(pos))
-                .is_some_and(|f| f.stored);
-            stored.then_some(r.temporary)
+        ops::field_write_range(d, write, self.global_language(), || ops::WrittenField {
+            route_pinned: route_pinned(),
+            ..self.written_field(&rec.borrow(), pos)
         })
     }
 
@@ -2013,17 +2019,10 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
-        let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
-            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
-            v if assign => crate::unopened_refs::ref_assigned(v),
-            v => v,
-        };
+        if how == Store::Assign && self.assign_notification(p, &v, f)? {
+            return Ok(());
+        }
+        let v = handle_as_stored(v, assign);
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
         // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
@@ -2036,7 +2035,7 @@ impl Session {
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
             let into_variant = matches!(self.place_type(p, f), RtType::Variant);
-            if into_variant && how == Store::Assign {
+            if into_variant && how.is_plain() {
                 self.copied_crm_record_check(src)?;
             }
             let replaces_variant = into_variant
@@ -2064,7 +2063,7 @@ impl Session {
                             self.single_replaced(&f.instance, *i);
                         }
                         self.assign_record_fields(&dst, src)?;
-                    } else if how == Store::Assign {
+                    } else if how.is_plain() {
                         // `R := R` writes nothing here; after a media import it is not measured.
                         dst.borrow_mut().uncreated_import.end();
                     }
@@ -2091,16 +2090,26 @@ impl Session {
                 ops::convert(v, &ty)?
             };
             return match self.read(base, f)? {
-                Value::Record(rc) => self.write_record_field(&rc, *pos, v, how),
+                Value::Record(rc) => self.write_record_field(&rc, (base, *pos), v, how, f),
                 other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
             };
         }
         // A record assigned to a Variant is a by-value copy: a temporary record's copy is an empty table of its own
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
+        // One that comes from another Variant keeps its table (`variant_copy.rs`).
         let v = match &v {
+            Value::Record(rc) if how == Store::Move { pinned: true } => self.out_of_variant(rc, false),
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_into_variant(rc);
-                crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
+                let copy = match how {
+                    Store::Move { .. } => self.out_of_variant(rc, true),
+                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
+                    _ => {
+                        let copy = self.record_into_variant(rc);
+                        crate::variant_copy::mark_assigned(how, &rc.borrow(), &copy);
+                        copy
+                    }
+                };
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);
                 }
@@ -2203,11 +2212,15 @@ impl Session {
                                 "a row of an array written from an array of another length (not pinned)".into(),
                             ));
                         }
+                        self.note_replacing(&arr, base, f);
                         arr.borrow_mut()[start..start + len].clone_from_slice(&row.borrow());
                         return Ok(());
                     }
                     Err(e) => return Err(e),
                 };
+                if self.store_into_shared_element(&arr, flat, &v, how, base, f)? {
+                    return Ok(());
+                }
                 let value = self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?;
                 arr.borrow_mut()[flat] = value;
             }
@@ -2761,6 +2774,20 @@ pub(crate) fn date_key(v: &Value) -> i64 {
 /// The Date a [`date_key`] stands for.
 pub(crate) fn date_of_key(k: i64) -> Value {
     Value::Date((k.div_euclid(2)) as i32, k.rem_euclid(2) == 1)
+}
+
+/// `:=` between FilterPageBuilders copies the control collection and shares the records
+/// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+fn handle_as_stored(v: Value, assign: bool) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
+            al_builtins::library_kind::LibraryKind::FilterPageBuilder,
+            filterpage::copy_for_assignment(&cell),
+        ),
+        // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+        v if assign => crate::unopened_refs::ref_assigned(v),
+        v => v,
+    }
 }
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a

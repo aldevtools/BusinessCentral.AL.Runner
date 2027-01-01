@@ -282,6 +282,12 @@ PY
   }
 fi
 
+# metrics/measured-server.txt names the corpus commit its value was read for. Not written here: a person states it.
+# The bot (CORPUS_BUMP_LISTS=0) goes on to its report, which names the failing test.
+measured="$(python3 -I "$here/measured_server_todo.py" "$root" "$sha")"
+if [ -n "$measured" ]; then
+  if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then todo+=("$measured"); else echo "TO DO: $measured"; fi
+fi
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   echo "serving pending, per area (one runner issue per area):"
   grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
@@ -310,6 +316,7 @@ fi
 if [ -n "$body" ] && [ -f "$body" ]; then
   {
     echo
+    if [ -n "$measured" ]; then printf '## To do\n\n- %s\n' "$measured"; echo; fi
     echo "## Pass loss (ADR-081)"
     echo
     if [ -n "$before" ]; then sed 's/^/    /' "$loss_file"; else echo "not measured (CORPUS_BUMP_LISTS=0)"; fi

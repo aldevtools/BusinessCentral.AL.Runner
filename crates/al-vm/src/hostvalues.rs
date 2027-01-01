@@ -39,7 +39,32 @@ pub(crate) fn day_number_of_unix_millis(ms: i64) -> i64 {
     ms.div_euclid(MS_PER_DAY) + unix_epoch_day()
 }
 
+/// Where the clock and the system stamps of a session stand ([`Session::time_stands_at`]), in milliseconds since the Unix
+/// epoch, and its Guid draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeAt {
+    now: i64,
+    last_stamp: i64,
+    next_guid: u64,
+}
+
 impl Session {
+    pub fn time_stands_at(&self) -> TimeAt {
+        TimeAt {
+            now: self.now_millis(),
+            last_stamp: self.last_stamp,
+            next_guid: self.next_guid,
+        }
+    }
+
+    /// The clock and the stamps go on `earlier_ms` before `at`, also when the data the session started from holds later
+    /// stamps; the Guids go on at `at`.
+    pub fn set_time(&mut self, at: TimeAt, earlier_ms: i64) {
+        self.next_guid = at.next_guid;
+        self.waited_ms += at.now - earlier_ms - self.now_millis();
+        self.last_stamp = at.last_stamp.min(at.now) - earlier_ms;
+    }
+
     /// One reading of the clock, in milliseconds since the Unix epoch, plus the time `Sleep` has
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
@@ -93,18 +118,8 @@ impl Session {
 
     /// The builtins of this module, `None` for any other id.
     pub(crate) fn host_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Option<Result<Value, Signal>> {
-        // What a new session holds of these is not measured (bgsession.rs).
-        if self.background_session {
-            let what = match id {
-                ids::SYSTEM_WORKDATE_1 => Some("WorkDate"),
-                ids::SYSTEM_GLOBALLANGUAGE_1 => Some("GlobalLanguage"),
-                ids::SYSTEM_GUIALLOWED_1 => Some("GuiAllowed"),
-                ids::SESSION_CURRENTCLIENTTYPE_1 => Some("CurrentClientType"),
-                _ => None,
-            };
-            if let Some(what) = what {
-                return Some(self.refuse_in_background_session(what).map(|_| Value::Null));
-            }
+        if let Some(own) = self.started_host_value(id) {
+            return Some(own);
         }
         Some(match id {
             ids::SYSTEM_TODAY_1 => {
@@ -242,6 +257,9 @@ impl Session {
                 }
                 Some(Value::Integer(n)) if *n > 0 => {
                     if self.global_language() != *n {
+                        if let Err(refused) = self.refuse_language_change_in_measured_start("GlobalLanguage") {
+                            return Some(Err(refused));
+                        }
                         self.events.caption_context_revision += 1;
                     }
                     self.set_language_in_call(*n);
@@ -259,12 +277,14 @@ impl Session {
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.0 += 1;
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.1 += 1;
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).
@@ -382,7 +402,7 @@ fn client_type(t: al_host::ClientType) -> Value {
     client_type_named(t.name())
 }
 
-fn client_type_named(name: &str) -> Value {
+pub(crate) fn client_type_named(name: &str) -> Value {
     let members: std::sync::Arc<[String]> = al_builtins::sysenum::option_members("ClientType")
         .expect("a system option")
         .into();
@@ -416,6 +436,7 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
         }
         match (&stored[i], &buffer[i]) {
             (Value::Blob(a), Value::Blob(b)) => {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 b.borrow().written || (!std::sync::Arc::ptr_eq(a, b) && a.borrow().bytes != b.borrow().bytes)
             }
             (a, b) => !same_value(a, b),
@@ -480,7 +501,7 @@ impl Session {
         if rec.borrow().temporary {
             return (Vec::new(), Vec::new());
         }
-        if self.bulk_modify || changed(t, stored, &rec.borrow().fields) {
+        if self.bulk_modify.is_some() || changed(t, stored, &rec.borrow().fields) {
             return (self.stamp_modified_pair(t, rec), Vec::new());
         }
         let keep: Vec<(u32, Value)> = [SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY]

@@ -410,7 +410,13 @@ impl Lowerer<'_> {
             "`{text}` names no {} that this app or its dependencies declare",
             kind.label()
         );
-        if self.ws.has_unloaded_dependency(app) {
+        let literal = text.split_once("::").map_or(text, |(_, name)| name);
+        if let Some(by) = self
+            .ws
+            .unsourced_declarers(kind, &crate::types::property_object_parts(literal))
+        {
+            reason.push_str(&format!("; declared without AL source by {by}"));
+        } else if self.ws.has_unloaded_dependency(app) {
             reason.push_str("; a dependency was skipped as not found");
         }
         if self.ws.sees_base_application(app) {
@@ -427,86 +433,17 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether the routine is an event publisher, which has no code of its own.
+    pub(crate) fn is_event_publisher(&self, object: usize, routine: usize) -> bool {
+        self.routine_has_attribute(object, routine, &["IntegrationEvent", "BusinessEvent", "InternalEvent"])
+    }
+
     /// Whether the routine being lowered was made from a property expression (a control's source).
     pub(crate) fn in_synthetic_routine(&self) -> bool {
         self.routine_nodes
             .get(self.oi)
             .get(self.routine_idx)
             .is_some_and(|r| crate::pages::is_synthetic(&r.name()))
-    }
-
-    /// `CurrPage.Chart` where `Chart` is a `usercontrol` of this page: a control add-in, which the runtime
-    /// does not model as a value (Base Application's chart pages pass theirs to a `var` parameter).
-    pub(crate) fn control_add_in(&self, n: &SyntaxNode) -> Option<String> {
-        let name = self.usercontrol_name(n)?;
-        Some(format!(
-            "`CurrPage.{name}` is a control add-in (usercontrol): control add-ins are not modelled"
-        ))
-    }
-
-    /// The name, as its `usercontrol` declares it, of the usercontrol `n` names (`CurrPage.Chart`), when it is one of the
-    /// object being lowered.
-    pub(crate) fn usercontrol_name(&self, n: &SyntaxNode) -> Option<String> {
-        // Only a node whose text starts with `CurrPage.` can name one: look at its first token before the text of the whole
-        // node is built (this runs for every argument of every call).
-        // Comments are trivia too, but a comment before `CurrPage` would also make the text check below fail.
-        let first = al_syntax::ast::first_significant_green_token(n)?;
-        if first.text != "CurrPage" {
-            return None;
-        }
-        let text = n.text_string();
-        let name = text
-            .trim()
-            .strip_prefix("CurrPage.")?
-            .trim()
-            .trim_matches('"')
-            .to_string();
-        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
-            return None;
-        }
-        let object = self.ws.object_ast(self.oi).syntax().text_string();
-        let lower_object = object.to_ascii_lowercase();
-        let lower = name.to_ascii_lowercase();
-        let (at, quoted) = match lower_object.find(&format!("usercontrol({lower};")) {
-            Some(at) => (at, false),
-            None => (lower_object.find(&format!("usercontrol(\"{lower}\";"))?, true),
-        };
-        let start = at + "usercontrol(".len() + usize::from(quoted);
-        Some(object.get(start..start + name.len())?.to_string())
-    }
-
-    /// The call `node` of procedure `method` of the add-in of usercontrol `control` (ADR-027 section 3 row 18): it raises
-    /// the add-in's not-instantiated error when it runs (al-vm `control_add_in.rs`, pinned by corpus:"LT AC ControlAddIn").
-    /// The error names the page; only pages without a caption are pinned (the TZ fixtures, LT AO Addin Card, LT F3 Addin
-    /// Page), so the call on a page with a caption refuses when it runs. The arguments are not evaluated; whether BC
-    /// evaluates one that calls a procedure before the error is not pinned, so such a call refuses when it runs too.
-    pub(crate) fn control_add_in_call(&self, node: &SyntaxNode, control: String, args: &[SyntaxNode]) -> ir::Expr {
-        let refused = |why: &str| ir::Expr::Refused(format!("call `{}`: {why}", node.text()));
-        let page = match self.ws.objects[self.oi].kind {
-            ObjKind::Page => Some(self.oi),
-            ObjKind::PageExtension => self.ws.extension_target(self.oi),
-            _ => None,
-        };
-        let Some(page) = page else {
-            return refused("a control add-in call outside a page (not pinned)");
-        };
-        if self.ws.sets_caption(page) {
-            return refused(
-                "a control add-in call on a page with a caption (which name its error shows is not pinned)",
-            );
-        }
-        if args
-            .iter()
-            .any(|a| al_syntax::ast::contains_kind(a, SyntaxKind::CallExpr))
-        {
-            return refused(
-                "a control add-in call with an argument that calls a procedure (whether BC evaluates it before the error is not pinned)",
-            );
-        }
-        ir::Expr::ControlAddInCall {
-            control,
-            page: self.ws.objects[page].name.clone(),
-        }
     }
 
     /// Why a name cannot be lowered in a page or report extension: it is a variable or procedure of
@@ -971,13 +908,25 @@ impl Lowerer<'_> {
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
         // Parentheses are the expression inside, with its records.
-        if !self.tys_on || n.kind() == SyntaxKind::ParenExpr {
+        if n.kind() == SyntaxKind::ParenExpr {
             return self.expr_raw(n);
+        }
+        let reads = self.reads_interface(n);
+        if !self.tys_on {
+            let e = self.expr_raw(n)?;
+            return match reads {
+                Some(check) => self.interface_read(check, e),
+                None => Ok(e),
+            };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
-            Ok(e) => {
+            Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
+                if let Some(check) = reads {
+                    e = self.interface_read(check, e)?;
+                    self.seal_expr(mark, n, &e);
+                }
                 Ok(e)
             }
             Err(m) => {
@@ -1134,6 +1083,9 @@ impl Lowerer<'_> {
                             }
                         }
                     }
+                    if let Some(compared) = self.interface_in(&kids[0], set, &l, &elems)? {
+                        return Ok(compared);
+                    }
                     return Ok(ir::Expr::In(Box::new(l), elems));
                 }
                 let r = self.operand(&kids[1], operand_use)?;
@@ -1220,6 +1172,7 @@ impl Lowerer<'_> {
             CallExpr => {
                 let args: Vec<SyntaxNode> = kids.get(1).map(|a| a.children().collect()).unwrap_or_default();
                 self.call(n, &kids[0], &args)
+                    .and_then(|e| self.interface_add_range(n, e))
             }
             ScopeExpr => match self.res(n).cloned() {
                 // `--tdd`: a stub field or enum value is declared by the compile that follows; here it is refused.
@@ -1418,17 +1371,6 @@ impl Lowerer<'_> {
                 }
                 _ => {
                     let place = self.place(n)?;
-                    if let Some((l, flag)) = self.qcp_ret {
-                        if place == ir::Place::Local(l) {
-                            // The named return value of an OnQueryClosePage read before it has one reads as Yes, in a Format
-                            // and as a condition (corpus:page:"LT QCR Named ReadFirst"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed `read=Yes;branch=true`).
-                            return Ok(ir::Expr::Ternary(
-                                Box::new(ir::Expr::Load(ir::Place::Local(flag))),
-                                Box::new(ir::Expr::Load(place)),
-                                Box::new(ir::Expr::Const(ir::Const::Boolean(true))),
-                            ));
-                        }
-                    }
                     Ok(ir::Expr::Load(place))
                 }
             },

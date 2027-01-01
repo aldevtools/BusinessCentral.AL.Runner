@@ -13,6 +13,7 @@
 
 use super::Rec;
 use crate::Session;
+use al_builtins::marks::Transfer;
 use al_builtins::ops;
 use al_builtins::record_fields::Fields;
 use al_builtins::value::{RecordState, Value};
@@ -164,6 +165,7 @@ impl Session {
             inserted: false,
             holds_own_insert: false,
             row_id: None,
+            free_read: None,
             fields_from_other: false,
             copied_in: false,
             array_element: false,
@@ -179,15 +181,20 @@ impl Session {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            get_table_lookup_key: false,
+            key_walk: Default::default(),
             uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
+            innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: Default::default(),
+            request_page_source: false,
             value_marks: Default::default(),
             methods: Default::default(),
         }
@@ -211,16 +218,16 @@ pub(crate) struct InitialFields {
 }
 
 /// A copy of `rec`'s state with `fields` as its field values. Rec's own fields are left out of the copy instead of being
-/// copied only to be replaced (issue 6133: NP Retail's tables are wide).
-pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
+/// copied only to be replaced (issue 6133: NP Retail's tables are wide). The caller names the `transfer` (ADR-088).
+pub(crate) fn state_with_fields(rec: &Rec, fields: Fields, transfer: Transfer) -> RecordState {
     let mut st = match rec.try_borrow_mut() {
         Ok(mut r) => {
             let own = std::mem::take(&mut r.fields);
-            let st = r.clone();
+            let st = r.transfer(transfer);
             r.fields = own;
             st
         }
-        Err(_) => rec.borrow().clone(),
+        Err(_) => rec.borrow().transfer(transfer),
     };
     st.fields = fields;
     st

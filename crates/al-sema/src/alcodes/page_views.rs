@@ -4,21 +4,19 @@
 //!
 //! - AL0537, once, at the `views` keyword of a page whose `PageType` is absent or one of the 18 of [`NOT_LIST`], in any
 //!   letter case (4764), when the section holds a view (4730 to 4750 and 4767; an empty `views` compiles), and of a page
-//!   extension or page customization of such a page of the same app when its `views` holds an add block, an empty one
-//!   too: addfirst, addlast, addafter and addbefore in both (4719, 4751 to 4759 on a Card page or one without
+//!   extension or page customization of such a page, of the same app or another, when its `views` holds an add block, an
+//!   empty one too: addfirst, addlast, addafter and addbefore (4719, 4751 to 4759 on a Card page or one without
 //!   `PageType`, 4762, 4763, 4766, 4768 and 4769 on each other type; addafter and addbefore also give AL0533 at the
 //!   anchor, and the four types that cannot be extended AL0454 or AL0564, which are not ours). `PageType = list` compiles
-//!   (tests/al-language/pages/view-layout/ViewsThatCompile.al). An extension of a page of another app is not judged
-//!   (4770, 4771, 4773 and 4774 measure List pages, which compile). Nor is an extension's `views` that only modifies.
+//!   (tests/al-language/pages/view-layout/ViewsThatCompile.al). Nor is an extension's `views` that only modifies.
+//!   A page of another app and a namespace-qualified name: corpus pull request 3250, cases 6400 and 6401. A page the
+//!   workspace does not hold has no `PageType` to read and gets no AL0537.
 //! - AL0577 at the `layout` keyword of a view, of a page of any type or added by an extension or customization of a page
-//!   of any type of the same app or of a List page of another app (4770 and 4771, page Languages of the System
-//!   Application; 4773, page "Customer List" of the Base Application; 4774, a List page of cross-app fixture A, an app
-//!   that is not Microsoft's) with any `add` block, whose `SharedLayout` is
-//!   absent or `true` in any letter case (4717, 4718, 4720 to 4729, 4750, 4767 to 4771, 4773, 4774; an empty `layout`
-//!   counts; the message names the view without its quotes, 4771). A view with filters only compiles, and so does
-//!   `SharedLayout = false` with a layout in any letter case (tests/al-language/pages/view-layout, 4771). For a page of
-//!   another app the shape is the base page's `PageType`: three apps measured the same, so the app of a List page does
-//!   not change the answer, while no case measures a page of another app that is not a List, which is not judged. Nor is
+//!   of any type of any app, with any `add` block, whose `SharedLayout` is absent or `true` in any letter case (4717,
+//!   4718, 4720 to 4729, 4750, 4767 to 4771, 4773, 4774; an empty `layout` counts; the message names the view without
+//!   its quotes, 4771). So it needs no page: also one the workspace does not hold (al-runner issue 12907: of a page that
+//!   does not exist the compiler rejects the object anyway). A view with filters only compiles, and so does
+//!   `SharedLayout = false` with a layout in any letter case (tests/al-language/pages/view-layout, 4771). Nor is judged
 //!   a `SharedLayout` that is no `true` or `false`, a view with more than one `layout` or `SharedLayout`, or with a
 //!   property after its `layout`.
 //!
@@ -70,18 +68,13 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
         let new_views = blocks.iter().flat_map(|a| a.sections().filter(in_view)).collect();
         (ws.base_page(oi), new_views, !blocks.is_empty())
     };
-    let Some(base) = base else { return };
-    let same_app = ws.objects[base].app == ws.objects[oi].app;
-    if same_app && needs_list && not_list(ws, base) {
+    // AL0537 reads the page's type, so it needs the page; AL0577 is the same on every type (the module text).
+    if needs_list && base.is_some_and(|b| ws.usable(b) && not_list(ws, b)) {
         let message = "Declaring views is only supported on pages of type List.".to_string();
         push(out, ws, file, offset_of(views.syntax()), "AL0537", message);
     }
-    // A List page of another app: cases 4770 and 4771 (the System Application), 4773 (the Base Application) and 4774
-    // (cross-app fixture A).
-    if same_app || is_list(ws, base) {
-        for view in &new_views {
-            shared_layout(ws, file, view, out);
-        }
+    for view in &new_views {
+        shared_layout(ws, file, view, out);
     }
 }
 
@@ -109,11 +102,6 @@ fn not_list(ws: &Workspace, page: usize) -> bool {
         Setting::Once(t) => NOT_LIST.iter().any(|n| n.eq_ignore_ascii_case(&t)),
         Setting::Repeated => false,
     }
-}
-
-/// Whether page `page`'s `PageType` is `List`.
-fn is_list(ws: &Workspace, page: usize) -> bool {
-    matches!(setting(ws.object_ast(page).properties(), "PageType"), Setting::Once(t) if t.eq_ignore_ascii_case("List"))
 }
 
 /// AL0577 for `view` when it has a `layout` and its `SharedLayout` is absent or `true`.

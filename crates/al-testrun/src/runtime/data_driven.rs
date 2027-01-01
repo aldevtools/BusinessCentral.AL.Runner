@@ -11,6 +11,7 @@
 //! `Procedure[identifier]`. Entry points: `queue`, `list`, `run_case` (called from the test loop of
 //! `run.rs`).
 use super::*;
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, with_marks_apart};
 use al_builtins::value::{Instance, LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -25,15 +26,18 @@ pub(crate) enum Step {
     Source,
     /// One case: `GetTestCase(DataSet, index, identifier)` and then the procedure with the context it returns.
     Case { source: Source, index: i32, id: String },
-    /// A result decided without running anything.
-    Decided(Outcome),
+    /// A result decided without running anything, with the marks of the data source it comes from.
+    Decided(Outcome, HitBits),
 }
+
+/// A [`Step::Decided`]'s result and marks.
+pub(crate) type Decided = (Outcome, HitBits);
 
 impl Step {
     /// The result decided without running anything, and the case to run, whichever this step is.
-    pub(crate) fn into_decided_and_case(self) -> (Option<Outcome>, Option<(Source, i32, String)>) {
+    pub(crate) fn into_decided_and_case(self) -> (Option<Decided>, Option<(Source, i32, String)>) {
         match self {
-            Step::Decided(o) => (Some(o), None),
+            Step::Decided(o, assumed) => (Some((o, assumed)), None),
             Step::Case { source, index, id } => (None, Some((source, index, id))),
             Step::Plain | Step::Source => (None, None),
         }
@@ -54,6 +58,25 @@ pub(crate) struct Source {
     pub list: usize,
     pub get: usize,
     pub data_set: String,
+    /// The mark of a refused call `ListTestCases` made ([`inherited_by_cases`]): every case rests on its list.
+    pub assumed: HitBits,
+}
+
+/// The result of a [`Step::Decided`], its source's marks added to the thread's.
+pub(crate) fn marked((outcome, assumed): (Outcome, HitBits)) -> Outcome {
+    add_hit_bits(assumed);
+    outcome
+}
+
+/// The marks of a data source that its cases, or the result decided from its list, carry: that of the group 1 filter
+/// served to another variable, whose calls no run made before the assumption. A source may clear the set again, so no
+/// case would set the mark itself. Every other mark of a source stays out of its cases.
+fn inherited_by_cases(source: HitBits) -> HitBits {
+    let own = Assumption::GroupOneFilterFormsOtherVariable;
+    match source.has(own) {
+        true => HitBits::EMPTY.with(own),
+        false => HitBits::EMPTY,
+    }
 }
 
 /// Why a session ends on BC: the data-driven procedures of the codeunit report nothing there (BiDataDriven.al:29-34,
@@ -87,9 +110,8 @@ pub(crate) fn queue(lowered: &Lowered, object: usize, plain: &[usize], data_driv
         step: if pinned {
             Step::Source
         } else {
-            Step::Decided(Outcome::NotRun(
-                "the order of data-driven procedures whose names differ in letter case is not pinned".into(),
-            ))
+            let why = "the order of data-driven procedures whose names differ in letter case is not pinned";
+            Step::Decided(Outcome::NotRun(why.into()), HitBits::EMPTY)
         },
     }));
     items
@@ -167,6 +189,7 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
         list,
         get,
         data_set,
+        assumed: HitBits::EMPTY,
     })
 }
 
@@ -243,7 +266,7 @@ pub(crate) fn end_session(
         queue.push_back(Item {
             routine: p,
             name: routines[p].name.clone(),
-            step: Step::Decided(why()),
+            step: Step::Decided(why(), HitBits::EMPTY),
         });
     }
 }
@@ -258,9 +281,18 @@ pub(crate) fn expand_source(
     name: &str,
     queue: &mut VecDeque<Item>,
 ) -> bool {
-    match list(session, lowered, object, routine, name) {
+    session.group1_part_begins(al_vm::group1_sessions::Part::Method);
+    // The marks stay on the thread for the caller; the cases take their share of the ones `ListTestCases` made.
+    let (listed, marks) = with_marks_apart(|| list(session, lowered, object, routine, name));
+    add_hit_bits(marks);
+    match listed {
         Listed::Items(items) => {
-            for it in items.into_iter().rev() {
+            for mut it in items.into_iter().rev() {
+                match &mut it.step {
+                    Step::Case { source, .. } => source.assumed = inherited_by_cases(marks),
+                    Step::Decided(_, assumed) => *assumed = inherited_by_cases(marks),
+                    Step::Plain | Step::Source => {}
+                }
                 queue.push_front(it);
             }
             false
@@ -275,7 +307,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
         Listed::Items(vec![Item {
             routine,
             name: name.to_string(),
-            step: Step::Decided(o),
+            step: Step::Decided(o, HitBits::EMPTY),
         }])
     };
     let source = match source_of(lowered, object, routine) {
@@ -345,6 +377,22 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
     )
 }
 
+/// A test method with no data source: one run of the runner (ADR-087, `effect_log.rs`).
+pub(crate) fn run_plain(
+    session: &mut Session,
+    object: usize,
+    routine: usize,
+    test_instance: Rc<RefCell<Instance>>,
+) -> Result<(Value, Vec<Value>), Signal> {
+    session.call_as(
+        al_vm::EffectRole::RunnerStep,
+        object,
+        routine,
+        test_instance,
+        Vec::new(),
+    )
+}
+
 /// One case: `GetTestCase` (BiDataDriven.al:13-18: called right before the case runs, with the 1-based index and the
 /// identifier unchanged), then the test procedure with the context it returned. An error in GetTestCase fails the case
 /// and the procedure does not run for it (:27-28, :623-629).
@@ -359,6 +407,7 @@ pub(crate) fn run_case(
     index: i32,
     id: &str,
 ) -> Result<(Value, Vec<Value>), Signal> {
+    add_hit_bits(source.assumed);
     let instance = session.codeunit_instance(source.object);
     let args = vec![
         Value::Text(source.data_set.clone().into()),
