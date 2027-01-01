@@ -53,20 +53,32 @@ fn leaves_rows(u: &Unit) -> bool {
         || matches!(u.carry, Some(ChainWhy::OnRunWritesTable | ChainWhy::OnRunWritesState))
 }
 
-/// Whether unit `u` writes one of the globals `read` ([`own_reach`]). Reach that is not known, the work date, the language
-/// and bound subscribers do not count: the Limit of ADR-070 amendment 1.
-fn writes_one_of(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit, read: &[&Globals]) -> bool {
-    if read.iter().all(|globals| globals.is_empty()) {
+/// The setup tables of Microsoft's change log ("Change Log Setup", its table and its field setup). Its subscribers of the
+/// database events read them to decide whether a write of a row adds an entry, and keep what they read in a SingleInstance
+/// codeunit, so a writer counts also when its rows are rolled back.
+const CHANGE_LOG_SETUP: [u32; 3] = [402, 403, 404];
+
+/// Whether unit `u` writes one of the globals `read` or a table of [`CHANGE_LOG_SETUP`] ([`own_reach`]); `read` has one
+/// entry for each later probe that can get a record. Reach that is not known, a write to a table that is not known, the
+/// work date, the language and bound subscribers do not count: the Limit of ADR-070 amendment 1.
+fn changes_start(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit, read: &[&Globals]) -> bool {
+    if read.is_empty() {
         return false;
     }
-    let written = own_reach(engine, lowered, u).globals_written;
-    read.iter().any(|globals| !globals.is_disjoint(&written))
+    let own = own_reach(engine, lowered, u);
+    let heads = lowered.program.objects.heads();
+    let is_setup = |table: &u32| {
+        heads[*table as usize]
+            .id
+            .is_some_and(|id| CHANGE_LOG_SETUP.contains(&id))
+    };
+    own.writes.iter().any(is_setup) || read.iter().any(|globals| !globals.is_disjoint(&own.globals_written))
 }
 
 /// Keeps of a run in BC's order the `probes` (`RunOptions::strict_probes`: app, codeunit id) and the codeunits that run
-/// before one of them and leave rows ([`leaves_rows`]) or write a global that a later probe which can get a record reads
-/// ([`known_reads`], [`writes_one_of`]), also a `refused` one (suite, id, object, why), which says nothing about what it would have
-/// left. `None`: the run keeps every codeunit.
+/// before one of them and leave rows ([`leaves_rows`]) or change what a later probe which can get a record starts from
+/// ([`known_reads`], [`changes_start`]), also a `refused` one (suite, id, object, why), which says nothing about what it would have
+/// left. A codeunit it keeps runs at its place, before the probe. `None`: the run keeps every codeunit.
 /// `in_program_order` turns the app numbers of `opts` into those of `lowered`.
 pub(super) fn hold_probes(
     units: &mut Vec<Unit>,
@@ -100,7 +112,7 @@ pub(super) fn hold_probes(
         is_probe(u.oi, u.id)
             || after(place(u)).next().is_some() && {
                 let read: Vec<_> = after(place(u)).filter_map(|(_, reads)| reads.as_ref()).collect();
-                leaves_rows(u) || writes_one_of(engine, lowered, u, &read)
+                leaves_rows(u) || changes_start(engine, lowered, u, &read)
             }
     });
     refused.retain(|(si, id, oi, _)| is_probe(*oi, *id) || after((*si, false, *id)).next().is_some());

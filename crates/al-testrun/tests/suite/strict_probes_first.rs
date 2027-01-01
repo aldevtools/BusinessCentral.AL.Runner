@@ -428,7 +428,7 @@ fn an_unlisted_writer_through_a_database_event_only_is_not_held() {
 /// and writes "Reached" for each row of "Both" when the setup switches it on. An unlisted codeunit, which runner 130450
 /// rolls back, writes that setup and has it read.
 const SWITCHED_LOG: &str = r#"
-table 50710 "Log Setup" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 402 "Log Setup" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 50712 "Log Of Rows"
 {
     SingleInstance = true;
@@ -455,9 +455,48 @@ codeunit 60699 "Unlisted Switches On"
 
 /// `PROBE` after the unlisted codeunit of `SWITCHED_LOG`.
 fn after_switched_log(opts: RunOptions) -> CorpusRuntime {
-    let rt = run_source(PROBE.replace("{more}", "") + SWITCHED_LOG, opts);
+    after_log(SWITCHED_LOG, opts)
+}
+
+/// `PROBE` after the unlisted codeunit of `log`, a form of `SWITCHED_LOG`.
+fn after_log(log: &str, opts: RunOptions) -> CorpusRuntime {
+    let rt = run_source(PROBE.replace("{more}", "") + log, opts);
     assert_eq!(outcome(&rt, 60699, "SwitchesOn"), Outcome::Pass);
     rt
+}
+
+/// The run in BC's order also holds an unlisted codeunit whose own code writes table 402, 403 or 404, before the probe: the
+/// probe's row is then logged as on BC, so its record has "Reached", and a later reader of it is refused.
+#[test]
+fn a_probe_is_recorded_after_the_unlisted_writer_of_a_change_log_setup_table() {
+    for table in ["402", "403", "404"] {
+        let log = SWITCHED_LOG.replace("table 402 ", &format!("table {table} "));
+        let rt = after_log(&log, listing(&[SETTER, READER]));
+        assert!(refused(&rt, 60702, "ReadsReached"), "{table}: {:?}", rt.results());
+    }
+}
+
+/// Another setup table such a subscriber reads does not count (the Limit of ADR-070 amendment 1): its writer is not held,
+/// the record misses "Reached", and the later reader runs.
+#[test]
+fn an_unlisted_writer_of_another_setup_table_of_a_database_event_is_not_held() {
+    let log = SWITCHED_LOG.replace("table 402 ", "table 50710 ");
+    let rt = after_log(&log, listing(&[SETTER, READER]));
+    assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
+}
+
+/// A writer of that setup under Disabled isolation leaves its rows, and the log reads them at the probe's row: the writer
+/// runs before the probe too, so the table the log writes is not known to a later reader. Under Codeunit isolation the same
+/// writer commits too, but the rows are rolled back and the log stays off, so the record does not have that table.
+#[test]
+fn what_a_log_writes_after_a_setup_that_stays_is_not_known_to_later_readers() {
+    let commits = SWITCHED_LOG.replace(" Log.ReadSetup(); end;", " Commit(); end;");
+    let rt = after_log(&commits, listing(&[SETTER, READER]));
+    assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
+
+    let stays = commits.replace("TestPermissions = Disabled;", "RequiredTestIsolation = Disabled;");
+    let rt = after_log(&stays, listing(&[SETTER, READER]));
+    assert!(refused(&rt, 60702, "ReadsReached"), "{:?}", rt.results());
 }
 
 /// Condition 1 with such a codeunit: without a list (every `al-runner` run) both orders answer as before. The default order refuses the reader of "Reached"
