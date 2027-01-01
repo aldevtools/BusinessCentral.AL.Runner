@@ -1,3 +1,3 @@
-# The TestRunnerHub route: only there does the change pick the leg of a codeunit.
+# al-runner's own TestRunnerHub route: the CI script's source-text rules must leave it as main has it, so no row differs.
 --isolation
 required

@@ -774,8 +774,6 @@ pub(crate) struct Unit {
     hub: bool,
     /// BC runs it on the TestRunnerHub (`hub_leg::Leg::on_hub`), before the codeunits runner 130450 runs.
     hub_leg: bool,
-    /// See `hub_leg::Leg::marks`.
-    leg_marks: al_builtins::assumptions::HitBits,
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
     /// See `Scratch::leak`.
@@ -827,8 +825,6 @@ pub(crate) struct Scratch {
     /// The clock of the codeunit's sessions: the run's (`RunOptions::run_clock`), or where `RunOptions::clock_starts`
     /// starts this codeunit.
     clock: crate::host::RunClock,
-    /// See `hub_leg::Leg::marks`.
-    leg_marks: al_builtins::assumptions::HitBits,
     /// Note what each test raised and touched (`RunOptions::impact_trace`).
     trace: bool,
     /// What each test raised and touched, as keys (`impact_trace::keys`).
@@ -982,7 +978,6 @@ impl Scratch {
             run_only: Default::default(),
             hub: Default::default(),
             hub_leg: Default::default(),
-            leg_marks: al_builtins::assumptions::HitBits::EMPTY,
             leak: Default::default(),
             leak_hits: Default::default(),
             login_tables: Default::default(),
@@ -1122,7 +1117,6 @@ fn run_unit(
             run_only: u.run_only.clone(),
             hub: u.hub,
             hub_leg: u.hub_leg,
-            leg_marks: u.leg_marks,
             leak: u.leak.clone(),
             onrun_carry: u.carry.is_some(),
             driver: u.driver,
@@ -1243,7 +1237,6 @@ fn scratch_unit(
         run_only: Default::default(),
         hub: false,
         hub_leg: false,
-        leg_marks: al_builtins::assumptions::HitBits::EMPTY,
         carry: None,
         leak: None,
         on_run_rows: OnRunRows::PerTest,

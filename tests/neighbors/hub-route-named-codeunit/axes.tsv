@@ -1,4 +1,4 @@
-# gate: al-testrun/src/runtime/corpus.rs, ci_script_takes_hub
+# gate: al-testrun/src/runtime/hub_leg.rs, takes_hub
 codeunit TestPermissions	cells	Disabled
 codeunit handlers	cells	none
 a test method names a test runner	rule

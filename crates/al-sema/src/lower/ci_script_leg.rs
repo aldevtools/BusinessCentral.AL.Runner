@@ -1,7 +1,8 @@
 //! What the corpus CI script reads in the source of a test codeunit to choose its leg, and the lowered program does not
 //! keep: a `[Test]` procedure whose text, comments included, names one of Microsoft's test runner codeunits. The script
 //! (bc-linux `scripts/classify-handler-codeunits.py`, rule (f)) runs such a codeunit under runner 130450 on a session
-//! with a client, not on the TestRunnerHub. al-testrun `ci_script_takes_hub` owns the choice.
+//! with a client, not on the TestRunnerHub. al-testrun `runtime/hub_leg.rs` `takes_hub` owns the choice. The script's
+//! text rule is `TEST_RUNNER_NAME_RE` (:145, used at :338) at 89312e88f044, and reads `Mgt.` and `Isol.` alike.
 //!
 //! Pin: corpus:"RecRef Get Caller Classic" (the file header of RecRefGetCallerReads.Codeunit.al: the comment naming the
 //! codeunit routes it to the classic runner on the 28 series and later).

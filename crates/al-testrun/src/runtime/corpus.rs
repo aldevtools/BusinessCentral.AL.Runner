@@ -1436,7 +1436,6 @@ impl CorpusRuntime {
                             isolation: *i,
                             hub: leg.hub,
                             hub_leg: leg.on_hub,
-                            leg_marks: leg.marks,
                             // Under Disabled isolation OnRun's writes are carried with the rest.
                             carry: (*i != TestIsolation::Disabled && !leg.on_hub)
                                 .then(|| super::chain::carry_why(&engine, lowered, oi, driver))

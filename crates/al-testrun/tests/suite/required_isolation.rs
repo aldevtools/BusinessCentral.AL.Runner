@@ -66,14 +66,6 @@ fn run_with(src: &str, opts: RunOptions) -> Vec<(u32, String, Outcome)> {
 }
 
 fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
-    let opts = RunOptions {
-        strict_order: true,
-        ..Default::default()
-    };
-    assumptions_with(src, test, &opts)
-}
-
-fn assumptions_with(src: &str, test: &str, opts: &RunOptions) -> Vec<al_builtins::assumptions::Assumption> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -87,7 +79,10 @@ fn assumptions_with(src: &str, test: &str, opts: &RunOptions) -> Vec<al_builtins
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        opts,
+        &RunOptions {
+            strict_order: true,
+            ..Default::default()
+        },
     );
     let r = rt.results().iter().find(|r| r.test == test);
     r.unwrap_or_else(|| panic!("no {test}")).assumptions.clone()
@@ -1191,22 +1186,4 @@ codeunit 50702 "Leg Writer"
     for moved in ["Named", "Attributed"] {
         assert_ne!(outcome(&script, moved), &Outcome::Pass, "{script:?}");
     }
-    // Only the attribute rule has no pinned case: its tests are flagged, on the script's route alone.
-    let leg_marked = |test: &str, by_ci_script: bool| {
-        assumption_ids(&src, test, by_ci_script).contains(&"hub-method-permissions-leg")
-    };
-    assert!(leg_marked("Attributed", true));
-    assert!(!leg_marked("Named", true));
-    assert!(!leg_marked("Writer", true));
-    assert!(!leg_marked("Attributed", false));
-}
-
-fn assumption_ids(src: &str, test: &str, by_ci_script: bool) -> Vec<&'static str> {
-    let opts = RunOptions {
-        required_isolation: true,
-        hub_by_ci_script: by_ci_script,
-        strict_order: true,
-        ..Default::default()
-    };
-    assumptions_with(src, test, &opts).iter().map(|a| a.info().id).collect()
 }

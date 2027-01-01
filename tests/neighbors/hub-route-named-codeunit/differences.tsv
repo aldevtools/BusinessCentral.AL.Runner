@@ -1,4 +1,0 @@
-# The codeunit names a test runner, so it runs under runner 130450 as the corpus CI script runs it (
-# the file header of "RecRef Get Caller Classic"); the sibling test of the same codeunit goes with it (the leg is per codeunit).
-NB Hub Names In Comment::CommentNamesRunner	ASSUMED evaluate-record-id-unknown-table-number,missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error
-NB Hub Names In Comment::SiblingOfTheNamingTest	ASSUMED evaluate-record-id-unknown-table-number,missing-object-emit-version-from-artifact,recordref-get-record-id-no-table-error
