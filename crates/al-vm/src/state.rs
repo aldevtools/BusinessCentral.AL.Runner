@@ -1156,7 +1156,8 @@ pub(crate) struct ReportState {
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
-    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
+    /// The view is the whole one the record held after that call (`view_given_to`).
+    pub(crate) set_view_filters: Vec<SetView>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
@@ -1209,18 +1210,47 @@ impl ReportState {
 
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
-        self.set_view_filters
-            .iter()
-            .find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, v)| v)
+        self.set_view_of(rec).map(|(_, v, _)| v)
     }
 
-    /// Records that `rec` got `origin` from a `SetTableView`, replacing its earlier entry and dropping those of records gone.
-    pub(crate) fn set_view_filters_of(&mut self, rec: &Rc<RefCell<RecordState>>, origin: Vec<ViewFilterKey>) {
-        self.set_view_filters
-            .retain(|(w, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-        self.set_view_filters.push((Rc::downgrade(rec), origin));
+    /// The view `rec` held right after its last `SetTableView`, if it got one.
+    pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&GivenView> {
+        self.set_view_of(rec).map(|(_, _, view)| view)
     }
+
+    fn set_view_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&SetView> {
+        self.set_view_filters
+            .iter()
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    }
+
+    /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, over the view `before`, replacing its
+    /// earlier entry and dropping those of records gone.
+    pub(crate) fn set_view_filters_of(
+        &mut self,
+        rec: &Rc<RefCell<RecordState>>,
+        origin: Vec<ViewFilterKey>,
+        before: &crate::records::View,
+    ) {
+        self.set_view_filters
+            .retain(|(w, _, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
+        let given = GivenView {
+            view: crate::records::View::of(&rec.borrow()),
+            over_none: before.is_first(),
+        };
+        self.set_view_filters.push((Rc::downgrade(rec), origin, given));
+    }
+}
+
+/// One entry of `set_view_filters`: the record, the filters and the view it was given.
+pub(crate) type SetView = (std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView);
+
+/// The view a `SetTableView` gave a data item.
+pub(crate) struct GivenView {
+    /// The view the item held right after the call.
+    pub(crate) view: crate::records::View,
+    /// Whether the item held no view before the call.
+    pub(crate) over_none: bool,
 }
 
 /// A SaveAs run, for the RunRequestPage its trigger may run (corpus pull request 1687, `reports/save_trigger_error.rs`).

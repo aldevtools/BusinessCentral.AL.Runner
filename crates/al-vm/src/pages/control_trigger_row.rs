@@ -690,7 +690,7 @@ impl Session {
     pub(super) fn go_to_key_on_changed_row(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         self.refuse_key_after_dropped_value(st, key)?;
         let Some(held) = self.shown_changed_row(st)? else {
-            let answer = self.page_go_to_key_captions(st, key)?;
+            let answer = self.test_go_to_key(st, key)?;
             self.show_dropped_value(st);
             return Ok(answer);
         };
@@ -711,7 +711,7 @@ impl Session {
             // Otherwise (`rows_show_held`) the row's own key answers from the rows of the page and the row stays held.
             self.let_go_of_changed_row(st)?;
         }
-        self.page_go_to_key_captions(st, key)
+        self.test_go_to_key(st, key)
     }
 
     /// After a move that dropped an assigned value only the key of its own row is measured (NmXX_S_NextBack).

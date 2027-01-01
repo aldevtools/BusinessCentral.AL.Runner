@@ -8,6 +8,7 @@ use super::part_held_row::HeldXRec;
 use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
+use super::runobject::HostFlowFilter;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -1251,7 +1252,7 @@ impl Session {
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             self.note_link_host_value(host, link, child);
-            if self.part_keeps_same_link(host, child, &fresh, &fields)? {
+            if self.part_keeps_same_link(host, child, link, &fresh, &fields)? {
                 return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
@@ -1320,6 +1321,48 @@ impl Session {
         loaded
     }
 
+    /// What `field(F)` of a SubPageLink passes when F is a FlowFilter: the host's filter on F, not its value, or `Some(None)`
+    /// for no filter (testpage/filters/ExtendedWorksheetHostTests.al of corpus PR 2919, Flow_* and FlowFilter_*; assumption
+    /// `subpagelink-host-flowfilter`). Measured: F and the part's field are FlowFilters of one type, Code, Integer, Date or
+    /// Enum, and F has at most one filter (also corpus PR 2983, "XA FFL Tests"). `None` for every other shape: the link takes F's value, as before.
+    fn passed_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        part_rec: &Rec,
+        pf: usize,
+    ) -> Result<Option<Option<FilterExpr>>, Signal> {
+        let part_table = self.table(part_rec)?;
+        let ty = &part_table.fields[pf].ty;
+        let part_flow = self.engine.field_facts[part_table.object as usize][pf].class == ir::FieldClass::FlowFilter;
+        let listed = matches!(ty, RtType::Code(_) | RtType::Integer | RtType::Date | RtType::Enum(_));
+        if !(part_flow && listed && self.table(host_rec)?.fields[hf].ty == *ty) {
+            return Ok(None);
+        }
+        // Only filter groups 0 and 2 of the host are measured (corpus PR 2983, Groups_*).
+        let measured_group = host_rec
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.field != hf || matches!(f.group, 0 | 2));
+        // A filter the host no longer has is not measured: a part that holds one takes the blank value again.
+        let part_holds_one = || {
+            let r = part_rec.borrow();
+            r.filters.iter().any(|f| f.group == LINK_GROUP && f.field == pf)
+        };
+        let passed = match self.host_flow_filter(host_rec, hf, ty)? {
+            HostFlowFilter::Unfiltered if !part_holds_one() => None,
+            // A Date filter is served for a date or a range of dates, none blank: with a blank one the 28 series passes `''`
+            // to the part and the 29 series passes nothing (corpus PR 2983, Date_BlankValue).
+            HostFlowFilter::One(expr) if measured_group && (*ty != RtType::Date || filters_on_dates(&expr)) => {
+                Some(expr)
+            }
+            _ => return Ok(None),
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubpagelinkHostFlowfilter);
+        Ok(Some(passed))
+    }
+
     /// A link filter on part field `field`.
     pub(in crate::pages) fn link_filter(field: usize, expr: FilterExpr) -> FieldFilter {
         FieldFilter {
@@ -1379,6 +1422,7 @@ impl Session {
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
         let mut empty = Vec::new();
+        let mut unfiltered = false;
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1399,6 +1443,25 @@ impl Session {
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
+                    // The FlowFilter cells stand on a stored row, also for a host that is itself a part.
+                    let on_new_row = {
+                        let p = src_page.borrow();
+                        p.draft && !p.draft_stored
+                    };
+                    if link.provider.is_none() && src_page.borrow().cursor != Cursor::None && !on_new_row {
+                        let src_rec = self.page_rec(src_page);
+                        if let Some(filter) = self.passed_flow_filter(&src_rec, *hf, &rec, *pf)? {
+                            unfiltered |= filter.is_none();
+                            fresh.extend(filter.map(|expr| FieldFilter {
+                                equal_ends: None,
+                                lang: al_builtins::filter::filter_language(),
+                                field: *pf,
+                                expr,
+                                group: LINK_GROUP,
+                            }));
+                            continue;
+                        }
+                    }
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
@@ -1465,6 +1528,7 @@ impl Session {
                 fresh[at].expr = FilterExpr::Or(Vec::new());
             }
         }
+        child.borrow_mut().link_flow_unfiltered = unfiltered;
         Ok((fresh, fields))
     }
 
@@ -2711,4 +2775,14 @@ fn blank_record_id_link(text: &str, ty: &al_builtins::value::RtType) -> Option<F
     }
     let blank = Value::default_for(ty);
     Some(FilterExpr::Range(Some(blank.clone()), Some(blank)))
+}
+
+/// A date, or a range between two dates, none of them blank or a closing date.
+fn filters_on_dates(expr: &FilterExpr) -> bool {
+    let dated = |v: &Value| matches!(v, Value::Date(d, false) if *d != 0);
+    match expr {
+        FilterExpr::Eq(v) => dated(v),
+        FilterExpr::Range(Some(a), Some(b)) => dated(a) && dated(b),
+        _ => false,
+    }
 }

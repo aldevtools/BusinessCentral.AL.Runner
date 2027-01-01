@@ -272,6 +272,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         install_view,
         // `Session::set_install_scope`, off again once install code ended.
         install_scope: _,
+        // `Session::set_dependency_install_session`, none again once the install of a dependency app ended.
+        dependency_install: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
@@ -281,6 +283,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         identity_marks: _,
         // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         binding_marks: _,
+        // `Session::watch_login_touched`: set by al-testrun when a session's login starts, never on install code's.
+        login_touched: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(
@@ -527,7 +531,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_bare
         && !run_by_variable
         && !system_printer
-        && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
+        && weaks.none(set_view_filters, |(w, _, _)| reads::lives(w))
         && dataset.is_none()
 }
 
