@@ -91,7 +91,11 @@ pub(super) fn read_text_into(
         }
         Err(None) if statement == Statement::Raises && is_unfinished_root_tag(&text) => {
             crate::assumptions::assume(crate::assumptions::Assumption::XmlReadUnfinishedRootTag);
-            Err(xml_data_error("Data at the root level is invalid. Line 1, position 1.", 1, 1))
+            Err(xml_data_error(
+                "Data at the root level is invalid. Line 1, position 1.",
+                1,
+                1,
+            ))
         }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
