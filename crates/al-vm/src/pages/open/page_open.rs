@@ -1890,7 +1890,6 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_start = None;
     s.created_row_key = None;
     s.part_accessed = false;
-    s.links_blank_key = false;
     s.before_new = Default::default();
     s.new_row_focus_was = None;
     s.typed_new_row = Default::default();

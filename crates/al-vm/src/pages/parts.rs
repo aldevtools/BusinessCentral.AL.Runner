@@ -31,7 +31,7 @@ enum Sync {
     /// measured Create action opened: its link did not change and it reads nothing
     /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
     /// A part whose table was written since `since`, taken before the insert, reads again: the insert code changed its rows
-    /// (measured on BC for al-runner issue 12785: lines and CardPart show what the insert code wrote).
+    /// (corpus-pr3192:"RPM Create Part Insert"/Page_S_rows, Table_S_rows: lines and CardPart show what the insert code wrote).
     Stored { since: al_builtins::value::WriteLogMark },
     /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
     /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
@@ -1447,7 +1447,7 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let started = self.started_value(src_page, child, *hf);
+                    let started = self.started_value(src_page, *hf);
                     let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value

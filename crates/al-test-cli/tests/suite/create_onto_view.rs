@@ -131,6 +131,7 @@ page 61212 "COP Host"
         {
             action(Linked) { RunObject = page "COP Set"; RunPageMode = Create; }
             action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
+            action(Content) { RunObject = page "COP Content"; RunPageMode = Create; }
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
         }
     }
@@ -166,6 +167,21 @@ page 61214 "COP Blank"
         }
         area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
     }
+}
+page 61217 "COP Content"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+        area(FactBoxes) { part(Info; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
 }
 page 61215 "COP List"
 {
@@ -219,40 +235,36 @@ codeunit 61210 T
 }
 
 #[test]
-fn a_part_call_that_is_not_measured_on_the_rows_of_the_started_values_works_on_the_blank_key() {
-    // The lines of the Document link the type Order, those of the List the number H2.
-    let order = "D.\"Doc Type\" := D.\"Doc Type\"::Order; D.\"No.\" := 'A'; D.\"Sell-to No.\" := 'H2'; D.Insert(); \
-                 N.\"No.\" := 'H2'; N.Insert();";
-    let quote = "D.Init(); D.\"Doc Type\" := D.\"Doc Type\"::Quote; D.\"No.\" := 'Q'; D.\"Sell-to No.\" := ''; D.Insert(); \
-                 N.\"No.\" := ''; N.Insert();";
-    let stored = |n: u32| format!("D.Reset(); if D.Count() <> {n} then Error('%1 rows', D.Count());");
-    for (page, action) in [("COP Set", "Linked"), ("COP List", "Listed")] {
-        // No row of the blank key: the call runs, stores nothing, and the part shows no row.
-        let step = format!(
-            "if C.Lines.Previous() then Error('moved'); C.Lines.\"No.\".AssertEquals(''); {}",
-            stored(1)
-        );
-        let (kept, _) = plain_create(page, action, order, &step);
-        assert!(matches!(kept, Outcome::Pass), "{page}: {kept:?}");
-        // With such rows it is refused, as on every other new row.
-        let (refused, _) = plain_create(page, action, &format!("{order} {quote}"), &step);
-        assert!(
-            matches!(&refused, Outcome::NotRun(why) if why.contains("new, unsaved")),
-            "{page}: {refused:?}"
-        );
-    }
-    // Reads keep the rows of the started values: a List host and a FactBox part store nothing, however many reads run.
-    for (page, action, field, value) in [
-        ("COP List", "Listed", "Lines", "H2"),
-        ("COP Set", "Linked", "Info", "H2"),
+fn every_first_call_on_a_part_keeps_the_rows_of_the_started_values() {
+    // corpus-pr3192:"RPM Create Part First Call": the D, F and L cells, each call with (B) and without (E) a row of the blank key.
+    let row = "N.\"No.\" := 'H2'; N.Insert();";
+    let blank = "N.\"No.\" := ''; N.Insert();";
+    for (page, action, part, stored) in [
+        ("COP Content", "Content", "Lines", 1),
+        ("COP Content", "Content", "Info", 0),
+        ("COP List", "Listed", "Lines", 0),
     ] {
-        // `Value`: AssertEquals as the first call is not measured there, and works on the blank key.
-        let read = format!("if C.{field}.\"No.\".Value <> '{value}' then Error(C.{field}.\"No.\".Value); ");
-        let (kept, flagged) = plain_create(page, action, order, &format!("{read}{read}{}", stored(1)));
-        assert!(
-            flagged && matches!(kept, Outcome::Pass),
-            "{page} {field}: flagged {flagged}, {kept:?}"
-        );
+        let part = format!("C.{part}");
+        for call in [
+            format!("{part}.\"No.\".AssertEquals('H2');"),
+            format!("if {part}.\"No.\".Value <> 'H2' then Error('value');"),
+            format!("if {part}.\"No.\".Caption = '' then Error('caption');"),
+            format!("if {part}.Previous() then Error('moved');"),
+            format!("if not {part}.Visible() then Error('hidden');"),
+            format!("if not {part}.Enabled() then Error('disabled');"),
+            format!("{part}.\"No.\".Editable();"),
+        ] {
+            let step = format!(
+                "{call} if D.Count() <> {stored} then Error('%1 rows', D.Count()); {part}.\"No.\".AssertEquals('H2');"
+            );
+            for before in [row.to_string(), format!("{blank} {row}")] {
+                let (kept, flagged) = plain_create(page, action, &before, &step);
+                assert!(
+                    flagged && matches!(kept, Outcome::Pass),
+                    "{page} {step} after {before}: flagged {flagged}, {kept:?}"
+                );
+            }
+        }
     }
 }
 

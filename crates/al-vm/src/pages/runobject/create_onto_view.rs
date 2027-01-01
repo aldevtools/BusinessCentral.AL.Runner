@@ -98,9 +98,9 @@ impl Session {
     }
 
     /// The end of such a SetValue: no measured code raised an error or changed a filter. Code of a page extension or a subscriber
-    /// may write another table or change a field (measured on BC for al-runner issue 12785: the view error is the same); an
-    /// OnValidate of the control itself is measured without either. Any other outcome is refused, and so is every later call: an
-    /// error of that code comes out on BC instead of the view error.
+    /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
+    /// X_C, S_W, S_C); an OnValidate of the control itself is measured without either (O_Q). Any other outcome is refused, and
+    /// so is every later call: an error of that code comes out on BC instead of the view error (X_E, S_E).
     pub(in crate::pages) fn create_validate_done(
         &mut self,
         st: &St,
@@ -186,7 +186,8 @@ const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
 
 /// Whether the action has a `RunPageLink` with entries or `RunPageOnRec`: the action sources whose hosts (OpenView, a FlowFilter,
 /// `RefreshOnActivate`) and targets (`RefreshOnActivate`) are measured. None of these changes the result of the link alone
-/// (corpus PR 3173), of the link with a `RunPageView` or of `RunPageOnRec` (the same host cells, al-runner issue 12785).
+/// (corpus PR 3173), of the link with a `RunPageView` or of `RunPageOnRec` (corpus PR 3176), nor with `RunPageMode = Edit` of the
+/// link alone (corpus-pr3192:"RPM Create Host Axes"/E_V_NoPos, E_F_NoPos, E_H_NoPos, E_T_NoPos, E_A_NoPos).
 fn reads_host_row(ro: &ir::RunObject) -> bool {
     ro.on_rec || ro.link.as_ref().is_some_and(|link| !link.entries.is_empty())
 }

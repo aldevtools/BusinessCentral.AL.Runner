@@ -29,21 +29,23 @@ pub(super) fn unsaved_host(p: &PageState) -> bool {
 }
 
 impl Session {
-    /// The value the link of part `child` reads from field `field` of page `host`: `None` when the row of `host` is no new,
-    /// unsaved host row or links the blank value.
-    pub(super) fn started_value(&self, host: &St, child: &St, field: usize) -> Option<Value> {
+    /// The value the link of a part reads from field `field` of page `host`: `None` when the row of `host` is no new, unsaved
+    /// host row or links the blank value.
+    pub(super) fn started_value(&self, host: &St, field: usize) -> Option<Value> {
         let p = host.borrow();
         started_row(&p)
-            .filter(|_| unsaved_host(&p) && !child.borrow().links_blank_key)
+            .filter(|_| unsaved_host(&p))
             .and_then(|row| self.new_row_link_value(host, row, field))
     }
 
     /// The value a link reads from field `field` of the unsaved row of `host` that started as `started`, by the type of the
-    /// field and whether it is in the primary key (measured on BC for al-runner issue 12785):
-    /// - outside the key, Code and Integer: the value the row started with;
-    /// - Integer in the key: the value the row holds, a typed one too;
-    /// - Option or Enum in the key: the value the row started with, while nothing else was typed;
-    /// - Code in the key: blank, though OnNewRecord set it. So does every type that is not measured.
+    /// field and whether it is in the primary key:
+    /// - outside the key, Code and Integer: the value the row started with (corpus-pr3192:"RPM Create Part Link"/NC_0, NI_0);
+    /// - Integer in the key: the value the row holds, a typed one too (corpus-pr3192:"RPM Create Part Key Start"/I_R, I_T);
+    /// - Option or Enum in the key: the value the row started with, while nothing else was typed
+    ///   (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart);
+    /// - Code in the key: blank, though OnNewRecord set it (corpus-pr3192:"RPM Create Part Key Start"/C_R). So does every type
+    ///   that is not measured.
     fn new_row_link_value(&self, host: &St, started: &[Value], field: usize) -> Option<Value> {
         let engine = self.engine();
         let rec = self.page_rec(host);
@@ -58,13 +60,6 @@ impl Session {
             }
             _ => None,
         }
-    }
-
-    /// Links part `child` (control `control` of `host`) to the blank key from here on, as a part of every other new row, and
-    /// reads its rows again: a call no cell makes on the rows of the started values (`call_on_started_rows`).
-    pub(super) fn link_blank_key(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        child.borrow_mut().links_blank_key = true;
-        self.sync_part(host, control, child)
     }
 
     /// Whether the link of the part `control` of `host` reads host fields and each had a value other than blank when the new row
@@ -112,17 +107,13 @@ impl Session {
 
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
     /// `started` false and the row stored, in the row the page shows. `None`: a part that links no host field, one linked through
-    /// a Provider or to the blank key (`link_blank_key`), or a page no measured Create action opened.
+    /// a Provider, or a page no measured Create action opened.
     fn all_link_values(&self, host: &St, control: usize, started: bool) -> Option<bool> {
         let engine = self.engine();
         let p = host.borrow();
         let started_row = started_row(&p)?;
         let link = page_of(&engine, host).controls[control].part_link.as_ref()?;
-        let blank_key = p
-            .parts
-            .iter()
-            .any(|(c, part)| *c == control && part.borrow().links_blank_key);
-        if blank_key || (!p.draft && !self.on_started_row(host, &p)) {
+        if !p.draft && !self.on_started_row(host, &p) {
             return None;
         }
         let rec = self.page_rec(host);
