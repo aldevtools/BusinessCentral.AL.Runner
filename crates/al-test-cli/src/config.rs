@@ -9,7 +9,9 @@ use al_version::BcVersion;
 #[derive(Debug, serde::Deserialize)]
 pub struct OracleFile {
     pub corpus_repo: String,
-    pub corpus_app: String,
+    /// `corpus_app`: the corpus main app, or a list of them; read it through [`OracleFile::main_apps`].
+    #[serde(rename = "corpus_app", deserialize_with = "one_or_list")]
+    main_apps: Vec<String>,
     pub corpus_commit: String,
     /// The companies of the oracle's database (ADR-046 decision 2 and amendment 1, A6): the corpus run declares them as
     /// `--companies` does. Absent: one company.
@@ -20,6 +22,20 @@ pub struct OracleFile {
     pub released_minors: Option<Vec<String>>,
     #[serde(rename = "version")]
     pub versions: Vec<VersionEntry>,
+}
+
+/// A string is a list with one entry.
+fn one_or_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        One(String),
+        List(Vec<String>),
+    }
+    Ok(match <Form as serde::Deserialize>::deserialize(d)? {
+        Form::One(app) => vec![app],
+        Form::List(apps) => apps,
+    })
 }
 
 /// `companies` in `oracle.toml`: a list of names, the session company first, or `"all"`.
@@ -132,8 +148,8 @@ pub struct SuiteEntry {
     pub extra_apps: Vec<ExtraApp>,
     /// Corpus app folders (relative to the repository root) the corpus CI publishes in the job of this suite only
     /// (corpus `.github/workflows/ci.yml`, `app_dirs` of that job: `tests/al-language-xhandler-*`, the cross-app
-    /// default test handler fixtures). They are published in this suite's pass, in the order given and right after the
-    /// internals fixture as CI does, and in no other pass: a default handler of an installed app runs for the test
+    /// default test handler fixtures). They are published in this suite's pass, in the order of the CI job
+    /// (`job_order`; the order given here without one), and in no other pass: a default handler of an installed app runs for the test
     /// codeunits of other apps.
     #[serde(default)]
     pub extra_dirs: Vec<String>,
@@ -278,6 +294,12 @@ impl OracleFile {
         self.versions.iter().map(|v| (v.major, self.leg_symbols(v))).collect()
     }
 
+    /// The folders of the corpus main apps, relative to the repository root; never empty. `main_apps::MainApps` owns
+    /// what is done with them.
+    pub fn main_apps(&self) -> &[String] {
+        &self.main_apps
+    }
+
     pub fn parse(text: &str) -> Result<OracleFile, String> {
         let f: OracleFile = toml::from_str(text).map_err(|e| e.to_string())?;
         if let Some(l) = &f.released_minors {
@@ -290,6 +312,9 @@ impl OracleFile {
             if let Some(c) = &v.companies {
                 c.companies().map_err(|e| format!("version {}: {e}", v.major))?;
             }
+        }
+        if f.main_apps.is_empty() {
+            return Err("corpus_app = []: name at least one app".into());
         }
         if f.versions.is_empty() {
             return Err("no [[version]] table".into());

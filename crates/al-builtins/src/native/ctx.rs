@@ -12,6 +12,17 @@ pub enum ModuleLookup {
     OutsideWorkspace,
 }
 
+/// The translation file that changes the captions of an enum under [`Ctx::enum_source_captions`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EnumCaptionFile {
+    /// Only the en-US file: no file of the language in force has a unit for a value.
+    EnUsOnly,
+    /// A file of the language in force, for an enum whose values all declare a `Caption` and none a `CaptionML`.
+    OfLanguage,
+    /// Any other enum.
+    Other,
+}
+
 /// What a codeunit id names, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CodeunitShape {
@@ -198,6 +209,10 @@ pub struct FieldTarget {
 /// The bytes `File.Open` opens and the placeholder mark they open with ([`Ctx::fs_read_to_open`]).
 pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 
+/// What al-runner answers to `Session.ApplicationIdentifier()`
+/// (corpus:"Probe Environment Contracts"/SystemFunctions_Answers, at the pin).
+pub const DEFAULT_APPLICATION_IDENTIFIER: &str = "NAV";
+
 pub trait Ctx: FormatCtx {
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
     /// policy error without one. No request ever reaches a network.
@@ -275,6 +290,12 @@ pub trait Ctx: FormatCtx {
     /// `al_version::http_handler_response_measured` for the run's target.
     fn http_handler_response_measured(&self) -> bool {
         true
+    }
+    /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
+    /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other
+    /// than a session does not validate.
+    fn media_image_mime_validated(&self) -> bool {
+        false
     }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
@@ -496,11 +517,25 @@ pub trait Ctx: FormatCtx {
     fn enum_source_captions(&self, _id: u32) -> Option<Vec<(i32, String)>> {
         None
     }
+    /// Which translation file changes the captions of enum `id`, where [`Self::enum_source_captions`] is `Some`.
+    fn enum_caption_file(&self, _id: u32) -> EnumCaptionFile {
+        EnumCaptionFile::Other
+    }
+    /// The caption that a file of the language in force gives value `ordinal` of enum `id`, without the en-US file; `None`
+    /// when none does.
+    fn enum_caption_of_language(&self, _id: u32, _ordinal: i32) -> Option<String> {
+        None
+    }
     /// Builtins that read or change session state (number sequences, the transaction state): the
     /// VM implements them. `id` is the catalog overload id (`NumberSequence.Next#1`); `args` holds
     /// the call's arguments, with `var` parameters written back in place.
     fn session_op(&mut self, id: crate::builtin_id::BuiltinId, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("builtin {id} needs a session")))
+    }
+    /// The language of the text of a refused mocked HTTP status, the only text measured for this rule: the `GlobalLanguage(n)` of the calls that still run, which is not always
+    /// what `GlobalLanguage()` answers. `None` where it is not known. English where the context has no session.
+    fn platform_text_language(&self) -> Option<i32> {
+        Some(1033)
     }
     /// The language id, locale id and Windows time zone name of the running session, which
     /// `SessionSettings.Init` reads. `None` where the context has no host.
@@ -566,6 +601,10 @@ pub trait Ctx: FormatCtx {
     fn module_by_id(&self, _id: &[u8; 16]) -> ModuleLookup {
         ModuleLookup::NotInstalled
     }
+    /// Whether program object `object` (an `Instance`'s index) is a codeunit, not a report or XmlPort.
+    fn is_codeunit_instance(&self, _object: u32) -> bool {
+        false
+    }
     /// What codeunit `id` (greater than 0) names in the program.
     fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
         CodeunitShape::UNKNOWN
@@ -600,6 +639,11 @@ pub trait Ctx: FormatCtx {
     fn install_without_client(&self) -> bool {
         false
     }
+    /// What `Session.ApplicationIdentifier()` answers: 'NAV', except in a run compared with a sandbox server that
+    /// measured another value (registry.rs).
+    fn application_identifier(&self) -> String {
+        DEFAULT_APPLICATION_IDENTIFIER.to_string()
+    }
     /// Whether a test codeunit is being run by the test runner (under TestIsolation = Codeunit).
     fn in_test_run(&self) -> bool {
         false
@@ -614,6 +658,11 @@ pub trait Ctx: FormatCtx {
     fn hub_disabled(&self) -> bool {
         false
     }
+    /// Whether `StartSession` starts a session here: in a test codeunit under Disabled isolation, and in a session such a test
+    /// started (al-vm `bgsession.rs`).
+    fn starts_sessions(&self) -> bool {
+        self.in_test_run() && self.hub_disabled()
+    }
     /// `StartSession(var SessionId, CodeunitId [, Company [, var Record]])` under Disabled test isolation: runs the
     /// codeunit's OnRun in a new session to its end and commits what it wrote; the new session's id.
     fn start_background_session(
@@ -625,6 +674,17 @@ pub trait Ctx: FormatCtx {
         Err(Signal::Unsupported(
             "StartSession: a second session is not modelled in this context".into(),
         ))
+    }
+    /// The session the last [`Ctx::start_background_session`] or its Timeout form started did not open its company (an
+    /// OnCompanyOpen subscriber raised an error): `StartSession` returns false.
+    fn started_session_did_not_open(&self) -> bool {
+        false
+    }
+    /// The id of the session the last start gave one and that then did not open its company: the SessionId variable takes it,
+    /// also when the call raises. `None` when the session opened or no session started (the call at the limit of a chain),
+    /// where the variable is left to the call's own result.
+    fn unopened_session_id(&self) -> Option<i32> {
+        None
     }
     /// `StartSession` with a Timeout of `timeout_ms` milliseconds under Disabled test isolation: as
     /// [`Ctx::start_background_session`] for a session that ends before the Timeout.

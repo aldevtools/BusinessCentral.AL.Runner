@@ -149,7 +149,9 @@ impl Session {
             .report_trigger
             .replace((self.depth + 1, TrigKind::PreRendering));
         let outer_flow = self.report.report_flow.take();
+        let owner = self.enter_trigger(&inst);
         let r = self.call(object, routine, inst, vec![payload.clone()]);
+        self.leave_trigger(owner);
         self.report.report_trigger = outer;
         self.report.flow_unwind = None;
         let flow = std::mem::replace(&mut self.report.report_flow, outer_flow);

@@ -1,19 +1,26 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
 //! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
-//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests"; corpus:"RBK Rename Blank Shapes"/PageClose_FromBlank). The
-//! deciding fact is the key: a field outside it is written.
+//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
+//! corpus-pr2730:"TVR Tests", corpus-pr2767:"TVE Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
+//! key are saved as before any write. One rule on the row the page is left on: it holds a stored row (loaded, or inserted by
+//! the page), not a blank new line nor a blank key on a page in create mode that has parts or on the Card
+//! of `blank_key_retyped.rs`, and the control shows its single Code
+//! primary key.
+//! The assumption is marked at the write, or, where only a later call could show what it left, at that call
+//! (`key_write_unseen_until_a_later_call`).
+//! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
+//! the row was reached make no difference (the same cells). A part counts in the content area of a Card or Document host. A field outside the
+//! key is written. Not measured, so written as before: a composite key, a key of another type, a validate
+//! trigger or subscriber or TableRelation on the key, a property on the key, its control or their groups beyond names and
+//! captions, a lookup page, a request page, other page types and other hosts.
+//! The same rule keeps a Card host's key between two part filters
+//! (corpus-pr2673:"LT PFU Tests"/OpenEdit_Card_HostSetValueNoBetweenFilters and its five siblings).
 //!
-//! Only the measured shapes are served; every other one keeps the ordinary write. The page is one the test opened (not a
-//! part), a Card or List with a row under the cursor that is stored as Rec holds it, and no pending edit, new row or
-//! built-in mode switch. It has no extension, no `CurrPage.Editable` call, no subscriber to its events and no property
-//! beyond the plain ones. Over a stored table it has no trigger; over a temporary one only OnOpenPage, which left the
-//! view as it was. A Card with parts is open in View mode, and each part is shown, a temporary ListPart with no
-//! link, plain properties, the measured triggers, and no extension, subscriber or `CurrPage.Editable` call. The key is a single Code field with no property
-//! on it, its control or their groups beyond names and captions, and no validate trigger, subscriber or TableRelation.
-//!
-//! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
+//! Entry point: `ignore_stored_key_write` (by `test_control_op` in `controls.rs`).
 
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
 
 use super::*;
@@ -21,48 +28,182 @@ use super::*;
 /// The control, group and field properties the measured pages and tables carry; any other one is not measured.
 const INERT: [&str; 4] = ["applicationarea", "caption", "tooltip", "dataclassification"];
 
-/// The same for the page's own properties.
-const PAGE_INERT: [&str; 6] = [
-    "pagetype",
-    "sourcetable",
-    "sourcetabletemporary",
-    "applicationarea",
-    "usagecategory",
-    "caption",
-];
-
-/// Every page event a subscriber could run code on before or after the write; none is measured.
-const PAGE_EVENTS: [&str; 8] = [
-    "onopenpageevent",
-    "onaftergetrecordevent",
-    "onaftergetcurrrecordevent",
-    "onnewrecordevent",
-    "oninsertrecordevent",
-    "onmodifyrecordevent",
-    "onqueryclosepageevent",
-    "onclosepageevent",
-];
-
-/// The triggers of the part the measured cells carry.
-const PART_TRIGGERS: [&str; 4] = ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
-
-fn plain_properties(engine: &Engine, object: usize) -> bool {
-    engine.program.objects[object]
-        .properties
-        .iter()
-        .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
-}
-
 fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
     names.all(|n| INERT.iter().any(|i| n.eq_ignore_ascii_case(i)))
 }
 
 impl Session {
-    pub(super) fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
-        if !self.measured_key_page(st)? {
+    /// Whether the write is one BC ignores; if so, does what BC does for it all the same.
+    pub(super) fn ignore_stored_key_write(
+        &mut self,
+        st: &St,
+        idx: usize,
+        value: Option<&Value>,
+    ) -> Result<bool, Signal> {
+        if !self.stored_key_write_ignored(st, idx)? {
+            return Ok(false);
+        }
+        // Before the saves, so that a test which catches one of their errors is flagged too.
+        // Where nothing can see yet what the write left, the mark waits for the call that can (`see_unseen_key_write`).
+        if self.key_write_unseen_until_a_later_call(st, idx, value)? {
+            st.borrow_mut().unseen_key_write = true;
+        } else {
+            assume(Assumption::TestpageStoredKeySetvalue);
+        }
+        // A control write ends the shape `next_held_row_read` reads in, as in `set_value_reading_held_row`.
+        st.borrow_mut().next_held_row = None;
+        if st.borrow().host.is_some() {
+            self.save_unsaved_host_first(st)?;
+            self.save_sibling_parts(st)?;
+        }
+        // A stored host's pending edit, or a part's pending row under a host key, is saved as before any write.
+        self.save_before_host_edit(st)?;
+        // A header reread a part's DrillDown left runs, and the focus moves to the control, as for any SetValue.
+        self.refresh_host_before_set_value(st, idx, PageMethod::SetValue)?;
+        self.activate_for_set_value(st, idx)?;
+        Ok(true)
+    }
+
+    /// Whether only a later call on the page could show what the ignored write left: a page the test opened itself, over a
+    /// temporary source with no parts, with no page code but OnOpenPage, no modify or rename code on the table, a temporary
+    /// table no other variable shares and a value the key holds. The database is untouched, so
+    /// a test that writes and only closes ends alike either way (corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource
+    /// pins that the write raises nothing).
+    fn key_write_unseen_until_a_later_call(
+        &mut self,
+        st: &St,
+        idx: usize,
+        value: Option<&Value>,
+    ) -> Result<bool, Signal> {
+        // A text longer than the key raises in the ordinary write and not here: the write itself shows that.
+        let fits = matches!(
+            (self.control_field(st, idx).map(|f| f.ty.clone()), value),
+            (Some(RtType::Code(max)), Some(Value::Text(v) | Value::Code(v)))
+                if max.is_none_or(|m| v.chars().count() <= m as usize)
+        );
+        if !fits {
+            return Ok(false);
+        }
+        {
+            let s = st.borrow();
+            if !s.opened_by_test
+                || s.modal
+                || s.caught_by_trap
+                || s.host.is_some()
+                || !s.parts.is_empty()
+                || !s.hidden_parts.is_empty()
+            {
+                return Ok(false);
+            }
+        }
+        // A temporary table that a variable outside the page shares (`Copy(x, true)`, either way) is read without a page
+        // call.
+        if self
+            .page_rec(st)
+            .borrow()
+            .temp_id
+            .as_ref()
+            .is_some_and(|t| t.sharers() > 1)
+        {
+            return Ok(false);
+        }
+        if !self.page_rec(st).borrow().temporary || self.declares_record_trigger(st, &["onmodify", "onrename"]) {
             return Ok(false);
         }
         let engine = self.engine();
+        let page = page_of(&engine, st);
+        if page.triggers.iter().any(|(n, _)| n != "onopenpage") || !page.ext_triggers.is_empty() {
+            return Ok(false);
+        }
+        let object = st.borrow().object as usize;
+        for event in [
+            "onopenpageevent",
+            "onqueryclosepageevent",
+            "onclosepageevent",
+            "onmodifyrecordevent",
+            "oninsertrecordevent",
+            "onaftergetrecordevent",
+            "onaftergetcurrrecordevent",
+        ] {
+            if self.has_listeners(object, event, None)? {
+                return Ok(false);
+            }
+        }
+        let table = self.table(&self.page_rec(st))?;
+        for when in ["onbefore", "on", "onafter"] {
+            for op in ["modify", "rename"] {
+                if !self.ext_triggers(&table, &format!("{when}{op}")).is_empty() {
+                    return Ok(false);
+                }
+            }
+        }
+        for event in [
+            "onbeforemodifyevent",
+            "onaftermodifyevent",
+            "onbeforerenameevent",
+            "onafterrenameevent",
+        ] {
+            if self.listened(&table, event, None)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The test makes call `method` on `st`: any call but `Close` can show what an ignored key write left, so the write's
+    /// assumption is marked now.
+    pub(super) fn see_unseen_key_write(st: &St, method: PageMethod) {
+        if method != PageMethod::Close && std::mem::take(&mut st.borrow_mut().unseen_key_write) {
+            assume(Assumption::TestpageStoredKeySetvalue);
+        }
+    }
+
+    fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        {
+            let s = st.borrow();
+            // A blank new line takes the key (corpus-pr2702:"TVS Tests"); a lookup page is not measured.
+            if s.cursor != Cursor::Row || s.draft || s.lookup {
+                return Ok(false);
+            }
+        }
+        if !self.has_source(st) || self.is_request_page(st) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        // A part is measured in the content area of a Card and a Document host (corpus-pr2702:"TVS Tests",
+        // corpus-pr2730:"TVR Tests"). In the FactBoxes BC shows the typed key and stores nothing
+        // (corpus-pr2767:"TVE Tests"/TestField_SetValue_FactBoxListPart_PartKey_Other_ShowsKeyStoresNothing), so the write is not ignored there.
+        let host = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, i)| h.upgrade().map(|h| (h, *i)));
+        if host.is_some_and(|(h, i)| {
+            let h = h.borrow();
+            h.lookup
+                || engine.program.objects[h.object as usize]
+                    .page
+                    .as_ref()
+                    .is_some_and(|p| p.controls[i].factbox)
+                || !matches!(
+                    engine.object_facts[h.object as usize].page_type,
+                    Some(PageType::Card | PageType::Document)
+                )
+        }) {
+            return Ok(false);
+        }
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
+        if !matches!(
+            page_type,
+            Some(PageType::Card | PageType::List | PageType::Document | PageType::Worksheet)
+        ) && ![
+            Some(PageType::from_text("listpart")),
+            Some(PageType::from_text("cardpart")),
+        ]
+        .contains(&page_type)
+        {
+            return Ok(false);
+        }
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
         let ir::Binding::Field(pos) = ctl.binding else {
@@ -106,101 +247,22 @@ impl Session {
                 return Ok(false);
             }
         }
-        // Last, as it reads the table: code that changed Rec without storing it, or a row deleted since it was loaded.
+        // Last, as it reads the table: a row deleted since the page read it is not measured. Rec's other fields may differ
+        // from the row (a trigger changed them without storing them).
         let rec = self.page_rec(st);
-        self.row_stored_unchanged(&rec)
-    }
-
-    /// A part of the written page as measured: a temporary ListPart, shown by a part control with no link or other
-    /// property, with no extension, no `CurrPage.Editable` call, no subscriber and only the measured triggers.
-    fn measured_part(&mut self, engine: &Engine, host: &ir::Page, control: usize, child: &St) -> Result<bool, Signal> {
-        let object = child.borrow().object as usize;
-        let part = page_of(engine, child);
-        if !std::iter::successors(Some(control), |p| host.controls[*p].parent)
-            .all(|p| inert(host.controls[p].props.iter().map(|(k, _)| k)))
-            || engine.object_facts[object].page_type != Some(PageType::from_text("listpart"))
-            || !plain_properties(engine, object)
-            || !part.extensions.is_empty()
-            || part.dropped_parts != 0
-            || !part.triggers.iter().all(|(t, _)| PART_TRIGGERS.contains(&t.as_str()))
-            || child.borrow().open_editable != OpenEditable::Unset
-            || !self.page_rec(child).borrow().temporary
-        {
+        // A row stored with a blank key is a stored row too: BC drops the key typed next
+        // (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey). On a new record's page with parts it is the ordinary write, where the parts
+        // read after the key
+        // (corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
+        // `parts.rs` `stored_blank_key_retyped`).
+        let blank = matches!(&rec.borrow().fields[pos], Value::Code(k) if k.is_empty());
+        if blank && st.borrow().mode == PageMode::New && page.controls.iter().any(|c| c.kind == ir::ControlKind::Part) {
             return Ok(false);
         }
-        for event in PAGE_EVENTS {
-            if self.has_listeners(object, event, None)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    /// The page half of the gate: the page, its state and the row it holds.
-    fn measured_key_page(&mut self, st: &St) -> Result<bool, Signal> {
-        let (parts, view) = {
-            let s = st.borrow();
-            let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
-            if s.host.is_some()
-                || s.cursor != Cursor::Row
-                || !s.opened_by_test
-                || s.caught_by_trap
-                || s.mode_switched_since_open
-                || s.modal
-                || s.open_editable != OpenEditable::Unset
-                || pending(&s)
-                || s.parts.iter().any(|(_, c)| pending(&c.borrow()))
-            {
-                return Ok(false);
-            }
-            // A hidden part opens and runs its triggers too; none is measured.
-            if !s.hidden_parts.is_empty() {
-                return Ok(false);
-            }
-            (s.parts.clone(), s.mode == PageMode::View)
-        };
-        if !self.has_source(st) || self.is_request_page(st) {
+        // The Card without parts keeps its own pinned route (`blank_key_retyped.rs`).
+        if blank && self.takes_key_typed_on_stored_blank_row(st, pos)? {
             return Ok(false);
         }
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let page = page_of(&engine, st);
-        let rec = self.page_rec(st);
-        let (temporary, untouched_view) = {
-            let r = rec.borrow();
-            let untouched = r.filters.is_empty() && r.key == 0 && r.ascending && r.marks.is_empty() && !r.marked_only;
-            (r.temporary, untouched)
-        };
-        let measured_kind = match engine.object_facts[object].page_type {
-            Some(PageType::Card) => parts.is_empty() || view,
-            Some(PageType::List) => parts.is_empty(),
-            _ => false,
-        };
-        // A temporary page's OnOpenPage fills the table; a filter or another key it leaves behind is not measured.
-        let triggers_measured = match temporary {
-            true => untouched_view && page.triggers.iter().all(|(t, _)| t.as_str() == "onopenpage"),
-            false => page.triggers.is_empty(),
-        };
-        // `dropped_parts` counts the system parts and user controls the part lists leave out.
-        // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
-        if !measured_kind
-            || !triggers_measured
-            || !page.extensions.is_empty()
-            || page.dropped_parts != 0
-            || !plain_properties(&engine, object)
-        {
-            return Ok(false);
-        }
-        for (control, child) in &parts {
-            if !self.measured_part(&engine, page, *control, child)? {
-                return Ok(false);
-            }
-        }
-        for event in PAGE_EVENTS {
-            if self.has_listeners(object, event, None)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        Ok(self.stored_row(&rec)?.is_some())
     }
 }

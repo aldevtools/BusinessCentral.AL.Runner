@@ -52,7 +52,7 @@ pub(super) fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> V
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],

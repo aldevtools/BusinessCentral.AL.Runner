@@ -259,7 +259,9 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
         }
         match e {
             Expr::Const(_) | Expr::BaseInstance | Expr::ThisInstance => (false, false),
-            Expr::Refused(_) | Expr::Fail { .. } | Expr::ControlAddInCall { .. } => (false, ctl),
+            Expr::Refused(_) | Expr::Fail { .. } => (false, ctl),
+            // The call always raises; its arguments run first.
+            Expr::ControlAddInCall { args, .. } => (false, args.iter().fold(ctl, |stops, a| self.expr(a).1 || stops)),
             Expr::Load(p) => self.place(p),
             Expr::VarSectionValue(a) | Expr::CompoundFieldValue(a) | Expr::Unary(UnOp::Not, a) => self.expr(a),
             Expr::TddFit { inner: a, .. }
@@ -283,6 +285,14 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
                 let (ta, sa) = self.expr(a);
                 let (tb, sb) = self.expr(b);
                 raising((ta || tb, sa || sb))
+            }
+            Expr::IndexOf(a, _, idx) => {
+                let (mut t, mut s) = self.expr(a);
+                for i in idx {
+                    let (ti, si) = self.expr(i);
+                    (t, s) = (t || ti, s || si);
+                }
+                raising((t, s))
             }
             Expr::In(a, set) => {
                 let (mut t, mut s) = self.expr(a);

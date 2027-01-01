@@ -2,6 +2,9 @@
 //! the Microsoft apps. The references that resolve only with them are checked in
 //! `al-test-cli/tests/corpus_resolve_deps.rs`.
 
+#[path = "support/main_apps.rs"]
+mod main_apps;
+
 use al_sema::{AppSource, Workspace};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -41,13 +44,14 @@ fn app(dir: &Path) -> AppSource {
 }
 
 pub fn corpus() -> Workspace {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/tests");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mains = main_apps::main_app_folders(&repo);
     assert!(
-        root.join("al-language/app.json").exists(),
+        mains.iter().all(|m| m.join("app.json").exists()),
         "corpus submodule not checked out"
     );
     Workspace::load(
-        corpus_apps(&root),
+        corpus_apps(&mains),
         &al_version::corpus_symbols(
             &al_version::BcVersion::new(27, 0),
             &al_version::ReleasedMinors::NotRecorded,
@@ -55,9 +59,10 @@ pub fn corpus() -> Workspace {
     )
 }
 
-/// `al-language` and the corpus apps it depends on (the internals fixture and the cross-app fixtures), dependencies
+/// The main apps and the corpus apps they depend on (the internals fixture and the cross-app fixtures), dependencies
 /// first, as CI publishes them (the same rule as `al_testrun::deps::corpus_source_dirs`, which al-sema cannot use).
-fn corpus_apps(root: &Path) -> Vec<AppSource> {
+fn corpus_apps(mains: &[PathBuf]) -> Vec<AppSource> {
+    let root = mains[0].parent().unwrap();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -76,9 +81,11 @@ fn corpus_apps(root: &Path) -> Vec<AppSource> {
         }
         done.push(at);
     }
-    let main = dirs.iter().position(|d| d.ends_with("al-language")).unwrap();
     let mut order = Vec::new();
-    visit(main, &neighbors, &mut order);
+    for main in mains {
+        let at = dirs.iter().position(|d| d.file_name() == main.file_name()).unwrap();
+        visit(at, &neighbors, &mut order);
+    }
     let mut neighbors: Vec<Option<AppSource>> = neighbors.into_iter().map(Some).collect();
     order.into_iter().map(|i| neighbors[i].take().unwrap()).collect()
 }
@@ -235,4 +242,26 @@ fn explore_body_resolution() {
             println!("  {}:{line}: {text}", d.file);
         }
     }
+}
+
+/// Every listed main app is in the workspace, with what it depends on; one that two need is in it once.
+#[test]
+fn every_listed_main_app_is_in_the_workspace() {
+    let root = tempfile::tempdir().unwrap();
+    for (name, deps) in [("shared", ""), ("one", "shared"), ("two", "shared"), ("other", "")] {
+        let dir = root.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let deps = if deps.is_empty() {
+            String::new()
+        } else {
+            format!(r#"{{"id":"{deps}"}}"#)
+        };
+        let json = format!(r#"{{"id":"{name}","name":"{name}","dependencies":[{deps}]}}"#);
+        std::fs::write(dir.join("app.json"), json).unwrap();
+    }
+    let names: Vec<String> = corpus_apps(&[root.path().join("one"), root.path().join("two")])
+        .into_iter()
+        .map(|a| a.name)
+        .collect();
+    assert_eq!(names, ["shared", "one", "two"]);
 }

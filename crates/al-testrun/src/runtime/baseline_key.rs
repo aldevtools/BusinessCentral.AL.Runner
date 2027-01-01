@@ -71,12 +71,16 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         implied_dependencies,
         propagate_dependencies,
         listed_dependencies,
+        unsourced,
     } = m;
     let mut h = Sha256::new();
     let mut put = |name: &str, value: &[u8]| {
         al_cache::digest::put(&mut h, name.as_bytes());
         al_cache::digest::put(&mut h, value);
     };
+    if let Some(digest) = crate::deps::unsourced_digest(unsourced) {
+        put("unsourced", digest.as_bytes());
+    }
     put("publisher", publisher.as_bytes());
     put("version", version.as_bytes());
     put("include_source", &[u8::from(*include_source)]);
@@ -247,6 +251,11 @@ pub(super) fn baseline_key(
         None => key.text("target", "none"),
     };
     key.text("environment", crate::host::environment_text());
+    // The install code may store what Session.ApplicationIdentifier() answers.
+    key.text(
+        "measured_application_identifier",
+        crate::host::measured_application_identifier().unwrap_or(""),
+    );
     // The install code's writes inside a TryFunction follow the setting DisableWriteInsideTryFunctions (al-runner issue 7143).
     key.text(
         "write_in_try_allowed",
@@ -325,6 +334,36 @@ mod tests {
             change(&mut m);
             assert_ne!(manifest_digest(&m), plain, "{name}");
         }
+        // The same app, the package without source now gives another id: neither a kept baseline nor a compiled layer
+        // is read again.
+        let listed = |id| Manifest {
+            unsourced: std::sync::Arc::new(al_ir::UnsourcedObjects {
+                unlisted: Vec::new(),
+                packages: vec![al_ir::UnsourcedPackage {
+                    app_id: "lib".into(),
+                    name: "Lib".into(),
+                    publisher: "P".into(),
+                    objects: vec![al_ir::UnsourcedObject {
+                        kind: al_ir::ObjKind::Codeunit,
+                        namespace: String::new(),
+                        name: "C".into(),
+                        id,
+                    }],
+                }],
+            }),
+            ..Default::default()
+        };
+        assert_ne!(manifest_digest(&listed(1)), manifest_digest(&listed(2)));
+        let layer = |id| {
+            let app = al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "A".into(),
+                dependencies: vec!["lib".into()],
+                files: Vec::new(),
+            };
+            crate::compile_cache::key_layer(&[&app], &[listed(id)], None, &[], [0; 32]).digest()
+        };
+        assert_ne!(layer(1), layer(2));
         let m = Manifest {
             resources: vec![("a.txt".into(), vec![1])],
             ..Default::default()

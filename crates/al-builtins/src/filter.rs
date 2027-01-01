@@ -8,6 +8,8 @@ use crate::ops::compare;
 use crate::value::Value;
 use std::cmp::Ordering;
 
+use crate::filter_date::{date_filter_value, date_formula_step, date_letter_filter};
+
 #[derive(Debug, Clone)]
 pub enum FilterExpr {
     /// `SetRange(F, A, B)` and `SetRange(F, A)` (as A..A); open ends are None.
@@ -51,6 +53,9 @@ pub enum FilterExpr {
     /// written as a literal value (`=A*B`, `>A*B`, `A*B..AXB`, `..A*`). Only the placeholder and SetRange forms of such a value
     /// read back pinned (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_TwoPlaceholders_WildcardValues, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues).
     UnpinnedText(Box<FilterExpr>),
+    /// Built by a query for a group column, never by the language: the text without its trailing blanks is one of these
+    /// (al-vm `queries.rs` `rows_of_passing_values`, assumption `query-text-trailing-blanks`).
+    TrimmedIn(std::sync::Arc<std::collections::HashSet<String>>),
 }
 
 /// Characters whose presence in a text value makes `GetFilter` quote the whole value (record/
@@ -76,6 +81,28 @@ pub fn code_number(v: &Value) -> Option<i64> {
     }
 }
 
+fn exact_order(v: &Value, x: &Value) -> Option<Ordering> {
+    let (v, x) = (blank_if_spaces(v), blank_if_spaces(x));
+    crate::ops::hyphen_filter_order(&v, &x).or_else(|| compare(&v, &x).ok())
+}
+
+/// The order of a value against a bound of a range or a comparison filter, and so of two bounds of one filter: the one
+/// owner. Two texts follow the collation order of the keys, letters without regard to case first (corpus:"LT UC Quoted Values"
+/// SetView_FilterGreaterB `view_txt_plain_ids`, PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
+pub fn bound_order(v: &Value, x: &Value) -> Option<Ordering> {
+    match (&*blank_if_spaces(v), x) {
+        (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Some(crate::collation::text_key_order(a, b))
+        }
+        // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
+        // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
+        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            crate::collation::code_filter_order(a, b, || exact_order(v, x)).or_else(|| exact_order(v, x))
+        }
+        _ => exact_order(v, x),
+    }
+}
+
 impl FilterExpr {
     /// Whether a field value passes; a filter whose matching is not pinned ([`FilterExpr::UnpinnedMatch`]) refuses, whoever
     /// asks (hard rule 4).
@@ -95,23 +122,22 @@ impl FilterExpr {
     pub fn matches_checked(&self, v: &Value) -> bool {
         // A text of spaces only is blank to a filter: `SetRange(Txt, ' ')` finds the rows holding '', ' ' and '  ', and
         // `<> ' '` finds the others (corpus:"W4 Filter Tests"/BlankOnlyFilterValues_MatchOnlyBlankRows, BC 27.5 and 29.0).
-        // Other trailing spaces are not pinned.
+        // A wildcard or `@` pattern counts the value's trailing spaces (`wildcard_matches`).
         if let Value::Blob(b) = v {
             return crate::filter_blob::matches(self, b);
         }
+        let raw = v;
         let v = &*blank_if_spaces(v);
-        let text_value = matches!(v, Value::Text(_));
-        let cmp = |x: &Value| {
-            let x = blank_if_spaces(x);
-            crate::ops::hyphen_filter_order(v, &x).or_else(|| compare(v, &x).ok())
-        };
-        // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
-        // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
-        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>). Equality stays exact.
-        let ord = |x: &Value| match (v, x) {
-            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
-                crate::collation::text_value_key_order(a, b, matches!(x, Value::Text(_))),
-            ),
+        let cmp = |x: &Value| exact_order(v, x);
+        let ord = |x: &Value| bound_order(v, x);
+        // Equality is exact, but a letter ties with its two-letter spelling: `Straße` finds `Strasse`
+        // (corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
+        let eq = |x: &Value| match (v, x) {
+            (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b))
+                if !a.has_marker() && !b.has_marker() && crate::collation::same_spelling(a, b) =>
+            {
+                Some(Ordering::Equal)
+            }
             _ => cmp(x),
         };
         match self {
@@ -122,27 +148,29 @@ impl FilterExpr {
                         .as_ref()
                         .is_none_or(|h| matches!(ord(h), Some(Ordering::Equal | Ordering::Less)))
             }
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => cmp(x) == Some(Ordering::Equal),
-            FilterExpr::Ne(x) => matches!(cmp(x), Some(Ordering::Less | Ordering::Greater)),
+            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => eq(x) == Some(Ordering::Equal),
+            FilterExpr::Ne(x) => matches!(eq(x), Some(Ordering::Less | Ordering::Greater)),
             FilterExpr::Lt(x) => ord(x) == Some(Ordering::Less),
             FilterExpr::Le(x) => matches!(ord(x), Some(Ordering::Less | Ordering::Equal)),
             FilterExpr::Gt(x) => ord(x) == Some(Ordering::Greater),
             FilterExpr::Ge(x) => matches!(ord(x), Some(Ordering::Greater | Ordering::Equal)),
-            FilterExpr::Like(p, ci) => crate::native::text_of(v).is_some_and(|t| like(&t, p, *ci, text_value)),
-            FilterExpr::NotLike(p, ci) => crate::native::text_of(v).is_some_and(|t| !like(&t, p, *ci, text_value)),
+            FilterExpr::Like(p, ci) => wildcard_matches(raw, p, *ci) == Some(true),
+            FilterExpr::NotLike(p, ci) => wildcard_matches(raw, p, *ci) == Some(false),
             // The answer of a temporary record; a reader of a database's rows asks `filter_at_sign` first.
             FilterExpr::AtSignAlone(negated) => !negated,
             FilterExpr::AtSignAloneCode(_) => true,
             FilterExpr::EmptyViewValue => true,
-            FilterExpr::Or(xs) => xs.iter().any(|x| x.matches_checked(v)),
-            FilterExpr::And(xs) => xs.iter().all(|x| x.matches_checked(v)),
+            FilterExpr::Or(xs) => xs.iter().any(|x| x.matches_checked(raw)),
+            FilterExpr::And(xs) => xs.iter().all(|x| x.matches_checked(raw)),
             FilterExpr::NumCode(inner) => match code_number(v) {
                 Some(n) => inner.matches_checked(&Value::BigInteger(n)),
-                None => inner.matches_checked(v),
+                None => inner.matches_checked(raw),
             },
             // Refused by `matches` and by a store before it asks (see `matches_checked`).
             FilterExpr::UnpinnedMatch(..) => false,
-            FilterExpr::UnpinnedText(inner) => inner.matches_checked(v),
+            FilterExpr::UnpinnedText(inner) => inner.matches_checked(raw),
+            FilterExpr::TrimmedIn(values) => matches!(raw, Value::Text(s)
+                if values.contains(crate::collation::without_trailing_blanks(s))),
         }
     }
 
@@ -191,7 +219,8 @@ impl FilterExpr {
             | FilterExpr::NotLike(..)
             | FilterExpr::AtSignAlone(_)
             | FilterExpr::AtSignAloneCode(_)
-            | FilterExpr::EmptyViewValue => None,
+            | FilterExpr::EmptyViewValue
+            | FilterExpr::TrimmedIn(_) => None,
         }
     }
 
@@ -222,7 +251,7 @@ impl FilterExpr {
                 )),
                 _ => None,
             },
-            FilterExpr::AtSignAlone(_) | FilterExpr::EmptyViewValue => None,
+            FilterExpr::AtSignAlone(_) | FilterExpr::EmptyViewValue | FilterExpr::TrimmedIn(_) => None,
             FilterExpr::UnpinnedMatch(..) | FilterExpr::AtSignAloneCode(_) => {
                 self.unpinned_match().map(Signal::unsupported)
             }
@@ -251,6 +280,24 @@ pub(crate) fn blank_if_spaces(v: &Value) -> std::borrow::Cow<'_, Value> {
         Value::Text(s) if s.ends_with(' ') => Cow::Owned(Value::Text(s.trim_end_matches(' ').to_string().into())),
         Value::Code(s) if s.ends_with(' ') => Cow::Owned(Value::Code(s.trim_end_matches(' ').to_string().into())),
         other => Cow::Borrowed(other),
+    }
+}
+
+/// Whether a value matches a `Like` pattern; `None` for a value without text. The trailing spaces of a Text value
+/// count, on a record and in a query, where the plain comparisons of [`blank_if_spaces`] ignore them (assumption
+/// `query-text-trailing-blanks`). The empty pattern (`@''`) keeps ignoring them: not measured.
+fn wildcard_matches(v: &Value, pattern: &str, ci: bool) -> Option<bool> {
+    let text_value = matches!(v, Value::Text(_));
+    let ignored = like(&crate::native::text_of(&blank_if_spaces(v))?, pattern, ci, text_value);
+    match v {
+        Value::Text(t) if t.ends_with(' ') && !pattern.is_empty() => {
+            let counted = like(t, pattern, ci, true);
+            if counted != ignored {
+                crate::assumptions::hit(crate::assumptions::Assumption::QueryTextTrailingBlanks);
+            }
+            Some(counted)
+        }
+        _ => Some(ignored),
     }
 }
 
@@ -352,6 +399,9 @@ pub const EMPTY_TERM: &str = "empty filter term";
 /// `setfilter_empty_or_side`).
 pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be empty.";
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
+/// The same for `&` (a Date field: `Parser::and`; `a&` on a Text field: [`set_filter_text_error`]).
+pub const LEFT_OF_AND_EMPTY: &str = "The left side of '&' operators cannot be empty.";
+pub const RIGHT_OF_AND_EMPTY: &str = "The right side of '&' operators cannot be empty.";
 /// The reason BC gives for a range without a value on either side (corpus:"Filter Dots Only Types"/SetFilter_DotsOnly_PerType).
 pub const BOTH_SIDES_EMPTY: &str = "Both sides of the range ('..') cannot be empty.";
 
@@ -365,7 +415,9 @@ pub const NOT_EVALUATED: &str = "filter value not evaluated: ";
 pub const VARIABLE_NOT_UNDERSTOOD: &str = "filter variable not understood: ";
 
 /// The parse error of a Text filter with an unclosed `(` (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `((*`, `(`, `((x`, `(c-a`).
-const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+pub const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+/// The reader's error for an unclosed `(` on every other field.
+pub const UNCLOSED: &str = "missing `)` in filter";
 
 /// The parse error of a Text filter with `)` or `<>` where it cannot stand (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`).
 fn did_not_expect(what: &str) -> String {
@@ -379,6 +431,12 @@ fn did_not_expect(what: &str) -> String {
 fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
+    }
+    // A bound or a value keeps `ß`, as a Code holds it (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges,
+    // assumption `latin-accent-order`). A wildcard pattern with `ß` is not measured: it upper-cases to `SS`.
+    if s.contains('ß') && !s.contains(['*', '?']) {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+        return Ok(s.split('ß').map(str::to_uppercase).collect::<Vec<_>>().join("ß"));
     }
     Ok(s.to_uppercase())
 }
@@ -731,7 +789,7 @@ pub fn fiscal_year_of(rows: &[i32], work_date: i32) -> Option<(i32, i32)> {
 /// The Tuesday of ISO week `week` (1 to 7) of the ISO year of `work_date`, which `T-<week>D` stands for in a Date filter; `T-D`
 /// (`week` 0) is the Tuesday of the week of the work date itself (corpus:"LT Y81 Date Filter Letters"/Y81_Letters_TFamily
 /// Y81_Letters_TFamily; needs corpus bump).
-fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
+pub(crate) fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
     // 2024-01-01 was a Monday.
     let monday_of = |d: i32| d - (d - crate::format::day_from_civil(2024, 1, 1)).rem_euclid(7);
     let this_monday = monday_of(work_date);
@@ -743,7 +801,7 @@ fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
 }
 
 thread_local! {
-    static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
+    pub(crate) static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs `f` with the date context of the session in force for the Date filters it parses.
@@ -770,7 +828,7 @@ pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'
             .strip_suffix('&')
             .is_some_and(|term| !term.is_empty() && term.bytes().all(|b| b.is_ascii_alphanumeric())) =>
         {
-            Some("The right side of '&' operators cannot be empty.")
+            Some(RIGHT_OF_AND_EMPTY)
         }
         _ => None,
     }
@@ -965,17 +1023,29 @@ pub fn media_guid_order(ty: &crate::value::RtType, e: &FilterExpr) -> bool {
     if !matches!(ty, crate::value::RtType::Library(K::Media | K::MediaSet)) {
         return false;
     }
-    fn orders(e: &FilterExpr) -> bool {
-        match e {
-            FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
-            FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => {
-                matches!(v, Value::Guid(_))
-            }
-            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders),
-            _ => false,
-        }
+    orders_guids(e)
+}
+
+/// Whether the content of a quoted `filter('...')` holds `.`, `<`, `>`, `=`, `@` or a parenthesis outside `<>`, `>=`
+/// and `..`: the contents a `CalcFormula` ran only once the filter reader served them (`'@'` and `'<>@'` apart).
+pub fn quoted_content_marked(inner: &str) -> bool {
+    let other = inner.replace("<>", "").replace(">=", "").replace("..", "");
+    other.contains(['.', '<', '>', '=', '@', '(', ')'])
+}
+
+/// Whether the content of a quoted `filter('...')` holds a character that makes it more than one plain value.
+pub fn quoted_content_has_operator(inner: &str) -> bool {
+    inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\''])
+}
+
+/// Whether `e` compares Guids by order.
+pub fn orders_guids(e: &FilterExpr) -> bool {
+    match e {
+        FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
+        FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => matches!(v, Value::Guid(_)),
+        FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders_guids),
+        _ => false,
     }
-    orders(e)
 }
 
 #[derive(Debug, Clone)]
@@ -1280,9 +1350,7 @@ impl Parser<'_> {
 
     fn and(&mut self) -> Result<FilterExpr, String> {
         if self.date() && self.peek_op() == Some("&") {
-            return Err(format!(
-                "{FILTER_SYNTAX}The left side of '&' operators cannot be empty."
-            ));
+            return Err(format!("{FILTER_SYNTAX}{LEFT_OF_AND_EMPTY}"));
         }
         let mut xs = vec![self.term()?];
         while self.peek_op() == Some("&") {
@@ -1689,7 +1757,7 @@ impl Parser<'_> {
                     if text_field && self.i == self.toks.len() {
                         return Err(format!("{FILTER_SYNTAX}{MISSING_PARENTHESIS}"));
                     }
-                    return Err("missing `)` in filter".into());
+                    return Err(UNCLOSED.into());
                 }
                 self.i += 1;
                 Ok(e)
@@ -1901,12 +1969,13 @@ impl FilterExpr {
             (Like(a, x), Like(b, y)) | (NotLike(a, x), NotLike(b, y)) => a == b && x == y,
             (AtSignAlone(a), AtSignAlone(b)) | (AtSignAloneCode(a), AtSignAloneCode(b)) => a == b,
             (EmptyViewValue, EmptyViewValue) => true,
+            (TrimmedIn(a), TrimmedIn(b)) => a == b,
             (NumCode(a), NumCode(b)) | (UnpinnedText(a), UnpinnedText(b)) => a.identical(b),
             (UnpinnedMatch(a, s), UnpinnedMatch(b, t)) => s == t && a.identical(b),
             (
                 Range(..) | Eq(_) | RangeSame(_) | Ne(_) | Lt(_) | Le(_) | Gt(_) | Ge(_) | Or(_) | And(_) | Like(..)
                 | NotLike(..) | AtSignAlone(_) | AtSignAloneCode(_) | EmptyViewValue | NumCode(_) | UnpinnedMatch(..)
-                | UnpinnedText(_),
+                | UnpinnedText(_) | TrimmedIn(_),
                 _,
             ) => false,
         }
@@ -1953,6 +2022,9 @@ pub fn filter_language() -> i32 {
 /// (a row passes when it matches any of them), while the filters of every other group all have to
 /// match (corpus:"PW FilterGroup Or Probe").
 pub const OR_GROUP: i32 = -1;
+
+/// The global group: a filter set in it holds for every record of the table in the session (al-vm `group1_sessions.rs`).
+pub const GLOBAL_GROUP: i32 = 1;
 
 /// The refusal of a read that selects rows through `filters`, when one of them has a matching that is not pinned.
 pub fn unpinned_match(filters: &[FieldFilter]) -> Option<String> {
@@ -2020,199 +2092,6 @@ pub fn key_cmp_of<'a>(a: impl Iterator<Item = &'a Value>, len: usize, b: &[Value
         }
     }
     len.cmp(&b.len())
-}
-
-/// A Date filter text that is one of the letters `M`, `D`, `CM` or `Y` alone, in an English session
-/// (corpus:"LT AD Date Filter Letters", five work dates): `M` is the Monday of the week of the
-/// work date and `D` the work date; `CM` is the last day of the month of Today; `Y` runs from the work date to the end of its year
-/// when that is the year of Today (the work date 2026-01-01). `Y` in another year is refused: it gave `01/01/27..12/31/9999` for
-/// the work date 2030-05-15, which no rule the corpus pins explains.
-fn date_letter_filter(t: &str) -> Option<Result<FilterExpr, String>> {
-    if !matches!(t, "M" | "D" | "CM" | "Y") {
-        return None;
-    }
-    let c = DATE_CONTEXT.with(std::cell::Cell::get).filter(|c| c.language == 1033)?;
-    let date = |d: i32| Value::Date(d, false);
-    let (wy, _, _) = crate::format::civil_from_day(c.work_date);
-    Some(Ok(match t {
-        // 2024-01-01 was a Monday.
-        "M" => FilterExpr::Eq(date(
-            c.work_date - (c.work_date - crate::format::day_from_civil(2024, 1, 1)).rem_euclid(7),
-        )),
-        "D" => FilterExpr::Eq(date(c.work_date)),
-        "CM" => {
-            let (y, m, _) = crate::format::civil_from_day(c.today);
-            FilterExpr::Eq(date(crate::format::day_from_civil(
-                y,
-                m,
-                crate::iso::days_in_month(y, m),
-            )))
-        }
-        _ if let Some((start, end)) = c.fiscal_year => FilterExpr::Range(Some(date(start)), Some(date(end))),
-        _ if crate::format::civil_from_day(c.today).0 == wy => FilterExpr::Range(
-            Some(date(c.work_date)),
-            Some(date(crate::format::day_from_civil(wy, 12, 31))),
-        ),
-        _ => {
-            return Some(Err(
-                "the Date filter letter `Y` with a work date outside the year of Today (not pinned)".to_string(),
-            ));
-        }
-    }))
-}
-
-/// `T-D` (0) and `T-1D` to `T-7D` (n): the texts that stand for a Tuesday of an ISO week ([`tuesday_of_iso_week`]).
-fn t_weeks(t: &str) -> Option<i32> {
-    let n = t.strip_prefix("T-")?.strip_suffix('D')?;
-    match n {
-        "" => Some(0),
-        _ if n.len() == 1 => n.parse().ok().filter(|w| (1..=7).contains(w)),
-        _ => None,
-    }
-}
-
-/// The value of one Date filter text, or the error: `INVALID_DATE` and the text for a German session or an English text of a
-/// shape the corpus pins as invalid, a refusal otherwise.
-fn date_filter_value(t: &str) -> Result<Value, String> {
-    let ctx = DATE_CONTEXT.with(std::cell::Cell::get);
-    let german = ctx.is_some_and(|c| c.language == 1031);
-    let english = ctx.is_some_and(|c| c.language == 1033);
-    let needs_session =
-        || format!("text filter value `{t}` for Date: the session's dates are not known here (not pinned)");
-    match t {
-        "T" | "t" => return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session),
-        "W" | "w" => return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session),
-        _ if english && ctx.is_some() && t_weeks(t).is_some() => {
-            let week = t_weeks(t).unwrap_or(0);
-            return Ok(Value::Date(
-                tuesday_of_iso_week(ctx.map_or(0, |c| c.work_date), week),
-                false,
-            ));
-        }
-        "CD" if english => return ctx.map(|c| Value::Date(c.today, true)).ok_or_else(needs_session),
-        "cd" | "0D" if english => return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session),
-        _ => {}
-    }
-    // The words for today and the work date, in any case, and `*` (P81DateFilters.al:SetFilter_Date_OtherKeywordLetters
-    // `TODAY`, `Today`, `WORKDATE`; SetFilter_Date_InvalidTexts `*`).
-    if english {
-        if t.eq_ignore_ascii_case("today") || t == "*" {
-            return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session);
-        }
-        if t.eq_ignore_ascii_case("workdate") {
-            return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session);
-        }
-    }
-    // The dotted spelling reads like the slashed one in German: `1.1.2027` is the first of January, `17.01.27` has no month 17.
-    let slashed;
-    // In an English session `03.01.2020` reads as `03/01/2020` too (corpus:"LT RcA SetFilter"/SetFilter_Decimal_Date_Boolean_Option_Enum, SetFilter_Decimal_Date_
-    // Boolean_Option_Enum `dateDotted`); pinned for two digits, two digits and four digits only.
-    let english_dotted = english && {
-        let p: Vec<&str> = t.split('.').collect();
-        p.len() == 3
-            && [2, 2, 4]
-                .iter()
-                .zip(&p)
-                .all(|(n, x)| x.len() == *n && x.bytes().all(|b| b.is_ascii_digit()))
-    };
-    let text = if (german && !t.contains('/') && t.matches('.').count() == 2) || english_dotted {
-        slashed = t.replace('.', "/");
-        slashed.as_str()
-    } else {
-        t
-    };
-    if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, text) {
-        return Ok(v);
-    }
-    // Dashes read like slashes in an English session when the year has four digits (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts
-    // `01-01-2026`), and with two-digit numbers throughout (corpus:"LT DTF Tests":
-    // GetRange_DateTextForms_English `separators_short_year` `02-01-26`, GetRange_DayAboveTwelve_English `mm_dd_yy_separators`).
-    let dashed_short = t.split('-').count() == 3
-        && t.split('-')
-            .all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_digit()));
-    if english {
-        let b = text.as_bytes();
-        if (b.len() == 10
-            && b[2] == b'-'
-            && b[5] == b'-'
-            && b.iter()
-                .enumerate()
-                .all(|(i, c)| i == 2 || i == 5 || c.is_ascii_digit()))
-            || dashed_short
-        {
-            if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &text.replace('-', "/")) {
-                return Ok(v);
-            }
-        }
-    }
-    // Six digits read as month, day, year in an English or a German session: `020126` is 2026-02-01 and `040126` is 2026-04-01
-    // (corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Open, filters of a Date field; corpus:"LT DTF Tests":
-    // GetRange_SixDigits_German). Eight digits read the same way with a four-digit year in both (corpus:"LT DTF Tests":
-    // GetRange_SixDigits_German `eight_digits`); seven digits in an English session (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms
-    // `01012026`, SetFilter_Date_InvalidTexts `0101202`).
-    let digits_only = text.bytes().all(|b| b.is_ascii_digit());
-    if (english || german) && digits_only {
-        match text.len() {
-            6 => {
-                let spelled = format!("{}/{}/{}", &text[0..2], &text[2..4], &text[4..6]);
-                if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &spelled) {
-                    return Ok(v);
-                }
-            }
-            7 | 8 if english || text.len() == 8 => {
-                let (m, d, y): (u32, u32, i32) = (
-                    text[0..2].parse().unwrap_or(0),
-                    text[2..4].parse().unwrap_or(0),
-                    text[4..].parse().unwrap_or(0),
-                );
-                if (1..=12).contains(&m) && y >= 1 && d >= 1 && d <= crate::iso::days_in_month(y, m) {
-                    return Ok(Value::Date(crate::format::day_from_civil(y, m, d), false));
-                }
-            }
-            _ => {}
-        }
-    }
-    // Four digits are month and day, the year is the work date's (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
-    // `four_digits` 0201 with work date 2031 gives 2031-02-01, GetRange_FourDigits_OtherWorkDate with 2038 gives 2038; German
-    // :GetRange_SixDigits_German `four_digits`; `0113` reads, `1301` does not).
-    if (english || german) && text.len() == 4 && digits_only {
-        if let Some(c) = ctx {
-            let year = crate::format::civil_from_day(c.work_date).0;
-            let spelled = format!("{}/{}/{year:04}", &text[0..2], &text[2..4]);
-            if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &spelled) {
-                return Ok(v);
-            }
-        } else {
-            return Err(needs_session());
-        }
-    }
-    // A month and a day without a year, and slash forms with impossible numbers (`date_filter_forms`).
-    if let Some(c) = ctx.filter(|_| english)
-        && let Some(read) = crate::date_filter_forms::english_date(text, c.work_date)
-    {
-        return read.map_err(|()| format!("{INVALID_DATE}{t}"));
-    }
-    // The texts the corpus pins as invalid: a number of 4 to 8 digits that is no date, `0`, a text with a letter no
-    // date formula uses (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts, EmptyAndZeroForms `0`, `000000`), and three two-digit
-    // numbers split by dashes (corpus:"LT DTF Tests"/GetRange_DayAboveTwelve_English `dd_mm_yy_separators`).
-    let invalid_shape = (digits_only && matches!(text.len(), 4..=8))
-        || dashed_short
-        || text == "0"
-        || text
-            .chars()
-            .any(|c| c.is_ascii_alphabetic() && !"CDMQTWY".contains(c.to_ascii_uppercase()));
-    if german || (english && invalid_shape) {
-        return Err(format!("{INVALID_DATE}{t}"));
-    }
-    Err(format!(
-        "text filter value `{t}` for Date: no form pinned for this language (formulas and other region formats are not pinned, docs/probes-needed.md)"
-    ))
-}
-
-/// A DateFormula filter value of one step without brackets: digits and an upper-case unit (`1M`, `10D`).
-fn date_formula_step(t: &str) -> bool {
-    let digits = t.trim_end_matches(['D', 'W', 'M', 'Q', 'Y']);
-    t.len() == digits.len() + 1 && !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -2850,27 +2729,27 @@ mod compare_error_tests {
         assert!(f.compare_error(&Value::Code("".into())).is_none());
     }
 
-    /// al-runner issue 8195: `SetRange(Name, 'A', 'B')` on a Text field finds `Ærø` (assumption `text-key-ae-sorts-as-ae`); on a
-    /// Code field the range keeps main's answer.
+    /// `A..B` finds `Ærø` and `ærø` on a Text and on a Code field (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges `rangeAtoB`
+    /// and `codeRangeAtoB`: N05; `aerø`, N24, has the spelling of `ærø`; al-runner issue 8195).
     #[test]
-    fn a_text_range_holds_the_capital_ae_as_ae() {
+    fn a_range_holds_ae_as_two_letters() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let c = |s: &str| Value::Code(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
         assert!(range.matches_checked(&t("Ærø")));
         assert!(range.matches_checked(&t("Alpha")));
         assert!(!range.matches_checked(&t("Bravo")));
-        assert!(!range.matches_checked(&t("ærø")));
-        assert!(!FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
+        assert!(range.matches_checked(&t("ærø")));
+        assert!(FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
     }
 
-    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so a range on `Æ` and an
-    /// `@` filter on `É` refuse there; equality and plain letters keep their answer.
+    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so an `@` filter on `É`
+    /// refuses there; a range on `Æ` is the same on both (corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `rangeAtoB`).
     #[test]
     fn matches_refuses_the_letters_measured_on_normal_records_only() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
-        assert!(range.matches(&t("Ærø")).is_err());
+        assert!(range.matches(&t("Ærø")).unwrap());
         assert!(range.matches(&t("Alpha")).unwrap());
         assert!(FilterExpr::Eq(t("Ærø")).matches(&t("Ærø")).unwrap());
         assert!(FilterExpr::Like("emile".into(), true).matches(&t("Émile")).is_err());

@@ -169,7 +169,7 @@ fn a_translated_caption_does_not_change_the_captured_name() {
             target_language: "nl-BE".into(),
             units: vec![(unit, "Karmozijn".into())],
             error: None,
-            states: Vec::new(),
+            ..Default::default()
         }],
         ..Default::default()
     };
@@ -191,7 +191,7 @@ fn a_translated_caption_does_not_change_the_captured_name() {
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],

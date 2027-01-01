@@ -11,7 +11,7 @@
 //!   reports/extensions/IndependentAppsOrderRule.al, al-runner issue 7358); two apps B, D: B first
 //!   (corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_DatasetAndTriggerOrder, /IndependentApps_ReportTwo_DatasetAndTriggerOrder).
 //!   The request page triggers of such apps run in that order too (corpus:"RPT Order Rule Tests"/OrderRule_RequestPage,
-//!   corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder; `ext_request_page.rs` admits the shape).
+//!   corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder; `ext_request_page.rs` takes the shape).
 //!
 //! Assumed (assumption `report-ext-independent-app-order`, a flagged pass, open probe branch `probe-10582-several-report-ext`,
 //! SeveralExtensionsOrder.al TwoApps_* :96, ThreeApps_* :276, FourApps_* :456, DependencyPath_A2B1_* :492,
@@ -32,6 +32,7 @@
 
 use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
+use al_syntax::ast;
 
 /// The report extensions in the order they apply.
 pub(crate) struct ExtOrder {
@@ -140,10 +141,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         (holder != Some(a), id, ws.objects[e].id, e)
     };
     if let Some(p) = holder {
-        // The holder's extensions apply first; ids against that path are not measured.
-        let top_holder = by_id.iter().filter(|&&e| app(e) == p).map(|&e| ws.objects[e].id).max();
-        let low_other = by_id.iter().filter(|&&e| app(e) != p).map(|&e| ws.objects[e].id).min();
-        if top_holder > low_other {
+        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
+        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
+        // Application against 68753 to 68755).
+        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
+        if by_id.iter().any(|&h| {
+            by_id
+                .iter()
+                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
+        }) {
             return Err(refused());
         }
     }
@@ -166,8 +172,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 /// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
 /// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
-    // `dependency_dataset_items` gives the owner's items only when the consumer modifies one as pinned.
-    crate::reports::dependency_dataset_items(ws, consumer, base)
+    // Only the pinned addlast items: a pair around an item beside a base item goes on to `extensions_meet`.
+    crate::reports::addlast_dependency_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)
 }
@@ -255,4 +261,47 @@ pub(crate) fn enum_value_order(ws: &Workspace) -> Vec<(u32, Vec<i32>)> {
         .filter(|&e| ws.objects[e].kind == al_ir::ObjKind::Enum)
         .filter_map(order)
         .collect()
+}
+
+/// Assumption `ext-request-trigger-order` when the order of the triggers of the request page extensions `exts`
+/// rests on it, `None` when the corpus pins it. Pinned: one extension with no OnBeforeValidate (corpus:reportextension:"LT Y64 LP Report 2 Ext", order at corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals),
+/// and two extensions in one file, declared in object id order, with no OnBeforeValidate or OnAfterValidate
+/// (W3RpExtRequestPage.al:95-200, order at :250 and :271), and one extension in each of two or more apps that a
+/// dependency path orders (object ids rising along it), with no OnBeforeValidate or OnAfterValidate (open, query close
+/// and close order at corpus:"LT Y64 Xapp Run Order"/Y64_XappReportExtensions_RequestPageOk, Y64XappRunOrder.al:130-146). Every other count, file and declaration order, and an
+/// OnBeforeValidate, run under the assumption.
+pub(crate) fn order_assumption(ws: &Workspace, exts: &[(usize, ast::Object)]) -> Option<Assumption> {
+    fn below(s: &ast::Section, name: &str) -> bool {
+        s.triggers()
+            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case(name))
+            || s.sections().any(|c| below(&c, name))
+    }
+    let validates = |x: &ast::Object, name: &str| {
+        x.sections()
+            .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
+            .any(|p| p.sections().any(|c| below(&c, name)))
+    };
+    let no_validate = |x: &ast::Object| !validates(x, "OnBeforeValidate") && !validates(x, "OnAfterValidate");
+    let app = |e: usize| ws.objects[e].app;
+    let path_of_apps = exts.len() >= 2
+        && exts.iter().all(|(_, x)| no_validate(x))
+        && exts.windows(2).all(|w| {
+            app(w[0].0) != app(w[1].0)
+                && ws.app_sees(app(w[1].0), app(w[0].0))
+                && ws.objects[w[0].0].id < ws.objects[w[1].0].id
+        });
+    if path_of_apps {
+        return None;
+    }
+    let assumed = match exts {
+        [(_, x)] => validates(x, "OnBeforeValidate"),
+        [(a, x), (b, y)] => {
+            let (oa, ob) = (&ws.objects[*a], &ws.objects[*b]);
+            let pinned =
+                oa.file == ob.file && (oa.id < ob.id) == (oa.offset < ob.offset) && no_validate(x) && no_validate(y);
+            !pinned
+        }
+        _ => true,
+    };
+    assumed.then_some(Assumption::ExtRequestTriggerOrder)
 }

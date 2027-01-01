@@ -20,12 +20,12 @@ pub(crate) mod held;
 type Cells = Rc<RefCell<Vec<Value>>>;
 
 /// The row of a two-dimensional array as an argument: a copy, which goes back into the row when the parameter is a `var` one.
-pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Value {
+pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Cells {
     let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
     if row.borrow().first().is_some_and(shared::is_of_shared_type) {
         shared::note_copy(arr, &row);
     }
-    Value::Array(row)
+    row
 }
 
 /// Whether a reset of the globals of `o` keeps global `i`, which holds `v`: an array whose elements are one object gives them

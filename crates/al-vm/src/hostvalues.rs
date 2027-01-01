@@ -93,18 +93,8 @@ impl Session {
 
     /// The builtins of this module, `None` for any other id.
     pub(crate) fn host_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Option<Result<Value, Signal>> {
-        // What a new session holds of these is not measured (bgsession.rs).
-        if self.background_session {
-            let what = match id {
-                ids::SYSTEM_WORKDATE_1 => Some("WorkDate"),
-                ids::SYSTEM_GLOBALLANGUAGE_1 => Some("GlobalLanguage"),
-                ids::SYSTEM_GUIALLOWED_1 => Some("GuiAllowed"),
-                ids::SESSION_CURRENTCLIENTTYPE_1 => Some("CurrentClientType"),
-                _ => None,
-            };
-            if let Some(what) = what {
-                return Some(self.refuse_in_background_session(what).map(|_| Value::Null));
-            }
+        if let Some(own) = self.started_host_value(id) {
+            return Some(own);
         }
         Some(match id {
             ids::SYSTEM_TODAY_1 => {
@@ -242,9 +232,12 @@ impl Session {
                 }
                 Some(Value::Integer(n)) if *n > 0 => {
                     if self.global_language() != *n {
+                        if let Err(refused) = self.refuse_language_change_in_measured_start("GlobalLanguage") {
+                            return Some(Err(refused));
+                        }
                         self.events.caption_context_revision += 1;
                     }
-                    self.set_language(*n);
+                    self.set_language_in_call(*n);
                     Ok(Value::Null)
                 }
                 other => unsupported(format!(
@@ -259,12 +252,14 @@ impl Session {
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.0 += 1;
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
                 self.full_get_rows.clear();
+                self.latest_selects.1 += 1;
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
             // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).
@@ -382,7 +377,7 @@ fn client_type(t: al_host::ClientType) -> Value {
     client_type_named(t.name())
 }
 
-fn client_type_named(name: &str) -> Value {
+pub(crate) fn client_type_named(name: &str) -> Value {
     let members: std::sync::Arc<[String]> = al_builtins::sysenum::option_members("ClientType")
         .expect("a system option")
         .into();
@@ -416,6 +411,7 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
         }
         match (&stored[i], &buffer[i]) {
             (Value::Blob(a), Value::Blob(b)) => {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 b.borrow().written || (!std::sync::Arc::ptr_eq(a, b) && a.borrow().bytes != b.borrow().bytes)
             }
             (a, b) => !same_value(a, b),
@@ -480,7 +476,7 @@ impl Session {
         if rec.borrow().temporary {
             return (Vec::new(), Vec::new());
         }
-        if self.bulk_modify || changed(t, stored, &rec.borrow().fields) {
+        if self.bulk_modify.is_some() || changed(t, stored, &rec.borrow().fields) {
             return (self.stamp_modified_pair(t, rec), Vec::new());
         }
         let keep: Vec<(u32, Value)> = [SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY]
@@ -526,7 +522,7 @@ impl Session {
     }
 
     /// Writes system fields only (`values` by id): never RelationFieldNo (field 22), so no mark is at stake
-    /// (`relation_field_no_readers::al_write`); `unstamp` gives back the same fields.
+    /// (`assumed_value::al_write`); `unstamp` gives back the same fields.
     fn write_stamps(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec, values: &[(u32, Value)]) -> Replaced {
         let mut replaced = Vec::new();
         for (id, v) in values {

@@ -107,6 +107,7 @@ impl Session {
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
                 al_builtins::stream_after_stop::before_other_writer(blob);
+                al_builtins::stream_borrowed::to_mains_place(blob)?;
                 let mut buf = blob.borrow_mut();
                 plain(&buf)?;
                 // After a served .NET rewrite the AL position is not measured (`BlobBuf::dotnet_rewritten`): main's
@@ -143,7 +144,7 @@ impl Session {
                     );
                 };
                 plain(&blob.borrow())?;
-                if st.pos != 0 || st.hit_end || st.handed_to_content || st.owner_gone || st.not_initialized {
+                if st.pos.get() != 0 || st.hit_end || st.handed_to_content || st.owner_gone || st.not_initialized {
                     return unsupported(
                         "an InStream that was read from given to a DotNet Stream (only one at its start is pinned)",
                     );
@@ -283,6 +284,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         (int(&s[S_POS]), int(&s[S_SEEN]))
     };
     if is_out(state) {
+        al_builtins::stream_borrowed::to_mains_place(&blob)?;
         let buf = blob.borrow();
         if buf.dotnet_view as usize != int(&state.borrow()[S_ID]) {
             return unsupported(
@@ -311,7 +313,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         return unsupported("DotNet Stream without its InStream");
     };
     let (al_pos, len) = match &*h.borrow() {
-        LibraryValue::InStream(st) if st.live_blob().is_some_and(|b| Arc::ptr_eq(b, &blob)) => (st.pos, st.len()),
+        LibraryValue::InStream(st) if st.live_blob().is_some_and(|b| Arc::ptr_eq(b, &blob)) => (st.pos.get(), st.len()),
         _ => {
             return unsupported(
                 "a DotNet Stream over an InStream that was created again (what the .NET stream reads then is not pinned)",

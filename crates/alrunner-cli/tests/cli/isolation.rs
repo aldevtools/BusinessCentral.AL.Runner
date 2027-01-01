@@ -538,10 +538,9 @@ codeunit 50731 "TK Commits And Failed Run"
     }
 }
 
-/// An asserterror inside a Codeunit.Run is no cell's trap (the cells trap directly in the test): the readers after it keep
-/// main's refusal, also with Range and Next beside it (review of PR 10908, round 1, LOW 1).
+/// An asserterror inside a Codeunit.Run undoes no number either (corpus PR 3133, SqReportLevelsFunction.al, "LT SQRL L10 F").
 #[test]
-fn an_asserterror_inside_a_run_keeps_mains_refusal() {
+fn an_asserterror_inside_a_run_undoes_no_number() {
     const APP: &str = r#"codeunit 50712 "TR Install"
 {
     Subtype = Install;
@@ -592,7 +591,7 @@ codeunit 50714 "TR Trap In Run"
         ]);
         let doc = json_of(&o);
         assert_eq!(row(&doc, "Codeunit50714.B_Draws")["status"], "pass", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50714.C_Reads")["status"], "pass", "{bc}: {doc}");
     }
 }
 
@@ -1083,8 +1082,9 @@ codeunit 50678 "SR Next Run"
 
 /// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
 /// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
-/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails without a read, or
-/// after it also inserted a row: no cell has either (review of PR 10949, round 4).
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). One that fails without a read keeps the
+/// draws (corpus PR 3105, SqFailedTestFunction.al, "LT SQFT H1 C"), and so does one that also inserted a row (corpus PR 3133,
+/// SqFailedTestStepsFunction.al, "LT SQFN N13 F").
 #[test]
 fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
     const APP: &str = r#"codeunit 50703 "MB Install"
@@ -1193,16 +1193,16 @@ codeunit 50710 "MB Row Between"
             "{bc}: {doc}"
         );
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
-        for ended in ["Codeunit50709", "Codeunit50710"] {
+        for test in ["Codeunit50709", "Codeunit50710"] {
             assert_eq!(
-                row(&doc, &format!("{ended}.C_Fails"))["status"],
+                row(&doc, &format!("{test}.C_Fails"))["status"],
                 "fail",
-                "{bc} {ended}: {doc}"
+                "{bc} {test}: {doc}"
             );
             assert_eq!(
-                row(&doc, &format!("{ended}.D_Reads"))["status"],
-                "error",
-                "{bc} {ended}: {doc}"
+                row(&doc, &format!("{test}.D_Reads"))["status"],
+                "pass",
+                "{bc} {test}: {doc}"
             );
         }
         for reader in ["C_Reads", "D_Reads"] {
@@ -1866,6 +1866,78 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
     }
 }
 
+/// A request page with SaveValues whose controls are bound to record fields, an array element and variables, saved by a
+/// static Report.Run (the runtime writes an Object Options row for such a save).
+const SAVE_VALUES_REQUEST_APP: &str = r#"table 50980 "SVR Set"
+{ fields { field(1; Id; Integer) { } field(2; T; Text[30]) { } field(3; I; Integer) { } } keys { key(PK; Id) { } } }
+report 50981 "SVR Places"
+{
+    ProcessingOnly = true;
+    requestpage
+    {
+        SaveValues = true;
+        layout { area(Content) { field(RT; Rec1.T) { } field(RI; Rec1.I) { } field(A1; Arr[1]) { } field(TV; TV) { } field(NV; NV) { } } }
+    }
+    var Rec1: Record "SVR Set"; Arr: array[2] of Text[30]; TV: Text[30]; NV: Integer;
+}
+codeunit 50982 "SVR Tests"
+{
+    Subtype = Test;
+    [Test] [HandlerFunctions('Store')] procedure A_Stores() begin Report.Run(Report::"SVR Places"); end;
+    [Test] [HandlerFunctions('Read')] procedure B_Opens() begin Report.Run(Report::"SVR Places"); end;
+    [RequestPageHandler]
+    procedure Store(var P: TestRequestPage "SVR Places")
+    begin
+        P.RT.SetValue('rt'); P.RI.SetValue(7); P.A1.SetValue('a1'); P.TV.SetValue('tv'); P.NV.SetValue(8); P.OK().Invoke();
+    end;
+    [RequestPageHandler]
+    procedure Read(var P: TestRequestPage "SVR Places")
+    var Seen: Text;
+    begin
+        Seen := P.RT.Value() + '|' + P.RI.Value() + '|' + P.A1.Value() + '|' + P.TV.Value() + '|' + P.NV.Value();
+        P.OK().Invoke();
+        if Seen <> '|0|||0' then Error('opened with %1', Seen);
+    end;
+}
+"#;
+
+/// Assumption `page-save-values-function-isolation` (al-runner PR 12658): saved request page values are database rows to
+/// BC, so under TestIsolation = Function the next test opens the page blank, whatever is bound to the control; under
+/// TestIsolation = Codeunit it sees them.
+#[test]
+fn a_test_end_under_function_isolation_puts_every_saved_request_page_value_back() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("svr");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000012658", "SVR", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_REQUEST_APP);
+    let run = |isolation: &str| {
+        let dir = dir.to_str().unwrap();
+        json_of(&alrunner(&[
+            "test",
+            dir,
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            isolation,
+            "--bc-version",
+            "28.5.0.0",
+        ]))
+    };
+    let doc = run("test");
+    assert_eq!(row(&doc, "Codeunit50982.B_Opens")["status"], "pass", "{doc}");
+    let doc = run("codeunit");
+    let b = row(&doc, "Codeunit50982.B_Opens");
+    assert_eq!(b["status"], "fail", "{doc}");
+    assert!(
+        b["message"].as_str().unwrap().contains("opened with rt|7|a1|tv|8"),
+        "{doc}"
+    );
+}
+
 /// Three tests before a reader that no cell of corpus PRs 2260 and 2286 has (pull request 10827, review round 2), each with a
 /// reader that keeps main's refusal: a Range on a sequence with a negative increment (HIGH 1); a test before the drawing one
 /// under TransactionModel AutoRollback that writes a row and makes no NumberSequence or IsolatedStorage call (HIGH 2); a Commit
@@ -1947,9 +2019,9 @@ codeunit 50764 "SU Blocked Commit"
 "#;
 
 /// [`RANGE_COMMIT_UNMEASURED_APP`]: each reader gets main's refusal of a read after a change no cell measures, never the
-/// `runner-function-range-commit` pass.
+/// `runner-function-range-commit` pass. The one after a row under AutoRollback is measured (corpus PR 3133, "LT SQRL M2 C").
 #[test]
-fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_keep_mains_refusal() {
+fn a_descending_sequence_and_a_caught_commit_error_keep_mains_refusal() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("unmeasured");
     write(
@@ -1969,11 +2041,11 @@ fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_kee
         "29.0.0.0",
     ]);
     let doc = json_of(&o);
-    for reader in [
-        "Codeunit50762.B_Reads",
-        "Codeunit50763.C_Reads",
-        "Codeunit50764.B_Reads",
+    for (reader, status) in [
+        ("Codeunit50762.B_Reads", "error"),
+        ("Codeunit50763.C_Reads", "pass"),
+        ("Codeunit50764.B_Reads", "error"),
     ] {
-        assert_eq!(row(&doc, reader)["status"], "error", "{reader}: {doc}");
+        assert_eq!(row(&doc, reader)["status"], status, "{reader}: {doc}");
     }
 }

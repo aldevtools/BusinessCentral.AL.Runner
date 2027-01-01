@@ -622,7 +622,7 @@ fn from_base64_text_enc_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value
 
 fn from_base64_text_out(_: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let bytes = b64_decode(&text_arg(&a[0])?)?;
-    crate::stream_borrowed::write_raw_routed(&mut a[1], &bytes, crate::stream_borrowed::Route::Stays)?;
+    crate::stream_borrowed::write_raw_routed(&mut a[1], &bytes, crate::stream_borrowed::Route::StaysAfterCopy)?;
     Ok(Value::Null)
 }
 
@@ -873,8 +873,8 @@ mod tests {
         if let Value::Library(_, h) = v
             && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
         {
-            s.pos += n;
-            s.text_len_pos = s.pos;
+            s.pos.advance(n);
+            s.text_len_pos = s.pos.get();
         }
     }
 
@@ -892,7 +892,7 @@ mod tests {
     fn pos_of(v: &Value) -> usize {
         match v {
             Value::Library(_, h) => match &*h.borrow() {
-                LibraryValue::InStream(s) => s.pos,
+                LibraryValue::InStream(s) => s.pos.get(),
                 _ => unreachable!(),
             },
             _ => unreachable!(),
@@ -903,7 +903,7 @@ mod tests {
         if let Value::Library(_, h) = v
             && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
         {
-            s.pos = pos;
+            s.pos.set(pos);
         }
     }
 

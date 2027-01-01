@@ -1,7 +1,7 @@
 //! What the corpus does not reach next to corpus:"DRO Probe" (record/crud/DeleteAllRowCodeOrder.al, al-runner issue
 //! 10811): the writes and setups that stay refused under the global trigger mask 4
 //! (delete_mask.rs), and the reads that stay refused in the row code of a descending DeleteAll
-//! (records/delete_all_order.rs `webhook_is_empty_in_database_delete`).
+//! (records/delete_all_order.rs `row_code_read_starts`).
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -261,16 +261,17 @@ fn a_webhook_is_empty_in_on_database_delete_keeps_the_scan_order() {
 
 #[test]
 fn other_reads_in_the_row_code_stay_refused() {
-    let reads = [
-        "Filtered",
-        "Counted",
-        "ThroughRecordRef",
-        "OtherTable",
-        "ThenOtherTable",
-        "AfterOtherTable",
-        "InOnDelete",
-        "HoldsARow",
-    ];
+    let reads = ["Filtered", "Counted", "ThroughRecordRef", "InOnDelete", "HoldsARow"];
     let wrong = not_refused(&reads, "DeleteAll with delete events, database triggers or OnDelete");
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `IsEmpty` of another table is measured, alone and next to Base App's webhook one, which also runs for the rows of
+/// corpus-pr2642:"DRO Probe"/RowCodeReads_OtherTableIsEmpty_Order.
+#[test]
+fn an_is_empty_of_another_table_is_served_next_to_the_webhook_one() {
+    for routine in ["OtherTable", "ThenOtherTable", "AfterOtherTable"] {
+        let r = al_testkit::run_in(SRC, "C", routine);
+        assert!(r.is_ok(), "{routine}: {r:?}");
+    }
 }

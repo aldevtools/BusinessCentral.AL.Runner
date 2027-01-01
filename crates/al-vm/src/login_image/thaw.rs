@@ -344,7 +344,7 @@ fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
             Node::Library(kind, _) => Some(Made::Library(kind.clone(), Rc::default())),
             Node::Query(q) => Some(Made::Query(Rc::new(RefCell::new(QueryState::new(q.object))))),
             Node::Blob(buf) => Some(Made::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
-                buf.clone(),
+                (**buf).clone(),
             )))),
             Node::TempTable(_) => Some(Made::TempTable(session.new_temp_id())),
             Node::Globals { .. } => Some(Made::Globals(TableGlobals::new_shared())),
@@ -514,6 +514,7 @@ fn fill(m: &mut Maker<'_>) {
                 s.run = None;
                 s.instance = q.instance.map(|i| m.instance(i));
                 s.in_before_open = q.in_before_open;
+                s.changed_while_open = q.changed_while_open;
                 s.closed = q.closed;
                 s.plain_variable = q.plain_variable;
             }

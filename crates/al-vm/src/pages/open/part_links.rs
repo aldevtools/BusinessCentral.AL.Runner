@@ -1,3 +1,4 @@
+use super::super::part_held_row::HeldXRec;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -66,7 +67,6 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
-            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
@@ -131,14 +131,13 @@ impl Session {
         // Previous (:2499), First (:2530), Last (:2561); a part that held no row before (OpenNew :2591 QN_EmptyPart_HostOpenNew,
         // OpenEdit onto an empty first host :2441) sees a blank xRec all three times. The part's Last() and New() see it again
         // (`PageState::empty_part_xrec`).
-        let held = self.page_xrec_fields(st);
+        let held = self.held_row_on_blank_landing(st)?;
         st.borrow_mut().empty_part_xrec = Some(held.clone());
         // A value typed on this blank line without New() is stored with the first AutoSplitKey number, 10000
         // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,
         // PartLineBeforeHostKey.al:1119 PartLine_EnteredAfterHostKey_Baseline). `auto_split_key` reads it on the placeholder line only.
         st.borrow_mut().split_starts_low = true;
-        let blank_held = self.blank_held_xrec(st, &held);
         let table_blank = self.initial_fields(table);
         // A host opened for edit over an empty table shows no row and is not editable (`runs_on_blank_record`): its part stamps
         // the link value without validating it (pages/parts/PartLineBeforeHostKey.al:2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
@@ -157,11 +156,11 @@ impl Session {
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;
             if validate {
-                self.set_xrec_fields(st, held.clone());
+                self.held_into_xrec(st, &held);
             } else {
                 // The second run sees the table's blank record as xRec, not the line as stamped (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last
                 // QT_ValPartSplit_Empty_Last `log-openedit`: the second `V.NEW(H1 0 x= 0 below=Yes)`).
-                self.set_xrec_fields(st, table_blank.to_vec());
+                self.held_into_xrec(st, &HeldXRec::read(table_blank.to_vec()));
             }
             if validate {
                 // Each run starts from a fresh record: an OnValidate of a link field that appends to another field leaves
@@ -171,10 +170,10 @@ impl Session {
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
-                let stamped = match blank_held.clone() {
-                    _ if host_blank_on_open => self.stamp_from_filters(st, false),
-                    Some(before) => self.stamp_from_filters_seen_as(st, before),
-                    None => self.stamp_from_filters(st, true),
+                let stamped = if host_blank_on_open {
+                    self.stamp_from_filters(st, false)
+                } else {
+                    self.stamp_links_on_blank_line(st, Some(&held))
                 };
                 if let Err(Signal::Error(e)) = stamped {
                     return self.part_open_link_validate_failed(st, e, first);
@@ -222,7 +221,7 @@ impl Session {
             if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
                 continue;
             }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
+            match self.validate_relation(&rec, &table, pos, now.clone(), false, None) {
                 Err(Signal::Error(e)) => return Ok(Some(e)),
                 other => other?,
             }
@@ -247,50 +246,62 @@ impl Session {
     /// PopulateAllFields: each field whose combined filter is a single value, when the field is part of the primary key or
     /// the page sets PopulateAllFields.
     pub(in crate::pages) fn filter_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
+        let rec = self.page_rec(st);
+        self.filter_stamps_on(st, &rec)
+    }
+
+    /// `filter_stamps` from the filters of `rec`: the record of page `st`, or a copy of it with only the filters that count.
+    pub(in crate::pages) fn filter_stamps_on(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+    ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let object = st.borrow().object as usize;
         let populate_all = self.engine().program.objects[object]
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
+        Self::mark_handed_view_read(&self.page_rec(st));
+        let table = self.table(rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
             if !(populate_all || table.keys[0].contains(&pos)) {
                 continue;
             }
-            let single: Vec<Option<Value>> = rec
-                .borrow()
-                .filters
-                .iter()
-                .filter(|f| f.field == pos)
-                .map(|f| match &f.expr {
-                    al_builtins::filter::FilterExpr::Eq(v) => Some(v.clone()),
-                    al_builtins::filter::FilterExpr::Range(Some(a), Some(b))
-                        if ops::compare(a, b).is_ok_and(|o| o.is_eq()) =>
-                    {
-                        Some(a.clone())
-                    }
-                    _ => None,
-                })
-                .collect();
-            // The combined filter of a field is the intersection of its filters, in every filter group: several
-            // that all name the same value are that single value (Payment Journal: the record the page was run
-            // with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
-            // Attach. FactBox tests, unprobed, docs/probes-needed.md).
-            let Some(Some(v)) = single.first() else { continue };
-            if single
-                .iter()
-                .any(|o| !o.as_ref().is_some_and(|w| ops::compare(v, w).is_ok_and(|c| c.is_eq())))
-            {
+            let Some((v, several)) = Self::single_filter_value(rec, pos) else {
                 continue;
-            }
-            if single.len() > 1 {
+            };
+            if several {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowEqualFiltersSeveralGroups);
             }
-            stamped.push((pos, v.clone()));
+            stamped.push((pos, v));
         }
         Ok((populate_all, stamped))
+    }
+
+    /// The single value the combined filter of field `pos` of `rec` names, and whether several filters name it.
+    /// The combined filter of a field is the intersection of its filters, in every filter group: several
+    /// that all name the same value are that single value (Payment Journal: the record the page was run
+    /// with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
+    /// Attach. FactBox tests, unprobed, docs/probes-needed.md).
+    pub(in crate::pages) fn single_filter_value(rec: &Rec, pos: usize) -> Option<(Value, bool)> {
+        let rec = rec.borrow();
+        let mut values = rec.filters.iter().filter(|f| f.field == pos).map(|f| match &f.expr {
+            al_builtins::filter::FilterExpr::Eq(v) => Some(v),
+            al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) if ops::compare(a, b).is_ok_and(|o| o.is_eq()) => {
+                Some(a)
+            }
+            _ => None,
+        });
+        let first = values.next()??;
+        let mut several = false;
+        for v in values {
+            if !v.is_some_and(|w| ops::compare(first, w).is_ok_and(|c| c.is_eq())) {
+                return None;
+            }
+            several = true;
+        }
+        Some((first.clone(), several))
     }
 
     /// What the client's NewRecord copies onto a fresh buffer of a part: a field whose combined
@@ -372,7 +383,7 @@ impl Session {
                 // without its where() or not at all is not pinned.
                 if top_level
                     && matches!(
-                        self.validate_relation(&rec, &table, pos, v.clone(), None),
+                        self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
                     )
                 {
@@ -431,7 +442,7 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         st.borrow_mut().link_validate_failed = true;
         Ok(())
     }
@@ -440,9 +451,15 @@ impl Session {
     /// validates its link value with a blank xRec, not with the line as stamped (pages/parts/
     /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, corpus:"LT QJ Part Propagation Tests"/QT_ValPartDelayed_Empty_Last
     /// QT_ValPartDelayed_, corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last QT_ValPartPlain_; corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
-    /// `before` is the table's blank record; with another held row the xRec is not pinned and the line as stamped stays.
-    pub(in crate::pages) fn stamp_from_filters_seen_as(&mut self, st: &St, before: Vec<Value>) -> Result<(), Signal> {
-        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo)
+    /// `before` is the table's blank record; `stamp_links_on_blank_line` (`part_held_row.rs`) says when a part's line takes another held row,
+    /// `assumed`.
+    pub(in crate::pages) fn stamp_from_filters_seen_as(
+        &mut self,
+        st: &St,
+        before: Vec<Value>,
+        assumed: bool,
+    ) -> Result<(), Signal> {
+        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo, assumed)
     }
 
     /// `stamp_from_filters_seen_as`, the values validated in `order`.
@@ -451,6 +468,7 @@ impl Session {
         st: &St,
         before: Vec<Value>,
         order: StampOrder,
+        assumed: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let handle = Rc::as_ptr(&rec) as usize;
@@ -458,9 +476,9 @@ impl Session {
             return self.stamp_from_filters_in(st, true, order);
         }
         self.validating.push((handle, (before, None)));
-        self.stamp_validating.push(handle);
+        self.stamp_validating.push((handle, assumed));
         let r = self.stamp_from_filters_in(st, true, order);
-        self.stamp_validating.retain(|h| *h != handle);
+        self.stamp_validating.retain(|(h, _)| *h != handle);
         self.validating.retain(|(h, _)| *h != handle);
         r
     }
@@ -527,7 +545,7 @@ impl Session {
                 self.split_view_upper(st, &rec, &key)?
             }
             Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 {
                     let fields = rec.borrow().fields.clone();
                     let mut p = probe.borrow_mut();

@@ -18,8 +18,10 @@ use std::rc::Rc;
 
 mod decimal_overflow;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, literal_at_limit, past_field_range,
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, held_at_limit, keep_18_digits,
+    literal_at_limit, over_18_digits, past_field_range,
 };
+pub(crate) use decimal_overflow::{PAST_995, digits_18};
 mod quotient;
 use quotient::whole_quotient;
 
@@ -32,6 +34,9 @@ pub fn convert_plain(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Integer(_), RtType::Integer)
         | (Value::BigInteger(_), RtType::BigInteger)
         | (Value::Boolean(_), RtType::Boolean) => Ok(v),
+        (Value::Integer(n), RtType::BigInteger) => Ok(Value::BigInteger(i64::from(*n))),
+        // A number beyond Integer takes `convert`'s path, which raises.
+        (Value::BigInteger(n), RtType::Integer) if let Ok(n) = i32::try_from(*n) => Ok(Value::Integer(n)),
         (Value::Decimal(d), RtType::Decimal) if d.mantissa().unsigned_abs() <= 999_999_999_999_999_999 => Ok(v),
         _ => convert(v, t),
     }
@@ -604,6 +609,10 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return int_arith(op, *a, *b).map(V::Integer);
         }
     }
+    // A BigInteger in a loop: without the walk through `arith_general` and its Decimal (issue 11854's test codeunit 95042).
+    if let Some(n) = big_integer_arith(op, l, r) {
+        return Ok(V::BigInteger(n));
+    }
     // A Decimal with a Decimal or an Integer, `+`, `-` or `*`: the end of `arith_general`, which no earlier arm of it
     // takes for these operands, without its walk past the arms of the other types (the hot path of Decimal loops).
     if let (V::Decimal(_) | V::Integer(_), V::Decimal(_) | V::Integer(_)) = (l, r) {
@@ -624,6 +633,26 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         return res;
     }
     arith_general(op, l, r)
+}
+
+/// A BigInteger with a BigInteger or an Integer, `+`, `-`, `*` or `mod`, in 64 bits: the number `arith_general` computes
+/// through a Decimal, which holds these operands and results exactly. `None` for every other operand or operator, and for
+/// an overflow or a zero divisor: the general path answers those, errors included.
+fn big_integer_arith(op: Arith, l: &Value, r: &Value) -> Option<i64> {
+    use Value as V;
+    let (a, b) = match (l, r) {
+        (V::BigInteger(a), V::BigInteger(b)) => (*a, *b),
+        (V::BigInteger(a), V::Integer(b)) => (*a, i64::from(*b)),
+        (V::Integer(a), V::BigInteger(b)) => (i64::from(*a), *b),
+        _ => return None,
+    };
+    match op {
+        Arith::Add => a.checked_add(b),
+        Arith::Sub => a.checked_sub(b),
+        Arith::Mul => a.checked_mul(b),
+        Arith::Mod => a.checked_rem(b),
+        Arith::IntDiv | Arith::Div => None,
+    }
 }
 
 /// The text of a Variant read as a Decimal: `Some(Ok)` for a pinned number form, `Some(Err)` for a pinned failure, `None`
@@ -680,7 +709,7 @@ pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, 
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
-    let mut st = rec.clone();
+    let mut st = rec.transfer(crate::marks::Transfer::VariantUnbox);
     st.read_isolation.forget_find_for_update();
     st.crm_opened.into_new_record();
     st.key = 0;
@@ -850,77 +879,13 @@ fn duration_with_number(op: Arith, duration_first: bool, d: i64, k: i64) -> Resu
     .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()))
 }
 
-/// Duration `/`, `div` and `mod` by a whole number, and Duration / Duration (pinned by corpus
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic with 90000 ms: `/ 4` is 22500 ms, `div 7` is 12,857, `mod 7` is 1,
-/// Duration / Duration is the Decimal 3, `/ 7` is the Decimal 12857.1428571428571; only assigning it to a Duration raises;
-/// `div` and `mod` of two Durations: corpus:"LT Dur Div Duration").
-#[cold]
-#[inline(never)]
-fn duration_divide(op: Arith, a: i64, r: &Value) -> Result<Value, Signal> {
-    let (b, by_duration) = match r {
-        Value::Duration(ms) => (*ms, true),
-        other => (int_of(other).unwrap_or(0), false),
-    };
-    if b == 0 {
-        return raise("Attempted to divide by zero.", "AL:DivideByZero");
-    }
-    if by_duration {
-        // `div` and `mod` of two Durations are a BigInteger of milliseconds (25 days div 1 ms is 2160000000, which an Integer cannot
-        // hold: Overflow under conversion of System.Int64 value 2160000000 to System.Int32, corpus:"LT Dur Div Dur Overflow"
-        // Div_Duration_QuotientDoesNotFit; Format shows it without separators): 100000 div 30000 is 3, -100000 div 30000 is -3, 100000 mod 30000 is
-        // 10000 and -100000 mod 30000 is -10000 (corpus:"LT Dur Div Duration" Div_TwoDurations,
-        // Mod_TwoDurations; a zero divisor raises above, _ZeroDivisor).
-        if op != Arith::Div {
-            let r = if op == Arith::IntDiv {
-                a.checked_div(b)
-            } else {
-                a.checked_rem(b)
-            };
-            return r
-                .map(Value::BigInteger)
-                .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()));
-        }
-    }
-    // The quotient is a Decimal and never raises (`slash-int` is `22500`, corpus:"LT Binary DateTime Ops":
-    // P195_Binary_DurationOperands); only an assignment into a Duration does when it has a fraction (corpus:"LT P85 Duration Arith"/Duration_Arithmetic
-    // `asserterror D := D1 / 7`, `Dec := D1 / D2`). The milliseconds, and a BigInteger divisor, may have 19 digits.
-    if op == Arith::Div {
-        let keep_r = by_duration || matches!(r, Value::BigInteger(_));
-        let l = (&Value::Duration(a), Decimal::from(a), true);
-        return whole_quotient(l, (r, Decimal::from(b), keep_r)).map(Value::Decimal);
-    }
-    match op {
-        // The result formats as a Decimal (`D1 div 7` is '12,857' in Format; corpus:"LT P85 Duration Arith"/Duration_Arithmetic).
-        Arith::IntDiv => Ok(Value::Decimal(Decimal::from(a / b))),
-        // The remainder is a whole number that formats without a thousands separator: `3600000 mod 1000000` is '600000', not
-        // '600,000' (corpus:"LT DtT Arithmetic"/Duration_Arithmetic `A mod 1000000`, corpus:"LT DtT Arithmetic"/Duration_Arithmetic#'A mod 1000000').
-        Arith::Mod => Ok(Value::BigInteger(a % b)),
-        _ => unsupported("Duration arithmetic (not pinned)".to_string()),
-    }
-}
-
-/// Arithmetic where a side is no number: Duration `/`, `div` and `mod` a whole number, and Duration / Duration (types/duration/
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic), Duration / Decimal, else the refusal. Off the path of the numbers.
+/// Arithmetic where a side is no number: `/`, `div` and `mod` with a Duration on a side (`quotient::duration_divide`), else the refusal.
+/// Off the path of the numbers.
 #[cold]
 #[inline(never)]
 fn arith_not_number(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
-    use Value as V;
-    if let V::Duration(d) = l {
-        if matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) && (int_of(r).is_some() || matches!(r, V::Duration(_)))
-        {
-            return duration_divide(op, *d, r);
-        }
-        // Duration / Decimal: the Duration counts as its milliseconds and the quotient is a Decimal; a zero divisor
-        // raises DivideByZero (format-evaluate/AxDurationDateTime.al:21 Duration_DividedBy_IntegerAndDecimal,
-        // :53 Duration_DividedBy_ZeroDecimal).
-        if op == Arith::Div {
-            if let V::Decimal(b) = r {
-                if b.is_zero() {
-                    return raise("Attempted to divide by zero.", "AL:DivideByZero");
-                }
-                return whole_quotient((l, Decimal::from(*d), true), (r, *b, false)).map(V::Decimal);
-            }
-        }
+    if let Some(result) = quotient::duration_divide(op, l, r) {
+        return result;
     }
     unsupported(format!(
         "{} of {l} and {r}",
@@ -1234,11 +1199,7 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         Arith::Add => a.checked_add(b),
         Arith::Sub => a.checked_sub(b),
         Arith::Mul => a.checked_mul(b),
-        // A BigInteger beside a whole number (with a Decimal it is kept to 18 digits above).
-        Arith::Div => {
-            let big = |v: &Value| !any_dec && matches!(v, V::BigInteger(_));
-            return whole_quotient((l, a, big(l)), (r, b, big(r))).map(V::Decimal);
-        }
+        Arith::Div => return whole_quotient((l, a), (r, b)).map(V::Decimal),
         Arith::IntDiv => (a / b).trunc().into(),
         Arith::Mod => Some(a % b),
     }
@@ -1269,25 +1230,6 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             .or_else(|_| raise("Arithmetic operation resulted in an overflow.", "AL:Overflow"));
     }
     Ok(V::Decimal(res))
-}
-
-/// Whether `d` has more than 18 significant digits, trailing zeros not counted.
-#[inline]
-pub fn over_18_digits(d: Decimal) -> bool {
-    // A mantissa of at most 18 digits needs no normalize (the hot path of Decimal arithmetic).
-    d.mantissa().unsigned_abs() > 999_999_999_999_999_999
-        && d.normalize().mantissa().unsigned_abs() > 999_999_999_999_999_999
-}
-
-/// A Decimal of more than 18 significant digits rounded at the 18th, half away from zero; a shorter one (trailing zeros
-/// not counted) as it is, with its scale.
-#[inline]
-pub fn keep_18_digits(d: Decimal) -> Decimal {
-    if !over_18_digits(d) {
-        return d;
-    }
-    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-        .unwrap_or(d)
 }
 
 /// A Char next to a text is a character of it, not a number: `'line1' + S[1] + 'line2'`
@@ -1627,15 +1569,14 @@ pub fn code_key_order(a: &str, b: &str) -> Ordering {
     text_key_order(a, b)
 }
 
-/// [`compare`] for the values of a key: text follows [`crate::collation::text_value_key_order`].
+/// [`compare`] for the values of a key: text follows [`text_key_order`].
 #[inline]
 pub fn compare_key_value(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     match (l, r) {
         (Value::Integer(a), Value::Integer(b)) => Ok(a.cmp(b)),
-        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(code_key_order(a, b)),
-        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(
-            crate::collation::text_value_key_order(a, b, matches!((l, r), (Value::Text(_), Value::Text(_)))),
-        ),
+        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Ok(text_key_order(a, b))
+        }
         _ => compare(l, r),
     }
 }
@@ -1925,6 +1866,10 @@ pub fn truthy(v: &Value) -> Result<bool, Signal> {
 mod marked_text_tests;
 
 #[cfg(test)]
+#[path = "ops_convert_plain_tests.rs"]
+mod convert_plain_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn two_bytes_compare_as_the_general_path_compares_them() {
@@ -2087,6 +2032,51 @@ mod tests {
                         assert_eq!((e.message.as_str(), e.code.as_str()), (message, code), "{a} {op:?} {b}")
                     }
                     (got, want) => panic!("{a} {op:?} {b}: got {got:?}, want {want:?}"),
+                }
+            }
+        }
+    }
+
+    /// The 64-bit path of BigInteger arithmetic answers what the general path through a Decimal answers, errors included.
+    #[test]
+    fn big_integer_arithmetic_gives_what_the_general_path_gives() {
+        let mut rng = Lcg(11);
+        let edges = [
+            0,
+            1,
+            -1,
+            2,
+            -2,
+            16807,
+            2_147_483_647,
+            i64::MAX,
+            i64::MIN,
+            i64::MIN + 1,
+            1 << 62,
+            i64::from(i32::MIN),
+        ];
+        let mut cases: Vec<(i64, i64)> = edges.iter().flat_map(|a| edges.iter().map(|b| (*a, *b))).collect();
+        cases.extend((0..5_000).map(|_| (i64::from(rng.i32()) << (rng.next() % 33), i64::from(rng.i32()))));
+        for (a, b) in cases {
+            for op in [Arith::Add, Arith::Sub, Arith::Mul, Arith::IntDiv, Arith::Mod] {
+                let mut pairs = vec![(Value::BigInteger(a), Value::BigInteger(b))];
+                if let Ok(small) = i32::try_from(b) {
+                    pairs.push((Value::BigInteger(a), Value::Integer(small)));
+                    pairs.push((Value::Integer(small), Value::BigInteger(a)));
+                }
+                pairs.push((Value::BigInteger(a), Value::Decimal(Decimal::from(b))));
+                pairs.push((Value::Decimal(Decimal::from(b)), Value::BigInteger(a)));
+                for (l, r) in pairs {
+                    let shown = |res: Result<Value, Signal>| match res {
+                        Ok(v) => format!("{v:?}"),
+                        Err(Signal::Error(e)) => format!("error {} {}", e.message, e.code),
+                        Err(other) => format!("{other:?}"),
+                    };
+                    assert_eq!(
+                        shown(arith(op, &l, &r)),
+                        shown(arith_general(op, &l, &r)),
+                        "{l:?} {op:?} {r:?}"
+                    );
                 }
             }
         }
@@ -2874,12 +2864,10 @@ mod tests {
     fn key_orders_are_total_over_punctuation_accents_and_unweighted_characters() {
         check_total_order("text_key_order(exotic)", &exotic_texts(), &|a, b| text_key_order(a, b));
         check_total_order("code_key_order(exotic)", &exotic_texts(), &|a, b| code_key_order(a, b));
-        // The capital Æ of a Text key sorts as AE (assumption `text-key-ae-sorts-as-ae`); the order stays total next to the
-        // letters it expands to, the small æ and an unweighted letter.
+        // `Æ` ties with `AE` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions); the order stays total next to
+        // the letters it is spelled as.
         let ae = texts_over(&["", " ", "-", "A", "E", "e", "Æ", "æ", "ø"]);
-        check_total_order("text_value_key_order(Æ)", &ae, &|a, b| {
-            crate::collation::text_value_key_order(a, b, true)
-        });
+        check_total_order("text_key_order(Æ)", &ae, &|a, b| text_key_order(a, b));
     }
 
     #[test]

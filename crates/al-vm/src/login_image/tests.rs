@@ -9,6 +9,7 @@
 use super::*;
 use crate::{Engine, Instance, Session};
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -311,7 +312,7 @@ fn every_plain_field_the_login_may_change_comes_back() {
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
     s.isolated_committed
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
-    s.autoinc.insert(("t".into(), 3), 17);
+    s.autoinc.insert(("t".into(), 3), crate::autoinc::Counter::new(17, 0));
     s.next_guid = 5;
     s.commits += 7;
     s.application_areas = "#All".into();
@@ -451,20 +452,6 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
-/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
-#[test]
-fn a_record_keeps_the_note_on_its_filters_writer() {
-    let mut f = fx();
-    f.run("FillTemps");
-    f.run("FilterTemps");
-    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
-    let mut twin = round_trip(&mut f.session);
-    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
-    let theirs = theirs.borrow();
-    assert!(!theirs.filters.is_empty());
-    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
-}
-
 /// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
 /// only: the next Modify or Rename reads it (`records/changed_system_id.rs`).
 #[test]
@@ -532,7 +519,7 @@ fn a_binding_holds_the_thawn_instance_a_global_holds() {
 fn a_table_globals_set_two_records_share_stays_one_set() {
     let mut f = fx();
     let one = record_of(f.get("Rec"));
-    let two = Rc::new(RefCell::new(one.borrow().clone()));
+    let two = Rc::new(RefCell::new(one.borrow().working_copy()));
     let set = al_builtins::value::TableGlobals::new_shared();
     set.set_instance(f.row as u32, f.session.instance(f.row));
     one.borrow_mut().globals = set.share();
@@ -822,15 +809,12 @@ fn a_group_1_filter_the_login_set_comes_back() {
     assert_eq!(outcome(&mut twin, f.keeper, "CountGroup1"), ours);
 }
 
-// What the image does not take of the group 1 state refuses it (an install shape here), and a session with a group 1
+// What the image does not take of the group 1 state refuses it (a worker's session here), and a session with a group 1
 // entry is no thaw target: the thaw writes the entries only.
 #[test]
 fn group_1_state_beyond_plain_entries_refuses_the_image_and_the_target() {
     let mut f = fx();
-    f.session
-        .set_group1_install_shape(crate::group1_sessions::Group1InstallShape::InstallTrigger((
-            f.keeper, 0,
-        )));
+    let _parked = f.session.global_group1.enter_worker();
     assert_eq!(refused(&mut f), NotImaged::Field("global_group1"));
     let mut g = fx();
     g.run("SetGroup1");
@@ -1964,5 +1948,19 @@ fn a_query_filter_keeps_the_call_that_set_it() {
             let marked = take_hits().contains(&Assumption::QueryColumnFilterRemoval);
             assert_eq!(marked, assumed, "{set_up}, {name}");
         }
+    }
+}
+
+#[test]
+fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
+    let mut f = fx();
+    f.run("FillTemps");
+    record_of(f.get("T1")).borrow_mut().fields.set_value_mark(ValueMark::on(
+        [0],
+        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
+    ));
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
+        other => panic!("{other:?}"),
     }
 }

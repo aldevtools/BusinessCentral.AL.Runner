@@ -227,13 +227,8 @@ impl WriteWalk<'_> {
     }
     fn expr(&mut self, e: &Expr) {
         match e {
-            Expr::Const(_)
-            | Expr::BaseInstance
-            | Expr::ThisInstance
-            | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => {}
-            Expr::TddStub { args, .. } => args.iter().for_each(|a| self.expr(a)),
+            Expr::Const(_) | Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
+            Expr::TddStub { args, .. } | Expr::ControlAddInCall { args, .. } => args.iter().for_each(|a| self.expr(a)),
             Expr::TddFit { inner, .. }
             | Expr::FitOrRefuse { inner, .. }
             | Expr::VarSectionValue(inner)
@@ -245,6 +240,10 @@ impl WriteWalk<'_> {
             Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {
                 self.expr(a);
                 self.expr(b);
+            }
+            Expr::IndexOf(a, _, idx) => {
+                self.expr(a);
+                idx.iter().for_each(|x| self.expr(x));
             }
             Expr::In(a, set) => {
                 self.expr(a);

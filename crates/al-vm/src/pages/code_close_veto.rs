@@ -107,6 +107,19 @@ impl Session {
         r
     }
 
+    /// Whether the innermost page trigger running now is the OnAfterGetCurrRecord of `st`.
+    pub(super) fn in_current_record_trigger(&self, st: &St) -> bool {
+        self.innermost_trigger_is(st, TriggerKind::AfterGetCurrRecord)
+    }
+
+    /// Whether the innermost page trigger running now is a `kind` trigger of `st`.
+    pub(super) fn innermost_trigger_is(&self, st: &St, kind: TriggerKind) -> bool {
+        self.pages
+            .trigger_kinds
+            .last()
+            .is_some_and(|t| t.kind == kind && t.page == Rc::as_ptr(st))
+    }
+
     /// The frame of the innermost page trigger running now when it is an OnAction of the page open `open_id`.
     pub(crate) fn page_action_frame(&self, open_id: u64) -> Option<usize> {
         let t = self.pages.trigger_kinds.last()?;
@@ -208,15 +221,7 @@ impl Session {
                 method.method().name()
             ));
         }
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == veto.action)
-            .unwrap_or(0) as i32;
-        match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
+        match self.query_close_answer(page, vec![crate::pages::platform_close::action_value(&veto.action)]) {
             // The Invoke leaves PageCloseRequest with no text as the last error, whatever the second query answers
             // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`). An error
             // of it is shown and keeps the page open, as does `false`; `true` closes the page

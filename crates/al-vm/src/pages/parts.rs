@@ -4,6 +4,8 @@
 
 use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
+use super::part_held_row::HeldXRec;
+use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
 use super::*;
@@ -53,8 +55,7 @@ impl Session {
     pub(super) fn mark_closed(&mut self, st: &St) {
         st.borrow_mut().open = false;
         st.borrow_mut().card_landed = false;
-        st.borrow_mut().card_landed_flag_field = None;
-        st.borrow_mut().card_set_filter_fields.clear();
+        st.borrow_mut().test_set_filter = false;
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
@@ -67,7 +68,10 @@ impl Session {
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().part_open_row = None;
+        st.borrow_mut().onopenpage_left_a_row = false;
+        st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
+        st.borrow_mut().part_reached_by_code = false;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
         st.borrow_mut().take_after_new();
@@ -121,7 +125,7 @@ impl Session {
 
     fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
         if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-            self.page_trigger(child, "oninit", vec![])?;
+            self.page_oninit(child)?;
         }
         Ok(())
     }
@@ -131,7 +135,7 @@ impl Session {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
             if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-                self.page_trigger(&child, "oninit", vec![])?;
+                self.page_oninit(&child)?;
             }
         }
         Ok(())
@@ -174,8 +178,9 @@ impl Session {
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
             self.note_part_open_row(&child);
+            self.note_part_left_a_row(&child)?;
         }
-        Ok(())
+        self.sheet_drop_open_filters(st)
     }
 
     /// Sets the mode of the pages `st` shows as parts, and of theirs.
@@ -263,7 +268,7 @@ impl Session {
     ) -> Result<Option<FilterExpr>, Signal> {
         let host_table = self.table(host)?;
         let text = if host_table.fields[hf].stored {
-            match &host.borrow().fields[hf] {
+            match &self.assumed_value_field(host, hf) {
                 Value::Text(t) | Value::Code(t) => t.to_string(),
                 other => {
                     return unsupported(format!(
@@ -462,26 +467,6 @@ impl Session {
         self.sync_parts_with(st, Sync::Move { backward })
     }
 
-    /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
-    /// A host's Next() from a row whose part showed no row: the part's triggers on the row it lands on see as xRec the row the
-    /// part held before it landed on its blank line, not the blank line (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain
-    /// QN_EmptyPart_HostNext_ThenNextAgain `log-move = S.AGCR(50000 r=5 x=3)` from H3 without lines after H2's line 30000 r=3;
-    /// corpus:"LT QJ Part Propagation Tests"/QT_EmptyPart_HostNext_Steps `log-next-3`). Pinned for Next only; the other moves keep the blank xRec as before.
-    pub(super) fn restore_held_xrec_of_empty_parts(&mut self, st: &St) {
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for child in parts {
-            let held = {
-                let c = child.borrow();
-                (c.open && c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty())
-                    .then(|| c.empty_part_xrec.clone())
-                    .flatten()
-            };
-            if let Some(x) = held {
-                self.set_xrec_fields(&child, x);
-            }
-        }
-    }
-
     /// [`Self::sync_parts`] after a host move other than Next, Previous, a First or Last that moved, a GoToKey or GoToRecord that
     /// stayed and New: a GoToKey that left the row (`left_row`) and walked no parts is `Sync::GoToKeyMoved`.
     pub(super) fn sync_parts_after_other_move(
@@ -490,17 +475,27 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
-            return self.sync_parts_with(st, Sync::GoToKeyMoved);
+        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+            Sync::GoToKeyMoved
+        } else {
+            Sync::HostRows
+        };
+        if name == PageMethod::GoToKey {
+            return self.walk_part_read(st, |s| s.sync_parts_with(st, how));
         }
-        self.sync_parts_of_host_rows(st)
+        self.sync_parts_with(st, how)
     }
 
+    /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
     pub(super) fn sync_parts_stayed(&mut self, st: &St) -> Result<(), Signal> {
         self.sync_parts_with(st, Sync::Stayed)
     }
 
     fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+        self.parts_read_past_waiting_insert(st, |s| s.read_parts_with(st, how))
+    }
+
+    fn read_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
         Self::clear_write_marks(st);
@@ -649,12 +644,18 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (goto_record
+                        || matches!(how, Sync::Move { .. })
+                            && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
+                        self.note_held_row(child);
+                    }
                     let r = self.sync_part(st, *i, child);
+                    self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
                     r?;
                     if kept_view_back {
@@ -671,7 +672,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -926,6 +927,7 @@ impl Session {
 
     /// `refuse_unpinned_state` without the check of a failed save at Close.
     pub(super) fn refuse_unpinned_state_only(&self, st: &St) -> Result<(), Signal> {
+        Self::refuse_call_beside_kept_line(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let why = st
             .borrow()
@@ -945,17 +947,24 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        let siblings: Vec<St> = host
-            .borrow()
-            .parts
-            .iter()
-            .map(|(_, c)| c.clone())
-            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty)
-            .collect();
-        for sibling in siblings {
+        let parts = host.borrow().parts.clone();
+        for (_, other) in parts.iter().filter(|(_, c)| !Rc::ptr_eq(c, child)) {
+            // A part call stored its row before: the runner stored it here until then.
+            self.early_store_ends(other);
+        }
+        for sibling in Self::pending_siblings(&host, child) {
             self.save_row(&sibling)?;
         }
         Ok(())
+    }
+
+    /// The other open parts of `host` that hold an unsaved row.
+    pub(super) fn pending_siblings(host: &St, child: &St) -> Vec<St> {
+        let h = host.borrow();
+        let parts = h.parts.iter().map(|(_, c)| c.clone());
+        parts
+            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty && !Self::held_until_close(c))
+            .collect()
     }
 
     /// A write into part `child` (SetValue, New) while its host stands on a typed row that is not stored yet: the host row is
@@ -1240,38 +1249,11 @@ impl Session {
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            let rec = self.page_rec(child);
-            let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            self.note_link_host_value(host, link, child);
+            if self.part_keeps_same_link(host, child, &fresh, &fields)? {
+                return Ok(());
             }
-            let mut r = rec.borrow_mut();
-            r.filters
-                .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-            r.filters.extend(fresh);
+            self.replace_link_filters(child, &fields, fresh);
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
         // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
@@ -1313,6 +1295,7 @@ impl Session {
             c.field_captions_fill_first = true;
             c.part_first_fill = first_fill;
         }
+        self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => self.load_first_row(child, mode, from_row),
@@ -1330,6 +1313,35 @@ impl Session {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
+    }
+
+    /// A link filter on part field `field`.
+    pub(in crate::pages) fn link_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+        FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: LINK_GROUP,
+        }
+    }
+
+    /// The link filter of a `const(..)` or `filter(..)` entry on part field `field` of type `ty`.
+    /// An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
+    /// SubPageLink).
+    pub(in crate::pages) fn link_term_filter(
+        &mut self,
+        field: usize,
+        text: &str,
+        ty: &al_builtins::value::RtType,
+    ) -> Result<FieldFilter, Signal> {
+        let expr = match blank_record_id_link(text, ty) {
+            Some(expr) => expr,
+            None => self
+                .parse_filter_text(text, ty)
+                .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
+        };
+        Ok(Self::link_filter(field, expr))
     }
 
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
@@ -1399,16 +1411,13 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else {
-                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                        self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr: FilterExpr::Range(Some(value.clone()), Some(value)),
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(Self::link_filter(
+                        *pf,
+                        FilterExpr::Range(Some(value.clone()), Some(value)),
+                    ));
                 }
                 ir::LinkEntry::FieldFilter(pf, hf) => {
                     fields.push(*pf);
@@ -1427,13 +1436,7 @@ impl Session {
                     let ty = table.fields[*pf].ty.clone();
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
-                        fresh.push(FieldFilter {
-                            equal_ends: None,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr,
-                            group: LINK_GROUP,
-                        });
+                        fresh.push(Self::link_filter(*pf, expr));
                     }
                 }
                 ir::LinkEntry::Filter(pf, text) => {
@@ -1441,26 +1444,12 @@ impl Session {
                     if link.not_blank.contains(&at) {
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
                     }
-                    // An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
-                    // SubPageLink).
                     fields.push(*pf);
-                    let ty = table.fields[*pf].ty.clone();
-                    let expr = match blank_record_id_link(text, &ty) {
-                        Some(expr) => expr,
-                        None => self
-                            .parse_filter_text(text, &ty)
-                            .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
-                    };
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr,
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(self.link_term_filter(*pf, text, &table.fields[*pf].ty)?);
                 }
             }
         }
+        child.borrow_mut().link_names_no_row = !empty.is_empty();
         if !empty.is_empty() {
             self.note_editable_factbox_provider_without_row(host, control, link);
             // The blank value and "no row" differ only while a row is stored under the blank value.
@@ -1486,7 +1475,7 @@ impl Session {
         self.read_chain_parts_skipped_at_refill(st)?;
         // A part a Visible expression hid at open is a part of the host here (corpus:"LT PV Provider Matrix"/Provider_BothVisible_OpenNewSetKeyClose
         // Provider_BothVisible_OpenNewSetKeyClose: the key typed on a stored blank-key host is dropped, whatever the expressions say).
-        let no_parts = st.borrow().parts.is_empty() && !st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open);
+        let no_parts = Self::open_parts_with_hidden(st).is_empty();
         if no_parts && st.borrow().open {
             let engine = self.engine();
             if let ir::Binding::Field(pos) = page_of(&engine, st).controls[control].binding {
@@ -1710,7 +1699,8 @@ impl Session {
             return Ok(());
         }
         if !Rc::ptr_eq(&a, &b) {
-            a.borrow_mut().take_buffer(&b.borrow());
+            a.borrow_mut()
+                .take_buffer(&b.borrow(), al_builtins::marks::Transfer::PageRun);
         }
         let r = (|| {
             self.populate_current(&host)?;
@@ -1720,16 +1710,21 @@ impl Session {
         self.torn_down_on_error(&host, r).map(|_| ())
     }
 
+    /// The part control `c` of `host` has UpdatePropagation = Both.
+    pub(super) fn part_propagates_both(&self, host: &St, c: usize) -> bool {
+        let engine = self.engine();
+        matches!(page_of(&engine, host).controls[c].prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"))
+    }
+
     /// A part ran `CurrPage.Update` in a trigger of a SetValue, and its code changed the host's stored row (another table): the host
     /// reads its row again in every UpdatePropagation mode, no 'changed by another user' follows, and the host's later save keeps the
     /// change. Over a stored part row the part's typed edit is dropped (Update(false) reads the line again; the part's
     /// OnAfterGetCurrRecord sees the typed row as xRec). With Both the host's triggers run first and then its parts read their rows;
     /// with SubPart or none the part reads its rows first, then the host's triggers run. Pinned by
     /// pages/parts/QjPartPropagation.al:508 (QJ_Both_), :545 (QJ_SubPart_) and :582 (QJ_Default_PartModifiesHost_
-    /// ThenHostSave `log-part-edit`). A new part row with Both is pinned below; with SubPart or none it is refused (QjPartPropagation.al:
-    /// 1034 and :1071 pin it, but their first observation, Last and New on the part, is not built yet).
+    /// ThenHostSave `log-part-edit`). A part that stood on its new row: `part_new_row_update.rs`.
     /// Returns whether the part's own refresh was done here.
-    pub(super) fn host_after_part_update(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn host_after_part_update(&mut self, st: &St, new_line: Option<NewLineStart>) -> Result<bool, Signal> {
         let Some((host, c)) = st
             .borrow()
             .host
@@ -1738,10 +1733,7 @@ impl Session {
         else {
             return Ok(false);
         };
-        let both = {
-            let engine = self.engine();
-            matches!(page_of(&engine, &host).controls[c].prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both"))
-        };
+        let both = self.part_propagates_both(&host, c);
         if !host.borrow().open
             || !self.has_source(&host)
             || !self.has_source(st)
@@ -1762,26 +1754,37 @@ impl Session {
         let Some(stored) = self.stored_row(&hrec)? else {
             return Ok(false);
         };
-        let read = self.page_xrec_fields(&host);
-        if Self::same_values(&stored, &read) {
-            return self.part_update_host_unchanged(st, &host, c, both);
-        }
-        if host.borrow().dirty {
+        let host_read = self.page_xrec_fields(&host);
+        // Both are images of the store, so a Blob is compared by its bytes: a host table with a Blob field did not change by that.
+        let host_changed = !Self::same_stored_images(&stored, &host_read);
+        if host_changed && host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
             );
         }
         let prec = self.page_rec(st);
         let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
-        if !part_stored && !both {
-            return self.new_part_row_update_without_both(st, &host, false, true);
+        // A part that stood on its new row (`part_new_row_update.rs`).
+        let start = new_line.or_else(|| {
+            (!part_stored).then(|| NewLineStart {
+                line: self.page_xrec_fields(st),
+                host_read,
+            })
+        });
+        if let Some(start) = start.filter(|_| !host.borrow().dirty) {
+            let update = NewRowUpdate {
+                host_changed: !Self::same_stored_images(&stored, &start.host_read),
+                start,
+                saves: st.borrow().saved_by_update,
+                stored: part_stored,
+                both,
+            };
+            if let Some(done) = self.new_part_row_update(st, &host, update)? {
+                return Ok(done);
+            }
         }
-        // A new part row with Both: the part keeps its typed row (no read of the part, the row is inserted at Close) and the host
-        // reads its row again, its triggers seeing the row read before as xRec (pages/parts/QjPartPropagation.al:997
-        // QL_Both_NewPartRow_PartModifiesHost `log-part-edit` = `L.Qty.V(5 x=0) L.Qty.V.end H.AGR(t=6 ... x.t=1) H.AGCR(t=6 ... x.t=1)`,
-        // `part-qty-after-part` 5.00, `lines-after-close` with 20000:q=5).
-        if !part_stored {
-            return self.new_part_row_update_both(st, &host);
+        if !host_changed {
+            return self.part_update_host_unchanged(st, &host, (c, both), part_stored);
         }
         let kept = self.tree_part_keeps_typed_row(st, both)?;
         {
@@ -1799,21 +1802,6 @@ impl Session {
         Ok(true)
     }
 
-    /// A new part row with Both: the part keeps its typed row (no read of the part, the row is inserted at Close) and the host
-    /// reads its row again, its triggers seeing the row read before as xRec (corpus:"LT QJ Part Propagation Tests" QL_Both_NewPartRow_PartModifiesHost,
-    /// QN_Both_NewPartRow_PartUpdate_HostRowUnchanged).
-    fn new_part_row_update_both(&mut self, st: &St, host: &St) -> Result<bool, Signal> {
-        st.borrow_mut().refresh.cancel();
-        let mut h = host.borrow_mut();
-        h.refresh.ask_host_reread(true);
-        drop(h);
-        let r = self.run_refresh(host);
-        host.borrow_mut().refresh.host_reread_done();
-        r?;
-        self.set_xrec(host);
-        Ok(true)
-    }
-
     /// A part ran `CurrPage.Update(false)` in a trigger of a SetValue on a stored part row, and its code left the host's stored row
     /// as the host read it. On a Document host the part reads its rows again and drops the typed value; with Both the host reads its
     /// row first (and its parts after it), with SubPart or none the host is not read again (pages/parts/
@@ -1823,22 +1811,15 @@ impl Session {
     /// close = 10000:q=1,a=1`). Another host type, a new part row and a host with an unsaved edit are refused.
     ///
     /// Card and ListPlus hosts behave as the Document host on a stored part row (QjPartPropagation.al:2128
-    /// QN_Card_PartUpdate_HostRowUnchanged, :2156 QN_CardBoth_, :2184 QN_ListPlus_, :2212 QN_ListPlusBoth_). On a new part row the
-    /// part does what it does when its code changed the host row: with Both on a Document or ListPlus host the host reads its row
-    /// again and the part keeps the typed row (:2030 QN_Both_NewPartRow_PartUpdate_HostRowUnchanged `log-part-edit = N.Amt.V(5 x=0)
-    /// N.Amt.V.end H.AGR(t=1 x.t=1) H.AGCR(t=1 x.t=1)`, `lines-after-close` with 20000:q=0,a=5; :2266 QN_ListPlusBoth_); with
-    /// SubPart or not set on a Document host, or not set on a Card host, the part drops the typed row (:2061 QN_SubPart_, :2092
-    /// QN_Default_, :2235 QN_Card_NewPartRow_). A new row of a Card host with Both, or of a ListPlus host without it, is not pinned.
-    fn part_update_host_unchanged(&mut self, st: &St, host: &St, c: usize, both: bool) -> Result<bool, Signal> {
-        let o = host.borrow().object as usize;
-        let prec = self.page_rec(st);
-        let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
-        let page_type = self.engine.object_facts[o].page_type.clone();
-        let host_type_pinned = matches!(
-            page_type,
-            Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
-        );
-        if !host_type_pinned || host.borrow().dirty || self.is_list(host) {
+    /// QN_Card_PartUpdate_HostRowUnchanged, :2156 QN_CardBoth_, :2184 QN_ListPlus_, :2212 QN_ListPlusBoth_). A new part row: `part_new_row_update.rs`.
+    fn part_update_host_unchanged(
+        &mut self,
+        st: &St,
+        host: &St,
+        (c, both): (usize, bool),
+        part_stored: bool,
+    ) -> Result<bool, Signal> {
+        if !self.pinned_part_host(host) || !part_stored || host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update when the host row did not change, other than on a Document, Card or ListPlus host without an unsaved edit (not pinned)",
             );
@@ -1849,19 +1830,6 @@ impl Session {
         // H.AGR(H1 t=1 x=) H.AGCR(H1 t=1 x=) N.AGR(10000 a=1 x.a=0) N.AGR(10000 a=1 x.a=1) N.AGCR(10000 a=1 x.a=0)`, `log-gotokey =
         // H.AGR(H1 t=1 x=H1) H.AGCR(H1 t=1 x=H1)`, the same on corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_GoToKey_PartUpdate QT_HostCardBoth_, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_GoToKey_PartUpdate QT_HostListPlus_, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_GoToKey_PartUpdate
         // QT_HostListPlusBoth_ and corpus:"LT QJ Part Propagation Tests"/QT_HostDoc_OpenEdit_GoToKey_PartUpdate QT_HostDoc_; without the GoToKey corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostCardBoth_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlus_OpenEdit_PartUpdate_NoGoToKey, corpus:"LT QJ Part Propagation Tests"/QT_HostListPlusBoth_OpenEdit_PartUpdate_NoGoToKey).
-        if !part_stored {
-            let card = page_type == Some(al_ir::PageType::Card);
-            let list_plus = page_type == Some(al_ir::PageType::ListPlus);
-            if both && !card {
-                return self.new_part_row_update_both(st, host);
-            }
-            if !both && !list_plus {
-                return self.new_part_row_update_without_both(st, host, card, false);
-            }
-            return unsupported(
-                "a part's CurrPage.Update on a new part row when the host row did not change, on a Card host with UpdatePropagation Both or a ListPlus host without it (not pinned)",
-            );
-        }
         let kept = self.tree_part_keeps_typed_row(st, both)?;
         {
             let mut p = st.borrow_mut();
@@ -1877,15 +1845,27 @@ impl Session {
             // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
             // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
             // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            let refind = self.part_refind_measured(host, c, st)?;
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st)?
+                && !self.part_keeps_later_row(st, refind)?
             {
-                self.sync_part(host, c, st)?;
+                if refind {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+                    self.refinding(st, |s| s.sync_part(host, c, st))?;
+                } else {
+                    self.sync_part(host, c, st)?;
+                }
             }
             return Ok(true);
         }
-        self.refresh_host_after_part(st, host, false, later, kept)?;
+        // With Both the part is read with its host, on its first row here (a later row asks `=>` already).
+        if later.is_none() && kept.is_none() && self.part_refind_measured(host, c, st)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+            self.refinding(st, |s| s.refresh_host_after_part(st, host, false, None, None))?;
+        } else {
+            self.refresh_host_after_part(st, host, false, later, kept)?;
+        }
         Ok(true)
     }
 
@@ -1972,12 +1952,14 @@ impl Session {
     }
 
     /// A ListPart on a stored row other than the first of its view, after its control's OnValidate ran `CurrPage.Update` on a
-    /// Document host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
+    /// Document or Card host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
     /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
-    /// :1162). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// :1162). On a Card host a linked list part (`linked_list_part_on_card`) does so under assumption
+    /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
+    /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, refind: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -1986,13 +1968,34 @@ impl Session {
         if at == Some(0) {
             return Ok(false);
         }
+        // After an earlier unsaved edit of the row BC's OnValidate reads an xRec that no rule of the runtime gives (issue 10948).
+        let on_card = self.linked_list_part_on_card(st) && !st.borrow().typed_over_edit;
+        if on_card {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
+        }
+        // The last row of a part measured with OnFindRecord (`part_refind_measured`): an existing last row of 2, 3
+        // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2999
+        // `V0_Last*`; the new-line cells `*_NewLine_UpdateTrue_*` of corpus PR 2931 read the same walk). Without
+        // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
+        // built, so such a part keeps the refusal. BC runs a page extension's trigger like the part's own (`XG*`, `XC*`,
+        // `XA*` against `OG*`, `OC*`, `OA*`). With an OnAfterGetRecord the walk equals BC only when the part declares it
+        // and OnAfterGetCurrRecord itself (`OA_Last`, `OA_New`): with either one only in an extension OnAfterGetRecord
+        // gets another xRec than BC (`XA_Last`, `XA_New`, `YC_Last`, `YC_New`), so such a part keeps the refusal too.
+        let refind_last = refind
+            && at == rows.len().checked_sub(1)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && (!self.declares_or_ext_declares(st, "onaftergetrecord")
+                || (self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord")));
+        if refind_last {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+        }
         if !self.is_list(st)
-            || !self.list_part_on_document_host(st)
-            || self.declares(st, "onfindrecord")
+            || !(self.list_part_on_document_host(st) || on_card)
+            || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {
             return unsupported(
-                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document host without OnFindRecord (which row it shows then is not pinned)",
+                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document host, or on a Card host without an earlier unsaved edit, without OnFindRecord (which row it shows then is not pinned)",
             );
         }
         let Some(at) = at else {
@@ -2015,84 +2018,25 @@ impl Session {
 
     /// The page is a ListPart shown in a Document page.
     pub(super) fn list_part_on_document_host(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let own = &engine.object_facts[st.borrow().object as usize].page_type;
+        self.list_part_on_host(st, &al_ir::PageType::Document)
+    }
+
+    /// The page is a ListPart.
+    pub(super) fn list_part(&self, st: &St) -> bool {
+        let own = &self.engine.object_facts[st.borrow().object as usize].page_type;
         matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
+    }
+
+    /// The page is a ListPart shown in a page of type `host_type`.
+    pub(super) fn list_part_on_host(&self, st: &St, host_type: &al_ir::PageType) -> bool {
+        let engine = self.engine();
+        self.list_part(st)
             && st
                 .borrow()
                 .host
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
-                .is_some_and(|h| {
-                    engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
-                })
-    }
-
-    /// A new part row whose code changed the host's stored row and ran `CurrPage.Update(false)`, UpdatePropagation SubPart or not
-    /// set: the part reads its rows again and drops the typed row (it is never inserted), comes back to its blank line, then the
-    /// host reads its row again, its triggers seeing the row read before as xRec (pages/parts/
-    /// QjPartPropagation.al:1032 QL_SubPart_NewPartRow_PartModifiesHost and :1069 QL_Default_ `log-part-edit = L.Qty.V(5 x=0)
-    /// L.Qty.V.end L.AGR(10000 q=1 x.q=0) L.AGR(10000 q=1 x.q=1) L.AGR(10000 q=1 x.q=1) L.AGCR(10000 q=1 x.q=1) L.AGCR(0 q=0
-    /// x.q=0) H.AGR(t=6 ... x.t=1) H.AGCR(t=6 ... x.t=1)`, `part-qty-after-part = 0.00`, `lines-after-close = 10000:q=1,a=1`).
-    /// The pinned part declares no OnNewRecord: whether it runs on the way back to the blank line is not pinned, so a part that
-    /// can observe it is refused, and so is a part whose whole view the client does not hold or that shows more than one row (one row is pinned).
-    /// `card_ok`: a Card host is pinned too; `read_host`: the host reads its row again after the part (not when the host row did
-    /// not change: QjPartPropagation.al:2061 QN_SubPart_NewPartRow_PartUpdate_HostRowUnchanged, :2092, :2235 end their `log-part-edit`
-    /// with the part's `N.AGCR(0 a=0 x.a=0)`).
-    fn new_part_row_update_without_both(
-        &mut self,
-        st: &St,
-        host: &St,
-        card_ok: bool,
-        read_host: bool,
-    ) -> Result<bool, Signal> {
-        let o = host.borrow().object as usize;
-        let part_object = st.borrow().object as usize;
-        let observes_new =
-            self.declares(st, "onnewrecord") || self.engine().events.is_subscribed(part_object, "onnewrecordevent");
-        let page_type = self.engine.object_facts[o].page_type.clone();
-        if !(page_type == Some(al_ir::PageType::Document) || card_ok && page_type == Some(al_ir::PageType::Card))
-            || self.is_list(host)
-            || observes_new
-            || !self.part_view_held(st)
-            || st.borrow().window.len() != 1
-        {
-            return unsupported(
-                "a part's CurrPage.Update on a new part row after its code changed the host's stored row, UpdatePropagation not Both, other than on a Document host with a part without OnNewRecord (not pinned)",
-            );
-        }
-        // The typed row is dropped: the part reads its one row three times, the first OnAfterGetRecord seeing the new line as it
-        // was set up as xRec, runs OnAfterGetCurrRecord on it and comes back to its blank line.
-        let set_up = self.page_xrec_fields(st);
-        {
-            let mut p = st.borrow_mut();
-            p.refresh.cancel();
-            p.draft = false;
-            p.dirty = false;
-            p.cursor = Cursor::Row;
-            p.agr_xrec = Some(set_up);
-        }
-        self.reread_held_row(st, 0)?;
-        for _ in 0..3 {
-            self.populate_current(st)?;
-        }
-        let shown = self.page_rec(st).borrow().fields.clone();
-        if let Some(w) = st.borrow_mut().window.get_mut(0) {
-            w.shown = shown.into_vec();
-        }
-        self.current_record_trigger(st, None)?;
-        self.land_on_new_line(st)?;
-        if !read_host {
-            return Ok(true);
-        }
-        let mut h = host.borrow_mut();
-        h.refresh.ask_host_reread(true);
-        drop(h);
-        let r = self.run_refresh(host);
-        host.borrow_mut().refresh.host_reread_done();
-        r?;
-        self.set_xrec(host);
-        Ok(true)
+                .is_some_and(|h| engine.object_facts[h.borrow().object as usize].page_type.as_ref() == Some(host_type))
     }
 
     /// A part control is about to take a value while its Document/card host holds an unsaved edit of a stored row: the host saves
@@ -2104,12 +2048,14 @@ impl Session {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
+        self.early_store_ends(&host);
         if !host.borrow().open
             || !host.borrow().dirty
             || host.borrow().draft
             || host.borrow().cursor != Cursor::Row
             || self.is_list(&host)
             || !self.has_source(&host)
+            || Self::held_until_close(&host)
         {
             return Ok(());
         }
@@ -2140,7 +2086,7 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            if pending {
+            if pending && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"
@@ -2265,17 +2211,14 @@ impl Session {
         Ok(())
     }
 
-    /// The first call that reaches part `child` since its host opened, while the Document host holds an unsaved edit of a
-    /// stored row: a read of a part field saves the host first, its OnModifyRecord and the table's OnModify, and nothing reads
-    /// again (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue and corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue
-    /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
-    /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
-    /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
+    /// The first call that reaches part `child` since its host opened: `store_pending_at_first_part_call` stores what is
+    /// pending on the page. A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
+    /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close), and a SetValue goes its own way
+    /// (`save_host_before_part_edit`).
     ///
-    /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
-    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
-    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
+    /// The pages that rule does not admit keep their answer here: a field read on the only part reached of a Document saves
+    /// the host's edit (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue `after-part-read=H.MOD(D1);T.HeadModify(D1);`),
+    /// another first field read is refused, and any other call saves nothing.
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2292,30 +2235,34 @@ impl Session {
         if let Some(host) = &host_of {
             self.run_deferred_part_pass(host)?;
         }
-        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read, args)?;
         self.note_call_on_part_without_provider_row(child)?;
         self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }
-        let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+        // A call other than a field read or Close can see that the page's row is stored already.
+        if !(m == PageMethod::Close || (args.is_empty() && Self::field_read(m))) {
+            self.assume_early_stored(child);
+        }
+        let Some(host) = host_of else {
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
-        // The cells read a part field with Value() and write no part field: any other reader is in none.
-        let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
-        // A part write keeps main's answer (`.Value :=` arrives as Value with an argument).
+        // A part write (`.Value :=` arrives as Value with an argument) saves on its own way.
         if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
             Self::note_new_row_part_write(&host);
+        } else if !reached_before && self.store_pending_at_first_part_call(&host, child, m, target, field_read)? {
+            return Ok(());
         }
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
-        const TYPED_UNMEASURED: &str = "a first field read on a part after the SetValue that inserted the new row, with a call or a read no corpus cell has (whether the host saves first is not pinned)";
+        let typed = host.borrow().typed_new_row;
+        const TYPED_UNMEASURED: &str = "a field read on a part after the SetValue that inserted the new row, with a call or a part no corpus cell has (whether the host saves first is not pinned)";
         if reached_before {
             // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
-            let h = host.borrow();
-            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+            if field_read && host.borrow().dirty && typed == TypedRow::Unmeasured {
                 return unsupported(TYPED_UNMEASURED);
             }
             return Ok(());
@@ -2339,64 +2286,24 @@ impl Session {
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
-        // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.
-        let typed = match host.borrow().typed_new_row {
-            TypedRow::AsMain if host.borrow().typed_row_inserted_on_main => TypedRow::None,
-            typed => typed,
-        };
-        let o = host.borrow().object as usize;
-        let other_reached = host
-            .borrow()
-            .parts
-            .iter()
-            .chain(host.borrow().hidden_parts.iter())
-            .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
-        // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
-        // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
-        // The cells read with Value(): a typed getter keeps main's answer, as a read after a part write does.
-        if typed == TypedRow::AsMain || (typed != TypedRow::None && reads_field && !field_read) {
+        let other_reached = Self::other_part_reached(&host, child);
+        if typed == TypedRow::None
+            && !self.has_source(child)
+            && !other_reached
+            && self.sourceless_part_first_call(&host, child, m, target)?
+        {
             return Ok(());
         }
-        if typed == TypedRow::Unmeasured {
-            return if field_read {
-                unsupported(TYPED_UNMEASURED)
-            } else {
-                Ok(())
-            };
-        }
-        // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
-        // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
-        // corpus PRs 2245, 2508 and 2723).
-        if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
-            return Ok(());
-        }
-        if !field_read {
-            // The cells read a field: after another first call on the part, a later read is in none.
+        if !field_read || typed == TypedRow::AsMain {
+            // Kept, not pinned, for the shapes `store_pending_at_first_part_call` does not serve: nothing is saved.
             Self::note_new_row_call_unmeasured(&host);
-            // Kept, not pinned, only for shapes outside both part-call gates above (`save_host_edit_at_part_call`): a first
-            // New, First, Last or GoToKey on a part while the stored host holds an edit saves
-            // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
-            // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
-            // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
-        // After the typed insert after New() (`new_row_focus.rs`), corpus PRs 2241, 2584 and 2610 "NSI Tests"/*_PartValue: Value() of a
-        // field of a part in the content saves the inserted row's edit, linked to the host key or not, of a FactBox part
-        // without a link saves nothing. No other read is in a
-        // cell.
         if typed != TypedRow::None {
-            if m != PageMethod::Value || target.is_none() || other_reached {
-                return unsupported(TYPED_UNMEASURED);
-            }
-            let factbox = child
-                .borrow()
-                .host
-                .as_ref()
-                .is_some_and(|&(_, i)| page_of(&self.engine(), &host).controls[i].factbox);
-            if factbox && !self.part_is_linked(&host, child) {
-                return Ok(());
-            }
-        } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
+            return unsupported(TYPED_UNMEASURED);
+        }
+        let o = host.borrow().object as usize;
+        if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
             // reload re-read the rows already (matrix cells A, LP2, WS2).
             if self.first_read_follows_reload(&host, child)? {
@@ -2406,16 +2313,9 @@ impl Session {
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
         }
-        if typed != TypedRow::None {
-            host.borrow_mut().typed_new_row = TypedRow::Saving;
-        }
         let used = self.ret_used;
         let r = self.save_row(&host);
         self.ret_used = used;
-        if typed != TypedRow::None {
-            // Main has saved nothing here, so a later part write still keeps its answer for the unsaved row.
-            host.borrow_mut().typed_new_row = TypedRow::AsMain;
-        }
         r
     }
 
@@ -2589,7 +2489,7 @@ impl Session {
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
                 let rec = self.page_rec(st);
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 !matches!(
                     self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -2607,12 +2507,7 @@ impl Session {
                 // (`insert_untouched_new_host`: five runs in all on :2596 QN_EmptyPart_HostOpenNew).
                 self.insert_untouched_new_host(st)?;
                 let x = st.borrow().empty_part_xrec.clone().unwrap_or(x);
-                for _ in 0..2 {
-                    self.set_xrec_fields(st, x.clone());
-                    self.land_on_new_line(st)?;
-                }
-                st.borrow_mut().blank_after_empty_last = true;
-                return Ok(Some(false));
+                return self.last_on_blank_line(st, &x);
             }
         }
         if matches!(how, PageMethod::Last | PageMethod::First) && self.find_part_view_held(st) {
@@ -2640,12 +2535,7 @@ impl Session {
                 }
                 return Ok(None);
             };
-            for _ in 0..2 {
-                self.set_xrec_fields(st, x.clone());
-                self.land_on_new_line(st)?;
-            }
-            st.borrow_mut().blank_after_empty_last = true;
-            return Ok(Some(false));
+            return self.last_on_blank_line(st, &x);
         }
         if cursor != Cursor::Row || draft || dirty || empty {
             return Ok(None);
@@ -2707,7 +2597,7 @@ impl Session {
     /// after First on row 30000; :1374 QL_PartLastNewNew `log-3-new = S.NEW(x=1 x.ln=10000)` from the blank line; :1266
     /// QL_PartNew_WithoutLast); on a part that shows no row, `PageState::empty_part_xrec` (:1346 QL_PartLastNew_NoLines
     /// `log-2-new = S.NEW(x=3 x.ln=30000)`). `None` for any other page or state.
-    pub(super) fn part_new_xrec(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+    pub(super) fn part_new_xrec(&mut self, st: &St) -> Result<Option<HeldXRec>, Signal> {
         if !self.part_view_held(st) {
             // A part that shows no row, also one the client does not count as holding its view: OnNewRecord sees the blank xRec
             // the part held as it landed on its blank line (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType
@@ -2718,7 +2608,7 @@ impl Session {
                     .then(|| s.empty_part_xrec.clone())
                     .flatten()
             };
-            return Ok(held.filter(|x| self.blank_held_xrec(st, x).is_some()));
+            return Ok(held.filter(|x| self.blank_held_xrec(st, &x.row).is_some()));
         }
         let (cursor, draft, dirty) = {
             let s = st.borrow();
@@ -2738,7 +2628,7 @@ impl Session {
             // only, neither, with OnAfterGetRecord, without OnAfterGetCurrRecord (QjPartPropagation.al:2921
             // QN_PartDelayedOnly_New_FromFirstRow `D.NEW(x=4 x.ln=40000 b=Yes)` from row 30000, :3027 QN_PartSplitOnly_*, :3133
             // QN_PartPlain_*, :3239 QN_PartAGR_*, :3345 QN_PartNoAGCR_*; each also after Next, Last and a typed New).
-            return Ok(Some(last));
+            return Ok(Some(HeldXRec::read(last)));
         }
         // Only OnNewRecord's xRec comes from here; the link value is stamped and validated as for any New() (`start_draft`).
         let x = st.borrow().empty_part_xrec.clone().filter(|_| on_blank);
@@ -2750,16 +2640,25 @@ impl Session {
         Ok(x)
     }
 
-    /// Saves what was typed into the rows the parts stand on.
-    pub(super) fn save_parts(&mut self, st: &St) -> Result<(), Signal> {
-        let parts = st.borrow().parts.clone();
+    /// Saves what was typed into the rows the parts stand on. `handler_close`: `Some(true)` when every part keeps the save error
+    /// of an unwritten Blob (`close_with`), `Some(false)` for a TestPage.Close() in a ModalPageHandler, where only a part whose
+    /// own close has an extension trigger or a subscriber keeps it.
+    pub(super) fn save_parts(&mut self, st: &St, handler_close: Option<bool>) -> Result<(), Signal> {
+        let mut parts = st.borrow().parts.clone();
+        // A part that only reads its row again does so after the others saved (corpus pull request 2724, `NPX Other Part Tests`
+        // Front_3Rows_UpdateTrue_* `close log` `T.MOD(15000 NEW q=7) O.AGR(10000 R1 x=15000)`).
+        parts.sort_by_key(|(_, p)| {
+            let p = p.borrow();
+            p.reread_at_close && !p.dirty
+        });
         for (_, child) in parts {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).
             if child.borrow().open {
-                self.close_denied_modify(&child)?;
+                let keep = handler_close.is_some_and(|host| host || self.modal_veto_unpinned(&child));
+                self.close_denied_modify(&child, keep)?;
                 self.reread_part_at_close(&child)?;
-                self.save_row(&child)?;
+                self.save_part_line_at_close(&child)?;
             }
         }
         Ok(())

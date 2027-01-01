@@ -4,8 +4,21 @@ use super::*;
 use crate::state::ReportStart;
 
 impl al_builtins::format::FormatCtx for Session {
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let o = self.engine.program.objects.get(object as usize)?;
+        (o.kind == al_ir::ObjKind::Codeunit).then_some(o.id? as i32)
+    }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
+    }
+    fn system_table_option(&self, members: &[String]) -> bool {
+        self.engine.tables.iter().flatten().any(|t| {
+            self.engine.program.objects[t.object as usize]
+                .id
+                .is_some_and(|id| id >= crate::hostvalues::SYSTEM_ID)
+                && (t.fields.iter())
+                    .any(|f| matches!(&f.ty, al_builtins::value::RtType::Option(m) if m[..] == *members))
+        })
     }
     fn carries_unread(&self) -> bool {
         self.company_build
@@ -14,22 +27,62 @@ impl al_builtins::format::FormatCtx for Session {
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
+        if self.report.init_language_set {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
         self.report
             .curr_report_language
             .or(self.report.run_language)
             .unwrap_or(self.global_language())
     }
     fn region(&self) -> Option<String> {
-        self.report.format_region.clone()
+        // An `en-US` that a trigger kept for the read-back (neither the property nor a variable) formats as no region.
+        let kept_for_reading = !self.report.region_property && !self.report.variable_region;
+        self.report
+            .format_region
+            .clone()
+            .filter(|r| !(kept_for_reading && r == "en-US"))
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    fn dutch_report_language(&self) -> bool {
-        self.report.curr_report_language == Some(2067)
+    fn report_running(&self) -> bool {
+        !self.report.report_preview_pinned.is_empty()
+            || !self.report.report_running.is_empty()
+            || self.report.curr_report_language.is_some()
+            || self.report.run_language.is_some()
+    }
+    fn region_of_document(&self) -> bool {
+        let region = self.report.format_region.as_deref();
+        self.report.region_after_language && region.and_then(al_builtins::format::document_region).is_some()
+    }
+    fn region_set_first(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
+            && !self.report.region_property
+            && !self.report.variable_region
+            && !self.report.region_after_language
+            && self.report.run_language.is_none()
+            && matches!(
+                (self.report.format_region.as_deref(), self.report.curr_report_language),
+                (Some("nl-BE"), Some(2067)) | (Some("de-DE"), None | Some(1031))
+            )
+    }
+    fn document_language(&self) -> Option<i32> {
+        let region = self.report.format_region.as_deref()?;
+        self.report
+            .curr_report_language
+            // nl-BE set before 2067 is measured too (corpus PR 3087, `Docs_RegionFirst`), and main formats nothing under it.
+            .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
+            .filter(|&l| al_builtins::format::document_pair(l, region))
+    }
+    fn measured_report_language(&self) -> Option<i32> {
+        let n = self.report.curr_report_language?;
+        let dutch = n == 2067
             && matches!(
                 self.report.report_preview_pinned.last(),
                 Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
-            )
+            );
+        (dutch || self.language_alone_served(n)).then_some(n)
+    }
+    fn report_columns_left_out(&self) -> bool {
+        Session::report_columns_left_out(self)
     }
     fn key_ref_fields(
         &self,
@@ -103,6 +156,10 @@ impl al_builtins::format::FormatCtx for Session {
                     && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
                     && !self.region_language_pinned_for(n) =>
             {
+                if self.language_alone_served(n) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                    return None;
+                }
                 Some(format!(
                     "after CurrReport.Language := {n} in a report not started by Run (the formats in that language are not built)"
                 ))
@@ -113,10 +170,16 @@ impl al_builtins::format::FormatCtx for Session {
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
     /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
-        match self.report.curr_report_language {
+        let language = self.language();
+        let pinned = match self.report.curr_report_language {
             Some(n) => self.region_language_pinned_for(n),
-            None => self.report.run_language.unwrap_or(self.global_language()) == 1033,
+            None => language == 1033,
+        };
+        if !pinned && self.language_in_region(language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+            return true;
         }
+        pinned
     }
     /// A read through Format or Evaluate takes the caption a translation file gives (ADR-053 step 2): refused only where
     /// that cannot be looked up.
@@ -170,6 +233,18 @@ fn declared_name(o: &al_ir::Object, value: i32) -> String {
         .map_or_else(|| value.to_string(), |(_, n)| n.clone())
 }
 
+impl Session {
+    /// Whether this run stands for the server that the pinned corpus is measured on (`al-test-cli`, the line of
+    /// `metrics/measured-server.txt`), and the identifier that server answers. `None` in every other run. Every fact
+    /// of that server is served behind this.
+    pub(crate) fn measured_server(&self) -> Option<&str> {
+        match self.host.identity.environment() {
+            al_host::Environment::Saas => self.host.measured_application_identifier.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 impl al_builtins::native::Ctx for Session {
     fn gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
@@ -179,6 +254,10 @@ impl al_builtins::native::Ctx for Session {
     }
     fn http_handler_response_measured(&self) -> bool {
         al_version::http_handler_response_measured(self.engine.target.as_ref())
+    }
+    fn media_image_mime_validated(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::media_image_mime_validated(target))
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
@@ -259,7 +338,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn last_error(&self) -> AlError {
         self.bg_note_last_error_read();
-        self.last_error.clone()
+        (*self.last_error).clone()
     }
     fn session_without_error(&self) -> bool {
         self.bg_worker_without_error()
@@ -268,7 +347,7 @@ impl al_builtins::native::Ctx for Session {
         self.set_last_error_of_builtin(e);
     }
     fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
-        self.last_error.read_hits = self.last_error.read_hits.with(a);
+        self.mark_last_error_read(a);
     }
     fn field_error_with_form(
         &mut self,
@@ -302,7 +381,7 @@ impl al_builtins::native::Ctx for Session {
                     temporary: rc.borrow().temporary,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, false, args)?;
+                    s.held_options_into_record(&rc, None, args)?;
                     Session::record_validate_variant(s, &rc, args)
                 })
             }
@@ -532,6 +611,9 @@ impl al_builtins::native::Ctx for Session {
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         self.personalization_of_session_user()
     }
+    fn platform_text_language(&self) -> Option<i32> {
+        Session::platform_text_language(self)
+    }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         Some((
             self.global_language(),
@@ -654,6 +736,9 @@ impl al_builtins::native::Ctx for Session {
         }
         ModuleLookup::NotInstalled
     }
+    fn is_codeunit_instance(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].kind == al_ir::ObjKind::Codeunit
+    }
     fn codeunit_shape(&self, id: u32) -> al_builtins::native::CodeunitShape {
         use al_builtins::native::CodeunitShape;
         let Some(any) = self.engine.codeunit_object(Some(id)) else {
@@ -749,6 +834,11 @@ impl al_builtins::native::Ctx for Session {
     fn install_without_client(&self) -> bool {
         self.install_without_client
     }
+    fn application_identifier(&self) -> String {
+        self.measured_server()
+            .unwrap_or(al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER)
+            .to_string()
+    }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
     }
@@ -758,6 +848,9 @@ impl al_builtins::native::Ctx for Session {
     fn hub_disabled(&self) -> bool {
         self.hub_disabled
     }
+    fn starts_sessions(&self) -> bool {
+        self.background_session || self.in_test_codeunit && self.hub_disabled
+    }
     fn start_background_session(
         &mut self,
         codeunit: i32,
@@ -765,6 +858,12 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
     ) -> Result<i32, Signal> {
         Session::start_background_session(self, codeunit, company, record, None)
+    }
+    fn started_session_did_not_open(&self) -> bool {
+        self.started_open.failed
+    }
+    fn unopened_session_id(&self) -> Option<i32> {
+        self.started_open.unopened
     }
     fn start_background_session_timeout(
         &mut self,
@@ -885,7 +984,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
             Some(caption) => (caption, true),
-            None => (self.caption(&def), false),
+            None => (self.read_caption(&def), false),
         };
         Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),
@@ -945,6 +1044,12 @@ impl al_builtins::native::Ctx for Session {
     fn enum_source_captions(&self, id: u32) -> Option<Vec<(i32, String)>> {
         matches!(self.enum_captions_translated(id), Ok(Some(_)))
             .then(|| self.engine.program.objects[id as usize].enum_captions.clone())
+    }
+    fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        self.enum_caption_file_of(id)
+    }
+    fn enum_caption_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        self.enum_caption_unit_of_language(id, ordinal)
     }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()
@@ -1132,6 +1237,7 @@ impl Session {
     /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
+            || al_builtins::format::FormatCtx::document_language(self) == Some(n)
             || self
                 .report
                 .format_region
@@ -1169,7 +1275,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
+                    s.held_options_into_record(&rc, call, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }
@@ -1187,11 +1293,14 @@ impl Session {
                     let before = s.begin_al_record_call(method, &rc);
                     // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
                     let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
-                        && method == al_builtins::record_op::RecordOp::Get;
+                        && matches!(
+                            method,
+                            al_builtins::record_op::RecordOp::Get | al_builtins::record_op::RecordOp::IsEmpty
+                        );
                     let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
                     if let Some(start) = start {
-                        s.note_failed_insert_hook_get(&rc, args, start);
+                        s.note_failed_insert_hook_read(method, &rc, args, &r, start);
                     }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;

@@ -1,3 +1,0 @@
-# the two companies of the corpus CI database (oracle/oracle.toml)
---companies
-CRONUS International Ltd.,My Company

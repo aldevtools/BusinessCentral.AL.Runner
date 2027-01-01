@@ -189,10 +189,23 @@ codeunit 50103 Sub {
             'trigger decides': OnDatabaseModify := L.Get() <> '';
         end;
     end; }
+codeunit 50106 Idle { EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnNothing', '', false, false)]
+    local procedure Nothing() begin end; }
+codeunit 50107 Heard { EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer) begin end; }
+codeunit 50108 Pub { [IntegrationEvent(false, false)] procedure OnNothing() begin end; }
+codeunit 50109 Untouched { SingleInstance = true;
+    var N: Integer;
+    procedure Touch() begin N += 1; end; }
 codeunit 50100 C {
+    var Silent: Codeunit Idle; Listens: Codeunit Heard;
     procedure Go(Mode: Text; Wide: Boolean; Asked: Boolean): Text
     var R: Record Row; W: Record Wide; L: Codeunit Log;
     begin
+        if Mode = 'binds an idle instance' then BindSubscription(Silent);
+        if Mode = 'binds a subscriber of the ask' then BindSubscription(Listens);
         RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
         SetDefaultTableConnection(TableConnectionType::CRM, 'A');
         if Asked then begin R.K := CreateGuid(); R.Insert(false); R.K := CreateGuid(); end;
@@ -200,6 +213,8 @@ codeunit 50100 C {
         if Wide then W.Insert(true) else R.Insert(true);
         exit(R.Note);
     end;
+    procedure MakeCarried() var U: Codeunit Untouched; begin U.Touch(); end;
+    procedure Carried(): Text begin exit(Go('', false, false)); end;
     procedure Quiet(): Text
     var Q: Record Quiet; L: Codeunit Log;
     begin
@@ -223,6 +238,7 @@ fn a_setup_ask_that_leaves_nothing_runs_the_trigger() {
         ("", false),
         ("reads a row", false),
         ("turns on another", false),
+        ("binds an idle instance", false),
         ("logs", true),
         ("trigger decides", true),
     ] {
@@ -230,6 +246,19 @@ fn a_setup_ask_that_leaves_nothing_runs_the_trigger() {
             Ok(Value::Text(t)) => assert_eq!(t.as_str(), "ran", "{mode}"),
             other => panic!("{mode}: {other:?}"),
         }
+    }
+}
+
+// A single instance an earlier codeunit left, which neither the ask nor the trigger uses, is no state the ask left.
+#[test]
+fn a_carried_single_instance_nothing_uses_leaves_the_setup_ask_served() {
+    let mut b = al_testkit::Built::from_source(SETUP);
+    b.run_in("C", "MakeCarried").expect("made");
+    let moved = b.session.take_single_instances();
+    b.session.adopt_single_instances(moved);
+    match b.run_in("C", "Carried") {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "ran"),
+        other => panic!("{other:?}"),
     }
 }
 
@@ -250,6 +279,7 @@ fn a_setup_ask_that_could_show_its_order_is_refused() {
         ("writes a row", false, order),
         ("commits", false, order),
         ("trigger decides", false, order),
+        ("binds a subscriber of the ask", false, order),
         ("raises", false, "a subscriber that raises an error"),
         ("raises", true, "a primary key that is not one Guid field"),
         ("turns on", false, "whether the database trigger runs"),

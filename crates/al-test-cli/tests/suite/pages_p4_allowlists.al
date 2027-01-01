@@ -408,12 +408,12 @@ codeunit 50920 "RV Tests"
     begin
         Out := 'on ' + P."Code".Value;
         case PickMode of
-            0: begin P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            1: begin P."Code".SetValue('T1'); P.Close(); Out += ' closed'; exit; end;
-            2: begin P."Code".SetValue('T1'); P.Name.SetValue('x'); Out += ' next=' + Format(P.Next()); end;
-            3: begin P.Name.SetValue('x'); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            4: begin P."Code".SetValue('T1'); Out += ' prev=' + Format(P.Previous()); end;
-            5: begin P.First(); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
+            0: begin P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            1: begin P."Code".Value := 'T1'; P.Close(); Out += ' closed'; exit; end;
+            2: begin P."Code".Value := 'T1'; P.Name.SetValue('x'); Out += ' next=' + Format(P.Next()); end;
+            3: begin P.Name.SetValue('x'); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            4: begin P."Code".Value := 'T1'; Out += ' prev=' + Format(P.Previous()); end;
+            5: begin P.First(); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
         end;
         Out += ' on ' + P."Code".Value + '/' + P.Name.Value;
     end;
@@ -670,11 +670,11 @@ codeunit 50940 "RV Tests 2"
     begin
         Out := 'on ' + P."Code".Value + ' [' + Log.Take() + ']';
         case PickMode of
-            0: begin P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            1: begin P."Code".SetValue('T1'); P.Close(); Out += ' closed'; exit; end;
-            2: begin P."Code".SetValue('T1'); P.Name.SetValue('x'); Out += ' next=' + Format(P.Next()); end;
-            3: begin P."Code".SetValue('T1'); Out += ' prev=' + Format(P.Previous()); end;
-            4: begin P.First(); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
+            0: begin P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            1: begin P."Code".Value := 'T1'; P.Close(); Out += ' closed'; exit; end;
+            2: begin P."Code".Value := 'T1'; P.Name.SetValue('x'); Out += ' next=' + Format(P.Next()); end;
+            3: begin P."Code".Value := 'T1'; Out += ' prev=' + Format(P.Previous()); end;
+            4: begin P.First(); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
         end;
         Out += ' [' + Log.Take() + ']';
     end;
@@ -689,7 +689,7 @@ codeunit 50940 "RV Tests 2"
     [PageHandler] procedure PinPickExtHandler(var P: TestPage "RV Pin Pick Ext")
     begin
         Out := 'on ' + P."Code".Value;
-        P."Code".SetValue('T1');
+        P."Code".Value := 'T1';
         Out += ' next=' + Format(P.Next()) + ' [' + Log.Take() + ']';
     end;
 
@@ -1241,16 +1241,16 @@ codeunit 50950 "RV Tests 3"
     begin
         Out := 'on ' + P."Code".Value + ' [' + Log.Take() + ']';
         case PickMode of
-            0, 20: begin P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            1: begin P."Code".SetValue('P1'); Out += ' next=' + Format(P.Next()); end;
-            2: begin P."Code".SetValue('T1'); P."Code".SetValue('T2'); Out += ' next=' + Format(P.Next()); end;
-            3: begin P.Previous(); P.Next(); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            4: begin P.Name.SetValue('x'); P.Previous(); P.Next(); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
-            5: begin P."Code".SetValue(''); Out += ' next=' + Format(P.Next()); end;
-            6: begin P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()) + ' on ' + P."Code".Value + ' [' + Log.Take() + ']';
+            0, 20: begin P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            1: begin P."Code".Value := 'P1'; Out += ' next=' + Format(P.Next()); end;
+            2: begin P."Code".Value := 'T1'; P."Code".Value := 'T2'; Out += ' next=' + Format(P.Next()); end;
+            3: begin P.Previous(); P.Next(); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            4: begin P.Name.SetValue('x'); P.Previous(); P.Next(); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
+            5: begin P."Code".Value := ''; Out += ' next=' + Format(P.Next()); end;
+            6: begin P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()) + ' on ' + P."Code".Value + ' [' + Log.Take() + ']';
                  Out += ' prev=' + Format(P.Previous()) + ' on ' + P."Code".Value + ' [' + Log.Take() + ']';
                  P.Name.SetValue('y'); Out += ' next=' + Format(P.Next()); end;
-            7: begin P.Filter.SetFilter(Name, 'preloaded'); P.Last(); P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next()); end;
+            7: begin P.Filter.SetFilter(Name, 'preloaded'); P.Last(); P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next()); end;
         end;
         Out += ' on ' + P."Code".Value + '/' + P.Name.Value + ' [' + Log.Take() + ']';
     end;
@@ -1265,7 +1265,7 @@ codeunit 50950 "RV Tests 3"
     [PageHandler] procedure Pick3Handler(var P: TestPage "RV Pick3")
     begin
         Out := 'on ' + P."Code".Value + ' [' + Log.Take() + ']';
-        P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next());
+        P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next());
         Out += ' on ' + P."Code".Value + '/' + P.Name.Value + ' [' + Log.Take() + ']';
     end;
     [Test] [HandlerFunctions('Pick4Handler')] procedure NPick4CurrRun_T()
@@ -1284,7 +1284,7 @@ codeunit 50950 "RV Tests 3"
     [PageHandler] procedure Pick4Handler(var P: TestPage "RV Pick4")
     begin
         Out := 'on ' + P."Code".Value + ' [' + Log.Take() + ']';
-        P."Code".SetValue('T1'); Out += ' next=' + Format(P.Next());
+        P."Code".Value := 'T1'; Out += ' next=' + Format(P.Next());
         Out += ' on ' + P."Code".Value + '/' + P.Name.Value + ' [' + Log.Take() + ']';
     end;
     local procedure Ws2(N: Integer; How: Integer; HMode: Integer)

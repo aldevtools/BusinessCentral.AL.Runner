@@ -60,7 +60,7 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
             .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
         // The probe's columns are raw fields (`column(Id; Id)`): every column routine is the read of one field, a source that names
         // anything else (a call of a codeunit) has no field, and the report's other routine is its OnPreReport.
-        && o.routines.len() == 1 + column_routines
+        && o.written_routines().count() == 1 + column_routines
         && report.items.iter().all(|i| i.columns.iter().all(|c| c.field.is_some() && c.unsupported.is_none()))
         && report.items.iter().all(|i| i.table.is_some_and(|t| is_row_table(engine, t)) && !temporary_table(engine, i))
         && report.on_pre.is_some_and(|r| log_insert_only(engine, &o.routines[r]))
@@ -182,7 +182,8 @@ impl Session {
         running: &Inst,
     ) -> Result<(), Signal> {
         self.refuse_declaring_variable_use(id, receiver, running)?;
-        self.refuse_method_after_kept_quit(id, receiver)
+        self.refuse_method_after_kept_quit(id, receiver)?;
+        self.admit_variable_method(id, receiver)
     }
 
     /// Where the properties are in force, every builtin on a variable of such a report is refused with main's text, except the starts

@@ -11,6 +11,7 @@
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::stream::InState;
 use crate::stream_borrowed::{Route, write_routed};
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
@@ -39,9 +40,8 @@ pub struct MediaObject {
     pub pending: Option<std::sync::Arc<str>>,
     /// The `ImportStream` call that made this media; `None` for a media an ImportFile made.
     pub stream_call: Option<StreamCall>,
-    /// The import stored the Guided Experience icon of a logo of open corpus PR 1594 (`measured_logo_icon`), with the bytes
-    /// Windows BC stores (`windows_stored_icon_bytes`): its Tenant Media row rests on assumption `app-logo-jpeg-sizes`.
-    pub logo_icon: Option<MeasuredJpegLogo>,
+    /// The import stored the Guided Experience icon of a logo (`measured_logo_icon`, `media_picture::icon`).
+    pub logo_icon: Option<crate::assumptions::Assumption>,
 }
 
 /// An `ImportStream` call: the arguments it was given and whether it went into a Media field that held no media (`false` for an
@@ -216,28 +216,19 @@ pub fn measured_jpeg_logo(
     Some(served.map(|_| logo))
 }
 
-/// The Guided Experience icon of a logo of open corpus PR 1594: what `GuidedExperienceImpl.InsertGuidedExperienceItem` stores
-/// with `Icon.ImportStream(IconInStream, ExtensionId)` (two arguments, the app id as a Guid, into the Icon of a new item) when the
-/// stream holds such a logo (UsAppLogoJpegSizes.al UsLogo_GuidedExperienceIcon_*: Height and Width of the picture on every
-/// host, Mime Type image/jpeg on Windows BC 27.5 and 29.0). `description_is_guid`: the second argument was a Guid.
-fn measured_logo_icon(
-    c: &dyn Ctx,
-    bytes: &[u8],
-    call: StreamCall,
-    description_is_guid: bool,
-) -> Option<MeasuredJpegLogo> {
+/// Whether an import is the Guided Experience icon's: what `GuidedExperienceImpl.InsertGuidedExperienceItem` does with
+/// `Icon.ImportStream(IconInStream, ExtensionId)`, two arguments, the app id as a Guid, into the Icon of a new item.
+fn is_icon_call(call: StreamCall, description_is_guid: bool) -> bool {
     let icon_call = StreamCall {
         args: 2,
         into_empty_media: true,
     };
-    (call == icon_call && description_is_guid)
-        .then(|| c.measured_jpeg_logo(bytes))
-        .flatten()
+    call == icon_call && description_is_guid
 }
 
 /// Whether a JPEG's APP0 segment is the JFIF header of the logos of open corpus PR 1594 (tests/al-language-xapp-e, -g, -h, -j,
 /// -k/logo.jpg), each byte by equality: length 16, "JFIF\0", version 1.01, density units 0, density 1 x 1, no thumbnail.
-fn jfif_header_of_measured_logos(b: &[u8]) -> bool {
+pub(crate) fn jfif_header_of_measured_logos(b: &[u8]) -> bool {
     b.get(2..20)
         == Some(
             &[
@@ -252,7 +243,7 @@ fn jfif_header_of_measured_logos(b: &[u8]) -> bool {
 /// at d030ce03, 'icon equals file' No and 'icon vs logo media, differing bytes' = '14:1/0 16:0/1 18:0/1 count 3' for fixtures E,
 /// G, H, J and K); BC on Linux differs: the corpus CI run of 12c6a982 shows Linux 27 and 28 storing a re-encoded icon of another length and Linux 29 keeping the file; the runner serves the Windows result, the reference. The length does not change on Windows ('icon length' = the file's, asserted at d030ce03). `bytes`
 /// holds the header [`jfif_header_of_measured_logos`] checked.
-fn windows_stored_icon_bytes(mut bytes: Vec<u8>) -> Vec<u8> {
+pub(crate) fn windows_stored_icon_bytes(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes[13] = 1;
     bytes[15] = 0;
     bytes[17] = 0;
@@ -328,22 +319,36 @@ fn text_arg(a: &[Value], i: usize) -> Result<String, Signal> {
     }
 }
 
-/// Reads the rest of an `InStream` (the bytes it has not handed out yet).
-fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
+/// The bytes of an `InStream` from its position on, which an import takes without moving the stream
+/// (corpus-pr2577:"LT MSP Position", assumption `media-import-keeps-position`; a reader that followed a replaced Blob:
+/// InStreamBeforeBlobWriteCells.al:2452).
+fn import_rest(v: &Value) -> Result<Vec<u8>, Signal> {
     let Value::Library(_, h) = v else {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
         LibraryValue::InStream(s) => {
             crate::stream_live_view::follow_for_read(s)?;
-            // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
-            // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
-            let bytes = if s.view.moved() { s.rest() } else { s.drain() };
-            crate::stream_borrowed::left_in(s);
-            Ok(bytes)
+            // .NET stands at the end of a stream an import read ([`crate::stream_borrowed`]); a reader that followed a
+            // replaced Blob stays where it was.
+            if s.view.moved() {
+                crate::stream_borrowed::left_in(s);
+            } else {
+                crate::stream_borrowed::read_to_end(s);
+            }
+            Ok(keep_position(s, s.rest()))
         }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
+}
+
+/// Marks the stream an import took `rest` from without moving it, and hands the bytes back.
+fn keep_position(s: &mut InState, rest: Vec<u8>) -> Vec<u8> {
+    // The moved reader has its own pin; an empty rest leaves nothing to see.
+    if !rest.is_empty() && !s.view.moved() {
+        s.pos.keep_for_import();
+    }
+    rest
 }
 
 /// The picture a stream holds when it was never produced (ADR-044).
@@ -362,8 +367,8 @@ fn given_args(a: &[Value]) -> usize {
     a.iter().take_while(|v| !matches!(v, Value::Null)).count()
 }
 
-/// The media an ImportStream makes, or `None` when it makes none (`media_word_package::StreamImport::Nothing`, only into an empty
-/// Media: `empty_media`).
+/// The media an ImportStream makes, or `None` when it makes none and the field stays as it is
+/// (`media_word_package::StreamImport::Nothing`, only into an empty Media: `empty_media`; or `media_image_mime::check`).
 fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Option<Id>, Signal> {
     // ImportStream(Stream, Description[, MimeType[, FileName]]).
     let pending = pending_of(a.first());
@@ -372,17 +377,19 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         // InsertAttachment, ADR-040 amendment 2026-11-11); a read of the content stays refused.
         Some(mark) if crate::placeholder_output::is_placeholder(mark) => match a.first() {
             Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-                LibraryValue::InStream(s) => s.drain_for_import(),
+                LibraryValue::InStream(s) => keep_position(s, s.placeholder_rest()),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         },
         Some(_) => Vec::new(),
-        None => drain(
+        None => import_rest(
             a.first()
                 .ok_or_else(|| Signal::Unsupported("ImportStream without a stream".into()))?,
         )?,
     };
+    // [`empty_import`] answered a source without bytes, so this one has some and nothing left: BC imports 0 bytes.
+    let nothing_left = pending.is_none() && bytes.is_empty();
     let description = text_arg(a, 1)?;
     let mime = match a.get(2) {
         None | Some(Value::Null) => String::new(),
@@ -392,16 +399,28 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None | Some(Value::Null) => String::new(),
         Some(_) => text_arg(a, 3)?,
     };
-    crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
+    // No MIME type: the argument is left out or ''. With four arguments that is not measured for the load error below.
+    let mime_omitted = mime.is_empty() && given_args(a) <= 3;
+    let loads = if nothing_left {
+        crate::media_nothing_left::check(c, &mime, &file_name)?
+    } else {
+        crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
+        pending.is_some() || crate::media_image_mime::check(c, &bytes, &mime, &file_name)?
+    };
+    if !loads {
+        return Ok(None);
+    }
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
     let stream_call = StreamCall {
         args: given_args(a),
         into_empty_media: empty_media,
     };
     let word = match pending {
-        None => crate::media_word_package::stream_import(&bytes, &mime, file_name_given, empty_media)?,
-        Some(_) => None,
+        None if !nothing_left => crate::media_word_package::stream_import(&bytes, &mime, file_name_given, empty_media)?,
+        _ => None,
     };
+    // A rendered output and a zip have their own handling: neither is measured for the error below.
+    let plain = pending.is_none() && word.is_none() && !bytes.starts_with(b"PK\x03\x04");
     let pending = match word {
         Some(crate::media_word_package::StreamImport::Nothing) => return Ok(None),
         Some(crate::media_word_package::StreamImport::Rezipped) => Some(crate::stream::MEDIA_DOCX_REZIPPED.into()),
@@ -416,14 +435,33 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     } else {
         mime
     };
-    let logo_icon = match &pending {
-        None => measured_logo_icon(c, &bytes, stream_call, matches!(a.get(1), Some(Value::Guid(_)))),
-        _ => None,
+    let icon = (pending.is_none() && is_icon_call(stream_call, matches!(a.get(1), Some(Value::Guid(_)))))
+        .then_some(bytes.as_slice());
+    let (bytes, mime, (width, height), logo_icon) = if let Some(logo) = icon.and_then(|b| c.measured_jpeg_logo(b)) {
+        let assumed = Some(crate::assumptions::Assumption::AppLogoJpegSizes);
+        (
+            windows_stored_icon_bytes(bytes),
+            "image/jpeg".to_string(),
+            logo.size(),
+            assumed,
+        )
+    } else {
+        let from_29 = c.gate(al_version::Gate::ProbedValuesDifferFrom29);
+        match icon.and_then(|b| crate::media_picture::icon(b, from_29)) {
+            Some((p, stored)) => {
+                let bytes = match stored {
+                    crate::media_picture::IconBytes::Rewritten(rewritten) => rewritten,
+                    crate::media_picture::IconBytes::File => bytes,
+                };
+                let assumed = Some(crate::assumptions::Assumption::AppLogoPictureFormats);
+                (bytes, p.mime(from_29).to_string(), p.size, assumed)
+            }
+            None => (bytes, mime, size.unwrap_or((0, 0)), None),
+        }
     };
-    let (bytes, mime, (width, height)) = match logo_icon {
-        Some(logo) => (windows_stored_icon_bytes(bytes), "image/jpeg".to_string(), logo.size()),
-        None => (bytes, mime, size.unwrap_or((0, 0))),
-    };
+    if plain && mime_omitted {
+        crate::media_image_mime::note_not_a_picture(c, &bytes);
+    }
     store(c)?.objects.borrow_mut().insert(
         id,
         MediaObject {
@@ -513,23 +551,14 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     if let Some(answer) = empty_import(c, a, empty)? {
         return Ok(answer);
     }
-    // A stream with bytes and nothing left to read imports nothing here, unlike on BC, which imports it; what it imports there
-    // is not measured.
-    if source_is(a, |s| s.rest().is_empty())? {
-        if let Some(slot) = r {
-            *slot = Value::Guid([0; 16]);
-        }
+    let Some(id) = import_object(c, a, empty)? else {
         return Ok(Value::Guid([0; 16]));
-    }
-    let id = import_object(c, a, empty)?.unwrap_or([0; 16]);
+    };
     if let Some(slot) = r {
         *slot = Value::Guid(id);
     }
     Ok(Value::Guid(id))
 }
-
-/// `import_object` answers `None` only for an empty Media.
-const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media";
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
@@ -542,7 +571,9 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if current != [0; 16] {
         // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
-        let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
+        let Some(member) = import_object(c, a, false)? else {
+            return Ok(Value::Guid([0; 16]));
+        };
         c.note_media_set_import(current, member);
         store(c)?
             .sets
@@ -554,7 +585,9 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
-    let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
+    let Some(member) = import_object(c, a, false)? else {
+        return Ok(Value::Guid([0; 16]));
+    };
     let set = c.new_guid();
     c.note_media_set_import(set, member);
     store(c)?.sets.borrow_mut().insert(set, vec![member]);
@@ -588,7 +621,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // holds is refused (`media_word_package`).
     let docx_mark = obj.pending.as_deref() == Some(crate::stream::MEDIA_DOCX_REZIPPED);
     if let Some(Value::Library(_, h)) = a.first() {
-        crate::stream_copy_cut::used_by_platform(&h.borrow());
+        crate::stream_copy_cut::used_by_platform(&h.borrow())?;
     }
     // A placeholder report output exports byte for byte with its mark (`placeholder_output`).
     if let Some(mark) = obj
@@ -602,7 +635,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
             return unsupported("Media.ExportStream to a value that is not an OutStream");
         };
-        write_routed(blob, &obj.bytes, Route::Unmeasured);
+        write_routed(blob, &obj.bytes, Route::Unmeasured)?;
         blob.borrow_mut().put_mark(mark.clone());
         return Ok(Value::Boolean(true));
     }
@@ -623,7 +656,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // A Word package imported as application/zip comes back unchanged (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::zip_package_exports_unchanged(&obj) => {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaZipMimeExportKept);
-            write_routed(blob, &obj.bytes, Route::Unmeasured)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)?
         }
         // A 300 dpi JFIF JPEG that Media.ImportFile read comes back unchanged on Windows BC 29.0 (probe cu 61288
         // SC_DemoTool_Media_ExportStream, case JD; the DemoTool's pictures). No corpus test pins it yet: a registered assumption
@@ -636,11 +669,11 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
                 && c.gate(al_version::Gate::JpegMediaSetKeptFrom29) =>
         {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaExportStreamJfif300DpiKept);
-            write_routed(blob, &obj.bytes, Route::Unmeasured)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)?
         }
         // Text and binary content that is no picture comes back as the same bytes (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::exports_unchanged(&obj) => {
-            write_routed(blob, &obj.bytes, Route::Stays)
+            write_routed(blob, &obj.bytes, Route::Stays)?
         }
         LibraryValue::OutStream(blob, ..) => {
             // An imported PNG comes back re-encoded on every major: 68 bytes export as 99 other bytes on Windows BC 27, 28 and 29

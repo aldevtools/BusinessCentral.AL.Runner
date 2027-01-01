@@ -1,3 +1,0 @@
-# Codeunits 50620 and 50621: the rows a Disabled codeunit leaves reach the next one only when its property is honoured.
---isolation
-required

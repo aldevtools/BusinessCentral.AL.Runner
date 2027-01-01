@@ -203,7 +203,8 @@ impl ArgFilter {
     }
 }
 
-/// The record argument of a guarded run, kept to compare as the run ends: corpus PR 1598 measured only an inner codeunit
+/// The filters and marks a record holds, kept to compare later: an action of a page (`pages/expr_set_value.rs`), and the
+/// record argument of a guarded run, compared as the run ends. For the run, corpus PR 1598 measured only an inner codeunit
 /// that leaves the argument's filters, current filter group, marked rows and MarkedOnly as the caller set them, and a mark
 /// the argument itself sets
 /// (`_MarkRec_Fails`, step `frec`).
@@ -233,7 +234,7 @@ impl ArgRecord {
     }
 
     /// Whether the argument has the filters, current filter group, marked rows and MarkedOnly it started with.
-    fn filters_kept(&self) -> bool {
+    pub(crate) fn filters_kept(&self) -> bool {
         let r = self.rec.borrow();
         let same_key =
             |a: &Vec<Value>, b: &Vec<Value>| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));
@@ -721,7 +722,7 @@ impl Session {
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
         let t = &self.engine.program.objects[table];
-        if self.caption_refused(table).is_some() || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
+        if self.error_caption_refused(table) || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return Signal::unsupported(format!(
                 "the inconsistency error of table {}, whose caption a tableextension or a translation sets (not measured)",
                 t.name

@@ -20,9 +20,7 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            if self.report_started_before(&inst, Started::RequestPage) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
@@ -61,7 +59,7 @@ impl Session {
             (inst, schema, args.get(1), args.len() == 1 && number.is_none())
         };
         self.request_ok_only_call(schema.object, pinned_call)?;
-        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1)?;
+        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1);
         // Only the empty string and the text this runtime produced are understood; how BC
         // loads a parameters string into the page is pinned only by its result
         // (reports/TestReportInstanceRunReqPage.al:SeededWithParameters_StillRunsTheHandler).
@@ -72,7 +70,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::RequestPage)?;
         let call = PageCall {
             seed,
             form: match id {
@@ -116,6 +114,7 @@ impl Session {
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
+        self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
@@ -132,13 +131,15 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match self.request_page_closed(inst, schema, closed, &mut call)? {
+        let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
+        self.report_mark_started(inst, Started::RequestPage);
+        match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
+            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }

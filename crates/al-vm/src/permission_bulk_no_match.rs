@@ -3,7 +3,7 @@
 //! BC denies it as it denies one that matches rows: corpus:"LT Y19 Perm Writes"/Op pins one shape, and
 //! corpus:"LT NM No Match Shapes" and corpus:"LT NT No Match Triggers"
 //! pin the denial in each shape they change. The measured shapes are allowlists of their facts here; every other no-match
-//! shape is refused.
+//! shape is answered by its caller, `Session::bulk_write_denied` (permissions/permission_probed/bulk_by_row.rs).
 
 use crate::Session;
 use crate::permissions::{Access, Op};
@@ -129,13 +129,24 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether the open record method is a `Find`, `FindSet`, `FindFirst`, `FindLast` or `Next` that AL code calls on a
+    /// Record or a RecordRef of `table`. False while the permission gate is off.
+    pub(crate) fn al_walks(&self, table: usize) -> bool {
+        use RecordOp::{Find, FindFirst, FindLast, FindSet, Next};
+        self.record_calls.last().is_some_and(|c| {
+            c.table == table
+                && matches!(c.caller, RecordCaller::Record | RecordCaller::RecordRef)
+                && matches!(c.method, Find | FindSet | FindFirst | FindLast | Next)
+        })
+    }
+
     /// Closes the record method [`Session::permission_gate_and_open`] opened.
     pub(crate) fn close_record_call(&mut self) {
         self.record_calls.pop();
     }
 
     /// Whether BC denies `method` (ModifyAll or DeleteAll) on `rec` whose filters match no row while the table holds `rows`
-    /// rows, as it denies one that matches rows: true in the measured shapes, false (the caller refuses) in every other.
+    /// rows, as it denies one that matches rows: true in the measured shapes, false in every other ([`Session::bulk_write_denied`] answers).
     /// `by` is the object whose code makes the access; `indirect` whether its Permissions property grants it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn bulk_no_match_denied(

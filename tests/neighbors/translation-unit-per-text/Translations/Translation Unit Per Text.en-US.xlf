@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="en-US" original="Translation Unit Per Text">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 285150521 - Field 1108642615 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit first,Unit second</source>
+          <target>US first,US second</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Row - Field Opt Unit - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 1906391588 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit ext caption</source>
+          <target>Unit ext caption US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension TUT Unit Cap Ext - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 4047743458 - EnumValue 3592160600 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enum one</source>
+          <target>Enum one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Enum - EnumValue One - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2268132777 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu tab</source>
+          <target>Enu tab US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Enu Only - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2268132777 - Field 3731481282 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu fld</source>
+          <target>Enu fld US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Enu Only - Field Fld - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu page</source>
+          <target>Enu page US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Control 2523546036 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu ctl</source>
+          <target>Enu ctl US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Control OwnCaption - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Control 620362397 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu class</source>
+          <target>Enu class US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Control ClassText - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1297790853 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>E one</source>
+          <target>E one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT E Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 4050993152 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>B one</source>
+          <target>B one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT B Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3745054150 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader tab</source>
+          <target>Reader tab US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Reader Row - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 3935301968 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader page</source>
+          <target>Reader page US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Reader Card - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1872457629 - EnumValue 1019254201 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>M two</source>
+          <target>M two US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT M Enum - EnumValue Mb - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

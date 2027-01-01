@@ -118,9 +118,7 @@ impl Parser<'_> {
                         .ok_or(ParseError::Unsupported(RAW_CONTROL))?;
                     self.whole_document_only |= matches!(kept, Kept::InWholeDocument);
                     self.zeros_pinned += usize::from(matches!(kept, Kept::PinnedZero));
-                    if matches!(kept, Kept::ForZeroStream) {
-                        self.took_zero_form();
-                    }
+                    self.zero_form |= matches!(kept, Kept::ForZeroStream);
                     units.push(u16::from(b));
                     self.i += 1;
                 }
@@ -295,7 +293,8 @@ mod tests {
         }
     }
 
-    /// The shapes a stream with a zero byte takes, where a Text or a stream without one keeps its answer.
+    /// The shapes a stream with a zero byte takes. A stream without one is read by the other rule: `{"a":.5}` and `[,1]` read
+    /// there too (corpus PR 2797, AyJsonReadFromTolerant.al `o-leading-point`; `Assumption::JsonReadFromAlike`).
     #[test]
     fn a_stream_with_a_zero_byte_takes_the_shapes_bc_read_from_one() {
         use ReadInto::{Array, Object, Token, Value};
@@ -324,7 +323,11 @@ mod tests {
                 "{text:?} {into:?}"
             );
         }
-        assert!(matches!(parse_by("{\"a\":.5}", S, Some(Object)), Ok(None)));
+        for (text, into) in [("{\"a\":.5}", Object), ("[,1]", Token)] {
+            clear_hits();
+            assert!(kept(text, S, into), "{text:?}");
+            assert_eq!(take_hits(), [Assumption::JsonReadFromAlike], "{text:?}");
+        }
         for text in ["-0x10\0", "+1\0", "[-0x10]\0"] {
             assert!(matches!(parse_by(text, S, Some(Value)), Ok(None)), "{text:?}");
         }
@@ -332,10 +335,39 @@ mod tests {
             parse_by("[new Date(1)]\0", S, Some(Array)),
             Err(Signal::Unsupported(_))
         ));
-        assert!(matches!(
-            parse_by("[,1]", S, Some(Token)),
-            Err(Signal::Unsupported(_)) | Ok(None)
-        ));
+    }
+
+    /// What `ReadFrom` takes from a text without a zero byte was not measured in a stream with one: that stream keeps the
+    /// answer of its own rule, and `Assumption::JsonReadFromAlike` marks none of its reads.
+    #[test]
+    fn a_stream_with_a_zero_byte_takes_no_shape_of_the_other_texts() {
+        use Reader::ReadFromStream as S;
+        let read = |text: &str| {
+            clear_hits();
+            let answer = parse_by(text, S, Some(ReadInto::Object));
+            (answer, take_hits().contains(&Assumption::JsonReadFromAlike))
+        };
+        for text in [
+            "{\"a\":1,\"a\":2}",
+            "{\"a\":1,\"b\":2,\"a\":3}",
+            "{\"a\":-01.5}",
+            "{\"a\":-01e2}",
+            "{\"a\":-1e400}",
+            "{\"a\":0xffffffffffffffff}",
+        ] {
+            assert!(matches!(read(text), (Ok(Some(_)), true)), "{text:?}");
+            let zero = format!("{text}\0");
+            assert!(matches!(read(&zero), (Err(Signal::Unsupported(_)), false)), "{text:?}");
+        }
+        for text in ["{\"a\":5.e1}", "{\u{a0}\"a\":1}", "{1a:1}", "{a$:1}", "{\"a\":0X10}"] {
+            assert!(matches!(read(text), (Ok(Some(_)), true)), "{text:?}");
+            assert!(matches!(read(&format!("{text}\0")), (Ok(None), false)), "{text:?}");
+        }
+        for (text, written) in [("{\"a\":010}", "{\"a\":8}"), ("{\"a\":010}\0", "{\"a\":10}")] {
+            let mut out = String::new();
+            super::super::write(&read(text).0.unwrap().unwrap(), &mut out).unwrap();
+            assert_eq!(out, written, "{text:?}");
+        }
     }
 
     /// What only a stream with a zero byte takes carries the assumption, also where every zero byte of the text stands in a

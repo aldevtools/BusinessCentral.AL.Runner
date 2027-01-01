@@ -607,11 +607,12 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
 }
 
 // AyHttpHandler.al:PY_ReasonPhrase_2 and _3 (:515-583, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
-// one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). 301, 302 and 304 raise InvalidValue
-// with a text pinned only for 60 characters (PY_ReasonPhrase_1): the code is readable, the text is refused.
+// one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). The codes from 300 to 399 raise the
+// redirect text, every other code that is not accepted the first text, both through the entry `http-mocked-status-refused` (al-runner
+// issue 11355). The text is in the session language.
 #[test]
 fn a_handler_setting_an_invalid_status_raises_invalid_value() {
-    let tests = r#"
+    let tests = r##"
     var NextStatus: Integer;
     [HttpClientHandler]
     procedure StatusHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
@@ -649,16 +650,26 @@ fn a_handler_setting_an_invalid_status_raises_invalid_value() {
     [Test] [HandlerFunctions('StatusHandler')] procedure RedirectText()
     begin
         if TryStatus(302) then Error('no error');
-        Check(GetLastErrorText(), 'x');
-    end;"#;
+        Check(GetLastErrorText(), 'The value ''302'' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted.');
+    end;
+    [Test] [HandlerFunctions('StatusHandler')] procedure CodeNobodyDefines()
+    begin
+        Check(Invalid(399), 'The value ''399'' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted.|InvalidValue');
+        Check(Invalid(425), 'The value ''425'' is not a valid HTTP status code.|InvalidValue');
+    end;
+    [Test] [HandlerFunctions('StatusHandler')] procedure SpanishText()
+    begin
+        GlobalLanguage(1034);
+        if TryStatus(418) then Error('no error');
+        Check(GetLastErrorCode(), 'InvalidValue');
+        Check(GetLastErrorText(), 'El valor "418" no es válido para el código de estado HTTP.');
+    end;"##;
     for bc in ["27.5", "28.5", "29.0"] {
         let got = ay_on(bc, tests);
-        assert_eq!(got[0].1, Outcome::Pass, "{bc}: {got:?}");
-        assert_eq!(got[1].1, Outcome::Pass, "{bc}: {got:?}");
-        assert!(
-            matches!(&got[2].1, Outcome::NotRun(w) if w.contains("not pinned")),
-            "{bc}: {got:?}"
-        );
+        assert_eq!(got.len(), 5);
+        for (name, outcome) in &got {
+            assert_eq!(*outcome, Outcome::Pass, "{bc}: {name}");
+        }
     }
 }
 

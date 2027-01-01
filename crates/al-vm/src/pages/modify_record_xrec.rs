@@ -21,6 +21,25 @@
 //! `records/nested_validate.rs`).
 
 use super::*;
+use al_builtins::record_op::RecordOp;
+
+/// The xRec the save of a page hands the table's triggers.
+pub(crate) struct SavedRowXRec {
+    pub(crate) fields: Vec<Value>,
+    /// A procedure of a table extension that the extension's modify trigger calls on Rec reads it under
+    /// `xrec-ext-triggers-part-caller` (`records/page_insert_xrec.rs` `page_write_proc_xrec`).
+    pub(crate) read_on_rec: bool,
+}
+
+/// The save of a page that runs now, with the address of the Rec it writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageSave {
+    /// The client's save before an action: a duplicate Insert left waiting comes out before that write
+    /// (`Session::before_row_write`).
+    BeforeAction(usize),
+    /// The save at `TestPage.Close()` of the edit such a save left when it failed (`records/own_rolled_back_modify.rs`).
+    LeftEdit(usize),
+}
 
 /// The page's Rec (by address) whose OnModifyRecord runs now, the page object, its OnModifyRecord routine, whether the page is of the
 /// pinned type (ListPlus), and the page's xRec record.
@@ -33,6 +52,28 @@ pub(crate) struct ModifyRecordXRec {
 }
 
 impl Session {
+    /// `Modify(true)` of the page's `rec`, the row the page saves: its triggers get the page's xRec.
+    pub(super) fn modify_saved_row(&mut self, st: &St, rec: &Rec) -> Result<Value, Signal> {
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        // The cells use a stored table: a temporary page keeps the refusal of `XREC_OF_RUNNING_CALL`.
+        let own_page = matches!(page_type, Some(al_ir::PageType::Card | al_ir::PageType::List))
+            && st.borrow().host.is_none()
+            && !rec.borrow().temporary;
+        self.pages.page_xrec = Some(SavedRowXRec {
+            fields: self.page_xrec_fields(st),
+            read_on_rec: own_page || self.linked_list_part(st),
+        });
+        self.pages.stopped_before_any_write = false;
+        let outer = self.pages.page_save;
+        if self.saves_before_action(st) {
+            self.pages.page_save = Some(PageSave::BeforeAction(Rc::as_ptr(rec) as usize));
+        }
+        let modified = self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)]);
+        self.pages.page_save = outer;
+        self.pages.page_xrec = None;
+        modified
+    }
+
     /// Runs the OnModifyRecord trigger call `f` of page `st` with the page's xRec noted for `modify_record_validate_xrec`.
     pub(super) fn with_modify_record_xrec<T>(
         &mut self,
@@ -93,7 +134,7 @@ impl Session {
         )
     }
     /// The page's xRec record, `None` on a page without a source table.
-    fn page_xrec_record(&self, st: &St) -> Option<Rec> {
+    pub(super) fn page_xrec_record(&self, st: &St) -> Option<Rec> {
         if !self.has_source(st) {
             return None;
         }

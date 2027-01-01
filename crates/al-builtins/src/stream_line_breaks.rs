@@ -25,7 +25,7 @@ pub fn line_break_source(v: &mut Value, out_form: bool) -> Result<Option<Vec<u8>
         if !reads_blob {
             return Ok(None);
         }
-        if out_form && (s.pos, s.after_line_break_call) != (0, false) {
+        if out_form && (s.pos.get(), s.after_line_break_call) != (0, false) {
             return unsupported(
                 "Base64Convert.ToBase64(InStream, true, OutStream) on a stream not at position 0 or converted before (not measured)",
             );
@@ -74,17 +74,18 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
         return false;
     };
     let buf = b.borrow();
+    let pos = s.pos.get();
     let made = (s.on_blob_field, s.view.holder_of(b).is_some(), s.created_edits);
     let content = (buf.loaded, buf.file, buf.dotnet_view, buf.dotnet_rewritten);
     let encoding = match s.enc {
         Encoding::MsDos => true,
-        Encoding::Utf8 => (s.pos, out_form, s.after_line_break_call) == (0, false, false),
+        Encoding::Utf8 => (pos, out_form, s.after_line_break_call) == (0, false, false),
         Encoding::Windows | Encoding::Utf16 => false,
     };
     made == (true, true, buf.content_edits)
         && content == (true, false, 0, false)
-        && (s.text_len_pos, s.moved_by_call) == (s.pos, false)
-        && s.pos < buf.bytes.len()
+        && (s.text_len_pos, s.moved_by_call) == (pos, false)
+        && pos < buf.bytes.len()
         && encoding
 }
 
@@ -92,7 +93,7 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
 /// as it follows `ReadText(Text, Length)` (corpus:"STR B64 Blob Stream History"/ToBase64_ReadWithLengthBeforeCall_LineBreaks).
 pub(crate) fn note_read_len(s: &mut InState, from: usize) {
     if s.text_len_pos == from {
-        s.text_len_pos = s.pos;
+        s.text_len_pos = s.pos.get();
     }
 }
 
@@ -142,6 +143,15 @@ pub struct LineBreakHistory {
     pub xml_main_after_stop: Option<Vec<u8>>,
     /// A `WriteTo` stopped where the next write is main's or measured on its own (`stream_after_stop`).
     pub after_stop: Option<Box<crate::stream_after_stop::AfterStop>>,
+    /// Where main's write would have left the position while it stands at [`BlobBuf::xml_position`] and the bytes are the ones main
+    /// writes, with the [`BlobBuf::content_edits`] right after that write (al-builtins `stream_borrowed::to_mains_place`).
+    pub main_end: Option<(u32, u32)>,
+    /// The [`BlobBuf::content_edits`] right after the last XML export, while exports alone wrote the content
+    /// (al-builtins `stream_borrowed::write_export`).
+    pub exports_only: Option<u32>,
+    /// The [`BlobBuf::content_edits`] right after the last write, while only writers the writer matrix measured set the stream's
+    /// position, from an empty buffer on with one OutStream (al-builtins `stream_borrowed::position_measured`).
+    pub measured_place: Option<u32>,
 }
 
 /// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
@@ -206,6 +216,11 @@ impl LineBreakHistory {
         self.xml_main_after_stop = main_after_stop;
     }
 
+    /// Whether a stream was opened on the buffer.
+    pub fn stream_opened(&self) -> bool {
+        self.out_opens + self.in_creates > 0
+    }
+
     /// `CreateOutStream` calls on the buffer.
     pub fn out_opens(&self) -> u32 {
         self.out_opens
@@ -238,6 +253,9 @@ impl LineBreakHistory {
             xml_last,
             xml_main_after_stop,
             after_stop,
+            main_end,
+            exports_only,
+            measured_place,
         } = self;
         for n in [
             base_edits,
@@ -273,6 +291,14 @@ impl LineBreakHistory {
         crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
         crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
         crate::stream_after_stop::put(after_stop.as_deref(), out);
+        crate::value_codec::put_u8(out, u8::from(main_end.is_some()));
+        let (edits, end) = main_end.unwrap_or_default();
+        crate::value_codec::put_u32(out, edits);
+        crate::value_codec::put_u32(out, end);
+        crate::value_codec::put_u8(out, u8::from(exports_only.is_some()));
+        crate::value_codec::put_u32(out, exports_only.unwrap_or_default());
+        crate::value_codec::put_u8(out, u8::from(measured_place.is_some()));
+        crate::value_codec::put_u32(out, measured_place.unwrap_or_default());
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -306,6 +332,18 @@ impl LineBreakHistory {
                 on.then_some(bytes)
             },
             after_stop: crate::stream_after_stop::read(r)?,
+            main_end: {
+                let (on, edits, end) = (r.u8()? == 1, r.u32()?, r.u32()?);
+                on.then_some((edits, end))
+            },
+            exports_only: {
+                let (on, edits) = (r.u8()? == 1, r.u32()?);
+                on.then_some(edits)
+            },
+            measured_place: {
+                let (on, edits) = (r.u8()? == 1, r.u32()?);
+                on.then_some(edits)
+            },
         })
     }
 

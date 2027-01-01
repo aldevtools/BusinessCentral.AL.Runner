@@ -16,8 +16,8 @@
 //! - `decimal-limit-rounds-down`: a value whose 18-digit round-up passes the largest .NET Decimal holds [`MAX18`] with
 //!   its sign: a literal, and the measured sums, products and quotients ([`measured_round_down`]). Every other result
 //!   there keeps main's value.
-//! - `decimal-field-assign-range`: a Decimal past the range of a record Decimal field raises the range error, for the
-//!   writers, record kinds and signs the cells measure (`field_range.rs`).
+//! - `decimal-field-write-range`: a Decimal past the range of a record Decimal field raises the range error at every
+//!   write; the writes the cells measure carry no mark (`field_range.rs`).
 //!
 //! Kept as main gives it: two Decimal literals in one binary expression, which BC folds at full precision before it
 //! keeps 18 digits, as main does (`79228162514264337593543950335.0 - 79228162514264337500000000000.0` is 93543950335 on
@@ -28,9 +28,12 @@ mod exact;
 mod field_range;
 mod triples;
 
-pub use field_range::{FieldWrite, VarStore, field_write_range, past_field_range};
+pub(crate) use field_range::PAST_995;
+pub use field_range::{
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, past_field_range,
+};
 
-use super::{Arith, keep_18_digits, over_18_digits};
+use super::Arith;
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
 use crate::value::Value;
@@ -133,9 +136,28 @@ pub fn held_at_limit(v: &Value) -> bool {
     matches!(v, Value::Decimal(d) if d.abs() == MAX18)
 }
 
+/// Whether `d` has more than 18 significant digits, trailing zeros not counted.
+#[inline]
+pub fn over_18_digits(d: Decimal) -> bool {
+    // A mantissa of at most 18 digits needs no normalize (the hot path of Decimal arithmetic).
+    d.mantissa().unsigned_abs() > 999_999_999_999_999_999
+        && d.normalize().mantissa().unsigned_abs() > 999_999_999_999_999_999
+}
+
+/// A Decimal of more than 18 significant digits rounded at the 18th, half away from zero; a shorter one (trailing zeros
+/// not counted) as it is, with its scale.
+#[inline]
+pub fn keep_18_digits(d: Decimal) -> Decimal {
+    if !over_18_digits(d) {
+        return d;
+    }
+    d.round_sf_with_strategy(18, RoundingStrategy::MidpointAwayFromZero)
+        .unwrap_or(d)
+}
+
 /// Whether `d` has at most 18 significant digits, the trailing zeros of a whole number not counted (`over_18_digits`
 /// counts them: MAX18 has 29 digits for it).
-fn digits_18(d: Decimal) -> bool {
+pub(crate) fn digits_18(d: Decimal) -> bool {
     let mut m = d.mantissa().unsigned_abs();
     while m != 0 && m % 10 == 0 {
         m /= 10;

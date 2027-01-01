@@ -12,11 +12,13 @@ flate2.workspace = true
 crc32fast = "1"
 sha2 = "0.10"
 quick-xml.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 rayon = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
+toml.workspace = true
 tempfile = "3"
 al-testfiles.workspace = true
 al-syntax.workspace = true

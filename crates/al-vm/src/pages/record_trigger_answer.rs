@@ -114,9 +114,11 @@ impl Session {
             let program = &engine.program;
             let object = st.borrow().object as usize;
             let triggers = &page_of(&engine, st).triggers;
-            let routines = &program.objects[object].routines;
-            routines.len() == triggers.len()
-                && routines.iter().all(|r| r.is_trigger && r.field.is_none())
+            let object_code = &program.objects[object];
+            object_code.written_routines().count() == triggers.len()
+                && object_code
+                    .written_routines()
+                    .all(|r| r.is_trigger && r.field.is_none())
                 && triggers
                     .iter()
                     .all(|(_, r)| probe_form(program, object, *r) == Some(form))
@@ -207,11 +209,11 @@ impl Session {
         let engine = self.engine();
         let program = &engine.program;
         let object = st.borrow().object as usize;
-        let routines = &program.objects[object].routines;
+        let routines = program.objects[object].written_routines().count();
         let [(_, r)] = page_of(&engine, st).triggers.as_slice() else {
             return false;
         };
-        routines.len() == 1 && mod_mode_form(program, object, *r)
+        routines == 1 && mod_mode_form(program, object, *r)
     }
 
     /// A Card over a stored table at the top level, without parts, opened by the test, not modal, not a lookup.

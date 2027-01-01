@@ -35,11 +35,13 @@ use crate::transactions::TxModel;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
+use al_builtins::filter::FieldFilter;
 use al_builtins::native::unsupported;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, LibraryValue, RtType, Value};
 use al_builtins::xmlport::{Elem, Node, ReadFailure};
+use al_builtins::xport_view::{self, Restored, ViewStart, XportNote};
 use al_data::{Store, position};
 use al_ir as ir;
 use legacy_guid::Written;
@@ -55,12 +57,17 @@ mod container_tree;
 mod early_end;
 mod einvoice_shapes;
 mod export_xml;
+mod group1_reads;
 mod import_encoding;
 mod import_record;
+mod import_route;
 mod import_view;
 mod import_xml;
 mod legacy_guid;
+mod linked_rows;
 mod linked_view;
+mod namespace_import;
+mod namespace_rule;
 mod pass;
 mod plain_tree;
 mod prefixed_import;
@@ -77,6 +84,7 @@ mod text;
 mod text_attr_export;
 mod text_columns;
 mod text_nested;
+mod text_out;
 mod value;
 mod value_forms;
 mod wraps;
@@ -142,6 +150,8 @@ struct Schema {
     /// Whether `Session::xp_import_prefixed` walked and accepted the document of this import: only then are the elements of a
     /// measured prefixed layout read by their namespace (`Schema::resolves`). Any other document keeps the rules of `import_xml.rs`.
     walked: std::cell::Cell<bool>,
+    /// Whether this run reads the port with its namespace rule or without it (`Session::xp_routed_schema`).
+    route: import_route::Route,
 }
 
 impl Schema {
@@ -151,10 +161,36 @@ impl Schema {
         self.walked.get()
     }
     fn xp(&self) -> &ir::XmlPort {
-        self.engine.program.objects[self.object]
+        let port = self.engine.program.objects[self.object]
             .xmlport
             .as_ref()
-            .expect("checked by Session::xp_schema")
+            .expect("checked by Session::xp_schema");
+        match (&self.route, &port.without_rule) {
+            (import_route::Route::WithoutRule, Some(other)) => other,
+            _ => port,
+        }
+    }
+    /// Constructs no corpus test pins are refused when the port runs, not when it is declared (`ir::XmlPort::run_unsupported`).
+    fn refuse_unpinned(&self, dir: Dir) -> Result<(), Signal> {
+        let xp = self.xp();
+        let of_dir = match dir {
+            Dir::Export => &xp.export_unsupported,
+            Dir::Import => &xp.import_unsupported,
+        };
+        match xp.run_unsupported.first().or(of_dir.first()) {
+            Some(why) => unsupported(format!("XmlPort \"{}\": {why}", self.name())),
+            None => Ok(()),
+        }
+    }
+    /// Marks the assumptions the port rests on. An import by the namespace rule marks that one when it reads the document
+    /// (`Session::xp_import_document`).
+    fn assume(&self, dir: Dir) {
+        let xp = self.xp();
+        for a in &xp.assumes {
+            if dir == Dir::Export || *a != namespace_rule::ASSUMPTION {
+                al_builtins::assumptions::assume(*a);
+            }
+        }
     }
     fn name(&self) -> &str {
         &self.engine.program.objects[self.object].name
@@ -299,6 +335,7 @@ impl Session {
             engine: self.engine.clone(),
             object,
             walked: std::cell::Cell::new(false),
+            route: import_route::Route::Port,
         };
         match &schema.engine.program.objects[object].xmlport {
             Some(xp) => match xp.unsupported.first() {
@@ -387,6 +424,9 @@ impl Session {
         t.adhoc = v.adhoc.clone();
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
+        drop(t);
+        self.xp_last_starts
+            .retain(|(w, _)| !std::ptr::eq(w.as_ptr(), Rc::as_ptr(&target)));
         Ok(())
     }
 
@@ -424,7 +464,7 @@ impl Session {
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
-        let schema = self.xp_schema(inst)?;
+        let schema = self.xp_routed_schema(inst, dir)?;
         // corpus:"Probe XmlPort Contracts"/XmlPort_WrongDirection_Throws
         match (dir, schema.xp().direction) {
             (Dir::Import, ir::XmlDirection::Export) => {
@@ -441,24 +481,12 @@ impl Session {
             }
             _ => {}
         }
-        // Constructs no corpus test pins are refused when the port runs, not when it is declared
-        // (`ir::XmlPort::run_unsupported`).
-        if let Some(why) = schema.xp().run_unsupported.first() {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
-        if let (Dir::Export, Some(why)) = (dir, schema.xp().export_unsupported.first()) {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
-        if let (Dir::Import, Some(why)) = (dir, schema.xp().import_unsupported.first()) {
-            return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
-        }
+        schema.refuse_unpinned(dir)?;
         if dir == Dir::Export && !static_form {
             root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
         schema.engine.tables.mark(schema.object);
-        for a in &schema.xp().assumes {
-            al_builtins::assumptions::assume(*a);
-        }
+        schema.assume(dir);
         // ADR-062: an export reads its table elements with the xmlport's own Permissions (corpus:"LT Y24 Perm Object Reads" Y24_P16_*).
         if dir == Dir::Export && self.permission_checks() {
             let mut tables = Vec::new();
@@ -552,6 +580,11 @@ impl Session {
                 .push((13, if dir == Dir::Import { "1" } else { "0" }.to_string()));
         };
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
+        // The view every pass of a linked nested table element starts from is the one before OnPreXmlPort (`xp_linked_views`).
+        let linked = match dir {
+            Dir::Export => self.xp_linked_views(inst, &schema)?,
+            Dir::Import => Vec::new(),
+        };
         if let Some(r) = pre {
             mark(inst);
             self.xp_run_pre_trigger(inst, &schema, r)?;
@@ -587,7 +620,7 @@ impl Session {
         }
         Self::xp_clear_flow(inst);
         let run = match dir {
-            Dir::Export => self.xp_export(inst, &schema, ret_used),
+            Dir::Export => self.xp_export(inst, &schema, ret_used, &linked),
             Dir::Import => self.xp_import(inst, &schema, ret_used, static_form),
         };
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_STOPPED);
@@ -685,17 +718,9 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
-/// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
-/// the caller's.
-const XP_LINK_GROUP: i32 = 4;
-
-/// The filter group of the link of linked element `n` where it is ANDed with the passed record's filters: below a measured
-/// root-with-lines element (`xp_link_filter`). `None`: the link replaces the filter of the record's current group.
-fn link_group(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
-    n.link_node
-        .filter(|&l| shape::zero_once_root_with_lines(schema, l))
-        .map(|_| XP_LINK_GROUP)
-}
+/// The filter group of the link of a nested table element (`pass::linked_below`): BC's Link group, apart from the view's group
+/// and the caller's.
+const XP_LINK_GROUP: i32 = al_builtins::xport_view::LINK_GROUP;
 
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;

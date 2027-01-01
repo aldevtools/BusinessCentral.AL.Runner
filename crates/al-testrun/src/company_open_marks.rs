@@ -3,7 +3,8 @@
 //! (`InstallFacts::assumed`, al-vm `Session::take_company_open_marks`); a mark that every test of the codeunit carried for it marked
 //! the whole run. What a test can see of the step is what the step wrote: the rows of a table it changed, the globals of a
 //! SingleInstance codeunit it changed. So a step that read a marked table gives its marks to the tests that see its writes
-//! ([`Followed::finish`]: `CompanyOpenWrites::company_open_marks`, carried like the held login's marks). One owner for the
+//! ([`Followed::finish`]: `CompanyOpenWrites::company_open_marks`, carried like the held login's marks), and so does a step
+//! whose place in the order rests on an assumption ([`crate::open_order_apps::OpenOrder::marks`]). One owner for the
 //! state the step wrote: [`Followed`]. Entry points: [`Followed::begin`], [`Followed::end`], [`Followed::finish`].
 //!
 //! The install session runs the same subscribers of the other apps before an app's per-company install code, and what they
@@ -36,24 +37,30 @@ pub(crate) struct Followed {
 pub(crate) struct StepStart {
     stamp: LeftStamp,
     counter: u64,
+    /// What the step's writes carry whatever it reads.
+    marks: HitBits,
 }
 
 impl Followed {
-    /// Before a step. `None` when no read of a row can mark: no step has marks to carry.
-    pub fn begin(session: &mut Session) -> Option<StepStart> {
+    /// Before a step whose place in the order has `marks` ([`crate::open_order_apps::OpenOrder::marks`]). `None` when it has
+    /// none and no read of a row can mark: the step has no marks to carry.
+    pub fn begin(session: &mut Session, marks: HitBits) -> Option<StepStart> {
         session.take_company_open_marks();
-        session.rows_are_assumed().then(|| StepStart {
+        (marks != HitBits::EMPTY || session.rows_are_assumed()).then(|| StepStart {
+            marks,
             stamp: session.left_stamp(),
             counter: session.store_mut().change_counter(),
         })
     }
 
-    /// After a step that began with `start`: when it read a marked table, what it wrote carries the marks.
+    /// After a step that began with `start`: what it wrote carries the marks of its place and of the marked tables it read.
     pub fn end(&mut self, session: &mut Session, start: Option<StepStart>) {
-        let marks = session.take_company_open_marks();
-        let Some(start) = start.filter(|_| marks != HitBits::EMPTY) else {
+        let read = session.take_company_open_marks();
+        let Some(start) = start else { return };
+        let marks = read | start.marks;
+        if marks == HitBits::EMPTY {
             return;
-        };
+        }
         let after = session.left_stamp();
         let change = start.stamp.changed(&after);
         self.unfollowed |=

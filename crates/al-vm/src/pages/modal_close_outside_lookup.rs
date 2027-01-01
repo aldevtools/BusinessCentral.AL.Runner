@@ -28,7 +28,7 @@ pub(in crate::pages) const PAGE_TYPES: [&str; 5] = ["card", "document", "list", 
 /// `LookupMode(false)`) or in it (`LookupMode(true)`); the static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` (a record
 /// and no field) as a statement, or with its result used (a lookup the platform opens). The table's lookup page
 /// (`Page.RunModal(0)`) and a field argument keep the earlier answer.
-fn run_form_measured(s: &PageState) -> bool {
+pub(super) fn run_form_measured(s: &PageState) -> bool {
     match (s.modal_run, s.lookup, s.lookup_kind) {
         (ModalRun::Variable, false, LookupKind::None | LookupKind::Variable)
         | (ModalRun::Variable, true, LookupKind::Variable) => true,
@@ -116,18 +116,15 @@ impl Session {
             && std::iter::once(st).chain(parts).any(|page| self.runs_close_code(page))
     }
 
-    /// Whether the earlier path closes `parts` in another order than last first: two or more of them run close code and
-    /// `no_source_host_part_close_order` leaves them declared first or refuses.
-    fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
+    /// Whether the earlier path closes `parts` in another order than `ordered`, their measured order: two or more of them
+    /// run close code and `no_source_host_part_close_order` refuses or orders them otherwise.
+    pub(super) fn main_close_order_differs(&self, st: &St, parts: &[St], ordered: &[St]) -> bool {
         if parts.iter().filter(|p| self.runs_close_code(p)).count() < 2 {
             return false;
         }
         let mut main = parts.to_vec();
         self.no_source_host_part_close_order(st, &mut main).is_err()
-            || !main
-                .iter()
-                .zip(parts.iter().rev())
-                .all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
+            || !main.iter().zip(ordered).all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
     }
 
     /// Runs the walk through `close_with` and gives the error RunModal raises in place of the handler's. The assumption is
@@ -149,7 +146,10 @@ impl Session {
             || !std::iter::once(st)
                 .chain(parts)
                 .any(|page| self.declares(page, "onqueryclosepage"))
-            || self.main_close_order_not_last_first(st, parts);
+            || {
+                let last_first: Vec<St> = parts.iter().rev().cloned().collect();
+                self.main_close_order_differs(st, parts, &last_first)
+            };
         let assume_pinned = || {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
         };
@@ -181,17 +181,12 @@ impl Session {
 
     /// The walk itself (the module header), `parts` in layout order and `action` the page's own close action. `false`: the
     /// page stays open (a refusal, or an error of query-close code).
-    pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: i32) -> Result<bool, Signal> {
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let none = members.iter().position(|m| m == "None").unwrap_or(0) as i32;
+    pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: &str) -> Result<bool, Signal> {
         let pages: Vec<&St> = parts.iter().rev().chain(std::iter::once(st)).collect();
         let pending_before = self.deferred_insert_is_duplicate_key();
         for (i, page) in pages.iter().enumerate() {
             let is_host = i == parts.len();
-            let action = Value::Option(if is_host { action } else { none }, members.clone());
+            let action = crate::pages::platform_close::action_value(if is_host { action } else { "None" });
             match self.ask_one_page(page, action) {
                 Ok(true) => {}
                 Ok(false) if is_host => {
@@ -278,10 +273,10 @@ impl Session {
 }
 
 /// The text the closing error holds for `Error('')` in close code.
-const EMPTY_ERROR_TEXT: &str =
+pub(super) const EMPTY_ERROR_TEXT: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
 /// `Error('')`.
-fn is_empty_error(e: &AlError) -> bool {
+pub(super) fn is_empty_error(e: &AlError) -> bool {
     e.message.is_empty() && e.code == "Dialog"
 }

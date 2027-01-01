@@ -4,6 +4,7 @@
 //!   (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead, corpus:"LT PnA Q OpenRead"/CloseSetRangeReopen).
 //! - After the last row it runs again (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead,
 //!   corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow).
+//!   A save that succeeded ended the rows, so an `Open` after it runs again too (assumption `query-save-ends-open-rows`).
 //! - While rows are left it starts over: the query is as after a first `Open`, and every call after it takes the path it
 //!   takes then. Measured right after that second `Open`: Read, a column read, a third Open, Close, SetFilter and Open
 //!   (codeunit "QRY Reopen Rows Left Tests"), SetRange and Open
@@ -50,7 +51,12 @@ impl Session {
     ) -> Result<Option<RowsLeft>, Signal> {
         let over = match qs.borrow().run.as_ref().filter(|r| r.started) {
             None => return Ok(None),
-            Some(run) => run.filters_changed || (run.current.is_none() && run.next >= run.rows.len()),
+            Some(run) => {
+                if run.ended_by_save {
+                    assume(Assumption::QuerySaveEndsOpenRows);
+                }
+                qs.borrow().changed_while_open || (run.current.is_none() && run.next >= run.rows.len())
+            }
         };
         if over {
             qs.borrow_mut().run = None;
@@ -62,6 +68,9 @@ impl Session {
             }
             assume(Assumption::QueryReopenRowsLeft);
         }
+        if let Some(run) = qs.borrow_mut().run.as_mut() {
+            run.reopening = true;
+        }
         Ok(Some(RowsLeft {
             changes: self.store.change_counter(),
             ended: self.tx.ended,
@@ -71,9 +80,11 @@ impl Session {
 
     /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
     /// one pinned changes a variable of the query, and the probe has ones that call SetRange, SetFilter or TopNumberOfRows with
-    /// a value. One that calls another method of the query or reads its column refuses here.
+    /// a value. One that calls another method of the query refuses here. A column read raises instead, and
+    /// `reopening_trigger_ended` refuses after the trigger. A save runs the trigger on an open query too: that is
+    /// `query_opening`.
     pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
-        if q.in_before_open && q.run.as_ref().is_some_and(|r| r.started) {
+        if q.in_before_open && q.run.as_ref().is_some_and(|r| r.reopening) {
             if matches!(what, "SetRange" | "SetFilter" | "TopNumberOfRows") {
                 assume(Assumption::QueryReopenRowsLeft);
                 return Ok(());

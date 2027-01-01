@@ -157,6 +157,8 @@ impl PlainFilterExpr {
                 PlainFilterExpr::UnpinnedMatch(Box::new(PlainFilterExpr::of(i)?), t.clone())
             }
             FilterExpr::UnpinnedText(i) => PlainFilterExpr::UnpinnedText(Box::new(PlainFilterExpr::of(i)?)),
+            // A condition of one query read, never in an image.
+            FilterExpr::TrimmedIn(_) => return None,
         })
     }
 

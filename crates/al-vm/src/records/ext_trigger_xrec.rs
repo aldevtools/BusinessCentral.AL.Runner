@@ -183,6 +183,25 @@ impl ExtXrecMiss {
         }
     }
 
+    /// Whether `why` names a fact that is none of the xRec a procedure called on Rec in an insert or delete trigger, or a Validate
+    /// its code nests, reads: Rec at the call. The statement runs in a TryFunction or on a RecordRef, on a record with marks, with a
+    /// filter in a filter group or on a key that is not declared or descending, or a record method ran on Rec since the call (BC
+    /// 28.5, every insert and delete trigger; assumption `xrec-innermost-operation`). [`Self::NotAlStatement`] is a RecordRef or an XmlPort
+    /// import here: the rule does not answer for the others (`OpFacts::xrec_at_call`).
+    pub(super) fn operation_measured(why: &str) -> bool {
+        why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+            || [
+                Self::NotAlStatement,
+                Self::InTryFunction,
+                Self::Marks,
+                Self::KeyOrder,
+                Self::Filters,
+                Self::RecTouched,
+            ]
+            .iter()
+            .any(|m| m.mark() == why)
+    }
+
     /// Whether `why` is the mark of one of the facts.
     pub(crate) fn is_mark(why: &str) -> bool {
         Self::ALL.iter().any(|m| m.mark() == why)
@@ -198,6 +217,7 @@ pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
     ExtXrecMiss::is_mark(why)
         || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
         || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
+        || why == super::page_insert_xrec::XREC_OF_PART_INSERT
         || why == crate::crm::XREC_OF_CRM_TRIGGER
 }
 
@@ -239,7 +259,7 @@ fn table_code_names_xrec(program: &al_ir::Program, table: usize) -> bool {
         objects[o].routines.iter().any(|routine| {
             let mut found = false;
             al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {
-                found |= crate::pages::validate_xrec::expr_names_xrec(x, own_slot, base_slot);
+                found |= crate::pages::validate_xrec::expr_names_slot(x, own_slot, base_slot);
             });
             found
         })
@@ -260,7 +280,7 @@ fn view_as_measured(r: &RecordState) -> bool {
 
 impl Session {
     /// [`table_code_names_xrec`] of table object `table`, computed once per table.
-    pub(super) fn table_code_names_xrec(&self, table: usize) -> bool {
+    pub(crate) fn table_code_names_xrec(&self, table: usize) -> bool {
         let program = &self.engine.program;
         *self.engine.table_facts[table]
             .xrec_named
@@ -424,7 +444,11 @@ impl Session {
             .find_map(|(_, x)| match x.borrow().unpinned_buffer {
                 Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
                 Some(crate::crm::XREC_OF_CRM_TRIGGER) => Some(crate::crm::XREC_OF_CRM_TRIGGER),
-                Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
+                Some(w)
+                    if w == served
+                        || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT
+                        || w == super::page_insert_xrec::XREC_OF_PART_INSERT =>
+                {
                     Some(ExtXrecMiss::ProcOfTrigger.mark())
                 }
                 // A Validate holds the xRec of a card's insert trigger (`lend_card_xrec` took its mark off): the trigger

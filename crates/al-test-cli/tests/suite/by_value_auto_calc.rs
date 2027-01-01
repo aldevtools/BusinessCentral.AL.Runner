@@ -279,7 +279,7 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure MarkedOnly_Refused()
+    procedure MarkedOnly_Flagged()
     var
         Head: Record "BA Head";
     begin
@@ -288,7 +288,8 @@ codeunit 50185 "BA Test"
         Head.Mark(true);
         Head.MarkedOnly(true);
         Head.SetAutoCalcFields("Line Total");
-        Expect(Callee.Describe(Head), '');
+        // Measured on a local server of the 28 series; not asserted in the corpus.
+        Expect(Callee.Describe(Head), 'no=H1 total=0 f={} n=3 last=H3 lastTotal=0');
     end;
 
     [Test]
@@ -419,7 +420,7 @@ codeunit 50185 "BA Test"
         exit(Format(H."Max Amount", 0, 9));
     end;
 
-    // One to three fields are measured; four are refused.
+    // The number of fields is no fact: one to five are measured.
     [Test]
     procedure ThreeFields_Filter_Flagged()
     var
@@ -432,14 +433,15 @@ codeunit 50185 "BA Test"
     end;
 
     [Test]
-    procedure FourFields_Filter_Refused()
+    procedure FourFields_Filter_Flagged()
     var
         Head: Record "BA Head";
     begin
         Seed();
         Head.SetRange(Kind, 'A');
         Head.SetAutoCalcFields("Line Total", "Line Count", "Max Amount", "Total Again");
-        Expect(Callee.Describe(Head), '');
+        // Measured on a local server of the 28 series; not asserted in the corpus.
+        Expect(Callee.Describe(Head), 'no= total=0 f={} n=3 last=H3 lastTotal=0');
     end;
 
     [Test]
@@ -465,7 +467,7 @@ fn a_by_value_copy_drops_the_callers_set_auto_calc_fields_in_the_measured_shapes
         ("TableProcOtherTable_SecondaryKey_NoFilter_Flagged", PASS, true),
         ("TableProcOwnRec_Filter_Flagged", PASS, true),
         ("AdHocKey_Refused", VIEW_REFUSED, false),
-        ("MarkedOnly_Refused", VIEW_REFUSED, false),
+        ("MarkedOnly_Flagged", PASS, true),
         ("Group4Filter_Refused", VIEW_REFUSED, false),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
         ("GetOfCopy_Flagged", PASS, true),
@@ -478,7 +480,7 @@ fn a_by_value_copy_drops_the_callers_set_auto_calc_fields_in_the_measured_shapes
         ("MaxField_Filter_Flagged", PASS, true),
         ("MaxField_NoFilter_Flagged", PASS, true),
         ("ThreeFields_Filter_Flagged", PASS, true),
-        ("FourFields_Filter_Refused", VIEW_REFUSED, false),
+        ("FourFields_Filter_Flagged", PASS, true),
         ("TwoFields_Filter_Flagged", PASS, true),
     ];
     check(&o, &want);
