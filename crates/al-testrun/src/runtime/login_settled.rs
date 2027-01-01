@@ -26,8 +26,9 @@
 //! alike. A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
 //! `partner_login::raise`: the codeunit is not run.
 //!
-//! A login that reads the row version counter (`Database.LastUsedRowVersion`) is not settled either: other work on BC
-//! moves it, which is no data here.
+//! Any of these logins that reads or changes other state of the session or the server (the row version counter, scheduled
+//! tasks, the encryption key, the media store, a DotNet member, ...) is not settled either: that state is neither compared
+//! nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
 //! here meets; code that computes the id of an earlier session, or reads it from the platform table Session Event, and asks
@@ -265,7 +266,7 @@ impl Before {
             return Err(not_run());
         };
         let (installed, at, key) = *installed;
-        if session.login_read_row_version() {
+        if session.login_touched_other().is_some() {
             return Err(not_run());
         }
         let run = || run_others(&installed, at, &login);
@@ -306,6 +307,9 @@ fn run_others(
     let (mut read, mut shared) = (Vec::new(), true);
     let mut run = |data: &Baseline, other| {
         let (session, _) = login(data, &LoginAs { other, at })?;
+        if session.login_touched_other().is_some() {
+            return None;
+        }
         read.push(TextsRead::now(session.resource_reads(), &session.engine));
         shared &= !session.test_object_was_read();
         Some(session)

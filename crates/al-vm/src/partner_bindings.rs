@@ -149,6 +149,7 @@ impl Session {
     /// the manual bindings live now are the ones the login left, those at `partner` by a partner app's subscriber and the
     /// others by Microsoft's code ([`Session::only_login_bindings`]).
     pub fn note_login_end(&mut self, partner: &[PartnerBindingPlace]) {
+        self.end_login_touched();
         let live: Vec<_> = self.live_binding_instances().cloned().collect();
         (self.events.login_bindings, self.events.partner_bindings) = Default::default();
         for (place, instance) in live.into_iter().enumerate() {

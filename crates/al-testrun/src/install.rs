@@ -2044,6 +2044,7 @@ fn own_login(
 /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
 /// application areas) does not run here, as before. Without the codeunit, or in a session without a client, nothing changes.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
+    session.watch_login_touched();
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers
     // GuiAllowed with false is assumed (`no-client-session`): the session marks its WorkDate reads when there is login
     // code that a session with a client would have run.

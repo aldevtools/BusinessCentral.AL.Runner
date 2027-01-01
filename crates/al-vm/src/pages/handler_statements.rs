@@ -60,6 +60,7 @@ impl Session {
     #[inline]
     pub(crate) fn note_builtin_call(&mut self, id: Option<BuiltinId>) {
         self.note_early_stored_call(id);
+        self.events.event_stats.login_touched.note_builtin(id);
         if let Some(run) = &mut self.pages.handler_run {
             run.other_call |= !id.is_some_and(measured_call);
         }

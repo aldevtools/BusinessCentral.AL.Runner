@@ -23,6 +23,7 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
             [IntegrationEvent(false, false)] local procedure OnProbe(var Hits: Text) begin end; }}
         codeunit 60902 Holder {{ SingleInstance = true; var Sub: Codeunit Sub;
             procedure Bind() begin BindSubscription(Sub); end; }}
+        codeunit 60904 Fails {{ trigger OnRun() begin Error('later'); end; }}
         codeunit 60903 DepLogin {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L()
@@ -256,6 +257,49 @@ fn a_login_that_reads_the_last_used_row_version() {
         "IsolatedStorage.Set('V', Format(Database.LastUsedRowVersion()));",
         "",
     ));
+}
+
+// The test session's own login does not read it, the logins after an earlier one do (review round 5).
+#[test]
+fn a_later_login_that_reads_the_last_used_row_version() {
+    let login = by_flag(
+        "IsolatedStorage.Set('Stage', 'new');",
+        "if Database.LastUsedRowVersion() > 1000000000 then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');",
+    );
+    assert_not_run(&run(&login, ""));
+}
+
+// State of the server that no login here hands on to the next one, so each of them finds it as the first did (review
+// round 5): the scheduled tasks, the encryption key, the media store.
+#[test]
+fn a_login_that_uses_state_outside_the_data() {
+    let stage = |ready: &str| {
+        format!("if {ready} then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');")
+    };
+    for login in [
+        format!(
+            "{} if EncryptionKeyExists() then DeleteEncryptionKey();",
+            stage("not EncryptionKeyExists()")
+        ),
+        format!(
+            "{} TaskScheduler.CreateTask(60900, 0);",
+            stage("TaskScheduler.TaskExists(CreateGuid())")
+        ),
+        stage("TaskScheduler.CanCreateTask()"),
+        stage("Media.FindOrphans().Count() > 0"),
+        stage("MediaSet.FindOrphans().Count() > 0"),
+        stage("Random(10) > 20"),
+        "IsolatedStorage.Set('Stage', 'new'); Session.ApplicationArea('#Later');".to_string(),
+    ] {
+        assert_not_run(&run(&login, ""));
+    }
+}
+
+// The last error a later login leaves is not the test session's.
+#[test]
+fn a_last_error_only_a_later_login_leaves() {
+    let login = by_flag("", "if not Codeunit.Run(60904) then;");
+    assert_not_run(&run(&login, "T := GetLastErrorText();"));
 }
 
 // What a login stores of its own session, and a row it makes only once, do not depend on the logins before it.

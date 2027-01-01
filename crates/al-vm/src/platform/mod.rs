@@ -122,6 +122,7 @@ pub(crate) struct EventStats {
     pub install_scope: std::cell::Cell<bool>,
     /// The session id of the dependency install that runs (`Session::set_dependency_install_session`, its one writer).
     pub dependency_install: std::cell::Cell<Option<i32>>,
+    pub login_touched: crate::login_touched::LoginTouched,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -534,6 +535,7 @@ impl Providers {
 
     fn kind(&self, t: &TableDef) -> Virtual {
         let kind = self.served[t.object as usize].expect("serves() was true");
+        self.events.login_touched.note_table(kind);
         api_web_service::as_served(kind, self.events.install_scope.get())
     }
 
