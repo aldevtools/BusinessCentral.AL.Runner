@@ -1,0 +1,5 @@
+# gate: al-builtins/src/formatstr/filler.rs, number and moment; al-builtins/src/sysenum.rs, ordinals_hidden
+Value	cells	DecPos|DecNeg|DecBig|IntPos|IntNeg|IntZero|BigInt|Date|Time
+FormatString	rule
+OptionSource	rule
+OptionElementErrorText	no-shape	the text of the error a raising element gives on an option is not changed by either gate
