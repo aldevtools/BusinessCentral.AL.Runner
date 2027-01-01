@@ -1,4 +1,4 @@
-// Cells of frozen_page_update.rs: pages A, I, G, L of corpus PR 3253, and D, E, F, H beside them (no cell).
+// Cells of frozen_page_update.rs: pages A, I, G, L of corpus PR 3253, and D, E, F, H, K, M, X beside them (no cell).
 table 50120 "FU Row"
 {
     fields { field(1; "No."; Integer) { } field(2; Status; Text[30]) { } field(3; Grp; Integer) { } }
@@ -43,6 +43,7 @@ codeunit 50120 "FU Log"
         Add('u');
         if Md = 'cD' then Rec.Delete(true) else Rec.Status := 'd';
     end;
+    procedure Turn(var Rec: Record "FU Row") begin Rec.SetCurrentKey(Grp); end;
     procedure Saves(): Boolean begin exit(ActN = 'S'); end;
     procedure Updates(): Boolean begin exit(ActN = 'U'); end;
     procedure Result(): Text
@@ -194,10 +195,119 @@ page 50128 "FU J"
     trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
     trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
 }
+// "FU G" with a procedure that sets an order on Rec.
+page 50129 "FU K"
+{
+    PageType = List; SourceTable = "FU Row"; SourceTableTemporary = true; ModifyAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+        field(No; Rec."No.") { }
+        field(Status; Rec.Status) { }
+        field(DD; 'dd') { trigger OnDrillDown() begin L.First_(Rec); end; }
+        field(DD2; 'dd2') { trigger OnDrillDown() begin L.Second(Rec); if L.Updates() then CurrPage.Update(); L.Add('v' + Format(Rec."No.") + Rec.Status); end; }
+    } } }
+    var L: Codeunit "FU Log";
+    procedure Sort() begin L.Turn(Rec); end;
+    trigger OnOpenPage() begin L.Fill(Rec); end;
+    trigger OnAfterGetRecord() begin L.Add('gr' + Format(Rec."No.")); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
+    trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
+}
+// "FU G" with a procedure that sets an order on another record.
+page 50130 "FU M"
+{
+    PageType = List; SourceTable = "FU Row"; SourceTableTemporary = true; ModifyAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+        field(No; Rec."No.") { }
+        field(Status; Rec.Status) { }
+        field(DD; 'dd') { trigger OnDrillDown() begin L.First_(Rec); end; }
+        field(DD2; 'dd2') { trigger OnDrillDown() begin L.Second(Rec); if L.Updates() then CurrPage.Update(); L.Add('v' + Format(Rec."No.") + Rec.Status); end; }
+    } } }
+    var L: Codeunit "FU Log";
+    procedure Sort() var R: Record "FU Row"; begin L.Turn(R); end;
+    trigger OnOpenPage() begin L.Fill(Rec); end;
+    trigger OnAfterGetRecord() begin L.Add('gr' + Format(Rec."No.")); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
+    trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
+}
+// "FU G", which can call CurrPage.SaveRecord, with an extension.
+page 50131 "FU X"
+{
+    PageType = List; SourceTable = "FU Row"; SourceTableTemporary = true; ModifyAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+        field(No; Rec."No.") { }
+        field(Status; Rec.Status) { }
+        field(DD; 'dd') { trigger OnDrillDown() begin L.First_(Rec); end; }
+        field(DD2; 'dd2') { trigger OnDrillDown() begin L.Second(Rec); if L.Saves() then CurrPage.SaveRecord(); if L.Updates() then CurrPage.Update(); L.Add('v' + Format(Rec."No.") + Rec.Status); end; }
+    } } }
+    var L: Codeunit "FU Log";
+    trigger OnOpenPage() begin L.Fill(Rec); end;
+    trigger OnAfterGetRecord() begin L.Add('gr' + Format(Rec."No.")); end;
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin L.Add('qc' + Format(Rec."No.")); exit(true); end;
+    trigger OnClosePage() begin L.Add('cl' + Format(Rec."No.")); end;
+}
+pageextension 50131 "FU X Ext" extends "FU X"
+{
+    actions { addlast(Processing) { action(Act) { trigger OnAction() begin end; } } }
+}
 codeunit 50121 "FU Tests"
 {
     Subtype = Test;
     var L: Codeunit "FU Log";
+
+    [Test] procedure K_cA_U_N() begin K(); end;
+    [Test] procedure M_cA_U_N() begin M(); end;
+    [Test] procedure X_cA_U_N() begin X(); end;
+
+    local procedure K()
+    var P: TestPage "FU K"; I: Integer;
+    begin
+        L.Start('cA', 'U', false);
+        P.OpenView(); P.Next(); P.DD.Drilldown(); Commit();
+        asserterror begin L.B(P.Next()); Step(); end;
+        L.After(); L.Cut();
+        asserterror begin P.DD2.Drilldown(); Step(); end;
+        L.After();
+        for I := 1 to 2 do begin
+            L.Add('/');
+            asserterror begin L.B(P.Next()); L.Add(P.No.Value() + P.Status.Value()); Step(); end;
+            L.After();
+        end;
+        Done();
+    end;
+
+    local procedure M()
+    var P: TestPage "FU M"; I: Integer;
+    begin
+        L.Start('cA', 'U', false);
+        P.OpenView(); P.Next(); P.DD.Drilldown(); Commit();
+        asserterror begin L.B(P.Next()); Step(); end;
+        L.After(); L.Cut();
+        asserterror begin P.DD2.Drilldown(); Step(); end;
+        L.After();
+        for I := 1 to 2 do begin
+            L.Add('/');
+            asserterror begin L.B(P.Next()); L.Add(P.No.Value() + P.Status.Value()); Step(); end;
+            L.After();
+        end;
+        Done();
+    end;
+
+    local procedure X()
+    var P: TestPage "FU X"; I: Integer;
+    begin
+        L.Start('cA', 'U', false);
+        P.OpenView(); P.Next(); P.DD.Drilldown(); Commit();
+        asserterror begin L.B(P.Next()); Step(); end;
+        L.After(); L.Cut();
+        asserterror begin P.DD2.Drilldown(); Step(); end;
+        L.After();
+        for I := 1 to 2 do begin
+            L.Add('/');
+            asserterror begin L.B(P.Next()); L.Add(P.No.Value() + P.Status.Value()); Step(); end;
+            L.After();
+        end;
+        Done();
+    end;
 
     [Test] procedure G_cA_U_N() begin G('cA', 'U', 'N,N,C'); end;
     [Test] procedure G_cA_U_GO() begin G('cA', 'U', 'GO,N,C'); end;
@@ -214,6 +324,8 @@ codeunit 50121 "FU Tests"
     [Test] procedure F_U_N() begin F('N,C'); end;
     [Test] procedure H_DU_GO() begin H('GO,C'); end;
     [Test] procedure D_Z_U_N() begin DZ(); end;
+    [Test] procedure G_cA_S_KG() begin G('cA', 'S', 'KG,N,C'); end;
+    [Test] procedure G_cA_KG() begin G('cA', '', 'KG,N,C'); end;
 
     // Ascending turns the database list before the drill-down asks for the Update.
     local procedure DZ()
@@ -267,6 +379,7 @@ codeunit 50121 "FU Tests"
                     'N': L.B(P.Next());
                     'P': L.B(P.Previous());
                     'SX': P.Filter.SetFilter("No.", '3..4');
+                    'KG': P.Filter.SetCurrentKey(Grp);
                     'GO': P.Go.Invoke();
                     'AE': P.DN.AssistEdit();
                     'OK': P.OK().Invoke();

@@ -633,13 +633,15 @@ fn a_page_that_refuses_the_save_stays_at_every_move() {
 }
 
 /// Cells H6_L09_Held_Action, H6_L09_Refused_Action, CR_Held_X, CR_Held_FILX, CR_Refused_SV: the action does not run, the
-/// filter is not set, a typed value is dropped at Close.
+/// filter is not set, a typed value is dropped at Close. The action is on the page itself, as in the cells: a page that calls
+/// CurrPage.SaveRecord and has an extension does not freeze (`freeze_measured`).
 #[test]
 fn a_page_that_refuses_the_save_skips_an_action_and_a_filter() {
-    let action = "pageextension 50111 \"SV PX\" extends \"SV P\" { actions { addlast(Processing) { action(Act) { \
-        trigger OnAction() var L: Codeunit \"SV Log\"; begin L.Add('ACT'); end; } } } }";
+    let action = "actions { area(Processing) { action(Act) { trigger OnAction() var L: Codeunit \"SV Log\"; \
+        begin L.Add('ACT'); end; } } } trigger OnOpenPage()";
     for page_type in ["List", "Card"] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", action);
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        let page = page.replacen("trigger OnOpenPage()", action, 1);
         for step in ["P.Act.Invoke();", "P.Filter.SetFilter(\"No.\", '2..3');"] {
             let body = format!(
                 "var P: TestPage \"SV P\"; begin ClearLastError(); L.Start('MODIFY'); P.OpenView(); P.Status.DrillDown(); {step} \

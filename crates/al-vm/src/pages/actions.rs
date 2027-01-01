@@ -2173,7 +2173,7 @@ impl Session {
         read_first: bool,
     ) -> Result<(), Signal> {
         let walked_past = !st.borrow().window.from_start;
-        let ok = self.list_read_runs_get_record(st) && self.reads_again_from_row_held(st, rec, key)?;
+        let ok = self.declares(st, "onaftergetrecord") && self.reads_again_from_row_held(st, rec, key)?;
         if !ok {
             // Other shapes are not pinned: the refresh alone stays (docs/probes-needed.md).
             return Ok(());

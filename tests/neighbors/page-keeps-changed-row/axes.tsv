@@ -51,7 +51,7 @@ frozen update key	no-shape	the gate does not read the key of the source table
 frozen update open mode	rule
 frozen update app	no-shape	BC does not tell the app of the page apart (CLAUDE.md rule 3)
 frozen update OnModifyRecord	no-shape	the gate runs the OnModifyRecord of the page or an extension and reads no fact of it
-frozen update OnAfterGetCurrRecord	no-shape	only is_list_with_get_record_alone reads it, and such a List keeps the answer of a page without this rule
+frozen update OnAfterGetCurrRecord	no-shape	only freeze_measured reads it, and a page that has it and can save or update keeps the answer of a page without this rule
 frozen update SetAscending	no-shape	the gate reads the order the record has, not the call that set it (order of rows)
 frozen update filter before the freeze	no-shape	the gate does not read the filters of the page
 frozen update TestPage.Edit or View after the refusal	no-shape	BC crashes there, no answer is known and the step runs on the frozen page

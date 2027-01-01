@@ -258,7 +258,7 @@ impl Session {
             return self.step_on_refused_row(st, op, recv, args);
         }
         // Last on a list longer than one load reads the last rows first, in an order that is not built: main's refusal stays.
-        if m == PageMethod::Last && self.is_list_with_get_record_alone(st) {
+        if m == PageMethod::Last && self.is_list_page(st) {
             let rec = self.page_rec(st);
             if exceeds_a_load(self.view_rows(&rec, load_size() + 1)?.len()) {
                 st.borrow_mut().save_aborted = true;
@@ -384,7 +384,7 @@ impl Session {
         let key = self.row_key(&rec)?;
         let stored = self.gate_read(|s| s.stored_row(&rec))?.is_some();
         if stored && self.gate_read(|s| s.row_in_view(&rec, &key))?.is_none() {
-            let list_read = self.is_list_with_get_record_alone(st);
+            let list_read = self.is_list_page(st);
             let mut s = st.borrow_mut();
             s.changed_row = None;
             s.save_aborted = false;
@@ -417,35 +417,19 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the rows of a list that is read again run OnAfterGetRecord: the page's own, and after the read of a frozen list
-    /// also one that only an extension has.
-    pub(in crate::pages) fn list_read_runs_get_record(&self, st: &St) -> bool {
-        const GET: &str = "onaftergetrecord";
-        self.declares(st, GET) || st.borrow().client_arrival.frozen_list_read && self.ext_declares(st, &[GET])
-    }
-
-    /// A list whose rows run OnAfterGetRecord, of the page or an extension, and whose page has no OnAfterGetCurrRecord.
-    fn is_list_with_get_record_alone(&self, st: &St) -> bool {
-        const GET: &str = "onaftergetrecord";
-        self.is_list_page(st)
-            && (self.declares(st, GET) || self.ext_declares(st, &[GET]))
-            && !self.declares(st, "onaftergetcurrrecord")
-    }
-
     /// The read at the end of an OnAssistEdit that saved: the stored row alone. The page is a normal page after it.
     fn read_frozen_row_alone(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         if !self.is_list_page(st) || self.stored_row(&rec)?.is_none() {
             return self.read_frozen_row(st);
         }
-        let list_read = self.is_list_with_get_record_alone(st);
         assume(Assumption::PageKeepsRowOfControlTrigger);
         {
             let mut s = st.borrow_mut();
             s.changed_row = None;
             s.save_aborted = false;
             s.dirty = false;
-            s.client_arrival.frozen_list_read = list_read;
+            s.client_arrival.frozen_list_read = true;
         }
         self.populate_current(st)
     }
@@ -470,8 +454,9 @@ impl Session {
             s.dirty = false;
             s.refresh.ask_by_update(false);
         }
-        // A list with OnAfterGetRecord alone reads the rows from the held one on, then those before it.
-        if self.is_list_with_get_record_alone(st) && self.stored_row(&rec)?.is_some() {
+        // A list reads the rows from the held one on, then those before it. It has OnAfterGetRecord and no
+        // OnAfterGetCurrRecord: no other list can ask for the read (`freeze_measured`).
+        if self.is_list_page(st) && self.stored_row(&rec)?.is_some() {
             let key = self.row_key(&rec)?;
             st.borrow_mut().client_arrival.frozen_list_read = true;
             self.read_list_again_from_row_in_view(st, &rec, &key, false)?;

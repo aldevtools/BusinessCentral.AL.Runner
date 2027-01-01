@@ -43,6 +43,7 @@ codeunit 50131 "NU Log"
         Add('u');
         if Md = 'cD' then Rec.Delete(true) else Rec.Status := 'd';
     end;
+    procedure Turn(var Rec: Record "NU Row") begin Rec.SetCurrentKey(Grp); end;
     procedure Saves(): Boolean begin exit(ActN = 'S'); end;
     procedure Updates(): Boolean begin exit(ActN = 'U'); end;
     procedure Result(): Text
