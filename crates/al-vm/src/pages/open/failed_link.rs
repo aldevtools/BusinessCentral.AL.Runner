@@ -502,12 +502,14 @@ impl Session {
         let reached = st.borrow().part_accessed;
         // The calls whose first one stores the host on main too: not on the failed part, which main answers without a save.
         let as_main = pinned && !reached && !writes && beside_failed_link(st) == Some(false);
-        // Where main opens the host, only a save that does something is a new answer: it is marked below.
+        // Where main opens the host, only a save whose effect is seen before Close is a new answer: it is marked below.
         if !pinned {
             assume(Assumption::PartLinkErrorSwallowed);
         }
         let held = host.borrow().saved_by_part_call.is_some();
         let stored = self.write_mark();
+        let calls = self.calls_made;
+        let opened = !self.in_write_transaction().is_ok_and(|open| open);
         if !reached && !writes {
             if !self.store_pending_at_first_part_call(&host, st, name, target, field_read)? {
                 return Ok(());
@@ -533,8 +535,11 @@ impl Session {
         if as_main {
             return Ok(());
         }
-        if self.write_mark() != stored {
+        if self.calls_made != calls {
             assume(Assumption::PartLinkErrorSwallowed);
+        } else if self.write_mark() != stored {
+            // Main stores the same row at Close: only what looks at it before can tell (`early_stored_host.rs`).
+            self.note_early_stored(&host, Assumption::PartLinkErrorSwallowed, opened)?;
         }
         self.keep_measured_swallow(&host, writes && shows_row(st), stored)
     }
