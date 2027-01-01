@@ -178,7 +178,7 @@ impl Session {
     /// extension. `explicit_save_step` reads it as the code that asks a save. `part_code` is false for an extension trigger
     /// on a control not bound to a field of Rec: no cell measures a save of a part from it.
     pub(super) fn as_validate_trigger<T>(&mut self, st: &St, part_code: bool, code: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = std::mem::replace(&mut st.borrow_mut().validate_trigger, Some(part_code));
+        let outer = st.borrow_mut().validate_trigger.replace(part_code);
         let result = code(self);
         st.borrow_mut().validate_trigger = outer;
         result
