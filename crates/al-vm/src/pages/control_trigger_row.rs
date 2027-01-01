@@ -89,6 +89,8 @@ pub struct ChangedRow {
     page_saved: bool,
     /// On the frozen page: a CurrPage.Update waits for its read of the row.
     update_asked: bool,
+    /// On the frozen page: the test turned the order to descending.
+    turned: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -238,6 +240,7 @@ impl Session {
             is_stored,
             page_saved: false,
             update_asked: false,
+            turned: false,
         }))
     }
 
@@ -611,6 +614,9 @@ impl Session {
             (Some(ControlTarget::Filter), Ascending) if args.len() == 1 => {
                 let up = ops::truthy(&args[0])?;
                 self.page_rec(st).borrow_mut().ascending = up;
+                if let Some(h) = st.borrow_mut().changed_row.as_mut() {
+                    h.turned = !up;
+                }
                 Value::Boolean(up)
             }
             (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {

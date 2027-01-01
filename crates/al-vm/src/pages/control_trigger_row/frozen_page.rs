@@ -6,8 +6,11 @@
 //!   of the frozen page; after the read the page is a normal page again.
 
 use super::*;
-use al_builtins::builtin_id::ids;
+use crate::pages::filter::field_arg;
+use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::record_op::RecordOp;
+
+const SAVES: [BuiltinId; 2] = [ids::PAGE_SAVERECORD_1, ids::PAGE_UPDATE_1];
 
 impl Session {
     /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page; `None`: no frozen page.
@@ -18,6 +21,9 @@ impl Session {
         save: bool,
     ) -> Result<Option<Value>, Signal> {
         if !Self::holds_refused_row(st) {
+            return Ok(None);
+        }
+        if self.code_changed_order(st) {
             return Ok(None);
         }
         assume(Assumption::PageKeepsRowOfControlTrigger);
@@ -31,28 +37,73 @@ impl Session {
         Ok(Some(Value::Null))
     }
 
-    /// The one question before a page freezes: whether the cells have the page. Rows in the primary key, ascending. When code of
-    /// the page or of an extension can save or update a frozen page, also temporary rows, and a Card
-    /// (corpus-pr3253:"LT FZS Tests"/A_cA_U_N, turned corpus-pr3253:"LT FZU Tests"/A_Z_U_N) or a List whose row trigger is
-    /// OnAfterGetRecord (corpus-pr3253:"LT FZS Tests"/G_cA_U_N, turned corpus-pr3253:"LT FZU Tests"/G_Z_U_N): the test can turn
-    /// the order of a frozen page, and only these have a cell for that. Every other page takes main's path.
+    /// The one question before a page freezes: whether the cells have the page. Rows in the primary key, ascending, and no code
+    /// of the page or of an extension that sets an order. When that code can save or update a frozen page, also temporary rows,
+    /// and a Card (corpus-pr3253:"LT FZS Tests"/A_cA_U_N) or a List whose row trigger is OnAfterGetRecord
+    /// (corpus-pr3253:"LT FZS Tests"/G_cA_U_N). Every other page takes main's path. An order that changes later:
+    /// [`Self::test_sets_unmeasured_order`], [`Self::code_changed_order`].
     pub(super) fn freeze_measured(&self, st: &St) -> bool {
+        const ORDERS: [BuiltinId; 3] = [
+            ids::RECORD_SETCURRENTKEY_1,
+            ids::RECORD_ASCENDING_1,
+            ids::RECORD_SETVIEW_1,
+        ];
         let rec = self.page_rec(st);
         let temporary = rec.borrow().temporary;
         Self::in_primary_key_ascending(&rec.borrow())
+            && !self.page_code_calls(st, &ORDERS)
             && (temporary && (!self.is_list_page(st) || self.is_list_with_get_record_alone(st))
-                || !self.page_code_saves_or_updates(st))
+                || !self.page_code_calls(st, &SAVES))
     }
 
-    /// Whether a routine of the page or of an extension of it calls `CurrPage.SaveRecord` or `CurrPage.Update`.
-    fn page_code_saves_or_updates(&self, st: &St) -> bool {
+    /// Whether a routine of the page or of an extension of it calls one of `wanted`.
+    fn page_code_calls(&self, st: &St, wanted: &[BuiltinId]) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let extensions = page_of(&engine, st).extensions.iter().copied();
-        std::iter::once(object).chain(extensions).any(|o| {
-            (0..engine.program.objects[o].routines.len())
-                .any(|r| Self::routine_calls(&engine, o, r, &[ids::PAGE_SAVERECORD_1, ids::PAGE_UPDATE_1]))
-        })
+        std::iter::once(object)
+            .chain(extensions)
+            .any(|o| (0..engine.program.objects[o].routines.len()).any(|r| Self::routine_calls(&engine, o, r, wanted)))
+    }
+
+    /// Whether this step of the test gives a frozen page an order that no cell has: another key, or a turned order where code of
+    /// the page can read the rows in it. Turned are the Card and the List with an OnAfterGetRecord of their own, without
+    /// OnInsertRecord and without an extension (corpus-pr3253:"LT FZU Tests"/A_Z_U_N, G_Z_U_N), and every page whose code asks
+    /// for no read (corpus-pr3224:"LT CRN Tests"/LR_ASC_Next).
+    fn test_sets_unmeasured_order(&self, st: &St, m: PageMethod, args: &[Value]) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        match (m, args) {
+            (PageMethod::SetCurrentKey, [_, ..]) => {
+                let table = self.table(&rec)?;
+                let wanted = (0..args.len())
+                    .map(|i| field_arg(args, i))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(self.first_key_starting_with(table.object, &table.keys, &wanted) != Some(0))
+            }
+            (PageMethod::Ascending, [up]) => Ok(ops::truthy(up)? != rec.borrow().ascending
+                && self.page_code_calls(st, &SAVES)
+                && !(self.declares(st, "onaftergetrecord")
+                    && !self.declares(st, "oninsertrecord")
+                    && page_of(&self.engine(), st).extensions.is_empty())),
+            _ => Ok(false),
+        }
+    }
+
+    /// Code outside the page (a procedure that got Rec by var) changed the order of a frozen page, which no cell has: the page
+    /// is a page after a refused save again, as without this rule.
+    fn code_changed_order(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let mut ordered = rec.borrow().working_copy();
+        let turned = (st.borrow().changed_row.as_ref()).is_some_and(|h| h.turned);
+        let same_way = ordered.ascending != turned;
+        ordered.ascending = true;
+        if same_way && Self::in_primary_key_ascending(&ordered) {
+            return false;
+        }
+        let mut s = st.borrow_mut();
+        s.changed_row = None;
+        s.save_aborted = true;
+        true
     }
 
     /// Stores the row and runs OnModifyRecord of the page and its extensions, although ModifyAllowed is false. A row that the
@@ -89,6 +140,9 @@ impl Session {
         let Some((saved, asked)) = (st.borrow().changed_row.as_ref()).map(|h| (h.page_saved, h.update_asked)) else {
             return Ok(false);
         };
+        if self.code_changed_order(st) {
+            return Ok(false);
+        }
         let stored = match own_modify || saved {
             true => Some(self.stored_row(&self.page_rec(st))?),
             false => None,
@@ -120,6 +174,13 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
         let m = op.method();
+        if self.test_sets_unmeasured_order(st, m, args)? {
+            if (st.borrow().changed_row.as_ref()).is_some_and(|h| h.refuses_other_steps) {
+                return unsupported(modify_denied::DRILL_DOWN_UNSAVED);
+            }
+            Self::forget_changed_row(st);
+            return Ok(None);
+        }
         let asked = (st.borrow().changed_row.as_ref()).is_some_and(|h| h.update_asked);
         if !asked {
             return self.step_on_refused_row(st, op, recv, args);
