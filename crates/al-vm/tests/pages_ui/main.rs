@@ -28,6 +28,7 @@ mod clear_open_test_page;
 mod close_action_navigate_parts;
 mod code_close_veto_asked_again;
 mod collapsed_tree_page_code;
+mod computed_hide_value;
 mod control_entry;
 mod control_expr_arithmetic;
 mod control_properties;
