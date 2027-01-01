@@ -120,12 +120,14 @@ fn only_after_refused(hits: &[(String, Vec<&'static str>)]) -> bool {
 #[test]
 fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     let (o, hits) = run(SETS_FILTER);
-    assert!(not_run_for(&o[0].1, "filter group 1"), "{o:?}");
-    for k in 1..4 {
+    for k in 0..4 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }
-    assert_eq!(hits.len(), 3, "{hits:?}");
-    assert!(only_after_refused(&hits), "{hits:?}");
+    // The count of another variable reads the set (al-runner 10646, corpus PR 2583).
+    assert!(
+        format!("{hits:?}").contains("group-one-filter-forms-other-variable"),
+        "{hits:?}"
+    );
 }
 
 // A neighbor that keeps main's result: the subscriber of a dependency app published by Microsoft is not run here (only the
@@ -578,11 +580,45 @@ fn a_write_of_an_unmeasured_single_instance_runs() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
-// A manual subscriber the subscriber binds through a SingleInstance codeunit: no test runs.
+// A manual subscriber that is SingleInstance itself, bound by the subscriber: the test session keeps the binding, flagged
+// (corpus PR 3138, `LT LB Login Binding A`/BoundInstances_ReadThenChange, 'SingleInstance subscriber').
 #[test]
-fn a_partner_subscriber_that_binds_refuses_the_codeunit() {
-    let (o, _) = run("var H: Codeunit Hook; begin if BindSubscription(H) then; end;");
-    assert!(o.iter().all(|(_, x)| matches!(x, Outcome::NotRun(_))), "{o:?}");
+fn a_partner_subscriber_that_binds_a_single_instance_keeps_the_binding_flagged() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Asks() var P: Codeunit Pub; N: Integer;
+            begin N := P.Ask(); if N <> 2 then Error('asked %1', N); end; }";
+    let login = "var H: Codeunit Hook; begin if BindSubscription(H) then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "Asks"), ["partner-login-through-microsoft"], "{hits:?}");
+}
+
+// A raise during the login calls the binding that is kept: no pin has such a call, so every test is flagged, also one
+// that never reaches the subscriber.
+#[test]
+fn a_call_of_a_kept_binding_during_the_login_flags_every_test() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test; [Test] procedure Nothing() begin end; }";
+    let login = "var H: Codeunit Hook; P: Codeunit Pub; begin if BindSubscription(H) then; if P.Ask() = 2 then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "Nothing"), ["partner-login-through-microsoft"], "{hits:?}");
+}
+
+// BindSubscription and UnbindSubscription in a test see a kept binding of another shape than the pinned one.
+#[test]
+fn a_test_that_binds_or_unbinds_a_kept_binding_is_flagged() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Binds() var H: Codeunit Hook; begin if BindSubscription(H) then Error('bound twice'); end;
+            [Test] procedure Unbinds() var H: Codeunit Hook; begin UnbindSubscription(H); end; }";
+    let login = "var H: Codeunit Hook; begin if BindSubscription(H) then; end;";
+    let (o, hits) = run_with("Probe", login, tests, false, TestIsolation::Codeunit);
+    assert!(o.iter().all(|(_, x)| *x == Outcome::Pass), "{o:?}");
+    for test in ["Binds", "Unbinds"] {
+        assert_eq!(marks(&hits, test), ["partner-login-through-microsoft"], "{hits:?}");
+    }
 }
 
 // WorkDate the subscriber moves on in each session: no test runs.
@@ -626,7 +662,7 @@ fn a_partner_subscriber_error_in_an_isolated_event_is_rolled_back() {
 // A subscriber the runtime cannot run: the codeunit is not run.
 #[test]
 fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
-    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(Blocked, true); end;");
+    let (o, _) = run("var G: Record Other temporary; begin G.FilterGroup(1); G.SetRange(No, 'A'); end;");
     assert!(
         o.iter().all(|(_, x)| not_run_for(x, "partner dependency apps")),
         "{o:?}"
@@ -661,9 +697,9 @@ fn a_partner_login_subscriber_next_to_an_own_one() {
             [Test] procedure OwnRow() var M: Record Mine; begin M.Get('L'); end;
             [Test] procedure NoTable() begin end; }";
     let (o, _) = run_with("Probe", SETS_FILTER, tests, false, TestIsolation::Codeunit);
-    assert!(not_run_for(&o[0].1, "filter group 1"), "{o:?}");
-    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
+    for k in 0..3 {
+        assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
+    }
 }
 
 /// A partner app `dep3` (on `dep2`) whose automatic subscriber to `Pub.OnAsk` sets `Cache`'s count to 5: an own subscriber

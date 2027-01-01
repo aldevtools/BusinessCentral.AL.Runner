@@ -111,7 +111,7 @@ impl Session {
             Some(Flow::Quit) | None => {}
             Some(_) => return unsupported("Break in OnBeforePassVariable of a container text element (not pinned)"),
         }
-        if !own.is_empty() && !own_text_pinned(schema, node) {
+        if !own.is_empty() && !own_text_pinned(schema, node) && !namespace_rule::applies(schema.xp()) {
             return unsupported("XmlPort export of a container text element with its own text (not pinned)");
         }
         let mut written = self.xp_export_container(inst, schema, node)?;

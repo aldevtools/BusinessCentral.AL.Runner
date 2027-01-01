@@ -135,7 +135,7 @@ impl Session {
     pub(super) fn cue_held_without_row(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
         if !self.shows_no_row(st, idx)
             || !self.in_cue_group(st, idx)
-            || self.emptied_list_shows_value(st, idx)?
+            || self.emptied_list_shows_value(st, idx)
             || self.failed_step_reads_blank(st, idx)
         {
             return Ok(None);

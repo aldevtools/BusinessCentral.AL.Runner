@@ -1,0 +1,8 @@
+# gate: al-vm/src/dotnet/zone_rules.rs, offset_year_served
+served zone id	rule	AUS Central Standard Time|N. Central Asia Standard Time|Yukon Standard Time
+zone	cells	offsets equal to .NET 2026 to 2036
+date year	cells	2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|2036
+year against the clock	cells	earlier|same
+zone data BC reads	cells	Linux
+origin of the DateTime	cells	by-value parameter
+member	cells	GetUtcOffset

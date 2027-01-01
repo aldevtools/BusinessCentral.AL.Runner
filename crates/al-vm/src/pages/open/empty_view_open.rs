@@ -270,9 +270,9 @@ impl Session {
             .is_some_and(|v| v.eq_ignore_ascii_case("false"));
         let opener = self.empty_view_opener(st);
         let engine = self.engine();
-        let routines = &engine.program.objects[object].routines;
+        let routines = engine.program.objects[object].written_routines().count();
         let page = page_of(&engine, st);
-        let only_open_trigger = routines.len() == 1 && page.triggers.len() == 1 && page.triggers[0].0 == "onopenpage";
+        let only_open_trigger = routines == 1 && page.triggers.len() == 1 && page.triggers[0].0 == "onopenpage";
         let unsubscribed = !engine.events.any_subscriber_of(object);
         drop(engine);
         let measured = cell == EmptyOpen::LookupList

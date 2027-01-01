@@ -442,7 +442,7 @@ impl Session {
             }
             // The cell reads the text: whether GetField or Value raises, which a call whose result is thrown away would show,
             // is not measured.
-            (Some(ById::RoleCenterCue), PageMethod::Value) if read && self.ret_used => return Ok(None),
+            (Some(ById::RoleCenterCue), PageMethod::Value) if read && self.pages.result_used => return Ok(None),
             (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => {
                 assume_other_pages(!assigns && (m == PageMethod::Value || self.is_card_of_its_own(&c.page)));
                 return Ok(None);

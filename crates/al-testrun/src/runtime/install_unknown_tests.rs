@@ -14,8 +14,9 @@ fn app_a(tail: &str) -> String {
     )
 }
 
-/// The statement after A's inserts that the runner refuses (scenario s15: a group 1 filter on a temporary record).
-const STOPS: &str = "T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0);";
+/// The statement after A's inserts that the runner refuses (scenario s15: a group 1 filter on a temporary record, here on
+/// its Code key field, which no cell of filter group 1 has).
+const STOPS: &str = "T.FilterGroup(1); T.SetRange(No, 'I1'); T.FilterGroup(0);";
 
 /// App B: its install trigger stores the count of A's table; a test reports it, another touches no table.
 const APP_B: &str = "table 60960 Setup { fields { field(1; K; Code[10]) { } field(2; N; Integer) { } } }
@@ -113,7 +114,7 @@ fn a_recordref_read_of_a_not_run_routines_table_is_marked() {
     let b = "table 60960 Setup { fields { field(1; K; Code[10]) { } field(2; Blocked; Boolean) { } } }
         codeunit 60961 InstB { Subtype = Install;
             trigger OnInstallAppPerCompany() var S: Record Setup; T: Record Setup temporary;
-            begin if S.Insert() then; T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0); end; }
+            begin if S.Insert() then; T.FilterGroup(1); T.SetRange(K, 'X'); T.FilterGroup(0); end; }
         codeunit 60962 T { Subtype = Test;
             [Test] procedure ViaRecordRef() var R: RecordRef; begin R.Open(60960); if R.Count() <> 1 then Error('rows %1', R.Count()); end;
             [Test] procedure NoTable() begin end; }";
@@ -383,7 +384,7 @@ fn a_table_a_stopped_routine_wrote_through_a_recordref_is_marked() {
     let o = run_ab(
         &app_a(""),
         &app_b_recref(
-            "R.Open(Database::Mark); R.Init(); if R.Insert() then; T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0);",
+            "R.Open(Database::Mark); R.Init(); if R.Insert() then; T.FilterGroup(1); T.SetRange(K, 'X'); T.FilterGroup(0);",
         ),
     );
     assert!(failed_after(&o[0].1, "no mark", B_STOPPED), "{o:?}");
@@ -454,7 +455,7 @@ fn app_b_stops_before(tail: &str) -> String {
         table 60964 Mark {{ fields {{ field(1; K; Code[10]) {{ }} }} }}
         codeunit 60961 InstB {{ Subtype = Install;
             trigger OnInstallAppPerCompany() var T: Record Setup temporary; R: RecordRef; Id: Integer;
-            begin T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0); {tail} end; }}
+            begin T.FilterGroup(1); T.SetRange(K, 'X'); T.FilterGroup(0); {tail} end; }}
         codeunit 60962 T {{ Subtype = Test;
             [Test] procedure MarkSaw() var M: Record Mark; begin if M.IsEmpty() then Error('no mark'); end;
             [Test] procedure SetupTable() var S: Record Setup; begin S.K := 'X'; S.Insert(); end;
@@ -551,7 +552,7 @@ fn a_dependency_install_routine_that_stops_before_a_recordref_write_refuses_its_
     let dep = "table 60964 Mark { fields { field(1; K; Code[10]) { } field(2; Blocked; Boolean) { } } }
         codeunit 60961 InstD { Subtype = Install;
             trigger OnInstallAppPerCompany() var T: Record Mark temporary; R: RecordRef;
-            begin T.FilterGroup(1); T.SetRange(Blocked, true); T.FilterGroup(0); R.Open(Database::Mark); R.Init(); if R.Insert() then; end; }";
+            begin T.FilterGroup(1); T.SetRange(K, 'X'); T.FilterGroup(0); R.Open(Database::Mark); R.Init(); if R.Insert() then; end; }";
     let main = "codeunit 60962 T { Subtype = Test;
         [Test] procedure MarkSaw() var M: Record Mark; begin if M.IsEmpty() then Error('no mark'); end;
         [Test] procedure NoTable() begin end; }";
@@ -568,7 +569,7 @@ fn a_dependency_install_routine_that_stops_after_a_recordref_write_refuses_its_r
         table 60965 Other { fields { field(1; K; Code[10]) { } field(2; Blocked; Boolean) { } } }
         codeunit 60961 InstD { Subtype = Install;
             trigger OnInstallAppPerCompany() var T: Record Other temporary; R: RecordRef; Id: Integer;
-            begin Id := 60964; R.Open(Id); R.Init(); if R.Insert() then; R.Close(); T.FilterGroup(1); T.SetRange(Blocked, true); end; }";
+            begin Id := 60964; R.Open(Id); R.Init(); if R.Insert() then; R.Close(); T.FilterGroup(1); T.SetRange(K, 'X'); end; }";
     let main = "codeunit 60962 T { Subtype = Test;
         [Test] procedure MarkSaw() var M: Record Mark; begin if M.IsEmpty() then Error('no mark'); end; }";
     let o = on_baseline(dep, main);

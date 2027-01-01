@@ -66,7 +66,7 @@ impl Session {
             None
         };
         // Nothing may follow the line the new one goes after (or, for the first, be in the view at all).
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let fields = rec.borrow().fields.clone();
             let mut p = probe.borrow_mut();

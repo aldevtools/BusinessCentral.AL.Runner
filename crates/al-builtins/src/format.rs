@@ -9,10 +9,12 @@ use crate::value::Value;
 use std::sync::Arc;
 
 pub(crate) mod date_names;
+pub(crate) mod decimal_range;
 pub(crate) mod length;
 mod recordid_number;
 mod region;
-pub use region::{Region, region_column};
+pub(crate) use region::document_string_unmeasured;
+pub use region::{Region, document_pair, document_region, region_column};
 #[cfg(test)]
 mod region_tests;
 #[cfg(test)]
@@ -22,14 +24,24 @@ mod separator_cells_tests;
 pub trait FormatCtx {
     /// Member name of enum `id` at `ordinal`.
     fn enum_name(&self, id: u32, ordinal: i32) -> String;
+    /// The AL id of the codeunit at object index `object` of the running program; `None` for another kind of object, and
+    /// where the context has no program.
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let _ = object;
+        None
+    }
     /// The language `GlobalLanguage` names (1033 until set).
     fn language(&self) -> i32 {
         1033
     }
-    /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
-    /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    /// `GlobalLanguage(2067)` is not.
-    fn dutch_report_language(&self) -> bool {
+    /// The language a running report set with `CurrReport.Language :=` whose month and weekday names are measured there: 2067
+    /// (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067),
+    /// or a language set alone (`report-language-every-start`). `GlobalLanguage` is not.
+    fn measured_report_language(&self) -> Option<i32> {
+        None
+    }
+    /// Whether the innermost report has columns BC evaluates and the runner does not (a Run or an Execute).
+    fn report_columns_left_out(&self) -> bool {
         false
     }
     /// Whether the code formats while a report runs, or in a language a report set.
@@ -45,6 +57,21 @@ pub trait FormatCtx {
     /// `CurrReport.FormatRegion` is measured, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R).
     fn region_language_pinned(&self) -> bool {
         true
+    }
+    /// The `CurrReport.Language` of a report document: the language and the region a trigger set are a [`document_pair`],
+    /// in a measured order. None otherwise.
+    fn document_language(&self) -> Option<i32> {
+        None
+    }
+    /// Whether a trigger set the region in force after the language as a [`document_pair`]. It stays true when a later trigger
+    /// changes only the language ([`FormatCtx::document_language`] is then None unless the two are still a pair).
+    fn region_of_document(&self) -> bool {
+        false
+    }
+    /// Whether a report started by Run has a region a trigger set before any language, in a state where `Evaluate` of the
+    /// region's date text is measured: nl-BE with 2067, de-DE with 1031 or with no language.
+    fn region_set_first(&self) -> bool {
+        false
     }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
     /// would depend on the culture is then refused.
@@ -62,6 +89,11 @@ pub trait FormatCtx {
     /// table and never shows its caption; None where the format is refused. By default the context's [`Self::record_id_table`].
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         self.record_id_table(table).map(|(_, namespace)| namespace)
+    }
+    /// Whether an Option field of a system table has these members (false where the context knows no program).
+    fn system_table_option(&self, members: &[String]) -> bool {
+        let _ = members;
+        false
     }
     /// Whether the target BC version has the behavior of `gate` (false where the context knows no target).
     fn format_gate(&self, gate: al_version::Gate) -> bool {
@@ -110,11 +142,17 @@ impl FormatCtx for WithoutRegion<'_> {
     fn enum_name(&self, id: u32, ordinal: i32) -> String {
         self.0.enum_name(id, ordinal)
     }
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        self.0.codeunit_id(object)
+    }
     fn language(&self) -> i32 {
         self.0.language()
     }
-    fn dutch_report_language(&self) -> bool {
-        self.0.dutch_report_language()
+    fn measured_report_language(&self) -> Option<i32> {
+        self.0.measured_report_language()
+    }
+    fn report_columns_left_out(&self) -> bool {
+        self.0.report_columns_left_out()
     }
     fn report_running(&self) -> bool {
         self.0.report_running()
@@ -172,8 +210,29 @@ fn format_in_region(
         Value::Integer(_) | Value::BigInteger(_) if standard == 0 => return format_value(v, length, standard, &plain),
         _ => {}
     }
-    let r = Region::parse_setter(region).ok_or_else(refuse)?;
+    // A Decimal in format 0 after a trigger changed only the language keeps the document's region (BC 28.5 standalone app).
+    let kept = matches!(v, Value::Decimal(_)) && standard == 0 && region::region_kept(ctx);
+    let r = Region::in_document(ctx.document_language(), region)
+        .or_else(|| document_region(region).filter(|_| kept))
+        .ok_or_else(refuse)?;
+    if kept {
+        crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+    }
+    let document = in_document(region, ctx);
     let text = match v {
+        // `Ja`, `Oui`, `Invoice nlb`: the language's texts (corpus PR 3087).
+        Value::Boolean(b) if standard == 0 && document => {
+            match crate::format_boolean::document_word(*b, plain.language()) {
+                Some(word) => word.to_string(),
+                None => format_value(v, 0, standard, &plain)?,
+            }
+        }
+        Value::Option(..) | Value::Enum(..) if standard == 0 && document => format_value(v, 0, standard, &plain)?,
+        // `Format(CurrReport.Language, 0, 9)`, and a Boolean and a Date in format 9 (corpus PR 3087); a Decimal writes plain
+        // digits there too (BC 28 series, standalone app).
+        Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_) | Value::Date(..) if standard == 9 && document => {
+            format_value(v, 0, standard, &plain)?
+        }
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
         Value::Boolean(_) if standard == 0 && matches!(r, Region::DeDE | Region::FrFR | Region::DaDK) => {
             format_value(v, 0, standard, &plain)?
@@ -190,7 +249,7 @@ fn format_in_region(
             if plain.language() != 1033 && !ctx.region_language_pinned() {
                 return Err(refuse());
             }
-            let month = region::long_month(plain.language(), m).ok_or_else(refuse)?;
+            let month = region::long_month(plain.language(), m, document).ok_or_else(refuse)?;
             match r {
                 Region::ZzZZ | Region::EnUS if plain.language() == 1033 => format_value(v, 0, standard, &plain)?,
                 Region::ZzZZ | Region::EnUS => return Err(refuse()),
@@ -274,6 +333,18 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
             ));
         }
     };
+    let entries = ml_entries(ml)?;
+    let find = |c: &str| {
+        entries
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(c))
+            .map(|(_, t)| t.clone())
+    };
+    Ok((find(code).or_else(|| find("ENU")), code))
+}
+
+/// The entries (language code, text) of a multi-language property as written, `Err` for one that is not a list of literals.
+pub fn ml_entries(ml: &str) -> Result<Vec<(String, String)>, String> {
     let mut entries = Vec::new();
     let (mut start, mut quoted) = (0, false);
     let mut parts = Vec::new();
@@ -298,13 +369,7 @@ pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, 
         };
         entries.push((k.trim().to_string(), text.replace("''", "'")));
     }
-    let find = |c: &str| {
-        entries
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(c))
-            .map(|(_, t)| t.clone())
-    };
-    Ok((find(code).or_else(|| find("ENU")), code))
+    Ok(entries)
 }
 
 /// Why a format did not produce a text.
@@ -501,20 +566,39 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
-/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
-pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+/// Whether `region` and the language a trigger set are a [`document_pair`]; a text that goes by it is marked.
+pub fn in_document(region: &str, ctx: &dyn FormatCtx) -> bool {
+    let measured = ctx.document_language().is_some_and(|l| document_pair(l, region));
+    if measured {
+        crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+    }
+    measured
+}
+
+/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread, or not
+/// measured for a value that is no Decimal).
+pub(crate) fn region_separators(decimal_type: bool, ctx: &dyn FormatCtx) -> (char, char) {
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
-        .and_then(|name| Region::parse_setter(&name))
-        .map_or((',', '.'), Region::separators)
+        .and_then(|name| {
+            // A region a trigger set before the language: corpus PR 3087 `Docs_RegionFirst_Run_AsLanguageFirst` (Decimal),
+            // BC 28.5 standalone app (grouped Integer).
+            in_document(&name, ctx);
+            let kept = region::region_kept(ctx);
+            if kept {
+                crate::assumptions::assume(crate::assumptions::Assumption::ReportDocumentCulturePairs);
+            }
+            Region::string_separators(&name, decimal_type, ctx.document_language(), kept)
+        })
+        .unwrap_or((',', '.'))
 }
 
 /// A number's text of a format string, given with en-US's `,` and `.`, with the format region's thousands separator and
 /// `decimal` (`None`: the region's decimal separator). The one place a format string's number elements get their
 /// separators; literal text of the string never comes here (corpus PR 2711, format-evaluate/format-length/
 /// FormatLengthNumberRegion.al, not yet pinned). The caller says whether a changed text is assumed.
-pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, ctx: &dyn FormatCtx) -> String {
-    let (thousands, region_decimal) = region_separators(ctx);
+pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, v: &Value, ctx: &dyn FormatCtx) -> String {
+    let (thousands, region_decimal) = region_separators(matches!(v, Value::Decimal(_)), ctx);
     let decimal = decimal.unwrap_or(region_decimal);
     plain
         .chars()
@@ -567,7 +651,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         {
             return Err(no_such_format_unpinned());
         }
-        Value::Boolean(b) => crate::format_boolean::boolean_text(*b, standard, ctx.language())?,
+        Value::Boolean(b) => crate::format_boolean::boolean_text_in(*b, standard, ctx)?,
         Value::Integer(i) => i.to_string(),
         Value::BigInteger(i) => i.to_string(),
         // A Byte formats as the character of that code (corpus:"PA Stream Contracts"/Read_IntoTypes,
@@ -589,7 +673,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // Under GlobalLanguage 1031 a standard format a Decimal does not have raises the German text
         // (corpus:"LT P175 Prec Std De"/P175_PrecStd_Pos, `Die Standardformatnummer 5 ist für den Typ 'Decimal'
         // nicht vorhanden.`).
-        Value::Decimal(d) => format_decimal(d, standard).map_err(|f| match f {
+        Value::Decimal(d) => format_decimal(d, standard, ctx.language()).map_err(|f| match f {
             FormatFail::Error { code, .. } if code == "InvalidStandardFormat" && ctx.language() == 1031 => {
                 FormatFail::Error {
                     message: format!("Die Standardformatnummer {standard} ist für den Typ 'Decimal' nicht vorhanden."),
@@ -717,8 +801,8 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                 Err(_) => return Err(format!("Format of a {name} that is neither a result nor an error").into()),
             }
         }
-        Value::Library(name, l) if matches!(name.as_str(), "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken") => {
-            crate::format_json::format_json(name.as_str(), l, standard)?
+        Value::Library(name, l) if crate::format_json::is_json(name.as_str()) => {
+            crate::format_json::format_json(name.as_str(), l, standard, ctx.language())?
         }
         // A WebServiceActionContext has no text form (corpus:"Test WebServiceActionContext"/WSAC_Assignment_SharesTheUnderlyingContext, corpus:"Test WebServiceActionContext"/WSAC_Assignment_SharesTheEntityKeysToo, corpus:"Test WebServiceActionContext"/WSAC_ResultCode_FormatsToItsMemberName).
         Value::Library(crate::library_kind::LibraryKind::WebServiceActionContext, _) => String::new(),
@@ -791,6 +875,15 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             crate::value::LibraryValue::Empty => String::new(),
             _ => return Err("Format of a BigText with a capacity".to_string().into()),
         },
+        // A codeunit, also behind an interface or in a Variant, is its object id in these formats (corpus-pr3163:"LT UNI Format Tests";
+        // assumption `assigned-interface-value`; corpus PR 3159 measures the same).
+        Value::Codeunit(i) if matches!(standard, 0 | 1 | 2 | 9) && length >= 0 => {
+            let Some(id) = ctx.codeunit_id(i.borrow().object) else {
+                return Err(format!("Format of {} that is not a codeunit (not pinned)", type_phrase(v)).into());
+            };
+            crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+            id.to_string()
+        }
         // Duration and the other reference types get their formats with
         // the corpus tests that pin them.
         other => {
@@ -807,10 +900,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
 /// `s`, the text of `v` in the standard format, cut or padded to the length of the `Format` call.
 fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
-    // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
+    // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`). A codeunit's id does the same
+    // (corpus-pr3163:"LT UNI Format Tests").
     if matches!(
         v,
-        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) | Value::Guid(_)
+        Value::Boolean(_) | Value::Option(..) | Value::Enum(..) | Value::Guid(_) | Value::Codeunit(_)
     ) && length > 0
     {
         let cut: String = s.chars().take(length as usize).collect();
@@ -828,6 +922,10 @@ fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) 
     }
     if let (Value::Library(crate::library_kind::LibraryKind::TextBuilder, _), true) = (v, length != 0) {
         return crate::format_textbuilder::with_length(&s, length);
+    }
+    if matches!(v, Value::Library(name, _) if length != 0 && crate::format_json::length_measured(name.as_str(), standard, &s))
+    {
+        return Ok(crate::format_json::with_length(&s, length));
     }
     // A RecordId is padded on the right too (corpus:"LT P79 RId Format Numbers"/CustomFormatStrings#'len-30' `len-30`).
     if let (Value::Library(crate::library_kind::LibraryKind::RecordId, _), true) = (v, length > 0) {
@@ -907,6 +1005,7 @@ pub fn boolean_call_text(
 /// record shows the blank form).
 fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     let buf = b.borrow();
+    crate::stream_live_view::look_at_left(&buf);
     // ADR-040: the text shows whether the buffer holds data, which a pending buffer cannot say.
     match &buf.render_pending {
         // Content carried unread in the company build is never empty (a re-encoded picture, a re-zipped package):
@@ -998,37 +1097,43 @@ pub(crate) fn pad(s: String, length: i32) -> String {
 
 /// The error of a Decimal outside +-999,999,999,999,999.99 (corpus:"LT SyT Format Basic"/Format_Decimal `af191`, `af193`;
 /// a Duration converted into a Decimal: corpus:"LT P85 Duration Convert"/Duration_To_Integer_BeyondRange `af126`).
-/// `Unsupported` for a value whose 18-digit form is below 1,000,000,000,000,000: no pin shows that text.
-pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal) -> Option<FormatFail> {
-    if d.abs() <= rust_decimal::Decimal::new(99_999_999_999_999_999, 2) {
+/// Below 1,000,000,000,000,000 a cell shows the text of +-999,999,999,999,999.995 (corpus:"LT DOX Overflow Tests"/FieldRange_995a);
+/// the callers mark the rest ([`below_first_pinned`]). The text is that of the global
+/// `language` (`format/decimal_range.rs`); the callers decide which carry a mark.
+pub(crate) fn decimal_range_error(d: &rust_decimal::Decimal, language: i32) -> Option<FormatFail> {
+    let limit = rust_decimal::Decimal::new(99_999_999_999_999_999, 2);
+    if d.abs() <= limit {
         return None;
     }
     // The shown value keeps 18 significant digits: an integer (corpus:"LT ScT Dec Arith"/Decimal_Digits `af83`,
     // corpus:"LT ScT Round"/Power_Values `af205`) and a fraction, whose decimals inside the 18 digits stay
     // (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af422`, corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits `af425`; corpus:"LT P163 Decimal Digits"/P163_Decimal_Multiplication_KeepsDigits `af76`;
     // a negative read from a JSON text, corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd; one decimal,
-    // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Every pin has 16 or more integer digits.
-    let kept = d
-        .round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-        .unwrap_or(*d)
-        .normalize();
-    if kept.abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64) {
+    // corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits).
+    let kept = kept_to_18(d);
+    if kept.abs() <= limit {
         return Some(FormatFail::Unsupported(format!(
-            "the range error of the Decimal {kept}, below 1,000,000,000,000,000 when kept to 18 digits (not pinned)"
+            "the range error of the Decimal {d}, inside the range when kept to 18 digits (not pinned)"
         )));
     }
-    Some(range_error_text(kept))
+    Some(range_error_text(kept, language))
 }
 
-/// The range error of +-999,999,999,999,999.995, the one value below 1,000,000,000,000,000 whose text a cell shows, for
-/// the record field writers `ops/decimal_overflow/field_range.rs` admits (corpus pull request 1669 at c67f59c1,
-/// DecimalOverflowMore.al `field_assign_995`: `The current value is: 999,999,999,999,999.995.`). `None` for any other.
-pub(crate) fn range_error_at_995(d: &rust_decimal::Decimal) -> Option<FormatFail> {
-    (d.abs() == rust_decimal::Decimal::new(999_999_999_999_999_995, 3)).then(|| range_error_text(d.normalize()))
+/// `d` as a Decimal keeps it: 18 significant digits, rounded half away from zero, normalized.
+fn kept_to_18(d: &rust_decimal::Decimal) -> rust_decimal::Decimal {
+    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+        .unwrap_or(*d)
+        .normalize()
+}
+
+/// Whether `d`, kept to 18 digits as the error text shows it, is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
+/// corpus shows few cells.
+pub(crate) fn below_first_pinned(d: &rust_decimal::Decimal) -> bool {
+    kept_to_18(d).abs() < rust_decimal::Decimal::from(1_000_000_000_000_000_i64)
 }
 
 /// The range error text of `kept`, a Decimal of 18 significant digits or fewer, normalized.
-fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
+fn range_error_text(kept: rust_decimal::Decimal, language: i32) -> FormatFail {
     let kept = kept.to_string();
     let (sign, unsigned) = kept.strip_prefix('-').map_or(("", kept.as_str()), |r| ("-", r));
     let (digits, decimals) = unsigned.split_once('.').map_or((unsigned, ""), |(i, f)| (i, f));
@@ -1044,9 +1149,7 @@ fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
         shown.push_str(decimals);
     }
     FormatFail::Error {
-        message: format!(
-            "The value of Decimal parameter  is outside of the permitted range. The current value is: {sign}{shown}. The permitted range is: from -999,999,999,999,999.99 to 999,999,999,999,999.99."
-        ),
+        message: decimal_range::range_error_message(&format!("{sign}{shown}"), language),
         code: "OutsidePermittedRange".into(),
     }
 }
@@ -1054,8 +1157,15 @@ fn range_error_text(kept: rust_decimal::Decimal) -> FormatFail {
 /// Format 0 groups thousands (`1,234,567.891`); formats 1, 2 and 9 do not
 /// (corpus:"Probe Format Eval Text"/Format_Decimal_StandardFormats). Trailing zeros of the
 /// decimals are not printed. The other numbers are not pinned.
-fn format_decimal(d: &rust_decimal::Decimal, standard: i32) -> Result<String, FormatFail> {
-    if let Some(e) = decimal_range_error(d) {
+fn format_decimal(d: &rust_decimal::Decimal, standard: i32, language: i32) -> Result<String, FormatFail> {
+    if let Some(e) = decimal_range_error(d, language) {
+        // `Format(D, 0, 9)` of 999,999,999,999,999.995: corpus:"LT DOX Overflow Tests"/FieldRange_995a `format_995`.
+        let value_pinned =
+            !below_first_pinned(d) || (standard == 9 && *d == crate::ops::PAST_995 && decimal_range::pinned(language));
+        // Under a language without a text of its own the answer is main's: no mark.
+        if !value_pinned || decimal_range::translated(language) {
+            crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
+        }
         return Err(e);
     }
     // A Decimal keeps 18 significant digits: 123456789012345.123456 shows as 123456789012345.123 (corpus:"LT ScT Fmt Decimal Nums":
@@ -1558,14 +1668,10 @@ fn recordid_key_text(k: &Value, key_standard: i32, ctx: &dyn FormatCtx) -> Resul
 }
 
 /// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
-/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
-/// `evaluate-record-id-key-values`).
+/// `ERK Decimal: "1,000"` (corpus:"ERK Value Forms"/RecordId_ValueForms_Decimal_One, `_Decimal_Before`,
+/// `_Decimal_After`).
 fn decimal_with_comma(k: &Value, t: &str) -> bool {
-    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
-    if quoted {
-        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
-    }
-    quoted
+    matches!(k, Value::Decimal(_)) && t.contains(',')
 }
 
 #[cfg(test)]
@@ -1653,14 +1759,19 @@ mod tests {
         }
     }
 
-    /// A value above the range whose 18-digit form is below 1,000,000,000,000,000 is not pinned: every pin of the
-    /// range error's text has 16 or more integer digits (corpus:"LT PnB TextOrder Decimal"/Decimal_QuotientDigits; corpus:"LT DB Json Leads"/DecimalRange_SetValueAndAdd;
-    /// corpus:"LT Y8 BigInt Fraction Compare"/Y8_Decimal_Limit_16Digits). Such a value refuses; a pinned one keeps the error.
+    /// The range error shows the value as it is, also between the limit and 1,000,000,000,000,000 (assumption
+    /// `decimal-field-write-range`; the pinned `.995` cells: `below_first_pinned`).
     #[test]
-    fn a_range_error_below_sixteen_integer_digits_refuses() {
-        for s in ["999999999999999.991", "999999999999999.995", "-999999999999999.995"] {
+    fn a_range_error_below_sixteen_integer_digits_shows_the_value() {
+        for (s, shown) in [
+            ("999999999999999.991", ": 999,999,999,999,999.991."),
+            ("-999999999999999.995", ": -999,999,999,999,999.995."),
+        ] {
             let r = format_value(&dec(s), 0, 0, &Ctx);
-            assert!(matches!(r, Err(FormatFail::Unsupported(_))), "{s}: {r:?}");
+            assert!(
+                matches!(&r, Err(FormatFail::Error { message, .. }) if message.contains(shown)),
+                "{s}: {r:?}"
+            );
         }
         let r = format_value(&dec("1000000000000000.5"), 0, 9, &Ctx);
         assert!(

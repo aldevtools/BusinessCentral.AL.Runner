@@ -30,9 +30,10 @@ impl Session {
     pub(super) fn load_first_row_at_open(&mut self, st: &St, mode: PageMode, with_record: bool) -> Result<(), Signal> {
         st.borrow_mut().ext_columns_shown = Vec::new();
         st.borrow_mut().before_first_open_row = true;
+        // `page_open_read_denial` takes `before_first_open_row` back: still set, the first row's trigger did not finish.
         let r = self.load_first_row(st, mode, with_record);
-        st.borrow_mut().before_first_open_row = false;
         st.borrow_mut().rec_before_onopenpage = None;
+        st.borrow_mut().temp_list_open_row = None;
         r
     }
 
@@ -167,8 +168,9 @@ fn measured_extension(engine: &Engine, object: usize, page: &ir::Page) -> Option
     set.sort_unstable();
     set.dedup();
     let triggers: Vec<usize> = page.ext_triggers.iter().map(|&(_, _, r)| r).collect();
-    let only_measured_code =
-        (0..ext_object.routines.len()).all(|r| triggers.contains(&r) || returned_global(ext_object, r).is_some());
+    let only_measured_code = (0..ext_object.routines.len()).all(|r| {
+        ext_object.routines[r].is_show_mandatory() || triggers.contains(&r) || returned_global(ext_object, r).is_some()
+    });
     (set.len() == EXT_TRIGGERS.len() && only_measured_code).then_some(ext)
 }
 
