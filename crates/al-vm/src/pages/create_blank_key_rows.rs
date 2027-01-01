@@ -93,8 +93,8 @@ impl Session {
 
     /// Whether the table of `child` holds rows for the link of part `control` with the values the new row of `host` holds
     /// (`started`), or with the blank ones. A link that also has a `const`, `filter` or `field(filter())` entry answers false
-    /// for the values the row holds, which keeps the answer of any other new host: BC shows the row of the started values
-    /// there too (`C_*` of standalone app Obs12807R14 on a local BC), which the runner does not serve.
+    /// for the values the row holds, which keeps the answer of any other new host. BC answers otherwise there
+    /// (corpus-pr3246:"RPM Create Part Blank Rows"/Const_Rows, Const_NoRows), which the runner does not serve (issue 13008).
     fn part_table_has_rows(&mut self, host: &St, control: usize, child: &St, started: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
@@ -171,7 +171,7 @@ impl Session {
     }
 
     /// The test moves `st`. BC answers No and stays on the new row for GoToKey and GoToRecord on a List, which refuse, and for
-    /// Last on a Document or Card (measured on a local BC, standalone app Obs12807R14, `K_*`), which answers so:
+    /// Last on a Document or Card (corpus-pr3246:"RPM Create Part Blank Rows"/Card_Rows_LastAndValues), which answers so:
     /// true, and the caller does not move.
     pub(super) fn blank_key_host_move(&self, st: &St, m: PageMethod) -> Result<bool, Signal> {
         let on_new_row = super::new_row_links::unsaved_host(&st.borrow());

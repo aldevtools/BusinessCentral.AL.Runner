@@ -121,10 +121,20 @@ impl Session {
             return Ok(true);
         }
         self.refuse_blank_key_host_retyped(st)?;
-        // A retyped value on a page a Create action opened: BC runs no OnAfterGetCurrRecord before the action either, so the
-        // client saves first here too, which writes nothing (neighbor cells `sell_then_ship_twice` and
-        // `BlankHost_SameValueAfterPartRead`, measured on a local BC). With Page.Run it is not measured.
-        Ok(st.borrow().create_action_filters.is_some())
+        // A retyped value on a page a Create action opened: BC runs no OnModifyRecord and no OnAfterGetCurrRecord before the
+        // action's trigger, so the edit is dropped and the caller's save has nothing to store (neighbor cells
+        // `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`, measured on a local BC). With Page.Run it is not
+        // measured.
+        let mut s = st.borrow_mut();
+        if s.create_action_filters.is_none() {
+            return Ok(false);
+        }
+        if !s.inserted_row_unsaved {
+            s.dirty = false;
+            s.set_value_held = false;
+            s.set_value_changed = false;
+        }
+        Ok(true)
     }
 
     /// Whether the client saves the row after the action. `stored`: the row with Rec's key after the action. `deleted`: the

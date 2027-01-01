@@ -105,8 +105,9 @@ impl Session {
     /// The end of such a SetValue. OnBeforeValidate or OnAfterValidate code of a page extension or a subscriber may change the
     /// filters: the view error is raised when the row as it was inserted, without the typed value, is outside the filters of
     /// that moment, and not otherwise (corpus-pr3246:"RPM Create Validate Filter"/X_Sell_FL, X_Sell_FC, X_Memo_FM and the same
-    /// with S_). A FlowFilter that code sets does not count. A write, a changed field or a raise beside the filter change does
-    /// not change this (all measured on a local BC, standalone app Obs12807R14). Code of a page extension or a subscriber
+    /// with S_). A FlowFilter that code sets does not count. A filter change in OnBeforeValidate, and a write, a changed field
+    /// or a raise beside an OnAfterValidate change, do not change this
+    /// (corpus-pr3246:"RPM Create BefValidate Filter"/X_Before_M, X_After_RW, X_After_RN, X_After_MF). Code of a page extension or a subscriber
     /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
     /// X_C, S_W, S_C); an error of that code comes out as the validation error of the field instead of the view error
     /// (X_E, S_E). An OnValidate of the control itself is measured without any of these (O_Q). Any other outcome is refused,
