@@ -41,6 +41,17 @@ enum Permitted {
     Unmeasured,
 }
 
+impl Permitted {
+    /// The same answer for the new row.
+    fn same_as(&self, other: &Permitted) -> bool {
+        match (self, other) {
+            (Permitted::Value(a), Permitted::Value(b)) => code_point_order(a, b) == Some(Ordering::Equal),
+            (Permitted::Error, Permitted::Error) | (Permitted::Unmeasured, Permitted::Unmeasured) => true,
+            _ => false,
+        }
+    }
+}
+
 impl Session {
     /// `Validate` on the FlowField at `pos` (corpus:"LT DI FW Write Tests"). A Count, Exist or Lookup FlowField
     /// that is no Decimal, and a Sum FlowField of a whole number or a Duration, raise FlowFieldValidation (corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLookupAssigned) after its OnValidate ran with the
@@ -402,7 +413,7 @@ impl Session {
                 }
                 _ => match &c.value {
                     ir::CalcValue::QuotedFilter(text) => self.permitted_by_quoted(sty, text, &expr),
-                    _ if code_or_integer => permitted(&expr),
+                    _ if code_or_integer => permitted(&expr, true),
                     _ => Permitted::Unmeasured,
                 },
             };
@@ -439,13 +450,12 @@ impl Session {
         if !on_text && !code_or_integer && !blank_option {
             return Permitted::Unmeasured;
         }
-        let known = permitted(e);
-        let new_shape = matches!(known, Permitted::Unmeasured);
-        let found = if new_shape {
-            permitted_quoted_only(e, on_text)
-        } else {
-            known
+        let found = match permitted(e, code_or_integer) {
+            Permitted::Unmeasured => permitted_quoted_only(e, on_text),
+            known => known,
         };
+        // A shape code points do not answer was refused before: it has the language limit of the probe.
+        let new_shape = matches!(permitted_in(e, &code_point_order), Permitted::Unmeasured);
         if code_or_integer && !new_shape && !quoted_content_marked(text) {
             return found;
         }
@@ -541,21 +551,61 @@ fn refuse<T>(f: &ir::Field, why: &str) -> Result<T, Signal> {
     unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name))
 }
 
-/// The value BC gives the new row for a `filter()` or a FlowFilter on a Code or Integer field: the lower bound of the
-/// lowest interval the filter permits, else its upper bound, else an error (corpus PR 2715). Only the measured shapes of
-/// an expression answer.
-fn permitted(e: &FilterExpr) -> Permitted {
+/// The value BC gives the new row for a filter: the lower bound of the lowest interval the filter permits, else its
+/// upper bound, else an error (corpus PR 2715). Only the measured shapes of an expression answer. The bounds follow the
+/// order CalcFields reads them in, collation, not code points
+/// (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder); an answer that differs from the code
+/// point one is flagged. `by_code_points`: the source field is a Code or Integer field, whose shapes code points answered
+/// before; where the key order measures none, that answer stays.
+fn permitted(e: &FilterExpr, by_code_points: bool) -> Permitted {
+    let found = match permitted_in(e, &bound_order) {
+        Permitted::Unmeasured => left_out_below(e),
+        found => found,
+    };
+    if !by_code_points {
+        return found;
+    }
+    let before = permitted_in(e, &code_point_order);
+    match found {
+        Permitted::Unmeasured => before,
+        found => {
+            if !found.same_as(&before) {
+                assume(Assumption::CalcFormulaQuotedFilterText);
+            }
+            found
+        }
+    }
+}
+
+fn code_point_order(a: &Value, b: &Value) -> Option<Ordering> {
+    ops::compare(a, b).ok()
+}
+
+/// `B..C&<>A`, `A..C&<>a`: a value left out below a range changes nothing
+/// (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateIgnoresAValueLeftOutBelowTheRange).
+fn left_out_below(e: &FilterExpr) -> Permitted {
     use FilterExpr as F;
-    // The order of the filter's bounds, as CalcFields reads them: collation, not code points
-    // (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder).
-    let order = bound_order;
+    let F::And(parts) = e else {
+        return Permitted::Unmeasured;
+    };
+    match parts.as_slice() {
+        [F::Range(Some(a), Some(c)), F::Ne(x @ (Value::Text(_) | Value::Code(_)))] if less(x, a) && less(a, c) => {
+            Permitted::Value(a.clone())
+        }
+        _ => Permitted::Unmeasured,
+    }
+}
+
+/// [`permitted`] of the shapes that need only an order of values.
+fn permitted_in(e: &FilterExpr, order: &dyn Fn(&Value, &Value) -> Option<Ordering>) -> Permitted {
+    use FilterExpr as F;
     match e {
         F::Eq(v) | F::Range(Some(v), _) | F::Ge(v) | F::Le(v) | F::Range(None, Some(v)) => Permitted::Value(v.clone()),
         F::Ne(_) | F::Gt(_) | F::Lt(_) | F::Like(..) | F::NotLike(..) => Permitted::Error,
         F::Or(parts) => match parts.as_slice() {
             // `B|<>X`, `<>X|B`.
             [F::Eq(v), F::Ne(x)] | [F::Ne(x), F::Eq(v)] if order(v, x).is_some_and(Ordering::is_ne) => Permitted::Error,
-            _ => lowest_of_union(parts),
+            _ => lowest_of_union(parts, order),
         },
         // `<>A&<>B` (corpus PR 2687), `A..C&<>B`, `A..C&<>A`, `<>A&A..C`.
         F::And(parts) => match parts.as_slice() {
@@ -593,11 +643,6 @@ fn permitted_quoted_only(e: &FilterExpr, on_text: bool) -> Permitted {
             (F::Ge(c), F::Le(a)) if on_text && less(a, c) => Permitted::Error,
             (F::Le(c), F::Ge(a)) if on_text && less(a, c) => value(a),
             (F::Gt(a), F::Lt(c)) if on_text && less(a, c) => Permitted::Error,
-            // `B..C&<>A`, `A..C&<>a`: a value left out below the range changes nothing
-            // (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateIgnoresAValueLeftOutBelowTheRange).
-            (F::Range(Some(a), Some(c)), F::Ne(x @ (Value::Text(_) | Value::Code(_)))) if less(x, a) && less(a, c) => {
-                value(a)
-            }
             // `A..C&B..D`.
             (F::Range(Some(a), Some(c)), F::Range(Some(b), Some(d)))
                 if on_text && less(a, b) && less(b, c) && less(c, d) =>
@@ -625,8 +670,9 @@ fn less(a: &Value, b: &Value) -> bool {
 }
 
 /// [`permitted`] of values, closed ranges and `..B` joined by `|`.
-fn lowest_of_union(parts: &[FilterExpr]) -> Permitted {
+fn lowest_of_union(parts: &[FilterExpr], order: &dyn Fn(&Value, &Value) -> Option<Ordering>) -> Permitted {
     use FilterExpr as F;
+    let less = |a: &Value, b: &Value| order(a, b) == Some(Ordering::Less);
     // (lower bound, upper bound)
     let mut bounded: Vec<(&Value, &Value)> = Vec::new();
     let mut open_below: Vec<&Value> = Vec::new();
