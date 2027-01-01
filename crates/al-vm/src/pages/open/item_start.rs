@@ -4,14 +4,15 @@
 //! A run starts a data item from what OnInitReport left on it, with the stored view put over it at the first use, or from the
 //! caller's `SetTableView`. What a procedure of the report sets on it between the first use and the run never counts. So the first
 //! use keeps a copy of each view (`Taken::items`), `SetTableView` renews it, and the start puts it back. A report without
-//! SaveValues (issue 11879) and the data items a reportextension adds are not measured and stay out.
+//! SaveValues (issue 11879) and the data items a reportextension adds stay out of that. What OnPreReport does to a view is gone at
+//! OnPreDataItem for every report and every data item (`after_pre_report`).
 //! Entry points: `start_item_views` (by `values.rs`), `after_pre_report` (by `reports.rs`).
 
 use super::values::{BodyLeft, Saved, user_filters};
 use super::*;
 use crate::hostvalues::same_value;
 use crate::records::View;
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::{Instance, RecordState};
 use al_data::TableDef;
@@ -271,24 +272,31 @@ impl Session {
         }
     }
 
-    /// Gives data item `rec` of `inst` the view `before` back that it held before OnPreReport: all of it (`whole`), which rests on
-    /// assumption `report-ext-save-values` where more than the filters changed, or only the filters.
+    /// Gives data item `rec` of `inst` the view `before` back that it held before OnPreReport, whatever started the run: the
+    /// filters (reports/TestReportRuntimeContracts.al:371-390), the key, the direction, the marks and the filter group
+    /// (corpus-pr3194:"QCL View Tests"/View_Key, corpus-pr3194:"QCL View Tests"/View_Mark,
+    /// corpus-pr3194:"QCL View Tests"/View_Group). Where more than the filters changed it rests on an assumption:
+    /// `report-ext-save-values` for an `own` data item of a SaveValues report (corpus pull request 2736, "RPT SVS Item Start
+    /// Tests"), else `report-pre-report-view-gone`.
     pub(crate) fn after_pre_report(
         &mut self,
         inst: &Rc<RefCell<Instance>>,
         rec: &Rec,
         before: View,
-        whole: bool,
+        own: bool,
     ) -> Result<(), Signal> {
-        if self.runs_after_veto() {
-            before.put(&mut rec.borrow_mut());
-            return Ok(());
-        }
-        rec.borrow_mut().filters = before.filters.clone();
         let t = self.table(rec)?;
-        if whole && !View::of(&rec.borrow()).runs_as(&before, &t) {
-            before.put(&mut rec.borrow_mut());
-            self.rests_on_stored(inst);
+        let mut left = View::of(&rec.borrow());
+        left.filters = before.filters.clone();
+        let more_than_filters = !left.runs_as(&before, &t);
+        before.put(&mut rec.borrow_mut());
+        if more_than_filters {
+            let object = inst.borrow().object as usize;
+            if own && self.object_saves_values(object) {
+                self.rests_on_stored(inst);
+            } else {
+                assume(Assumption::ReportPreReportViewGone);
+            }
         }
         Ok(())
     }

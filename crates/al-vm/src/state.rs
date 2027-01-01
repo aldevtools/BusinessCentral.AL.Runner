@@ -1243,8 +1243,6 @@ pub(crate) struct RunningReport {
     /// Started by Run or RunModal (not Execute): a RunModal of the instance raises ObjectHasAlreadyBeenRun (see `reports.rs`,
     /// `REPORT_RUN_1 | REPORT_RUNMODAL_1`).
     pub(crate) by_run: bool,
-    /// The run inside a `RunRequestPage` whose request page refused to close (`Session::runs_after_veto`).
-    pub(crate) after_veto: bool,
     /// Whether this run showed its request page: what `UseRequestPage()` answers in the run's triggers
     /// (`reports/running.rs`, `use_request_page_getter`).
     pub(crate) shows_page: bool,

@@ -30,13 +30,13 @@ impl Session {
         let outer_property = std::mem::take(&mut self.report.region_property);
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
-        // BdProperty_De_RunRunModalExecute); no other region is pinned for a run. After a refused close the property keeps its
-        // refusal: its request page formatted in that region too, and here the page has closed.
+        // BdProperty_De_RunRunModalExecute), and as the run after a refused close of its RunRequestPage does
+        // (corpus-pr3194:"QCL View Tests"/Region_Params); no other region is pinned for a run.
         if let Some(r) = schema
             .report()
             .format_region
             .as_deref()
-            .filter(|r| *r == "de-DE" && schema.report().output.is_empty() && entry != Entry::Vetoed)
+            .filter(|r| *r == "de-DE" && schema.report().output.is_empty())
         {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
@@ -48,7 +48,6 @@ impl Session {
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
             by_run: matches!(entry, Entry::Run | Entry::Vetoed),
-            after_veto: entry == Entry::Vetoed,
             shows_page,
             answers_getter: matches!(entry, Entry::Run | Entry::Execute(_)),
             depth: self.depth,
@@ -65,12 +64,5 @@ impl Session {
         self.pop_format();
         self.ext_close_run_ended(inst, &ran)?;
         ran
-    }
-
-    /// Whether the innermost run is the one inside a `RunRequestPage` whose close was refused: what its OnPreReport does to the
-    /// view of a data item, the key included, is gone at OnPreDataItem (corpus-pr3194:"QCL Run Tests"/View_Key_PreReport,
-    /// corpus-pr3194:"QCL Run Tests"/View_Group0_PreReport).
-    pub(crate) fn runs_after_veto(&self) -> bool {
-        self.report.report_running.last().is_some_and(|r| r.after_veto)
     }
 }

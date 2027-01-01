@@ -1084,22 +1084,6 @@ impl Session {
         Ok(flow)
     }
 
-    /// Whether a `Run` of `inst` opens the request page: the variable's own `UseRequestPage(..)`
-    /// first, else the report's property, which is true when it is not declared
-    /// (reports/TestReportRuntimeContracts.al:416-440).
-    fn report_shows_page(inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        match inst.borrow().globals[schema.report().request_flag_slot] {
-            Value::Integer(REQUEST_PAGE_ON) => Ok(true),
-            Value::Integer(REQUEST_PAGE_OFF) => Ok(false),
-            Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER | REQUEST_PAGE_UNPINNED_GETTER) => unsupported(format!(
-                "UseRequestPage of report \"{}\" after a static RunModal(id, false) or after an Execute of a variable \
-                 whose UseRequestPage was set (not pinned)",
-                schema.name()
-            )),
-            _ => Ok(schema.report().use_request_page != Some(false)),
-        }
-    }
-
     /// The variable is reset after `Run`: its globals go back to their defaults, and
     /// `OnInitReport` does not run again (reports/TestReportRuntimeContracts.al:395-414; a global
     /// read afterwards is a default: the file header of corpus:"STV Tests",
@@ -1621,15 +1605,12 @@ impl Session {
         if let Some(why) = report.output.first().filter(|_| !run.dataset) {
             self.run_without_output(schema, why)?;
         }
-        // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
-        // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
-        // report (corpus pull request 2736, "RPT SVS Item Start Tests"); another report keeps the rest (issue 11879).
-        let saves = self.object_saves_values(run.object);
+        // OnPreDataItem sees the view the item had before OnPreReport (`after_pre_report`).
         let mut kept = Vec::new();
         for r in run.all_items() {
             let rec = self.report_item_record(run, r)?;
             let view = crate::records::View::of(&rec.borrow());
-            kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
+            kept.push((rec, view, matches!(r, ItemRef::Base(_))));
         }
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
@@ -1652,8 +1633,8 @@ impl Session {
         }
         self.note_report_management_state(schema)?;
         run.past_pre_report.set(true);
-        for (rec, view, whole) in kept {
-            self.after_pre_report(&run.base, &rec, view, whole)?;
+        for (rec, view, own) in kept {
+            self.after_pre_report(&run.base, &rec, view, own)?;
         }
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
