@@ -111,7 +111,8 @@ impl InState {
 
     /// The decoder of an earlier read that a text read takes instead of the stream's own encoding.
     fn kept_decoder(&self) -> Option<Encoding> {
-        self.switched_from().filter(|&kept| self.measured(kept) && !self.same_text())
+        self.switched_from()
+            .filter(|&kept| self.measured(kept) && !self.same_text())
     }
 
     /// Runs the text read `read` with the decoder the variable keeps, and remembers the decoder of a first read. `call_measured`

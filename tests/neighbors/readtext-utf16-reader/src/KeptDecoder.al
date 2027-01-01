@@ -19,6 +19,58 @@ codeunit 78621 "KD Tests"
     var
         GlobalIn: InStream;
 
+    // --- BC decodes as the new stream says: main's answer is BC's. First in the codeunit, before any test main refuses.
+
+    [Test]
+    procedure Same_NoReadBetween()
+    begin
+        Same('-|2:54885 |', Chain('65D678', '8Z6T'));
+        Same('-|ERR|', Chain('65D678', '6Z8T'));
+    end;
+
+    [Test]
+    procedure Same_ReadByteAndCopyStreamDoNotSet()
+    begin
+        Same('101:|4:52325 30849 |', Chain('65CC8178', '8E6T'));
+        Same('4:|4:52325 30849 |', Chain('65CC8178', '8C6T'));
+    end;
+
+    [Test]
+    procedure Same_ReadByteAndCopyStreamDoNotUse()
+    begin
+        Same('4:101 769 120 |101:|', Chain('65CC8178', '8T6E'));
+        Same('4:101 769 120 |4:|', Chain('65CC8178', '8T6C'));
+    end;
+
+    [Test]
+    procedure Same_SingleByteStreams()
+    begin
+        Same('4:101 769 120 |4:101 339 252 120 |', Chain('65CC8178', '8TDT'));
+        Same('4:52325 30849 |4:101 204 129 120 |', Chain('65CC8178', '6TWT'));
+        Same('4:101 339 252 120 |4:52325 30849 |', Chain('65CC8178', 'DT6T'));
+    end;
+
+    [Test]
+    procedure Same_FreshVariable()
+    var
+        Blob: Record "KD Blob";
+        InS: InStream;
+        InS2: InStream;
+    begin
+        Put(Blob, '65D678');
+        Stored(Blob);
+        Make(Blob, InS, '6');
+        Same('2:54885 ', One(InS, 'T'));
+        Make(Blob, InS2, '8');
+        Same('ERR', One(InS2, 'T'));
+    end;
+
+    [Test]
+    procedure Same_EmptyBlob()
+    begin
+        Same('0:|0:|', Chain('', '8T6T'));
+    end;
+
     // --- The kept decoder serves: BC's measured answers.
 
     [Test]
@@ -191,56 +243,6 @@ codeunit 78621 "KD Tests"
     end;
 
     // --- BC decodes as the new stream says: main's answer is BC's.
-
-    [Test]
-    procedure Same_NoReadBetween()
-    begin
-        Same('-|2:54885 |', Chain('65D678', '8Z6T'));
-        Same('-|ERR|', Chain('65D678', '6Z8T'));
-    end;
-
-    [Test]
-    procedure Same_ReadByteAndCopyStreamDoNotSet()
-    begin
-        Same('101:|4:52325 30849 |', Chain('65CC8178', '8E6T'));
-        Same('4:|4:52325 30849 |', Chain('65CC8178', '8C6T'));
-    end;
-
-    [Test]
-    procedure Same_ReadByteAndCopyStreamDoNotUse()
-    begin
-        Same('4:101 769 120 |101:|', Chain('65CC8178', '8T6E'));
-        Same('4:101 769 120 |4:|', Chain('65CC8178', '8T6C'));
-    end;
-
-    [Test]
-    procedure Same_SingleByteStreams()
-    begin
-        Same('4:101 769 120 |4:101 339 252 120 |', Chain('65CC8178', '8TDT'));
-        Same('4:52325 30849 |4:101 204 129 120 |', Chain('65CC8178', '6TWT'));
-        Same('4:101 339 252 120 |4:52325 30849 |', Chain('65CC8178', 'DT6T'));
-    end;
-
-    [Test]
-    procedure Same_FreshVariable()
-    var
-        Blob: Record "KD Blob";
-        InS: InStream;
-        InS2: InStream;
-    begin
-        Put(Blob, '65D678');
-        Stored(Blob);
-        Make(Blob, InS, '6');
-        Same('2:54885 ', One(InS, 'T'));
-        Make(Blob, InS2, '8');
-        Same('ERR', One(InS2, 'T'));
-    end;
-
-    [Test]
-    procedure Same_EmptyBlob()
-    begin
-        Same('0:|0:|', Chain('', '8T6T'));
-    end;
 
     [Test]
     procedure Same_HalfCharacterAtTheEnd()

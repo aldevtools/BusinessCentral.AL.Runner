@@ -111,7 +111,10 @@ fn a_switch_is_lifted_where_both_decoders_answer_the_same() {
         let mut s = on_blob(bytes, enc, reader);
         s.pos.set(pos);
         clear_hits();
-        (s.lift_switch_refusal(Signal::Unsupported("switch".into())).is_ok(), mark())
+        (
+            s.lift_switch_refusal(Signal::Unsupported("switch".into())).is_ok(),
+            mark(),
+        )
     };
     let kept = TextReader::Of(Encoding::Utf8);
     assert_eq!(lifted(b"ab", 2, Encoding::Utf16, kept), (true, true));
