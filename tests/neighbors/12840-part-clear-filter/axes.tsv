@@ -9,6 +9,12 @@ row triggers	cells	none|AGR+AGCR
 part SourceTableView	cells	where|none
 table storage	cells	temporary|stored
 key order	cells	primary ascending
-filter change	cells	cleared|changed keeping row|changed dropping row
+filter change	cells	cleared|changed dropping row
 new view	cells	holds a row
 call after the change	cells	First|read|Last|Next|Previous
+# gate: al-vm/src/pages/part_filter_find.rs, card_keeping_row_part (a filter that stays set and keeps the row)
+keeping row: host page type	cells	Card
+keeping row: find triggers	cells	find+next
+keeping row: row triggers	cells	none
+keeping row: part SourceTableView	cells	where
+keeping row: table storage	cells	temporary

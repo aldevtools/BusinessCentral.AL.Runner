@@ -186,15 +186,22 @@ impl Session {
     /// `TP PCF Part Clear Filter Tests`/Find_ClearedFilter_ReadShowsFirstRow). Measured from a part on a row, into a view
     /// that holds a row. Anything else keeps `=><`.
     ///
-    /// A filter that stays set and still holds the row the part was on is measured only on the Card host's part with both
-    /// triggers, a view and a temporary table (Find_FilterChangedKeepingRow_ReadShowsFirstRow); every other part drops the
-    /// row or clears the filter.
-    pub(super) fn card_part_filter_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+    /// When the new view still holds the row the part was on, two changes are measured: the test's last filter taken off
+    /// (`removed`, every part: Find_ClearedFilter_ReadShowsFirstRow and its siblings), and a filter that stays set, only on
+    /// the part of `card_keeping_row_part` (Find_FilterChangedKeepingRow_ReadShowsFirstRow).
+    pub(super) fn card_part_filter_lands_at_start(&mut self, st: &St, removed: bool) -> Result<bool, Signal> {
         if !self.card_find_part(st)? || self.first_view_row_key(st)?.is_none() {
             return Ok(false);
         }
+        if !self.page_row_in_view(st)? {
+            return Ok(true);
+        }
         let filtered = self.page_rec(st).borrow().filters.iter().any(|f| f.group == 0);
-        Ok(!filtered || self.card_keeping_row_part(st) || !self.page_row_in_view(st)?)
+        Ok(if filtered {
+            self.card_keeping_row_part(st)
+        } else {
+            removed
+        })
     }
 
     /// The part of `TP PCF Find Host`, among the parts `card_find_part` admits.

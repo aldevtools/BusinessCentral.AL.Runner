@@ -255,6 +255,36 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    procedure FilterKeepsRow()
+    var
+        Host: TestPage "NB Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
+        Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ClearWithoutFilter()
+    var
+        Host: TestPage "NB Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen := 'cleared ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
     procedure Anchor()
     begin
     end;

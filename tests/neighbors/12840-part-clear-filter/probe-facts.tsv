@@ -16,7 +16,6 @@ table storage	temporary	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_Clea
 table storage	stored	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Stored_ClearedFilter_FirstIsFirstRow
 key order	primary ascending	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
 filter change	cleared	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
-filter change	changed keeping row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
 filter change	changed dropping row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedDroppingRow_FirstIsFirstRow
 new view	holds a row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
 call after the change	First	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
@@ -24,3 +23,8 @@ call after the change	read	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_C
 call after the change	Last	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_LastIsLastRow
 call after the change	Next	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_NextMovesFromFirstRow
 call after the change	Previous	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_PreviousAnswersNoOnFirstRow
+keeping row: host page type	Card	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
+keeping row: find triggers	find+next	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
+keeping row: row triggers	none	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
+keeping row: part SourceTableView	where	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
+keeping row: table storage	temporary	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow

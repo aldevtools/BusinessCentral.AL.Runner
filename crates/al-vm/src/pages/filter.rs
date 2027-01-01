@@ -219,7 +219,7 @@ impl Session {
                         filter.into()
                     }
                     EnumText::Dropped => {
-                        self.filter_changed(st, true)?;
+                        self.filter_changed(st, true, false)?;
                         return Ok(Value::Null);
                     }
                 };
@@ -227,10 +227,15 @@ impl Session {
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
                 if text.trim().is_empty() {
-                    rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
+                    let removed = {
+                        let mut r = rec.borrow_mut();
+                        let before = r.filters.len();
+                        r.filters.retain(|f| !(f.field == pos && f.group == 0));
+                        r.filters.len() < before
+                    };
                     st.borrow_mut().note_test_filter(pos, None);
                     self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, removed)?;
                     return Ok(Value::Null);
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier
@@ -238,7 +243,7 @@ impl Session {
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). Where the page stands right after it is not measured (each measured case moves with
                 // First() next); the page reads its view again, as after the empty text.
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, false)?;
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
@@ -276,7 +281,7 @@ impl Session {
                     }
                 }
                 crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
-                self.filter_changed(st, true)?;
+                self.filter_changed(st, true, false)?;
                 Ok(Value::Null)
             }
             PageMethod::CurrentKey => {
@@ -293,7 +298,7 @@ impl Session {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
                 rec.borrow_mut().key = key;
-                self.filter_changed(st, false)?;
+                self.filter_changed(st, false, false)?;
                 Ok(Value::Null)
             }
             PageMethod::Ascending => match args.first() {
@@ -305,7 +310,7 @@ impl Session {
                 }
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.filter_changed(st, false)?;
+                    self.filter_changed(st, false, false)?;
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Boolean(rec.borrow().ascending)),
@@ -436,8 +441,8 @@ impl Session {
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
-    /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
-    fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+    /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`). `removed`: it took a filter of the test off.
+    fn filter_changed(&mut self, st: &St, set_filter: bool, removed: bool) -> Result<(), Signal> {
         self.client_view_follows_test(st, set_filter);
         let quiet_from = match set_filter {
             true => self.host_row_before_filter(st)?,
@@ -474,7 +479,7 @@ impl Session {
         if find_temp_list {
             assume(Assumption::TestfilterFindTempListLandsAtStart);
         }
-        let card_part = set_filter && stood_on_row && self.card_part_filter_lands_at_start(st)?;
+        let card_part = set_filter && stood_on_row && self.card_part_filter_lands_at_start(st, removed)?;
         if card_part {
             assume(Assumption::TestfilterCardPartLandsAtStart);
         }
