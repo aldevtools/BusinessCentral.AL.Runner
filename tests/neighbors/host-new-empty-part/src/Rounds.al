@@ -246,37 +246,6 @@ codeunit 54703 "NHE Round Tests"
     var
         Log: Codeunit "NHE Log";
 
-    [Test]
-    procedure EditSecondNewAfterActionThenKey()
-    var
-        P: TestPage "NHE Doc Act";
-    begin
-        Init(true);
-        P.OpenEdit();
-        P.New();
-        P.Look.Invoke();
-        P.New();
-        Log.Add('|');
-        P."No.".SetValue('D1');
-        P.Close();
-        Stop();
-    end;
-
-    [Test]
-    procedure EditGoToKeyFindPartNew()
-    var
-        P: TestPage "NHE Doc GoKey";
-    begin
-        Init(true);
-        P.OpenEdit();
-        P.GoToKey('H1');
-        P.New();
-        Log.Add('|');
-        P."No.".SetValue('D1');
-        P.Close();
-        Stop();
-    end;
-
     local procedure Init(Stored: Boolean)
     var
         Host: Record "NHE Host";
@@ -560,6 +529,38 @@ codeunit 54703 "NHE Round Tests"
         P.New();
         P."No.".SetValue('D1');
         P.First();
+        Stop();
+    end;
+
+    // Last in the codeunit: a refused test marks the ones after it.
+    [Test]
+    procedure EditSecondNewAfterActionThenKey()
+    var
+        P: TestPage "NHE Doc Act";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P.Look.Invoke();
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure EditGoToKeyFindPartNew()
+    var
+        P: TestPage "NHE Doc GoKey";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
         Stop();
     end;
 }
