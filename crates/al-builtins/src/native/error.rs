@@ -131,9 +131,9 @@ pub enum RelationShape {
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
     /// The related table's key is one field: no where() and the related field outside it, or the key as the related field
-    /// and the where() on a field outside it.
+    /// and a const() where() on a field outside it.
     ByFieldOutsideKey,
-    /// The related table's key is two fields: the related field is one, the where() is on the other.
+    /// The related table's key is two fields: the related field is one, a field() where() is on the other.
     OverWholeKey,
     Other,
 }

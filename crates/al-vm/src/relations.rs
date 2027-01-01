@@ -617,9 +617,11 @@ impl Session {
         match (pk, wheres) {
             ([key], []) if *key == rel_pos => RelationShape::ToOneFieldKey,
             ([_], []) => RelationShape::ByFieldOutsideKey,
-            ([key], [w]) if *key == rel_pos && where_field(w) != *key => RelationShape::ByFieldOutsideKey,
+            ([key], _) if *key == rel_pos && one_const(&|f| f != *key) => RelationShape::ByFieldOutsideKey,
             ([key], _) if *key != rel_pos && one_const(&|f| f == *key) => RelationShape::ByOneConstOnOneFieldKey,
-            ([_, _], [_]) if covers_primary_key(related, rel_pos, wheres) => RelationShape::OverWholeKey,
+            ([_, _], [ir::RelationWhere::Field { .. }]) if covers_primary_key(related, rel_pos, wheres) => {
+                RelationShape::OverWholeKey
+            }
             _ => RelationShape::Other,
         }
     }
