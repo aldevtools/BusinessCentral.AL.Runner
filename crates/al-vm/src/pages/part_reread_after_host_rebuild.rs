@@ -373,14 +373,18 @@ impl Session {
         let page = page_of(&engine, host);
         let h = host.borrow();
         super::pinned_shape::tree_calls_all_kept(&h)
-            && h.tree_calls.iter().take(end).skip(mark).all(|c| match (c.part, c.call) {
-                (_, TestCall::Read) => true,
-                (None, TestCall::Write(i)) => matches!(page.controls[i].binding, ir::Binding::Var(_)),
-                (None, TestCall::Page(PageMethod::Close)) => true,
-                (Some(_), TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
-                (_, TestCall::Other(m)) => m == PageMethod::AssertEquals || Self::field_read(m),
-                _ => false,
-            })
+            && h.tree_calls
+                .iter()
+                .take(end)
+                .skip(mark)
+                .all(|c| match (c.part, c.call) {
+                    (_, TestCall::Read) => true,
+                    (None, TestCall::Write(i)) => matches!(page.controls[i].binding, ir::Binding::Var(_)),
+                    (None, TestCall::Page(PageMethod::Close)) => true,
+                    (Some(_), TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                    (_, TestCall::Other(m)) => m == PageMethod::AssertEquals || Self::field_read(m),
+                    _ => false,
+                })
     }
 
     /// A part that had no row stays on its new line when it reads the rows it got: the value shown is the default until a

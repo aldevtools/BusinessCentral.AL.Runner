@@ -34,12 +34,18 @@ impl Session {
     pub(super) fn read_part_rows_before_action(&mut self, host: &St, idx: usize) -> Result<(), Signal> {
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[idx];
-        if control.run_object.is_some() || control.trigger("onaction").is_none() || !control.ext_triggers.is_empty() {
+        let Some(on_action) = control.trigger("onaction") else {
             return Ok(());
-        }
+        };
         let Some((part_idx, part)) = Self::only_part(host) else {
             return Ok(());
         };
+        if control.run_object.is_some()
+            || !control.ext_triggers.is_empty()
+            || !self.action_leaves_part_as_measured(host, on_action, part_idx)
+        {
+            return Ok(());
+        }
         let Some((read_at, _, calls)) = part.borrow().reread_at_changes else {
             return Ok(());
         };
@@ -58,7 +64,10 @@ impl Session {
         let row = self.row_key(&rec)?;
         let keys = self.row_keys(&rec)?;
         // On the first row nothing is read before the action (`OpenCard_RebuildThenRefill_ReadsNothingAtClose`).
-        let below_first = keys.iter().position(|k| Self::same_key(k, &row)).is_some_and(|at| at > 0);
+        let below_first = keys
+            .iter()
+            .position(|k| Self::same_key(k, &row))
+            .is_some_and(|at| at > 0);
         if !below_first || !self.stand_on_row(&part, &row)? {
             return Ok(());
         }
@@ -134,6 +143,61 @@ impl Session {
         if let Some((_, part)) = Self::only_part(host) {
             part.borrow_mut().row_at_host_action = None;
         }
+    }
+
+    /// Whether the code of OnAction `routine` of `host`, read before it runs, is a cell's: nothing but calls of codeunits that
+    /// leave the database and the client alone (`.._ThenAction_..` `Log.Add('A')`) and calls, on part `part_idx`, of a procedure
+    /// an OnValidate of the host calls on it too (`.._ThenRefill_..` `CurrPage.Lines.Page.Build(7)`), all with constants. Before
+    /// any other body main's path stays whole, the read before the action included.
+    fn action_leaves_part_as_measured(&self, host: &St, routine: usize, part_idx: usize) -> bool {
+        let engine = self.engine();
+        let routines = &engine.program.objects[host.borrow().object as usize].routines;
+        let on_part = |e: &ir::Expr| match e {
+            ir::Expr::Call {
+                object,
+                routine,
+                instance: Some(at),
+                ..
+            } if matches!(**at, ir::Expr::Control { control, runtime: true, .. } if control == part_idx) => {
+                Some((*object, *routine))
+            }
+            _ => None,
+        };
+        let mut validated = Vec::new();
+        for validate in page_of(&engine, host)
+            .controls
+            .iter()
+            .filter_map(|c| c.trigger("onvalidate"))
+        {
+            ir::types::for_each_expr_post(routines[validate].body.stmts(), &mut |e| validated.extend(on_part(e)));
+        }
+        // `'A'` is a constant converted to the parameter's type.
+        let constant = |a: &ir::Arg| match a {
+            ir::Arg::Value(ir::Expr::Const(_)) => true,
+            ir::Arg::Value(ir::Expr::Convert(_, e)) => matches!(**e, ir::Expr::Const(_)),
+            _ => false,
+        };
+        routines[routine].body.stmts().iter().all(|s| match s {
+            ir::Stmt::Pos(_) => true,
+            ir::Stmt::Expr(
+                call @ ir::Expr::Call {
+                    object, routine, args, ..
+                },
+            ) => {
+                let measured = match on_part(call) {
+                    Some(called) => validated.contains(&called),
+                    None => {
+                        let walked = engine.walk_reading_collections(*object, *routine);
+                        engine.program.objects[*object].kind == ir::ObjKind::Codeunit
+                            && !matches!(walked.effect(), Some(crate::effects::Effect::Refused(_)))
+                            && walked.checked_write().is_none()
+                            && walked.dialog().is_none()
+                    }
+                };
+                args.iter().all(constant) && measured
+            }
+            _ => false,
+        })
     }
 
     /// The one part of a host without hidden parts. Several parts on one host are al-runner issue 12546.
