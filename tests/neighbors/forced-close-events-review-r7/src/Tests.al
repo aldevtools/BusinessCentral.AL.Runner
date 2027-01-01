@@ -25,6 +25,28 @@ codeunit 93553 "GP Cells"
     [Test] [HandlerFunctions('H_Db')] procedure Cnav_none_3_3() begin DbNav(3, 3, false, 'Ec 2:7c2;a OK;g 2:7c2;'); end;
     [Test] [HandlerFunctions('H_Read')] procedure Read_3_3() begin Read(3, 3, 'a OK;g 2:7c2;'); end;
 
+    // Given row 1 by SetRecord, moved to row 3 by GoToKey, row 3 deleted: BC closes on row 1 (corpus PR 3203, SR_*). The row
+    // given right beside the deleted one (2 and 3) is not measured: the answer before the rule.
+    [Test] [HandlerFunctions('H_Db')] procedure Csr_3_3_from_1() begin DbGiven(1, 3, false, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
+    [Test] [HandlerFunctions('H_Db')] procedure Rsr_3_3_from_1() begin DbGiven(1, 3, true, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
+    [Test] [HandlerFunctions('H_Db')] procedure Csr_3_3_from_2() begin DbGiven(2, 3, false, 'a OK;g 2:7c2;'); end;
+
+    local procedure DbGiven(Given: Integer; Pos: Integer; Run: Boolean; Want: Text)
+    var
+        Card: Page "GP Db";
+        Row: Record "GP Row";
+        Got: Record "GP Row";
+    begin
+        T.Start('none', 3, Pos, true);
+        RunObj := Run;
+        Row.Get(Given);
+        Card.SetRecord(Row);
+        T.Add('a ' + Format(Card.RunModal()));
+        Card.GetRecord(Got);
+        T.Add('g ' + T.State(Got));
+        T.Check(Want);
+    end;
+
     local procedure PartNav(Rows: Integer; Pos: Integer; Want: Text)
     var
         Card: Page "GP Temp Part";

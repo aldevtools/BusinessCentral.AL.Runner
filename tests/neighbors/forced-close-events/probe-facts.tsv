@@ -162,3 +162,4 @@ view change	Mark deleted row and MarkedOnly	corpus-pr3193:"LT GPO Tests"/To_mdel
 view change	Mark neighbor row and MarkedOnly	corpus-pr3193:"LT GPO Tests"/To_moth
 row reached by	opened on it	corpus-pr3193:"LT GPO Tests"/To_none
 row reached by	TestPage GoToKey	corpus-pr3193:"LT GPO Tests"/Tnav_none
+row reached by	SetRecord then GoToKey to another row	corpus-pr3203:"LT GPK Tests"/SR_D_none
