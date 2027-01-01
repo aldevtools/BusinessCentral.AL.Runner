@@ -113,12 +113,10 @@ impl Session {
         let main = main_runs(&f, cause);
         let measured = self.blank_row_measured(st);
         let bc = bc_runs(&f);
-        // A list without the new-row line lands once on BC, its filters read by `blank_record_filters.rs` (the open only: BC leaves
-        // the record blank after a test filter).
-        let filtered = cause == Cause::Open
-            && matches!(f.kind, Kind::List | Kind::ListPlus)
-            && (bc, main) == (Some(1), 0)
-            && self.lands_by_filters(st, measured)?;
+        // A list-like page without the new-row line lands once on BC, its filters read by `blank_record_filters.rs` (the open
+        // for edit only: BC leaves the record blank after a test filter).
+        let list_edit = f.mode == PageMode::Edit && matches!(f.kind, Kind::List | Kind::ListPlus | Kind::Worksheet);
+        let filtered = cause == Cause::Open && list_edit && bc == Some(1) && self.lands_by_filters(st, measured);
         let served = bc.filter(|bc| *bc == main || measured || filtered);
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
@@ -129,13 +127,14 @@ impl Session {
             return Ok(served.is_some());
         }
         let held = if filtered {
-            self.land_filtered_record(st, measured)?
+            self.land_filtered_record(st, measured, main == 1 || measured)?
         } else {
             self.land_blank_record(st, cause, served.is_some() && measured)?
         };
         if runs == 1 || held {
-            st.borrow_mut()
-                .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
+            let mut s = st.borrow_mut();
+            s.set_no_row(if held { NoRow::Held } else { NoRow::Blank });
+            s.set_blank_go_to_key_no(!held && list_edit && bc == Some(1) && (measured || filtered));
         } else {
             self.second_new_line_landing(st)?;
         }

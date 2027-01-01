@@ -100,6 +100,15 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
             }
+            // The values of the filtered landing, where Rec still holds them and the page closed with OK (matrix cell
+            // Proc_AfterRunModal of corpus PR 3239's probe); after another close main's blank record stays.
+            let landed = st.borrow().blank_filled_rec.clone();
+            let ok = st.borrow().result.as_deref() == Some("OK");
+            if let Some(fields) = landed.filter(|l| ok && Self::same_values(&src.borrow().fields, l)) {
+                assume(Assumption::BlankRecordKeyFilter);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+                return Ok(Value::Null);
+            }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {

@@ -10,6 +10,7 @@ use super::blank_record::{Cause, NoRow};
 use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, RelationShape, UNPINNED_ERROR};
 use al_ir::FieldClass;
 
@@ -30,6 +31,7 @@ enum AtOpen {
 fn at_open(e: &AlError) -> AtOpen {
     match e.code.as_str() {
         "Dialog"
+        | "DateInvalid"
         | "DB:RecordNotFound"
         | "DB:PrimRecordNotFound"
         | "DB:NothingInsideFilter"
@@ -47,29 +49,41 @@ fn at_open(e: &AlError) -> AtOpen {
         | "Filter:CSide"
         | "MissingUIHandler"
         | "RecordNotOpened"
-        | "FieldNotFound" => AtOpen::Wrapped,
-        "NCLCSRTS:TableErrorStr" | "DB:RecordExists" | "DB:BadSearchMethod" => AtOpen::Raised,
+        | "FieldNotFound"
+        | "InvalidStringFormat"
+        | "Conversion"
+        | "Xml:Xml" => AtOpen::Wrapped,
+        "NCLCSRTS:TableErrorStr" | "DB:RecordExists" | "DB:BadSearchMethod" | "DB:Ok" => AtOpen::Raised,
         _ => AtOpen::NotMeasured,
     }
 }
 
+/// The value a filter names twice, `7|7` or `>=7&<=7`, on an Integer or Code field: BC takes it for that one value.
+fn one_value_twice(filter: &FilterExpr) -> Option<Value> {
+    let (a, b) = match filter {
+        FilterExpr::Or(parts) => match parts.as_slice() {
+            [FilterExpr::Eq(a), FilterExpr::Eq(b)] => (a, b),
+            _ => return None,
+        },
+        FilterExpr::And(parts) => match parts.as_slice() {
+            [FilterExpr::Ge(a), FilterExpr::Le(b)] => (a, b),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    (matches!(a, Value::Integer(_) | Value::Code(_)) && a.identical(b)).then(|| a.clone())
+}
+
 impl Session {
-    /// Whether the landing at the open follows the rule of this module. `measured` is `blank_row_measured`: with filters on Integer
-    /// fields only, `blank-record-landing` lands the page, and only a landing whose stamps run code, or that main refused because it
-    /// validated a FlowField or a FlowFilter, comes here.
-    pub(super) fn lands_by_filters(&mut self, st: &St, measured: bool) -> Result<bool, Signal> {
-        if !self.has_source(st) {
-            return Ok(false);
-        }
-        if !measured {
-            return Ok(self.blank_row_shape(st, |f| {
-                matches!(f.ty, RtType::Code(_) | RtType::Integer | RtType::Boolean)
-                    || (f.flow_filter && f.ty == RtType::Date)
-            }));
-        }
-        let (_, on_main) = self.filter_stamps(st)?;
-        let (_, on_bc) = self.blank_record_stamps(st)?;
-        Ok(on_main.len() != on_bc.len() || self.stamps_run(st)? != (false, false))
+    /// Whether the landing at the open follows the rule of this module. `measured` is `blank_row_measured` (no filter, or filters
+    /// on Integer fields only).
+    pub(super) fn lands_by_filters(&self, st: &St, measured: bool) -> bool {
+        self.has_source(st)
+            && (measured
+                || self.blank_row_shape(st, |f| {
+                    matches!(f.ty, RtType::Code(_) | RtType::Integer | RtType::Boolean)
+                        || (f.flow_filter && f.ty == RtType::Date)
+                }))
     }
 
     /// Whether validating the values of `blank_record_stamps` runs AL code (an OnValidate, a table extension's validate
@@ -100,12 +114,15 @@ impl Session {
     }
 
     /// Whether no code of the page can read its Rec: no trigger of the page, a control or an extension of it, no expression
-    /// behind a control or its properties, no subscriber to an event of any of them.
+    /// behind a control or its properties, no procedure the opener can call, no subscriber to an event of any of them.
     fn page_has_no_code(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page = page_of(&engine, st);
-        page.triggers.is_empty()
+        let no_routines = |o: usize| engine.program.objects[o].routines.is_empty();
+        no_routines(object)
+            && page.extensions.iter().all(|&o| no_routines(o))
+            && page.triggers.is_empty()
             && page.ext_triggers.is_empty()
             && page.controls.iter().all(|c| {
                 c.triggers.is_empty()
@@ -119,21 +136,23 @@ impl Session {
     }
 
     /// The values the blank record takes from the filters of page `st`, and whether the page sets PopulateAllFields. Left out next
-    /// to `filter_stamps`: filter group -1, a FlowField, a FlowFilter, and a field with a SetFilter text range of two equal ends
-    /// (not measured here, so main's blank value stays).
+    /// to `filter_stamps`: filter group -1, a FlowField, a FlowFilter, and a field with a SetFilter range of two equal ends, as text
+    /// or by placeholders (`7..7`, `%1..%2`: BC leaves the field blank). `7|7` and `>=7&<=7` name their value.
     pub(in crate::pages) fn blank_record_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
-        let counted = self.page_rec(st).borrow().working_copy();
+        let mut counted = self.page_rec(st).borrow().working_copy();
         let typed: Vec<usize> = counted
             .filters
             .iter()
-            .filter(|f| f.equal_ends == Some(al_builtins::filter::EqualEnds::Text))
+            .filter(|f| f.equal_ends.is_some())
             .map(|f| f.field)
             .collect();
+        counted.filters.retain(|f| f.group != al_builtins::filter::OR_GROUP);
+        for f in counted.filters.iter_mut() {
+            if let Some(v) = one_value_twice(&f.expr) {
+                f.expr = FilterExpr::Eq(v);
+            }
+        }
         let counted = Rc::new(RefCell::new(counted));
-        counted
-            .borrow_mut()
-            .filters
-            .retain(|f| f.group != al_builtins::filter::OR_GROUP);
         let (populate_all, mut stamps) = self.filter_stamps_on(st, &counted)?;
         let table = counted.borrow().table as usize;
         let facts = &self.engine.field_facts[table];
@@ -143,62 +162,86 @@ impl Session {
 
     /// The landing. `true`: OnNewRecord's error is held as `blank-record-landing` holds it (`measured`, `NoRow::Held`). An error this
     /// module holds leaves the quiet blank record, values included, so every later call of the test runs as without an error.
-    pub(super) fn land_filtered_record(&mut self, st: &St, measured: bool) -> Result<bool, Signal> {
+    /// `main_lands`: main landed here too, so an error no cell measures keeps its refusal.
+    pub(super) fn land_filtered_record(&mut self, st: &St, measured: bool, main_lands: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
         let rec = self.page_rec(st);
         let before = rec.borrow().fields.clone();
         let blank_before = Self::same_values(&before, &self.initial_fields(rec.borrow().table as usize));
-        // A pass is flagged only where this landing can differ from main's. `measured`: main lands too, so only other values,
-        // more than one value or an error make a difference. Else main runs nothing: AL code of the landing, or values that
-        // AL code can read.
-        let as_main = measured && self.stamps_as_main(st)?;
+        // A pass is flagged only where this landing can differ from main's. `main_lands`: only other values, more than one
+        // value, code of a validation (main gave it the new value as xRec, BC a blank one) or an error make a difference. Else
+        // main runs nothing: AL code of the landing, or values that AL code can read.
         let (own_code, relation) = self.stamps_run(st)?;
+        let as_main = main_lands && !own_code && self.stamps_as_main(st)?;
         let code_ran = own_code || self.landing_dispatches_a_body(st);
         let landed = self.land_on_new_line_staged(st, StampXRec::BlankRecord);
         let held = match landed {
             Ok(Landing::Done) => {
                 let filled = !Self::same_values(&before, &rec.borrow().fields);
-                let unseen = if measured {
+                let unseen = if main_lands {
                     as_main
                 } else {
                     !code_ran && !relation && !(filled && !self.page_has_no_code(st))
                 };
                 if !unseen {
                     assume(Assumption::BlankRecordKeyFilter);
-                } else if !measured {
+                } else if !main_lands {
                     // Nothing of the page can read the values, so the test keeps main's Rec.
                     rec.borrow_mut().fields = before.clone();
                 }
                 false
             }
             Ok(Landing::NewRecordFailed(e)) if measured => {
-                if !as_main {
-                    assume(Assumption::BlankRecordKeyFilter);
+                // `new-record-error-held` and `new-record-abort` answer first; what they refuse follows the codes of this module. An
+                // own Dialog they refuse is no error code's doing (`hold_error`), so that refusal stays.
+                let own_dialog = e.code == "Dialog" && self.own_new_record_failed(st);
+                match self.hold_or_abort(st, Cause::Open, true, e.clone()) {
+                    Err(Signal::Unsupported(_)) if !own_dialog => {
+                        self.end_with_landing_error(st, *e, main_lands, code_ran)?;
+                        false
+                    }
+                    answer => {
+                        if !as_main {
+                            assume(Assumption::BlankRecordKeyFilter);
+                        }
+                        answer?
+                    }
                 }
-                self.hold_or_abort(st, Cause::Open, true, e)?
             }
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
             | Err(Signal::Error(e)) => {
-                let ended = self.end_filtered_landing(st, *e);
-                // Main's answer: the page opens on a blank record and no error is seen. It differs only where AL code ran.
-                let as_on_main = matches!(ended, Ok(false));
-                if !as_on_main || code_ran {
-                    assume(Assumption::BlankRecordKeyFilter);
-                }
-                if as_on_main {
+                if !self.end_with_landing_error(st, *e, main_lands, code_ran)? {
                     rec.borrow_mut().fields = before.clone();
                 }
-                ended?;
                 false
             }
             Err(other) => return Err(other),
         };
-        // `page_get_record` hands back main's blank record, not the values this landing put on it (unmeasured there).
+        // Where main landed too, `page_get_record` keeps reading the values as before.
         let now = rec.borrow().fields.clone();
-        if !measured && blank_before && !Self::same_values(&before, &now) {
+        if !main_lands && blank_before && !Self::same_values(&before, &now) {
             st.borrow_mut().blank_filled_rec = Some(now.to_vec());
         }
         Ok(held)
+    }
+
+    /// `end_filtered_landing`, and main's answer for an error it does not measure: where main landed too (`main_lands`) the
+    /// refusal of an error at that landing; else `Ok(false)`, the page opens on main's blank record and no error is seen.
+    fn end_with_landing_error(
+        &mut self,
+        st: &St,
+        e: AlError,
+        main_lands: bool,
+        code_ran: bool,
+    ) -> Result<bool, Signal> {
+        let ended = self.end_filtered_landing(st, e.clone());
+        if matches!(ended, Ok(false)) && main_lands {
+            return Self::refuse_empty_view_landing_error(Err(Signal::Error(Box::new(e)))).map(|()| false);
+        }
+        if !matches!(ended, Ok(false)) || code_ran {
+            assume(Assumption::BlankRecordKeyFilter);
+        }
+        ended
     }
 
     /// What an error `e` raised anywhere in the landing does to the open: a key field's OnValidate, table extension or relation,
@@ -210,16 +253,16 @@ impl Session {
             let s = st.borrow();
             (s.object as usize, s.modal && s.page_run.is_none())
         };
-        // The one missed relation whose code is measured here and nowhere else (corpus PR 3239 RelationMissIsHeld, the if() arm). Any other
+        // The one missed relation whose code is measured here and nowhere else (corpus PR 3239 RelationMissIsHeld). Any other
         // missed relation without a pinned code is not measured.
-        if e.code == UNPINNED_ERROR && e.raised_by.relation == Some(RelationShape::IfArmByOneKeyConst) {
+        if e.code == UNPINNED_ERROR && e.raised_by.relation == Some(RelationShape::KeyPartlyNamedByConst) {
             e.code = "DB:NothingInsideFilter".into();
         }
         let class = e.code.split(':').next().unwrap_or_default().to_string();
         match at_open(&e) {
             AtOpen::Held => {
-                if class == "Dialog" {
-                    e.code = "Dialog:TargetInvocation".into();
+                if matches!(class.as_str(), "Dialog" | "DateInvalid") {
+                    e.code = format!("{class}:TargetInvocation");
                 }
                 return self.hold_error(e).map(|()| true);
             }
@@ -264,19 +307,35 @@ impl Session {
         Some(shown.unwrap_or_else(|| page.name.clone()))
     }
 
-    /// GoToKey of the test. On a list that shows its quiet blank record, a page without a landing trigger, it answers No and reads
-    /// nothing, also for a row the test stored since the open (corpus PR 3217 NoTriggerPageGoToKeyAfterLaterRow, with no filter
-    /// too). Rows the view held when the test's last field or action call ended keep the normal search, as `first_on_no_row` does.
+    /// GoToKey of the test. On a list-like page that shows the blank record of its measured landing (`blank_go_to_key_no`), it
+    /// answers No and reads nothing, also for a row the test stored since (corpus PR 3217 NoTriggerPageGoToKeyAfterLaterRow,
+    /// with no filter and after a test filter too). A key no row of the view has takes main's path, which answers No as well.
     pub(super) fn test_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        let blank = {
-            let s = st.borrow();
-            s.no_row() == NoRow::Blank && !s.blank_view_filled() && s.host.is_none()
-        };
-        if !blank || !self.is_list(st) || self.landing_dispatches_a_body(st) || self.view_row_count(st)? == 0 {
+        if !st.borrow().blank_go_to_key_no() || !self.view_has_key(st, key)? {
             return self.page_go_to_key_captions(st, key);
         }
         self.go_to_key_value_count(st, key.len())?;
         assume(Assumption::BlankRecordKeyFilter);
         Self::go_to_key_answer(false, self.pages.result_used)
+    }
+
+    /// Whether the view of page `st` holds a row with the primary key `key`; a value that is none of its field's type names no row.
+    fn view_has_key(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let pk = &table.keys[0];
+        if key.len() != pk.len() {
+            return Ok(false);
+        }
+        let want: Result<Vec<Value>, Signal> = pk
+            .iter()
+            .zip(key)
+            .map(|(&f, v)| ops::convert(v.clone(), &table.fields[f].ty))
+            .collect();
+        let Ok(want) = want else {
+            return Ok(false);
+        };
+        let rows = self.view_rows(&rec, usize::MAX)?;
+        Ok(rows.iter().any(|row| Self::same_key(&table.primary_key(row), &want)))
     }
 }
