@@ -465,6 +465,52 @@ codeunit 51807 "Whole Starter"
     }
 }
 
+/// The same when that codeunit is the first link of the chain and changed a store itself: no earlier link widens what it
+/// left, and a reader right after it is held back as on main. BC keeps the key (the 28 series,
+/// tests/neighbors/bump-partial-bound-undone-first). With no store changed nothing is held back, as on main.
+#[test]
+fn what_an_undone_open_can_change_counts_for_the_reader_after_the_first_link() {
+    const EARLY: &str = r#"
+codeunit 51811 "Early Key Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheKeyEarly() begin if IsolatedStorage.Contains('PDL_OPENED') then; end;
+}
+"#;
+    let undone = format!("{CHANGES} {NOT_SERVED}");
+    let own = format!("NumberSequence.Insert('PDL_OWN'); {START}");
+    let o = opened_by(&own, &undone, EARLY);
+    not_run(&o, "ReadsTheKeyEarly");
+    let o = opened_by(START, &undone, EARLY);
+    assert_eq!(outcome(&o, "ReadsTheKeyEarly"), &Outcome::Pass, "{o:?}");
+    // An open that stands and can not change isolated storage leaves it known.
+    let o = opened_by(&own, "R.K := 'O'; R.Insert();", EARLY);
+    assert_eq!(outcome(&o, "ReadsTheKeyEarly"), &Outcome::Pass, "{o:?}");
+}
+
+/// A stopped codeunit that reaches StartSession through a call, and one that runs an id known only at run time, hold the
+/// rows back like one that starts the session itself: the last one starts none here, which its static reach can not tell
+/// (the 28 series, tests/neighbors/bump-partial-bound-stopped-calls).
+#[test]
+fn a_stopped_codeunit_that_may_start_a_session_through_a_call_holds_the_rows_back() {
+    const STARTER: &str = r#"
+codeunit 51805 "Session Starter" { trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::"Quiet Session"); end; }
+"#;
+    for call in [
+        "Codeunit.Run(Codeunit::\"Session Starter\");",
+        "Id := Codeunit::\"Session Starter\"; Codeunit.Run(Id);",
+        "Id := Codeunit::\"Quiet Session\"; Codeunit.Run(Id);",
+    ] {
+        let more = format!("{}{STARTER}{}", whole_and_reading(51806), STOPS.replace(START, call));
+        assert!(more.contains(call));
+        let o = opened_by("", &format!("{CHANGES} {NAMES}"), &more);
+        assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
+        not_run(&o, "ReadsTheOpenedRow");
+    }
+}
+
 /// What an inner session's company open changed counts only while the open around it stands: an open that is undone gives
 /// the rows, the numbers and the keys back, so it refuses no later reader where no partial codeunit names its tables.
 #[test]

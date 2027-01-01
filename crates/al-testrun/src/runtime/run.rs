@@ -1840,8 +1840,11 @@ fn carry_disabled(
         Some(reach) if partial => super::not_run_link::storage_changeable(engine, lowered, reach),
         _ => al_vm::StorageKinds::NONE,
     };
-    let storage = super::carry_after::widen_changed(changeable, changed);
-    // Also the stores of the opens, which count only where the chain holds the stores back (`carry_after.rs` `follow`).
+    // Also the stores of the opens, which count only where the chain holds the stores back: this link when it ran in part and
+    // changed one itself (measured on the 28 series, tests/neighbors/bump-partial-bound-undone-first), or a link with
+    // it (`carry_after.rs` `follow`).
+    let own = if partial { changeable | opened } else { changeable };
+    let storage = super::carry_after::widen_changed(own, changed);
     let changeable = changeable | opened;
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);

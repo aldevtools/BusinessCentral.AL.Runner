@@ -166,10 +166,12 @@ impl OpenGuard {
 
 /// The [`OpenChanges`] that count for a codeunit of reach `f`: a session it can start opens the company, and BC's run of the
 /// codeunit may have started one that the run here did not, or its open took another branch here. What `f` names itself is
-/// then not known when the open can change it. What only the open names is main's answer (issue 12163).
+/// then not known when the open can change it. What only the open names is main's answer (issue 12163). A part of `f` that is
+/// not known can start one too: a codeunit id known only at run time (measured on the 28 series,
+/// tests/neighbors/bump-partial-bound-stopped-calls).
 fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) -> Option<Arc<OpenChanges>> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    f.starts_session.then(|| {
+    (f.starts_session || f.unknown.is_some()).then(|| {
         engine.derived(|| {
             let mut roots = crate::install::company_open_subscribers(lowered, &engine.events, |_| true);
             roots.extend(crate::login::after_login_subscribers(lowered, &engine.events).iter());
