@@ -229,14 +229,19 @@ enum ReadsAt {
 /// The test's calls on a host and its parts, as the close read after an open of `RefillFrom::OpenClose` goes by them
 /// (`note_close_call`).
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub enum CloseCalls {
-    /// Only measured calls, the OK not among them yet.
-    #[default]
-    Moves,
-    /// Only measured calls, the host's OK or Close among them: the close reads.
-    MovesOk,
+pub struct CloseCalls {
+    /// The host's OK or Close was made: the close reads.
+    pub ok: bool,
+    /// The part's Next was called: a second one is not measured.
+    pub part_next: bool,
     /// A call no cell made, one that answered No or raised, or a write between calls: the close reads nothing, as on main.
-    Unmeasured,
+    pub unmeasured: bool,
+}
+
+impl CloseCalls {
+    fn reads(self) -> bool {
+        self.ok && !self.unmeasured
+    }
 }
 
 /// What asked the refill that left a part `HostRefill::Done`: the cells of each measured other calls after it.
@@ -711,6 +716,9 @@ impl Session {
             let plain = self.refill_part_shape(host, *idx, part) == Some(RefillPart::Plain);
             match refills {
                 Some(true) if plain => {
+                    if *running == RefillFrom::OpenCloseMoveRunning {
+                        assume(Assumption::OpenEditPartSecondRead);
+                    }
                     self.refill_part(part, *running)?;
                 }
                 Some(false) if plain => {
@@ -739,9 +747,10 @@ impl Session {
             return Vec::new();
         }
         // A `Close_*` cell measured the host's Next and First; after its other moves the part keeps main's path.
-        let next_or_first = h.tree_calls.last().is_some_and(|c| {
-            c.part.is_none() && matches!(c.call, TestCall::Page(PageMethod::Next | PageMethod::First))
-        });
+        let next_or_first = matches!(
+            h.probe_call,
+            Some((false, TestCall::Page(PageMethod::Next | PageMethod::First)))
+        );
         (h.parts.iter())
             .filter_map(|(idx, p)| {
                 let HostRefill::Done(from, _) = p.borrow().host_refill else {
@@ -1062,11 +1071,11 @@ impl Session {
             }
             _ => false,
         };
-        if !measured || written_unmeasured {
-            root.close_calls = CloseCalls::Unmeasured;
-        } else if ok && root.close_calls == CloseCalls::Moves {
-            root.close_calls = CloseCalls::MovesOk;
-        }
+        let second_next = part.is_some()
+            && call == Page(PageMethod::Next)
+            && std::mem::replace(&mut root.close_calls.part_next, true);
+        root.close_calls.unmeasured |= !measured || second_next || written_unmeasured;
+        root.close_calls.ok |= ok;
     }
 
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
@@ -1139,7 +1148,7 @@ impl Session {
             if from == RefillFrom::OpenPartMoves && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
-            if from == RefillFrom::OpenClose && host.borrow().close_calls != CloseCalls::MovesOk {
+            if from == RefillFrom::OpenClose && !host.borrow().close_calls.reads() {
                 continue;
             }
             if !matches!(from, RefillFrom::Validate | RefillFrom::OpenClose)

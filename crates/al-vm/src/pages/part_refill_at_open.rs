@@ -53,7 +53,7 @@
 use super::code_close_veto::TriggerKind;
 use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
-use super::part_refill_from_host::{AsksInHostCall, CloseCalls, HostRefill, RefillFrom};
+use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
 use super::state::{AfterOpenCall, Moves};
 use super::*;
@@ -629,7 +629,7 @@ impl Session {
     /// but not after another value typed or a part's GoToKey (probe PRs 2747, 2768 and 2790).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         if from == RefillFrom::OpenCloseMoveRunning {
-            return host.borrow().close_calls != CloseCalls::Unmeasured;
+            return !host.borrow().close_calls.unmeasured;
         }
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;

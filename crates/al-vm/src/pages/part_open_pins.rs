@@ -487,6 +487,10 @@ impl Session {
         if own && rows != 1 {
             return Ok(None);
         }
+        // Two host rows are measured on an unfiltered view only: one with a row filtered out is not (corpus PR 3228).
+        if route == Route::RunModal && rows != 1 && !self.rec_view_is(host, 0) {
+            return Ok(None);
+        }
         Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows.is_none_or(|r| r == rows))))
     }
 

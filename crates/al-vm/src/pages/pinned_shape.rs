@@ -659,7 +659,7 @@ impl Session {
         }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         if result.is_err() || no {
-            r.close_calls = super::part_refill_from_host::CloseCalls::Unmeasured;
+            r.close_calls.unmeasured = true;
         }
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {

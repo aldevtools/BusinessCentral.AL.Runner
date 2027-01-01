@@ -474,7 +474,7 @@ codeunit 60010 "NB RFW Walk Tests"
     procedure Close_AfterHostNext()
     begin
         Initialize('P2,H', 200, 100, 2);
-        RunPlain(true);
+        RunPlain(false);
         Note('closed');
         Error(Out);
     end;
@@ -484,7 +484,27 @@ codeunit 60010 "NB RFW Walk Tests"
     procedure Close_AfterHostPrevious()
     begin
         Initialize('H,V', 200, 100, 2);
+        RunPlain(false);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_OneNext()
+    begin
+        Initialize('N1', 200, 100, 1);
         RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_TwoHostRowsUnfiltered()
+    begin
+        Initialize('P2', 200, 100, 2);
+        RunPlain(false);
         Note('closed');
         Error(Out);
     end;
