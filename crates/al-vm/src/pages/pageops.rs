@@ -766,6 +766,9 @@ impl Session {
             self.refuse_host_ask_beside_hidden_part(st)?;
             st.borrow_mut().save_record_called = true;
             st.borrow_mut().saves_asked += 1;
+            if Self::holds_refused_row(st) {
+                return self.save_record_on_frozen_page(st).map(|()| Value::Null);
+            }
             self.save_record_on_code_inserted_line(st)?;
         }
         // CurrPage.SaveRecord() in the OnValidate of a part's control changes neither Rec nor xRec of the stored row; a new
