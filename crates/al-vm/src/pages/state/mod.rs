@@ -1552,6 +1552,8 @@ pub struct PageState {
     pub control_failed_as_measured: bool,
     /// The page control's own OnValidate while it runs (`code_inserted_new_line.rs` `run_control_onvalidate`).
     pub control_onvalidate: Option<ControlOnValidate>,
+    /// Set while a validate trigger of one of its controls runs (`new_row_links.rs` `as_validate_trigger`).
+    pub validate_trigger: Option<bool>,
     /// What the triggers of control validations left behind since the page opened.
     pub validation_left: crate::pages::validation_left::ValidationLeft,
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption

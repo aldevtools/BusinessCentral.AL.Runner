@@ -174,11 +174,24 @@ impl Session {
         edited && self.started_factbox(child)
     }
 
-    /// What `CurrPage.SaveRecord` and `CurrPage.Update(true)` ask of the save. Called by the code of such a FactBox they store
-    /// the edit that Close and a move leave pending, also from a page variable control; OnModifyRecord then sees as xRec the
-    /// row the running SetValue found (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL, C_Save_NX, C_UpdT_CL, C_UpdT_NX,
-    /// C_Upd_CL, C_N_ExtraSave, C_N_VarSave, C_N_VarUpdT). Called by the OnValidate of a host control they store nothing
-    /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT).
+    /// Runs a validate trigger of a control of page `st`: its own OnValidate, or OnBeforeValidate or OnAfterValidate of a page
+    /// extension. `explicit_save_step` reads it as the code that asks a save. `part_code` is false for an extension trigger
+    /// on a control not bound to a field of Rec: no cell measures a save of a part from it.
+    pub(super) fn as_validate_trigger<T>(&mut self, st: &St, part_code: bool, code: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut st.borrow_mut().validate_trigger, Some(part_code));
+        let result = code(self);
+        st.borrow_mut().validate_trigger = outer;
+        result
+    }
+
+    /// What `CurrPage.SaveRecord` and `CurrPage.Update(true)` ask of the save. Called by such a FactBox from its OnValidate,
+    /// also a page variable control's, they store the edit that Close and a move leave pending; OnModifyRecord then sees as
+    /// xRec the row the running SetValue found (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL, C_Save_NX, C_UpdT_CL,
+    /// C_UpdT_NX, C_Upd_CL, C_N_ExtraSave, C_N_VarSave, C_N_VarUpdT). The same from OnBeforeValidate or OnAfterValidate of
+    /// its page extension on a control of Rec, also after a test write into the part (assumption
+    /// `run-object-create-onto-view`, cells `A_NBS` to `B_OAT` of its local probe). Called by a validate trigger of a host
+    /// control they store nothing
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT; cells `H_NBS` to `H_OAT`).
     ///
     /// A save from other code of the part (lookup, drilldown, action) is measured by no cell. It stores as it did before this
     /// rule, but not after a test write into a blank key link (`write_into_blank_link`): the test was refused at that write
@@ -197,8 +210,8 @@ impl Session {
             return Ok(SaveStep::Other);
         }
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let by_host = host.is_some_and(|h| h.borrow().control_onvalidate.is_some());
-        let own = st.borrow().control_onvalidate.is_some();
+        let by_host = host.is_some_and(|h| h.borrow().validate_trigger.is_some());
+        let own = st.borrow().validate_trigger == Some(true);
         if by_host && !own {
             return Ok(SaveStep::Other);
         }
