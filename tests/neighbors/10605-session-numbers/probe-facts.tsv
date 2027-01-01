@@ -12,3 +12,4 @@ number call	Next, then a caught asserterror	NOT MEASURED main's answer stays
 # number position	two sequences	standalone ABW, WAB, AWB
 # number position	in a guarded Codeunit.Run that fails, that ends clean	standalone INNERFAIL, INNERCLEAN
 # number sequence	CompanySpecific = false	standalone SHARED
+# number position	after a Codeunit.Run whose commit failed before the first number	standalone QJN, OJN: the number after is 2

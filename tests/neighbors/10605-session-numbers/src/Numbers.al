@@ -68,6 +68,8 @@ codeunit 61218 "CXM Number Session"
                 AddBlob('A');
             'H':
                 if Codeunit.Run(Codeunit::"CXM Number Duplicate") then;
+            'J':
+                if Codeunit.Run(Codeunit::"CXM Duplicate Only") then;
         end;
     end;
 
@@ -150,6 +152,18 @@ codeunit 61223 "CXM Number Duplicate"
         Number: BigInteger;
     begin
         Number := NumberSequence.Next('CXM-N');
+        Session.AddKey('B');
+        Session.AddKey('B');
+    end;
+}
+
+// The same failed commit in a run that takes no number of its own.
+codeunit 61224 "CXM Duplicate Only"
+{
+    trigger OnRun()
+    var
+        Session: Codeunit "CXM Number Session";
+    begin
         Session.AddKey('B');
         Session.AddKey('B');
     end;
@@ -310,6 +324,14 @@ codeunit 61217 "CXM Number Tests"
     procedure NextThenAGuardedRunWhoseCommitFailsThenError()
     begin
         Duplicate('QNH', true, 'Yes N3 M1 S1 rows0');
+    end;
+
+    // The guarded run fails at its commit before the session takes its first number: the number stays.
+    [Test]
+    procedure AGuardedRunWhoseCommitFailsThenNextThenError()
+    begin
+        Duplicate('QJN', false, 'Yes N2 M1 S1 rows0');
+        Duplicate('QJN', true, 'Yes N2 M1 S1 rows0');
     end;
 
     // No cell of its own: a guarded run and asserterror let the xmlns error out (the boundary cells), and it ends the session.
