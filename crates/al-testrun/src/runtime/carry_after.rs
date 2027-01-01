@@ -95,6 +95,8 @@ pub(super) struct After<'c> {
     storage_why: Option<String>,
     unfinished: Option<String>,
     after_refused: Option<super::after_refused::Step>,
+    /// What isolated storage holds rests on the first of two runs of an earlier OnRun (`Carried::onrun_named_changed`).
+    onrun_named_changed: bool,
     /// A codeunit outside the chain with handlers after a member on the TestRunnerHub ([`handlers_unpinned`]).
     handlers: Option<String>,
     /// The codeunit is the shape measured after Disabled hub writers ([`after_disabled_measured`]): `handlers` then applies
@@ -115,6 +117,7 @@ impl<'c> After<'c> {
             storage_why: carry.storage_why.clone(),
             unfinished: carry.unfinished.clone(),
             after_refused: carry.after_refused.clone(),
+            onrun_named_changed: carry.onrun_named_changed,
             handlers: handlers_unpinned(lowered, oi, leg),
             served: after_disabled_measured(lowered, oi, carry.hub_disabled),
         }
@@ -123,9 +126,13 @@ impl<'c> After<'c> {
     /// Whether run `r` read the storage or numbers the carry changed: its OnRun, tests or their handlers made a
     /// NumberSequence or IsolatedStorage call of a kind the carry changed (`Scratch::storage_calls`), the only calls that read what a number sequence
     /// or isolated storage holds (al-vm `Session::storage_calls`). The other runner steps are left out, as main's static
-    /// reach left them out.
+    /// reach left them out. After an OnRun that named a changed key any isolated storage call reads it: which key that OnRun
+    /// wrote, and which it did not, rests on the run BC keeps (`Carried::onrun_named_changed`).
     pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
-        !self.storage.is_empty() && (self.storage_by_reach || self.read_by(&self.storage, r))
+        let by_onrun = self.onrun_named_changed
+            && (r.result.as_ref())
+                .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::IsolatedStorage));
+        by_onrun || !self.storage.is_empty() && (self.storage_by_reach || self.read_by(&self.storage, r))
     }
 
     /// Whether run `r` made a call that read what `set` holds: a NumberSequence call reads only the sequence it names, an
@@ -243,6 +250,9 @@ impl<'c> After<'c> {
         if let Some(step) = &self.after_refused {
             super::after_refused::mark_unit(r, step);
         }
+        if self.onrun_named_changed {
+            mark_isolated_readers(r);
+        }
     }
 
     /// [`After::refusal`] for a codeunit outside the chain whose run `r` read what the carry left; such a codeunit with
@@ -272,6 +282,22 @@ impl<'c> After<'c> {
         r.result
             .as_ref()
             .is_ok_and(|done| !done.5.leak_hits.is_subset(&done.5.login_tables))
+    }
+}
+
+/// Flags each test of run `r` that made an IsolatedStorage call, itself or before the first test, after an OnRun that named a
+/// key an earlier codeunit changed: later codeunits find what the first of BC's two runs of it left (local BC, the 28 series,
+/// minor 5: the same app, cell "PW Branches Reader"; assumption `test-codeunit-onrun-second-run`).
+fn mark_isolated_readers(r: &mut UnitResult) {
+    let Ok(done) = &mut r.result else { return };
+    let calls = |reads: &super::test_reads::Reads| reads.calls.kinds.contains(al_vm::StorageKind::IsolatedStorage);
+    let per_test = &done.5.per_test;
+    let all = calls(per_test.before());
+    for (test, outcome) in &done.0 {
+        let own = || per_test.tests().iter().any(|(name, reads)| name == test && calls(reads));
+        if !matches!(outcome, Outcome::NotRun(_)) && (all || own()) {
+            super::after_refused::add_hit(&mut done.3, test, Assumption::TestCodeunitOnrunSecondRun);
+        }
     }
 }
 
@@ -385,6 +411,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
         }
     }
     left.storage_by_reach |= before.storage_by_reach;
+    left.onrun_named_changed |= before.onrun_named_changed;
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
     }

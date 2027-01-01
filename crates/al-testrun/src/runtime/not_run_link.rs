@@ -350,7 +350,6 @@ pub(super) fn not_run_link(
     let changeable = storage | changeable_storage(engine, lowered, oi);
     let left = super::carry_after::widen_changed(changeable, al_vm::StorageSet::any_of(storage));
     Carried {
-        baseline: None,
         unknown: tables.clone(),
         tables,
         unbounded,
@@ -359,11 +358,6 @@ pub(super) fn not_run_link(
         storage_why: (!left.is_empty()).then_some(reason),
         storage: left,
         changeable,
-        storage_by_reach: false,
-        after_refused: None,
-        as_started: false,
-        hub_disabled: false,
-        followed: Default::default(),
-        followed_keys: Default::default(),
+        ..Carried::nothing()
     }
 }

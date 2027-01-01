@@ -1838,13 +1838,11 @@ fn carry_disabled(
         storage_why,
         unpinned: left.unpinned,
         storage,
-        storage_by_reach: false,
         after_refused,
-        as_started: false,
-        hub_disabled: false,
         followed: left.followed,
         followed_keys: left.followed_keys,
         changeable,
+        ..Carried::nothing()
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2245,6 +2243,11 @@ pub(crate) struct Carried {
     /// change (`not_run_link::changeable_storage`). Nothing is known of these stores once a link changed one
     /// (`carry_after.rs` `follow`); a store no such link can change stays followed.
     pub changeable: al_vm::StorageKinds,
+    /// A codeunit of the carry whose OnRun BC runs twice named isolated storage an earlier codeunit changed
+    /// (`carry_after.rs` `After::named_changed`), and does not declare RequiredTestIsolation = Disabled: what isolated storage
+    /// holds rests on an assumption (`carry_after.rs` `After::mark_read`). Under Disabled the keys are marked one by one
+    /// (`Baseline::isolated_from_disabled`).
+    pub onrun_named_changed: bool,
 }
 
 impl Carried {
@@ -2267,6 +2270,7 @@ impl Carried {
             followed: BTreeSet::new(),
             followed_keys: BTreeSet::new(),
             changeable: al_vm::StorageKinds::NONE,
+            onrun_named_changed: false,
         }
     }
 

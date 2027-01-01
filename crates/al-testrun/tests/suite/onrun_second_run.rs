@@ -281,7 +281,7 @@ fn a_write_of_an_earlier_key_without_a_read_is_the_second_one_on_130450() {
         let test = reads(&expect("J", "second"));
         let o = run_later(true, RUN, on_run, &test, &expect("J", "first"));
         passes_by_second_run(&o, "WriterReads");
-        passes_by_second_run(&o, "LaterReads");
+        passes_by_one_run(&o, "LaterReads");
     }
     let o = run(false, "", BY_ROW, &expect("J", "first"));
     passes_by_one_run(&o, "WriterReads");

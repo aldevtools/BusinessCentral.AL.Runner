@@ -101,16 +101,20 @@ pub(super) fn mark_unit(r: &mut super::UnitResult, step: &Step) {
             }
             *outcome = with_line(std::mem::replace(outcome, Outcome::Pass), steps);
             note(&mut done.5.after_refused, test, steps);
-            match done.3.iter_mut().find(|(t, _)| t == test) {
-                Some((_, hits)) => {
-                    if !hits.contains(&Assumption::RanAfterRefusedStep) {
-                        hits.push(Assumption::RanAfterRefusedStep);
-                        hits.sort();
-                    }
-                }
-                None => done.3.push((test.clone(), vec![Assumption::RanAfterRefusedStep])),
-            }
+            add_hit(&mut done.3, test, Assumption::RanAfterRefusedStep);
         }
+    }
+}
+
+/// Adds assumption `id` to the ones test `test` rests on (`rows`: one entry per test, each id once, sorted).
+pub(super) fn add_hit(rows: &mut Vec<(String, Vec<Assumption>)>, test: &str, id: Assumption) {
+    match rows.iter_mut().find(|(t, _)| t == test) {
+        Some((_, hits)) if hits.contains(&id) => {}
+        Some((_, hits)) => {
+            hits.push(id);
+            hits.sort();
+        }
+        None => rows.push((test.to_string(), vec![id])),
     }
 }
 

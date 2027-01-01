@@ -283,6 +283,10 @@ impl ChainWalk<'_> {
                         let refused = super::carry_after::Refused::with_whole(served.refused, whole);
                         known_run = r.result.is_ok() && refused.is_none() && served.run_known;
                         super::onrun::count_second(left.as_mut(), served.second);
+                        if let Some(left) = &mut left {
+                            left.onrun_named_changed =
+                                units[k].isolation != TestIsolation::Disabled && after.named_changed(&r);
+                        }
                         onrun_known = units[k].isolation == TestIsolation::Disabled
                             && super::onrun::runs_twice(lowered, units[k].oi)
                             && served.onrun_known;
