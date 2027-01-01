@@ -124,3 +124,42 @@ read before Close	field ValidationErrorCount	corpus-pr3177:"LT CRM Tests"/CR_Rd_
 read before Close	field GetValidationError	corpus-pr3177:"LT CRM Tests"/CR_Rd_FGE
 row count	3	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 Commit before the step after refused move	yes	corpus-pr3177:"LT CRM Tests"/BR_Ref_OK
+frozen shape	temporary rows, OpenView	corpus-pr3224:"LT FZP Tests"/TempView_Next
+frozen shape	temporary rows, OpenEdit	corpus-pr3224:"LT FZP Tests"/TempEdit_Next
+frozen shape	database table, OpenView	corpus-pr3224:"LT FZP Tests"/DbView_Next
+frozen shape	database table, OpenEdit	corpus-pr3224:"LT FZP Tests"/DbEdit_Next
+frozen shape	ListPart visible	corpus-pr3224:"LT FZP Tests"/VisiblePart_Next
+frozen shape	ListPart hidden	corpus-pr3224:"LT FZP Tests"/HiddenPart_Next
+frozen shape	OnAfterGetRecord	corpus-pr3224:"LT FZP Tests"/AfterGetRecord_Next
+frozen shape	OnAfterGetCurrRecord	corpus-pr3224:"LT FZP Tests"/AfterGetCurr_Next
+frozen shape	OnModifyRecord on page	corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next
+frozen shape	OnModifyRecord in page extension	corpus-pr3224:"LT FZP Tests"/ExtModifyRecord_SaveRecord_Next
+frozen shape	database table, ListPart, OnAfterGetRecord, OpenView	corpus-pr3224:"LT FZP Tests"/DbPartGetRecord_Next
+frozen step	refused move	corpus-pr3224:"LT FZP Tests"/TempView_Refused
+frozen step	Next	corpus-pr3224:"LT FZP Tests"/TempView_Next
+frozen step	Previous	corpus-pr3224:"LT FZP Tests"/TempView_Previous
+frozen step	First	corpus-pr3224:"LT FZP Tests"/TempView_First
+frozen step	Last	corpus-pr3224:"LT FZP Tests"/TempView_Last
+frozen step	GoToKey held row	corpus-pr3224:"LT FZP Tests"/TempView_GoToKeyHeld
+frozen step	GoToKey other row	corpus-pr3224:"LT FZP Tests"/TempView_GoToKeyOther
+frozen step	GoToRecord held row	corpus-pr3224:"LT FZP Tests"/TempView_GoToRecordHeld
+frozen step	GoToRecord other row	corpus-pr3224:"LT FZP Tests"/TempView_GoToRecordOther
+frozen step	Ascending false, unused	corpus-pr3224:"LT FZP Tests"/TempView_AscendingFalse
+frozen step	Ascending true, unused	corpus-pr3224:"LT FZP Tests"/TempView_AscendingTrue
+frozen step	Ascending false, used	corpus-pr3224:"LT FZP Tests"/TempView_AscendingFalseUsed
+frozen step	Ascending true, used	corpus-pr3224:"LT FZP Tests"/TempView_AscendingTrueUsed
+frozen step	SetFilter	corpus-pr3224:"LT FZP Tests"/TempView_SetFilter
+frozen step	field read	corpus-pr3224:"LT FZP Tests"/TempView_ReadField
+frozen step	Close	corpus-pr3224:"LT FZP Tests"/TempView_Close
+frozen second change	assigned	corpus-pr3224:"LT FZP Tests"/TempView_Assign_Next
+frozen second change	modified	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Next
+frozen second change	modified with the same value	corpus-pr3224:"LT FZP Tests"/TempView_ModifySame_Next
+frozen second change	modified through another variable	corpus-pr3224:"LT FZP Tests"/TempView_OtherVar_Next
+frozen second change	CurrPage.SaveRecord	corpus-pr3224:"LT FZP Tests"/TempView_SaveRecord_Next
+frozen second change	deleted, temporary row	corpus-pr3224:"LT FZP Tests"/TempView_Delete_Next
+frozen second change	deleted, database row	corpus-pr3224:"LT FZP Tests"/DbView_Delete_Next
+frozen second change	renamed	corpus-pr3224:"LT FZP Tests"/TempView_Rename_Next
+frozen step after second change	Next	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Next
+frozen step after second change	Close	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Close
+frozen second change trigger	OnDrillDown	corpus-pr3224:"LT FZP Tests"/TempView_Modify_Next
+ModifyAllowed, Editable, OnModifyRecord	false,true,declared	corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next

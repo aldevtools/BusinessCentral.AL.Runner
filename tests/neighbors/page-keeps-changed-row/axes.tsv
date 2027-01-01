@@ -15,7 +15,7 @@ SetValue or CurrPage.Update before the step	cells	none
 CurrPage.SaveRecord in the trigger	cells	no
 how the trigger left the row	cells	Modify of Rec|assigned only
 primary key after the trigger	cells	kept
-ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
+ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none|false,true,declared
 Blob field when Editable false and ModifyAllowed true	cells	yes
 page type when not a plain editable page	cells	List|Card
 step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close|Action|SetFilter|SetValue
@@ -32,3 +32,9 @@ step after refused move	cells	OK|OK then Next|Cancel|New|SetCurrentKey|GoToRecor
 read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
 row count	no-shape	the gate asks whether a row is there, never how many
 Commit before the step after refused move	no-shape	the gate does not read the transaction state
+# The frozen page (holds_refused_row): no shape fact is read.
+frozen shape	rule
+frozen step	cells	refused move|Next|Previous|First|Last|GoToKey held row|GoToKey other row|GoToRecord held row|GoToRecord other row|Ascending false, unused|Ascending true, unused|Ascending false, used|Ascending true, used|SetFilter|field read|Close
+frozen second change	cells	assigned|modified|modified with the same value|modified through another variable|CurrPage.SaveRecord|deleted, temporary row|deleted, database row|renamed
+frozen step after second change	cells	Next|Close
+frozen second change trigger	cells	OnDrillDown
