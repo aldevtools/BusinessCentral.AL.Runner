@@ -89,8 +89,10 @@ impl Session {
 
     /// A Document with a part and OnAfterGetCurrRecord alone that the test caught with Trap(): a measured Create action opened
     /// it, or `Page.Run(Id, Rec)`. BC stores the typed value, then runs the action
-    /// (corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA). A row that left the filters of the Create action goes the
-    /// earlier way (`create_blank_key_rows.rs`).
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA, with Page.Run
+    /// corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A and corpus-pr3214:"RPM Create Part Typed Later"/Z_R_C, with a
+    /// content part corpus-pr3214:"RPM Create Part Typed Later"/Q_D_A, and corpus-pr3214:"RPM Create Part Typed Later"/Z_F_A).
+    /// A row that left the filters of the Create action goes the earlier way (`create_blank_key_rows.rs`).
     fn caught_document_saves_first(&self, st: &St) -> Result<bool, Signal> {
         let caught = {
             let s = st.borrow();

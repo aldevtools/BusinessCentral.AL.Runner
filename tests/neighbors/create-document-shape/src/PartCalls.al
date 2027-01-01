@@ -52,9 +52,17 @@ page 54774 "N12785 PartList"
 
     layout
     {
-        area(Content) { repeater(R) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Ship; Rec."Ship Code") { ApplicationArea = All; }
+            }
+        }
         area(FactBoxes) { part(Info; "N12785 PartRows") { ApplicationArea = All; SubPageLink = "No." = field("Sell-to No."); } }
     }
+    actions { area(Processing) { action(ListAct) { ApplicationArea = All; trigger OnAction() begin end; } } }
 
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'P1'; end;
 }

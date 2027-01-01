@@ -117,3 +117,15 @@ FactBox line edit: then	action of the part	corpus-pr3214:"RPM Create Part Typed 
 FactBox line edit: then	action of the host	corpus-pr3214:"RPM Create Part Typed Later"/V_F_HA
 FactBox line edit: then	Next on the last row	corpus-pr3214:"RPM Create Part Typed Later"/X_F_NN
 FactBox line edit: then	SetValue on the host	corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM
+saved first: opening	RunPageMode = Create	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA
+saved first: opening	Page.Run with id and record	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A
+saved first: part place	FactBox part	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA
+saved first: part place	content part	corpus-pr3214:"RPM Create Part Typed Later"/Q_D_A
+saved first: host PageType	Document	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA
+saved first: host PageType	List	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_D
+saved first: call before the typed value	none	corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A
+saved first: call before the typed value	host action	corpus-pr3214:"RPM Create Part Typed Later"/Z_F_A
+blank key rows: refused call	List SetValue that stores the new row	corpus-pr3214:"RPM Create Part Typed Later"/Y_L_HM
+blank key rows: refused call	List action on a new or edited row	corpus-pr3214:"RPM Create Part Typed Later"/Z_L_A
+blank key rows: refused call	Document store after an action on the untouched row	corpus-pr3214:"RPM Create Part Typed Later"/Q_F_I
+blank key rows: refused call	action outside the Create filters	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HSHA

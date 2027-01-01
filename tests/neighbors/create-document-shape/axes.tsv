@@ -38,3 +38,9 @@ part call: place in the test	cells	first call|after a read|after a typed host fi
 part call: host value at the call	cells	started|typed
 part move: from	cells	stored row|stored row with a typed value|untouched line of New()
 FactBox line edit: then	cells	action of the part|action of the host|Next on the last row|SetValue on the host
+# gates: al-vm pages/action_save.rs caught_document_saves_first, pages/create_blank_key_rows.rs
+saved first: opening	cells	RunPageMode = Create|Page.Run with id and record
+saved first: part place	cells	FactBox part|content part
+saved first: host PageType	cells	Document
+saved first: call before the typed value	cells	none|host action
+blank key rows: refused call	cells	List SetValue that stores the new row|List action on a new or edited row|Document store after an action on the untouched row|action outside the Create filters
