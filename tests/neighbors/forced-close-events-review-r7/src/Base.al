@@ -32,6 +32,8 @@ codeunit 93550 "GP Trace"
     procedure Start(NewMode: Text; NewRows: Integer; NewPos: Integer; NewNav: Boolean)
     var
         Row: Record "GP Row";
+        Line: Record "GP Line";
+        I: Integer;
     begin
         Log := '';
         Mode := NewMode;
@@ -39,7 +41,12 @@ codeunit 93550 "GP Trace"
         Pos := NewPos;
         Nav := NewNav;
         Row.DeleteAll();
+        Line.DeleteAll();
         Fill(Row);
+        for I := 1 to Rows do begin
+            Line.Id := I;
+            Line.Insert();
+        end;
     end;
 
     procedure Fill(var Row: Record "GP Row")
