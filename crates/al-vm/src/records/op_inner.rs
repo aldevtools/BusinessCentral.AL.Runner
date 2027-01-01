@@ -1406,11 +1406,7 @@ impl Session {
                     }
                     // The German error of a date no Date filter reads (corpus:"LT P143 DePlain", _DeRanges.al, _DeFormulas.al).
                     Err(e) if e.starts_with(al_builtins::filter::INVALID_DATE) && self.global_language() == 1033 => {
-                        // corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts.
-                        let bad = &e[al_builtins::filter::INVALID_DATE.len()..];
-                        let reason = format!(
-                            "The format of the Date '{bad}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                        );
+                        let reason = super::date_format_reason(&e[al_builtins::filter::INVALID_DATE.len()..]);
                         return Err(self.filter_error(&t, pos, text.trim(), &reason));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::FILTER_SYNTAX) && self.global_language() == 1033 => {
@@ -1746,6 +1742,7 @@ impl Session {
                     &t,
                     pos,
                     new_value.clone().unwrap_or_else(|| old_value.clone()),
+                    new_value.is_some(),
                     entry.1,
                 )?;
                 if let Some(v) = new_value {

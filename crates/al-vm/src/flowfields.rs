@@ -869,6 +869,10 @@ impl Session {
                 ir::CalcValue::Const(k) => {
                     parts.push((c.field, FilterExpr::Eq(ops::convert(crate::constant(k), sty)?), false));
                 }
+                ir::CalcValue::QuotedFilter(text) => {
+                    let def = engine.tables[calc.table].clone().expect("table");
+                    parts.push((c.field, self.quoted_calc_filter(&def, c.field, text)?, false));
+                }
                 ir::CalcValue::Filter(text) => {
                     // A new type or method is measured only through direct Record.CalcFields on a stored host
                     // (AtSignAloneTypes.al:651-:905); main's sum shapes keep their old readers. An Option or Enum field's

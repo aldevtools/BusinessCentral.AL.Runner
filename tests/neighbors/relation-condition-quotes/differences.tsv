@@ -1,0 +1,10 @@
+# key	entry
+NB RCQ Tests::Equal_TwoQuotes	ASSUMED relation-condition-own-field (corpus PR 3009)
+NB RCQ Tests::NotBlank_TwoQuotes	ASSUMED relation-condition-own-field,relation-condition-quote-value (corpus PR 3009)
+NB RCQ Tests::NotTwo_TwoQuotes	ASSUMED relation-condition-own-field,relation-condition-quote-value (corpus PR 3009)
+NB RCQ Tests::OwnFilter_Excluded	ASSUMED relation-condition-own-field (corpus PR 3009)
+NB RCQ Tests::OwnFilter_FromOtherToExcluded	ASSUMED relation-condition-own-field (corpus PR 3009)
+NB RCQ Tests::Plain_Excluded	ASSUMED relation-condition-own-field (corpus PR 3009)
+NB RCQ Tests::Rename_RowHoldingTwoQuotes	ASSUMED relation-condition-quote-value (corpus PR 3009)
+NB RCQ Tests::NotTwo_HeldSixQuotes	ASSUMED relation-condition-quote-value (corpus PR 3009)
+NB RCQ Tests::NotTwo_FieldRefRelation	ASSUMED relation-condition-quote-value (corpus PR 3009)
