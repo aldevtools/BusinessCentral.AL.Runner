@@ -12,6 +12,6 @@ NB RS Tests::SetBeforeRefusedOk	ASSUMED request-page-source-table (typed row sav
 NB RS Tests::SetWithoutRow	ASSUMED request-page-source-table (TestRowNotFound without a row, probe cells of this pull request)
 NB RS Tests::SetWithoutRowVetoed	ASSUMED request-page-source-table (TestRowNotFound without a row, probe cells of this pull request)
 NB RS Tests::CancelWithoutRowReadsBlank	ASSUMED request-page-source-table (corpus PR 2680 Empty cells)
-NB RS Tests::SectionVariableWithoutRow	ASSUMED request-page-source-table (corpus PR 2680 Empty cells)
+NB RS Tests::SectionVariableWithoutRow	ASSUMED request-page-control-binding,request-page-source-table (corpus PR 2680 Empty cells)
 NB RS Tests::DataItemControlVetoed	ASSUMED request-page-source-table (a data item control, probe cells of this pull request)
 NB RS Tests::WriteAtQueryCloseVetoed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
