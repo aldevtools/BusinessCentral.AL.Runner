@@ -1230,6 +1230,18 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether a filter on SystemId is listed right after the filters on stored fields on `bc_major`, instead of last: BC 29 does,
+/// BC 27 and 28 list it after the FlowFields. Corpus PR 3085 (open), FilterOrderFieldClassTests.al
+/// `SystemIdField_GetFilters`. Consumed by `al-vm` filter_order.rs.
+pub fn system_id_filter_after_stored_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether an error that an operator raises while an argument of a report column's source call is evaluated (an Integer div 0 in
 /// `Setup.Title(Row.Id div Row.Mode)`) leaves the report run wrapped as "The SourceExpr for report control '<column>' is not
 /// valid. The following error occurred: <message>" (code ReportSourceExpression) on `bc_major`: BC 28 and 29 wrap it, BC 27 leaves

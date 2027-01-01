@@ -161,6 +161,7 @@ impl Session {
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
+        t.trapped_lookup = from.borrow().lookup;
     }
 }
 

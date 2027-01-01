@@ -989,13 +989,17 @@ impl Workspace {
     }
 
     /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
-    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    /// customization is no extension: its page is the one `customizes` names, resolved as an `extends` name is, also
+    /// when the compile left it out (`restrict_to`). `None` for any other object and for a page that cannot be read.
     pub fn base_page(&self, i: usize) -> Option<usize> {
         if self.objects[i].kind == ObjKind::PageExtension {
             return self.extension_target(i);
         }
         let parts = self.object_ast(i).customizes_parts()?;
-        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+        match self.resolve_in_scope(self.objects[i].file, ObjKind::Page, &parts, Tiers::Compiler, false) {
+            Resolution::Found(t) => Some(t).filter(|&t| self.usable(t)),
+            _ => None,
+        }
     }
 
     /// The app id and source path of object `o`, in the form BC orders the keys of one app's table extensions by: the
