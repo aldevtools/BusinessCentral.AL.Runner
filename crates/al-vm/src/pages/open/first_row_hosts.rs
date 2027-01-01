@@ -12,7 +12,7 @@
 //! The cells have one part, temporary and unfiltered, Rec the stored row and a find with the Which. Every other shape on
 //! these hosts keeps main's `=><`. Entry point: `Session::first_row_route`.
 
-use super::first_row_which::{ADD_PROCEDURE, FirstPart};
+use super::first_row_which::{ADD_PROCEDURE, FirstPart, application_area, no_extension_change};
 use super::*;
 use crate::pages::pinned_body::{Callees, Names, procedure_line, routine_text};
 use al_ir::PageType;
@@ -62,7 +62,8 @@ impl Session {
         let Some(table) = self.object_source_table(part) else {
             return false;
         };
-        if !properties_plain || factbox || !self.page_rec(st).borrow().temporary {
+        if !properties_plain || factbox || !self.page_rec(st).borrow().temporary || !self.part_layout_measured(part, table)
+        {
             return false;
         }
         let first = FirstPart { temporary: true, table };
@@ -75,6 +76,52 @@ impl Session {
             Some(PageType::Document) => host_is(&|_| false),
             _ => false,
         }
+    }
+
+    /// Part page `object` over `table` has the layout of a measured part (corpus PR 2730 OpenFirstRowHostShapesParts.al):
+    /// one repeater, and in it fields of Rec or the pinned expression, each at most hidden by `Visible = false`, with at
+    /// most an OnValidate, which no fill runs. A part with no repeater is asked `=`, which is not served here.
+    fn part_layout_measured(&self, object: usize, table: usize) -> bool {
+        use al_ir::{Binding, ControlKind, PropVal};
+        /// `field(CalcCtl; Rec.Name + 'x')`.
+        const EXPRESSION: &str = "begin exit((Rec.\"«F»\" + '«a»')); end";
+        let program = &self.engine.program;
+        let Some(page) = program.objects[object].page.as_ref() else {
+            return false;
+        };
+        let repeaters: Vec<usize> = (0..page.controls.len())
+            .filter(|&i| page.controls[i].kind == ControlKind::Repeater)
+            .collect();
+        let &[repeater] = repeaters.as_slice() else {
+            return false;
+        };
+        let expression = |r: usize| {
+            let mut called = Callees::new();
+            let text = routine_text(program, object, r, &mut called);
+            called.is_empty() && text.is_some_and(|t| Names::default().line_is(&t, EXPRESSION))
+        };
+        let shown_or_hidden = |p: &(String, PropVal)| {
+            application_area(p) || (p.0 == "visible" && matches!(&p.1, PropVal::Lit(v) if v.eq_ignore_ascii_case("false")))
+        };
+        page.dropped_parts == 0
+            && page.controls.iter().all(|c| {
+                no_extension_change(c)
+                    && match c.kind {
+                        ControlKind::Repeater => {
+                            c.parent.is_none() && c.triggers.is_empty() && c.props.iter().all(application_area)
+                        }
+                        ControlKind::Field => {
+                            c.parent == Some(repeater)
+                                && c.triggers.iter().all(|(n, _)| n == "onvalidate")
+                                && c.props.iter().all(shown_or_hidden)
+                                && match c.binding {
+                                    Binding::Expr(r) => expression(r),
+                                    _ => self.binds_a_stored_field(table, c),
+                                }
+                        }
+                        _ => false,
+                    }
+            })
     }
 
     /// Page `object` declares no property but the plain ones and SourceTableTemporary.

@@ -1161,7 +1161,7 @@ impl Session {
 
     /// Control `c` of a page over table `table` is bound to a normal field of Rec, of a type the cells bind (Code, Text,
     /// Integer): showing it reads nothing more (a FlowField would be calculated as the row is shown, `rows.rs`).
-    fn binds_a_stored_field(&self, table: usize, c: &al_ir::Control) -> bool {
+    pub(super) fn binds_a_stored_field(&self, table: usize, c: &al_ir::Control) -> bool {
         use al_builtins::value::RtType;
         let al_ir::Binding::Field(pos) = c.binding else {
             return false;
@@ -1281,11 +1281,13 @@ fn stored_field_is(program: &al_ir::Program, table: usize, field: usize, ty: &Rt
 /// A control as every cell writes it: no trigger, and no property but a literal ApplicationArea, of its own or from an
 /// extension's `modify` (no Visible, Enabled, Editable or Caption: no cell sets one).
 fn plain_control(c: &al_ir::Control) -> bool {
-    c.triggers.is_empty()
-        && c.ext_triggers.is_empty()
-        && c.caption_modifies.is_empty()
-        && c.ext_replaced.is_empty()
-        && c.props
-            .iter()
-            .all(|(k, v)| k == "applicationarea" && matches!(v, al_ir::PropVal::Lit(_)))
+    c.triggers.is_empty() && no_extension_change(c) && c.props.iter().all(application_area)
+}
+
+pub(super) fn no_extension_change(c: &al_ir::Control) -> bool {
+    c.ext_triggers.is_empty() && c.caption_modifies.is_empty() && c.ext_replaced.is_empty()
+}
+
+pub(super) fn application_area((k, v): &(String, al_ir::PropVal)) -> bool {
+    k == "applicationarea" && matches!(v, al_ir::PropVal::Lit(_))
 }
