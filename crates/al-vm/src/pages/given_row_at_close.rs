@@ -10,15 +10,11 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// Page `st` opens on `record`. A SetTableView alone hands a blank record beside its view, which is no given one.
+    /// Page `st` opens on `record`. A blank one is no given record: SetTableView alone, RunPageLink, RunPageView and a relation
+    /// lookup hand one beside their view (corpus-pr3199:"EVT GoneOpen Tests" ListActionRunPageLink_*, TableRelationLookup_*).
     pub(super) fn note_given_record(&mut self, st: &St, record: Option<&Rec>) {
         let fields = record.map(|r| (r.borrow().table as usize, r.borrow().fields.clone()));
-        let with_view = {
-            let s = st.borrow();
-            s.set_view || s.trapped_set_record.as_ref().is_some_and(|(_, alone)| !alone)
-        };
-        let given = fields
-            .filter(|(table, fields)| !with_view || !Self::same_stored_images(fields, &self.initial_fields(*table)));
+        let given = fields.filter(|(table, fields)| !Self::same_stored_images(fields, &self.initial_fields(*table)));
         st.borrow_mut().given_record = given.map(|(_, fields)| fields);
     }
 
