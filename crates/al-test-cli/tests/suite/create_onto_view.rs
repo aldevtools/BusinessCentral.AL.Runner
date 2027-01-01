@@ -295,3 +295,21 @@ fn a_read_after_activate_inserted_outside_the_view_is_refused() {
         "{why}"
     );
 }
+
+#[test]
+fn a_field_of_a_factbox_part_with_the_started_values_is_not_editable() {
+    // corpus-pr3192:"RPM Create Part First Call"/FEDB, FEDE, LEDB, LEDE (No) and DEDB, DEDE (Yes).
+    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert();";
+    for (page, action, part, editable) in [
+        ("COP Content", "Both", "Lines", true),
+        ("COP Content", "Both", "Info", false),
+        ("COP List", "Listed", "Lines", false),
+    ] {
+        let step = format!("if C.{part}.\"No.\".Editable() <> {editable} then Error('editable');");
+        let (outcome, flagged) = plain_create(page, action, rows, &step);
+        assert!(
+            flagged && matches!(outcome, Outcome::Pass),
+            "{page} {part}: flagged {flagged}, {outcome:?}"
+        );
+    }
+}

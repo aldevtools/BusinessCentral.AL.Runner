@@ -68,6 +68,24 @@ impl Session {
         flag(self.all_link_values(host, control, true).unwrap_or(false))
     }
 
+    /// Whether part `part` is a FactBox that shows the rows of the values its new, unsaved host started with, before anything
+    /// was typed: `Editable()` of its fields is false (corpus-pr3192:"RPM Create Part First Call"/FEDB, FEDE, LEDB, LEDE; the
+    /// content part of DEDB and DEDE says true).
+    pub(super) fn started_factbox_field_read_only(&self, part: &St) -> bool {
+        let host = part.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)));
+        let Some((host, control)) = host else {
+            return false;
+        };
+        let untyped = {
+            let p = host.borrow();
+            unsaved_host(&p) && !p.dirty
+        };
+        untyped
+            && page_of(&self.engine(), &host).controls[control].factbox
+            && !self.extension_chain_part(&host, control)
+            && self.links_started_values(&host, control)
+    }
+
     /// The value a part's link takes from the started row (`started_value`) of a host of table `table`, flagged where it is not
     /// the blank value.
     pub(super) fn link_started_value(&self, table: usize, field: usize, value: Value) -> Value {
