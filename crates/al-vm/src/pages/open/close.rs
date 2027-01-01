@@ -445,7 +445,9 @@ impl Session {
             if self.has_source(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
-            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            if !self.no_row_cancel_skips_curr_record(st) {
+                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            }
         }
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close

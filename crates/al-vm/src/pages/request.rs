@@ -575,7 +575,8 @@ impl Session {
         if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_row_error_measured(st, err) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() {
@@ -603,7 +604,7 @@ impl Session {
         if !refused_entry_left {
             return refuse("a refused or unsaved entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -632,13 +633,15 @@ impl Session {
             };
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
-            Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
+            Ok(Some(false)) if source || self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
             // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
-            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
-                assume(Assumption::RpextRequestPageSteps);
+            Err(Signal::Error(e)) if (source || errors_measured) && raised_by_error(&e.code) => {
+                if !source {
+                    assume(Assumption::RpextRequestPageSteps);
+                }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 return match self.ui_message(e.message) {
                     Ok(()) | Err(Signal::Error(_)) => Ok(()),

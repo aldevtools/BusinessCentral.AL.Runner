@@ -521,6 +521,12 @@ impl Session {
             // (`left_open_veto` sets it at the second veto).
             assume(Assumption::RpextRequestPageSteps);
             self.replace_last_error(veto_error());
+        } else if via_action && own && self.is_request_page(st) && self.has_source(st) {
+            // The OK or Cancel of a request page with a source table, also when the platform's Cancel then closes the page
+            // (cells `a4`: false, then true). The mark goes with the error to its readers.
+            let mut e = veto_error();
+            e.read_hits = e.read_hits.with(Assumption::RequestPageSourceTable);
+            self.replace_last_error(e);
         }
     }
 

@@ -51,6 +51,24 @@ impl Session {
             && !self.save_values(st)
     }
 
+    /// Whether a Cancel of the handler runs no OnAfterGetCurrRecord, because the request page `st` with a source table opened on
+    /// no row and still has none (report `NB AT` over a temporary and `NB AS` over a stored table, cells `f1 n0 e2`). A page
+    /// with an extension or with SaveValues is not measured: main's answer.
+    pub(super) fn no_row_cancel_skips_curr_record(&self, st: &St) -> bool {
+        let skips = {
+            let s = st.borrow();
+            s.opened_on_no_row && s.cursor == Cursor::None
+        } && self.is_request_page(st)
+            && self.has_source(st)
+            && !self.save_values(st)
+            && page_of(&self.engine(), st).extensions.is_empty()
+            && self.declares(st, "onaftergetcurrrecord");
+        if skips {
+            assume(Assumption::RequestPageSourceTable);
+        }
+        skips
+    }
+
     /// Whether `Value()` reads control `idx` as blank on a page without a row although the control is over no field of Rec: a
     /// field of another record on a list (`reads_blank_without_row`) or any such control of a request page.
     pub(super) fn control_reads_blank_without_row(&mut self, st: &St, idx: usize) -> bool {
@@ -164,17 +182,32 @@ impl Session {
         measured
     }
 
+    /// Whether the close of the page `st` is measured after the error `err` left the handler: the handler set a field of Rec on
+    /// a page that opened on no row (`TestRowNotFound`), and no close failed before (cells `n0` with `s2` or `s3`).
+    /// OnQueryClosePage(Cancel) runs, its error is shown as a message, a false answer or that error skips OnClosePage, the
+    /// report does not run and the handler's error is the one raised.
+    pub(super) fn source_page_row_error_measured(&self, st: &St, err: &al_builtins::native::AlError) -> bool {
+        let no_row = {
+            let s = st.borrow();
+            s.opened_on_no_row && s.cursor == Cursor::None && !s.close.error()
+        };
+        no_row
+            && err.code == "TestRowNotFound"
+            && self.source_page_left_open_measured(st)
+            && self.source_page_veto_measured(st)
+    }
+
     /// Whether the report runs after OnQueryClosePage answered false to that Cancel in a measured shape (corpus PR 2892,
     /// `RequestPageLeftOpen_*_QueryCloseFalse_*`; corpus PR 3186, `Src_*` with a false answer), asked of a page
-    /// `source_page_left_open_measured` holds: every control a field over a Text, Code or Integer field of Rec or a variable of
-    /// a measured type; no event subscriber; the session language 1033 (the text of the last error); and no write, of a stored
+    /// `source_page_left_open_measured` holds: every control a data item (reports `NB DQ`, `NB DN`) or a field over a Text, Code
+    /// or Integer field of Rec or a variable of a measured type; no event subscriber; the session language 1033 (the text of the last error); and no write, of a stored
     /// or a temporary row, since the handler took over the page (`source_page_reaches_handler`). That leaves out measured cells
     /// whose handler or close triggers write a row (`DbTableCode_QueryCloseFalse_Field`): not implemented.
     pub(super) fn source_page_veto_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let fields = (0..controls.len())
-            .filter(|&i| controls[i].kind != ir::ControlKind::Group)
+            .filter(|&i| !matches!(controls[i].kind, ir::ControlKind::Group | ir::ControlKind::DataItem))
             .all(|i| {
                 let ty = self.control_type(st, i, &Value::Null);
                 controls[i].kind == ir::ControlKind::Field
