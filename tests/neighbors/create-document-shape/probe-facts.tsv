@@ -129,3 +129,6 @@ blank key rows: refused call	List SetValue that stores the new row	corpus-pr3214
 blank key rows: refused call	List action on a new or edited row	corpus-pr3214:"RPM Create Part Typed Later"/Z_L_A
 blank key rows: refused call	Document store after an action on the untouched row	corpus-pr3214:"RPM Create Part Typed Later"/Q_F_I
 blank key rows: refused call	action outside the Create filters	corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HSHA
+part save called by	OnValidate of the part	corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL
+part save called by	OnValidate of a page variable of the part	corpus-pr3214:"RPM Create Part Typed Later"/C_N_VarSave
+part save called by	OnValidate of a host control	corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave

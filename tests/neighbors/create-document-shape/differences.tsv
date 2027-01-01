@@ -29,3 +29,18 @@ N12785 Saved First::PageRun_Record_StoresFirst	ASSUMED run-object-create-onto-vi
 N12785 Saved First::Refused_Document_StoreAfterAction	REFUSED TestField.SetValue on a new, unsaved host whose part shows rows of the blank key
 N12785 Saved First::Refused_List_SetValueStoresNewRow	REFUSED TestField.SetValue on a new, unsaved host whose part shows rows of the blank key
 N12785 Saved First::Refused_List_ActionOnNewRow	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
+N12785 Saved By Code::C_N_ExtraSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_HostPartSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_HostPartUpdT	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_Var	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_VarSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_Save_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_UpdF_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_UpdT_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::R_ExtF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::R_Mod	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::R_ModF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::Refused_C_N_LookupSave	REFUSED a part line inserted while its host is a new record whose link key is still blank
+N12785 Saved By Code::T_ModF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::T_Plain	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::T_TPlain	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
