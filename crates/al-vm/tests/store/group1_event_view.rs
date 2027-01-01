@@ -478,12 +478,104 @@ fn delete_all_over_a_set_changed_to_an_unmeasured_form_is_refused() {
     assert!(why.contains("to a filter of a form that is not measured"), "{why}");
 }
 
-/// Cells B3_FlowFlt_*: BC gives the FlowFields of the event that changes the set the new FlowFilter at once. Refused at
-/// that call, also where no further row follows; the set the statement starts with is served.
+/// One row with an entry of Day 20, in the set `Qty = 1` of another variable; `Act` says who gives the FlowFilter and reads.
+const FLOW: &str = r#"
+table 50100 "G1W Entry"
+{
+    fields { field(1; "No."; Integer) { } field(2; Day; Integer) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+table 50101 "G1W Item"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Qty; Integer) { }
+        field(3; Note; Integer) { }
+        field(4; Flt; Integer) { FieldClass = FlowFilter; }
+        field(5; Entries; Integer) { FieldClass = FlowField; CalcFormula = count("G1W Entry" where("No." = field("No."), Day = field(Flt))); }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnModify()
+    var Log: Codeunit "G1W Log"; RecRef: RecordRef;
+    begin
+        if Log.Act() <> 'trigger' then exit;
+        Log.Give(30);
+        RecRef.GetTable(Rec);
+        Log.See(RecRef);
+    end;
+}
+codeunit 50101 "G1W Log"
+{
+    SingleInstance = true;
+    var Text: Text; Todo: Text;
+    procedure Arm(New: Text) begin Text := ''; Todo := New; end;
+    procedure Act(): Text begin exit(Todo); end;
+    procedure Read(): Text begin exit(Text); end;
+    procedure Give(From: Integer) var Setter: Record "G1W Item"; begin Setter.FilterGroup(1); Setter.SetRange(Flt, From, 50); end;
+    procedure See(var RecRef: RecordRef) begin RecRef.Field(5).CalcField(); Text += Format(RecRef.Field(5).Value); end;
+}
+codeunit 50102 "G1W Subs"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"G1W Item" then OnDatabaseModify := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseModify', '', false, false)]
+    local procedure OnMod(RecRef: RecordRef)
+    var Log: Codeunit "G1W Log"; Other: RecordRef;
+    begin
+        if Log.Act() = 'trigger' then exit;
+        Log.See(RecRef);
+        if Log.Act() = 'no effect' then Log.Give(10) else Log.Give(30);
+        if Log.Act() <> 'other' then begin Log.See(RecRef); exit; end;
+        Other.Open(Database::"G1W Item");
+        Other.Field(1).Value := 1;
+        Log.See(Other);
+    end;
+}
+codeunit 50103 C
+{
+    local procedure Write(Act: Text): Text
+    var S: Record "G1W Item"; W: Record "G1W Item"; E: Record "G1W Entry"; Log: Codeunit "G1W Log";
+    begin
+        E."No." := 1;
+        E.Day := 20;
+        E.Insert();
+        W."No." := 1;
+        W.Qty := 1;
+        W.Insert();
+        S.FilterGroup(1);
+        S.SetRange(Qty, 1);
+        Log.Arm(Act);
+        W.Reset();
+        W.ModifyAll(Note, 1, true);
+        exit(Log.Read());
+    end;
+
+    procedure ReadByTheEvent(): Text begin exit(Write('event')); end;
+    procedure WithoutEffect(): Text begin exit(Write('no effect')); end;
+    procedure ReadByAnotherRef(): Text begin exit(Write('other')); end;
+    procedure ReadByATriggerRef(): Text begin exit(Write('trigger')); end;
+}
+"#;
+
+/// Cells B3_FlowFlt_*: BC gives the FlowFields of the event that changes the set the new FlowFilter at once. The event's
+/// RecordRef calculates with it; another RecordRef, in the event or in a table trigger before the ask, has no cell.
 #[test]
-fn a_flowfilter_given_to_the_set_in_a_database_event_is_refused() {
-    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "FlowFilterGivenInTheModifyEvent"));
-    assert!(why.contains("on a FlowFilter in a database event"), "{why}");
+fn a_flowfilter_given_to_the_set_in_a_bulk_write_shows_in_the_event_and_is_refused_for_another_recordref() {
+    for (procedure, text) in [("ReadByTheEvent", "10"), ("WithoutEffect", "11")] {
+        let Value::Text(got) = al_testkit::run_in(FLOW, "C", procedure).unwrap() else {
+            panic!("text expected")
+        };
+        assert_eq!(got.to_string(), text, "{procedure}");
+    }
+    for procedure in ["ReadByAnotherRef", "ReadByATriggerRef"] {
+        let why = al_testkit::refusal(al_testkit::run_in(FLOW, "C", procedure));
+        assert!(why.contains("got another FlowFilter in the statement"), "{procedure}: {why}");
+    }
     assert!(run("FlowFilterGivenBeforeModifyAll").contains("9:1"));
 }
 
