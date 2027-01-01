@@ -31,8 +31,6 @@ pub(super) struct PartLoad {
     /// Fewer rows than a page go downward from the landed line: the load shows the end of the view (cells `H2S_50_50_200_4`,
     /// `HXKS_50_50_200_4`).
     pub(super) shows_end: bool,
-    /// The test's Next onto the blank line reads one more page upward ([`Session::read_page_at_blank_line`]).
-    pub(super) page_at_blank_line: bool,
     /// The view goes on past one page above the landed line, or from that line downward.
     pub(super) long: bool,
 }
@@ -45,10 +43,10 @@ const WANTED_DOWN: usize = 5;
 /// No load reads more rows above the landed line.
 const MOST_UP: usize = 3 * PAGE;
 
-/// The rows counted above the line of a part whose action read two pages upward and whose move onto the blank line reads the
-/// third one (cells `W_1_0_D5_A50` to `W_16_0_D1_A50`). With 18 or 19 (`W_18_0_D5_A50`, `W_19_0_D5_A50`) or none
-/// (`W_0_0_D1_A50`) that move reads nothing.
-const THIRD_PAGE_AT_BLANK_LINE: std::ops::RangeInclusive<usize> = 1..=16;
+/// A move onto the blank line reads one more page upward when the client counts no more rows than this above that line:
+/// measured for 1 to 20 rows above the landed line with 1 to 21 from it downward (corpus PR 3222 cells `Grid_D1` to `Grid_D21`;
+/// `HXWV_17_0_50_4` reads, `HXWV_18_0_50_4` does not).
+const COUNTED_AT_BLANK_LINE: usize = PAGE + 2;
 
 /// How many rows each page above the landed line holds at most; 0: no such page.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -142,10 +140,6 @@ impl Session {
         let at = rows.len() - 1;
         rows.reverse();
         let shows_end = below.len() < PAGE;
-        let page_at_blank_line = shows_end
-            && more_above
-            && reach == 2 * PAGE
-            && counted_above.is_some_and(|n| THIRD_PAGE_AT_BLANK_LINE.contains(&n));
         rows.extend(below.into_iter().skip(1));
         Ok(Some(PartLoad {
             rows,
@@ -154,20 +148,33 @@ impl Session {
             more_above,
             counted_above,
             shows_end,
-            page_at_blank_line,
             long,
         }))
     }
 
-    /// The test's Next put a part on its blank line: one more page is read above the top row held, that row first, when the
-    /// last load left it (`c0 r121..101` after `r201..161 r201 r161..121 r201 c201`, cell `W_9_0_D1_A50`).
+    /// The client reaches the blank line of a part that was read again, by the test's Next or on the way of its Last: one more
+    /// page is read above the top row held, that row first, when the client counts at most [`COUNTED_AT_BLANK_LINE`] rows above
+    /// the blank line (`c0 r121..101` after `r201..161 r201 r161..121 r201 c201`, cell `W_9_0_D1_A50`; Last: `HXLWV_9_0_50_4`).
+    /// The next move there reads nothing (cell `HXWPWV_9_0_90_4`).
     pub(super) fn read_page_at_blank_line(&mut self, st: &St) -> Result<(), Signal> {
-        if !std::mem::take(&mut st.borrow_mut().window.page_at_blank_line) {
+        if !std::mem::take(&mut st.borrow_mut().window.page_above_open) {
             return Ok(());
         }
-        let Some(top) = st.borrow().window.first().map(|w| w.stored.clone()) else {
-            return Ok(());
+        let (top, last, held) = {
+            let s = st.borrow();
+            let Some((top, last)) = s.window.first().zip(s.window.last()) else {
+                return Ok(());
+            };
+            (top.stored.clone(), last.stored.clone(), s.window.counted_above(s.window.len()))
         };
+        if held > COUNTED_AT_BLANK_LINE {
+            return Ok(());
+        }
+        // The row after the last one held comes second here.
+        let unread = self.rows_around(st, last, 1, COUNTED_AT_BLANK_LINE + 2 - held)?.len() - 1;
+        if held + unread > COUNTED_AT_BLANK_LINE {
+            return Ok(());
+        }
         let rec = self.page_rec(st);
         let (blank, blank_xrec) = (rec.borrow().fields.clone(), self.page_xrec_fields(st));
         let mut read = Vec::new();

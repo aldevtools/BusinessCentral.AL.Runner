@@ -40,6 +40,15 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HXPS_20_0_200_14() begin Run('HXPS', 20, 0, 200, 14, 'r699..729 r699..659 r699 r659..619 r699 r699 c699 =699'); end;
     [Test] procedure HXLS_9_0_200_14() begin Run('HXLS', 9, 0, 200, 14, 'r729..689 r729 r689..649 r729 r649..609 r729 r729 c729 =729'); end;
 
+    // Next to the blank line after the action (the part W of the cell HXWV_ with the same numbers). Want '': no row is read.
+    [Test] procedure HXWV_17_0_50_4() begin Run('HXNNNNN', 17, 0, 50, 4, 'c0 r621..601 =0'); end;
+    [Test] procedure HXWV_18_0_50_4() begin Run('HXNNNNN', 18, 0, 50, 4, ''); end;
+    [Test] procedure HXWV_21_0_90_0() begin Run('HXN', 21, 0, 90, 0, 'c0 r581..541 =0'); end;
+    [Test] procedure HXWV_22_0_90_0() begin Run('HXN', 22, 0, 90, 0, ''); end;
+    [Test] procedure HXNNSWV_9_0_50_4() begin Run('HXNNSNNN', 9, 0, 50, 4, 'c0 r625..601 =0'); end;
+    [Test] procedure HXWPWV_9_0_90_4() begin Run('HXNNNNNPN', 9, 0, 90, 4, ''); end;
+    [Test] procedure HXLWV_9_0_50_4() begin Run('HXLN', 9, 0, 50, 4, ''); end;
+
     // One letter is one step. H: GoToKey(700) of the part; L, N, P: Last, Next, Previous of the part. X, K: an action sets the
     // link to D2, to D1; S: an action that changes nothing. 1, 2: the host goes to D1, to D2.
     local procedure Run(Steps: Text; Above1: Integer; Below1: Integer; Above2: Integer; Below2: Integer; Want: Text)
@@ -74,6 +83,11 @@ codeunit 80852 "NB SL Long Step Tests"
             end;
         end;
         Got := Log.Take() + '=' + Host.Lines."Line No.".Value();
+        if Want = '' then begin
+            if Got.Contains('r') then
+                Error('want no row read, got %1', Got);
+            exit;
+        end;
         if Got <> Want then
             Error('want %1, got %2', Want, Got);
     end;
