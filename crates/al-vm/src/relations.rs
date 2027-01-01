@@ -58,16 +58,17 @@ fn normal(field: &ir::Field) -> bool {
 /// `filter(...)` condition on the field itself, then at most an else arm (assumption relation-condition-own-field).
 fn own_field_shape(field: &ir::Field, pos: usize, ty: &RtType) -> bool {
     let first = |a: &ir::RelationArm| matches!(&a.conditions[..], [c] if c.filter && c.field == pos);
-    // A quoted value of quote characters beside an else arm has no cell: its reading is not the one-arm one.
-    let quoted = |a: &ir::RelationArm| {
-        a.conditions
-            .iter()
-            .any(|c| matches!(&c.value, al_ir::Const::Text(t) if quoted_not_equal(t, ty).is_some()))
+    // A filter text that holds quote characters as a value is measured as the whole condition of one arm only: beside an
+    // else arm or beside another term its reading has no cell.
+    let quoted = |a: &ir::RelationArm, alone: bool| {
+        a.conditions.iter().any(
+            |c| matches!(&c.value, al_ir::Const::Text(t) if t.contains("''''") && !(alone && quote_literal(t, ty))),
+        )
     };
     normal(field)
         && match &field.relation_runtime[..] {
-            [a] => first(a),
-            [a, other] => first(a) && other.conditions.is_empty() && !quoted(a),
+            [a] => first(a) && !quoted(a, true),
+            [a, other] => first(a) && other.conditions.is_empty() && !quoted(a, false),
             _ => false,
         }
 }
@@ -859,6 +860,12 @@ fn quoted_not_equal(text: &str, ty: &RtType) -> Option<String> {
     let inner = al_literal(text.strip_prefix("<>")?.trim())?;
     let quoted_value = !inner.is_empty() && inner.len() % 4 == 0 && inner.bytes().all(|b| b == b'\'');
     (matches!(ty, RtType::Code(_)) && quoted_value).then(|| format!("<> {}", inner.replace("''", "'")))
+}
+
+/// `filter('...')` or `filter(<> '...')` whose AL string is a quoted value of quote characters.
+fn quote_literal(text: &str, ty: &RtType) -> bool {
+    let negated = format!("<> {}", text.strip_prefix("<>").unwrap_or(text).trim());
+    quoted_not_equal(&negated, ty).is_some()
 }
 
 /// What stands between the quotes of a text written as one AL string.

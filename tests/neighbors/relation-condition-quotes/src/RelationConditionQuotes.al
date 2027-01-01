@@ -25,6 +25,7 @@ table 77301 "NB RCQ Source"
         field(15; OtherQuote; Code[20]) { TableRelation = if (Kind = filter(<> '''''''''''''')) "NB RCQ Target".Code; }
         field(16; ElseQuote; Code[20]) { TableRelation = if (ElseQuote = filter(<> '''''''''''''')) "NB RCQ Target".Code else "NB RCQ Other".Code; }
         field(17; Flow; Code[20]) { FieldClass = FlowField; CalcFormula = lookup("NB RCQ Target".Code where(Code = const('A'))); TableRelation = if (Flow = filter(<> 'A')) "NB RCQ Target".Code; }
+        field(18; ElseEqual; Code[20]) { TableRelation = if (ElseEqual = filter('''''''''''''')) "NB RCQ Target".Code else "NB RCQ Other".Code; }
     }
     keys { key(PK; PK) { } }
 }
@@ -292,5 +293,21 @@ codeunit 77302 "NB RCQ Tests"
         Target.Code := 'A';
         Target.Insert();
         Source.Validate(Flow, 'X');
+    end;
+
+    [Test]
+    procedure ElseEqual_TwoQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(ElseEqual, '''''');
+    end;
+
+    [Test]
+    procedure TwoTerms_SixQuotes()
+    var
+        Source: Record "NB RCQ Source";
+    begin
+        Source.Validate(TwoTerms, '''''''''''''');
     end;
 }
