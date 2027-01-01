@@ -1,7 +1,7 @@
 # gate: al-vm/src/pages/computed_hide_value.rs, computed_hide_value_measured
-page type	cells	List|Card
-expression	cells	field|not field|integer field = constant
-row state	rule
-written field	cells	Boolean|primary key
-New()	cells	list, field expression
-control shows the read field	rule
+page type	cells	List
+expression	cells	Boolean field
+row state	cells	stored
+open	cells	OpenView|OpenEdit
+move	cells	First|Next|Last|GoToKey
+page triggers	cells	none|assign page variables

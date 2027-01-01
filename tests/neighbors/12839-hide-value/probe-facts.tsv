@@ -1,16 +1,12 @@
 # axis	value	cell
 page type	List	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-page type	Card	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow
-expression	field	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-expression	not field	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-expression	integer field = constant	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-expression	page variable	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-row state	stored	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-row state	new line	corpus-pr3208:"HVC Computed HideValue Tests"/List_OpenNew_FieldExprBlankRecord_TriggerVarsNo
-row state	no row	corpus-pr3208:"HVC Computed HideValue Tests"/List_Empty_FieldExprBlankRecord_TriggerVarsNo
-written field	Boolean	corpus-pr3208:"HVC Computed HideValue Tests"/List_WriteFlag_FieldExprLive_TriggerVarsStayUntilMove
-written field	primary key	corpus-pr3208:"HVC Computed HideValue Tests"/Card_OpenNew_FieldExprLive_TriggerVarsNo
-New()	list, field expression	corpus-pr3208:"HVC Computed HideValue Tests"/List_NewFromNonHeaderRow_BlankRecord
-New()	Card	NOT MEASURED no New() on a card
-control shows the read field	shown	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
-control shows the read field	unshown	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+expression	Boolean field	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+row state	stored	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+open	OpenView	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+open	OpenEdit	corpus-pr3208:"HVC Computed HideValue Tests"/List_GoToKey_HideValueFollowsCurrentRow
+move	First	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+move	Next	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+move	Last	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+move	GoToKey	corpus-pr3208:"HVC Computed HideValue Tests"/List_GoToKey_HideValueFollowsCurrentRow
+page triggers	none	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+page triggers	assign page variables	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
