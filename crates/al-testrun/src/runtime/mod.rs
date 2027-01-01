@@ -1408,9 +1408,9 @@ mod group1_sessions_tests;
 mod grow;
 mod handlers;
 mod held_login;
-mod hub_leg;
 #[cfg(test)]
 mod held_login_tests;
+mod hub_leg;
 #[cfg(test)]
 mod hub_sequence_tests;
 #[cfg(test)]
