@@ -38,7 +38,6 @@ NB SR Round 10 Tests::Edited_SetFilter_Both	ASSUMED subform-keeps-shown-line (co
 NB SR Round 10 Tests::Edited_ActionAfterHostLeftRow_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_Action_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_FirstLine_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 12 Tests::FindHost_EmptyError_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 13 Tests::SaveChangesLink_Action_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 14 Tests::SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)

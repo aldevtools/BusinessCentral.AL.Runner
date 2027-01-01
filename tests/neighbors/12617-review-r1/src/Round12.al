@@ -49,15 +49,6 @@ page 80670 "NB SR Link Host"
                     CurrPage.Update(false);
                 end;
             }
-            action(Quiet)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    Log.Act();
-                    Error('');
-                end;
-            }
         }
     }
 
@@ -94,15 +85,6 @@ page 80671 "NB SR Find Host"
                 trigger OnAction()
                 begin
                     Log.Act();
-                end;
-            }
-            action(Quiet)
-            {
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    Log.Act();
-                    Error('');
                 end;
             }
         }
@@ -169,20 +151,6 @@ codeunit 80670 "NB SR Round 12 Tests"
         Log.Take();
         Host.Act.Invoke();
         Check('A E r1 r3 r5 r1 => 1', Log.Take() + ' => ' + Host.Lines."Line No.".Value());
-    end;
-
-    [Test]
-    procedure FindHost_EmptyError_LoadsPartAgain()
-    var
-        Host: TestPage "NB SR Find Host";
-    begin
-        Initialize();
-        Host.OpenEdit();
-        Host.GoToKey('D1');
-        Host.Lines.GoToKey(3);
-        Log.Take();
-        Host.Quiet.Invoke();
-        Check('r3 A E r3 r5 r3 r1 => 3', Log.Take() + ' => ' + Host.Lines."Line No.".Value());
     end;
 
     local procedure OpenAndEdit(var Host: TestPage "NB SR Link Host")

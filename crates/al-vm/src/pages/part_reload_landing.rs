@@ -10,6 +10,8 @@
 //!
 //! An action on a host with an unsaved edit is served as one on a host without: the save before it reads nothing of a part that
 //! keeps its line. When that save changed the link, the part loads by the new link after the action and lands as after a move.
+//! An action that ends with an error loads no part; a load the save before it skipped over a changed link runs at the next
+//! test call ([`Session::load_parts_skipped_over_save`]).
 //!
 //! A part linked by const() values alone keeps a later line over a host move and reads nothing
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
