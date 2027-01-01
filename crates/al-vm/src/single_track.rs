@@ -566,6 +566,8 @@ pub struct MovedSingles {
     /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
     /// single instances they bind replace the ones its own login made, so they are its login's bindings.
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// `bindings` are not exactly those the earlier session's login left: one more, or one of them is gone.
+    binds_unlike_login: bool,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
@@ -586,6 +588,11 @@ impl MovedSingles {
     /// Whether a manual binding moves with the single instances.
     pub fn has_bindings(&self) -> bool {
         !self.bindings.is_empty()
+    }
+
+    /// Whether the manual bindings that move are others than the ones the login of every session makes.
+    pub fn binds_unlike_login(&self) -> bool {
+        self.binds_unlike_login
     }
 }
 
@@ -621,6 +628,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        let login = self.events.login_bindings.iter();
+        let binds_unlike_login = !(bindings.iter().map(|b| b.instance.as_ptr())).eq(login.map(|l| l.as_ptr()));
         let login_bindings = (bindings.iter())
             .map(|b| &b.instance)
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
@@ -631,6 +640,7 @@ impl Session {
             marks,
             bindings,
             login_bindings,
+            binds_unlike_login,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
             assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),

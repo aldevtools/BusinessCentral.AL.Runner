@@ -23,6 +23,9 @@ pub(super) struct FirstRuns {
     unlike: BTreeSet<GlobalKey>,
     /// A codeunit ran to no result: what its first OnRun left is not known.
     lost: bool,
+    /// A codeunit left manual bindings other than the login's: the ones of its tests are not in the listing session, and
+    /// whether the ones of its OnRun are is not measured.
+    bound: bool,
 }
 
 /// A codeunit's run in the walk ([`FirstRuns::run`]).
@@ -70,14 +73,11 @@ impl FirstRuns {
             return Ran { r, left, held: false };
         }
         let held = super::strict_walk::hands_on_singles() || self.singles.as_ref().is_some_and(|s| !s.is_empty());
-        let bound = self.singles.as_ref().is_some_and(MovedSingles::has_bindings);
         let walk = LANE_SINGLES.replace(Some(self.singles.take()));
         let r = run(u);
         let left = take_left();
         let serves = member.after.is_some_and(|after| {
-            left.is_some()
-                && second_can_answer(after, &r, member.whole)
-                && (!held || !bound && self.stands(u, member, after, &r))
+            left.is_some() && second_can_answer(after, &r, member.whole) && (!held || self.stands(u, member, after, &r))
         });
         if !held && !serves {
             // The walk goes on from this one run.
@@ -108,6 +108,7 @@ impl FirstRuns {
         let Some(out) = &done.5.singles_out else { return false };
         let first = after.one_run(r).map_or(0, |one| one.first());
         !self.lost
+            && !self.bound
             && out.observed.keys().all(|g| match out.read_in.get(g) {
                 Some(0) => !self.unlike.contains(g),
                 _ => u.isolation != TestIsolation::Disabled || !member.written.contains_key(g),
@@ -117,6 +118,9 @@ impl FirstRuns {
 
     /// A codeunit whose OnRun BC runs twice ran once (`r`), from the single instances of the walk.
     fn ran_once(&mut self, r: &UnitResult) {
+        let unlike_login =
+            |lane: &Option<Option<MovedSingles>>| (lane.iter().flatten()).any(MovedSingles::binds_unlike_login);
+        self.bound |= LANE_SINGLES.with_borrow(unlike_login);
         match singles_out(r) {
             Some(out) => self.unlike.extend(&out.wrote),
             None => self.lost = true,
@@ -125,6 +129,7 @@ impl FirstRuns {
 
     /// Run `r` was the first run of a codeunit: BC's ends with OnRun (`left`), so what the tests wrote differs from BC's.
     fn ran_first(&mut self, r: &UnitResult, left: Option<&OnRunLeft>) {
+        self.bound |= (self.singles.as_ref()).is_some_and(MovedSingles::binds_unlike_login);
         let (Some(out), Some(at)) = (singles_out(r), left.and_then(|l| l.singles.as_ref())) else {
             self.lost = true;
             return;
