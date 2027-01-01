@@ -5,10 +5,11 @@
 //! also need the arguments, and is in force exactly while that rule is (it is lifted on a Windows .NET host):
 //! - a zone passed to any member (`StringBuilder.Append(Object)` would call its `ToString` in .NET) is refused;
 //! - `GetUtcOffset` runs only with one `DateTime`, on the zone of the id `UTC` that the in-process stand-in made
-//!   (main's answer 0, ADR-038 amendment 2026-10-27) or for a date of the session clock's year. That is main's
-//!   answer kept for the shapes Microsoft's callers use: Base App TypeHelper passes the current UTC time, and
-//!   Microsoft's "Date and Time" test calls the System App "Time Zone" codeunit only with dates of the current year.
-//!   For other years IANA history and the Windows rules differ (Hawaii 1945, Western Europe before 1996). Every
+//!   (main's answer 0, ADR-038 amendment 2026-10-27), for a date of the session clock's year, or for a date of the
+//!   years 2026 up to it (`offset_year_served`, issue 12824). The clock's year serves the shapes Microsoft's callers
+//!   use: Base App TypeHelper passes the current UTC time, and Microsoft's "Date and Time" test calls the System App
+//!   "Time Zone" codeunit only with dates of the current year. The fixed first year keeps those dates running after New
+//!   Year. For other years IANA history and the Windows rules differ (Hawaii 1945, Western Europe before 1996). Every
 //!   other shape, the `DateTimeOffset` overload included, is refused.
 //!
 //! On every OS this module also owns the kind of a DateTime a `TimeZoneInfo` member gets (al-runner issue 8587,
@@ -38,6 +39,10 @@ const DATE_TIME: &str = "System.DateTime";
 /// 1601-01-01T00:00:00 in .NET ticks, the start of a Windows file time (133182576000000000 is 2023-01-15T12:00:00Z,
 /// DotNetDateTimeKind.al:367).
 const FILE_TIME_EPOCH_TICKS: i64 = 504_911_232_000_000_000;
+/// The first year whose dates `GetUtcOffset` takes off Windows after that year has ended: 2026, the year in which the
+/// runner first served "the session clock's year". A fixed year, never one computed from the clock. An earlier year needs
+/// offsets read from Windows zone data (assumption `zone-datetime-utc-instant`, al-runner issue 12824).
+const FIRST_OFFSET_YEAR: i32 = 2026;
 
 impl Session {
     /// Whether this call may go to .NET as far as zone data is concerned; `Err` is the refusal reason.
@@ -67,13 +72,13 @@ impl Session {
                 .as_ref()
                 .is_some_and(|s| s.is_in_process_utc_zone(*zone));
             let year = year_of_day(day_number_of_unix_millis(unix_millis_of_datetime(*at)));
-            if utc_zone || (year.is_some() && year == self.clock_year()) {
+            if utc_zone || offset_year_served(year, self.clock_year()) {
                 return Ok(());
             }
         }
         Err(format!(
             "refused by policy: member '{ZONE}.GetUtcOffset' ({rule}); off Windows it runs only for one DateTime of the \
-             session clock's year, or on the zone of the id UTC made in process"
+             years {FIRST_OFFSET_YEAR} to the session clock's year, or on the zone of the id UTC made in process"
         ))
     }
 
@@ -216,6 +221,15 @@ impl Session {
     fn clock_year(&self) -> Option<i32> {
         year_of_day(day_number_of_unix_millis(self.now_millis()))
     }
+}
+
+/// Whether `GetUtcOffset` off Windows takes a DateTime of `year` while the session clock is in `clock_year`: the clock's own
+/// year, or a year from `FIRST_OFFSET_YEAR` up to it. A year served once stays served in every later year (issue 12824).
+fn offset_year_served(year: Option<i32>, clock_year: Option<i32>) -> bool {
+    let (Some(year), Some(clock_year)) = (year, clock_year) else {
+        return false;
+    };
+    year == clock_year || (FIRST_OFFSET_YEAR..=clock_year).contains(&year)
 }
 
 fn year_of_day(day: i64) -> Option<i32> {

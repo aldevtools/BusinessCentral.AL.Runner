@@ -286,6 +286,19 @@ fn run_extra(
     extra: &str,
     setup: impl FnOnce(&mut Session),
 ) -> Ran {
+    run_on_host(cfg, al_host::Host::default(), vars, body, ret, extra, setup)
+}
+
+/// `run_extra` on `host` (for example another clock).
+fn run_on_host(
+    cfg: DotNetConfig,
+    host: al_host::Host,
+    vars: &str,
+    body: &str,
+    ret: &str,
+    extra: &str,
+    setup: impl FnOnce(&mut Session),
+) -> Ran {
     let (program, blocked, oi, ri) = compile_extra(vars, body, ret, extra);
     if let Some(Some(r)) = blocked.get(oi).and_then(|o| o.get(ri)) {
         return Ran {
@@ -294,7 +307,7 @@ fn run_extra(
         };
     }
     let engine = Engine::with_dotnet(program, blocked, cfg);
-    let mut s = Session::new(engine);
+    let mut s = Session::with_host(engine, host);
     setup(&mut s);
     let inst = s.instance(oi);
     let result = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
@@ -1006,6 +1019,49 @@ fn utc_offset_of_the_session_year_reaches_dotnet_off_windows() {
     let r = run_extra(zone_cfg(&host, false), "", body, ": Text", OFFSET_OF_PARAM, |_| {});
     assert!(r.result.is_ok(), "{:?}", r.result);
     assert!(reached(&host, "GetUtcOffset"), "{:?}", host.calls());
+}
+
+/// Issue 12824: a date that ran while the session clock was in its year still runs in every later year. Off Windows
+/// `GetUtcOffset` takes the years 2026 up to the clock's year, and the clock's own year when that is earlier.
+#[test]
+fn utc_offset_of_a_past_year_does_not_stop_at_new_year_off_windows() {
+    const JAN_1_2027: i64 = 1_798_761_600_000;
+    const JAN_1_2030: i64 = 1_893_456_000_000;
+    const OFF: &str = "procedure Off(At: DateTime): Text var Z: DotNet TimeZoneInfo; D: Duration; begin \
+        Z := Z.FindSystemTimeZoneById('W. Europe Standard Time'); D := Z.GetUtcOffset(At); exit(Format(D)); end;";
+    let on = |clock: i64, day: &str, time: &str| {
+        let host = linux_zone_host();
+        let r = run_on_host(
+            zone_cfg(&host, false),
+            al_host::Host::with_clock(al_host::FixedClock::new(clock)),
+            "",
+            &format!("exit(Off(CreateDateTime(DMY2Date({day}), {time})));"),
+            ": Text",
+            OFF,
+            |_| {},
+        );
+        let utc = matches!(args_of(&host, "GetUtcOffset").as_slice(), [DotNetValue::DateTimeUtc(_)]);
+        assert_eq!(r.result.is_ok(), utc, "{clock} {day} {time}: {:?}", r.result);
+        if !utc {
+            assert!(unsupported(&r).contains("Windows zone data"), "{clock} {day} {time}");
+        }
+        utc
+    };
+    for (clock, day, time, served) in [
+        (JAN_1_2027, "1, 6, 2026", "120000T", true),
+        (JAN_1_2027, "1, 1, 2026", "000000T", true),
+        (JAN_1_2027, "31, 12, 2026", "235959T", true),
+        (JAN_1_2027, "1, 6, 2027", "120000T", true),
+        (JAN_1_2030, "1, 6, 2026", "120000T", true),
+        (JAN_1_2030, "1, 6, 2028", "120000T", true),
+        // Main's refusals stay: before the first served year, and after the clock's year.
+        (JAN_1_2027, "31, 12, 2025", "235959T", false),
+        (JAN_1_2027, "1, 1, 2028", "000000T", false),
+        (al_host::DEFAULT_INSTANT_MILLIS, "1, 6, 2026", "120000T", false),
+        (al_host::DEFAULT_INSTANT_MILLIS, "1, 6, 2023", "120000T", false),
+    ] {
+        assert_eq!(on(clock, day, time), served, "{clock} {day} {time}");
+    }
 }
 
 /// The zone of the id `UTC` made in process keeps main's answer for one `DateTime` of any year (ADR-038 amendment
