@@ -29,7 +29,7 @@ pub(super) fn hold_probes(
     refused: &mut Vec<(usize, u32, usize, String)>,
     lowered: &al_sema::lower::Lowered,
     opts: &RunOptions,
-    in_program_order: &dyn Fn(&[(usize, u32)]) -> Vec<(usize, u32)>,
+    in_program_order: impl Fn(&[(usize, u32)]) -> Vec<(usize, u32)>,
 ) {
     let Some(probes) = opts.strict_probes.as_deref().map(in_program_order) else {
         return;
