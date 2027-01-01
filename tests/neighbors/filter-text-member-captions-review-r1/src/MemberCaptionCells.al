@@ -31,6 +31,11 @@ table 78710 "NFR Row"
         }
         field(6; NoCap; Option) { OptionMembers = Zero,One,"1"; }
         field(7; Txt; Text[250]) { }
+        field(8; LeadP; Option)
+        {
+            OptionMembers = M0,M1,M2;
+            OptionCaption = 'Plain,Lead, Paren (x)';
+        }
     }
     keys
     {
@@ -476,6 +481,27 @@ codeunit 78710 "NFR Tests"
         Row: Record "NFR Row";
     begin
         Row.SetFilter(LeadO, FilterText, Row.LeadO::M2, Row.LeadO::M0);
+        exit('[' + Row.GetView() + ']');
+    end;
+
+    // Review round 4: the same for a leading-blank caption that needs quotes, so the quoted text would read back.
+    [Test]
+    procedure Lead_ParenOptionViewOperators()
+    var
+        Views: Text;
+    begin
+        Fill();
+        Views := ParenViewOf('<>%1') + ParenViewOf('>%1') + ParenViewOf('>=%1') + ParenViewOf('<%1') + ParenViewOf('<=%1') +
+            ParenViewOf('%1..') + ParenViewOf('..%1') + ParenViewOf('%2..%1') + ParenViewOf('<>%1&<>%2') +
+            ParenViewOf('>%2&<>%1');
+        Error('%1', Views);
+    end;
+
+    local procedure ParenViewOf(FilterText: Text): Text
+    var
+        Row: Record "NFR Row";
+    begin
+        Row.SetFilter(LeadP, FilterText, Row.LeadP::M2, Row.LeadP::M0);
         exit('[' + Row.GetView() + ']');
     end;
 
