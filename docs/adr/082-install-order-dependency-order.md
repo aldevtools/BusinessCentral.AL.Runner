@@ -133,7 +133,8 @@ proof parts of `install_orders.rs`, and the "order not known" view of `InstallVi
   the names of two independent dependency apps (decision 1). The same command line and apps give the same result.
 - Install runs get cheaper: no captures, rewinds or repeated installs.
 - A partner login that changes isolated storage is judged on a replay of the install run, which logs in after each
-  partner app (`al-testrun` `runtime/login_points.rs`). Of two independent apps the replay knows the run's order only:
+  partner app and company step (`al-testrun` `runtime/login_points.rs`). A codeunit served beside two independent partner
+  apps is a flagged pass (`partner-login-isolated-storage`). Of two independent apps the replay knows the run's order only:
   an install write of an app that the publishing tool could put first is not seen before that app's place.
 
 ## Conformance

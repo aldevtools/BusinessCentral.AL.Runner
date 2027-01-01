@@ -36,7 +36,9 @@ Line format and rules: the head of `docs/codemap.md`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
-- `runtime/login_points.rs`: Other sessions' logins on a replay of the install run. Entry: `run_others`.
+- `runtime/login_later_apps.rs`: Whether a login met an app installed after its own. Entry: `meets`.
+- `runtime/login_settled.rs`: Whether other logins before the test session's change anything it finds. Entry: `Before::settle`.
+- `runtime/login_points.rs`: Other sessions' logins on a replay of the install run, at each place BC may have logged in. Entry: `run_others`.
 - `partner_login.rs`: Partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
 - `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.

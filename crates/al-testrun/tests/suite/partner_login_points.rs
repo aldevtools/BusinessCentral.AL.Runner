@@ -258,7 +258,11 @@ fn a_login_between_two_steps_of_a_company_recipe() {
         ];
         outcome(&apps, Some(recipe()))
     };
-    assert_eq!(got("IsolatedStorage.Set('Stage', 'between')", "between"), Outcome::Pass);
+    // One that stores the same at each login, and again after the last step.
+    let anew = "IsolatedStorage.Set('Stage', 'between') end; if C.Get('MORE') then begin IsolatedStorage.Set('Stage', 'done')";
+    assert_eq!(got(anew, "done"), Outcome::Pass);
+    // What it stores only between the steps is not in the run's own data: no login of the run was there.
+    assert_not_run(&got("IsolatedStorage.Set('Stage', 'between')", "between"), "only between");
     let counts = "if IsolatedStorage.Contains('Seen') then IsolatedStorage.Set('Again', '1')
         else IsolatedStorage.Set('Seen', '1')";
     assert_not_run(&got(counts, ""), "between two steps");
