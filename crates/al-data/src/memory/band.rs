@@ -14,7 +14,7 @@ use std::ops::Range;
 /// Where the band of one key is: the primary key's rows between two keys, or a slice of the cached order.
 pub(super) enum Band {
     Pk,
-    Order(std::rc::Rc<Vec<OrderKey>>, Range<usize>),
+    Order(std::rc::Rc<Ordered<OrderKey>>, Range<usize>),
 }
 
 impl Band {
@@ -46,6 +46,7 @@ pub(super) fn pk_band<'a>(
     let Some(seek) = Seek::of(t, 0, filters, table.rows().next()) else {
         return Box::new(table.keyed_rows());
     };
+    ordered::raise_order(table, || seek.equal_only());
     let lower = if seek.lo.is_empty() {
         Unbounded
     } else {
@@ -100,7 +101,7 @@ impl MemStore {
         self.unknown_read(cx, t, filters, &[])?;
         Self::unpinned_match_read(filters)?;
         Self::code_storage_read(t, filters, &[])?;
-        self.collation_read(cx, t, filters, None)?;
+        self.collation_read(cx, t, filters)?;
         let Some(table) = self.table(cx, t) else {
             return Ok(0);
         };
@@ -183,6 +184,9 @@ impl MemStore {
         };
         if !order_fits(&order, table) {
             return None;
+        }
+        if !seek.equal_only() {
+            order.used();
         }
         let range = band(&order, |k| table.row(k), &seek)?;
         let n = range.len();

@@ -1116,3 +1116,46 @@ fn an_append_that_would_change_what_a_loaded_app_sees_is_refused() {
     assert!(ws.append_apps(vec![late], &symbols, &[]).is_err());
     assert_eq!(fingerprint(&ws), before);
 }
+
+/// Two visible objects with one name are ambiguous, not missing: a package without AL source that lists the name does
+/// not answer for them (al-runner issue 12091).
+#[test]
+fn a_package_object_answers_only_for_a_name_no_loaded_object_has() {
+    let file = |name: &str, text: &str| (name.to_string(), text.to_string());
+    let app = AppSource {
+        id: "main".into(),
+        name: "main".into(),
+        dependencies: vec!["vendor".into()],
+        files: vec![
+            file("a.al", r#"namespace One; codeunit 50001 "X" { }"#),
+            file("b.al", r#"namespace Two; codeunit 50002 "X" { }"#),
+            file(
+                "c.al",
+                r#"namespace Three; using One; using Two; codeunit 50003 "Asks" { }"#,
+            ),
+        ],
+    };
+    let mut ws = Workspace::load_apps(vec![app], vec![AppKind::Workspace], &BTreeSet::new());
+    let listed = |name: &str, id| al_ir::UnsourcedObject {
+        kind: ObjKind::Codeunit,
+        namespace: String::new(),
+        name: name.into(),
+        id,
+    };
+    ws.set_unsourced(std::sync::Arc::new(al_ir::UnsourcedObjects {
+        unlisted: Vec::new(),
+        packages: vec![al_ir::UnsourcedPackage {
+            app_id: "vendor".into(),
+            name: "Vendor".into(),
+            publisher: "Vendor".into(),
+            objects: vec![listed("X", 50340), listed("Only", 50341)],
+        }],
+    }));
+    let id = |name: &str| ws.id_of_unloaded_object(2, ObjKind::Codeunit, &[name.into()]);
+    assert!(matches!(
+        ws.resolve_ref(2, ObjKind::Codeunit, &["X".into()]),
+        Resolution::Ambiguous(_)
+    ));
+    assert_eq!(id("X"), None);
+    assert_eq!(id("Only"), Some(50341));
+}

@@ -1,15 +1,12 @@
 //! `Evaluate` into a Date or DateTime local variable or parameter (`System.EvaluateDateVariable#1`, lowered in al-sema
-//! `lower/evaluate_id.rs`), without a number or with number 0, in an en-US session: a short US date with a time after it, and
-//! the last error a rejected text leaves when the result is used (corpus:"FE ShortUsDate Tests"; al-runner issues 8643 and
-//! 8644). The cells [`pinned`] leaves out rest on assumption `evaluate-date-variable-time-dropped`; where the readers of
-//! `evaluate.rs` reject the text too ([`readers_answer`]), only the last error does, and the statement form is theirs. Excepted
-//! are the cells `first_probe` names there, whose result rests on the entry too: ` 12:00 PM` after a date that names no day, with
-//! a day from 01 to 31; and, but for such a date, into a DateTime `mm/dd/yy` with ` 13:00 PM`, ` 25:00` or `T12:00`, and into a
-//! Date `mm/dd/yy` with every tail but ` 25:00`, and `m/d/yy` and `mm/dd/yyyy` with ` 12:00 PM` or ` 1:20 AM`. Every other
-//! text, target, number and language keeps those readers. Entry points: `measured`, `read` (by `evaluate_with_max`).
+//! `lower/evaluate_id.rs`), without a number or with number 0, 1 or 2, in an en-US session: a short US date with a time after
+//! it, and the last error a rejected text leaves when the result is used (corpus:"FE ShortUsDate Tests"; al-runner issues 8643
+//! and 8644). The cells [`pinned`] leaves out rest on assumption `evaluate-date-variable-time-dropped`; where the readers of
+//! `evaluate.rs` reject the text too ([`readers_answer`]), only the last error does, and the statement form is theirs. Every
+//! other text, target, number and language keeps those readers. Entry points: `takes`, `read` (by `evaluate_with_max`).
 
 use super::{Parsed, date, datetime};
-use crate::assumptions::{Assumption, HitBits, assume};
+use crate::assumptions::{Assumption, HitBits, assume, with_marks_apart};
 use crate::native::{AlError, Ctx, Signal, unsupported};
 use crate::value::Value;
 
@@ -104,7 +101,8 @@ fn shape(text: &str) -> Option<Shape<'_>> {
 }
 
 /// Whether `mm/dd/yy` names no day: the Date reader of `evaluate.rs` (which owns the two-digit year and the month lengths)
-/// rejects it (`13/01/25`, `00/01/25`, `02/30/25`, `01/00/25`, `01/32/25`). The other digit forms are not measured with such a day.
+/// rejects it. Measured: month 00, 13, 14 and 99, day 00, 32, 33 and 99, 02/30 and 04/31, and a month with a day of these
+/// (corpus PR 2879, corpus PR NEWPR). The other digit forms are not measured with such a day.
 fn not_a_day(date: &str) -> bool {
     matches!(super::date(date, 0, None, None, true), Ok(Parsed::Rejected))
 }
@@ -130,13 +128,12 @@ enum LastError {
     Tail,
 }
 
-/// The cells of the `EveryTimeTail` tests (corpus PR 2879, format-evaluate/EvalShortUsDate.al) `evaluate.rs` does not answer.
+/// The cells of the `EveryTimeTail` tests (EvalShortUsDate.al, corpus PR 2879, corpus PR NEWPR) `evaluate.rs` does not answer.
 fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
-    // A day that does not exist in another digit form, and a four-digit year no two-digit year can name (the tests have 2025),
-    // keep the readers of `evaluate.rs`. A Date with these two tails was measured first: such a day is refused there ([`read`]).
+    // A day that does not exist in another digit form and a year outside the measured ones keep the readers of `evaluate.rs`.
+    // A Date with these two tails was measured first, in any year: a day that does not exist is refused there ([`read`]).
     let first_cells = !datetime && matches!(s.tail, Tail::Pm1200 | Tail::Am0120);
-    let near_year = s.form != DateForm::FourDigitYear || matches!(s.date.get(6..8), Some("19" | "20"));
-    if !first_cells && (!near_year || (s.form != DateForm::TwoDigits && not_a_day(s.date))) {
+    if !first_cells && (!measured_year(s) || (s.form != DateForm::TwoDigits && not_a_day(s.date))) {
         return None;
     }
     if s.bad {
@@ -162,38 +159,29 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
     }
 }
 
+/// Whether the year is a measured one: 1899, 1900, 1999, 2000, 2025, 2099 and 2100 read alike (corpus PR 2879, corpus PR NEWPR),
+/// and a year of two digits is one of 1950 to 2049 (`two_digit_year`).
+fn measured_year(s: &Shape) -> bool {
+    s.form != DateForm::FourDigitYear || s.date.get(6..).is_some_and(|year| ("1899"..="2100").contains(&year))
+}
+
 /// Whether the day of `mm/dd/yy` is one the pinned rejected dates have: 01 to 31.
 fn pinned_day(s: &Shape) -> bool {
     s.date.get(3..5).is_some_and(|day| ("01"..="31").contains(&day))
 }
 
-/// Whether the readers of `evaluate.rs` give BC's answer for the rejected text of `cell`: false with the result used, else the
-/// same error. The result is then no assumption, only the last error a used result leaves.
-fn readers_answer(is_datetime: bool, ret_used: bool, s: &Shape, cell: &Cell, text: &str) -> bool {
-    // The cells of the first probe, which the pinned tests hold in part: the entry marks their result.
-    let two_digits = s.form == DateForm::TwoDigits;
-    let first_probe = match (is_datetime, s.tail) {
-        (_, Tail::None) => false,
-        (_, Tail::Pm1200) if s.bad && pinned_day(s) => true,
-        _ if s.bad && pinned_day(s) => false,
-        (true, Tail::Pm1300 | Tail::H2500 | Tail::T1200) => two_digits,
-        (true, _) | (false, Tail::H2500) => false,
-        (false, Tail::Pm1200 | Tail::Am0120) => true,
-        (false, _) => two_digits,
-    };
-    if first_probe {
+/// Whether the readers of `evaluate.rs` give BC's answer for the rejected text of `cell` by themselves, with no assumption:
+/// false with the result used, else the same error. Only the last error a used result leaves is then the entry's. ` 12:00 PM`
+/// after a date that names no day, with a day from 01 to 31, is not among them: the entry has always marked that result.
+fn readers_answer(is_datetime: bool, s: &Shape, cell: &Cell, text: &str) -> bool {
+    if s.bad && s.tail == Tail::Pm1200 && pinned_day(s) {
         return false;
     }
-    let read = match is_datetime {
+    let (read, marks) = with_marks_apart(|| match is_datetime {
         true => datetime(text, 0, None),
         false => date(text, 0, None, None, true),
-    };
-    match (cell, read) {
-        (Cell::DateOnly, _) => false,
-        (_, Ok(Parsed::Rejected)) => ret_used || matches!(cell, Cell::LastError(_)),
-        (_, Ok(Parsed::RejectedWith(..))) => ret_used,
-        _ => false,
-    }
+    });
+    marks == HitBits::EMPTY && matches!(cell, Cell::LastError(_)) && matches!(read, Ok(Parsed::Rejected))
 }
 
 /// Whether the corpus pins this measured cell; the others rest on `evaluate-date-variable-time-dropped`.
@@ -222,7 +210,7 @@ fn pinned(datetime: bool, ret_used: bool, s: &Shape) -> bool {
 fn measured_cell(datetime: bool, ret_used: bool, text: &str) -> Option<(Shape<'_>, Cell)> {
     let s = shape(text)?;
     let c = cell(datetime, ret_used, &s)?;
-    if !ret_used && !pinned(datetime, ret_used, &s) && readers_answer(datetime, ret_used, &s, &c, text) {
+    if !ret_used && !pinned(datetime, ret_used, &s) && readers_answer(datetime, &s, &c, text) {
         return None;
     }
     Some((s, c))
@@ -234,16 +222,40 @@ pub(super) fn measured(c: &dyn Ctx, datetime: bool, text: &str) -> bool {
     crate::format::en_us_session(c) && measured_cell(datetime, c.ret_used(), text).is_some()
 }
 
+/// Whether `evaluate_with_max` reads `text` here with the format number `number`: every [`measured`] text without a number
+/// or with 0. The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`; corpus PR NEWPR compares them over these
+/// texts); a Date text the default reader answers by itself stays there, unmarked: one with no time
+/// (corpus:"LT DtT Evaluate"/Date_Other_Formats) or a rejected one.
+pub(super) fn takes(c: &dyn Ctx, number: Option<&Value>, datetime: bool, text: &str) -> bool {
+    if !measured(c, datetime, text) {
+        return false;
+    }
+    match number {
+        None | Some(Value::Integer(0)) => true,
+        Some(Value::Integer(1 | 2)) if datetime || !default_reader_answers_date(c.ret_used(), text) => {
+            assume(Assumption::EvaluateFormatOneTwo);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Whether the readers of `evaluate.rs` answer a Date text [`measured`] took, but for its last error.
+fn default_reader_answers_date(ret_used: bool, text: &str) -> bool {
+    measured_cell(false, ret_used, text)
+        .is_none_or(|(s, cell)| s.tail == Tail::None || readers_answer(false, &s, &cell, text))
+}
+
 /// The reading of a text [`measured`] took. The text of a last error left by a used result is the assumption's in every cell:
 /// the pinned tests read its code alone. Where only the last error of a cell is the assumption's, every reader of it marks the entry.
 pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed, Signal> {
     let ret_used = c.ret_used();
     let Some((s, cell)) = measured_cell(datetime, ret_used, text) else {
-        return unsupported(format!("Evaluate of `{text}` outside the shapes of corpus PR 2879"));
+        return unsupported(format!("Evaluate of `{text}` outside the shapes of EvalShortUsDate.al"));
     };
     let marks = match pinned(datetime, ret_used, &s) {
         true => Marks::Text,
-        false if readers_answer(datetime, ret_used, &s, &cell, text) => Marks::LastError,
+        false if readers_answer(datetime, &s, &cell, text) => Marks::LastError,
         false => {
             assume(Assumption::EvaluateDateVariableTimeDropped);
             Marks::Text
@@ -318,6 +330,10 @@ mod tests {
             (false, "01/04/2025 12:00 AM"),
             (false, "13/04/25 1:20 AM"),
             (true, "01/32/25"),
+            (true, "01/99/25T12:00"),
+            (false, "99/04/25 noon"),
+            (false, "01/04/1899 noon"),
+            (true, "01/04/2100T12:00"),
         ] {
             assert!(is_measured(datetime, text), "{text}");
         }
@@ -337,6 +353,8 @@ mod tests {
             (true, "13/04/2025 25:00"),
             (true, "0/1/25"),
             (false, "01/04/1700 noon"),
+            (false, "01/04/1898 noon"),
+            (true, "01/04/2101T12:00"),
             (true, "01/04/0000T12:00"),
         ] {
             assert!(!is_measured(datetime, text), "{text}");
@@ -369,7 +387,10 @@ mod tests {
             (true, false, "13/04/25 1:20 AM", false),
             (true, false, "13/32/25 12:00 PM", false),
             (true, false, "1/4/25 25:00", false),
-            (true, false, "1/4/25 13:00 PM", false),
+            (true, false, "1/4/25 13:00 PM", true),
+            (true, false, "01/32/25 25:00", false),
+            (true, false, "01/00/25 13:00 PM", false),
+            (true, false, "01/32/25T12:00", true),
             (true, true, "1/4/25 13:00 PM", true),
             (true, true, "13/04/25 12:00 PM", false),
             (false, false, "02/30/25 12:00 PM", true),
@@ -397,6 +418,8 @@ mod tests {
             (false, "13/04/25 25:00"),
             (true, "13/04/25 1:20 AM"),
             (true, "13/04/25 25:00"),
+            (true, "01/32/25 25:00"),
+            (true, "01/00/25 13:00 PM"),
             (true, "1/4/25 25:00"),
             (true, "01/04/2025 25:00"),
         ] {

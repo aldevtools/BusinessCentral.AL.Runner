@@ -64,7 +64,7 @@ pub(crate) enum ShownNote {
 /// Kinds of unpinned events (`PageState::shown_doubts`): a SetValue on a control of the page, or of its host; a GoToRecord of
 /// the host; First on the page itself; a read of a control (Editable, Enabled, AssertEquals, the As* methods); an action of
 /// the host whose code calls only `CurrPage.Update()` of the host; anything else.
-const DOUBT_SET_VALUE: u16 = 1;
+pub(super) const DOUBT_SET_VALUE: u16 = 1;
 const DOUBT_HOST_SET_VALUE: u16 = 2;
 const DOUBT_GO_TO_RECORD: u16 = 4;
 const DOUBT_FIRST: u16 = 8;
@@ -73,7 +73,7 @@ const DOUBT_HOST_ACTION_UPDATE: u16 = 32;
 const DOUBT_OTHER: u16 = 64;
 /// `TestPage.Next`, `TestPage.Filter`, a `TestFilter` call, `TestField.Activate` or `TestField.Caption`: a read of an expression the page does not keep is computed as
 /// it is now, under an assumption (module comment).
-const DOUBT_ASSUMED: u16 = 128;
+pub(super) const DOUBT_ASSUMED: u16 = 128;
 /// TestField.Lookup through the control's own OnLookup trigger on the page itself (not a part): a read of an expression the
 /// page does not keep is computed as it is now (`Session::lookup_refresh_pinned` lists the pinned shapes).
 const DOUBT_LOOKUP: u16 = 256;
@@ -82,9 +82,20 @@ const DOUBT_LOOKUP: u16 = 256;
 const DOUBT_FIND_FIELD: u16 = 512;
 /// `TestPage.Last` on a page without parts: whether it refreshes the page is not pinned, except for a control whose source is a Record
 /// method (`Control::rec_method_source`: corpus pages/controls/RecCountControl.al, open PR 1525, assumption `page-control-rec-method-source`).
-const DOUBT_LAST: u16 = 1024;
+pub(super) const DOUBT_LAST: u16 = 1024;
+/// The built-in View or Edit that read the page's row again (`Session::switch_mode_and_read`): the page computed its expressions
+/// then, under assumption `testpage-row-reread`.
+const DOUBT_MODE_READ: u16 = 2048;
+/// `New()` on the page itself, `Previous()` and an action of a page without parts that calls at most its own
+/// `CurrPage.Update(false)`: a read is refused as after `DOUBT_OTHER`; `expr_set_value.rs` serves a SetValue.
+pub(super) const DOUBT_NEW: u16 = 4096;
+pub(super) const DOUBT_PREVIOUS: u16 = 8192;
+pub(super) const DOUBT_ACTION: u16 = 16384;
+/// One of the four above came while another kind was already set: `expr_set_value.rs` serves one call alone. It
+/// changes no read.
+const DOUBT_NOT_ALONE: u16 = 32768;
 /// The kinds after which a control of an expression the page does not keep is read as it is now (module comment).
-const DOUBT_KEPT: u16 = DOUBT_SET_VALUE
+pub(super) const DOUBT_KEPT: u16 = DOUBT_SET_VALUE
     | DOUBT_HOST_SET_VALUE
     | DOUBT_GO_TO_RECORD
     | DOUBT_FIRST
@@ -127,11 +138,15 @@ impl Session {
             root.borrow_mut().lookup_left.lookup_started();
         }
         self.pages.shown_frames.push((Rc::as_ptr(&root), Vec::new()));
+        let kept_by_action = (method.method() == PageMethod::Invoke)
+            .then(|| self.action_keeps(st, target))
+            .flatten();
         let r = f(self);
         let notes = self.pages.shown_frames.pop().map(|(_, n)| n).unwrap_or_default();
         let tree = shown_tree(&root);
         let after_lookup_refresh =
             self.lookup_refresh_used_effect(method, st, target, &root, r.is_ok() && notes.is_empty());
+        self.note_typed_since(method, st, target, r.is_ok());
         for p in &tree {
             let effect = match (&r, after_lookup_refresh) {
                 (Ok(_), Some(e)) => e,
@@ -171,6 +186,7 @@ impl Session {
                 {
                     0
                 }
+                PageMethod::Invoke if p.borrow_mut().mode_actions.take_row_read() && r.is_ok() => DOUBT_MODE_READ,
                 PageMethod::SetValue if is_p && on_control => DOUBT_SET_VALUE,
                 PageMethod::SetValue if on_root && on_control => DOUBT_HOST_SET_VALUE,
                 // GoToKey of the host as GoToRecord: on the row shown it runs the host's OnAfterGetCurrRecord only and the part's
@@ -255,14 +271,56 @@ impl Session {
                 {
                     DOUBT_ASSUMED
                 }
+                PageMethod::New if is_p && target.is_none() && r.is_ok() => DOUBT_NEW,
+                PageMethod::Previous
+                    if is_p
+                        && on_root
+                        && target.is_none()
+                        && tree.len() == 1
+                        && matches!(r, Ok(Value::Boolean(true))) =>
+                {
+                    DOUBT_PREVIOUS
+                }
+                PageMethod::Invoke
+                    if is_p
+                        && on_root
+                        && tree.len() == 1
+                        && r.is_ok()
+                        && matches!(target, Some(ControlTarget::Control(i))
+                            if page_of(&self.engine(), st).controls[*i].kind == ir::ControlKind::Action
+                                && page_of(&self.engine(), st).controls[*i].run_object.is_none())
+                        && notes
+                            .iter()
+                            .all(|n| matches!(n, ShownNote::UpdateFalse(x) if *x == Rc::as_ptr(&root)))
+                        && kept_by_action
+                            .as_ref()
+                            .is_some_and(|k| k.still_holds(self.write_mark())) =>
+                {
+                    DOUBT_ACTION
+                }
                 _ => DOUBT_OTHER,
             };
             let mut s = p.borrow_mut();
             if effect == Effect::Doubt {
                 s.shown_current = false;
             }
+            let measured = DOUBT_NEW | DOUBT_PREVIOUS | DOUBT_LAST | DOUBT_ACTION;
+            let moved_next = method == PageOp::TestPageNext
+                && is_p
+                && on_root
+                && tree.len() == 1
+                && matches!(r, Ok(Value::Boolean(true)));
+            s.next_mark = s.next_mark.after(kind, s.shown_doubts, moved_next);
+            if kind & measured != 0
+                && s.shown_doubts != 0
+                && s.next_mark != super::expr_set_value::NextMark::ThenPrevious
+            {
+                s.shown_doubts |= DOUBT_NOT_ALONE;
+            }
             s.shown_doubts |= kind;
-            if (kind == DOUBT_OTHER || kind == DOUBT_LAST) && s.shown_doubt_call.is_none() {
+            if kind & (DOUBT_OTHER | DOUBT_LAST | DOUBT_NEW | DOUBT_PREVIOUS | DOUBT_ACTION) != 0
+                && s.shown_doubt_call.is_none()
+            {
                 s.shown_doubt_call = Some(method.name());
             }
         }
@@ -490,7 +548,15 @@ impl Session {
             if rec_method {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageControlRecMethodSource);
             }
-            let allowed = DOUBT_KEPT | DOUBT_ASSUMED | DOUBT_LOOKUP | if rec_method { DOUBT_LAST } else { 0 };
+            if !internal && doubts & DOUBT_MODE_READ != 0 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageRowReread);
+            }
+            let allowed = DOUBT_KEPT
+                | DOUBT_ASSUMED
+                | DOUBT_LOOKUP
+                | DOUBT_MODE_READ
+                | DOUBT_NOT_ALONE
+                | if rec_method { DOUBT_LAST } else { 0 };
             if !internal && doubts & !allowed != 0 {
                 return unsupported(format!(
                     "control {} shows an expression computed when it is read, after {}, whose refresh of the page is not pinned",

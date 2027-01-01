@@ -5,15 +5,16 @@
 //! `install.rs` `touched`) leaves out their subscribers for such a table ([`ReadOnlyTables`]), on assumption
 //! `table-reads-raise-no-table-event`.
 //!
-//! Whether a routine only reads a table in a shape corpus PR 1431 measured (al-runner issue 8238,
-//! assumption `table-reads-raise-no-table-event`): such a read raises none of the ten table events.
-//! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table, opens a
-//! RecordRef on it or uses it any other way (`kept`) brings back all of the table's subscribers; one
-//! that runs an object or has an unknown part brings back every table's. Entry points:
+//! Whether a routine only reads a table in a measured shape (corpus PR 1431 for records; corpus PR 2956 for
+//! `RecordRef` and `FieldRef`), on the same assumption: such a read raises none of the ten table events.
+//! `ReadOnlyTables` decides per table over the whole walk: one routine that writes the table or uses it any
+//! other way (`kept`) brings back all of the table's subscribers; one that runs an object or has an unknown
+//! part brings back every table's. A routine whose `RecordRef`s only read (`refs_only_read`) keeps through them
+//! only the tables of a kind nobody measured (`ref_reads_measured`). Entry points:
 //! `ReadOnlyTables`, `reads_only`.
 
 use al_builtins::value::RtType;
-use al_ir::{Arg, Const, Expr, ObjKind, Place};
+use al_ir::{Arg, Const, Expr, ObjKind, ObjectFacts, Place, TableType};
 use al_sema::lower::Lowered;
 use std::collections::BTreeSet;
 
@@ -65,11 +66,13 @@ const APP_TABLE_READS: [(&str, Args); 23] = [
 
 /// The record calls the probe makes on the platform table Company without a table event, with their arguments
 /// (TiCompanyReadEventTests.al): IsEmpty :36; Count :38, :49; FindFirst :40; Get :42, :52; FindSet() :43; Next() :46;
-/// SetRange with one value :48; Reset :50.
-const COMPANY_READS: [(&str, Args); 8] = [
+/// SetRange with one value :48; Reset :50. FindLast: `Company_MoreRecordReads_RaiseNoTableEvent` of
+/// corpus-pr2956:"LT TI Company Read Events" (LTTICompanyReadEvents.Codeunit.al:158).
+const COMPANY_READS: [(&str, Args); 9] = [
     ("Record.IsEmpty", Count(0)),
     ("Record.Count", Count(0)),
     ("Record.FindFirst", Count(0)),
+    ("Record.FindLast", Count(0)),
     ("Record.Get", Count(1)),
     ("Record.FindSet", Count(0)),
     ("Record.Next", Count(0)),
@@ -77,8 +80,158 @@ const COMPANY_READS: [(&str, Args); 8] = [
     ("Record.Reset", Count(0)),
 ];
 
+/// The calls a `RecordRef` or `FieldRef` may take in a routine that only reads through them, with their argument forms:
+/// none of them raises a table event (the `RecordRef*_ReadsRaiseNoTableEvent` tests of
+/// corpus-pr2956:"LT TI Read Events"; on an app table with a row and without, opened by number, in the current or another company; the `Company_RecordRef*` tests of
+/// corpus-pr2956:"LT TI Company Read Events"). Calls the probe made that no measured install code needs stay out (`GetTable`,
+/// `Open` with two arguments, among others). The table kinds this was measured on: [`ref_reads_measured`].
+const REF_READS: [(&str, Args); 31] = [
+    ("RecordRef.Open", Count(1)),
+    ("RecordRef.Open", Count(3)),
+    ("RecordRef.ChangeCompany", Count(1)),
+    ("RecordRef.SetTable", Count(1)),
+    ("RecordRef.IsEmpty", Count(0)),
+    ("RecordRef.Count", Count(0)),
+    ("RecordRef.CountApprox", Count(0)),
+    ("RecordRef.Find", Text("-")),
+    ("RecordRef.Find", Text("+")),
+    ("RecordRef.Find", Text("=")),
+    ("RecordRef.FindFirst", Count(0)),
+    ("RecordRef.FindLast", Count(0)),
+    ("RecordRef.FindSet", Count(0)),
+    ("RecordRef.Next", Count(0)),
+    ("RecordRef.SetView", Count(1)),
+    ("RecordRef.GetView", Count(0)),
+    ("RecordRef.SetRecFilter", Count(0)),
+    ("RecordRef.Field", Count(1)),
+    ("RecordRef.SetLoadFields", Count(1)),
+    ("RecordRef.LockTable", Count(0)),
+    ("RecordRef.Reset", Count(0)),
+    ("RecordRef.Close", Count(0)),
+    ("RecordRef.Duplicate", Count(0)),
+    ("RecordRef.Get", Count(1)),
+    ("RecordRef.RecordId", Count(0)),
+    ("FieldRef.Value", Count(0)),
+    ("FieldRef.Value", Count(1)),
+    ("FieldRef.SetRange", Count(1)),
+    ("FieldRef.SetRange", Count(2)),
+    ("FieldRef.SetFilter", Count(1)),
+    ("FieldRef.SetFilter", Count(2)),
+];
+
+/// Whether a slot of type `ty` is or holds a `RecordRef` or `FieldRef`.
+fn is_ref(ty: &RtType) -> bool {
+    use al_builtins::library_kind::LibraryKind;
+    match ty {
+        RtType::Library(k) => matches!(k, LibraryKind::RecordRef | LibraryKind::FieldRef),
+        RtType::Array(_, el) => is_ref(el),
+        _ => false,
+    }
+}
+
+/// The method of builtin `id` without its overload, a typed `FieldRef` setter (`ValueText`, `SetFilterVariant`) as the
+/// method AL code writes.
+fn ref_method(id: al_ir::BuiltinId) -> &'static str {
+    let name = id.written_base().name();
+    let method = name.split('#').next().unwrap_or_default();
+    (["FieldRef.Value", "FieldRef.SetRange", "FieldRef.SetFilter"].into_iter())
+        .find(|base| method.starts_with(base))
+        .unwrap_or(method)
+}
+
+/// Whether routine `r` of `o` only reads through its `RecordRef`s and `FieldRef`s: each is a local it declares, each
+/// call on one is in [`REF_READS`], and none goes anywhere but into such a call, into another such local or into
+/// `Clear`. The routine then raises no table event through them on a table of a measured kind ([`ref_reads_measured`]).
+fn refs_only_read(lowered: &Lowered, o: usize, r: usize) -> bool {
+    let obj = &lowered.program.objects[o];
+    let rt = &obj.routines[r];
+    if rt.ret.as_ref().is_some_and(is_ref) || obj.globals.iter().any(|s| is_ref(&s.ty)) {
+        return false;
+    }
+    let mut slots = BTreeSet::new();
+    for (i, s) in rt.locals.iter().enumerate().filter(|(_, s)| is_ref(&s.ty)) {
+        if i < rt.params || rt.ret_local == Some(i) || matches!(s.ty, RtType::Array(..)) {
+            return false;
+        }
+        slots.insert(i);
+    }
+    let local = |p: &Place| matches!(p, Place::Local(i) if slots.contains(i));
+    // An expression whose value is a reference: a local one, or what `Field` or `Duplicate` return.
+    let is_value = |e: &Expr| match e {
+        Expr::Load(p) => local(p),
+        Expr::Builtin { id, .. } => matches!(ref_method(*id), "RecordRef.Field" | "RecordRef.Duplicate"),
+        _ => false,
+    };
+    let (mut values, mut taken, mut unread) = (0usize, 0usize, false);
+    al_ir::types::stmt_assigns(&rt.body, &mut |p, e| {
+        // The lowering converts a returned reference to the variable's type.
+        let from_ref = e.is_some_and(|e| match e {
+            Expr::Convert(_, inner) => is_value(inner),
+            e => is_value(e),
+        });
+        unread |= local(p) != from_ref;
+        taken += usize::from(local(p) && from_ref);
+    });
+    al_ir::types::for_each_expr_post(&rt.body, &mut |e| {
+        values += usize::from(is_value(e));
+        let args = match e {
+            Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args,
+            Expr::Builtin { id, receiver, args, .. } => {
+                let method = ref_method(*id);
+                if method.starts_with("RecordRef.") || method.starts_with("FieldRef.") {
+                    unread |= !(REF_READS.iter()).any(|(m, want)| *m == method && args_are(*want, args));
+                    taken += usize::from(match receiver.as_deref() {
+                        Some(Arg::Ref(p)) => local(p),
+                        Some(Arg::Value(e)) => is_value(e),
+                        _ => false,
+                    });
+                    // A `var` receiver is no expression of its own.
+                    values += usize::from(matches!(receiver.as_deref(), Some(Arg::Ref(p)) if local(p)));
+                } else if method == "System.Clear" {
+                    taken += args.iter().filter(|a| matches!(a, Arg::Ref(p) if local(p))).count();
+                }
+                args
+            }
+            _ => return,
+        };
+        values += args.iter().filter(|a| matches!(a, Arg::Ref(p) if local(p))).count();
+    });
+    !unread && values == taken
+}
+
 /// The object id of the platform table Company (TiCompanyReadEventTests.al:29).
 const COMPANY: u32 = 2_000_000_006;
+
+/// The platform tables whose reads through a `RecordRef` raise no table event, by object id: AllObj, [`COMPANY`], Active
+/// Session and User (the `AllObj_*`, `Company_RecordRef*`, `Session_*` and `User_*` tests of
+/// corpus-pr2956:"LT TI Kind Read Events" and corpus-pr2956:"LT TI Company Read Events").
+const REF_MEASURED_PLATFORM: [u32; 4] = [2_000_000_038, COMPANY, 2_000_000_110, 2_000_000_120];
+
+/// Whether the reads of table `head` through a `RecordRef` were measured to raise no table event: a platform table (an
+/// id from 2000000000) of [`REF_MEASURED_PLATFORM`], or an app table with no TableType or TableType Normal, Temporary,
+/// CRM or CDS (the `*_ReadsRaiseNoTableEvent` tests of corpus-pr2956:"LT TI Kind Read Events"; CDS those of corpus-pr2956:"LT TI Cds Read Events"). Not measured, so `false`:
+/// the other platform tables and TableType ExternalSQL, Exchange and MicrosoftGraph.
+fn ref_reads_measured(head: &al_ir::ObjectHead) -> bool {
+    let Some(id) = head.id else {
+        return false;
+    };
+    if id >= 2_000_000_000 {
+        return REF_MEASURED_PLATFORM.contains(&id);
+    }
+    match ObjectFacts::of_properties(&head.properties).table_type {
+        None | Some(TableType::Normal | TableType::Temporary | TableType::Crm) => true,
+        Some(TableType::Other(kind)) => kind == "cds",
+    }
+}
+
+/// The table objects of a kind that is not [`ref_reads_measured`], cached on the engine (`Engine::derived`).
+struct UnmeasuredRefTables(BTreeSet<u32>);
+
+fn unmeasured_ref_tables(lowered: &Lowered) -> UnmeasuredRefTables {
+    let heads = lowered.program.objects.heads().iter().enumerate();
+    let unmeasured = heads.filter(|(_, h)| h.kind == ObjKind::Table && !ref_reads_measured(h));
+    UnmeasuredRefTables(unmeasured.map(|(t, _)| t as u32).collect())
+}
 
 /// Whether the arguments `args` of a call are the form `want`.
 fn args_are(want: Args, args: &[Arg]) -> bool {
@@ -138,7 +291,7 @@ fn measured_reads(lowered: &Lowered, t: usize) -> Option<&'static [(&'static str
             .all(|f| al_ir::FieldFacts::of(f).class == al_ir::FieldClass::Normal)
     });
     let no_trigger = objs[t].routines.iter().all(|r| !r.is_trigger);
-    let extended = (objs.heads().iter()).any(|h| h.kind == ObjKind::TableExtension && h.extends_id == head.id);
+    let extended = !objs.extensions(ObjKind::Table, head.id).is_empty();
     (app_table && no_table_type && normal_fields && no_trigger && !extended).then_some(&APP_TABLE_READS)
 }
 
@@ -151,7 +304,7 @@ fn holds(ty: &RtType, t: usize) -> bool {
     }
 }
 
-/// Whether routine `r` of object `o` only reads table object `t` in a measured shape: `o` is a codeunit without a
+/// Whether routine `r` of object `o` only reads table object `t` through its record variables, in a measured shape: `o` is a codeunit without a
 /// TableNo property (no implicit `Rec`); `t` has measured reads ([`measured_reads`]); every slot that holds a record
 /// of `t` is a local the routine declares, as the probe's records are (TiReadEventTests.al:50, :98, :119-120;
 /// TiCompanyReadEventTests.al:29), and a record that is not temporary (`Record(t, false)`), not an array, a parameter, the
@@ -222,12 +375,13 @@ pub(crate) fn reads_only(lowered: &Lowered, o: usize, r: usize, t: usize) -> boo
 /// The tables whose table events routine `r` of `o` can raise, as [`ReadOnlyTables`] counts them.
 enum Kept {
     /// Any table: it runs an object, writes a table not known statically or has a part that is not known
-    /// (`ReachIndex::own_writes`), opens a `RecordRef` on a table known only at run time
-    /// (`write_reach::recordref_opens`), takes a `RecordRef` or `FieldRef` from outside (a parameter or a global), or
-    /// calls a record method on something other than a variable (a returned record, an array element).
+    /// (`ReachIndex::own_writes`), does more than read through its `RecordRef`s ([`refs_only_read`]) while one can
+    /// stand for a table known only at run time (`write_reach::recordref_opens`), takes a `RecordRef` or `FieldRef` from
+    /// outside (a parameter or a global), or calls a record method on something other than a variable (a returned record,
+    /// an array element).
     All,
-    /// These: the tables it writes, the tables a `RecordRef` of it opens, and every table a slot of it holds a record of
-    /// that it does not only read ([`reads_only`]).
+    /// These: the tables it writes, the tables a `RecordRef` of it can stand for (when the routine only reads through its
+    /// references, only those not [`ref_reads_measured`]), and every table a slot of it holds a record of that it does not only read ([`reads_only`]).
     Tables(BTreeSet<usize>),
 }
 
@@ -237,10 +391,22 @@ fn kept(engine: &al_vm::Engine, lowered: &Lowered, o: usize, r: usize) -> Kept {
     let Some(writes) = index.own_writes(&engine.events, lowered, o, r) else {
         return Kept::All;
     };
-    let Some(opens) =
-        crate::write_reach::recordref_opens(&engine.derived(crate::write_reach::Bodies::default), lowered, o, r)
-    else {
-        return Kept::All;
+    // A routine that only reads through its references raises no table event through them on a table of a measured kind.
+    // Of what they stand for, only the tables of the other kinds stay: of those it opens, or, when a table is known only
+    // at run time, all of them.
+    let bodies = engine.derived(crate::write_reach::Bodies::default);
+    let opens = crate::write_reach::recordref_opens(&bodies, lowered, o, r);
+    let opens = if refs_only_read(lowered, o, r) {
+        let unmeasured = engine.derived(|| unmeasured_ref_tables(lowered));
+        match opens {
+            Some(opens) => opens.intersection(&unmeasured.0).copied().collect(),
+            None => unmeasured.0.clone(),
+        }
+    } else {
+        match opens {
+            Some(opens) => opens,
+            None => return Kept::All,
+        }
     };
     let obj = &lowered.program.objects[o];
     let rt = &obj.routines[r];

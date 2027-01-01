@@ -175,9 +175,8 @@ pub(crate) fn extensions_of<'a>(
     p: &'a al_ir::Program,
     base: &'a al_ir::Object,
 ) -> impl Iterator<Item = &'a al_ir::Object> {
-    p.objects
-        .iter()
-        .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
+    let extensions = p.objects.extensions(base.kind, base.id);
+    extensions.iter().map(|&i| &p.objects[i])
 }
 
 /// Whether the file of extension `e`'s app takes part in the read of the text `part` of `o` when it has no unit for it. Not
@@ -400,11 +399,8 @@ impl Session {
         // Lowering merges a table extension's Caption into the table's own list, so the Caption must not come from one.
         // Extension objects keep their own properties.
         let extension_captions = o.id.is_some()
-            && p.objects.iter().any(|e| {
-                e.kind.extended() == Some(al_ir::ObjKind::Table)
-                    && e.extends_id == o.id
-                    && extension_declares_caption(e)
-            });
+            && (p.objects.extensions(al_ir::ObjKind::Table, o.id).iter())
+                .any(|&e| extension_declares_caption(&p.objects[e]));
         if o.kind != al_ir::ObjKind::Table
             || !declares("Caption")
             || declares("CaptionML")
@@ -1319,12 +1315,13 @@ impl Session {
         let p = &self.engine.program;
         let e = &p.objects[ext];
         let language = al_builtins::format::FormatCtx::language(self);
-        let other_translating_extension = p.objects.iter().enumerate().any(|(i, o)| {
-            i != ext
-                && o.kind == al_ir::ObjKind::TableExtension
-                && o.extends_id == e.extends_id
-                && p.apps.get(o.app as usize).is_some_and(|a| translates_into(a, language))
-        });
+        // The other extensions of the table `ext` extends.
+        let others = || {
+            let all = p.objects.extensions(al_ir::ObjKind::Table, e.extends_id);
+            all.iter().filter(|&&i| i != ext).map(|&i| &p.objects[i])
+        };
+        let other_translating_extension =
+            others().any(|o| p.apps.get(o.app as usize).is_some_and(|a| translates_into(a, language)));
         if self.field_property(t, pos, "CaptionML").is_some() || self.field_property(t, pos, "CaptionClass").is_some() {
             return Err(why);
         }
@@ -1365,9 +1362,7 @@ impl Session {
         // and `XC XSM SalesInvHdr Ext` extend Sales Invoice Header without a `modify`; 'Betalings-ID' under 1043). A second
         // extension in the same app made them read 'Payment ID' (XRecMsTablesTests.al:41-45 header, which does not say which unit BC
         // uses), and a `modify` of the caption in another extension is not pinned: both stay refused.
-        let same_app_other = p.objects.iter().enumerate().any(|(i, o)| {
-            i != ext && o.kind == al_ir::ObjKind::TableExtension && o.extends_id == e.extends_id && o.app == e.app
-        });
+        let same_app_other = others().any(|o| o.app == e.app);
         let modified = p
             .objects
             .get(t.object as usize)

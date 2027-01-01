@@ -265,6 +265,8 @@ pub struct Workspace {
     pub kinds: Vec<AppKind>,
     /// For each app, the set of apps it can see (itself + transitive dependencies).
     visible: Vec<BTreeSet<usize>>,
+    /// The objects of the dependency packages without AL source (`set_unsourced`).
+    unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     by_name: HashMap<(ObjKind, String), Vec<usize>>,
     by_id: HashMap<(ObjKind, u32), Vec<usize>>,
     /// The preprocessor symbols of each app, for parsing files later.
@@ -277,7 +279,7 @@ pub struct Workspace {
     /// when written) to (subscriber object, index in its `subscribers`). The platform codeunits, which no app need declare, are
     /// found here (`codeunit_subscribers`).
     subscribers_of: HashMap<(ObjKind, String), Vec<(usize, usize)>>,
-    /// Event subscribers of scanned objects by the publisher object their name names (`subscribers_of`).
+    /// Event subscribers of scanned objects by publisher object; `scanned_subscriber_publishers` decides the objects.
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
@@ -473,6 +475,7 @@ impl Workspace {
         let mut ws = Workspace {
             kinds,
             visible: Vec::new(),
+            unsourced: Default::default(),
             files: Vec::new(),
             objects: Vec::new(),
             dotnet: Vec::new(),
@@ -910,7 +913,7 @@ impl Workspace {
             let o = &self.objects[i];
             for (si, sub) in o.subscribers.iter().enumerate() {
                 let kind = ObjKind::from_keyword(&sub.publisher_kind);
-                for p in self.scanned_subscriber_publishers(o.file, kind, &sub.publisher) {
+                for p in self.scanned_subscriber_publishers(o.file, kind, sub) {
                     self.subscribers_by_publisher.entry(p).or_default().push((i, si));
                 }
                 let name = sub.publisher.join(".").to_lowercase();
@@ -986,13 +989,17 @@ impl Workspace {
     }
 
     /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
-    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    /// customization is no extension: its page is the one `customizes` names, resolved as an `extends` name is, also
+    /// when the compile left it out (`restrict_to`). `None` for any other object and for a page that cannot be read.
     pub fn base_page(&self, i: usize) -> Option<usize> {
         if self.objects[i].kind == ObjKind::PageExtension {
             return self.extension_target(i);
         }
         let parts = self.object_ast(i).customizes_parts()?;
-        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+        match self.resolve_in_scope(self.objects[i].file, ObjKind::Page, &parts, Tiers::Compiler, false) {
+            Resolution::Found(t) => Some(t).filter(|&t| self.usable(t)),
+            _ => None,
+        }
     }
 
     /// The app id and source path of object `o`, in the form BC orders the keys of one app's table extensions by: the
@@ -1011,8 +1018,8 @@ impl Workspace {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
     }
 
-    /// Subscribers (object, index in its `subscribers`) of scanned objects that name `publisher` as their publisher (see
-    /// `scanned_subscriber_publishers`).
+    /// Subscribers (object, index in its `subscribers`) of scanned objects indexed under `publisher`;
+    /// `scanned_subscriber_publishers` decides the objects.
     pub fn subscribers_of(&self, publisher: usize) -> Vec<(usize, usize)> {
         self.subscribers_by_publisher
             .get(&publisher)
@@ -1331,7 +1338,17 @@ impl Workspace {
     /// Why name `name` of `kind` does not resolve. `name` is as written in the source.
     pub fn outside_workspace(&self, kind: ObjKind, name: &str) -> String {
         let bare = name.trim().trim_matches('"');
-        format!("{} `{}` is outside the workspace", kind.label(), bare)
+        let mut why = format!("{} `{}` is outside the workspace", kind.label(), bare);
+        if let Some(by) = self.unsourced_declarers(kind, &crate::types::qualified_parts(name.trim())) {
+            why.push_str(&format!("; it is declared by {by}, without AL source"));
+        }
+        why
+    }
+
+    /// The packages without AL source that declare an object `parts` may mean.
+    pub fn unsourced_declarers(&self, kind: ObjKind, parts: &[String]) -> Option<String> {
+        let ids: Vec<i32> = self.unsourced.declaring(kind, parts).map(|(_, o)| o.id).collect();
+        self.unsourced.declarers(|o| o.kind == kind && ids.contains(&o.id))
     }
 
     /// Why object `i` is unusable, for messages.
@@ -1569,6 +1586,33 @@ impl Workspace {
             let loaded = self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(d));
             !loaded && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
         })
+    }
+
+    /// Sets what the packages without AL source of the run list (ADR-013, amendment 2026-12-26).
+    pub fn set_unsourced(&mut self, unsourced: std::sync::Arc<al_ir::UnsourcedObjects>) {
+        self.unsourced = unsourced;
+    }
+
+    /// The constant id `Codeunit::X` (and `Page::`, `Database::`, ...) has when no loaded object answers to `parts`
+    /// as a compiled one: a platform table nothing provides, or an object of a package without AL source.
+    pub fn id_of_unloaded_object(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
+        let platform = (kind == ObjKind::Table)
+            .then(|| self.unprovided_platform_table_id(file, parts))
+            .flatten();
+        platform.or_else(|| self.unsourced_object_id(file, kind, parts))
+    }
+
+    /// The id of the object `parts` names in a package without AL source that an app `file`'s app sees depends on.
+    /// `None` also when two such objects have the name, and when a loaded object the file can see has it: two of those
+    /// are ambiguous, not missing.
+    pub fn unsourced_object_id(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
+        if !matches!(self.resolve_ref(file, kind, parts), Resolution::Missing) {
+            return None;
+        }
+        let visible = &self.visible[self.files[file].app];
+        let declared = visible.iter().flat_map(|&a| &self.apps[a].dependencies);
+        let (_, object) = self.unsourced.resolve_for(kind, parts, declared)?;
+        Some(object.id)
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is

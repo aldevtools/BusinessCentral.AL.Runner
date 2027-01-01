@@ -232,7 +232,7 @@ pub(super) fn empty_prefix_error() -> Signal {
 
 /// The schema error of a root element `local` in namespace `ns` that the schema does not declare
 /// (XpPrefixedImportWhole.al:1203 `other root name, prefixed p`, `other root name, plain`).
-fn not_declared(ns: &str, local: &str) -> Signal {
+pub(super) fn not_declared(ns: &str, local: &str) -> Signal {
     schema_error(format!("The '{ns}:{local}' element is not declared."))
 }
 

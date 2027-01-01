@@ -59,12 +59,6 @@ pub(crate) struct SavedRow {
 }
 
 impl SavedRow {
-    /// The values are kept outside the rows and AL changed no row since the save: the state of a request page's save
-    /// that `values_test_end.rs` puts back.
-    pub(super) fn kept_outside_rows(&self) -> bool {
-        self.written.is_none() && !self.al_changed
-    }
-
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
     fn is_written_row(&self, t: &al_data::TableDef, r: &al_data::Row) -> bool {
         let Some(mark) = &self.written else {
@@ -218,7 +212,7 @@ impl Session {
     fn measured_save(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) -> bool {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
-        let report = o.routines.is_empty()
+        let report = o.written_routines().next().is_none()
             && o.report.as_ref().is_some_and(|r| {
                 r.processing_only && r.items.is_empty() && r.extensions.is_empty() && r.output.is_empty()
             });

@@ -31,7 +31,7 @@ pub struct AlError {
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
     /// and for the last error a used result of false leaves after a pinned filter text into a number
-    /// (`evaluate/filter_text.rs`).
+    /// (`evaluate/filter_text.rs`) or after a short US date (`evaluate/short_us_date.rs` `used_error`).
     pub read_hits: crate::assumptions::HitBits,
     /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
@@ -78,6 +78,13 @@ pub struct RaisedBy {
     /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
     /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
     pub handler: bool,
+    /// Whether the use of an interface value raised it ([`interface_use`]): a read of or a call on one that holds no
+    /// implementation, or a search for one, assigned or not, in a List. A TryFunction traps it in its receiver and its
+    /// arguments (al-vm `exec/run.rs` `op_try_args`).
+    pub interface_use: bool,
+    /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
+    /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
+    pub query_message: Option<std::num::NonZeroU64>,
 }
 
 /// [`RaisedBy::collection`].
@@ -128,6 +135,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("relation", &self.relation)
             .field("collection", &self.collection)
             .field("handler", &self.handler)
+            .field("query_message", &self.query_message.is_some())
             .finish()
     }
 }
@@ -266,6 +274,10 @@ pub enum ExceptionKind {
     Dialog,
     /// `Error(Text, ...)` with a text that is not a literal (a Label, a variable): assumed the same exception.
     DialogComputed,
+    /// A failed `BindSubscription` or `UnbindSubscription` (`unbind`): NavNCLEventBindingException, no inner exception; set
+    /// only by al-vm `dispatch.rs` `binding_error` (assumption `subscription-failure-last-error`). `raised`: the statement
+    /// form, whose .NET trace goes on past the two platform frames.
+    EventBinding { unbind: bool, raised: bool },
     /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow).
     RecordNotFound,
     /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero).
@@ -286,6 +298,9 @@ pub enum ExceptionKind {
     /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
     /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
     MissingObject,
+    /// The copy-filters error `SetTableView` raises for a record of another table (al-vm `pages/page_var_view.rs`):
+    /// code `DB:Ok`, and `TestWrapped:CSide` once it leaves a test page's action (al-vm `pages/actions.rs`).
+    CopyAllFilters,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`
@@ -418,6 +433,17 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
         exception,
         ..Default::default()
     })))
+}
+
+/// Marks the error of `r` as raised by the use of an interface value ([`RaisedBy::interface_use`]).
+pub fn interface_use<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    r.map_err(|s| match s {
+        Signal::Error(mut e) => {
+            e.raised_by.interface_use = true;
+            Signal::Error(e)
+        }
+        other => other,
+    })
 }
 
 /// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).

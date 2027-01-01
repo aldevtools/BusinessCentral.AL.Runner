@@ -1,6 +1,18 @@
 //! `Format` of a Boolean in the standard formats 0, 1, 2 and 9 and the global language.
 
-use crate::format::FormatFail;
+use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, FormatFail, region_in_force};
+
+/// [`boolean_text`] in the session of `ctx`: after `CurrReport.Language := 3079` alone, true in standard format 0 is `Ja` (corpus
+/// PR 2444 "LT RLN Tests" RLN_AloneRun_*_Language3079, `b=Ja`; false and format 1: corpus PR 3103 "Test Report Language Start").
+/// The words are those of 1031.
+pub(crate) fn boolean_text_in(b: bool, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    if ctx.measured_report_language() == Some(3079) && region_in_force(ctx).is_none() && !matches!(standard, 2 | 9) {
+        assume(Assumption::ReportLanguageEveryStart);
+        return boolean_text(b, standard, 1031);
+    }
+    boolean_text(b, standard, ctx.language())
+}
 
 /// Format 2 is `1` / `0`, format 9 `true` / `false`; the others the words of the global language: English `Yes` / `No`; German
 /// after GlobalLanguage(1031) `Ja` / `Nein` (misc/lt-probes-needed-3/PnC*: Identity_GlobalLanguage_SetsAndRestores `set_ok = Ja`,
@@ -54,9 +66,43 @@ pub(crate) fn own_word(b: bool, language: i32) -> Option<&'static str> {
     own_words(language).map(|(yes, no)| if b { yes } else { no })
 }
 
+/// The word `Format` writes in a report document (`format::in_document`): also the words of 2060, 4108 and 2055, which are
+/// measured there only (assumption `report-document-culture-pairs`, corpus PR 3103). `Evaluate`, the filters and
+/// GlobalLanguage read [`own_words`], which does not have them.
+pub(crate) fn document_word(b: bool, language: i32) -> Option<&'static str> {
+    let words_of = match language {
+        2060 | 4108 => 1036,
+        2055 => 1031,
+        other => other,
+    };
+    own_word(b, words_of)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::boolean_text;
+    use super::{boolean_text, boolean_text_in};
+
+    // corpus PR 3103 "Test Report Language Start" SaveAsXml_PreReport3079_NoRegion, Run_PreReport3079_NoRegion.
+    #[test]
+    fn booleans_after_report_language_3079_are_ja_and_nein() {
+        struct Report;
+        impl crate::format::FormatCtx for Report {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                unreachable!()
+            }
+            fn language(&self) -> i32 {
+                3079
+            }
+            fn measured_report_language(&self) -> Option<i32> {
+                Some(3079)
+            }
+        }
+        for standard in [0, 1] {
+            assert_eq!(boolean_text_in(true, standard, &Report).unwrap(), "Ja");
+            assert_eq!(boolean_text_in(false, standard, &Report).unwrap(), "Nein");
+        }
+        assert_eq!(boolean_text_in(false, 9, &Report).unwrap(), "false");
+    }
 
     // The shared text keeps refusing a false: only the callers the corpus measures ask for `own_word`.
     #[test]

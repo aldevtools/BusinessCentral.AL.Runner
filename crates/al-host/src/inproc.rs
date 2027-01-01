@@ -252,6 +252,8 @@ pub struct InprocSession {
     next: u64,
     /// One `TimeZoneInfo` object per id (upper-cased key), as .NET caches them (reference equality is observable).
     zones: HashMap<String, Cell>,
+    /// The id asked for each zone that lives in the sidecar, by its handle there, until it is released.
+    remote_zone_ids: HashMap<u64, String>,
     /// The canonical sidecar `Regex` per constructor key (`regex::key`), made by the first construction that succeeded.
     regexes: HashMap<String, u64>,
     /// The walk the VM permitted for the next call (`DotNetSession::permit_walk`): passed to `inner` right before that call
@@ -389,6 +391,7 @@ impl InprocSession {
             locals: HashMap::new(),
             next: LOCAL_BASE,
             zones: HashMap::new(),
+            remote_zone_ids: HashMap::new(),
             regexes: HashMap::new(),
             walk: None,
         }
@@ -706,6 +709,9 @@ impl InprocSession {
                 self.inner.stream_write(r, w)?;
             }
         }
+        if let Local::Zone { id, .. } = &*cell.borrow() {
+            self.remote_zone_ids.insert(r, id.clone());
+        }
         *cell.borrow_mut() = Local::Forward(r);
         Ok(r)
     }
@@ -790,6 +796,17 @@ impl DotNetSession for InprocSession {
         self.local(handle)
             .is_some_and(|c| matches!(&*c.borrow(), Local::Zone { id, .. } if id.eq_ignore_ascii_case("UTC")))
     }
+    fn zone_id(&self, handle: DotNetHandle) -> Option<String> {
+        let remote = match self.local(handle) {
+            Some(cell) => match &*cell.borrow() {
+                Local::Zone { id, .. } => return Some(id.clone()),
+                Local::Forward(r) => *r,
+                _ => return None,
+            },
+            None => handle,
+        };
+        self.remote_zone_ids.get(&remote).cloned()
+    }
     fn construct(&mut self, ty: &DotNetType, args: Vec<DotNetArg>) -> Reply {
         self.walk = None;
         if ty.name == "System.Text.StringBuilder" {
@@ -838,8 +855,29 @@ impl DotNetSession for InprocSession {
             None => self.target_out(target)?,
         };
         let args = self.args_out(args)?;
+        // A zone the sidecar looks up for us: keep the id it was asked for (`zone_id`).
+        let zone = match args.as_slice() {
+            [
+                DotNetArg {
+                    value: DotNetValue::Str(id),
+                    ..
+                },
+            ] if is_static(&target, "System.TimeZoneInfo") && member == "FindSystemTimeZoneById" => Some(id.clone()),
+            _ => None,
+        };
         self.inner.permit_walk(walk);
-        self.inner.invoke(target, member, args)
+        let reply = self.inner.invoke(target, member, args);
+        if let (
+            Some(id),
+            Ok(DotNetReply {
+                value: DotNetValue::Handle { handle, .. },
+                ..
+            }),
+        ) = (zone, &reply)
+        {
+            self.remote_zone_ids.insert(*handle, id);
+        }
+        reply
     }
 
     fn invoke_generic(
@@ -927,6 +965,9 @@ impl DotNetSession for InprocSession {
             }
         }
         if !remote.is_empty() {
+            for h in &remote {
+                self.remote_zone_ids.remove(h);
+            }
             self.inner.release(&remote);
         }
     }

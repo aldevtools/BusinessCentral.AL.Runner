@@ -363,6 +363,111 @@ codeunit 50104 "NBR Date Open"
         if Evaluate(D, '01/04/1700 noon') then
             H.IsEqual('1700-01-04', Format(D, 0, 9));
     end;
+
+    [Test]
+    procedure Date_Used_Year1899_Noon()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '01/04/1899 noon') then
+            Error('not evaluated');
+        H.IsEqual('1899-01-04', Format(D, 0, 9));
+    end;
+
+    [Test]
+    procedure DateTime_Used_Year2100_T1200()
+    var
+        D: DateTime;
+    begin
+        if not Evaluate(D, '01/04/2100T12:00') then
+            Error('not evaluated');
+        H.IsEqual('2100-01-04', Format(DT2Date(D), 0, 9));
+    end;
+
+    [Test]
+    procedure Date_Used_Year1898_Noon()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '01/04/1898 noon') then
+            Error('not evaluated');
+        H.IsEqual('1898-01-04', Format(D, 0, 9));
+    end;
+
+    [Test]
+    procedure DateTime_Used_Year2101_T1200()
+    var
+        D: DateTime;
+    begin
+        if not Evaluate(D, '01/04/2101T12:00') then
+            Error('not evaluated');
+        H.IsEqual('2101-01-04', Format(DT2Date(D), 0, 9));
+    end;
+
+    [Test]
+    procedure Date_Used_Day99_Noon()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '01/99/25 noon') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month99_T1200()
+    var
+        D: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(D, '99/04/25T12:00') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month13Day32_H2500_Code()
+    var
+        D: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(D, '13/32/25 25:00') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Day00_Pm1300_Code()
+    var
+        D: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(D, '01/00/25 13:00 PM') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Date_Used_Month13_Noon_Number1()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '13/04/25 noon', 1) then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Year2100_T1200_Number2()
+    var
+        D: DateTime;
+    begin
+        if not Evaluate(D, '01/04/2100T12:00', 2) then
+            Error('not evaluated');
+        H.IsEqual('2100-01-04', Format(DT2Date(D), 0, 9));
+    end;
 }
 
 codeunit 50107 "NBR Date Rejected"
@@ -488,5 +593,51 @@ codeunit 50107 "NBR Date Rejected"
         asserterror Evaluate(D, '01/04/2025 25:00');
         if StrPos(GetLastErrorText(), 'The value "') <> 1 then
             Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Day32_H2500()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '01/32/25 25:00') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Statement_Day32_H2500()
+    var
+        D: DateTime;
+    begin
+        asserterror Evaluate(D, '01/32/25 25:00');
+        if StrPos(GetLastErrorText(), 'The value "') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DateTime_Used_Day00_Pm1300()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '01/00/25 13:00 PM') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month13_Pm1300()
+    var
+        D: DateTime;
+    begin
+        if Evaluate(D, '13/04/25 13:00 PM') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Date_Used_Month13_H2500_Number1()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '13/04/25 25:00', 1) then
+            Error('evaluated');
     end;
 }
