@@ -156,7 +156,7 @@ impl Session {
         } && (other_handlers == 0 || closes_in_dialog);
         if !measured {
             return unsupported(
-                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal, outside any handler function, or (Close() only) in a Confirm or Message handler (not pinned)",
+                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal, outside any handler function but a page handler, or (Close() only) in a Confirm or Message handler (not pinned)",
             );
         }
         for (_, child) in parts.iter().rev() {
