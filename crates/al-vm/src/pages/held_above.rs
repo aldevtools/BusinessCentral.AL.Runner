@@ -148,7 +148,6 @@ impl Session {
             opened
                 && list_plus
                 && !extended
-                && super::pinned_shape::tree_calls_all_kept(&h)
                 && !h.tree_calls.iter().any(|c| {
                     c.part.is_none()
                         && matches!(
