@@ -84,10 +84,14 @@ impl Session {
         // Tests" Write_Rename_RaisesRecordChanged, Write_RecordRefRename_RaisesRecordChanged): on a table with no code or
         // subscriber of its Rename, as the cells have.
         let committed = (self.store.committed_get(cx, t, &old_pk)).and_then(|row| row_version(t, &row));
-        if !self.rename_runs_code(t)
-            && self.changed_since_free_read(t, rec, &old_pk, (mine, theirs, committed), own_note)
-        {
-            return Err(self.changed_since_free_read_error(t, rec)?);
+        if !self.rename_runs_code(t) {
+            let versions = (mine, theirs, committed);
+            if self.changed_since_free_read(t, rec, &old_pk, versions, own_note) {
+                return Err(self.changed_since_free_read_error(t, rec)?);
+            }
+            if self.rewritten_rename_writes(t, rec, &old_pk, versions, own_note) {
+                return Ok(());
+            }
         }
         let new_stored = self
             .store
@@ -114,7 +118,7 @@ impl Session {
             || (["OnBeforeRename", "OnRename", "OnAfterRename"].iter()).any(|n| !self.ext_triggers(t, n).is_empty())
             || (["onbeforerenameevent", "onafterrenameevent"].iter())
                 .any(|e| events.is_subscribed(t.object as usize, e))
-            || events.has_global_triggers
+            || !self.global_known_off(t, GlobalOp::Rename)
     }
 
     /// Whether the stale Rename is the measured shape (:887 Mode 5, :2894, :2920). Every fact is required as measured.

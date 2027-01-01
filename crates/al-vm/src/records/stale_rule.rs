@@ -39,7 +39,7 @@ use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::state::{ReadSource, TxWrite, TxWriteKind, WriteLogMark};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{ReadBy, RowOrigin};
+use al_builtins::value::{FreeRead, ReadBy, RowOrigin};
 
 /// Whether `r` is a Get of the row `pk` of `t` in `company`.
 fn is_get_of(r: &crate::state::OpenRead, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
@@ -214,19 +214,24 @@ impl Session {
         rec: &Rec,
         version: Option<&Value>,
         [by_get, by_sysid, by_find]: [bool; 3],
-    ) -> Result<Option<i64>, Signal> {
+    ) -> Result<Option<FreeRead>, Signal> {
         let Some(Value::BigInteger(v)) = version else {
             return Ok(None);
         };
+        let free = FreeRead {
+            version: *v,
+            rewritten: false,
+        };
         if rec.borrow().temporary {
             // The row a buffer with the fact went into, read back (Moved_ThroughTemporary).
-            return Ok((rec.borrow().free_read).filter(|held| (by_get || by_sysid) && held == v));
+            let held = rec.borrow().free_read;
+            return Ok(held.filter(|f| (by_get || by_sysid) && f.version == *v).map(|_| free));
         }
         // Only AL code calls GetBySystemId; a RecordRef's runs without `through_recordref`.
         if !(by_sysid || self.by_al(rec) && (by_get || by_find)) {
             return Ok(None);
         }
-        Ok(self.is_free_read(t, rec, *v)?.then_some(*v))
+        Ok(self.is_free_read(t, rec, *v)?.then_some(free))
     }
 
     /// Whether the record operation that runs now on `rec` is AL code's, on the variable or through a RecordRef, and not the
@@ -239,7 +244,50 @@ impl Session {
     /// page's save) of a Rec that got such a buffer is not measured to raise: only [`Self::plain_card_saves`] decides there
     /// (the cells on a Card with code and a List, corpus PR 3204, are writes by AL code).
     fn al_writes_free_read(&self, rec: &Rec, v: i64) -> bool {
-        self.by_al(rec) && rec.borrow().free_read == Some(v)
+        self.by_al(rec) && rec.borrow().free_read.is_some_and(|f| f.version == v)
+    }
+
+    /// A Modify that changed nothing ran through `rec`: a later write through this buffer, or a copy of it, over a row another
+    /// variable changed is accepted (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_*; Row_CopyModifySame_* and
+    /// Row_RefModifySame_* raise, because there another buffer ran it). A partial record keeps main's answer: BC leaves its
+    /// fields unloaded after the Modify, which the runner does not do.
+    pub(super) fn note_rewritten(rec: &Rec) {
+        let mut r = rec.borrow_mut();
+        let whole = !r.load.partial;
+        if let Some(f) = &mut r.free_read {
+            f.rewritten = whole;
+        }
+    }
+
+    /// An Insert into a temporary table ends [`Self::note_rewritten`]: the buffer writes again as the free read left it.
+    pub(super) fn end_rewritten(rec: &Rec) {
+        if let Some(f) = &mut rec.borrow_mut().free_read {
+            f.rewritten = false;
+        }
+    }
+
+    /// Whether the buffer of `rec` has the fact of [`Self::note_rewritten`], for a write this function makes accepted.
+    fn accepts_as_rewritten(rec: &Rec) -> bool {
+        let rewritten = rec.borrow().free_read.is_some_and(|f| f.rewritten);
+        if rewritten {
+            assume(Assumption::StaleWriteAfterFreeRead);
+        }
+        rewritten
+    }
+
+    /// Whether a Rename through `rec` writes over a row another variable changed, because of [`Self::note_rewritten`]
+    /// (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_Var_Rename_Accepted). Arguments: [`Self::row_changed_since`].
+    pub(crate) fn rewritten_rename_writes(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        versions: (i64, i64, Option<i64>),
+        written: usize,
+    ) -> bool {
+        self.al_writes_free_read(rec, versions.0)
+            && self.row_changed_since(t, rec, pk, versions, written)
+            && Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
@@ -320,6 +368,7 @@ impl Session {
         }
         if !self.row_changed_since(t, rec, pk, versions, self.tx.open.writes.len())
             || !(free || self.plain_card_saves(t, rec, pk))
+            || (free && Self::accepts_as_rewritten(rec))
         {
             return Ok(());
         }
@@ -385,7 +434,9 @@ impl Session {
         versions: (i64, i64, Option<i64>),
         written: usize,
     ) -> bool {
-        self.al_writes_free_read(rec, versions.0) && self.row_changed_since(t, rec, pk, versions, written)
+        self.al_writes_free_read(rec, versions.0)
+            && self.row_changed_since(t, rec, pk, versions, written)
+            && !Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the
@@ -1022,7 +1073,10 @@ impl Session {
             let t = self.table(rec)?;
             let version = crate::version_entry::row_version(&t, &rec.borrow().fields);
             let free = version != 0 && self.is_free_read(&t, rec, version)?;
-            rec.borrow_mut().free_read = free.then_some(version);
+            rec.borrow_mut().free_read = free.then_some(FreeRead {
+                version,
+                rewritten: false,
+            });
         }
         got
     }

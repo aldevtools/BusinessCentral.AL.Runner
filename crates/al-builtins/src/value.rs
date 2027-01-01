@@ -513,7 +513,7 @@ pub struct RecordState {
     /// The committed row version a read without a lock gave the buffer, before the open transaction had written or locked the
     /// table. It counts only while the buffer holds that version. Set by every load, carried by every copy of the buffer but a
     /// page's. Read only by al-vm `records/stale_rule.rs`.
-    pub free_read: Option<i64>,
+    pub free_read: Option<FreeRead>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -945,6 +945,15 @@ pub enum TableWritten {
     Written,
     /// Also another write: a Rename, a Truncate, a write through a RecordRef.
     Unmeasured,
+}
+
+/// See [`RecordState::free_read`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FreeRead {
+    /// The committed row version the read gave the buffer.
+    pub version: i64,
+    /// A Modify that changed nothing ran through the buffer since. An Insert and every load end it; a Commit does not.
+    pub rewritten: bool,
 }
 
 /// See [`RecordState::row_origin`]. Two origins are equal when every field but `read_by` and `read_at` is: the stale-buffer
