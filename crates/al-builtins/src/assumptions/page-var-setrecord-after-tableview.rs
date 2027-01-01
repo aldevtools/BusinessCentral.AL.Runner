@@ -5,6 +5,8 @@ PageVarSetRecordAfterTableview => {
     probe: "Corpus pull request 3207, files under tests/al-language/datatypes/page/setrecord/: PageVarSetRecordAfterTableView.al (Card and List, views with filters in groups 0, 2 and 4, call orders, page and page extension procedures, GetRecord, LookupMode, RunModal), PageVarSetRecordPageKinds.al (page types, temporary page and record, OnInit writes, SourceTableView, FlowField and Blob values, a record of another table), PageVarSetRecordOtherTable.al and PageVarSetRecordPositions.al (which field of the other table lands where).",
     awaiting: Awaiting {
         issues: &[12825],
+        // Not awaited: the `<Shape>_SetRecordOfOtherTable_CopiesCodeAndName` tests whose cells OG, VOG and VBOG keep main's
+        // GetRecord refusal, and the `InitFilter_` tests (BC drops the OnInit filter on SetTableView, the runner keeps it).
         cases: &[
             r#"corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord"#,
             r#"corpus-pr3207:"LT PVS Tests"/RecordInsideFilteredView"#,
