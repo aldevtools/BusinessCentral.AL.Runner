@@ -6,6 +6,7 @@
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::filter_order::BareFind;
+use crate::shared_elements::held::ResetBy;
 use crate::state::{UnpinnedLock, WriteOfAl};
 use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
@@ -834,7 +835,6 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
-                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 let written = match row_found {
                     true => self.store_modify(rec, &cx, &t, stored, mark)?,
@@ -842,7 +842,7 @@ impl Session {
                 };
                 match written {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
+                        self.note_modify(rec, &t, &pk, before, run, failed_insert_source_version);
                         self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
@@ -1469,7 +1469,7 @@ impl Session {
             RecordOp::Reset => {
                 // Reset also sets the table's globals back to their initial values (ADR-021
                 // decision 4; corpus probe TableGlobals_Reset_WhatHappensToTheGlobals).
-                self.reset_table_globals(rec)?;
+                self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
                 // SetAutoCalcFields survives Reset and Clear (corpus:"Probe CalcFields Truncate":
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
@@ -2318,7 +2318,7 @@ impl Session {
         let old_row_id = Some(crate::partial::row_id(t, &rec.borrow().fields));
         // Clear sets the table's globals back to their initial values (ADR-021 decision 4;
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
-        self.reset_table_globals(rec)?;
+        self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.row_id = None;

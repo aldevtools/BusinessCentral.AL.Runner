@@ -22,6 +22,8 @@ pub(in crate::pages) enum StampXRec<'a> {
     OfPage,
     /// A blank record, the values in primary key order: a top-level page, only the cells of `empty_view_open.rs`.
     EmptyViewCell,
+    /// A blank record, the values of `blank_record_stamps` in primary key order (`blank_record_filters.rs`).
+    BlankRecord,
     /// The row a part on its untouched blank line holds (`part_held_row.rs` `stamp_links_on_blank_line`).
     Held(&'a HeldXRec),
 }
@@ -255,6 +257,8 @@ impl Session {
                 // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820),
                 // or its first read after its host moved its Rec (`host_moved_part_rec.rs`, al-runner issue 10668).
                 "=>"
+            } else if std::mem::take(&mut st.borrow_mut().find_first_after_no_row) {
+                "-"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
             } else {
@@ -290,6 +294,7 @@ impl Session {
         forward: Forward,
     ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
+        st.borrow_mut().update_reread_no_row = false;
         st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
@@ -632,9 +637,13 @@ impl Session {
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
         let stamped = match seen {
             StampXRec::Held(held) => self.stamp_links_on_blank_line(st, Some(held)),
-            StampXRec::EmptyViewCell => {
+            StampXRec::EmptyViewCell | StampXRec::BlankRecord => {
+                let order = match seen {
+                    StampXRec::BlankRecord => super::part_links::StampOrder::BlankRecord,
+                    _ => super::part_links::StampOrder::PrimaryKey,
+                };
                 let blank = self.initial_fields(table).into_vec();
-                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey, false)
+                self.stamp_from_filters_seen_as_in(st, blank, order, false)
             }
             StampXRec::OfPage => {
                 let held = st.borrow().host.is_some().then(|| self.held_in_xrec(st));

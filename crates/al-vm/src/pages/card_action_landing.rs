@@ -45,7 +45,12 @@ impl Session {
     /// moved, and one the test ran `Filter.SetFilter` on, start no landing: the cells' actions all began on a freshly opened Card, so a
     /// second action, also after the user filter was cleared, runs as main's code on that state.
     pub(super) fn card_action_start(&self, st: &St) -> Option<Vec<Value>> {
-        if !self.has_source(st) || st.borrow().card_landed || st.borrow().test_set_filter {
+        // A part whose FlowFilter link passed no filter held the blank value's filter here in every cell.
+        if !self.has_source(st)
+            || st.borrow().card_landed
+            || st.borrow().test_set_filter
+            || st.borrow().link_flow_unfiltered
+        {
             return None;
         }
         let rec = self.page_rec(st);
