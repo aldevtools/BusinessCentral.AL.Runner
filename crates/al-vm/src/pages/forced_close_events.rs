@@ -117,8 +117,9 @@ impl Session {
     }
 
     /// Whether the close without events of a Card over the database, its row deleted by its OnAction, answers OK although it
-    /// hands no record back: a plain `RunModal` of a Card without a repeater, whose action changed the view or which has a
-    /// measured part (cells B2_{lp,cp}_C*, B4_{Reset,Key,Desc,RangeIn,RangeOut}_C*). With a subscriber the events answer.
+    /// hands no record back: a plain `RunModal` of a Card without a repeater, whose action changed the view, which has a
+    /// measured part or which runs code when it reads a row (cells B2_{lp,cp}_C*, B4_{Reset,Key,Desc,RangeIn,RangeOut}_C*;
+    /// corpus PR 3193 for the record triggers). A card with none of these answers by the rule for the row an action left.
     pub(super) fn answers_after_moving_on(&self, st: &St, rule: GoneRowRule) -> bool {
         let plain_card = {
             let s = st.borrow();
@@ -132,9 +133,8 @@ impl Session {
             && plain_card
             && self.modal_rule(st)
             && !self.has_own_repeater(st)
-            && !self.runs_record_triggers(st)
             && self.kept_row_parts(st)
-            && (self.view_changed_by_action(st) || !st.borrow().parts.is_empty())
+            && (self.runs_record_triggers(st) || self.view_changed_by_action(st) || !st.borrow().parts.is_empty())
     }
 
     /// Whether the close code of page `st` itself is served: a page extension declares a close trigger only beside the page's own
