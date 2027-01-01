@@ -40,6 +40,11 @@ const PAGE: usize = load_size();
 /// The rows from the landed line downward that a load wants: with fewer it reads further upward.
 const WANTED_DOWN: usize = 5;
 
+/// An action reads a second page downward, after those above, when the client counted 1 to this many rows above the line.
+/// Measured for 20 to 60 rows below the landed line: with 1, 4 and 5 counted it reads, with 6 to 40 it does not (corpus PR 3222
+/// cells `HXWV_1_0_50_20`, `LFNX_30_0_200_4`; the other counts are to follow there).
+const MOST_ABOVE_FOR_PAGE_DOWN: usize = 5;
+
 /// No load reads more rows above the landed line.
 const MOST_UP: usize = 3 * PAGE;
 
@@ -117,10 +122,14 @@ impl Session {
         probe: &Rec,
         after: LoadAfter,
     ) -> Result<Option<PartLoad>, Signal> {
-        let mut below = self.rows_from(probe, 1, PAGE + 1)?;
-        let more_below = exceeds_a_load(below.len());
-        below.truncate(PAGE);
         let end_shown = child.borrow().window.end_was_shown();
+        let reach_down = match after {
+            LoadAfter::Action { above } if end_shown && (1..=MOST_ABOVE_FOR_PAGE_DOWN).contains(&above) => 2 * PAGE,
+            _ => PAGE,
+        };
+        let mut below = self.rows_from(probe, 1, reach_down + 1)?;
+        let more_below = exceeds_a_load(below.len());
+        below.truncate(reach_down);
         let pages_up = PagesUp::of(after, end_shown, below.len());
         // Such an action reads rows the client does not count: it goes on from the count it had (cells `HXS_20_0_200_50`,
         // `HXNS_19_0_200_14`).
@@ -139,7 +148,7 @@ impl Session {
         rows.truncate(reach + 1);
         let at = rows.len() - 1;
         rows.reverse();
-        let shows_end = below.len() < PAGE;
+        let shows_end = below.len() < reach_down;
         rows.extend(below.into_iter().skip(1));
         Ok(Some(PartLoad {
             rows,
@@ -239,8 +248,9 @@ impl Session {
                 return Ok(counted + rows);
             }
         }
-        // The top row is further up, or the move went up past it to the start of the view.
-        Ok(if above.len() > MOST_UP { MOST_UP } else { 0 })
+        // The top row is further up, or the move went up past it: BC then finds the line from the start of the view and counts
+        // every row above it (HLHX_50_50_200_4 reads `r701..661 r701 r661..581`; the same with 59, 60, 61 and 100 rows above).
+        Ok(above.len() - 1)
     }
 
     /// `Last` of the test reads a part to the end of its view, also when it held the last row already (`r218 c0 r218 c218`,

@@ -577,6 +577,24 @@ impl Session {
         Ok(())
     }
 
+    /// Reads the rows from `next` on, the second page downward of a reload: the landed line and the last row read come first
+    /// (`r701 r739..741`, corpus PR 3222 cell HXWV_1_0_50_20).
+    fn read_page_down(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        rows: &[Vec<Value>],
+        at: usize,
+        next: usize,
+    ) -> Result<Vec<WindowRow>, Signal> {
+        self.read_refilled_row(st, rec, &rows[at])?;
+        self.read_refilled_row(st, rec, &rows[next - 1])?;
+        rows[next..]
+            .iter()
+            .map(|r| self.read_refilled_row(st, rec, r))
+            .collect()
+    }
+
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
         // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
@@ -641,6 +659,9 @@ impl Session {
             above.reverse();
             above.extend(held);
             held = above;
+        }
+        if reload && window_end < rows.len() {
+            held.extend(self.read_page_down(st, &rec, rows, at, window_end)?);
         }
         // A page that finds no row reads the line and the top row, and the line once less after it (corpus PR 3222, cell
         // X_D1_A40: `r200 r120 r200 c200`).
