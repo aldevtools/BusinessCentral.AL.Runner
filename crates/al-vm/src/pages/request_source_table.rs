@@ -8,6 +8,7 @@
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -32,8 +33,8 @@ impl Session {
         shown
     }
 
-    /// The handler takes over the page `st`. OnOpenPage of a page with a temporary source table writes the rows it shows (every
-    /// cell with one does), so the write mark `source_page_veto_measured` compares with starts here, after the open.
+    /// The handler takes over the page `st`. The open itself moves the write clock (OnOpenPage of a temporary source table
+    /// inserts the row the page shows), so the mark `source_page_veto_measured` compares with is taken here, after it.
     pub(super) fn source_page_reaches_handler(&self, st: &St) {
         if self.has_source(st) {
             st.borrow_mut().open_writes = Some(self.write_mark());
@@ -42,7 +43,8 @@ impl Session {
 
     /// Whether the platform's Cancel of the page `st`, which has a source table and which the handler returned from, is measured:
     /// a processing-only report, no extension and no SaveValues, and either
-    /// - the handler only read and set fields (corpus PR 2892, `RequestPageLeftOpen_*`): a temporary table with one row
+    /// - the handler only read and set fields (corpus PR 2892, `RequestPageLeftOpen_*`; `AsBoolean()` is a read like `Value()`:
+    ///   test codeunit "LT Y42 Rx Request Page" of the corpus, not yet pinned): a temporary table with one row
     ///   (`TempRow`, `TempVariable`) or none (`TempNoRow`), or a stored one with one row (`DbRow`, `DbTableCode`);
     ///   OnAfterGetCurrRecord only with a temporary row (`TempRowTriggers`); or
     /// - it set no field and invoked OK or Cancel, which OnQueryClosePage refused (corpus PR 3186, `Src_*` with a false answer):
@@ -58,7 +60,7 @@ impl Session {
             && page_of(&engine, st).extensions.is_empty()
             && !self.save_values(st)
             && !st.borrow().draft
-            && self.handler_calls_measured(st)
+            && self.handler_calls_measured_or(st, TestCall::Other(PageMethod::AsBoolean))
             && (!pressed || only_refused_presses(st));
         if !plain {
             return Ok(false);
@@ -86,7 +88,8 @@ impl Session {
     /// `source_page_left_open_measured` holds: the static `Report.Run(Id)` and `Report.RunModal(Id)`, `RunModal` of a report
     /// variable, or RunRequestPage; every control a field over a Text, Code or Integer field of Rec or a Text variable; no event
     /// subscriber; the session language 1033 (the text of the last error); and no write, of a stored or a temporary row, since
-    /// the handler took over the page (`source_page_reaches_handler`).
+    /// the handler took over the page (`source_page_reaches_handler`). That leaves out one measured cell, whose SetValue runs
+    /// table triggers that write (`DbTableCode_QueryCloseFalse_Field`): not implemented.
     pub(super) fn source_page_veto_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -120,7 +123,7 @@ pub(super) fn handler_pressed(st: &St) -> bool {
     st.borrow()
         .tree_calls
         .iter()
-        .any(|c| matches!(c.call, TestCall::Page(_) | TestCall::Other(_)))
+        .any(|c| matches!(c.call, TestCall::Page(_) | TestCall::Other(PageMethod::Invoke)))
 }
 
 /// The handler set no field, and OnQueryClosePage answered false, without an error, to each OK or Cancel it invoked.

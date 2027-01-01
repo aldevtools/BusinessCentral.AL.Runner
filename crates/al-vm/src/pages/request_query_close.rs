@@ -105,6 +105,11 @@ impl Session {
     /// none that answered No, and the journal kept them all (a store write between two calls, or an overflow, makes it
     /// unknown).
     pub(super) fn handler_calls_measured(&self, st: &St) -> bool {
+        self.handler_calls_measured_or(st, TestCall::Read)
+    }
+
+    /// [`Session::handler_calls_measured`], where the calls may also be `read`, a read that answered, on a control of the page.
+    pub(super) fn handler_calls_measured_or(&self, st: &St, read: TestCall) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let s = st.borrow();
@@ -114,6 +119,7 @@ impl Session {
                 c.part.is_none()
                     && !c.no
                     && match c.call {
+                        call if call == read => !c.failed,
                         TestCall::Write(i) => controls[i].kind == ir::ControlKind::Field,
                         TestCall::Read => !c.failed,
                         TestCall::Page(m) => !c.failed && (m == ok || m == cancel),
