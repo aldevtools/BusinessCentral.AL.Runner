@@ -144,3 +144,12 @@ save of the page	TestPage.Close	corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Pa
 save of the page	GoToKey to another row	corpus-pr3204:"SWP Route Tests"/Save_By_GoToKey
 code the stale Modify runs in	the test method	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 code the stale Modify runs in	a page action	corpus-pr3204:"SWT Row Tests"/PageAction_Same
+content of the None test	LockTable only	local BC, NonePermissions.al
+content of the None test	LockTable and SetRange	local BC, NonePermissions.al
+content of the None test	LockTable and FindSet	local BC, NonePermissions.al
+content of the None test	UpdLock or RepeatableRead level with a read, SetRange, Reset or Init	local BC, NonePermissions.al
+content of the None test	FindSet(true)	local BC, NonePermissions.al
+TestPermissions set on a method	absent	local BC, NonePermissions.al and NonePermissionsOther.al
+TestPermissions set on a method	on the None test	local BC, NonePermissions.al and NonePermissionsOther.al
+TestPermissions set on a method	on the next test	local BC, NonePermissions.al and NonePermissionsOther.al
+TestPermissions set on a method	on both	local BC, NonePermissions.al and NonePermissionsOther.al

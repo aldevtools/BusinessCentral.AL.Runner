@@ -232,9 +232,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S11_AfterFindSetForUpdate_Accepted()
+    procedure S11_AfterFindSetForUpdate_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     [Test]
@@ -391,9 +391,9 @@ codeunit 50141 "SWN Body NonR Tests"
 
     [Test]
     [TestPermissions(TestPermissions::Restrictive)]
-    procedure S03_OwnPermissions_Accepted()
+    procedure S03_OwnPermissions_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 }
 

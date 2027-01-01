@@ -37,11 +37,11 @@ TestPermissions of the codeunit after a None test	cells	absent|Restrictive|NonRe
 route of the ModifyAll of A	cells	one statement
 save of the page	cells	TestPage.Close
 code the stale Modify runs in	cells	the test method|a page action
-content of the None test	cells	empty|assignment|Commit only|temporary insert|read only|Codeunit.Run that writes|refused Modify|refused Insert|refused ModifyAll|refused DeleteAll of no row|refused LockTable and Get|Commit then refused Insert
+content of the None test	cells	empty|assignment|Commit only|temporary insert|read only|Codeunit.Run that writes|refused Modify|refused Insert|refused ModifyAll|refused DeleteAll of no row|refused LockTable and Get|Commit then refused Insert|LockTable only|LockTable and SetRange|LockTable and FindSet|UpdLock or RepeatableRead level with a read, SetRange, Reset or Init|FindSet(true)
 codeunit of the None test	cells	the same codeunit|the codeunit before
 None test before	cells	absent
 write of B after a None test	cells	Delete|Rename
-TestPermissions set on a method	cells	absent
+TestPermissions set on a method	no-shape	measured on the None test, the next test, both and neither: no value changes the answer, so the gate does not read it
 BC series after a refused write	cells	27|28|29
 who writes B	cells	AL code
 TransactionModel attribute of the test after a None test	no-shape	the gate reads the model of the test before, not an attribute of this one; the cell (accepted under Disabled) keeps main
