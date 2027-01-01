@@ -285,6 +285,18 @@ fn a_probe_that_is_not_recorded_still_counts_as_not_known() {
             &[SETTER, READER][..],
             true,
         ),
+        (
+            "it asks for a number sequence, and the numbers taken before it are not handed on",
+            "if NumberSequence.Exists('PROBESEQ') then Error('exists');",
+            &[SETTER, READER][..],
+            true,
+        ),
+        (
+            "what it reads is not known: it can run any codeunit",
+            "if S.GetFlag() = 'never' then Codeunit.Run(StrLen(S.GetFlag()));",
+            &[SETTER, READER][..],
+            true,
+        ),
     ];
     let mut wrong = vec![];
     for (what, more, probes, passes_in_order) in cases {
@@ -347,29 +359,49 @@ codeunit 50707 "Left State"
     SingleInstance = true;
     procedure Set() begin IsLeft := true; end;
     procedure Get(): Boolean begin exit(IsLeft); end;
-    var IsLeft: Boolean;
+    procedure SetOther() begin Other := true; end;
+    var IsLeft: Boolean; Other: Boolean;
 }
 codeunit 60699 "Unlisted State Writer"
 {
     Subtype = Test;
     TestPermissions = Disabled;
-    [Test] procedure Leaves() var S: Codeunit "Left State"; begin S.Set(); end;
+    [Test] procedure Leaves() var S: Codeunit "Left State"; begin {more} end;
 }
 "#;
 
-/// The run in BC's order also holds an unlisted codeunit that writes a global of a SingleInstance codeunit and leaves no
-/// row: the probe branches on that state and changes "Reached".
-#[test]
-fn a_probe_is_recorded_after_the_unlisted_codeunit_that_sets_single_instance_state_before_it() {
+/// `PROBE` after the unlisted writer with the body `writes`; the probe changes "Reached" when that writer called `Set`.
+fn after_unlisted_state(writes: &str) -> CorpusRuntime {
     let reads = "if LeftState.Get() then begin R.K := 'A'; R.Insert(); end;";
     let probe = PROBE.replace("{more}", reads).replace(
         "O: Record \"In Order\";\n",
         "O: Record \"In Order\"; LeftState: Codeunit \"Left State\"; R: Record \"Reached\";\n",
     );
-    let rt = run_source(probe + UNLISTED_STATE, listing(&[SETTER, READER]));
+    let rt = run_source(
+        probe + &UNLISTED_STATE.replace("{more}", writes),
+        listing(&[SETTER, READER]),
+    );
+    assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass, "{writes}");
+    rt
+}
+
+/// The run in BC's order also holds an unlisted codeunit that leaves no row and writes a global of a SingleInstance
+/// codeunit that the probe reads: the probe branches on that state and changes "Reached".
+#[test]
+fn a_probe_is_recorded_after_the_unlisted_writer_of_a_global_it_reads() {
+    let rt = after_unlisted_state("S.Set();");
     assert_eq!(outcome(&rt, 60699, "Leaves"), Outcome::Pass);
-    assert_eq!(outcome(&rt, READER, "ReadsTheFlag"), Outcome::Pass);
     assert!(refused(&rt, 60702, "ReadsReached"), "{:?}", rt.results());
+}
+
+/// It does not hold an unlisted codeunit that writes another global, also one of the same codeunit. This one is refused
+/// where it runs, and a probe after a refused codeunit has no record: with the record, "Reached" is known.
+#[test]
+fn an_unlisted_writer_of_a_global_the_probe_does_not_read_is_not_held() {
+    let rt = after_unlisted_state("S.SetOther(); Sleep(-1);");
+    assert_eq!(outcome(&rt, 60702, "ReadsReached"), Outcome::Pass);
+    let held = after_unlisted_state("S.Set(); Sleep(-1);");
+    assert!(refused(&held, 60702, "ReadsReached"), "{:?}", held.results());
 }
 
 /// The report has the outcome of an unlisted codeunit in the default order, once, also when it ran in BC's order before a
@@ -411,10 +443,11 @@ codeunit 60698 "Early Setter"
 }
 
 /// Under runner 130450: a listed codeunit meets the row and the isolated storage an unlisted OnRun before it left
-/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage), and the number an unlisted test before it took stays
-/// taken (corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
+/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage), and the number a listed test before it took stays
+/// taken (corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage): a codeunit whose tests only take numbers is held when
+/// it is listed (`writes-for`).
 #[test]
-fn a_listed_codeunit_runs_after_what_an_unlisted_onrun_and_unlisted_tests_left() {
+fn a_listed_codeunit_runs_after_what_an_unlisted_onrun_and_a_listed_number_taker_left() {
     const SOURCE: &str = r#"
 table 50700 "Left" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 50701 "Seeds"
@@ -449,7 +482,7 @@ codeunit 60702 "Listed Reader"
     begin N := NumberSequence.Next('PROBESEQ'); if N <> 2 then Error('number %1', N); end;
 }
 "#;
-    let rt = run_source(SOURCE.into(), listing(&[60702]));
+    let rt = run_source(SOURCE.into(), listing(&[60701, 60702]));
     assert_eq!(outcome(&rt, 60702, "ReadsTheRow"), Outcome::Pass);
     assert_eq!(outcome(&rt, 60702, "ReadsTheStorage"), Outcome::Pass);
     assert_eq!(outcome(&rt, 60702, "TakesTheSecond"), Outcome::Pass);

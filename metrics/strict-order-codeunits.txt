@@ -1,7 +1,8 @@
 # Corpus test codeunits that pin what carries from one test codeunit to the next on BC (ADR-066 amendment 12).
 # The corpus runs in AL Runner's default order (fresh SingleInstance state and the install baseline's
-# NumberSequence values per test codeunit). Each pass first runs these test codeunits, and the unlisted ones that
-# are known to leave something before them, with --strict-order, and the listed cases take that outcome. They must pass there; they get no not-passing line.
+# NumberSequence values per test codeunit). Each pass first runs these test codeunits, and the unlisted ones before
+# them that ADR-070 amendment 1 names, with --strict-order, and the listed cases take that outcome. They must pass
+# there; they get no not-passing line.
 # One codeunit citation token per line (ADR-065 amendment 2; --check-citations resolves it, a bump rewrites it).
 # Owner decision, 2026-11-09. A codeunit whose cases pass in both orders may not be listed (ADR-070 decision 5); the
 # run fails on it. The exception is a writer: list a codeunit that writes the state a listed reader reads (the P7

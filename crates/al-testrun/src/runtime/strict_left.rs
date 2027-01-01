@@ -1,7 +1,7 @@
 //! What the order probes of a corpus run changed in BC's order, for its default run (ADR-070 amendment 1).
 //!
 //! `CorpusRuntime::run_then_strict` runs the listed codeunits (`RunOptions::strict_after`) with `strict_order` first, each
-//! after the unlisted codeunits that can leave something before it ([`hold_probes`]). The walk records in
+//! after the unlisted codeunits before it that leave rows or write what it reads ([`hold_probes`]). The walk records in
 //! `ChainReport::strict_left` which tables each codeunit changed ([`StrictLeft::record`]). The default run gets the record
 //! of the listed ones (`RunOptions::strict_left`), and its walk asks it when one of them fails there
 //! ([`StrictLeft::bound`]). Only a corpus run lists codeunits, so every other run has an empty record.
@@ -19,26 +19,52 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub struct StrictLeft(BTreeMap<(usize, u32), (BTreeSet<u32>, HitBits)>);
 
-/// Whether the run in BC's order holds unit `u` for what it leaves to the codeunits after it: it runs under Disabled
-/// isolation, it has a [`Unit::carry`] (the rows, isolated storage or numbers its OnRun keeps, the numbers its tests
-/// take), or the known reach of its OnRun and tests writes a global of a SingleInstance codeunit or a number sequence
-/// (a unit of the hub leg has no carry). Reach that is not known, the work date, the language and bound subscribers do
-/// not count: the Limit of ADR-070 amendment 1.
-fn can_leave_something(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit) -> bool {
-    use super::written::{ReachIndex, state, union_reach_has};
-    u.isolation == TestIsolation::Disabled || u.carry.is_some() || {
-        let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-        let roots = super::handlers::unit_roots(lowered, u.oi, true);
-        let lasts = |&(o, _): &(usize, usize)| crate::login::single_instance(lowered, o);
-        union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
-            f.state_writes & state::NUMBER_SEQUENCE != 0 || f.globals_written.iter().any(lasts)
-        })
+/// Globals of SingleInstance codeunits (object, slot).
+type Globals = BTreeSet<(usize, usize)>;
+
+/// The globals of SingleInstance codeunits, which no isolation rolls back, that the OnRun and tests of `probe` read,
+/// without what only the subscribers of the database events read (the Limit of ADR-070 amendment 1). `None` when the run
+/// in BC's order cannot give `probe` its start: part of that reach is not known, or it uses a number sequence (the walk
+/// of the hub leg does not hand on the numbers its tests took). Then it gets no record ([`StrictLeft::record`]).
+fn known_reads(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, probe: &Unit) -> Option<Globals> {
+    use super::written::{ReachIndex, state, union_reach_facts_without_database_events};
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, probe.oi, true);
+    let mut facts = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
+    if facts.unknown.is_some() || (facts.state_reads | facts.state_writes) & state::NUMBER_SEQUENCE != 0 {
+        return None;
     }
+    facts
+        .globals_read
+        .retain(|g| crate::login::single_instance(lowered, g.0));
+    Some(facts.globals_read)
+}
+
+/// Whether unit `u` leaves rows or isolated storage to the codeunits after it: it runs under Disabled isolation, or its
+/// OnRun keeps what it writes ([`Unit::carry`]).
+fn leaves_rows(u: &Unit) -> bool {
+    u.isolation == TestIsolation::Disabled
+        || matches!(u.carry, Some(ChainWhy::OnRunWritesTable | ChainWhy::OnRunWritesState))
+}
+
+/// Whether the known reach of the OnRun and tests of unit `u` writes one of the globals `read`. Reach that is not known, the
+/// work date, the language and bound subscribers do not count: the Limit of ADR-070 amendment 1.
+fn writes_one_of(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit, read: &[&Globals]) -> bool {
+    use super::written::{ReachIndex, union_reach_has};
+    if read.iter().all(|globals| globals.is_empty()) {
+        return false;
+    }
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, u.oi, true);
+    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
+        read.iter().any(|globals| !globals.is_disjoint(&f.globals_written))
+    })
 }
 
 /// Keeps of a run in BC's order the `probes` (`RunOptions::strict_probes`: app, codeunit id) and the codeunits that run
-/// before one of them and can leave something ([`can_leave_something`]), also a `refused` one (suite, id, object, why),
-/// which says nothing about what it would have left. `None`: the run keeps every codeunit.
+/// before one of them and leave rows ([`leaves_rows`]) or write a global that a later probe which can get a record reads
+/// ([`known_reads`], [`writes_one_of`]), also a `refused` one (suite, id, object, why), which says nothing about what it would have
+/// left. `None`: the run keeps every codeunit.
 /// `in_program_order` turns the app numbers of `opts` into those of `lowered`.
 pub(super) fn hold_probes(
     units: &mut Vec<Unit>,
@@ -52,36 +78,53 @@ pub(super) fn hold_probes(
         return;
     };
     let is_probe = |oi: usize, id: u32| probes.contains(&(lowered.program.objects.heads()[oi].app as usize, id));
-    // The highest id of a probe per suite and leg (`true`: the hub leg).
-    let mut last: BTreeMap<(usize, bool), u32> = BTreeMap::new();
-    let places = (units.iter().map(|u| (u.si, u.hub_leg, u.id, u.oi)))
-        .chain(refused.iter().map(|(si, id, oi, _)| (*si, true, *id, *oi)));
-    for (si, hub_leg, id, _) in places.filter(|&(_, _, id, oi)| is_probe(oi, id)) {
-        let highest = last.entry((si, hub_leg)).or_insert(id);
-        *highest = id.max(*highest);
-    }
     // The order of `strict_walk.rs` `groups`: a suite's hub leg, then the codeunits runner 130450 runs, each by id.
-    let before_a_probe = |si: usize, hub_leg: bool, id: u32| {
-        last.get(&(si, hub_leg)).is_some_and(|highest| id < *highest) || (hub_leg && last.contains_key(&(si, false)))
-    };
+    let place = |u: &Unit| (u.si, !u.hub_leg, u.id);
+    // Each probe's place, with what it reads when it can get a record.
+    let mut places: Vec<((usize, bool, u32), Option<Globals>)> = (units.iter())
+        .filter(|u| is_probe(u.oi, u.id))
+        .map(|u| {
+            let recordable = u.isolation == TestIsolation::Disabled;
+            (place(u), recordable.then(|| known_reads(engine, lowered, u)).flatten())
+        })
+        .collect();
+    places.extend(
+        (refused.iter())
+            .filter(|(_, id, oi, _)| is_probe(*oi, *id))
+            .map(|(si, id, ..)| ((*si, false, *id), None)),
+    );
+    let after = |at: (usize, bool, u32)| places.iter().filter(move |(p, _)| p.0 == at.0 && at < *p);
     units.retain(|u| {
-        is_probe(u.oi, u.id) || (before_a_probe(u.si, u.hub_leg, u.id) && can_leave_something(engine, lowered, u))
+        is_probe(u.oi, u.id)
+            || after(place(u)).next().is_some() && {
+                let read: Vec<_> = after(place(u)).filter_map(|(_, reads)| reads.as_ref()).collect();
+                leaves_rows(u) || writes_one_of(engine, lowered, u, &read)
+            }
     });
-    refused.retain(|(si, id, oi, _)| is_probe(*oi, *id) || before_a_probe(*si, true, *id));
+    refused.retain(|(si, id, oi, _)| is_probe(*oi, *id) || after((*si, false, *id)).next().is_some());
 }
 
 impl StrictLeft {
     /// Records what unit `u` left in BC's order, when its run `r` measured all of it: it ran under Disabled isolation,
     /// each of its tests passed, none after a refused step, and it changed no isolated storage and no number sequence.
     /// `before`: what the codeunits before it left. When one of them was refused or did not end, the rows `u` met are not
-    /// BC's, and `u` is not recorded.
-    pub(super) fn record(&mut self, u: &Unit, r: &UnitResult, left: &Carried, before: Option<&Carried>) {
+    /// BC's, and `u` is not recorded. Nor is it when what it reads is not known ([`known_reads`]).
+    pub(super) fn record(
+        &mut self,
+        engine: &al_vm::Engine,
+        lowered: &al_sema::lower::Lowered,
+        u: &Unit,
+        r: &UnitResult,
+        left: &Carried,
+        before: Option<&Carried>,
+    ) {
         let (Ok(done), Some(changed)) = (&r.result, &left.changed) else {
             return;
         };
         let known_start = before.is_none_or(|b| b.unfinished.is_none());
         let all_passed = !done.0.is_empty() && done.0.iter().all(|(_, o)| *o == Outcome::Pass);
-        if known_start && all_passed && done.5.after_refused.is_empty() && left.storage.is_empty() {
+        let measured = known_start && all_passed && done.5.after_refused.is_empty() && left.storage.is_empty();
+        if measured && known_reads(engine, lowered, u).is_some() {
             let ids = (done.3.iter().flat_map(|(_, ids)| ids)).fold(HitBits::EMPTY, |bits, a| bits.with(*a));
             self.0.insert((u.si, u.id), (changed.clone(), ids));
         }

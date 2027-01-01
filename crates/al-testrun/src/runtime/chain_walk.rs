@@ -277,9 +277,8 @@ impl ChainWalk<'_> {
                     read_let = r.result.as_ref().is_ok_and(|done| done.5.read_let);
                     match left.as_mut() {
                         Some(l) if self.sequential => {
-                            report
-                                .strict_left
-                                .record(&units[k], &r, l, before.map(|(_, _, _, b)| b))
+                            let before = before.map(|(_, _, _, b)| b);
+                            report.strict_left.record(engine, lowered, &units[k], &r, l, before)
                         }
                         Some(l) => self.known.bound(&units[k], &r, l),
                         None => {}
