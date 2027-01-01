@@ -398,6 +398,46 @@ fn chained(id: &str, before: &str, first: Option<&str>, sibling: &str, more: &st
 /// The runner does not serve a company open that sleeps, and undoes the open that started its session.
 const NOT_SERVED: &str = "Sleep(1);";
 
+/// A whole codeunit that makes a sequence, and one with id `id` that only reads the opened row and fails.
+fn whole_and_reading(id: u32) -> String {
+    let whole = FIRST.replace("if R.IsEmpty() then;", "NumberSequence.Insert('PDL_FIRST');");
+    format!(
+        r#"{whole}
+codeunit {id} "Opened Namer"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure ReadsAndFails() var Opened: Record "Opened Row"; begin if Opened.IsEmpty() then; Error('reads'); end;
+}}
+"#
+    )
+}
+
+/// After a codeunit that stopped, what its sessions' company opens can change refuses the later readers where the other
+/// codeunits of the chain refused them before the reach of a partial one was bounded: the tables a partial one names, in
+/// either order, and the stores once one changed. Also what this run undid: BC's run of the open left it (BC 28.5,
+/// tests/neighbors/bump-partial-bound-stopped).
+#[test]
+fn what_the_open_of_a_stopped_codeunit_can_change_refuses_the_readers_a_partial_one_refused() {
+    for id in [51806, 51811] {
+        let more = format!("{}{STOPS}", whole_and_reading(id));
+        for o in [
+            opened_by("", &format!("{CHANGES} {NAMES}"), &more),
+            chained("N", "", None, NOT_SERVED, &more),
+        ] {
+            assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
+            for test in CHANGED_READERS {
+                not_run(&o, test);
+            }
+            assert_eq!(outcome(&o, "ReadsTheNamedRow"), &Outcome::Pass, "{id}: {o:?}");
+        }
+        // An open that can not write the table leaves it known.
+        let o = opened_by("", NAMES, &more);
+        assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{id}: {o:?}");
+    }
+}
+
 /// What an inner session's company open changed counts only while the open around it stands: an open that is undone gives
 /// the rows, the numbers and the keys back, so it refuses no later reader.
 #[test]
