@@ -558,13 +558,11 @@ pub struct PageState {
     /// The save of an unsaved edit before an action that runs a trigger refreshes this page: a part that keeps its line reads
     /// nothing then (`part_over_action_save.rs` `part_stays_over_action_save`).
     pub saving_before_action: bool,
-    /// The link the save before the running host action gave the part, when it is not the one its rows had, and the line it
-    /// held then (`part_over_action_save.rs` `part_stays_over_action_save`, `note_links_saved_before_action`); cleared as the
-    /// action ends.
+    /// What the save before the running host action did to the part, when it changed its link
+    /// (`part_over_action_save.rs` `part_stays_over_action_save`, `note_links_saved_before_action`); cleared as the action ends.
     pub link_saved_before_action: Option<super::part_over_action_save::LinkSaved>,
     /// The save before the running host action loaded nothing of this part (`part_over_action_save.rs`
-    /// `part_stays_over_action_save`). Cleared as the action ends; when it failed after the save changed the link, at the next
-    /// test call, which makes the load (`load_parts_skipped_over_save`).
+    /// `part_stays_over_action_save`). Cleared as the action ends.
     pub load_skipped_over_save: Option<SkippedLoad>,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).

@@ -15,6 +15,7 @@
 
 use super::part_host_update::{LineBeforeAction, UPDATE_IN_ACTION};
 use super::part_load::LoadAfter;
+use super::part_over_action_save::LinkSaved;
 use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::TxWriteKind;
@@ -271,8 +272,10 @@ impl Session {
                 continue;
             }
             let served = match self.link_changed(host, *control, child)? {
-                Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
-                    .is_some_and(|saved| same_link_filters(&saved.filters.iter().collect::<Vec<_>>(), &fresh)),
+                Some(fresh) => matches!(
+                    child.borrow().link_saved_before_action.as_ref(),
+                    Some(LinkSaved::NotLoaded(saved)) if same_link_filters(&saved.iter().collect::<Vec<_>>(), &fresh)
+                ),
                 None => {
                     let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().working_copy()));
                     self.line_after_action(host, &probe, held.blank)?.is_some()
@@ -314,8 +317,8 @@ impl Session {
     }
 
     /// The reload is one the cells hold: the host moved to another record, it runs an action whose save before it changed the
-    /// link of `child`, or it stayed and runs an action. That save itself loads the part as main does. An action that itself
-    /// changed the link lands the part too: cells X_* of corpus PR 3222, for the parts of their kind.
+    /// link of `child` and did not load it, or it stayed and runs an action. A save that loads the part does so as main does.
+    /// An action that itself changed the link lands the part too: cells X_* of corpus PR 3222, for the parts of their kind.
     pub(super) fn part_landing_measured(&self, host: &St, control: usize, child: &St, link_changed: bool) -> bool {
         let action = host.borrow().running_action.is_some();
         match link_changed {
@@ -372,8 +375,7 @@ impl Session {
         let parts = host.borrow().parts.clone();
         for (control, child) in &parts {
             // After a save that changed the link the part does not show the line BC reads here.
-            if Self::loaded_by_action_save(child)
-                || Self::stays_as_on_main(child)
+            if Self::stays_as_on_main(child)
                 || child.borrow().cursor != Cursor::Row
                 || self.part_held_line(host, *control, child)?.is_none()
             {

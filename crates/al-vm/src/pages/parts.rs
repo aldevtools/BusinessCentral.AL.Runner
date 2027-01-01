@@ -1249,9 +1249,9 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
-        let (held_line, link_moved_by_save) = self.part_line_to_land_from(host, control, child)?;
-        if let Some(held) = &held_line
-            && (self.part_stays_over_action_save(host, control, child, held)?
+        let held_line = self.part_line_to_land_from(host, control, child)?;
+        if held_line.is_some()
+            && (self.part_stays_over_action_save(host, control, child)?
                 || self.part_stays_over_host_move(host, control, child)?)
         {
             child.borrow_mut().landed_by_host = true;
@@ -1262,7 +1262,7 @@ impl Session {
         let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            same_link = !link_moved_by_save && Self::rows_have_link(&self.page_rec(child), &fresh, &fields);
+            same_link = Self::rows_have_link(&self.page_rec(child), &fresh, &fields);
             self.note_link_host_value(host, link, child);
             if self.part_keeps_same_link(host, child, &fresh, same_link)? {
                 return Ok(());
