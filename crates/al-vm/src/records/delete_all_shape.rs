@@ -229,7 +229,7 @@ fn load_list_measured(t: &TableDef, cursor: &RecordState, at_start: &RecordState
         );
         f.stored && text_or_code && f.id < 2_000_000_000 && !t.keys[0].contains(&p)
     };
-    let mut view = cursor.clone();
+    let mut view = cursor.working_copy();
     view.load.list = at_start.load.list.clone();
     !list.is_empty()
         && list.iter().all(|&p| text_or_code_field(p))

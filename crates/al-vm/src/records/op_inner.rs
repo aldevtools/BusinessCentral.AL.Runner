@@ -407,7 +407,7 @@ impl Session {
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
                 // (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert).
                 let insert_xrec = id_slot.map(|i| {
-                    let mut copy = rec.borrow().clone();
+                    let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::XRecSnapshot);
                     copy.fields[i] = before_ins.0.clone().unwrap_or(Value::Guid([0; 16]));
                     copy.load.write_mark = mark_at_call;
                     Rc::new(RefCell::new(copy))
@@ -1998,6 +1998,7 @@ impl Session {
                             self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
+                        self.mark_follows_rename(&t, rec, &old_pk)?;
                         self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)

@@ -233,7 +233,11 @@ impl Session {
     /// end of the variable's scope. The insert outside the filters at Close raises nothing (testpage/
     /// corpus:"LT AP TestPage Tests"/Ap02_OpenNew_NonKeyFilter_SetValue, `closed-row |typed|` outside `G7`), and so does the save
     /// of a filter change (misc FilterChangeSavesThePendingRow); this is only called for the insert of a SetValue.
-    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    ///
+    /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
+    /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
+    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`).
+    pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
         }
@@ -241,7 +245,7 @@ impl Session {
         if rec.borrow().filters.is_empty() {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -249,7 +253,12 @@ impl Session {
         ) {
             return Ok(());
         }
-        let shape = self.is_list_page(st) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
+        // A Card, Document or List an action opened with RunPageMode = Create raises the same error, and its control values,
+        // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
+        // Only while the filters are those the action and `SourceTableView` gave: no cell has one from OnOpenPage or the test.
+        let own_filters = |f: &Vec<_>| crate::records::same_filters(&rec.borrow().filters, f);
+        let by_create = setting_value && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
+        let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let plain_field = ctl.trigger("onvalidate").is_none()
@@ -266,11 +275,21 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.unpinned_state = Some("a list page after it inserted a new row outside its filters (not pinned)".into());
-            s.unpinned_close = true;
+            let why = if by_create {
+                super::runobject::OUTSIDE_VIEW_OF_CREATE
+            } else {
+                "a list page after it inserted a new row outside its filters (not pinned)"
+            };
+            s.unpinned_state = Some(why.into());
+            s.unpinned_close = !by_create;
         }
         if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, st)) {
             self.pages.scope_unpinned.push(st.clone());
+        }
+        if by_create {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            self.pages.set_value_insert_error = Some(view_filtered_error());
+            return Ok(());
         }
         Err(view_filtered_error())
     }
@@ -347,10 +366,7 @@ impl Session {
         writes: (i64, u64),
     ) -> Result<Signal, Signal> {
         self.swallowed_trigger_error(st, "OnInsertRecord", "SetValue", e, writes)?;
-        Ok(error_code(
-            format!("Validation error for Field: ,  Message = '{}'", e.message),
-            "TestValidation",
-        ))
+        Ok(unnamed_validation_error(&e.message))
     }
 
     /// An AL error of OnNewRecord on `New()`, or of OnModifyRecord when `Next()` saves the row, raises nothing on a card
@@ -486,7 +502,7 @@ impl Session {
     /// The stored row with `rec`'s primary key, whatever the view says.
     pub(super) fn stored_row(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let table = self.table(rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         let mut pk = table.primary_key(&rec.borrow().fields);
         self.ret_used = true;
@@ -806,7 +822,8 @@ impl Session {
             let mut s = st.borrow_mut();
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
-            (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+            let inserted = std::mem::take(&mut s.inserted_row_unsaved);
+            inserted || (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
         };
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
@@ -1258,6 +1275,7 @@ impl Session {
                     s.dirty = false;
                     s.cursor = Cursor::Row;
                 }
+                self.pages.trigger_inserted_row = true;
                 self.set_xrec(st);
             }
             return Ok(());
@@ -1361,6 +1379,10 @@ impl Session {
         if prev == Some(idx) {
             return Ok(());
         }
+        // An expression control is outside the key as well, in the shapes measured for it (decided on the focus before this).
+        let inserts = setting_value
+            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow);
+        let expression_inserts = inserts.then(|| self.refused_read(st, idx)).flatten();
         {
             let mut s = st.borrow_mut();
             s.focus = Some(idx);
@@ -1373,31 +1395,45 @@ impl Session {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"));
         let page = page_of(&engine, st);
-        let non_key = match page.controls[idx].binding {
+        let leaves_for_non_key = match page.controls[idx].binding {
             ir::Binding::Field(pos) => {
                 let table = self.page_rec(st).borrow().table as usize;
-                !engine.program.objects[table]
-                    .table
-                    .as_ref()
-                    .is_some_and(|t| t.keys[0].contains(&pos))
+                in_row
+                    && prev.is_some()
+                    && !delayed
+                    && !engine.program.objects[table]
+                        .table
+                        .as_ref()
+                        .is_some_and(|t| t.keys[0].contains(&pos))
             }
-            _ => false,
+            _ => expression_inserts.is_some(),
         };
         if st.borrow().draft
-            && in_row
-            && prev.is_some()
-            && !delayed
-            && non_key
+            && leaves_for_non_key
             && self
                 .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft(st)?;
-            self.inserted_outside_view(st, idx)?;
+            let writes = self.write_mark();
+            match (self.insert_draft(st), expression_inserts) {
+                (Err(Signal::Error(e)), Some(refusal)) => {
+                    return self.keep_failed_insert(st, e, self.write_mark() != writes, refusal);
+                }
+                (inserted, _) => inserted?,
+            }
+            self.inserted_outside_view(st, idx, setting_value)?;
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a failed insert of the new row raises from SetValue: it names no field.
+pub(in crate::pages) fn unnamed_validation_error(message: &str) -> Signal {
+    error_code(
+        format!("Validation error for Field: ,  Message = '{message}'"),
+        "TestValidation",
+    )
 }
 
 /// The error of an insert whose row the page cannot find in its view (corpus testpage/AoTests.al:467-487,

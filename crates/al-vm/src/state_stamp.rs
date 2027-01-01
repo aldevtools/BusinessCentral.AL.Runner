@@ -104,7 +104,7 @@ pub struct LeftStamp {
     state: StateStamp,
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
-    bindings: Vec<usize>,
+    pub(crate) bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
     random: RandomState,
@@ -571,7 +571,7 @@ impl Session {
         };
         let (a, b) = (rc.try_borrow().ok()?, f.try_borrow().ok()?);
         // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
-        let mut with_filters = b.clone();
+        let mut with_filters = b.working_copy();
         with_filters.filters = a.filters.clone();
         with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);

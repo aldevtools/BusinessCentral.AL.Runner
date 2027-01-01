@@ -25,6 +25,7 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod bulk_setup_ask;
 mod by_value;
 mod clientless;
 mod consistent_marks;
@@ -150,6 +151,8 @@ mod install_left;
 mod login_image;
 mod option_captions;
 mod page_held_bindings;
+mod partner_bindings;
+pub use partner_bindings::PartnerBindingPlace;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
@@ -1305,6 +1308,8 @@ pub struct Session {
     /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
     /// value does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: Option<bool>,
+    /// What the database events of a write over a filter group 1 set see (`group1_sessions/bulk.rs`).
+    pub(crate) event_writes: group1_sessions::EventWrites,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1513,11 +1518,7 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // The session of a run with test data works in the restored company.
-        let host = match &engine.test_data {
-            Some(td) => host.in_company(td.provider.company()),
-            None => host,
-        };
+        let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
@@ -1732,6 +1733,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: None,
+            event_writes: Default::default(),
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
@@ -1775,6 +1777,7 @@ impl Session {
         self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.report.init_language_set = false;
         self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
@@ -2617,7 +2620,9 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc.borrow().copy_as_unmeasured_variable();
+                    let mut st = rc
+                        .borrow()
+                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

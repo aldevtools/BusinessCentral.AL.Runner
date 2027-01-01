@@ -4,6 +4,10 @@ use super::*;
 use crate::state::ReportStart;
 
 impl al_builtins::format::FormatCtx for Session {
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let o = self.engine.program.objects.get(object as usize)?;
+        (o.kind == al_ir::ObjKind::Codeunit).then_some(o.id? as i32)
+    }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
@@ -23,6 +27,9 @@ impl al_builtins::format::FormatCtx for Session {
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
+        if self.report.init_language_set {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
         self.report
             .curr_report_language
             .or(self.report.run_language)
@@ -65,14 +72,17 @@ impl al_builtins::format::FormatCtx for Session {
             .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
             .filter(|&l| al_builtins::format::document_pair(l, region))
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    fn dutch_report_language(&self) -> bool {
-        self.report.curr_report_language == Some(2067)
+    fn measured_report_language(&self) -> Option<i32> {
+        let n = self.report.curr_report_language?;
+        let dutch = n == 2067
             && matches!(
                 self.report.report_preview_pinned.last(),
                 Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
-            )
+            );
+        (dutch || self.language_alone_served(n)).then_some(n)
+    }
+    fn report_columns_left_out(&self) -> bool {
+        Session::report_columns_left_out(self)
     }
     fn key_ref_fields(
         &self,
@@ -146,6 +156,10 @@ impl al_builtins::format::FormatCtx for Session {
                     && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
                     && !self.region_language_pinned_for(n) =>
             {
+                if self.language_alone_served(n) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                    return None;
+                }
                 Some(format!(
                     "after CurrReport.Language := {n} in a report not started by Run (the formats in that language are not built)"
                 ))
@@ -156,10 +170,16 @@ impl al_builtins::format::FormatCtx for Session {
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
     /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
-        match self.report.curr_report_language {
+        let language = self.language();
+        let pinned = match self.report.curr_report_language {
             Some(n) => self.region_language_pinned_for(n),
-            None => self.report.run_language.unwrap_or(self.global_language()) == 1033,
+            None => language == 1033,
+        };
+        if !pinned && self.language_in_region(language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+            return true;
         }
+        pinned
     }
     /// A read through Format or Evaluate takes the caption a translation file gives (ADR-053 step 2): refused only where
     /// that cannot be looked up.
@@ -361,7 +381,7 @@ impl al_builtins::native::Ctx for Session {
                     temporary: rc.borrow().temporary,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, false, args)?;
+                    s.held_options_into_record(&rc, None, args)?;
                     Session::record_validate_variant(s, &rc, args)
                 })
             }
@@ -1255,7 +1275,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
+                    s.held_options_into_record(&rc, call, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

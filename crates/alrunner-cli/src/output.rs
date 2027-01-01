@@ -432,16 +432,20 @@ impl<'a> From<&'a al_testrun::events::TestEvent> for RowOf<'a> {
 }
 
 /// The row of a test in `tests[]` of the `--output-json` document and the body of a `test` line of `al-runner serve`:
-/// [`json_row`], the stubs, the answered UI calls, the slept time, `flagged` and `ranAfterRefused` (ADR-083).
+/// [`json_row`], the stubs, the answered UI calls, the slept time, `flagged` with `assumptions`, and
+/// `ranAfterRefused` (ADR-083).
 pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     let mut row = json_row(r.codeunit, r.codeunit_name, r.test, r.outcome, r.call_stack, r.time);
     add_stubs(&mut row, r.stubs);
     crate::dev_endpoint_ui::add_json(&mut row, r.ui_answered);
     add_slept(&mut row, r.slept_ms);
     // A row of any outcome that ran through an unprobed assumption (additive: v2 readers ignore it); the matrix report
-    // shows a flagged pass as PASS* (ADR-052 3.6).
+    // shows a flagged pass as PASS* (ADR-052 3.6). `assumptions` names them as the JUnit property does (al-runner
+    // issue 12835): the same list, in the same order.
     if !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        row.insert("assumptions".into(), serde_json::json!(ids));
     }
     // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
     if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
@@ -1257,6 +1261,41 @@ pub(crate) mod tests {
             assert_eq!(doc["tests"][0]["flagged"], serde_json::json!(true), "{doc}");
             assert_eq!(doc["flagged"], serde_json::json!(0), "{doc}");
         }
+    }
+
+    /// Al-runner issue 12835: a flagged row of the `--output-json` document names the ids of the JUnit property
+    /// `assumptions`, in its order; a row without `flagged` has the same bytes as before the field.
+    #[test]
+    fn a_flagged_row_names_its_assumptions_as_junit_does() {
+        use al_testrun::assumptions::Assumption;
+        let mut one = r(1, "A", "T1", Outcome::Pass);
+        one.assumptions = vec![Assumption::VersionInheritsNearestMeasured];
+        let mut two = r(1, "A", "T2", Outcome::Fail("x".into()));
+        // Not in the order of the ids, so a sort would show.
+        two.assumptions = vec![
+            Assumption::TextDigitsToInteger,
+            Assumption::CodeCoverageSnapshotWhileLogging,
+        ];
+        let clean = r(1, "A", "T3", Outcome::Pass);
+        let doc: serde_json::Value = serde_json::from_str(&json(&[&one, &two, &clean], 1, 1.0)).unwrap();
+        assert_eq!(
+            doc["tests"][0]["assumptions"],
+            serde_json::json!(["version-inherits-nearest-measured"])
+        );
+        assert_eq!(
+            doc["tests"][1]["assumptions"],
+            serde_json::json!(["text-digits-to-integer", "code-coverage-snapshot-while-logging"])
+        );
+        let x = junit(&[&one, &two], None, 0.0, &|_, _| false, &[]);
+        assert!(x.contains("value=\"version-inherits-nearest-measured\""), "{x}");
+        assert!(
+            x.contains("value=\"text-digits-to-integer,code-coverage-snapshot-while-logging\""),
+            "{x}"
+        );
+        assert_eq!(
+            serde_json::to_string(&test_row(RowOf::from(&clean))).unwrap(),
+            r#"{"codeunit":1,"codeunitName":"A","method":"T3","name":"Codeunit1.T3","status":"pass"}"#
+        );
     }
 
     #[test]

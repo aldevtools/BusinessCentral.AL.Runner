@@ -132,7 +132,7 @@ fn subtract_level(have: u8, excluded: u8) -> Option<u8> {
 
 /// A copy of `rec` to calculate FlowFields on for a page: a temporary source's too reads the counted table.
 pub(crate) fn calc_probe(rec: &crate::records::Rec) -> crate::records::Rec {
-    let mut p = rec.borrow().clone();
+    let mut p = rec.borrow().working_copy();
     p.temporary = false;
     p.auto_calc.clear();
     std::rc::Rc::new(std::cell::RefCell::new(p))

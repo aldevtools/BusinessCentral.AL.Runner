@@ -12,6 +12,7 @@ use crate::key_enabled::KeyUse;
 use al_builtins::date_filter_forms::datetime_rejected as dt_rejected;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
+use al_builtins::marks::Transfer;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -88,7 +89,8 @@ mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
-    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    ByValueCall, EventArg, EventPublisher, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation,
+    primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -869,7 +871,7 @@ impl Session {
 
     /// A record handle holding `fields` and otherwise `rec`'s state: an `xRec`.
     pub(crate) fn xrec_handle(rec: &Rec, fields: Vec<Value>) -> Rec {
-        let mut st = state_with_fields(rec, fields.into());
+        let mut st = state_with_fields(rec, fields.into(), Transfer::XRecSnapshot);
         // The variable's xRec keeps its globals from one operation to the next (ADR-021).
         st.globals = rec.borrow().globals.xrec();
         Rc::new(RefCell::new(st))
@@ -1597,7 +1599,7 @@ impl Session {
                 // corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals, XRecPlainProc_*).
                 let table = rec.borrow().table as usize;
                 let fields = self.initial_fields(table);
-                let mut st = state_with_fields(&rec, fields);
+                let mut st = state_with_fields(&rec, fields, Transfer::XRecSnapshot);
                 st.globals = rec.borrow().globals.xrec();
                 // The blank xRec of a record that a partial fetch filled loads nothing from the row: every field reads empty, the
                 // key too (corpus:"XL XRec Unloaded Tests" PartialGet_XRecFields_ReadInTableMethod,
@@ -1804,7 +1806,7 @@ impl Session {
             }
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if !Self::mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if !self.mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1828,7 +1830,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if !Self::mark_passes(rec, t, row)? {
+        if !self.mark_passes(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1847,13 +1849,14 @@ impl Session {
 
     /// Whether MarkedOnly lets `rec` see `row`: it is off, or the row is marked. A mark whose key does not compare with
     /// the row's refuses (al-runner issue 7644).
-    pub(crate) fn mark_passes(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn mark_passes(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         if !rec.borrow().marked_only {
             return Ok(true);
         }
         let pk = t.primary_key(row);
         for m in &rec.borrow().marks {
             if ops::compare_keys(m, &pk)? {
+                self.note_renamed_mark(t.object, &pk)?;
                 return Ok(true);
             }
         }
@@ -2398,9 +2401,18 @@ impl Session {
         args: &mut [Value],
         why: &'static str,
     ) -> Result<Value, Signal> {
+        // A copy taken in OnOpenPage counts and gets every row too, and reads its RecordId (corpus PR 3140, "LT RCV Tests"
+        // `copy id=LT RCV Row: First,"" filters= count=5 get A1=Yes`).
+        let in_open = why == RUN_PAGE_LINK_OPEN_COPY && self.pages.action_open.is_some();
+        if in_open && matches!(method, RecordOp::Count | RecordOp::Get | RecordOp::RecordId) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
+        }
         let runs = match method {
             RecordOp::GetFilters => rec.borrow().filters.is_empty(),
-            RecordOp::Count | RecordOp::Get => why == RUN_PAGE_LINK_COPY && rec.borrow().filters.is_empty(),
+            RecordOp::Count | RecordOp::Get => {
+                (why == RUN_PAGE_LINK_COPY || in_open) && rec.borrow().filters.is_empty()
+            }
+            RecordOp::RecordId => in_open,
             RecordOp::FieldNo
             | RecordOp::IsTemporary
             | RecordOp::TableName

@@ -1,0 +1,58 @@
+# axis	value	cell
+binding	report variable	corpus-pr3134:"LT RqM Tests"/G01Text
+binding	record field	corpus-pr3134:"LT RqM Tests"/R01Text
+binding	array element	corpus-pr3134:"LT RqM Tests"/A01Text
+binding	requestpage variable	corpus-pr3134:"LT RqM Tests"/S01Text
+binding	reportextension variable	corpus-pr3134:"LT RqM Tests"/X01Text
+type	Text	corpus-pr3134:"LT RqM Tests"/S01Text
+type	Code	corpus-pr3134:"LT RqM Tests"/S02Code
+type	Integer	corpus-pr3134:"LT RqM Tests"/S03Integer
+type	BigInteger	corpus-pr3134:"LT RqM Tests"/S04BigInteger
+type	Decimal	corpus-pr3134:"LT RqM Tests"/S05Decimal
+type	Boolean	corpus-pr3134:"LT RqM Tests"/S06Boolean
+type	Date	corpus-pr3134:"LT RqM Tests"/S07Date
+type	Time	corpus-pr3134:"LT RqM Tests"/S08Time
+type	DateTime	corpus-pr3134:"LT RqM Tests"/S09DateTime
+type	Duration	corpus-pr3134:"LT RqM Tests"/S10Duration
+type	Guid	corpus-pr3134:"LT RqM Tests"/S11Guid
+type	DateFormula	corpus-pr3134:"LT RqM Tests"/S12DateFormula
+type	Option	corpus-pr3134:"LT RqM Tests"/S13Option
+type	Enum	corpus-pr3134:"LT RqM Tests"/S14Enum
+enum entry	enum value	corpus-pr3134:"LT RqM Tests"/E1EnumValue
+enum entry	integer	corpus-pr3134:"LT RqM Tests"/E2Integer
+enum entry	variant name	corpus-pr3134:"LT RqM Tests"/E3VariantName
+enum entry	variant enum	corpus-pr3134:"LT RqM Tests"/E4VariantEnum
+enum entry	caption	corpus-pr3134:"LT RqM Tests"/E5Caption
+enum entry	name unlike caption	corpus-pr3134:"LT RqM Tests"/E6Name
+enum entry	unknown	corpus-pr3134:"LT RqM Tests"/E7Unknown
+group	in group	corpus-pr3134:"LT RqM Tests"/S03Integer
+group	none	corpus-pr3134:"LT RqM Tests"/M1Shapes
+OnValidate	present	corpus-pr3134:"LT RqM Tests"/S03Integer
+OnValidate	absent	corpus-pr3134:"LT RqM Tests"/M1Shapes
+record	normal	corpus-pr3134:"LT RqM Tests"/R03Integer
+record	temporary	corpus-pr3134:"LT RqM Tests"/M1Shapes
+table field OnValidate	present	corpus-pr3134:"LT RqM Tests"/M2TableOnValidate
+SaveValues	false	corpus-pr3134:"LT RqM Tests"/S03Integer
+SaveValues	true	corpus-pr3134:"LT RqM Tests"/M3SaveValues
+object	report	corpus-pr3134:"LT RqM Tests"/G01Text
+object	xmlport	NOT MEASURED not probed
+ProcessingOnly	true	corpus-pr3134:"LT RqM Tests"/G01Text
+source table on request page	none	corpus-pr3134:"LT RqM Tests"/G01Text
+table field OnValidate	absent	corpus-pr3134:"LT RqM Tests"/R03Integer
+property	ApplicationArea	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithCaption
+property	Caption	corpus-pr3134:"LT PQ Source Tests"/ControlCaptionOnRecordFieldActs
+property	OptionCaption	corpus-pr3134:"LT PQ Source Tests"/ControlOptionCaptionOnRecordFieldActs
+property	ToolTip	corpus-pr3134:"LT PQ Source Tests"/CodeArrayElementWithToolTip
+property	OnLookup	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithOnLookup
+Editable	true	corpus-pr3134:"LT PQ Source Tests"/CodeRecordFieldWithEditable
+Editable	false	NOT MEASURED no cell has Editable = false
+Visible	true	corpus-pr3134:"LT PQ Source Tests"/CodeReportVariableWithVisible
+Visible	false	NOT MEASURED no cell has Visible = false
+# Round 3 cells of review round 2: standalone app on a local BC (28 series). Their tests ("LT PQ Deco Tests", "LT PQ Format Tests", "LT PQ Kept Tests", commit eee7494e2) are in corpus PR 3134; its CI has not run them yet.
+# Letter case, Code control (request_code_keeps_case), cells G R A: AssertEquals('abc') on 'ABC' fails and SetValue('xyz') reads
+# 'XYZ' for plain, Editable = false (control, group, page, modify), Enabled = false (control, group), modify Caption,
+# modify OnBeforeValidate and OnAfterValidate. Visible = false (control, group, modify): every access is TestFieldNotFound.
+# The rows "Editable false" and "Visible false" above stay NOT MEASURED for the types of request_control_open.
+# AutoFormat, record field control over a Decimal (value 1.23456): table AutoFormatType 1, 2, 10, with or without
+# AutoFormatExpression, shows 1.23 (the table field's AutoFormat does not act). Control AutoFormatType 2 shows 1.23456,
+# control type 10 '<Precision,3:3><Standard Format,0>' shows 1.235.

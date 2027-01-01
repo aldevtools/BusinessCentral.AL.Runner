@@ -100,6 +100,7 @@ const PURE_SYSTEM: &[&str] = &[
     "DWY2Date",
     "Evaluate",
     "EvaluateBooleanVariable",
+    "EvaluateEnumTarget",
     "EvaluateNumber",
     "EvaluateOtherNumber",
     "Format",
@@ -655,7 +656,8 @@ impl Walk<'_> {
             }
             Expr::ThisInstance => Ok(()),
             Expr::Refused(_) => Err("refuses when it runs".into()),
-            Expr::Fail { .. } | Expr::ControlAddInCall { .. } => Ok(()),
+            Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a)),
             Expr::BaseInstance => Err("uses the base page or report".into()),
             Expr::EnumImpl { .. } => Err("creates the codeunit an enum value implements".into()),
             Expr::Control { .. } => Err("reads a control of a test page".into()),

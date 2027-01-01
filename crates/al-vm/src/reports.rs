@@ -22,6 +22,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
+use column_source_error::SourceError;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -174,29 +175,10 @@ impl Session {
             // positive is not pinned. A language nobody set reads as the session's, 1033. The runtime's culture
             // is fixed (en-US): the language is kept and changes no formatting (dates and decimals read
             // the same after 1031, ibid.).
-            // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
-            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
-            ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
-                let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
-                match args.first() {
-                    None => {
-                        let set = self.report.variable_culture[i].language;
-                        Ok(Value::Integer(set.unwrap_or(self.global_language())))
-                    }
-                    Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
-                        "Invalid language ID supplied: 0.",
-                        "Argument",
-                    )),
-                    Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                        self.report.variable_culture[i].language = Some(*n);
-                        Ok(Value::Null)
-                    }
-                    Some(other) => unsupported(format!(
-                        "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
-                        other.describe()
-                    )),
-                }
+            // `Language` of a report variable outside a run is kept with the variable.
+            ids::REPORT_LANGUAGE_1 if self.language_variable(&receiver, args).is_some() => {
+                let inst = self.language_variable(&receiver, args).expect("checked");
+                self.report_variable_language(Value::Codeunit(inst), args)
             }
             ids::REPORT_LANGUAGE_1 => match args.first() {
                 Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
@@ -204,8 +186,9 @@ impl Session {
                     "Argument",
                 )),
                 Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                    self.report.curr_report_language = Some(*n);
-                    self.saveas_language_set(*n, &running)?;
+                    if self.set_report_language(*n, &running) {
+                        self.saveas_language_set(*n, &running)?;
+                    }
                     Ok(Value::Null)
                 }
                 // Only 99999 is pinned as an unsupported language (corpus:"LT PnC Report Language"/Language_Invalid);
@@ -225,12 +208,7 @@ impl Session {
                 Some(Value::Integer(n)) => unsupported(format!(
                     "CurrReport.Language set to {n} after a language was set: whether a negative language keeps it is not pinned (docs/probes-needed.md)"
                 )),
-                None => Ok(Value::Integer(
-                    self.report
-                        .curr_report_language
-                        .or(self.report.run_language)
-                        .unwrap_or(self.global_language()),
-                )),
+                None => Ok(Value::Integer(al_builtins::format::FormatCtx::language(self))),
                 Some(other) => unsupported(format!("CurrReport.Language with {}", other.describe())),
             },
             // The kind a report names with `DefaultLayout`, else the kind of the layout `DefaultRenderingLayout` picks, else RDLC;
@@ -403,17 +381,11 @@ impl Session {
             // not pinned there.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
+                let region = self.variable_region_entry(&inst)?;
                 match args.first() {
-                    None => Ok(Value::Text(
-                        self.report.variable_culture[i]
-                            .region
-                            .clone()
-                            .unwrap_or_default()
-                            .into(),
-                    )),
+                    None => Ok(Value::Text(region.clone().unwrap_or_default().into())),
                     Some(Value::Text(t) | Value::Code(t)) if t.as_str() == "de-DE" => {
-                        self.report.variable_culture[i].region = Some(t.to_string());
+                        *region = Some(t.to_string());
                         Ok(Value::Null)
                     }
                     Some(other) => unsupported(format!(
@@ -498,8 +470,7 @@ impl Session {
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
                         // variable reset: the next Execute runs OnInitReport again
-                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
-                        // trigger raises is not pinned and leaves the variable as it is.
+                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute).
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
                                 self.report_clear(&inst)?;
@@ -878,9 +849,7 @@ impl Session {
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
         // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
         // `init`; corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset for the builtins).
-        if std::mem::take(&mut inst.borrow_mut().rerun) {
-            inst.borrow_mut().initialized = false;
-        }
+        self.start_again(inst);
         if inst.borrow().initialized {
             return Ok(());
         }
@@ -948,7 +917,10 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
+        // The language OnInitReport sets belongs to the instance, never to the caller.
+        let caller_language = self.report.curr_report_language;
         let r = self.call(object, on_init, inst.clone(), Vec::new());
+        self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
@@ -1097,6 +1069,7 @@ impl Session {
         kind: TrigKind,
     ) -> Result<Option<Flow>, Signal> {
         let saved = self.report.report_trigger.replace((self.depth + 1, kind));
+        self.late_rows_saw_code();
         self.report.report_flow = None;
         let owner = self.enter_trigger(&inst);
         let r = self.call(object, routine, inst, Vec::new());
@@ -1323,14 +1296,7 @@ impl Session {
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
         self.report.print_only_if_detail = false;
-        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
-        if let Some((_, language, region)) = self.variable_culture_of(inst) {
-            if language.is_some() || region.is_some() {
-                return unsupported(
-                    "Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveAs is pinned)",
-                );
-            }
-        }
+        let variable_language = self.run_variable_language(inst)?;
         let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
@@ -1341,7 +1307,6 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.begin_report_language();
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -1354,6 +1319,8 @@ impl Session {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
         }
+        let run_language = variable_language.or(self.report.run_language);
+        let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
         // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
@@ -1720,6 +1687,9 @@ impl Session {
                 }
             }
         }
+        if let Some(ds) = self.report.dataset.as_mut().filter(|_| run.dataset) {
+            ds.before_items = false;
+        }
         self.note_report_management_state(schema)?;
         run.past_pre_report.set(true);
         for (rec, view, whole) in kept {
@@ -1899,7 +1869,9 @@ impl Session {
                 let in_last = carries && children.last().is_some_and(|&c| !run.item(c).columns.is_empty());
                 for (n, &child) in children.iter().enumerate() {
                     let owed = (in_last && n + 1 == children.len()).then_some(before);
-                    if self.report_item(run, child, Some(rec.clone()), &inside, owed)? {
+                    let quit = self.report_item(run, child, Some(rec.clone()), &inside, owed)?;
+                    self.write_late_rows(run)?;
+                    if quit {
                         return Ok(true);
                     }
                 }
@@ -1934,6 +1906,10 @@ impl Session {
         // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
         if let Some(before) = parent_uncarried {
             self.count_uncarried_row(run, before)?;
+        }
+        // A child data item that found no record ends before its `OnPostDataItem` (`late_columns`).
+        if matches!(dataset_mark, Some((_, false))) {
+            self.write_late_rows(run)?;
         }
         self.modify_triggers(run, r, &modifies, ModifyTrigger::BeforePost)?;
         if let Some(t) = item.on_post {
@@ -2426,48 +2402,28 @@ impl Session {
         // 854-930, writer RB). Pinned: en-US; GlobalLanguage 1031 (:870); Language := 1031 on the variable (:893); FormatRegion :=
         // 'de-DE' on the variable (:912). The language changes the dataset's language and Format, not the column values; the
         // region changes both. Every other combination is refused.
-        let (variable_language, variable_region) = match self.variable_culture_of(&inst) {
-            Some((i, language, region)) => {
-                if language.is_some() || region.is_some() {
-                    self.report.variable_culture[i].spent = true;
-                }
-                (language, region)
-            }
-            None => (None, None),
-        };
-        let language = variable_language.unwrap_or(self.global_language());
-        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
-        // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
-        // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
-        // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
-        // made (`al_builtins::format::Region`).
-        let region = match schema.report().format_region.as_deref() {
-            None => None,
-            Some(r) if format == "Xml" && al_builtins::format::Region::parse(r).is_some() => {
-                Some((r.to_string(), al_builtins::format::Region::parse(r).expect("checked")))
-            }
-            Some(r) => {
-                return unsupported(format!(
-                    "Report.SaveAs of \"{}\" as {format} with FormatRegion = '{r}' (only the Xml dataset of de-DE, en-GB, fr-FR, ja-JP, zz-ZZ, da-DK, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE and nb-NO is pinned)",
-                    schema.name()
-                ));
-            }
-        };
-        let region = region.or_else(|| {
-            variable_region.as_deref().map(|r| {
-                (
-                    r.to_string(),
-                    al_builtins::format::Region::parse(r).expect("de-DE is a region"),
-                )
-            })
-        });
+        let (variable_language, variable_region) = self.save_variable_culture(&inst)?;
+        let session = self.global_language();
+        let language = variable_language.unwrap_or(session);
+        // The OnInitReport of a variable ran before; that of a static SaveAs runs here, so that one gate decides after both.
         let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-        let quit = match at {
-            0 => quit,
-            _ => match self.static_save_init(&inst, &failed)? {
-                Ok(quit) => quit,
-                Err(answer) => return Ok(answer),
-            },
+        let init = match at {
+            0 => Ok(Ok(quit)),
+            _ => self.static_save_init(&inst, &failed),
+        };
+        let saved = (format.as_str(), custom.is_some());
+        let start = (session, matches!(init, Ok(Ok(false))));
+        let served_over_refusal = self.save_culture_refusals(
+            (&inst, &schema),
+            saved,
+            variable_language,
+            variable_region.as_deref(),
+            start,
+        )?;
+        let region = property_gates::save_region(&schema, &format, variable_region.as_deref())?;
+        let quit = match init? {
+            Ok(quit) => quit,
+            Err(answer) => return Ok(answer),
         };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
@@ -2492,6 +2448,16 @@ impl Session {
         let mut fresh = Dataset::for_report_save(kind, &format, region.clone(), language);
         let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
         fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
+        let surrounding = self
+            .surrounding_report_language(&inst, variable_language)
+            .filter(|_| at == 0);
+        self.start_dataset_language(
+            &mut fresh,
+            &inst,
+            (variable_language, surrounding, session),
+            served_over_refusal,
+        );
+        fresh.before_items = at == 0;
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -2509,8 +2475,8 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.begin_report_language();
-        let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
+        let around = variable_language.or(surrounding);
+        let outer_language = self.begin_report_language(&inst, around, variable_language.is_some());
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         self.attach_document(custom.is_none(), &target, &output, save_call, plain, document_ready);
@@ -2519,7 +2485,6 @@ impl Session {
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
-        self.report.run_language = outer_run_language;
         self.end_report_language(outer_language);
         self.report.variable_region = outer_variable_region;
         self.report.report_preview_pinned.pop();
@@ -2540,7 +2505,7 @@ impl Session {
                 self.false_or_raise(e, result_used)
             }
             Ok(true) => {
-                let header = self.dataset_header(&schema)?;
+                let header = self.dataset_header(&schema, written.as_ref())?;
                 let late = written.as_ref().is_some_and(dataset::Dataset::raises_after_run);
                 let (bytes, rows, kinds) = written.expect("a SaveAs run has a dataset").finish_counted(&header)?;
                 if let Some(layout) = custom {
@@ -2782,7 +2747,7 @@ impl Session {
                 ));
             };
             let base = self.base_item_record(inst, &items[at])?;
-            let copy: Rec = Rc::new(RefCell::new(base.borrow().clone()));
+            let copy: Rec = Rc::new(RefCell::new(base.borrow().working_copy()));
             self.apply_parameter_view(&copy, &view)?;
             given.push((at, copy));
         }
@@ -3222,52 +3187,6 @@ impl Session {
         Ok(out)
     }
 
-    /// Opens the `DataItem` element of the current row of item `r` with its columns, evaluated now:
-    /// after `OnAfterGetRecord` and before the nested items.
-    fn dataset_begin(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
-        let item = run.item(r);
-        let name = Self::dataset_item_name(run, r)?;
-        let (owner, object) = run.owner(r);
-        let owner = owner.clone();
-        let table = rec.borrow().table as usize;
-        let mut columns = Vec::new();
-        for c in &item.columns {
-            columns.push(self.dataset_column(c, &owner, object, table, rec)?);
-        }
-        for (k, add) in run.item_additions(r) {
-            let (ext_inst, e) = &run.exts[k];
-            for c in &add.columns {
-                columns.push(self.dataset_column(c, ext_inst, *e, table, rec)?);
-            }
-        }
-        // From BC 28 each DataItem names its table and a GUID that differs per element
-        // (corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_IsAbsentOrAPairOfTableIdAndGuid, corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion, `#if BC28PLUS`). Whether the GUID is the
-        // record's SystemId is not pinned; the record's own is used, which is distinct per row.
-        let identity = if al_version::gate_on(
-            self.engine.target.as_ref(),
-            al_version::Gate::ReportSaveAsDataItemIdentity,
-        ) {
-            Some(self.dataset_identity(rec)?)
-        } else {
-            None
-        };
-        // An item that declares nested items writes its `DataItems` element even when no row reaches them
-        // (corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows, Rows_ParentsWithChildRowsAndSiblingItem).
-        let declares_children = match r {
-            ItemRef::Base(i) => run.report().items.iter().any(|it| it.parent == Some(i)),
-            ItemRef::Added(..) => false,
-        };
-        let has_children = !run.children(r).is_empty();
-        self.report.dataset.as_mut().expect("a SaveAs run has a dataset").begin(
-            &name,
-            identity.as_ref().map(|(t, g)| (*t, g.as_str())),
-            &columns,
-            declares_children,
-            has_children,
-        );
-        Ok(())
-    }
-
     /// The Labels block of every data item, nested ones too, is written even when no row reaches the column
     /// (corpus:"Probe SaveAs Column Details"/LabelsAreWrittenForAnEmptyDataItem,
     /// corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll, corpus:"PT SaveAs Empty Probe"/SaveAs_NoRowAtAll_ExactLines
@@ -3292,7 +3211,9 @@ impl Session {
                 push(label, &mut labels);
             }
         }
-        labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
+        let base = schema.report();
+        let declared = self.dataset_report_labels(schema, schema.object, &base.labels);
+        labels.extend(declared.into_iter().map(|l| (l, false)));
         let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
@@ -3306,7 +3227,8 @@ impl Session {
             for label in captions {
                 push(label, &mut labels);
             }
-            labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
+            let declared = self.dataset_report_labels(schema, e, &x.labels);
+            labels.extend(declared.into_iter().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
         if contributing > 1 && !one_label_each {
@@ -3325,7 +3247,7 @@ impl Session {
     }
 
     /// The `<Name>Caption` labels of the IncludeCaption columns among `columns`, in their order.
-    fn caption_labels(&self, columns: &[ir::ReportColumn]) -> Vec<(String, String)> {
+    fn caption_labels(&mut self, columns: &[ir::ReportColumn]) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for c in columns.iter().filter(|c| c.include_caption && c.unsupported.is_none()) {
             let Some(t) = c
@@ -3338,7 +3260,7 @@ impl Session {
             let (Some(pos), Ok(name)) = (c.caption_field, dataset::dataset_name(&c.name)) else {
                 continue;
             };
-            out.push((format!("{name}Caption"), self.field_caption(&t, pos)));
+            out.push((format!("{name}Caption"), self.dataset_field_caption(&t, pos)));
         }
         out
     }
@@ -3377,6 +3299,7 @@ impl Session {
         object: usize,
         table: usize,
         rec: &Rec,
+        errors_measured: bool,
     ) -> Result<Column, Signal> {
         let name = dataset::dataset_name(&c.name)?;
         if let Some(why) = c.unsupported.as_ref().or(c.value_unsupported.as_ref()) {
@@ -3387,7 +3310,10 @@ impl Session {
         // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
         // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, c.source_calls_procedure, e)),
+            Err(Signal::Error(e)) => {
+                let source = SourceError::of(c, errors_measured);
+                return Err(self.column_source_error(c, &name, source, e));
+            }
             r => r?,
         };
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
@@ -3406,7 +3332,7 @@ impl Session {
                     c.name
                 ));
             };
-            let label = (format!("{name}Caption"), self.field_caption(&ct, pos));
+            let label = (format!("{name}Caption"), self.dataset_field_caption(&ct, pos));
             let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
             if !ds.labels.contains(&label) {
                 ds.labels.push(label);
@@ -3421,11 +3347,11 @@ impl Session {
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
         // (corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031); an Option or Enum column is not pinned there.
         // An Option column of a German session shows the DEU caption (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage); in a
-        // language only the report has (its variable or a trigger set it) that is not pinned.
+        // language only the report has (its variable or a trigger set it) and in another session language that is not pinned.
         let report_language = self.report.curr_report_language.or(self.report.run_language);
         if let Some(l) = self.report.dataset.as_ref().and_then(|d| d.language.clone()) {
             if matches!(value, Value::Option(..) | Value::Enum(..))
-                && report_language.is_some_and(|r| r != self.global_language())
+                && report_language.map_or(l != "de-DE", |r| r != self.global_language())
             {
                 return unsupported(format!(
                     "report column {} holds {} in a dataset in {l} (not pinned)",
@@ -3525,7 +3451,7 @@ impl Session {
                             if !enum_field && name == caption {
                                 schema_type = Some("xs:string");
                             }
-                            dataset::escape(caption)?
+                            Dataset::escape_caption(self.report.dataset.as_ref(), caption)?
                         }
                         None => n.to_string(),
                     },
@@ -3533,7 +3459,8 @@ impl Session {
                 }
             }
             Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
-                dataset::escape(&al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?)?
+                let shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                Dataset::escape_caption(self.report.dataset.as_ref(), &shown)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,
             // An empty Media or MediaSet field is an empty element (corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText); one with content holds a
@@ -3600,6 +3527,7 @@ pub(crate) mod end_of_run;
 mod execute_args;
 use execute_args::RefCall;
 pub(crate) use execute_args::UnshownStart;
+pub(crate) mod dataset_language;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]
@@ -3629,3 +3557,4 @@ use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 
 mod explicit_parent_link;
+pub(crate) mod late_columns;

@@ -90,8 +90,8 @@ impl Session {
 
     /// A List over a temporary table that a test opens on a row other than the first of the view, after the rows from it on
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
-    /// false`, no SourceTableView, tree repeater, part, page extension or event subscriber, OpenView, OnAfterGetRecord that
-    /// sets neither Rec nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
+    /// false`, no SourceTableView but a `sorting` alone (that and a by-value Rec hand-on only with OnFindRecord), no tree repeater, part, page extension or event subscriber, OpenView,
+    /// OnAfterGetRecord that sets neither Rec (a by-value hand-on to a codeunit procedure that only reads fields is no set) nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.
     /// `SourceTableTemporary = true`, and an OnFindRecord only as `find_record_answers_as_find` reads it.
     pub(super) fn temp_list_opens_from_rec(&mut self, st: &St) -> bool {
         let object = st.borrow().object as usize;
@@ -102,17 +102,16 @@ impl Session {
             && self.page_property_is(st, "editable", "false")
             && self.page_property_is(st, "sourcetabletemporary", "true")
             && (!self.declares(st, "onfindrecord") || self.find_record_answers_as_find(st))
-            && !self.engine().program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            && self.source_table_view_only_sorts_by_primary_key(st)
             && self.unextended_unsubscribed(st)
             && self.declares(st, "onopenpage")
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onnextrecord")
             && !self.declares(st, "onaftergetcurrrecord")
             && !self.has_tree_repeater(st)
-            && !self.row_trigger_sets_rec_or_header_value(st);
+            && !self.row_trigger_sets(st, true)
+            && (self.declares(st, "onfindrecord")
+                || (!self.page_has_source_table_view(object) && !self.row_trigger_sets_rec_or_header_value(st)));
         let rec = self.page_rec(st);
         let r = rec.borrow();
         page && r.temporary && r.filters.is_empty() && Self::primary_key_view(&r)
@@ -145,12 +144,16 @@ impl Session {
         end_reached: bool,
     ) -> Result<(), Signal> {
         assume(Assumption::TempListOpensFromRec);
+        let object = st.borrow().object as usize;
+        if self.page_has_source_table_view(object) || self.row_trigger_sets_rec_or_header_value(st) {
+            assume(Assumption::TestfilterFindTempListViewOrRecCopy);
+        }
         let rec = self.page_rec(st);
         // A forward read that fills a block may still end on the last row of the view (the probe's
         // `*_25Rows_RecOnRow6_LastThenPrevious`: Last() reads nothing).
         let mut below = !end_reached;
         if below && let Some(last) = forward.last() {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().fields = last.stored.clone().into();
             self.ret_used = true;
             let mut steps = [Value::Integer(1)];
@@ -185,7 +188,8 @@ impl Session {
         above.extend(forward);
         let mut s = st.borrow_mut();
         s.window.set_rows(above);
-        s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
+        // From row 1 the window is one block, with rows left below (the probe's `*_45Rows_RecOnRow1_*`).
+        s.moved_rec_open_partial = (below || s.window.holds_over_a_load()).then_some(UnreadEdges {
             above: top_unread,
             below,
             stood_first: true,
