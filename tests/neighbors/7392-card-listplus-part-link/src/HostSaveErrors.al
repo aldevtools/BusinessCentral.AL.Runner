@@ -278,6 +278,88 @@ codeunit 78744 "NFL Host Save Errors"
         P.Quiet.Mark.Invoke();
     end;
 
+    [Test]
+    procedure DocumentFieldErrorFailedPartThenOtherPart()
+    begin
+        DocumentTwoParts('fielderror', 'MODIFY ');
+    end;
+
+    [Test]
+    procedure DocumentErrorAfterWriteFailedPartThenOtherPart()
+    begin
+        DocumentTwoParts('write', 'MODIFY ');
+    end;
+
+    [Test]
+    procedure DocumentFieldErrorRunsOnce()
+    begin
+        DocumentCloseError('fielderror', 'Note must not be fielderror');
+    end;
+
+    [Test]
+    procedure DocumentErrorAfterWriteRunsOnce()
+    begin
+        DocumentCloseError('write', 'The save is refused after a write.');
+    end;
+
+    [Test]
+    procedure DocumentSameValueThenCallOnPart()
+    var
+        P: TestPage "NFL Save Document";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Note.SetValue('');
+        Log.Take();
+        Assert(Format(P.Lines.Last()), 'No');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure CardSameValueThenCallOnPart()
+    var
+        P: TestPage "NFL Save Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Note.SetValue('');
+        Log.Take();
+        Assert(Format(P.Lines.Last()), 'No');
+        Assert(P.Lines.Descr.Value(), '');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    local procedure DocumentTwoParts(Note: Text; Expected: Text)
+    var
+        P: TestPage "NFL Save Document";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Note.SetValue(Note);
+        Log.Take();
+        P.Lines.Last();
+        P.Quiet.Last();
+        P.Close();
+        Assert(Log.Take(), Expected);
+    end;
+
+    local procedure DocumentCloseError(Note: Text; Expected: Text)
+    var
+        P: TestPage "NFL Save Document";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Note.SetValue(Note);
+        Log.Take();
+        P.Lines.Last();
+        asserterror P.Close();
+        if StrPos(GetLastErrorText(), Expected) <> 1 then
+            Error('Got <%1>.', GetLastErrorText());
+        Assert(Log.Take(), 'MODIFY ');
+    end;
+
     local procedure DocumentTypedCallClose(Note: Text; Expected: Text)
     var
         P: TestPage "NFL Save Document";

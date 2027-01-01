@@ -128,6 +128,7 @@ impl Session {
             open_pinned,
             typing: None,
             typed: false,
+            kept_error: None,
             read_again: false,
         });
         link.parts.push(control);
@@ -502,6 +503,11 @@ impl Session {
         let reached = st.borrow().part_accessed;
         // The calls whose first one stores the host on main too: not on the failed part, which main answers without a save.
         let as_main = pinned && !reached && !writes && beside_failed_link(st) == Some(false);
+        let kept = (host.borrow().failed_link.as_ref()).is_some_and(|l| l.kept_error.is_some());
+        // Nothing to store: the field holds the value it had, or the save ran already and its error waits for a save of main.
+        if self.holds_stored_values(&host) || (kept && !as_main) {
+            return Ok(());
+        }
         // Where main opens the host, only a save whose effect is seen before Close is a new answer: it is marked below.
         if !pinned {
             assume(Assumption::PartLinkErrorSwallowed);
@@ -545,8 +551,8 @@ impl Session {
     }
 
     /// After a save of `host` at a part call only this module makes, begun at the write mark `stored`: the cells swallow an
-    /// `Error(...)` before any write (`TypedHost_Coded_Fail_*`). After any other error the edit waits for Close as on main where the
-    /// merged tests pin the open, else the call is refused; so is an error at a write to a row of a part (`writes_row`), whose
+    /// `Error(...)` before any write (`TypedHost_Coded_Fail_*`). Any other error is kept where the merged tests pin the open: the
+    /// save main makes later raises it there and runs nothing (`take_kept_save_error`). Elsewhere the call is refused; so is an error at a write to a row of a part (`writes_row`), whose
     /// value BC drops too.
     fn keep_measured_swallow(&mut self, host: &St, writes_row: bool, stored: (i64, u64)) -> Result<(), Signal> {
         let failed = {
@@ -566,11 +572,24 @@ impl Session {
             let mut h = host.borrow_mut();
             h.part_save_swallowed = None;
             h.dirty = true;
+            if let Some(link) = h.failed_link.as_mut() {
+                link.kept_error = Some(Box::new((*self.last_error).clone()));
+            }
             return Ok(());
         }
         unsupported(
             "an error other than Error(...), or after a write, or at a write to a row of a part, in the save of a host with a failed link value at a call on a part (not pinned)",
         )
+    }
+
+    /// The error that the save of the row of `st` raised at an earlier call on a failed part, where main had not saved yet
+    /// (`keep_measured_swallow`).
+    pub(in crate::pages) fn take_kept_save_error(st: &St) -> Option<Box<AlError>> {
+        let mut s = st.borrow_mut();
+        if !s.dirty {
+            return None;
+        }
+        s.failed_link.as_mut()?.kept_error.take()
     }
 
     /// What the save of `st` answers, which ended with `saved` and began at the write mark `stored`: on a host with a failed link value
@@ -856,6 +875,7 @@ impl Session {
         if let Some(link) = st.borrow_mut().failed_link.as_mut() {
             link.typing = typing;
             link.typed = true;
+            link.kept_error = None;
         }
     }
 

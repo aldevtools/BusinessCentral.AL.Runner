@@ -1,6 +1,7 @@
 //! A host page with a part whose link value failed its validation (`open/failed_link.rs`). Entry points: `FailedLink`, field
 //! `PageState::failed_link` (on the host); `LinkReopen`, field `PageState::link_reopen` (on the part).
 
+use al_builtins::native::AlError;
 use al_builtins::value::Value;
 
 /// The failed link values of a host.
@@ -19,6 +20,9 @@ pub struct FailedLink {
     pub typing: Option<(usize, Vec<Value>)>,
     /// The test typed into a field of the host since.
     pub typed: bool,
+    /// The error of a save of the host that a call on a failed part made and no cell measures: the next save main makes raises it
+    /// and runs nothing (`Session::take_kept_save_error`).
+    pub kept_error: Option<Box<AlError>>,
     /// BC read the failed parts again at a step since, the runner did not.
     pub read_again: bool,
 }

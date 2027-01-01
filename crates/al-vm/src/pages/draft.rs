@@ -784,6 +784,9 @@ impl Session {
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {
+        if let Some(e) = Self::take_kept_save_error(st) {
+            return Err(Signal::Error(e));
+        }
         let stored = self.write_mark();
         let saved = self.save_row_outcome(st).map(|_| ());
         self.failed_save_beside_failed_link(st, saved, stored)
