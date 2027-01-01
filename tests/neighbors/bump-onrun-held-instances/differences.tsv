@@ -1,0 +1,3 @@
+# key	entry
+HI Writer::SecondRunFindsTheInstance	ASSUMED test-codeunit-onrun-second-run (corpus PR 2941)
+HI Finds::SequenceOfTheSecondRunIsGone	ASSUMED test-codeunit-onrun-second-run (corpus PR 2941)

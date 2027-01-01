@@ -1,0 +1,13 @@
+# axis	value	cell
+declared isolation	none	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+declared isolation	Disabled	corpus-pr2941:"LT IRR Held Writer D"/DisabledWriterFindsTheSameAndBinds
+single instance left by	a test	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+single instance left by	an OnRun	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+manual binding	none	corpus-pr2941:"LT IRR Held Writer D"/DisabledWriterFindsTheSameAndBinds
+manual binding	made by a test	corpus-pr2941:"LT IRR Held Writer E"/OnlyTheSecondRunHearsTheBinding
+sequence made by	the first run	corpus-pr2941:"LT IRR Held Reader"/OwnSequencesCountBothRuns
+sequence made by	the second run only	corpus-pr2941:"LT IRR Held Reader"/SequenceOfTheSecondRunIsGone
+test runner	130450	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
+test runner	another	NOT MEASURED the probe runs under runner 130450 only
+OnRun result	no error	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
+OnRun result	error	NOT MEASURED the probe has no writer whose OnRun raises an error

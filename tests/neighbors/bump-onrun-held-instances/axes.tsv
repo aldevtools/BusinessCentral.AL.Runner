@@ -1,0 +1,7 @@
+# gate: al-testrun/src/runtime/onrun_held.rs, FirstRuns::stands
+declared isolation	rule
+single instance left by	cells	a test
+manual binding	cells	none
+sequence made by	rule
+test runner	cells	130450
+OnRun result	cells	no error
