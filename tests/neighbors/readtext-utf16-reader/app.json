@@ -1,0 +1,16 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-2701010e5e01",
+  "name": "Neighbors: kept Unicode decoder",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78620,
+      "to": 78629
+    }
+  ],
+  "dependencies": []
+}
