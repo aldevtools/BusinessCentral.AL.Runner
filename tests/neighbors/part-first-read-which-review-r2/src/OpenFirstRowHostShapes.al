@@ -154,6 +154,34 @@ codeunit 80943 "LT PHS Tests"
     end;
 
     [Test]
+    procedure Document_OpenUpdateTruePart()
+    var
+        H: TestPage "LT PHS Doc UpdTrue";
+        First: Text;
+    begin
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        First := Log.Take();
+        H.OpenView();
+        Check(Forward(), First, Log.Take());
+    end;
+
+    [Test]
+    procedure Document_OpenSaveRecordPart()
+    var
+        H: TestPage "LT PHS Doc Saves";
+        First: Text;
+    begin
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        First := Log.Take();
+        H.OpenView();
+        Check(Forward(), First, Log.Take());
+    end;
+
+    [Test]
     procedure ListPlus_PlainPart()
     var
         H: TestPage "LT PHS Plus Plain";

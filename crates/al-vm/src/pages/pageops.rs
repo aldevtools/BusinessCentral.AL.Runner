@@ -1389,6 +1389,7 @@ impl Session {
                 }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
+                    st.borrow_mut().save_record_called = true;
                     self.shown_vars_unmeasured(st);
                     self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {

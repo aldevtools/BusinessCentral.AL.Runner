@@ -62,7 +62,13 @@ impl Session {
         let Some(table) = self.object_source_table(part) else {
             return false;
         };
-        if !properties_plain || factbox || !self.page_rec(st).borrow().temporary || !self.part_layout_measured(part, table)
+        // The part's OnOpenPage asked at most `CurrPage.Update(false)`: no cell saves there.
+        let saves = st.borrow().saving_update_asked || st.borrow().save_record_called;
+        if !properties_plain
+            || factbox
+            || saves
+            || !self.page_rec(st).borrow().temporary
+            || !self.part_layout_measured(part, table)
         {
             return false;
         }
