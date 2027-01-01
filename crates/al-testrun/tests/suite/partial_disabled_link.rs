@@ -1,16 +1,18 @@
 //! What a codeunit under RequiredTestIsolation = Disabled that ran with a failed test (a partial link of the carry chain,
-//! `run.rs` `carry_disabled`) leaves not known for the later codeunits: the tables and stores its own reach can change.
-//! The subscribers of the `Global Triggers` database events count only for a table whose setup enables them: BC raises
-//! those events for no other one (record/TestTriggerDispatchOrder.al:125-165, events/W4GlobalTriggers.al:322-349), the
-//! rule `not_run_link.rs` `note_stopped` has for a codeunit that stopped before its tests.
+//! `run.rs` `carry_disabled`) leaves not known for the later codeunits: the tables and stores its full reach can change, with
+//! the subscribers of the `Global Triggers` database events, and what the company opens of its started sessions changed.
 
 use super::refused_chain_link::outcome;
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
-/// The setup enables OnDatabaseInsert for "Enabled Row" only. Its subscriber writes through a RecordRef and takes a
-/// number, so the full static reach of every codeunit that writes any table holds both.
+/// A subscriber of a database event that writes through a RecordRef and takes a number: the full reach of every codeunit
+/// that writes any table then holds both. [`APP`] has an empty one.
+const WIDE_EVENT: &str = "if NumberSequence.Exists('PDL_EVENT') then N := NumberSequence.Next('PDL_EVENT') else NumberSequence.Insert('PDL_EVENT'); if N > 1000 then begin Again.Open(RecRef.Number); Again.Insert(); end;";
+const EVENT: &str = "/* the body of the database event subscriber */";
+
+/// The setup enables OnDatabaseInsert for "Enabled Row" only.
 const APP: &str = r#"
 table 51800 "Partial Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 table 51801 "Enabled Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
@@ -20,25 +22,15 @@ codeunit 51800 "Partial Subscribers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-    var Held: Codeunit "Held State"; Switch: Record "Switch Row";
     begin
         if TableId = Database::"Enabled Row" then OnDatabaseInsert := true;
-        {setup}
     end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
     local procedure OnInsert(RecRef: RecordRef)
     var Again: RecordRef; N: BigInteger;
     begin
-        if NumberSequence.Exists('PDL_EVENT') then N := NumberSequence.Next('PDL_EVENT') else NumberSequence.Insert('PDL_EVENT');
-        if N > 1000 then begin Again.Open(RecRef.Number); Again.Insert(); end;
+        /* the body of the database event subscriber */
     end;
-}
-codeunit 51801 "Held State"
-{
-    SingleInstance = true;
-    var Flag: Boolean;
-    procedure Raise() begin Flag := true; end;
-    procedure Raised(): Boolean begin exit(Flag); end;
 }
 codeunit 51802 "Bound Setup"
 {
@@ -57,7 +49,7 @@ codeunit 51810 "Partial Writer"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     [Test] procedure PartialFails()
-    var R: Record "{table}"; {named} Switch: Record "Switch Row"; Held: Codeunit "Held State"; Bound: Codeunit "Bound Setup"; Id: Integer;
+    var R: Record "Partial Row"; {named} Switch: Record "Switch Row"; Id: Integer;
     begin {before} R.K := 'P'; R.Insert(); Commit(); Error('boom'); end;
 }
 codeunit 51820 "Whole Writer"
@@ -93,7 +85,7 @@ codeunit 51842 "Partial Row Reader"
     Subtype = Test;
     TestPermissions = Disabled;
     RequiredTestIsolation = Function;
-    [Test] procedure ReadsThePartialRow() var R: Record "{table}"; begin if R.IsEmpty() then; end;
+    [Test] procedure ReadsThePartialRow() var R: Record "Partial Row"; begin if R.IsEmpty() then; end;
 }
 "#;
 
@@ -114,27 +106,20 @@ codeunit 51843 "Opened Row Reader"
 }
 "#;
 
-/// The outcomes of [`APP`] on the TestRunnerHub, "Partial Writer" writing `table`.
-fn outcomes(table: &str) -> Vec<(String, Outcome)> {
-    outcomes_of(table, "", "", "")
+/// The outcomes of [`APP`] on the TestRunnerHub, with the statements `before` in front of the write of "Partial Writer"
+/// (they may name `Opened`, a record of "Opened Row") and the objects `more`.
+fn outcomes_of(before: &str, more: &str) -> Vec<(String, Outcome)> {
+    outcomes_in(app_of(before, more))
 }
 
-/// [`outcomes`] with the statements `before` in front of the write of "Partial Writer" (they may name `Opened`, a record of
-/// "Opened Row"), `setup` in the trigger setup subscriber and the objects `more`.
-fn outcomes_of(table: &str, before: &str, setup: &str, more: &str) -> Vec<(String, Outcome)> {
-    outcomes_in(app_of(table, before, setup, more))
-}
-
-fn app_of(table: &str, before: &str, setup: &str, more: &str) -> String {
+fn app_of(before: &str, more: &str) -> String {
     let named = if before.contains("Opened.") {
         "Opened: Record \"Opened Row\";"
     } else {
         ""
     };
-    let app = APP.replace("{table}", table).replace("{before}", before);
-    app.replace("{named}", named)
-        .replace("{setup}", setup)
-        .replace("{more}", more)
+    let app = APP.replace("{before}", before).replace("{named}", named);
+    app.replace("{more}", more)
 }
 
 fn outcomes_in(app: String) -> Vec<(String, Outcome)> {
@@ -170,23 +155,11 @@ fn not_run(o: &[(String, Outcome)], test: &str) {
     );
 }
 
+/// The full reach counts, with the subscribers of the database events of every table, also of one whose setup enables none.
 #[test]
-fn a_partial_disabled_codeunit_leaves_what_later_whole_ones_wrote_known() {
-    let o = outcomes("Partial Row");
-    assert_eq!(outcome(&o, "PartialFails"), &Outcome::Fail("boom".into()), "{o:?}");
-    assert_eq!(outcome(&o, "ReadsTheWholeRow"), &Outcome::Pass, "{o:?}");
-    assert_eq!(outcome(&o, "TakesTheNextNumber"), &Outcome::Pass, "{o:?}");
-    // What the partial one wrote itself stays not known.
-    not_run(&o, "ReadsThePartialRow");
-}
-
-#[test]
-fn a_partial_disabled_codeunit_that_raises_a_database_event_leaves_every_table_and_sequence_unknown() {
-    let o = outcomes("Enabled Row");
-    assert_eq!(outcome(&o, "PartialFails"), &Outcome::Fail("boom".into()), "{o:?}");
-    for test in ["ReadsTheWholeRow", "TakesTheNextNumber", "ReadsThePartialRow"] {
-        not_run(&o, test);
-    }
+fn a_partial_disabled_codeunit_keeps_its_full_reach() {
+    assert_later(&outcomes_of("", ""), true);
+    assert_later(&outcomes_in(app_of("", "").replace(EVENT, WIDE_EVENT)), false);
 }
 
 /// The later whole codeunits' readers run (`known`) or are refused, and the partial one's own table stays not known.
@@ -205,40 +178,13 @@ fn assert_later(o: &[(String, Outcome)], known: bool) {
 #[test]
 fn a_started_session_of_a_partial_disabled_codeunit_leaves_what_its_company_open_wrote_unknown() {
     let started = "StartSession(Id, Codeunit::\"Quiet Session\");";
-    let o = outcomes_of("Partial Row", started, "", OPENED);
+    let o = outcomes_of(started, OPENED);
     assert_later(&o, true);
     not_run(&o, "ReadsTheOpenedRow");
     // Without a started session the open of the codeunit's own session leaves nothing (`not_run_link.rs`).
-    let o = outcomes_of("Partial Row", "", "", OPENED);
+    let o = outcomes_of("", OPENED);
     assert_later(&o, true);
     assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
-}
-
-/// The trigger setup enables OnDatabaseInsert for "Partial Row" when `condition` holds.
-fn enabled_when(condition: &str) -> String {
-    format!("if TableId = Database::\"Partial Row\" then if {condition} then OnDatabaseInsert := true;")
-}
-
-/// A fresh session answers the trigger setup without what the partial codeunit set in its own: a SingleInstance global it
-/// wrote and the transaction type it chose count when the setup reads them, and leave nothing when it does not.
-#[test]
-fn session_state_a_partial_disabled_codeunit_set_counts_only_when_the_trigger_setup_reads_it() {
-    for (set, read) in [
-        ("Held.Raise();", "Held.Raised()"),
-        (
-            "CurrentTransactionType(TransactionType::UpdateNoLocks);",
-            "CurrentTransactionType() = TransactionType::UpdateNoLocks",
-        ),
-    ] {
-        assert_later(&outcomes_of("Partial Row", set, "", ""), true);
-        assert_later(&outcomes_of("Partial Row", set, &enabled_when(read), ""), false);
-    }
-}
-
-/// A trigger setup the partial codeunit bound itself is not in a fresh session: its events count as raised.
-#[test]
-fn a_trigger_setup_a_partial_disabled_codeunit_bound_keeps_the_full_reach() {
-    assert_later(&outcomes_of("Partial Row", "BindSubscription(Bound);", "", ""), false);
 }
 
 /// Two tables, two sequences and two keys that only a company-open subscriber names, and a reader of each. `{open}` is the body of the
@@ -334,7 +280,7 @@ fn opened_app(before: &str, open: &str, more: &str) -> String {
         ""
     };
     let objects = NAMED.replace("{own}", own).replace("{open}", open);
-    app_of("Partial Row", before, "", &format!("{objects}{more}"))
+    app_of(before, &format!("{objects}{more}"))
 }
 
 /// What a company-open subscriber of a started session names and did not change refuses no later reader (issue 12163),
@@ -374,6 +320,22 @@ fn what_an_open_subscriber_changed_refuses_its_later_readers_only() {
     }
 }
 
+/// A key that an earlier whole codeunit set stays known after an open that changed another key.
+#[test]
+fn a_key_of_an_earlier_whole_codeunit_stays_known_after_an_open_that_changed_another_one() {
+    let whole = FIRST.replace("if R.IsEmpty() then;", "IsolatedStorage.Set('PDL_NAMED', 'W');");
+    let o = opened_by(START, "IsolatedStorage.Set('PDL_OPENED', 'O');", &whole);
+    assert_eq!(outcome(&o, "FirstWrites"), &Outcome::Pass, "{o:?}");
+    not_run(&o, "ReadsTheOpenedKey");
+    assert_eq!(outcome(&o, "ReadsTheNamedKey"), &Outcome::Pass, "{o:?}");
+}
+
+/// `TaskScheduler.CanCreateTask` leaves nothing, so a partial codeunit that calls it leaves the stores known.
+#[test]
+fn a_partial_disabled_codeunit_that_asks_for_tasks_leaves_the_stores_known() {
+    assert_later(&outcomes_of("if TaskScheduler.CanCreateTask() then;", ""), true);
+}
+
 /// A table its reach does not name counts too when it changed it.
 #[test]
 fn a_table_an_open_subscriber_changed_without_naming_it_refuses_its_later_reader() {
@@ -393,31 +355,6 @@ codeunit 51808 "Switch Writer"
     [Test] procedure SwitchFails() var Switch: Record "Switch Row"; begin Switch.K := 'S'; Switch.Insert(); Commit(); Error('switch'); end;
 }
 "#;
-
-/// A partial codeunit that read what an earlier one left not known can have changed what its own reach names, on any
-/// branch, and nothing else.
-#[test]
-fn a_partial_disabled_codeunit_that_read_an_unknown_row_leaves_its_own_reach_unknown_only() {
-    let o = outcomes_of("Partial Row", "if Switch.IsEmpty() then;", "", FAILED);
-    for test in ["PartialFails", "ReadsThePartialRow"] {
-        not_run(&o, test);
-    }
-    for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
-        assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
-    }
-}
-
-/// Whether the writes of a partial codeunit raise a database event is not known when the trigger setup reads a row an
-/// earlier codeunit left not known, also when its own run stopped before the first write.
-#[test]
-fn a_trigger_setup_that_reads_an_unknown_row_keeps_the_full_reach() {
-    let stopped = "if Id = 0 then Error('boom');";
-    assert_later(&outcomes_of("Partial Row", stopped, "", FAILED), true);
-    assert_later(
-        &outcomes_of("Partial Row", stopped, &enabled_when("Switch.Count() > 1"), FAILED),
-        false,
-    );
-}
 
 /// A codeunit that starts a session and stops before its tests.
 const STOPS: &str = r#"
@@ -540,15 +477,14 @@ fn a_table_a_partial_codeunit_only_reads_is_known_when_no_company_open_can_write
     }
 }
 
-/// The same where the full reach bounds the partial codeunit: no database event subscriber writes a table not known.
+/// A company open whose reach is known counts for the tables it can write only.
 #[test]
 fn a_company_open_with_a_known_reach_counts_for_the_tables_it_can_write_only() {
     for (open, known) in [
         ("if N <> 0 then R.Insert();", false),
         ("if N <> 0 then Named.Insert();", true),
     ] {
-        let app = opened_app(&format!("if Opened.IsEmpty() then; {START}"), open, "");
-        let o = outcomes_in(app.replace("Again.Open(RecRef.Number); Again.Insert();", ""));
+        let o = opened_by(&format!("if Opened.IsEmpty() then; {START}"), open, "");
         assert_eq!(outcome(&o, "PartialFails"), &Outcome::Fail("boom".into()), "{o:?}");
         for test in ["ReadsTheNamedRow", "ReadsTheWholeRow"] {
             assert_eq!(outcome(&o, test), &Outcome::Pass, "{open}: {test}: {o:?}");
@@ -576,7 +512,8 @@ codeunit 51807 "Stopped Starter"
 }
 "#;
     for (then, known) in [(format!("{START} Own.Insert();"), false), (START.to_string(), true)] {
-        let o = opened_by("", "if N <> 0 then R.Insert();", &stops.replace("{then}", &then));
+        let app = opened_app("", "if N <> 0 then R.Insert();", &stops.replace("{then}", &then));
+        let o = outcomes_in(app.replace(EVENT, WIDE_EVENT));
         assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
         let read = outcome(&o, "ReadsTheOpenedRow");
         assert!(matches!(read, Outcome::NotRun(_)) != known, "{then}: {o:?}");
@@ -585,8 +522,7 @@ codeunit 51807 "Stopped Starter"
 }
 
 /// A partial codeunit that did not reach its Rename, of a parent of each kind of related row. `{objects}` holds the record
-/// that is renamed, `{audits}` and `{asks}` name the audit tables ([`renames`]). One codeunit per reader: a test after a
-/// refused one of its codeunit is refused with it.
+/// that is renamed ([`renames`]). One codeunit per reader: a test after a refused one of its codeunit is refused with it.
 const RENAMES: &str = r#"
 table 2000000068 "Record Link" { fields { field(1; "Link ID"; Integer) { } } keys { key(PK; "Link ID") { } } }
 table 51850 "Parent" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
@@ -609,8 +545,8 @@ codeunit 51806 "Partial Renamer"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     [Test] procedure StopsBeforeTheRename()
-    var {audits} Holder: Codeunit Holder;
-    begin {asks} Error('stop'); Holder.Renames(); end;
+    var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
+    begin if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then; Error('stop'); Holder.Renames(); end;
 }
 codeunit 51846 "Key Audit Reader"
 {
@@ -635,59 +571,9 @@ codeunit 51848 "No Audit Reader"
 }
 "#;
 
-/// The outcomes of [`RENAMES`] with `objects`, its partial codeunit naming the audit tables or not (`named`).
-fn renames(objects: &str, named: bool) -> Vec<(String, Outcome)> {
-    let (audits, asks) = match named {
-        true => (
-            r#"KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit";"#,
-            "if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then;",
-        ),
-        false => ("", ""),
-    };
-    let more = (RENAMES.replace("{objects}", objects).replace("{audits}", audits)).replace("{asks}", asks);
-    outcomes_of("Partial Row", "", "", &more)
-}
-
-/// The partial codeunit does not name the audit tables. BC raises no event for the related rows of a Rename in the session
-/// company, and main asked no related row's subscriber: what only such a subscriber writes refuses a reader when an
-/// earlier codeunit changed it (then it is in the carry), never otherwise. A carried table that nothing of the partial
-/// codeunit can write stays known.
-#[test]
-fn what_only_a_related_rows_subscriber_writes_refuses_a_reader_only_when_the_carry_holds_it() {
-    for (company, switch) in [
-        ("the session company", ""),
-        ("another company", "if P.ChangeCompany('OTHER') then;"),
-    ] {
-        for (wrote, writes) in [(false, ""), (true, "KA.Insert(); FA.Insert(); NA.Insert(); Commit();")] {
-            let objects = format!(
-                r#"codeunit 51851 Helper {{ var P: Record Parent;
-                procedure Switch() begin {switch} end;
-                procedure Renames() begin P.Rename('B'); end; }}
-                codeunit 51852 Holder {{ SingleInstance = true; var H: Codeunit Helper;
-                procedure Switch() begin H.Switch(); end;
-                procedure Renames() begin H.Renames(); end; }}
-                codeunit 51805 "Earlier Whole" {{ Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = Disabled;
-                [Test] procedure RunsWhole()
-                var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
-                begin Holder.Switch(); {writes} end; }}"#
-            );
-            let o = renames(&objects, false);
-            let shape = format!("{company}, written before: {wrote}");
-            assert_eq!(outcome(&o, "RunsWhole"), &Outcome::Pass, "{shape}: {o:?}");
-            assert_eq!(
-                outcome(&o, "StopsBeforeTheRename"),
-                &Outcome::Fail("stop".into()),
-                "{shape}: {o:?}"
-            );
-            for test in ["ReadsKeyAudit", "ReadsFieldAudit"] {
-                match wrote {
-                    true => not_run(&o, test),
-                    false => assert_eq!(outcome(&o, test), &Outcome::Pass, "{shape}, {test}"),
-                }
-            }
-            assert_eq!(outcome(&o, "ReadsNoAudit"), &Outcome::Pass, "{shape}");
-        }
-    }
+/// The outcomes of [`RENAMES`] with `objects`.
+fn renames(objects: &str) -> Vec<(String, Outcome)> {
+    outcomes_of("", &RENAMES.replace("{objects}", objects))
 }
 
 /// Which company the renamed record names is not asked: an earlier codeunit can have left another one in any object that
@@ -714,13 +600,17 @@ fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscr
         codeunit 51852 Holder { SingleInstance = true; var C: Record Carrier;
         procedure Switch() begin C.Switch(); end;
         procedure Renames() begin C.Renames(); end; }"#;
-    // The own reach is not measured when it writes a global of a manual subscriber: every table the codeunit names counts.
-    for (shape, objects, measured) in [
-        ("helper", format!("{helper}\n{held_instance}"), true),
-        ("manual subscriber", bound.to_string(), false),
-        ("table global", table_global.to_string(), true),
+    // The Rename is in the company open of a session the codeunit can start.
+    let open = r#"codeunit 51852 Holder { procedure Renames() var Id: Integer; begin StartSession(Id, Codeunit::"Quiet Session"); end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+        local procedure Opened() var P: Record Parent; begin if SessionId() = -1 then P.Rename('B'); end; }"#;
+    for (shape, objects) in [
+        ("helper", format!("{helper}\n{held_instance}")),
+        ("manual subscriber", bound.to_string()),
+        ("table global", table_global.to_string()),
+        ("company open", open.to_string()),
     ] {
-        let o = renames(&objects, true);
+        let o = renames(&objects);
         assert_eq!(
             outcome(&o, "StopsBeforeTheRename"),
             &Outcome::Fail("stop".into()),
@@ -730,8 +620,7 @@ fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscr
             let read = outcome(&o, test);
             assert!(matches!(read, Outcome::NotRun(_)), "{shape}, {test}: {read:?}");
         }
-        let control = outcome(&o, "ReadsNoAudit");
-        assert_eq!(control == &Outcome::Pass, measured, "{shape}: {control:?}");
+        assert_eq!(outcome(&o, "ReadsNoAudit"), &Outcome::Pass, "{shape}");
     }
 }
 

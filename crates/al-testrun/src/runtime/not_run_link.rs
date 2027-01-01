@@ -146,7 +146,7 @@ fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) 
         engine.derived(|| {
             let mut roots = crate::install::company_open_subscribers(lowered, &engine.events, |_| true);
             roots.extend(crate::login::after_login_subscribers(lowered, &engine.events).iter());
-            let open = reach_with_related_rows(&engine.events, lowered, &index, &roots, true);
+            let open = reach_with_related_rows(&engine.events, lowered, &index, &roots);
             OpenChanges {
                 tables: writes_bounded(&open).then(|| index.changed_tables(lowered, &open)),
                 storage: match leaves_unfollowed(&open) {
@@ -175,7 +175,7 @@ pub(super) fn changeable_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered,
 /// and stores off what the codeunit may have changed: a reach that is too wide then keeps main's answer.
 pub(super) fn full_reach(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> ReachFacts {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    reach_with_related_rows(&engine.events, lowered, &index, &link_roots(lowered, oi, false), true)
+    reach_with_related_rows(&engine.events, lowered, &index, &link_roots(lowered, oi, false))
 }
 
 /// [`changeable_storage`] of reach `f`, with the stores it only reads that a company open can change ([`open_changes`]).

@@ -12,18 +12,15 @@ use super::{AlsoWritten, BTreeSet, Lowered, ObjKind, ReachFacts, ReachIndex, Rec
 use al_builtins::record_op::RecordOp;
 
 /// The facts of the joined reach of the routines `roots`, with the subscribers of the related rows that a Rename in it
-/// rewrites, whatever company the renamed record names. `database_events`: with the subscribers of the `Global Triggers`
-/// database events, as [`super::union_reach_facts_skipping`], else as [`super::union_reach_facts_without_database_events`].
+/// rewrites, whatever company the renamed record names, and with the subscribers of the `Global Triggers` database events,
+/// as [`super::union_reach_facts_skipping`].
 pub(crate) fn reach_with_related_rows(
     events: &al_vm::events::Registry,
     lowered: &Lowered,
     index: &ReachIndex,
     roots: &[(usize, usize)],
-    database_events: bool,
 ) -> ReachFacts {
     let mut walk = Walk::new(events, lowered, index);
-    // As if they were pushed already (`Walk::note_table_write`).
-    walk.global_triggers = !database_events;
     walk.stack.extend(roots.iter().rev().copied());
     let mut entered = BTreeSet::new();
     while !walk.stack.is_empty() {
@@ -157,10 +154,8 @@ mod tests {
                     true => &["P", "KeyAudit", "FieldAudit", "Second"],
                     false => &["P"],
                 };
-                for database_events in [false, true] {
-                    let f = reach_with_related_rows(&events, &l, &index, &[(o, r)], database_events);
-                    assert_eq!(written(&f), expected, "{name}, Record Link {with_links}");
-                }
+                let f = reach_with_related_rows(&events, &l, &index, &[(o, r)]);
+                assert_eq!(written(&f), expected, "{name}, Record Link {with_links}");
             }
         }
     }

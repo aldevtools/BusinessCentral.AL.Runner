@@ -1,3 +1,0 @@
-# key	entry
-# The control: a whole codeunit wrote the table and nothing of the partial codeunits can write it.
-PB A Read Other::ReadsATableNoPartialCodeunitWrites	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError

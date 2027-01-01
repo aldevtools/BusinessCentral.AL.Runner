@@ -803,7 +803,7 @@ fn a_setup_that_fills_a_single_instance_cache_while_asked_still_answers_for_a_st
 }
 
 /// A codeunit is refused in its OnRun trigger, which inserts a row through a RecordRef: the tables it names do not bound
-/// what it left (`Carried::unnamed`, review of al-runner PR 10241, finding H1). A link after it that read nothing of
+/// what it left (`Carried::unbounded`, review of al-runner PR 10241, finding H1). A link after it that read nothing of
 /// those tables still wrote from a state that is not known, so a reader of what that link wrote keeps main's answer:
 /// held back. A reader of a table no link wrote runs, as on main.
 const UNBOUNDED_REFUSED: &str = r#"
