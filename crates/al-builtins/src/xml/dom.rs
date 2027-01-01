@@ -80,6 +80,8 @@ pub enum XData {
         subset: Option<String>,
         /// How many arguments `Create` had: the members of a type made with four are the pinned ones (`node_types`).
         args: u8,
+        /// `SetSystemId('')` wrote the system identifier last, which the pins do not show on three arguments.
+        system_emptied: bool,
     },
     Declaration {
         version: String,
@@ -402,12 +404,14 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             system,
             subset,
             args,
+            system_emptied,
         } => XData::DocType {
             name: name.clone(),
             public: public.clone(),
             system: system.clone(),
             subset: subset.clone(),
             args: *args,
+            system_emptied: *system_emptied,
         },
     });
     let copy = new_node(data);

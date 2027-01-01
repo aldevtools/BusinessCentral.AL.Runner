@@ -417,8 +417,12 @@ impl Writer {
                 system,
                 subset,
                 args,
-            } => node_types::doctype_markup(name, public.as_deref(), system.as_deref(), subset.as_deref(), *args)
-                .map_or(Plan::Quote, Plan::Markup),
+                system_emptied,
+            } => {
+                let (public, system, subset) = (public.as_deref(), system.as_deref(), subset.as_deref());
+                node_types::doctype_markup(name, public, system, subset, *args, *system_emptied)
+                    .map_or(Plan::Quote, Plan::Markup)
+            }
             XData::Declaration {
                 version,
                 encoding,
@@ -889,7 +893,7 @@ fn written_texts(d: &XData) -> Vec<Txt> {
             public,
             system,
             subset,
-            args: _,
+            ..
         } => {
             let present = [public, system, subset].into_iter().flatten().map(Into::into);
             std::iter::once(name.into()).chain(present).collect()

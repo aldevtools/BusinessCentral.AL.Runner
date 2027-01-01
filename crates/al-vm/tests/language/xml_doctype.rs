@@ -112,6 +112,23 @@ fn each_identifier_and_the_subset_are_absent_or_present() {
 }
 
 #[test]
+fn a_write_after_a_setter_emptied_the_system_identifier_of_three_arguments_is_flagged() {
+    // Assumption `xml-document-type-optional-parts` (corpus PR 3237): `SetSystemId('')` is flagged on a write and on Format,
+    // `Create` with an empty system identifier is not.
+    let hit = |body: &str| {
+        al_builtins::assumptions::clear_hits();
+        run(&format!("{body} exit(T);"));
+        al_builtins::assumptions::hit_bits()
+            .has(al_builtins::assumptions::Assumption::XmlDocumentTypeOptionalParts)
+    };
+    let emptied = "Dt := XmlDocumentType.Create('r', 'p', 's'); Dt.SetSystemId('');";
+    assert!(hit(&format!("{emptied} Dt.WriteTo(T);")));
+    assert!(hit(&format!("{emptied} T := Format(Dt);")));
+    assert!(!hit("Dt := XmlDocumentType.Create('r', 'p', ''); Dt.WriteTo(T);"));
+    assert!(!hit(&format!("{emptied} Dt.SetSystemId('s'); Dt.WriteTo(T);")));
+}
+
+#[test]
 fn a_detached_text_cdata_comment_or_pi_raises_invalid_operation_for_sibling_operations_and_remove() {
     // xml/lt-xml-cdata-comment-pi-text/P90*Edit.al:AfterSelf_Detached_*, BeforeSelf_Detached_*, ReplaceWith_Detached_*,
     // Remove_Detached_Twice.

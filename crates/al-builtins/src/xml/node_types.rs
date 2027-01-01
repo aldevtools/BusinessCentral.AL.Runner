@@ -403,6 +403,7 @@ pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
             system: optional(2)?,
             subset: optional(3)?,
             args: a.len() as u8,
+            system_emptied: false,
         }),
     ))
 }
@@ -410,20 +411,22 @@ pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 /// The markup of a document type (corpus:"LT P104 Write DocType"/P104_Text_Detached, corpus:"LT P104 DocType Create",
 /// corpus:"LT P83 DocType Setters"/WriteToVariants). `None` for a public identifier with a quote, which raises; a quote
 /// in the system identifier is written as it is. Assumption `xml-document-type-optional-parts` for such a system
-/// identifier, and for a type of one to three arguments outside [`pinned_parts`] or with a quote.
+/// identifier, for a type of one to three arguments outside [`pinned_parts`] or with a quote, and for one of three with a
+/// part missing whose public identifier is empty or whose system identifier `SetSystemId('')` made empty (`system_emptied`).
 pub(super) fn doctype_markup(
     name: &str,
     public: Option<&str>,
     system: Option<&str>,
     subset: Option<&str>,
     args: u8,
+    system_emptied: bool,
 ) -> Option<String> {
     let quoted = |id: Option<&str>| id.is_some_and(|i| i.contains('"'));
     let all = public.is_some() && system.is_some() && subset.is_some();
     // Two arguments with '' are pinned (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments), three are not.
     let pinned = args == 4
         || (pinned_parts(args, public.is_some(), system.is_some(), subset.is_some())
-            && !(args == 3 && !all && public == Some(""))
+            && !(args == 3 && !all && (public == Some("") || system_emptied))
             && !quoted(public));
     if !pinned || (quoted(system) && !quoted(public)) {
         assume(Assumption::XmlDocumentTypeOptionalParts);
@@ -468,6 +471,7 @@ fn doctype_get(c: &mut dyn Ctx, r: Option<&mut Value>, out: &mut Value, which: u
             system,
             subset,
             args,
+            ..
         } => {
             let property = [Some(&*name), public.as_ref(), system.as_ref(), subset.as_ref()][which];
             let all = public.is_some() && system.is_some() && subset.is_some();
@@ -533,8 +537,25 @@ macro_rules! doctype_set {
 }
 doctype_set!(doctype_set_name, name, verify_name, std::convert::identity);
 doctype_set!(doctype_set_public, public, |_| Ok(()), Some);
-doctype_set!(doctype_set_system, system, |_| Ok(()), Some);
+doctype_set!(doctype_set_system_value, system, |_| Ok(()), Some);
 doctype_set!(doctype_set_subset, subset, |_| Ok(()), Some);
+
+/// `SetSystemId`, which also notes whether it left the system identifier empty ([`doctype_markup`]).
+pub(super) fn doctype_set_system(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let h = doctype_recv(r.as_deref_mut())?;
+    let answer = doctype_set_system_value(c, r, a)?;
+    with(&h, |d| {
+        if let XData::DocType {
+            system,
+            system_emptied,
+            ..
+        } = d
+        {
+            *system_emptied = system.as_deref() == Some("");
+        }
+    });
+    Ok(answer)
+}
 
 /// `XmlProcessingInstruction.Create(Target, Data)`: an empty target and `xml` raise an Argument error, a target with a blank the
 /// XML name error (corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
