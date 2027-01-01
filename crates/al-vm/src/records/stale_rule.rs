@@ -23,7 +23,7 @@
 //! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
 //! A Modify raises it at the SQL write, after the events and triggers before it (`refuse_changed_modify`); after a one-statement
 //! ModifyAll the text is "Sorry, we just updated this page" (`swept_since`). The save of a Card at its Close over such a row
-//! raises too (`plain_card_saves`).
+//! raises too (`plain_card_saves`). The one exception, after a `TransactionModel::None` test, is `none_test_before.rs`.
 //!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
 //! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
@@ -147,6 +147,7 @@ impl Session {
             if let StaleWrite::Delete { run_trigger } = write
                 && self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) == Some(false)
                 && self.changed_since_free_read(t, rec, pk, (mine, theirs, committed), self.tx.open.writes.len())
+                && !self.stale_write_accepted_after_none_test()
             {
                 assume(Assumption::StaleWriteAfterFreeRead);
                 return Ok(StaleVerdict::ChangedSinceFreeRead);
@@ -311,6 +312,9 @@ impl Session {
         let Some(theirs) = now.map(|row| version(&row)) else {
             return Ok(());
         };
+        if self.stale_write_accepted_after_none_test() {
+            return Ok(());
+        }
         let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
         let versions = (mine, theirs, committed);
         let free = self.al_writes_free_read(rec, mine);
@@ -381,8 +385,8 @@ impl Session {
     /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the
     /// stored row's and the last committed one; `written`: how many entries of the write log come before the write's own.
     /// The row's writes are the measured ones (OtherWrite_*): a Modify, a Delete, or an Insert or a Rename through a Record. Any
-    /// other write of the table, a write through a variable with a ReadIsolation, a rollback, another LockTimeout and a test
-    /// right after a TransactionModel::None test keep main's answer.
+    /// other write of the table, a write through a variable with a ReadIsolation, a rollback and another LockTimeout keep
+    /// main's answer.
     fn row_changed_since(
         &self,
         t: &TableDef,
@@ -411,12 +415,7 @@ impl Session {
     }
 
     /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
-    /// the cells have: no rollback, another LockTimeout or company. After a TransactionModel::None test of the same codeunit BC
-    /// raises in a codeunit without TestPermissions (Restrictive), and for every TestPermissions value when that test was empty
-    /// (corpus PR 3204, "SWN Default Perm Tests" P3_AutoCommit_AfterNone_RaisesRecordChanged, "SWN Empty None Tests"
-    /// E3_AutoCommit_AfterEmptyNone). After one that reads and writes, a Disabled codeunit's write is accepted (corpus PR 3180,
-    /// "LT SW Model Tests" M13), and every other value keeps main's answer. A None test of the codeunit before does not count:
-    /// BC raises there (a local BC of the 28 series, standalone, no corpus case).
+    /// the cells have: no rollback, another LockTimeout or company.
     fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
         let r = rec.borrow();
         mine < theirs
@@ -424,9 +423,6 @@ impl Session {
             && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
             && r.company.is_none()
             && !self.tx.rolled_back
-            && (!self.tx.none_tests[0]
-                || self.tx.empty_none_before
-                || self.codeunit_test_permissions().eq_ignore_ascii_case("Restrictive"))
             && self.tx.lock_timeout
     }
 

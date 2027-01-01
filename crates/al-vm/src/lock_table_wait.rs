@@ -52,6 +52,9 @@ impl Session {
         self.note_table_locked(rec, table);
         self.note_row_lock_table(table);
         self.note_write_asked(rec, t);
+        if self.no_transaction() {
+            self.note_transaction_refused();
+        }
     }
 
     /// Raises the error a LockTable of these arguments raises, before it changes anything (the record, its filters and

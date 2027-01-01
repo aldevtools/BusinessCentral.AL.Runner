@@ -654,10 +654,6 @@ impl Session {
 
     /// A test method body begins (`start`) or ends: noted while [`Session::note_tx_ends`] notes.
     pub fn note_body(&mut self, start: bool) {
-        match start {
-            true => self.tx.body_began_at = self.store.accesses(),
-            false => self.tx.body_untouched = self.store.accesses() == self.tx.body_began_at,
-        }
         self.end_body_refusals();
         self.note_tx_point(match start {
             true => TxPointKind::BodyStart,

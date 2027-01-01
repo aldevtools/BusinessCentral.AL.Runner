@@ -89,6 +89,10 @@ impl Session {
             && self.changed_since_free_read(t, rec, &old_pk, (mine, theirs, committed), own_note)
         {
             assume(Assumption::StaleWriteAfterFreeRead);
+            // corpus-pr3233:"LT SWNB Dis GetModify Tests"/S3_StaleRename_Accepted.
+            if self.stale_write_accepted_after_none_test() {
+                return Ok(());
+            }
             return Err(self.record_changed(t, rec)?);
         }
         let new_stored = self

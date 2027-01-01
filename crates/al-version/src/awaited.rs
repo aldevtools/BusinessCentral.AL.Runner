@@ -326,6 +326,20 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
     }
 }
 
+/// Whether a stale write is accepted in a codeunit with `TestPermissions = Disabled` right after a `TransactionModel::None`
+/// test whose write raised DB:BWTMissing: `true` on 28 and 29, `false` on 27, where it raises DB:RecordChanged
+/// (corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written;
+/// corpus-pr3233:"LT SWNB Dis Insert Tests"/S1_StaleModify_Accepted). Another major inherits the nearest measured one
+/// ([`resolve_for`]); no target is the newest.
+pub fn stale_write_accepted_after_refused_write(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether `Next` on a list with a header filter reads the row after the current one and stays when `CurrPage.SaveRecord`
 /// stored the line and a filter change then took that row, the last one the page holds, out of the view: `true` on 28, `false`
 /// on 27 and 29, where the page goes to the new line (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).

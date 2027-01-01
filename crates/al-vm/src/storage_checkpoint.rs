@@ -199,8 +199,8 @@ impl Session {
     /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
     /// (`runner_rollback::Log::begins_auto_rollback`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
-        self.tx.empty_none_before = self.tx.none_tests[1] && std::mem::take(&mut self.tx.body_untouched);
-        self.tx.none_tests = [self.tx.none_tests[1], model == crate::transactions::TxModel::None];
+        let none_test = (model == crate::transactions::TxModel::None).then(Default::default);
+        self.tx.none_test_before = std::mem::replace(&mut self.tx.none_test, none_test);
         self.tx_model = model;
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {

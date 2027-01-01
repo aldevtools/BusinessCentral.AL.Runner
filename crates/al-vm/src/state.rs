@@ -39,17 +39,10 @@ pub(crate) struct TxState {
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
-    /// Whether the test method before the running one, and the running one, have `TransactionModel::None`
-    /// (`Session::begin_test_model`): after one BC accepts the stale write that `records/stale_rule.rs`
-    /// `changed_since_free_read` raises (corpus PR 3180, "LT SW Model Tests" M13).
-    pub(crate) none_tests: [bool; 2],
-    /// `MemStore::accesses` when the body of the running test method began (`Session::note_body`).
-    pub(crate) body_began_at: u64,
-    /// Whether the body that ended last read and wrote no database table.
-    pub(crate) body_untouched: bool,
-    /// Whether the test method before the running one had `TransactionModel::None` and an untouched body: after such a one BC
-    /// raises for every TestPermissions value (`records/stale_rule.rs`).
-    pub(crate) empty_none_before: bool,
+    /// The running test method, when it has `TransactionModel::None` (`records/none_test_before.rs`).
+    pub(crate) none_test: Option<records::none_test_before::NoneTest>,
+    /// The test method right before the running one, when it had `TransactionModel::None`.
+    pub(crate) none_test_before: Option<records::none_test_before::NoneTest>,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
     /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.
@@ -632,10 +625,8 @@ impl TxState {
             transaction_type: 0,
             type_origin: Default::default(),
             test_ended: false,
-            none_tests: [false; 2],
-            body_began_at: 0,
-            body_untouched: false,
-            empty_none_before: false,
+            none_test: None,
+            none_test_before: None,
             runner_tx_rolled_back: false,
             lock_timeout: true,
             lock_timeout_duration: 10,

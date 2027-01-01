@@ -93,6 +93,9 @@ impl Session {
         args: &[Value],
         result: &Result<Value, Signal>,
     ) {
+        if self.tx.none_test.is_some() {
+            self.note_lock_in_none_test(method, rec, args);
+        }
         if matches!(
             rec.borrow().read_isolation.assigned(),
             ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
