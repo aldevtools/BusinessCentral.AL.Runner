@@ -169,7 +169,12 @@ impl Session {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
             let refused = match self.query_close_answer(part, vec![action_value("None")]) {
-                Err(Signal::Error(e)) if self.part_raise_measured(route, asked, &e) => {
+                // The second arm: the platform closes a modal page its refused forced close left (`forced_close_events.rs`,
+                // cells CM1pq_h, CM2pq_h, DocM1pq_h, DocM2pq_h; other error kinds G_CM*pq_{get,fe,div}_h).
+                Err(Signal::Error(e))
+                    if self.part_raise_measured(route, asked, &e)
+                        || modal && !asked.via_action && self.is_kept_page_error(st, &e) =>
+                {
                     st.borrow_mut().close.part_error_ends_ok(false);
                     return self.part_close_raised(st, e, asked);
                 }
