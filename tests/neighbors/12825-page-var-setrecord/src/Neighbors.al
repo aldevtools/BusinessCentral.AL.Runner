@@ -744,6 +744,168 @@ codeunit 79705 "NB PVS Flow Tests"
     end;
 }
 
+table 79705 "NB PVS Line"
+{
+    fields
+    {
+        field(1; "Doc"; Code[20]) { }
+        field(2; "Line"; Integer) { }
+        field(3; Note; Text[30]) { }
+    }
+    keys { key(PK; "Doc", "Line") { Clustered = true; } }
+}
+
+page 79707 "NB PVS Save Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+
+    procedure Write(N: Text[30])
+    begin
+        Rec.Name := N;
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+
+    procedure WriteThroughRef(): Text
+    var
+        Ref: RecordRef;
+        Fld: FieldRef;
+    begin
+        Ref.GetTable(Rec);
+        Fld := Ref.Field(2);
+        Fld.Value('ref');
+        exit(Format(Fld.Value) + '/' + Rec.Name);
+    end;
+
+    procedure CaughtInsert(): Boolean
+    begin
+        exit(not TryInsert());
+    end;
+
+    [TryFunction]
+    local procedure TryInsert()
+    begin
+        Rec.Insert();
+    end;
+}
+
+page 79708 "NB PVS Split"
+{
+    PageType = List;
+    SourceTable = "NB PVS Line";
+    AutoSplitKey = true;
+
+    procedure Write(N: Text[30])
+    begin
+        Rec.Note := N;
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+}
+
+codeunit 79706 "NB PVS Update Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+        Line: Record "NB PVS Line";
+        Other: Record "NB PVS Other";
+
+    local procedure Rows(): Text
+    var
+        T: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                T += Row."No." + '=' + Row.Name + ';';
+            until Row.Next() = 0;
+        if Line.FindSet() then
+            repeat
+                T += Line.Doc + '/' + Format(Line.Line) + '=' + Line.Note + ';';
+            until Line.Next() = 0;
+        exit(T);
+    end;
+
+    local procedure Init()
+    begin
+        Row.DeleteAll();
+        Line.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+    end;
+
+    [Test]
+    procedure OtherTablePageWriteThenUpdate()
+    var
+        Card: Page "NB PVS Save Card";
+    begin
+        Init();
+        Card.SetRecord(Other);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure OtherTableSplitWriteThenUpdate()
+    var
+        Split: Page "NB PVS Split";
+    begin
+        Init();
+        Split.SetRecord(Other);
+        Split.Write('page');
+        Split.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure OtherTableNeverWrittenThenUpdate()
+    var
+        Card: Page "NB PVS Save Card";
+        Blank: Record "NB PVS Other";
+    begin
+        Init();
+        Card.SetRecord(Blank);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure FieldRefWriteAfterRecord()
+    var
+        Card: Page "NB PVS Save Card";
+        Given: Record "NB PVS Row";
+    begin
+        Init();
+        Given."No." := 'G';
+        Given.Name := 'given';
+        Card.SetRecord(Given);
+        Error('CELL %1', Card.WriteThroughRef());
+    end;
+
+    [Test]
+    procedure InsertInUsedTryAfterRecord()
+    var
+        Card: Page "NB PVS Save Card";
+        Given: Record "NB PVS Row";
+    begin
+        Init();
+        Given."No." := 'G';
+        Given.Insert();
+        Card.SetRecord(Given);
+        Error('CELL %1', Card.CaughtInsert());
+    end;
+}
+
 // Main refuses each test of this codeunit. It stays the last one, so that no other test runs after a refused one.
 codeunit 79704 "NB PVS Unrun Get Tests"
 {

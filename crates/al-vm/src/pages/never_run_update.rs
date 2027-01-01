@@ -46,7 +46,7 @@ impl Session {
     }
 
     /// Whether `never_run_update` inserts Rec after SetRecord of another table's record. BC saves such a Rec in that other table,
-    /// which is not served: what the page's own code wrote decides here, as if SetRecord had left Rec alone. Nothing written, or
+    /// which is not served (al-runner issue 12940): what the page's own code wrote decides here, as if SetRecord had left Rec alone. Nothing written, or
     /// a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into the page's table.
     /// Anything else is refused.
     fn saves_line_after_other_table(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {

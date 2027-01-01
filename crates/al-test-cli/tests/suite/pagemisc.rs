@@ -788,6 +788,25 @@ fn set_selection_filter_and_get_record_of_a_page_that_never_ran_run() {
     ));
 }
 
+// BC saves the Rec of such a page in the other table (al-runner issue 12940, assumption
+// page-var-setrecord-after-tableview). The runner does not, so it refuses instead of passing with the row missing.
+#[test]
+fn update_after_a_record_of_another_table_is_refused_once_page_code_wrote_rec() {
+    let src = "
+        table 62200 A { fields { field(1; K; Code[10]) { } field(2; V; Code[10]) { } } keys { key(PK; K) { } } }
+        table 62201 B { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+        page 62200 P { PageType = Card; SourceTable = A;
+            procedure Write() begin Rec.V := 'x'; CurrPage.Update(); end; }
+        codeunit 62100 T { Subtype = Test;
+            [Test]
+            procedure Saves() var P: Page P; O: Record B; begin O.K := 'k'; P.SetRecord(O); P.Write(); end; }";
+    let o = al_testkit::outcomes_in(src, "T");
+    assert!(
+        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("record of another table")),
+        "{o:?}"
+    );
+}
+
 // `P.Editable := false` and `P.Editable(false)` on a Page variable that has not run are accepted without an error; the
 // variable reads what it was set to, and true before (corpus:"Probe Page Variable Editable":
 // EditableBeforeRun_IsTrue_AndAssignmentIsAccepted).
