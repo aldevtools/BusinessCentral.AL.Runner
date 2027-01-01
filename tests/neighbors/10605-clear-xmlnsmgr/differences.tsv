@@ -1,13 +1,13 @@
 # key	entry
 # Main refused each test at "Clear of a XmlNamespaceManager value"; head runs it under the assumption.
-CXM Tests::CopyAfterClearShares	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::CopyBeforeKeepsItsTable	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::ListKeepsTheOldManager	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::RemoveAndPopAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::ScopesWorkAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::SelectAfterClear	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::TableVariableKeepsNames	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::UsedAfterClearWithoutFill	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::VarParameterClearAndFill	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::VariantKeepsTheOldManager	ASSUMED clear-xml-namespace-manager (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::DocumentTableKeepsNames	REFUSED XmlNameTable.Get of a name nobody added on the table of a document (xml-name-table-names), reached after the served Clear
+CXM Tests::CopyAfterClearShares	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::CopyBeforeKeepsItsTable	ASSUMED clear-xml-namespace-manager,ran-after-refused-step,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::DocumentTableKeepsNames	REFUSED XmlNameTable.Get of a name on the table of a document that is more than one element (not p
+CXM Tests::ListKeepsTheOldManager	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::RemoveAndPopAfterClear	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::ScopesWorkAfterClear	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::SelectAfterClear	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::TableVariableKeepsNames	ASSUMED clear-xml-namespace-manager,ran-after-refused-step,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::UsedAfterClearWithoutFill	ASSUMED clear-xml-namespace-manager,ran-after-refused-step,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::VarParameterClearAndFill	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
+CXM Tests::VariantKeepsTheOldManager	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
