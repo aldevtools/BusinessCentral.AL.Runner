@@ -479,8 +479,12 @@ codeunit 97105 "NB MDD Tests"
     var
         Temp: Record "NB MDD Blob";
         InS: InStream;
+        Company: Record Company;
         I: Integer;
     begin
+        // the neighbor run starts with one company
+        Company.Name := 'NB Other Co';
+        if Company.Insert() then;
         Row.DeleteAll();
         Row."No." := 1;
         for I := 1 to 2 do begin
