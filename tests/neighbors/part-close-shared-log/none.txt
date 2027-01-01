@@ -1,0 +1,1 @@
+No value, error or order that AL code sees changes, only which passes carry the mark part-close-order-last-first: crates/al-test-cli/tests/suite/same_page_parts_close.rs asserts the mark for the log that is allowed and for nine neighbor shapes that stay flagged.
