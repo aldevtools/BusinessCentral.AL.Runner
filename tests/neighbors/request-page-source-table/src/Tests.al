@@ -143,21 +143,22 @@ codeunit 77191 "NB RS Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RowsHandler')]
-    procedure WriteAtQueryCloseVetoed()
-    begin
-        Log.Start(1, false, false);
-        Log.WriteAtQueryClose();
-        Report.Run(Report::"NB RS Rows");
-    end;
-
-    [Test]
     [HandlerFunctions('NoRowHandler')]
     procedure SectionVariableWithoutRow()
     begin
         Log.Start(0, true, false);
         Report.Run(Report::"NB RS No Row");
         AssertLog('shown [];');
+    end;
+
+    // Refused on both sides: it stays after the tests whose rows carry only assumption ids.
+    [Test]
+    [HandlerFunctions('RowsHandler')]
+    procedure WriteAtQueryCloseVetoed()
+    begin
+        Log.Start(1, false, false);
+        Log.WriteAtQueryClose();
+        Report.Run(Report::"NB RS Rows");
     end;
 
     [Test]
