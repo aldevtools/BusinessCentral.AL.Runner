@@ -483,6 +483,37 @@ fn the_error_of_the_tests_own_statement_is_wrapped_once_per_company_open() {
     });
 }
 
+/// A subscriber's own error raised by the test's own statement (issue 12200). A corpus test cannot hold its own failure, so the
+/// uncaught form is here: the test fails with the wrapped text (measured on a standalone app). So is a TryFunction two
+/// procedures away from the statement, which gets what one right around it gets
+/// (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry).
+#[test]
+fn a_subscribers_own_error_is_the_result_of_the_tests_statement() {
+    let reader = r#"codeunit 50947 Reader {
+        local procedure Inner() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+        [TryFunction] local procedure Try() begin Inner(); end;
+        procedure Tried(): Text begin if Try() then exit('opened'); exit(GetLastErrorCode() + '|' + GetLastErrorText()); end;
+    }"#;
+    let src = format!(
+        "{BASE} {reader} {}",
+        sub(50920, "OnCompanyOpen", "Error('of the subscriber');")
+    );
+    let mut s = session(&[("A", &[], &src, true)]);
+    let result = call_starter(&mut s, "StartStatement");
+    let Err(Signal::Error(e)) = s.uncaught_not_opened(result) else {
+        panic!("the statement raises")
+    };
+    let opening = "the following error occurred: 'of the subscriber'\\\\AL stack trace:\\";
+    assert!(e.message.contains(opening), "{}", e.message);
+    assert!(hit_bits().has(Assumption::StartedSessionCompanyOpen));
+    let mut s = session(&[("A", &[], &src, true)]);
+    let tried = call_of(&mut s, "Reader", "Tried");
+    assert!(
+        tried.starts_with("DB:Ok|While opening company ") && tried.contains(opening),
+        "{tried}"
+    );
+}
+
 /// A session of the test's own call that did not open leaves its id in the SessionId variable, in the function form and in the
 /// raising statement form (measured on a standalone app, corpus-pr2924:"LT SCH Tests" the SessionId cells).
 #[test]

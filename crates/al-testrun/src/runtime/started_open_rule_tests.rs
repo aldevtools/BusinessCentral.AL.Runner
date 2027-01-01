@@ -1,6 +1,6 @@
 //! The measured rules of an error in a company-open subscriber of a started session, one test per rule or rule pair
 //! (BC 28.5 and 29.0; corpus-pr2924:"LT SIE Tests", codeunit 96157). The rule numbers count the measured rules of al-runner
-//! pull request 12131. The statement form of a failed open (rules 4 to 6) is al-runner issue 12200.
+//! pull request 12131. The statement form of a failed open (rules 4 to 6, al-runner issue 12200) is in `started_open_tests.rs`.
 use super::*;
 
 const EVENTS: [&str; 4] = [
