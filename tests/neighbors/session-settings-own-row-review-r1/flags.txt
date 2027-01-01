@@ -1,0 +1,3 @@
+# A test runner codeunit whose TestIsolation is Function, for a test codeunit that requires none.
+--isolation
+function

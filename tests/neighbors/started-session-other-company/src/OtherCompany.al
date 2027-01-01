@@ -138,6 +138,25 @@ codeunit 50106 "NB OC Ran Rec"
     end;
 }
 
+codeunit 50108 "NB OC Values"
+{
+    trigger OnRun()
+    var
+        Row: Record "NB OC Row";
+        Tools: Codeunit "NB OC Tools";
+    begin
+        case Tools.Mode() of
+            'AREA':
+                Tools.Log('area [' + ApplicationArea() + ']');
+            'GERMAN':
+                begin
+                    GlobalLanguage(1031);
+                    asserterror Row.Get(99);
+                end;
+        end;
+    end;
+}
+
 codeunit 50107 "NB OC Reads Dep"
 {
     trigger OnRun()
@@ -377,6 +396,50 @@ codeunit 50100 "NB OC Tests"
     begin
         Prepare('NESTHOME');
         if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
+    end;
+
+    // The started session reads ApplicationArea() itself: empty, as in BC (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_RUN).
+    [Test]
+    procedure Area_In_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Prepare('AREA');
+        Expect(StartSession(Id, Codeunit::"NB OC Values", Other()),
+            'true||open NB Other Co 1|area []|CRONUS International Ltd. [home;] other;');
+    end;
+
+    // The next two: values of which BC is known to answer others (issues 12841 and 11772), read before such a session starts.
+    [Test]
+    procedure Area_Read_Before_Start()
+    var
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        if ApplicationArea() = '' then;
+        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure German_Record_Error_Before_Start()
+    var
+        Row: Record "NB OC Row";
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        GlobalLanguage(1031);
+        asserterror Row.Get(99);
+        GlobalLanguage(1033);
+        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure German_Record_Error_In_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Prepare('GERMAN');
+        if StartSession(Id, Codeunit::"NB OC Values", Other()) then;
     end;
 
     [Test]

@@ -237,4 +237,105 @@ codeunit 50108 "NB SR Function Tests"
         Tool.SetRow(1031, 1031, 'Tokyo Standard Time');
         Tool.Check('Init answers ' + Tool.Now(), 'not measured');
     end;
+
+    [Test]
+    procedure GlobalLanguage_Other_Than_Row()
+    var
+        Tool: Codeunit "NB SR Tool";
+        Old: Integer;
+        T: Text;
+    begin
+        Tool.SetRow(1033, 1033, 'UTC');
+        Commit();
+        Old := GlobalLanguage();
+        GlobalLanguage(1031);
+        T := Tool.Now();
+        GlobalLanguage(Old);
+        Tool.Check(T, '1031/1033/UTC');
+    end;
+}
+
+// Neighbor: Init after RequestSessionUpdate(false) of the same test is not measured in BC and keeps main's answer, here and in a
+// session started after it. An Init in a later test reads the row
+// (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage).
+codeunit 50107 "NB SR Update Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Tool: Codeunit "NB SR Tool";
+
+    local procedure Request(): Text
+    var
+        SS: SessionSettings;
+        T: Text;
+    begin
+        Tool.SetRow(1033, 1033, 'UTC');
+        Commit();
+        GlobalLanguage(1031);
+        SS.Init();
+        SS.RequestSessionUpdate(false);
+        T := Tool.Now();
+        exit(T);
+    end;
+
+    [Test]
+    [HandlerFunctions('Settings')]
+    procedure A_Same_Test()
+    var
+        T: Text;
+    begin
+        T := Request();
+        GlobalLanguage(1033);
+        Tool.Check(T, '1031/1033/UTC');
+    end;
+
+    [Test]
+    [HandlerFunctions('Settings')]
+    procedure B_Session_Started_After()
+    var
+        Log: Record "NB SR Log";
+        Id: Integer;
+    begin
+        Log.DeleteAll();
+        if Request() = '' then;
+        StartSession(Id, Codeunit::"NB SR Reads");
+        GlobalLanguage(1033);
+        Sleep(1500);
+        SelectLatestVersion();
+        Log.Get('READS');
+        Tool.Check(Log.Txt, '1031/1033/UTC');
+    end;
+
+    [Test]
+    procedure C_Later_Test()
+    var
+        T: Text;
+    begin
+        GlobalLanguage(1031);
+        T := Tool.Now();
+        GlobalLanguage(1033);
+        Tool.Check(T, '1033/1033/UTC');
+    end;
+
+    [SessionSettingsHandler]
+    procedure Settings(var SS: SessionSettings): Boolean
+    begin
+        exit(false);
+    end;
+}
+
+codeunit 50103 "NB SR Reads"
+{
+    trigger OnRun()
+    var
+        Log: Record "NB SR Log";
+        Tool: Codeunit "NB SR Tool";
+    begin
+        Log.PK := 'READS';
+        Log.Txt := CopyStr(Tool.Now(), 1, MaxStrLen(Log.Txt));
+        Log.Insert();
+    end;
 }
