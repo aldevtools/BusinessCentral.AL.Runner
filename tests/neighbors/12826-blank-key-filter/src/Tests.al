@@ -126,17 +126,17 @@ codeunit 50101 "NB Tests"
         Expect('qc=NOPE;');
     end;
 
-    // Unmeasured relation shape (the else arm): main's answer, the page opens and no error is seen.
+    // The else arm misses like any other arm: the error is held and the value stays on the record.
     [Test]
     [HandlerFunctions('ArmH')]
-    procedure Unchanged_ElseArmRelationMissing()
+    procedure Served_ElseArmRelationMissing()
     var
         A: Record "NB Arm";
     begin
         Init(0);
         A.SetRange("Rel Code", 'NOPE');
         Page.RunModal(Page::"NB Arm List", A);
-        Expect('qc=;');
+        Expect('qc=NOPE;');
     end;
 
     // A missing object under RunModal: BC's text is not pinned, so main's answer stays.
