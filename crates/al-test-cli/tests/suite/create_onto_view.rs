@@ -180,6 +180,20 @@ fn a_filter_set_by_the_validation_code_decides_whether_the_inserted_row_is_outsi
 }
 
 #[test]
+fn a_set_value_on_a_modal_page_of_the_validation_does_not_take_the_view_error_of_the_create_page() {
+    // The handler goes on after its SetValue; the view error belongs to the SetValue on the Create page.
+    let handler = "Reached: Boolean;
+        [ModalPageHandler] procedure Typing(var W: TestPage \"COV Wide Card\") begin W.Low.SetValue('W'); Reached := true; end;";
+    let outcome = outcome_with_handler(
+        "[HandlerFunctions('Typing')]",
+        handler,
+        "C.ExtOpens.SetValue('M1');",
+        "if not Reached then Error('handler stopped');",
+    );
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+}
+
+#[test]
 fn a_set_value_on_a_modal_page_of_the_validation_leaves_the_note_of_the_create_page_alone() {
     // `High` lies beyond the fields of the Create page's table, `Low` within them.
     for field in ["Low", "High"] {
