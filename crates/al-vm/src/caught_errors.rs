@@ -100,9 +100,8 @@ impl Session {
     /// holds then is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row), so that is refused.
     pub(crate) fn catch_error(&mut self, e: AlError, by: TrappedBy) -> Result<(), Signal> {
         self.runner_log_trapped(by);
-        // Whoever catches it, neither the page open's read denial nor a failed row write is still on its way out.
+        // Whoever catches it, the page open's read denial is no longer on its way out.
         self.pages.read_denial = None;
-        self.pages.row_write_error = None;
         self.refuse_live_failed_rename()?;
         if self.bg_catch_keeps_last_error() {
             self.clear_trigger_origin();

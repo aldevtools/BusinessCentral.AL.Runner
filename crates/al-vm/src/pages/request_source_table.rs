@@ -167,8 +167,7 @@ impl Session {
         let measured = match call {
             None
             | Some(
-                TestCall::Read
-                | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK | PageMethod::Cancel),
+                TestCall::Read | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK | PageMethod::Cancel),
             ) => true,
             Some(TestCall::Other(PageMethod::Invoke)) => closes,
             _ => false,
@@ -263,21 +262,10 @@ impl Session {
         measured
     }
 
-    /// The test client's `call` on the page `st` ended with `err`: a write on a field of Rec that found no row is noted until AL
-    /// code catches it (`catch_error`), so `source_page_row_error_measured` tells it from a TestRowNotFound of another call.
-    pub(super) fn note_row_write_error(&mut self, st: &St, call: Option<TestCall>, err: Option<&Signal>) {
-        let (Some(TestCall::Write(idx)), Some(Signal::Error(e))) = (call, err) else {
-            return;
-        };
-        let over_field = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
-        if over_field && e.code == "TestRowNotFound" {
-            self.pages.row_write_error = Some(Rc::downgrade(st));
-        }
-    }
-
-    /// Whether the close of the page `st` is measured after the error `err` left the handler: the handler set a field of Rec on
-    /// a page that opened on no row (`TestRowNotFound`), and no close failed before (corpus PR 3247,
-    /// `TempRows0_Run_SetDescr_OK` and `TempRows0_Run_SetKey_OK`).
+    /// Whether the close of the page `st` is measured after the error `err` left the handler: the page opened on no row, `err` is
+    /// a `TestRowNotFound`, and no close failed before (corpus PR 3247, `TempRows0_Run_SetDescr_OK` and
+    /// `TempRows0_Run_SetKey_OK`). BC closes the same way whichever call raised it: SetValue or GoToKey, on this page or
+    /// another, also after a caught one.
     /// OnQueryClosePage(Cancel) runs, its error is shown as a message, a false answer or that error skips OnClosePage, the
     /// report does not run and the handler's error is the one raised.
     pub(super) fn source_page_row_error_measured(&self, st: &St, err: &al_builtins::native::AlError) -> bool {
@@ -285,13 +273,7 @@ impl Session {
             let s = st.borrow();
             s.opened_on_no_row && s.cursor == Cursor::None && !s.close.error()
         };
-        let own_write = self
-            .pages
-            .row_write_error
-            .as_ref()
-            .is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(st)));
         no_row
-            && own_write
             && err.code == "TestRowNotFound"
             && self.source_page_left_open_measured(st)
             && self.source_page_veto_measured(st)
