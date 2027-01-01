@@ -127,7 +127,11 @@ mod tests {
         let Ok(Err(Some(failure))) = parse_read_from(text, false, Source::Bytes { utf16: true }) else {
             panic!("the declaration reads");
         };
-        assert!(failure.message.starts_with("'1.0' is an unexpected token."), "{}", failure.message);
+        assert!(
+            failure.message.starts_with("'1.0' is an unexpected token."),
+            "{}",
+            failure.message
+        );
         assert!(failure.assumed);
     }
 }
