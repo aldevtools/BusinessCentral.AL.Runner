@@ -53,11 +53,11 @@ impl ItemStart<'_> {
 impl Session {
     /// Gives each own data item of report `inst`, which starts now, the view its SetTableView gave it, or none: what OnInitReport or a
     /// procedure of the report set on it is gone, for Run, RunModal, Execute, SaveAs and RunRequestPage
-    /// (corpus-pr3194:"QCL Item View Tests"/Plain_Caller, corpus-pr3194:"QCL Item View Tests"/Caller_Execute,
-    /// corpus-pr3194:"QCL Item View Tests"/SaveAs_CallerKey, corpus-pr3194:"QCL Item View Tests"/Caller_ParametersOk,
-    /// corpus-pr3194:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3194:"QCL Start View Tests"/InitKey_Plain), and for an
-    /// Execute or SaveAs with parameters that do not name the item (corpus-pr3194:"QCL Start Param Tests"/Other_Range_Execute,
-    /// corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Execute, corpus-pr3194:"QCL Start Param Tests"/Other_Init_Save). A
+    /// (corpus-pr3257:"QCL Item View Tests"/Plain_Caller, corpus-pr3257:"QCL Item View Tests"/Caller_Execute,
+    /// corpus-pr3257:"QCL Item View Tests"/SaveAs_CallerKey, corpus-pr3257:"QCL Item View Tests"/Caller_ParametersOk,
+    /// corpus-pr3257:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3257:"QCL Start View Tests"/InitKey_Plain), and for an
+    /// Execute or SaveAs with parameters that do not name the item (corpus-pr3257:"QCL Start Param Tests"/Other_Range_Execute,
+    /// corpus-pr3257:"QCL Start Param Tests"/Other_ViewRange_Execute, corpus-pr3257:"QCL Start Param Tests"/Other_Init_Save). A
     /// RunRequestPage with parameters that do not name it is the other way round (`without_given`). An item the parameters
     /// name and the items of an extension stay as they are. A SaveValues report has an owner of its own (`start_item_views`).
     /// Returns what it took and no pin covers, for `code_views_showed`.
@@ -157,8 +157,8 @@ impl Session {
 
     /// Gives data item `r`, which starts now, the view it had before OnPreReport: an earlier item's trigger, a trigger of its
     /// parent and its own triggers in an earlier start set nothing that lasts
-    /// (corpus-pr3194:"QCL View Tests"/Nested_Range_Item, corpus-pr3194:"QCL Item View Tests"/Plain_APre,
-    /// corpus-pr3194:"QCL Item View Tests"/Plain_BRow, corpus-pr3194:"QCL Item View Tests"/Plain_BNPre). `None` when the
+    /// (corpus-pr3257:"QCL View Tests"/Nested_Range_Item, corpus-pr3257:"QCL Item View Tests"/Plain_APre,
+    /// corpus-pr3257:"QCL Item View Tests"/Plain_BRow, corpus-pr3257:"QCL Item View Tests"/Plain_BNPre). `None` when the
     /// record holds that view already. A record a `ClearAll` put in the variable is not the one the view was noted of: it stays.
     pub(super) fn restart_item_view(&self, run: &Run, r: ItemRef, rec: &Rec) -> Result<Option<LeftView>, Signal> {
         let views = run.start_views.borrow();
@@ -172,7 +172,7 @@ impl Session {
         left.filters
             .retain(|f| f.group != LINK_GROUP || !link.iter().any(|&(own, _)| own == f.field));
         // The filters of the DataItemTableView count too: a Reset or Clear takes them away
-        // (corpus-pr3194:"QCL Item View Tests"/A_Reset, corpus-pr3194:"QCL Item View Tests"/A_Clear).
+        // (corpus-pr3257:"QCL Item View Tests"/A_Reset, corpus-pr3257:"QCL Item View Tests"/A_Clear).
         if unchanged(&left, &kept.view, &t) {
             return Ok(None);
         }
@@ -215,9 +215,9 @@ impl GivenView {
 }
 
 /// The view a data item that a RunRequestPage's parameters do not name starts with: `left` without the filters SetTableView `given`
-/// it. What the report's code set after that stays (corpus-pr3194:"QCL Start Param Tests"/Other_View_Leave,
-/// corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Leave, corpus-pr3194:"QCL Start Param Tests"/Other_ViewRange_Ok,
-/// corpus-pr3194:"QCL Start Param Tests"/Other_ViewReset_Leave). `None` for a given view no cell measured: it stays, as before.
+/// it. What the report's code set after that stays (corpus-pr3257:"QCL Start Param Tests"/Other_View_Leave,
+/// corpus-pr3257:"QCL Start Param Tests"/Other_ViewRange_Leave, corpus-pr3257:"QCL Start Param Tests"/Other_ViewRange_Ok,
+/// corpus-pr3257:"QCL Start Param Tests"/Other_ViewReset_Leave). `None` for a given view no cell measured: it stays, as before.
 fn without_given(left: &View, given: &GivenView) -> Option<View> {
     given.measured().then(|| {
         let mut own = left.clone();
@@ -230,7 +230,11 @@ fn without_given(left: &View, given: &GivenView) -> Option<View> {
 fn unchanged(left: &View, start: &View, t: &TableDef) -> bool {
     left.same_beside_filters(start, t)
         && left.filters.len() == start.filters.len()
-        && left.filters.iter().zip(start.filters.iter()).all(|(a, b)| a.identical(b))
+        && left
+            .filters
+            .iter()
+            .zip(start.filters.iter())
+            .all(|(a, b)| a.identical(b))
 }
 
 /// `has_filter`, also for a filter it never finds equal to itself, as `@` alone.

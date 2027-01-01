@@ -1147,11 +1147,7 @@ pub(crate) struct ReportState {
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
     /// The view is the whole one the record held after that call (`view_given_to`).
-    pub(crate) set_view_filters: Vec<(
-        std::rc::Weak<RefCell<RecordState>>,
-        Vec<ViewFilterKey>,
-        GivenView,
-    )>,
+    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView)>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
@@ -1212,8 +1208,13 @@ impl ReportState {
         self.set_view_of(rec).map(|(_, _, view)| view)
     }
 
-    fn set_view_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView)> {
-        self.set_view_filters.iter().find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    fn set_view_of(
+        &self,
+        rec: &Rc<RefCell<RecordState>>,
+    ) -> Option<&(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView)> {
+        self.set_view_filters
+            .iter()
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
     }
 
     /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, over the view `before`, replacing its

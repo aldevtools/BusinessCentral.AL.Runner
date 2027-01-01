@@ -296,8 +296,8 @@ impl Session {
 
     /// Gives data item `rec` of `inst` the view `before` back that it held before OnPreReport, whatever started the run: the
     /// filters (reports/TestReportRuntimeContracts.al:371-390), the key, the direction, the marks and the filter group
-    /// (corpus-pr3194:"QCL View Tests"/View_Key, corpus-pr3194:"QCL View Tests"/View_Mark,
-    /// corpus-pr3194:"QCL View Tests"/View_Group). Where more than the filters changed it rests on an assumption:
+    /// (corpus-pr3257:"QCL View Tests"/View_Key, corpus-pr3257:"QCL View Tests"/View_Mark,
+    /// corpus-pr3257:"QCL View Tests"/View_Group). Where more than the filters changed it rests on an assumption:
     /// `report-ext-save-values` for an `own` data item of a SaveValues report (corpus pull request 2736, "RPT SVS Item Start
     /// Tests"), else `report-pre-report-view-gone`.
     pub(crate) fn after_pre_report(

@@ -8,7 +8,7 @@ use crate::pages::request::{data_item_element, parameters_element};
 
 impl Session {
     /// The report's data items first, then those of each reportextension in object id order, the order of `Run::all_items`
-    /// (corpus-pr3194:"QCL View Tests"/Added_Params, corpus-pr3194:"QCL View Tests"/Nested_Params). A report without data items
+    /// (corpus-pr3257:"QCL View Tests"/Added_Params, corpus-pr3257:"QCL View Tests"/Nested_Params). A report without data items
     /// gives an empty root (corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave).
     pub(super) fn parameters_after_run(&mut self, run: &Run) -> Result<String, Signal> {
         let mut items = String::new();
@@ -27,7 +27,8 @@ impl Session {
     /// The view of data item `rec` after the run. Filter group 2 is not written
     /// (corpus-pr3194:"QCL Run Tests"/View_Group2_PreDataItem, corpus-pr3194:"QCL Run Tests"/View_Group2_PostReport), and neither
     /// is group 4, with the filter a DataItemLink put there or one a trigger set
-    /// (corpus-pr3194:"QCL View Tests"/Nested_Range_Child, corpus-pr3194:"QCL View Tests"/Nested_Group4_Child).
+    /// (corpus-pr3257:"QCL View Tests"/Nested_Range_Child; a group 4 filter a trigger set was measured with a standalone probe
+    /// app only, no corpus case).
     fn view_after_run(&mut self, rec: &Rec) -> Result<String, Signal> {
         let mut shown = rec.borrow().working_copy();
         shown.filters.retain(|f| f.group != 2 && f.group != LINK_GROUP);

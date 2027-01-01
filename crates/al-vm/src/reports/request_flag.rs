@@ -45,8 +45,8 @@ impl Session {
 
     /// Runs `page`, the request page of a `RunRequestPage` of `inst`. The call turns the variable's `UseRequestPage` setting on
     /// before the page opens, whatever the variable or the report's property said, and it stays on after OK, Cancel and a
-    /// refused close (corpus-pr3194:"QCL Window Tests"/Closed_Ok_SetFalse, corpus-pr3194:"QCL Window Tests"/Closed_Cancel_SetFalse,
-    /// corpus-pr3194:"QCL Window Tests"/WindowProperty_VarParams). Only an answer this changes rests on the assumption. A page
+    /// refused close (corpus-pr3257:"QCL View Tests"/Closed_Ok_SetFalse, corpus-pr3257:"QCL View Tests"/Closed_Cancel_SetFalse,
+    /// corpus-pr3257:"QCL View Tests"/WindowProperty_VarParams). Only an answer this changes rests on the assumption. A page
     /// that ends in an error leaves the setting as it was (not measured).
     pub(super) fn request_page_turned_on<T>(
         &mut self,

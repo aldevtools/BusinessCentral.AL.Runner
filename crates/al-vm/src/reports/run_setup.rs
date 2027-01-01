@@ -61,7 +61,7 @@ impl Session {
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute), and as its RunRequestPage does (`request_page_in_region`, and the run after a refused
-        // close: corpus-pr3194:"QCL View Tests"/Region_Params); no other region is pinned for a run.
+        // close: corpus-pr3257:"QCL View Tests"/Region_Params); no other region is pinned for a run.
         if let Some(r) = pinned_region(schema) {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
@@ -76,8 +76,8 @@ impl Session {
 
     /// Runs `page`, the request page of a `RunRequestPage`, in the region of the report's FormatRegion property: its triggers and
     /// its handler format in it, however the page closes; OnInitReport ran before it in the caller's region
-    /// (corpus-pr3194:"QCL View Tests"/Region_Params, corpus-pr3194:"QCL View Tests"/Region_Ok,
-    /// corpus-pr3194:"QCL View Tests"/Region_Cancel, corpus-pr3194:"QCL View Tests"/Region_Error). A report without the measured
+    /// (corpus-pr3257:"QCL View Tests"/Region_Params, corpus-pr3257:"QCL Region Tests"/Region_Static_Ok,
+    /// corpus-pr3257:"QCL Region Tests"/Region_Static_Cancel, corpus-pr3257:"QCL Region Tests"/Region_Static_Error). A report without the measured
     /// region keeps the region it has.
     pub(super) fn request_page_in_region<T>(&mut self, schema: &Schema, page: impl FnOnce(&mut Self) -> T) -> T {
         if pinned_region(schema).is_none() {
