@@ -64,14 +64,15 @@ pub(crate) fn carried(old: &LibraryValue) -> TextReader {
 }
 
 impl InState {
+    /// A stream whose decoder is followed: on a Blob, moved by reads only.
+    fn followed(&self) -> bool {
+        self.on_blob_field && !self.shared_by_assign && !self.moved_by_call && !self.utf16_binary()
+    }
+
     /// Whether the text read that starts here is one whose decoder `enc` is measured.
     fn measured(&self, enc: Encoding) -> bool {
         let pos = self.pos.get();
-        self.on_blob_field
-            && !self.shared_by_assign
-            && !self.moved_by_call
-            && !self.utf16_binary()
-            && self.with_data(|d| pos < d.len() && measured_bytes(enc, d))
+        self.followed() && self.with_data(|d| pos < d.len() && measured_bytes(enc, d))
     }
 
     /// `Read(Text)` and `BigText.Read` with a kept decoder are measured on data without a zero byte only.
@@ -98,9 +99,7 @@ impl InState {
     pub(crate) fn lift_switch_refusal(&self, refusal: Signal) -> Result<(), Signal> {
         let pos = self.pos.get();
         let same_answer = self.switched_from().is_some()
-            && self.on_blob_field
-            && !self.shared_by_assign
-            && !self.moved_by_call
+            && self.followed()
             && (self.same_text() || (pos > 0 && self.with_data(|d| pos == d.len())));
         if !same_answer {
             return Err(refusal);
