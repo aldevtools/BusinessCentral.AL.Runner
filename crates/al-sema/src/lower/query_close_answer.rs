@@ -1,4 +1,4 @@
-//! The return value of a Boolean OnQueryClosePage (a page's, a request page's, a page extension's) starts as Yes
+//! The return value of a Boolean OnQueryClosePage (of a page, a request page, a page or report extension) starts as Yes
 //! (al-runner issue 12341, assumption `query-close-answer-starts-yes`). A plain `exit;` and the end of the body answer the
 //! value it holds then; `exit(value)` answers the value.
 //!
@@ -53,7 +53,7 @@ pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::S
 /// out of scope (al-runner issue 11902).
 fn refuse_assigned_false(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
     let refusal = ir::Expr::Refused(
-        "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
+        "the OnQueryClosePage of a page or report extension that ends with its named return value set to false (not pinned)".into(),
     );
     let answers_false = S::If(ir::Expr::Load(ret.clone()), Vec::new(), vec![S::Expr(refusal)]);
     let guard = S::If(ir::Expr::Load(given.clone()), vec![answers_false], Vec::new());

@@ -36,7 +36,7 @@ QPV Tests::Ext_Raises_Error	REFUSED a request page handler error with an error i
 QPV Tests::Printing_Clear_Leave	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
 QPR Tests::Language_InTheRun	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Language_InALaterTest	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
-QPR Tests::Language_OfTheVariable	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Language_OfTheVariable	ASSUMED report-language-every-start,request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Quit_InTheItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Quit_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Range_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
@@ -45,6 +45,6 @@ QPR Tests::Range_InOnPostReport	ASSUMED request-page-query-close-false-handler (
 QPR Tests::Group2_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Key_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Key_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
-QPR Tests::Snapshot_ReportWrites	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Snapshot_ReportWrites	ASSUMED request-page-query-close-false-handler,transaction-type-read-only-writes (corpus PR 3194)
 QPR Tests::Nested_Items	REFUSED RunRequestPage of a report with a nested data item or one of a reportextension
 QPR Tests::Extension_AddsItem	REFUSED RunRequestPage of a report with a nested data item or one of a reportextension
