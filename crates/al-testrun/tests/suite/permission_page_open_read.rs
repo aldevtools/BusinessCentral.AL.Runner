@@ -8,6 +8,7 @@ use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions};
 
 const MAIN: &str = r#"
+namespace PO;
 table 51550 "PO Row" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 51551 "PO Extra" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 
@@ -339,6 +340,16 @@ codeunit 51551 "PO Tests"
         Denied();
         Page.RunModal(Page::"PO Card");
     end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure NamedStaticModalKeepsTheDenial()
+    begin
+        Arrange();
+        asserterror Page.RunModal('PO."PO List"');
+        Denied();
+        Page.RunModal(Page::"PO List");
+    end;
 }
 "#;
 
@@ -425,4 +436,8 @@ fn a_used_static_run_modal_keeps_the_denial() {
 #[test]
 fn a_used_card_run_modal_keeps_the_denial() {
     passes("UsedCardModal");
+}
+#[test]
+fn a_static_run_modal_by_page_name_keeps_the_denial() {
+    passes("NamedStaticModalKeepsTheDenial");
 }

@@ -66,7 +66,7 @@ impl Session {
             (
                 s.modal,
                 s.code_calls == [PageMethod::RunModal] && !s.unmeasured_before_run,
-                s.static_modal_without_record(),
+                s.static_modal_without_record() && s.static_run_by_id,
             )
         };
         let own = codeunits_only && origin == Some("onaftergetrecord") && first_row && !fed && handled == modal;
@@ -124,7 +124,7 @@ impl Session {
         route && measured_type && self.probed_page(st)
     }
 
-    /// A page with no close trigger, opened by RunModal: a List by its variable or by `Page.RunModal` without a record, a
+    /// A page with no close trigger, opened by RunModal: a List by its variable or by `Page.RunModal` named by number without a record, a
     /// Card by its variable. Only the List variable's is measured with its result used. The declared handler never runs.
     fn measured_denied_modal(
         &mut self,

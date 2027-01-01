@@ -8,3 +8,5 @@ result	unused	corpus-pr3124:"PERM PageOpen Read Denial"/ProcedureStaticRunModal
 result	used	corpus-pr3124:"PERM PageOpen Read Denial"/ProcedureRunModalResultAssigned
 open	static with record	NOT MEASURED the probe has no such cell
 open	static Card	NOT MEASURED the probe has no such cell
+page named by	id	corpus-pr3124:"PERM PageOpen Read Denial"/ProcedureStaticRunModal
+page named by	name	NOT MEASURED the probe has no such cell

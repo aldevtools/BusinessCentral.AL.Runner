@@ -1,3 +1,5 @@
+namespace NQ;
+
 table 50100 "NQ Row" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50101 "NQ Extra" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 page 50100 "NQ List"
@@ -193,5 +195,14 @@ codeunit 50100 "NQ Tests"
     begin
         Opening.Nothing();
         Opening.RunModal();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure StaticListByName()
+    begin
+        Arrange();
+        asserterror Page.RunModal('NQ."NQ List"');
+        Denied();
     end;
 }

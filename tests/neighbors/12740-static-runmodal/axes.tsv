@@ -2,3 +2,4 @@
 open	cells	List variable|static without record|Card variable
 catcher frame	rule	a Card only above the opening frame (the Card cell is measured there only)
 result	rule	used only with a List variable
+page named by	cells	id

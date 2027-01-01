@@ -108,6 +108,7 @@ closed_check! {
     data_caption_pending: data_caption_pending.is_empty(),
     data_caption_due: !*data_caption_due,
     static_run_record_only: !*static_run_record_only,
+    static_run_by_id: !*static_run_by_id,
     open_editable: untouched(open_editable),
     editable_left: untouched(editable_left),
     editable_set_after_open: !*editable_set_after_open,
