@@ -566,7 +566,7 @@ fn check_inner(
             c.reach_test_runner(&roots.test_runners);
             c.reach_dependencies_on_workspace();
             if !roots.no_login_root {
-                c.reach_login_work_date();
+                c.reach_login_code();
             }
             if n_old > 0 {
                 c.refire(n_old);

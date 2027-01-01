@@ -552,6 +552,9 @@ impl Session {
                 if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
                 }
+                if let Some(marks) = self.served_areas() {
+                    crate::login_areas::mark_served(marks);
+                }
                 Ok(Value::Text(self.application_areas.clone().into()))
             }
             Some(Value::Text(t) | Value::Code(t)) => {
@@ -572,7 +575,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
-                self.application_areas = t.to_string();
+                self.set_areas(t.to_string());
                 Ok(Value::Null)
             }
             Some(other) => Err(Signal::unsupported(format!("ApplicationArea({})", other.describe()))),

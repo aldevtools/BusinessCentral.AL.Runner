@@ -1190,9 +1190,9 @@ fn run_codeunit_inner(
                         if let (Err(why), false) = (&reset, skipped) {
                             runner_refused = Some(why.clone());
                         }
-                        // The AL test runner enables every application area before each test method
-                        // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
+                        // Once for each test, after the runner's steps: the first one keeps what OnRun set.
+                        session.start_test_areas();
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
                         // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:

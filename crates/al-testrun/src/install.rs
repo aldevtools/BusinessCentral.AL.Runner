@@ -1737,6 +1737,7 @@ pub(crate) fn test_session_company_open(
     skipped: &[al_vm::SkippedInstall],
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
+    crate::login_areas::set_up(lowered, session);
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
         s.group1_part_begins(al_vm::group1_sessions::Part::Open);

@@ -75,10 +75,15 @@ impl Session {
         ) {
             return false;
         }
-        match self.control_area(st, idx) {
+        let removed = match self.control_area(st, idx) {
             Some(v) => !states_enabled(&v, &areas),
             None => true,
+        };
+        // A control that stays is what a page shows without the login's list too.
+        if let (true, Some(marks)) = (removed, st.borrow().areas_served) {
+            crate::login_areas::mark_served(marks);
         }
+        removed
     }
 
     /// Refuses what the corpus does not pin: a group around the control that states an area of its own that is not enabled.
@@ -89,6 +94,11 @@ impl Session {
         // `reopened` `a;b;ERR(...)`, _OtherTags_, _FromEmpty_, AreasSetInTest_FewerTags_; issue 7001). Pinned on master as well by
         // corpus:"W2 Area Tests"/ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
         // corpus:"LT AN Area Tests"/An06_AreaRemovedAfterOpen_SetValue, corpus:"LT AN Area Tests"/An06_AreaAddedAfterOpen_SetValue.
+        // Under the login's list such a control is on the page, as in every run before the list was served
+        // (`disabled-login-application-areas`, still to measure).
+        if st.borrow().areas_served.is_some() {
+            return Ok(());
+        }
         let Some(areas) = enabled(&st.borrow().areas) else {
             return Ok(());
         };
