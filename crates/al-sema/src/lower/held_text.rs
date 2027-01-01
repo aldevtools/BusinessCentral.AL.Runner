@@ -30,6 +30,8 @@ pub(crate) enum TextConstantSite {
 /// A Label or TextConst on its way into a Variant as a TextConstant.
 pub(crate) struct HeldText {
     textconst: bool,
+    /// The runner gave a Text at this place before the assumption (`TextConstFrom::WasText`).
+    was_text: bool,
     /// The language codes and texts of a TextConst that has more than one, in declaration order.
     languages: Option<Vec<(String, String)>>,
 }
@@ -88,8 +90,9 @@ impl Lowerer<'_> {
             && languages.is_some_and(|l| {
                 matches!(l.as_slice(), [(a, x), (b, y)] if a == "ENU" && b == "DAN" && !x.is_empty() && !y.is_empty())
             });
-        let held = || HeldText {
+        let held = |was_text: bool| HeldText {
             textconst,
+            was_text,
             languages: languages.filter(|_| enu_dan).cloned(),
         };
         let Some(test_attribute) = self.test_codeunit_routine() else {
@@ -103,20 +106,24 @@ impl Lowerer<'_> {
                 TextConstantSite::ArgumentOfSameObjectProcedure => plain && textconst && global,
                 _ => false,
             };
-        if proven || (site == TextConstantSite::AssignToLocalVariant && plain) {
-            if !proven {
+        if proven {
+            return Ok(Some(held(false)));
+        }
+        if (site == TextConstantSite::AssignToLocalVariant && plain)
+            || (global && Self::pinned_global(site, textconst, plain, enu_dan))
+        {
+            // A Label, and a name in parentheses, was a Text here before the assumption: the value marks the test at
+            // the read that answers differently (`conv::text_constant`). A bare TextConst was refused: the run is marked.
+            let was_text = !textconst || !bare;
+            if !was_text {
                 self.assume(Assumption::TextConstantIntoVariant);
             }
-            return Ok(Some(held()));
-        }
-        if global && Self::pinned_global(site, textconst, plain, enu_dan) {
-            self.assume(Assumption::TextConstantIntoVariant);
-            return Ok(Some(held()));
+            return Ok(Some(held(was_text)));
         }
         // An empty Label or TextConst (`shared::empty_text_constant`): a global assigned to a local Variant in a test routine
         // (VerbatimLiteralDeclarations.al:109, :144).
         if empty && bare && test_attribute && site == TextConstantSite::AssignToLocalVariant {
-            return Ok(Some(held()));
+            return Ok(Some(held(false)));
         }
         Self::unpinned_text_constant(textconst, bare)
     }
@@ -250,6 +257,7 @@ impl Lowerer<'_> {
         let mut args = vec![
             ir::Arg::Value(value),
             ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(held.textconst))),
+            ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(held.was_text))),
         ];
         for (code, translation) in held.languages.into_iter().flatten() {
             args.push(text(code));

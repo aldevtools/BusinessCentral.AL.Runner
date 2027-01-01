@@ -133,6 +133,7 @@ mod handed_card_row;
 mod header_filter_reads_without_cell;
 mod held_page_part_after_close;
 mod held_row_read_neighbors;
+mod held_text_flag;
 mod hidden_part_update;
 mod http_handlers;
 mod http_windows_auth;

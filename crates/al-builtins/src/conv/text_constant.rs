@@ -9,6 +9,7 @@
 //! - Into a Text or Code variable or parameter the text is read, for both declarations (corpus:"LT VaT TextConst"/TextConst_In_Variant
 //!   `to_text`, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests `textParam`, `code`; corpus:"LT Y81 Label Variant 4", corpus:"LT Y81 Label Variant 5" and corpus:"LT Y81 Label Variant 6", for a Label). What the
 //!   slot then does with the text (its length) is the rule for any text.
+//! - A `TextConstFrom::WasText` value reads like a Label; `kind_tested` and a changed language mark the test.
 //! - Any other reader of a Label gets a Text: the value a Label in a Variant was before the TextConstant existed, kept.
 //!   That includes a comparison or any other operator, and a builtin that takes the Variant by reference (`List.Get`,
 //!   `Dictionary.Get`), which then writes the Variant back as before.
@@ -22,6 +23,7 @@
 //! `exec/run.rs` (`text_constant_arguments`, the by-value arguments of every builtin). Entry points:
 //! `read`, `read_arguments`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::{RtType, TextConstFrom, Value};
@@ -41,10 +43,11 @@ pub enum Reader<'a> {
 }
 
 /// `Variant.FromTextConstant#1`: the TextConstant a Variant holds. `args` are the text, whether the declaration is a
-/// TextConst, and then, for a TextConst with more than one language, its language codes and texts.
+/// TextConst, whether the runner gave a Text here before (`TextConstFrom::WasText`), and then, for a TextConst with more
+/// than one language, its language codes and texts.
 pub(crate) fn held(args: &[Value]) -> Result<Value, Signal> {
     let pairs: Vec<_> = args
-        .get(2..)
+        .get(3..)
         .unwrap_or_default()
         .chunks(2)
         .filter_map(|pair| match pair {
@@ -52,10 +55,13 @@ pub(crate) fn held(args: &[Value]) -> Result<Value, Signal> {
             _ => None,
         })
         .collect();
-    let from = match args.get(1) {
-        Some(Value::Boolean(true)) if !pairs.is_empty() => TextConstFrom::Languages(std::sync::Arc::new(pairs)),
-        Some(Value::Boolean(true)) => TextConstFrom::TextConst,
-        _ => TextConstFrom::Label,
+    let textconst = matches!(args.get(1), Some(Value::Boolean(true)));
+    let texts = (textconst && !pairs.is_empty()).then(|| std::sync::Arc::new(pairs));
+    let from = match (matches!(args.get(2), Some(Value::Boolean(true))), texts) {
+        (true, texts) => TextConstFrom::WasText(texts),
+        (false, Some(texts)) => TextConstFrom::Languages(texts),
+        (false, None) if textconst => TextConstFrom::TextConst,
+        (false, None) => TextConstFrom::Label,
     };
     match args.first() {
         Some(Value::Text(t) | Value::Code(t) | Value::TextConst(t, _)) => Ok(Value::TextConst(t.clone(), from)),
@@ -80,7 +86,7 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     };
     let pinned = matches!(reader, Reader::VariantInto(RtType::Text(_) | RtType::Code(_)));
     match (from, pinned) {
-        (TextConstFrom::Label, _) | (_, true) => Ok(Value::Text(text)),
+        (TextConstFrom::Label | TextConstFrom::WasText(_), _) | (_, true) => Ok(Value::Text(text)),
         (_, false) => {
             let by = match reader {
                 Reader::VariantInto(t) | Reader::Slot(t) => format!("converted to {}", t.describe()),
@@ -92,6 +98,14 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
                 "a TextConst in a Variant {by} (not pinned: docs/probes-needed.md \"Variant\")"
             ))
         }
+    }
+}
+
+/// `Variant.IsText` and `Variant.IsTextConstant` of `v`: they are what a `TextConstFrom::WasText` value answers
+/// differently from the Text it was (corpus-pr3238:"Label In Variant Paren Tests").
+pub(crate) fn kind_tested(v: &Value, kind: &str) {
+    if matches!(v, Value::TextConst(_, TextConstFrom::WasText(_))) && matches!(kind, "Text" | "TextConstant") {
+        assume(Assumption::TextConstantIntoVariant);
     }
 }
 
@@ -119,8 +133,20 @@ pub fn read_arguments(
     for (i, a) in args.iter_mut().enumerate() {
         // A TextConst with more than one language reads in the language in force at this read
         // (corpus-pr3238:"TextConst Variant Lang Tests").
-        if let Value::TextConst(text, TextConstFrom::Languages(texts)) = a {
-            *text = crate::native::textconst_in(ctx.language(), texts)?;
+        match a {
+            Value::TextConst(text, TextConstFrom::Languages(texts)) => {
+                *text = crate::native::textconst_in(ctx.language(), texts)?;
+            }
+            // The text taken at the assignment stays where this language has no pinned text.
+            Value::TextConst(text, TextConstFrom::WasText(Some(texts))) => {
+                if let Ok(now) = crate::native::textconst_in(ctx.language(), texts)
+                    && now != *text
+                {
+                    assume(Assumption::TextConstantIntoVariant);
+                    *text = now;
+                }
+            }
+            _ => {}
         }
         let read_itself = match a {
             Value::TextConst(..) => text_constant_read_itself,
