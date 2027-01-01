@@ -27,7 +27,7 @@ pub enum OwedRound {
     /// The pass ran, and the part is still the one of that `New()`.
     Ran(Unmeasured),
     /// `Ran`, while an action of the host or the part runs on a host opened for edit that is stored: the pass it makes looks
-    /// for the part's line first, OnFindRecord(`=>`).
+    /// for the line the part showed before `New()` first, OnFindRecord(`=>`); a part that showed none looks for none.
     RanInAction(Unmeasured),
     /// Only host reads and Close are measured from here: the passes of a non-key field typed on a host opened for view ran, or
     /// the part is linked by const or filter entries only, whose passes are not measured.
@@ -251,6 +251,32 @@ impl Session {
         r
     }
 
+    /// A `New()` of host `st` ends what its parts owed for an earlier one, so that every gate and `line_before_new` are read
+    /// again from each part as it stands; the refills of this one `New()` share them. A `New()` that fails keeps the earlier.
+    pub(in crate::pages) fn host_new<T>(
+        &mut self,
+        st: &St,
+        step: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let earlier: Vec<_> = Self::parts_since_new(st)
+            .into_iter()
+            .map(|(_, part)| {
+                let mut p = part.borrow_mut();
+                let (owed, line) = (std::mem::take(&mut p.owed_round), p.line_before_new.take());
+                drop(p);
+                (part, owed, line)
+            })
+            .collect();
+        let r = self.within_host_new(st, step);
+        if r.is_err() {
+            for (part, owed, line) in earlier {
+                let mut p = part.borrow_mut();
+                (p.owed_round, p.line_before_new) = (owed, line);
+            }
+        }
+        r
+    }
+
     /// The refill of part `child` by the running `New()` of `host`: whether BC leaves the part alone, which then owes its
     /// pass. A part that shows a row on the new line, or whose code cannot see the pass, is refilled as before.
     pub(in crate::pages) fn new_leaves_part_alone(
@@ -262,6 +288,7 @@ impl Session {
         if !host.borrow().new_saving || !self.has_source(child) || !self.owed_round_shape(child) {
             return Ok(false);
         }
+        let typed = child.borrow().dirty;
         self.save_row(child)?;
         let rec = self.page_rec(child);
         let filters = rec.borrow().filters.clone();
@@ -291,7 +318,9 @@ impl Session {
                 // The open that landed such a part on a row left out its OnFindRecord(`=`) (cells A_FC_E_CL, A_FNC_V_CL).
                 let open_differs = (shown || child.borrow().held_row.is_some()) && self.finds_current_row(child);
                 let as_before = match u {
-                    Unmeasured::Refused => open_differs || differs,
+                    // BC stores a line that was typed into the part at the next key of the host, not at `New()` (cells
+                    // DO_CU_line, LI_CU_line).
+                    Unmeasured::Refused => typed || open_differs || differs,
                     Unmeasured::GoesOn { .. } => !passes_measured,
                 };
                 if as_before {
@@ -475,7 +504,9 @@ impl Session {
         match owed {
             OwedRound::Owed(u) => child.borrow_mut().owed_round = OwedRound::Ran(u),
             OwedRound::RanInAction(_)
-                if child.borrow().cursor != Cursor::Row && self.declares(child, "onfindrecord") =>
+                if child.borrow().cursor != Cursor::Row
+                    && child.borrow().line_before_new.is_some()
+                    && self.declares(child, "onfindrecord") =>
             {
                 assume(Assumption::HostNewEmptyPart);
                 self.page_trigger(child, "onfindrecord", vec![Value::Text("=>".into())])?;

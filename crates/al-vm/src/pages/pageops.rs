@@ -1318,7 +1318,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.within_host_new(st, |s| s.filter_line_new(st))
+                self.host_new(st, |s| s.filter_line_new(st))
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
