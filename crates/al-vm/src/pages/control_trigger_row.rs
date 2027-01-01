@@ -204,7 +204,6 @@ impl Session {
         } else {
             return Ok(None);
         };
-        let denied = rule == Rule::RecordsAtClose;
         // A List that records at Close and whose OnAfterGetRecord has code: the cells have a stored row of a temporary table
         // (corpus-pr3253:"LT FZU Tests"/X_cM_N). Of an assigned row and of a database row BC runs the trigger at another time
         // than the page does here (X_cA_N, Y_cM_N): main's path.
@@ -221,7 +220,10 @@ impl Session {
             stored,
             rule,
             phase: Phase::Shown,
-            refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
+            refuses_other_steps: m == PageMethod::DrillDown
+                && rule == Rule::RecordsAtClose
+                && !is_stored
+                && self.is_list(st),
             is_stored,
         }))
     }
