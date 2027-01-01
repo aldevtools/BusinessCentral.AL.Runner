@@ -78,4 +78,17 @@ codeunit 50925 "NCO Same Tests"
         Ref.GetTable(Row);
         Lib.Same(Format(Ref.GetBySystemId(Row.SystemId)) + Format(IsNullGuid(Row.SystemId)), 'YesYes');
     end;
+
+    // Nothing reads the SystemId: a clean pass stays clean.
+    [Test] procedure Insert_Read_Modify_Delete_Clean()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.Amount := 1;
+        Row.Modify();
+        Row.Delete();
+        Lib.Same(Format(Row.Count()), '2');
+    end;
 }

@@ -1,0 +1,26 @@
+# axis	kind	values
+# gate: al-vm/src/crm/record_reads.rs, crm_open_check and crm_record_read_check; the SystemId: crm_rows_without_system_id
+TableType	cells	CRM
+connection at Open	rule
+connection at the later use	rule
+Temp argument of Open	rule
+Company argument of Open	cells	omitted|the session's|empty
+state of the RecordRef at Open	rule
+caller of Open	rule
+holder of the record	rule
+word of Find	cells	none|-|+|=|>|<|=>|=<|=><
+form of Find	rule
+argument of ChangeCompany	cells	none|the session's
+use of ReadIsolation	cells	read
+argument of LockTable	cells	none
+field of CalcFields	cells	FlowField|normal field
+field of SetAutoCalcFields as a statement	cells	FlowField|normal field
+field of SetAutoCalcFields, result used	cells	FlowField
+formula of the FlowField	rule
+read after SetLoadFields	rule
+SystemId in the buffer at Insert	rule
+InsertWithSystemId	rule
+Guid of RecordRef.GetBySystemId	rule
+sorting at RecordRef.GetBySystemId	rule
+filter at RecordRef.GetBySystemId	rule
+triggers and events of the table	cells	none

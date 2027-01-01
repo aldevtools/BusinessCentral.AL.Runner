@@ -132,3 +132,54 @@ codeunit 50924 "NCO Open In Run"
         Error(Format(Ref.Field(2).Value()));
     end;
 }
+
+// The SystemId stands after the 32nd column.
+table 50928 "NCO Wide"
+{
+    TableType = CRM;
+    fields
+    {
+        field(1; K; Guid) { }
+        field(2; F2; Integer) { }
+        field(3; F3; Integer) { }
+        field(4; F4; Integer) { }
+        field(5; F5; Integer) { }
+        field(6; F6; Integer) { }
+        field(7; F7; Integer) { }
+        field(8; F8; Integer) { }
+        field(9; F9; Integer) { }
+        field(10; F10; Integer) { }
+        field(11; F11; Integer) { }
+        field(12; F12; Integer) { }
+        field(13; F13; Integer) { }
+        field(14; F14; Integer) { }
+        field(15; F15; Integer) { }
+        field(16; F16; Integer) { }
+        field(17; F17; Integer) { }
+        field(18; F18; Integer) { }
+        field(19; F19; Integer) { }
+        field(20; F20; Integer) { }
+        field(21; F21; Integer) { }
+        field(22; F22; Integer) { }
+        field(23; F23; Integer) { }
+        field(24; F24; Integer) { }
+        field(25; F25; Integer) { }
+        field(26; F26; Integer) { }
+        field(27; F27; Integer) { }
+        field(28; F28; Integer) { }
+        field(29; F29; Integer) { }
+        field(30; F30; Integer) { }
+        field(31; F31; Integer) { }
+        field(32; F32; Integer) { }
+        field(33; F33; Integer) { }
+        field(34; F34; Integer) { }
+        field(35; F35; Integer) { }
+        field(36; F36; Integer) { }
+        field(37; F37; Integer) { }
+        field(38; F38; Integer) { }
+        field(39; F39; Integer) { }
+        field(40; F40; Integer) { }
+        field(41; F41; Integer) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}

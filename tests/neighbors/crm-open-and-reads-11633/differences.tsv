@@ -2,12 +2,17 @@
 # main refuses RecordRef.Open and the reads of the first rows, or runs them with another SystemId; the refused shapes stay refused.
 NCO Open Tests::CalcFields_FlowFilter	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::ChangeCompany_Own_Count	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::CountApprox_Filtered	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_Greater_Descending	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_Less_Filtered_None	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_Missing_Statement_Raises	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_Plus_SecondKey	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_ThenNext	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Find_WordInVariable	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::Insert_KeptEmpty_Twice	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::Insert_KeptEmpty_Twice_Ref	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::Insert_KeptSame_Twice	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::LockTable_Count	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_Array	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_FieldRefCalcField	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_GetBySystemId	ASSUMED crm-open-and-record-reads (corpus PR 2912)
@@ -15,8 +20,8 @@ NCO Open Tests::Open_GetBySystemId_Own	ASSUMED crm-open-and-record-reads (corpus
 NCO Open Tests::Open_Global_KeptAcrossCalls	ASSUMED crm-open-and-record-reads,recordref-gettable-crm-connection (corpus PR 2912)
 NCO Open Tests::Open_InRun	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_InsertThenRecordReads	ASSUMED crm-open-and-record-reads (corpus PR 2912)
-NCO Open Tests::Open_KeyCount_TwoDeclared	ASSUMED crm-open-and-record-reads (corpus PR 2912)
-NCO Open Tests::Open_KeyIndexThree_Raises	ASSUMED crm-open-and-record-reads,last-error-flag-runtime-errors (corpus PR 2912)
+NCO Open Tests::Open_KeyCount_TwoDeclared	ASSUMED crm-open-and-record-reads,key-table-declared-key-properties (corpus PR 2912)
+NCO Open Tests::Open_KeyIndexThree_Raises	ASSUMED crm-open-and-record-reads,key-table-declared-key-properties,last-error-flag-runtime-errors (corpus PR 2912)
 NCO Open Tests::Open_SecondKey_Order	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_SetView_Order	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Open Tests::Open_SystemIdField	ASSUMED crm-open-and-record-reads (corpus PR 2912)
@@ -26,17 +31,16 @@ NCO Open Tests::SetAutoCalcFields_Loop	ASSUMED crm-open-and-record-reads (corpus
 NCO Open Tests::SetAutoCalcFields_NoConnection_Loop	ASSUMED crm-open-and-record-reads,recordref-gettable-crm-connection (corpus PR 2912)
 NCO Open Tests::SetLoadFields_Assigned_KeepsAmount	ASSUMED crm-open-and-record-reads,recordref-gettable-crm-connection (corpus PR 2912)
 NCO Open Tests::SetLoadFields_ThenModify	ASSUMED crm-open-and-record-reads,recordref-gettable-crm-connection (corpus PR 2912)
-NCO Refused Tests::CalcFields_Blob	REFUSED CalcFields on a TableType = CRM table through a table connection: not pinned
+NCO Open Tests::SystemId_AfterRollback	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::SystemId_ByValue	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::SystemId_FieldRef_Filter	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::SystemId_IntoTemporary	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::SystemId_ManyFields	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Open Tests::SystemId_ThroughVariant	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Refused Tests::CalcFields_FlowFieldOverCrm	REFUSED a FlowField over the TableType = CRM table NCO Row: its read through the table connection is not pinned
-NCO Refused Tests::CalcFields_OrdinaryFlowFieldOverCrm	REFUSED a FlowField over the TableType = CRM table NCO Row: its read through the table connection is not pinned
-NCO Refused Tests::ChangeCompany_Missing	REFUSED ChangeCompany on a TableType = CRM table through a table connection: not pinned
-NCO Refused Tests::Find_OtherWord	REFUSED Find on a TableType = CRM table through a table connection: not pinned
 NCO Refused Tests::GetBySystemId_Own	REFUSED GetBySystemId on a TableType = CRM table through a table connection: not pinned
 NCO Refused Tests::Open_InsertTrue_OwnTrigger	REFUSED Insert on a TableType = CRM table through a table connection: whether the table's triggers run is pinned only
 NCO Refused Tests::Open_MissingCompany	REFUSED RecordRef.Open of a table with TableType = CRM in a company that does not exist (not pinned)
-NCO Refused Tests::ReadIsolation_Set	REFUSED ReadIsolation on a TableType = CRM table through a table connection: not pinned
-NCO Refused Tests::SetAutoCalcFields_Blob	REFUSED SetAutoCalcFields on a TableType = CRM table through a table connection: not pinned
-NCO Refused Tests::SetAutoCalcFields_NormalField_Used	REFUSED SetAutoCalcFields on a TableType = CRM table through a table connection: not pinned
-NCO Same Tests::CurrentCompany_FreshNoConnection_Raises	ASSUMED crm-open-and-record-reads (corpus PR 2912)
+NCO Refused Tests::SetAutoCalcFields_FlowFilterField	REFUSED RecordRef.SetAutoCalcFields of a field that is no FlowField, on a TableType = CRM table (not pinned)
 NCO Same Tests::GetTable_GetBySystemId	ASSUMED crm-open-and-record-reads (corpus PR 2912)
 NCO Same Tests::GetTable_GetBySystemId_Own	ASSUMED crm-open-and-record-reads (corpus PR 2912)

@@ -336,12 +336,12 @@ impl Session {
             | RecordOp::ChangeCompany
             | RecordOp::ReadIsolation
             | RecordOp::LockTable
-            | RecordOp::CountApprox
             | RecordOp::AreFieldsLoaded
             | RecordOp::SetAutoCalcFields
             | RecordOp::CalcFields => self.buffer_connection_check(rec),
             RecordOp::IsEmpty
             | RecordOp::Count
+            | RecordOp::CountApprox
             | RecordOp::Find
             | RecordOp::FindFirst
             | RecordOp::FindLast
@@ -373,8 +373,14 @@ impl Session {
         }
     }
 
-    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581).
+    /// `Clear` neither opens a record nor closes it (B16, B23 and B24 of corpus PR 2581). Without a default connection, one of a record
+    /// that was never opened checks nothing (corpus PR 2958, "REC CrmClear Unused Tests"; assumption `recordref-gettable-crm-connection`).
     fn clear_connection_check(&self, rec: &Rec) -> Result<(), Signal> {
+        let never_opened = rec.borrow().crm_opened.registration().is_none();
+        if is_stored_crm(rec) && never_opened && !self.crm_connected() {
+            assume(Assumption::RecordRefGetTableCrmConnection);
+            return Ok(());
+        }
         let open = self.opened_registration(rec).is_some();
         self.buffer_connection_check(rec)?;
         if !open {
@@ -455,7 +461,9 @@ impl Session {
             self.move_connection_check(rc, ret)?;
             if is_stored_crm(rc) {
                 // A record of its own, which belongs to the default connection (Record_Exit_Bound of corpus PR 2598).
-                let result = rc.borrow().copy_as_new_variable();
+                let result = rc
+                    .borrow()
+                    .copy_as_new_variable(al_builtins::marks::Transfer::ReturnValue);
                 return Err(Signal::Exit(Some(Value::Record(Rc::new(RefCell::new(result))))));
             }
         }
@@ -489,6 +497,7 @@ impl Session {
                 | RecordOp::FindSet
                 | RecordOp::Next
                 | RecordOp::Count
+                | RecordOp::CountApprox
                 | RecordOp::IsEmpty
                 | RecordOp::Insert
                 | RecordOp::Modify
@@ -498,6 +507,9 @@ impl Session {
         );
         if rows && self.crm_stores.trigger_runs {
             return refuse("the rows while a trigger of such a table runs are not pinned");
+        }
+        if rows {
+            self.note_crm_system_id_scan(t, rec);
         }
         match method {
             // Pinned on the connection's rows (module doc).
@@ -519,6 +531,8 @@ impl Session {
             | RecordOp::CurrentCompany
             | RecordOp::ChangeCompany
             | RecordOp::ReadIsolation
+            | RecordOp::LockTable
+            | RecordOp::CountApprox
             | RecordOp::AreFieldsLoaded
             | RecordOp::SetAutoCalcFields
             | RecordOp::CalcFields => {

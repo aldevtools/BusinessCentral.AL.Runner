@@ -57,14 +57,16 @@ impl Session {
     ) -> Result<(), Signal> {
         let shared = al_builtins::value::TableGlobals::new_shared();
         let cursor = {
-            let mut st = state_with_fields(rec, rec.borrow().fields.clone());
+            // The `Rec` the delete triggers and events get.
+            let as_rec = al_builtins::marks::Transfer::EventArgument;
+            let mut st = state_with_fields(rec, rec.borrow().fields.clone(), as_rec);
             st.globals = shared.share();
             if !st.filters.is_empty() && st.view_assumptions.is_empty() {
                 st.view_assumptions.insert(Assumption::DeleteAllLiveCursor);
             }
             Rc::new(RefCell::new(st))
         };
-        let at_start = cursor.borrow().clone();
+        let at_start = cursor.borrow().working_copy();
         let start = self.rows_in_view(&cursor, t, at_start.ascending)?;
         let in_scan_order = rows.row_code && start.len() >= 2 && sorted_descending(&at_start);
         if in_scan_order && !self.scan_order_measured(t, rec) {
@@ -102,7 +104,7 @@ impl Session {
             self.cursor_reads(&cr, row, &load)?;
             let pk = Self::sql_key(&cr.cursor, t, &cr.cursor.borrow().fields);
             let mark = self.tx.write_log_mark();
-            let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
+            let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().working_copy());
             if in_scan_order {
                 self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             } else {
@@ -148,8 +150,9 @@ impl Session {
     /// of main's snapshot does (`delete_all.rs` `row_record`, a copy of the statement's record): a whole write an
     /// earlier row's code made into the cursor (`Rec := Other`) stays with that row, since the next row is read from the
     /// table.
-    fn cursor_reads(&mut self, cr: &CursorRun, row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
+    fn cursor_reads(&mut self, cr: &CursorRun, mut row: Vec<Value>, load: &RowLoad) -> Result<(), Signal> {
         let cursor = &cr.cursor;
+        crate::blob_copy::own_row_blobs(cursor, &mut row);
         match load {
             RowLoad::Callers => {}
             RowLoad::Under(_) => {

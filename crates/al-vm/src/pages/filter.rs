@@ -2,10 +2,13 @@
 //! rows an open page has and in what order. It writes the page's user filter, filter group 0
 //! (corpus:"Test TestFilter", corpus:"Test TestFilter Filter Groups").
 
+use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
+use super::pinned_shape::TestCall;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::FieldFilter;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 use al_data::TableDef;
 
@@ -24,7 +27,6 @@ impl Session {
         pos: usize,
         first: Option<&FieldFilter>,
     ) -> Result<String, Signal> {
-        use al_builtins::filter::FilterExpr;
         use al_builtins::value::RtType;
         // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
         // (corpus:"PG VwBlank Tests"/SourceTableView_Reported_RowsAndFilters, `views::page_source_view`), on a page the test opened, while the
@@ -58,7 +60,8 @@ impl Session {
         }
         if let (RtType::Enum(id), Some(f)) = (&table.fields[pos].ty, first) {
             self.enum_ml_filter_check(table, f)?;
-            if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group)? {
+            let typed = self.test_typed_enum_filter(st, rec, table, f);
+            if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group, typed)? {
                 return Ok(t);
             }
         }
@@ -158,9 +161,16 @@ impl Session {
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
                 }
-                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`). The
-                // assumption marks only a text that `plain_filter_text` does not give.
-                let read = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f));
+                if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
+                    return Ok(Value::Text(t.into()));
+                }
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`;
+                // on a trapped Worksheet `filter_eq_text.rs`). The assumption marks only a text that `plain_filter_text` does
+                // not give.
+                let read = first.as_ref().and_then(|f| {
+                    self.filter_reading_text(st, &table, f)
+                        .or_else(|| self.trapped_kept_read(st, &rec, f))
+                });
                 let plain = self.plain_filter_text(st, &rec, &table, pos, first.as_ref());
                 if let Some((text, under)) = read {
                     if !matches!(&plain, Ok(p) if *p == text) {
@@ -178,6 +188,7 @@ impl Session {
                 };
                 st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
+                self.eq_text_hist_next_filter(st, &ty, &text)?;
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
@@ -199,14 +210,26 @@ impl Session {
                 {
                     return Ok(Value::Null);
                 }
+                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let (typed, mut shown_as) = (text.to_string(), None);
+                let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
+                    EnumText::Unchanged => text,
+                    EnumText::Replace { filter, shown } => {
+                        shown_as = shown;
+                        filter.into()
+                    }
+                    EnumText::Dropped => {
+                        self.filter_changed(st, true)?;
+                        return Ok(Value::Null);
+                    }
+                };
                 // An empty text or one of spaces takes the user's filter off the field: GetFilter reads empty and every row shows
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
-                    let now = rec.borrow().filter_generation.get();
-                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear, now);
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -228,20 +251,19 @@ impl Session {
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
-                let generation_now = rec.borrow().filter_generation.get();
+                let at = rec.borrow().filters.iter().position(|f| f.field == pos && f.group == 0);
+                let step = super::filter_reading::TestSetStep::Set {
+                    replaced: at.is_some(),
+                    text: &text,
+                    expr: &expr,
+                };
+                self.filter_reading_test_set(st, &table, pos, step);
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus the file header of corpus:"Test TestFilter Filter Groups").
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
-                        .note_test_filter(pos, Some((text.to_string(), expr.clone())));
-                    let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
-                    let step = super::filter_reading::TestSetStep::Set {
-                        replaced: at.is_some(),
-                        text: &text,
-                        expr: &expr,
-                    };
-                    self.filter_reading_test_set(st, &table, pos, step, generation_now);
+                        .note_test_filter(pos, Some((typed, shown_as, expr.clone())));
                     match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
@@ -292,19 +314,141 @@ impl Session {
         }
     }
 
+    /// Whether page `st` is as the Worksheets of corpus PR 2827 ("WLE Tests"), which ask their own OnFindRecord for the first row
+    /// (`-`) after every `Filter.SetFilter` of the test, also from a row further down: a Worksheet over a temporary table that
+    /// the test opened itself (OpenEdit or OpenView), with its own OnFindRecord and OnNextRecord. A filter on the primary key or
+    /// on a Text field lands alike (corpus PR 2713 `Landing_*`).
+    pub(super) fn find_worksheet_lands_at_start(&self, st: &St) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.page_rec(st).borrow().temporary
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+    }
+
+    /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
+    /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows, from any row (a page that stands on none keeps `=><`).
+    /// Only the measured page shape: Editable = false, no SourceTableView but a `sorting` on the primary key, no tree
+    /// repeater, part, page extension or event subscriber, opened with OpenView, with OnFindRecord that only finds Rec and
+    /// with OnAfterGetRecord that sets neither Rec (a by-value hand-on: assumption
+    /// `testfilter-find-temp-list-view-or-rec-copy`) nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
+    /// but reads; one plain value on a stored Code field outside the primary key, in primary key order.
+    fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        let page = {
+            let s = st.borrow();
+            s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty()
+        } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && self.page_property_is(st, "editable", "false")
+            && self.source_table_view_only_sorts_by_primary_key(st)
+            && Self::calls_before(st, PageMethod::SetFilter).is_some_and(|calls| {
+                calls.iter().all(|c| {
+                    matches!(
+                        c,
+                        TestCall::Page(PageMethod::SetFilter | PageMethod::GoToRecord)
+                            | TestCall::Other(PageMethod::SetFilter | PageMethod::GoToRecord)
+                    )
+                })
+            })
+            && self.unextended_unsubscribed(st)
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onnextrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.find_record_only_finds(st)
+            && !self.has_tree_repeater(st)
+            && !self.row_trigger_sets(st, true);
+        if !page {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let one_plain_value = {
+            let r = rec.borrow();
+            let mut filters = r.filters.iter();
+            let one = match (filters.next(), filters.next()) {
+                (Some(f), None)
+                    if f.group == 0 && matches!(&f.expr, FilterExpr::Eq(Value::Code(v)) if !v.is_empty()) =>
+                {
+                    Some(f.field)
+                }
+                _ => None,
+            };
+            let primary = r.temporary && Self::primary_key_view(&r);
+            one.filter(|_| primary)
+        };
+        let Some(field) = one_plain_value else {
+            return Ok(false);
+        };
+        let table = self.table(&rec)?;
+        let served = !table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters);
+        if served && (self.page_has_source_table_view(object) || self.row_trigger_sets_rec_or_header_value(st)) {
+            assume(Assumption::TestfilterFindTempListViewOrRecCopy);
+        }
+        Ok(served)
+    }
+
+    pub(super) fn page_has_source_table_view(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let properties = &engine.program.objects[object].properties;
+        properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+    }
+
+    /// No SourceTableView, or one with a `sorting` alone that names the primary key, as the probe's does.
+    pub(super) fn source_table_view_only_sorts_by_primary_key(&mut self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let views: Vec<&String> = engine.program.objects[object]
+            .properties
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            .map(|(_, v)| v)
+            .collect();
+        if views.is_empty() {
+            return true;
+        }
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let key: Vec<String> = table.keys[0]
+            .iter()
+            .map(|&p| table.fields[p].name.to_ascii_lowercase())
+            .collect();
+        views.iter().all(|v| {
+            let v = v.trim().to_ascii_lowercase();
+            v.strip_prefix("sorting")
+                .and_then(|v| v.trim_start().strip_prefix('('))
+                .and_then(|v| v.strip_suffix(')'))
+                .is_some_and(|names| {
+                    names
+                        .split(',')
+                        .map(|n| n.trim().trim_matches('"'))
+                        .eq(key.iter().map(String::as_str))
+                })
+        })
+    }
+
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        self.client_view_follows_test(st, set_filter);
+        st.borrow_mut().update_reread_no_row = false;
         let quiet_from = match set_filter {
-            true => self.quiet_parts_key_before_filter(st)?,
+            true => self.host_row_before_filter(st)?,
             false => None,
         };
         // A list that reads each row once more in a key other than its primary key refills as it opens, the first row three times
         // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
         self.save_row(st)?;
+        let stood_on_row = st.borrow().cursor == Cursor::Row;
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -319,12 +463,23 @@ impl Session {
         let r = self.apply_tree_cut(st);
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
-        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`,
-        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
+        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty), and so does the
+        // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
+        // but for the temporary find list of `find_temp_list_lands_at_start`, the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
+        let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
+        if find_worksheet {
+            assume(Assumption::TestfilterFindWorksheetLandsAtStart);
+        }
+        let find_temp_list = set_filter && stood_on_row && self.find_temp_list_lands_at_start(st)?;
+        if find_temp_list {
+            assume(Assumption::TestfilterFindTempListLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
-        } else if (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
+        } else if find_worksheet
+            || find_temp_list
+            || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
             st.borrow_mut().landed_from_view_start = true;
@@ -386,9 +541,15 @@ impl Session {
         if st.borrow().host.is_some() {
             return self.sync_dependents(st);
         }
+        // A filter that leaves the page on its row reads no part (`first_last_stays.rs`).
+        if let Some(before) = &quiet_from
+            && self.filter_stayed(st, before)?
+        {
+            return Ok(());
+        }
         // The measured host's parts without a link keep their rows (`host_moves_quiet_parts.rs`).
         let quiet = match quiet_from {
-            Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
+            Some(before) => self.quiet_parts_after_set_filter(st, &before.key)?,
             None => None,
         };
         match quiet {

@@ -1,7 +1,7 @@
 //! Tests of `Fields` (issue 8570, "Design and seam"): copy on first write, clones, the fixed length and the iterators.
 //! Memory sharing is invisible to AL, so the corpus cannot pin it (CLAUDE.md rule 1).
 
-use super::Fields;
+use super::{Fields, ValueMark};
 use crate::value::Value;
 use std::rc::Rc;
 
@@ -187,12 +187,24 @@ fn debug_prints_the_values_alone() {
     assert_eq!(format!("{s:?}"), format!("{v:?}"));
 }
 
+/// A mark covers a column at any place, as the SystemId of a table with many fields.
+#[test]
+fn a_value_mark_covers_a_late_column() {
+    use crate::assumptions::Assumption;
+    let on = |cols: &[usize]| ValueMark::on(cols.iter().copied(), Assumption::RelationFieldNoWithoutField);
+    let mark = on(&[212, 200]).expect("a mark");
+    assert!(mark.covers(200) && mark.covers(212));
+    assert!(!mark.covers(8) && !mark.covers(199) && !mark.covers(232));
+    assert_eq!(mark.without(200), on(&[212]));
+    assert_eq!(on(&[212]).and_then(|m| m.without(212)), None);
+}
+
 /// The mark of a value (issue 10396): a clone copies it, a write through `&mut` leaves it, a buffer made from values has
 /// none, and `Debug`, `into_vec` and the iterators give the values alone.
 #[test]
 fn the_value_mark_goes_with_the_buffer_and_never_with_the_values() {
     use crate::assumptions::Assumption;
-    let mark = Some((1, Assumption::RelationFieldNoWithoutField));
+    let mark = ValueMark::on([1], Assumption::RelationFieldNoWithoutField);
     let mut f: Fields = ints(&[1, 0]).into();
     assert_eq!(f.value_mark(), None);
     f.set_value_mark(mark);

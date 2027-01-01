@@ -292,6 +292,135 @@ codeunit 50926 "NCO Open Tests"
         Lib.Same(Format(Ref.Field(Ref.SystemIdNo()).Value()), '{00000000-0000-0000-0000-000000000000}');
     end;
 
+    [Test] procedure Insert_KeptEmpty_Twice()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.K := Lib.IdOf(5);
+        Row.Insert(false, true);
+        Row.K := Lib.IdOf(6);
+        Row.Insert(false, true);
+        Lib.Same(Format(Row.Count()) + Format(IsNullGuid(Row.SystemId)), '5Yes');
+    end;
+
+    [Test] procedure Insert_KeptEmpty_Twice_Ref()
+    var
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Ref.Open(Database::"NCO Row");
+        Ref.Field(1).Value := Lib.IdOf(5);
+        Ref.Insert(false, true);
+        Ref.Field(1).Value := Lib.IdOf(6);
+        Lib.Same(Format(Ref.Insert(false, true)) + Format(Ref.Count()), 'Yes5');
+    end;
+
+    [Test] procedure Insert_KeptSame_Twice()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.SystemId := Lib.IdOf(9);
+        Row.K := Lib.IdOf(5);
+        Row.Insert(false, true);
+        Row.K := Lib.IdOf(6);
+        Lib.Same(Format(Row.Insert(false, true)) + Format(Row.Count()), 'Yes5');
+    end;
+
+    [Test] procedure SystemId_IntoTemporary()
+    var
+        Row: Record "NCO Row";
+        Temp: Record "NCO Row" temporary;
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Temp := Row;
+        Temp.Insert();
+        Clear(Temp);
+        Temp.FindFirst();
+        Lib.Same(Format(IsNullGuid(Temp.SystemId)), 'Yes');
+    end;
+
+    [Test] procedure SystemId_ThroughVariant()
+    var
+        Row: Record "NCO Row";
+        Other: Record "NCO Row";
+        Any: Variant;
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Any := Row;
+        Other := Any;
+        Lib.Same(Format(IsNullGuid(Other.SystemId)), 'Yes');
+    end;
+
+    [Test] procedure SystemId_ByValue()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Lib.Same(Format(HasNoId(Row)), 'Yes');
+    end;
+
+    [Test] procedure SystemId_AfterRollback()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Commit();
+        Row.FindFirst();
+        asserterror Error('x');
+        Lib.Same(Format(IsNullGuid(Row.SystemId)), 'Yes');
+    end;
+
+    [Test] procedure SystemId_FieldRef_Filter()
+    var
+        Ref: RecordRef;
+        Id: FieldRef;
+    begin
+        Lib.Seed();
+        Ref.Open(Database::"NCO Row");
+        Id := Ref.Field(Ref.SystemIdNo());
+        Id.SetFilter('<>%1', Lib.IdOf(0));
+        Lib.Same(Format(Ref.IsEmpty()), 'Yes');
+    end;
+
+    [Test] procedure SystemId_ManyFields()
+    var
+        Wide: Record "NCO Wide";
+    begin
+        Lib.Seed();
+        Wide.K := Lib.IdOf(1);
+        Wide.Insert();
+        Wide.FindFirst();
+        Lib.Same(Format(IsNullGuid(Wide.SystemId)), 'Yes');
+    end;
+
+    [Test] procedure LockTable_Count()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.LockTable();
+        Lib.Same(Format(Row.Count()), '3');
+    end;
+
+    [Test] procedure CountApprox_Filtered()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.SetFilter(Amount, '>10');
+        Lib.Same(Format(Row.CountApprox()), '2');
+    end;
+
+    local procedure HasNoId(Row: Record "NCO Row"): Boolean
+    begin
+        exit(IsNullGuid(Row.SystemId));
+    end;
+
     local procedure Walk(var Ref: RecordRef) Got: Text
     begin
         if Ref.FindSet() then

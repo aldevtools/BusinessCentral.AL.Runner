@@ -1,0 +1,81 @@
+# axis	value	cell
+TableType	CRM	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_Count_Conn
+TableType	CDS	NOT MEASURED the header of the probe names it
+connection at Open	the default	corpus-pr2912:"REC CrmOpen Tests"/Open_NumberVariable
+connection at Open	registered, not the default	corpus-pr2912:"REC CrmOpen Tests"/Open_NotDefault
+connection at Open	none	corpus-pr2912:"REC CrmOpen Tests"/Open_OwnCompanyNoConn
+connection at Open	registered again before	corpus-pr2912:"REC CrmOpen Tests"/Open_AfterReregister
+connection at the later use	the same	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_Count_Conn
+connection at the later use	unregistered	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_Count_NoConn
+connection at the later use	registered again	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_Count_Reregistered
+connection at the later use	another default	corpus-pr2912:"REC CrmOpen Tests"/Open_SecondDefault
+Temp argument of Open	omitted	corpus-pr2912:"REC CrmOpen Tests"/Open_NumberVariable
+Temp argument of Open	false	corpus-pr2912:"REC CrmOpen Tests"/Open_TempFalse
+Temp argument of Open	true	corpus-pr2912:"REC CrmOpen Tests"/Open_TempTrue
+Company argument of Open	omitted	corpus-pr2912:"REC CrmOpen Tests"/Open_NumberVariable
+Company argument of Open	the session's	corpus-pr2912:"REC CrmOpen Tests"/Open_OwnCompany
+Company argument of Open	empty	corpus-pr2912:"REC CrmOpen Tests"/Open_EmptyCompany
+Company argument of Open	another	corpus-pr2912:"REC CrmOpen Tests"/Open_OtherCompany
+Company argument of Open	missing	corpus-pr2912:"REC CrmOpen Tests"/Open_MissingCompany
+state of the RecordRef at Open	never opened	corpus-pr2912:"REC CrmOpen Tests"/Open_NumberVariable
+state of the RecordRef at Open	open on the table	corpus-pr2912:"REC CrmOpen Tests"/Open_AfterItself
+state of the RecordRef at Open	open on another table	corpus-pr2912:"REC CrmOpen Tests"/Open_AfterOrdinaryTable
+state of the RecordRef at Open	closed	corpus-pr2912:"REC CrmOpen Tests"/Open_AfterClose
+caller of Open	test method	corpus-pr2912:"REC CrmOpen Tests"/Open_NumberVariable
+caller of Open	TryFunction, result used	corpus-pr2912:"REC CrmOpen Tests"/Open_TryUsed
+holder of the record	Record not used before	corpus-pr2912:"REC CrmOpen Tests"/Record_FindOwnKey_Conn
+holder of the record	Record used before	corpus-pr2912:"REC CrmOpen Tests"/Record_FindOwnKey_BoundNoConn
+holder of the record	RecordRef from Open	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_FindOwnKey_Conn
+holder of the record	RecordRef from GetTable	corpus-pr2912:"REC CrmOpen Tests"/RefBound_FindOwnKey_Conn
+word of Find	none	corpus-pr2912:"REC CrmOpen Tests"/Record_FindOwnKey_Conn
+word of Find	-	corpus-pr2912:"REC CrmOpen Tests"/Record_FindDash_BoundNoConn
+word of Find	+	corpus-pr2912:"REC CrmOpen Tests"/Record_FindPlus_Conn
+word of Find	=	corpus-pr2912:"REC CrmOpen Tests"/Record_FindEquals_Conn
+word of Find	>	corpus-pr2912:"REC CrmOpen Tests"/Record_FindGreater_Conn
+word of Find	<	corpus-pr2912:"REC CrmOpen Tests"/Record_FindLess_Conn
+word of Find	=>	corpus-pr2912:"REC CrmOpen Tests"/Record_FindEqualsOrGreater_Conn
+word of Find	=<	corpus-pr2912:"REC CrmOpen Tests"/Record_FindSpecial_Conn
+word of Find	=><	corpus-pr2912:"REC CrmOpen Tests"/Record_FindEqualsGreaterLess_BoundNoConn
+form of Find	result used	corpus-pr2912:"REC CrmOpen Tests"/Record_FindOwnKey_Conn
+form of Find	statement	corpus-pr2912:"REC CrmOpen Tests"/Record_FindOwnKeyStatement_Conn
+argument of ChangeCompany	none	corpus-pr2912:"REC CrmOpen Tests"/Record_ChangeCompanyNone_Conn
+argument of ChangeCompany	the session's	corpus-pr2912:"REC CrmOpen Tests"/Record_ChangeCompanyOwn_Conn
+argument of ChangeCompany	another	corpus-pr2912:"REC CrmOpen Tests"/Record_ChangeCompanyOther_Conn
+use of ReadIsolation	read	corpus-pr2912:"REC CrmOpen Tests"/Record_ReadIsolationRead_Conn
+use of ReadIsolation	set	NOT MEASURED the header of the probe names it
+argument of LockTable	none	corpus-pr2912:"REC CrmOpen Tests"/Record_LockTable_Conn
+argument of LockTable	true	NOT MEASURED no cell
+field of CalcFields	FlowField	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFields_Conn
+field of CalcFields	normal field	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsNormalField_Conn
+field of CalcFields	Blob	NOT MEASURED the header of the probe names it
+field of CalcFields	FlowFilter	NOT MEASURED no cell
+field of SetAutoCalcFields as a statement	FlowField	corpus-pr2912:"REC CrmOpen Tests"/Record_SetAutoCalcFieldsTotal_Conn
+field of SetAutoCalcFields as a statement	normal field	corpus-pr2912:"REC CrmOpen Tests"/Record_SetAutoCalcFieldsNormalFieldStatement_Conn
+field of SetAutoCalcFields as a statement	Blob	NOT MEASURED the header of the probe names it
+field of SetAutoCalcFields as a statement	FlowFilter	NOT MEASURED no cell
+field of SetAutoCalcFields, result used	FlowField	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_SetAutoCalcFieldsResult_Conn
+field of SetAutoCalcFields, result used	normal field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_SetAutoCalcFieldsNormalField_Conn
+formula of the FlowField	count	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFields_Conn
+formula of the FlowField	sum	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsTotal_Conn
+formula of the FlowField	exist	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsFound_Conn
+formula of the FlowField	max	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsLast_Conn
+formula of the FlowField	lookup	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsSeen_Conn
+read after SetLoadFields	Get	corpus-pr2912:"REC CrmOpen Tests"/Record_SetLoadFieldsThenGet_Conn
+read after SetLoadFields	FindLast	corpus-pr2912:"REC CrmOpen Tests"/Record_SetLoadFieldsThenFindLast_Conn
+read after SetLoadFields	Next	corpus-pr2912:"REC CrmOpen Tests"/Record_SetLoadFieldsThenFindSetNext_Conn
+read after SetLoadFields	Find	corpus-pr2912:"REC CrmOpen Tests"/Record_SetLoadFieldsThenFindOwnKey_Conn
+SystemId in the buffer at Insert	null	corpus-pr2912:"REC CrmOpen Tests"/Record_SystemIdInsert_Conn
+SystemId in the buffer at Insert	set	corpus-pr2912:"REC CrmOpen Tests"/Record_SystemIdInsertGiven_Conn
+SystemId in the buffer at Insert	set, held by another row	corpus-pr2912:"REC CrmOpen Tests"/Record_SystemIdInsertKeptTwice_Conn
+InsertWithSystemId	omitted	corpus-pr2912:"REC CrmOpen Tests"/Record_SystemIdInsertGiven_Conn
+InsertWithSystemId	true	corpus-pr2912:"REC CrmOpen Tests"/Record_SystemIdInsertKept_Conn
+Guid of RecordRef.GetBySystemId	null	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNull_Conn
+Guid of RecordRef.GetBySystemId	of a row	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdGiven_Conn
+Guid of RecordRef.GetBySystemId	of no row	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdOther_Conn
+sorting at RecordRef.GetBySystemId	primary key	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNull_Conn
+sorting at RecordRef.GetBySystemId	descending	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNullDescending_Conn
+sorting at RecordRef.GetBySystemId	another field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNullOtherOrder_Conn
+filter at RecordRef.GetBySystemId	none	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNull_Conn
+filter at RecordRef.GetBySystemId	on another field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNullFiltered_Conn
+triggers and events of the table	none	corpus-pr2912:"REC CrmOpen Tests"/Record_Insert_BoundNoConn
+triggers and events of the table	some	NOT MEASURED the header of the probe names them

@@ -8,6 +8,7 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
+use al_builtins::record_fields::ValueMark;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_data::{FieldDef, TableDef};
@@ -53,16 +54,6 @@ impl Session {
         }
     }
 
-    /// Whether `t` is a CRM table: it has no key on `SystemId` (RecordRef_KeyCount_Bound_Runs of CrmRecordRefMoves.al; KeyIndexTwo and
-    /// SetCurrentKeyIndexTwo, stored and temporary).
-    pub(crate) fn crm_without_system_key(&self, t: &TableDef) -> bool {
-        let crm = self.engine.object_facts[t.object as usize].crm();
-        if crm {
-            assume(Assumption::CrmOpenAndRecordReads);
-        }
-        crm
-    }
-
     /// `Find`, `CurrentCompany`, `ChangeCompany`, `ReadIsolation`, `AreFieldsLoaded`, `SetAutoCalcFields` and `CalcFields` on a stored
     /// record of a CRM table: a measured shape marks the assumption and runs as on any table, any other refuses.
     pub(super) fn crm_record_read_check(&self, t: &TableDef, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
@@ -77,8 +68,12 @@ impl Session {
             RecordOp::ChangeCompany => self.crm_company_exists(args)?,
             // The level it was set to is not measured, only the default.
             RecordOp::ReadIsolation => args.is_empty(),
-            // A Blob is the field of a kind no cell calculates.
-            RecordOp::CalcFields => !args.iter().any(|a| crm_field(t, a).is_none_or(is_blob)),
+            // A Blob and a FlowFilter are fields of a kind no cell calculates.
+            RecordOp::CalcFields => {
+                !(args.iter()).any(|a| crm_field(t, a).is_none_or(is_blob) || self.crm_flow_filter(t, a))
+            }
+            // LockTable of no argument locks nothing a test sees; CountApprox counts the rows.
+            RecordOp::LockTable | RecordOp::CountApprox => args.is_empty(),
             RecordOp::SetAutoCalcFields => self.crm_auto_calc_measured(t, args),
             // `load_fields_op` marks it (`note_crm_fields_loaded`), which a RecordRef reaches too.
             RecordOp::AreFieldsLoaded => return Ok(()),
@@ -108,8 +103,14 @@ impl Session {
     /// `SetAutoCalcFields` of FlowFields. As a function it answers false for a normal field, without an error, and the call sets none of
     /// its fields (Record_SetAutoCalcFieldsMixed_Conn); the runtime raises there, so that form refuses.
     fn crm_auto_calc_measured(&self, t: &TableDef, args: &[Value]) -> bool {
-        args.iter()
-            .all(|a| crm_field(t, a).is_some_and(|f| !is_blob(f) && (!f.stored || !self.ret_used)))
+        args.iter().all(|a| {
+            crm_field(t, a).is_some_and(|f| !is_blob(f) && (!f.stored || !self.ret_used)) && !self.crm_flow_filter(t, a)
+        })
+    }
+
+    fn crm_flow_filter(&self, t: &TableDef, position: &Value) -> bool {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        matches!(position, Value::Integer(p) if schema.and_then(|s| s.fields.get(*p as usize)).is_some_and(|f| f.flow_filter))
     }
 
     /// The check above for `RecordRef.SetAutoCalcFields`, whose fields are the positions `fields`.
@@ -144,14 +145,31 @@ impl Session {
         }
     }
 
-    /// Whether `rec` is of a CRM table whose rows BC gives no SystemId: a row has the one the buffer had at Insert, the null Guid when
-    /// nothing set it (the SystemId tests), and a GetBySystemId of the null Guid finds the first such row (the GetBySystemIdNull tests).
+    /// Whether `rec` is of a CRM table, whose rows BC gives no SystemId: a row has the one the buffer had at Insert, the null Guid when
+    /// nothing set it (the SystemId tests), and several rows can have it (SystemIdInsertKeptEmptyTwice). A read of it marks the assumption
+    /// (`platform/assumed_value.rs`).
     pub(crate) fn crm_rows_without_system_id(&self, rec: &Rec) -> bool {
-        let crm = is_stored_crm(rec);
-        if crm {
+        is_stored_crm(rec)
+    }
+
+    /// The buffer of `rec`, which an Insert writes as it is: its SystemId rests on the assumption.
+    pub(crate) fn mark_crm_system_id(&self, rec: &Rec) {
+        let at = self.engine.table_facts[rec.borrow().table as usize].assumed_column;
+        let mark = at.and_then(|at| ValueMark::on([at], Assumption::CrmOpenAndRecordReads));
+        rec.borrow_mut().fields.set_value_mark(mark);
+    }
+
+    /// `method` reads the rows of `rec`: a filter or a sorting on the SystemId reads it in each of them (SystemIdFilter).
+    pub(super) fn note_crm_system_id_scan(&self, t: &TableDef, rec: &Rec) {
+        let r = rec.borrow();
+        let Some(at) = self.engine.table_facts[r.table as usize].assumed_column else {
+            return;
+        };
+        let declared = t.keys.get(r.key).is_some_and(|k| k.contains(&at));
+        if declared || r.filters.iter().any(|f| f.field == at) || r.adhoc.as_ref().is_some_and(|(_, k)| k.contains(&at))
+        {
             assume(Assumption::CrmOpenAndRecordReads);
         }
-        crm
     }
 
     /// The rows of a record that `ChangeCompany` moved: on BC they are the connection's in every company (the ChangeCompanyOther tests),

@@ -21,7 +21,8 @@
 
 use super::*;
 use crate::pages::pinned_body::{Names, report_globals_are};
-use crate::platform::{blank, pos};
+use crate::platform::blank;
+use crate::platform::{cell, column, set};
 use std::sync::Arc;
 
 /// The platform table "Object Options".
@@ -58,19 +59,13 @@ pub(crate) struct SavedRow {
 }
 
 impl SavedRow {
-    /// The values are kept outside the rows and AL changed no row since the save: the state of a request page's save
-    /// that `values_test_end.rs` puts back.
-    pub(super) fn kept_outside_rows(&self) -> bool {
-        self.written.is_none() && !self.al_changed
-    }
-
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
     fn is_written_row(&self, t: &al_data::TableDef, r: &al_data::Row) -> bool {
         let Some(mark) = &self.written else {
             return false;
         };
-        let carries_mark = match &r[pos(t, F_OPTION_DATA)] {
-            Value::Blob(b) => b.borrow().render_pending.as_ref().is_some_and(|m| Arc::ptr_eq(m, mark)),
+        let carries_mark = match cell(t, r, F_OPTION_DATA) {
+            Some(Value::Blob(b)) => b.borrow().render_pending.as_ref().is_some_and(|m| Arc::ptr_eq(m, mark)),
             _ => false,
         };
         carries_mark
@@ -140,7 +135,7 @@ impl Session {
         let mark: Arc<str> = Arc::from(al_builtins::stream::SAVED_OPTION_DATA);
         let blob = al_builtins::stream::new_blob();
         blob.borrow_mut().put_mark(mark.clone());
-        row[pos(&t, F_OPTION_DATA)] = Value::Blob(blob);
+        set!(row, &t, F_OPTION_DATA, Value::Blob(blob));
         let columns: Vec<(usize, Value)> = t
             .fields
             .iter()
@@ -176,8 +171,12 @@ impl Session {
         }
         for id in UNREAD_STAMPS {
             if t.fields.iter().any(|f| f.id == id) {
-                row[pos(&t, id)] =
-                    crate::platform::unknown(&t, id, "the Object Options row of saved request page values");
+                set!(
+                    row,
+                    &t,
+                    id,
+                    crate::platform::unknown(&t, id, "the Object Options row of saved request page values")
+                );
             }
         }
         // AL's changes to the rows before this write still count for the other saves.
@@ -213,7 +212,7 @@ impl Session {
     fn measured_save(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) -> bool {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
-        let report = o.routines.is_empty()
+        let report = o.written_routines().next().is_none()
             && o.report.as_ref().is_some_and(|r| {
                 r.processing_only && r.items.is_empty() && r.extensions.is_empty() && r.output.is_empty()
             });
@@ -240,8 +239,8 @@ impl Session {
     /// The primary key of the row of report `object` for this session: Parameter Name, Object ID, Object Type Report, User Name =
     /// UserId and Company Name = CompanyName (:203-207), as (field id, value).
     fn saved_row_key(&self, t: &al_data::TableDef, object: usize) -> [(u32, Value); 5] {
-        let members: std::sync::Arc<[String]> = match &t.fields[pos(t, F_OBJECT_TYPE)].ty {
-            RtType::Option(m) => m.clone(),
+        let members: std::sync::Arc<[String]> = match column(t, F_OBJECT_TYPE).map(|at| &t.fields[at].ty) {
+            Some(RtType::Option(m)) => m.clone(),
             _ => std::sync::Arc::from(Vec::new()),
         };
         let report = members.iter().position(|n| n == "Report").unwrap_or(0) as i32;
@@ -263,9 +262,9 @@ impl Session {
     fn saved_row_columns(&self, t: &al_data::TableDef, object: usize) -> al_data::Row {
         let mut row = blank(t);
         let key = self.saved_row_key(t, object);
-        row[pos(t, F_CREATED_BY)] = key[3].1.clone();
-        for (id, v) in key {
-            row[pos(t, id)] = v;
+        set!(row, t, F_CREATED_BY, key[3].1.clone());
+        for (id, v) in &key {
+            set!(row, t, *id, v.clone());
         }
         row
     }

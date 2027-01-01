@@ -233,6 +233,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         run_refusals: Default::default(),
         run_failures: Default::default(),
         with_places: HashMap::default(),
+        region: None,
         reasons: Vec::new(),
         refusal_at: None,
         unresolved_call: false,
@@ -243,7 +244,6 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         report_reasons: &sh.report_reasons,
         memo: &tl.memo,
         ret_ty: None,
-        qcp_ret: None,
         hidden_locals: Vec::new(),
         hidden_base: 0,
         curr_field_args: None,
@@ -412,14 +412,8 @@ pub(crate) fn lower_object<'a>(
                 report_ext: None,
                 namespace: o.namespace.clone(),
                 extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
-                layouts: o
-                    .scanned_layouts
-                    .iter()
-                    .map(|l| ir::LayoutDecl {
-                        name: l.name.clone(),
-                        properties: l.properties.clone(),
-                    })
-                    .collect(),
+                extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
+                layouts: layout_decls(&o.scanned_layouts),
                 modified_fields: Vec::new(),
             },
             positions: Vec::new(),
@@ -833,6 +827,7 @@ pub(crate) fn lower_object<'a>(
         report_ext: ext_irs[oi].clone(),
         namespace: o.namespace.clone(),
         extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
+        extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
         layouts: if matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension) {
             crate::reports::layouts_of(&obj)
         } else {
@@ -864,6 +859,17 @@ pub(crate) fn lower_object<'a>(
         sym: None,
         key_owners,
     }
+}
+
+/// The layouts a declaration scan read of an uncompiled object, as the IR reports them.
+fn layout_decls(layouts: &[al_syntax::scan::ScannedLayout]) -> Vec<ir::LayoutDecl> {
+    layouts
+        .iter()
+        .map(|l| ir::LayoutDecl {
+            name: l.name.clone(),
+            properties: l.properties.clone(),
+        })
+        .collect()
 }
 
 /// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
@@ -1071,12 +1077,16 @@ pub(crate) fn calc_const(
         let Some(kind) = kind.filter(|k| *k != ObjKind::Enum) else {
             return Err(format!("CalcFormula const({raw}) is not understood yet"));
         };
-        let Resolution::Found(o) = ws.resolve_ref(file, kind, std::slice::from_ref(&name)) else {
-            return Err(format!("CalcFormula const({raw}): `{name}` is outside the workspace"));
+        let parts = std::slice::from_ref(&name);
+        let outside = || format!("CalcFormula const({raw}): `{name}` is outside the workspace");
+        let id = match ws.resolve_ref(file, kind, parts) {
+            Resolution::Found(o) => ws.objects[o]
+                .id
+                .ok_or_else(|| format!("CalcFormula const({raw}) has no object id"))?,
+            // An object of a package without AL source: its symbol file gives the id (ADR-013, amendment 2026-12-26).
+            Resolution::Missing => ws.unsourced_object_id(file, kind, parts).ok_or_else(outside)? as u32,
+            Resolution::Ambiguous(_) => return Err(outside()),
         };
-        let id = ws.objects[o]
-            .id
-            .ok_or_else(|| format!("CalcFormula const({raw}) has no object id"))?;
         return match ty {
             Ty::Integer => Ok(ir::Const::Integer(id as i32)),
             Ty::BigInteger => Ok(ir::Const::BigInteger(i64::from(id))),

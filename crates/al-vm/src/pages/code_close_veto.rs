@@ -107,6 +107,19 @@ impl Session {
         r
     }
 
+    /// Whether the innermost page trigger running now is the OnAfterGetCurrRecord of `st`.
+    pub(super) fn in_current_record_trigger(&self, st: &St) -> bool {
+        self.innermost_trigger_is(st, TriggerKind::AfterGetCurrRecord)
+    }
+
+    /// Whether the innermost page trigger running now is a `kind` trigger of `st`.
+    pub(super) fn innermost_trigger_is(&self, st: &St, kind: TriggerKind) -> bool {
+        self.pages
+            .trigger_kinds
+            .last()
+            .is_some_and(|t| t.kind == kind && t.page == Rc::as_ptr(st))
+    }
+
     /// The frame of the innermost page trigger running now when it is an OnAction of the page open `open_id`.
     pub(crate) fn page_action_frame(&self, open_id: u64) -> Option<usize> {
         let t = self.pages.trigger_kinds.last()?;

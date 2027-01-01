@@ -64,6 +64,11 @@ listed_enum! {
         XmlClone,
         BlobCopy,
         StreamCopy,
+        /// The record of a Variant, or of the RecordRef in it, put into a Record.
+        VariantUnbox,
+        /// A copy the runtime makes for its own work: a search, a comparison, a state put back later. AL code does not
+        /// hold it. Named by `RecordState::working_copy`.
+        WorkingCopy,
     }
 }
 
@@ -144,7 +149,9 @@ pub fn on_transfer(mark: &Mark, transfer: Transfer) -> OnTransfer {
             | Transfer::JsonClone
             | Transfer::XmlClone
             | Transfer::BlobCopy
-            | Transfer::StreamCopy => OnTransfer::Carry,
+            | Transfer::StreamCopy
+            | Transfer::VariantUnbox
+            | Transfer::WorkingCopy => OnTransfer::Carry,
         },
         #[cfg(test)]
         Mark::TestLost => match transfer {
@@ -170,7 +177,9 @@ pub fn on_transfer(mark: &Mark, transfer: Transfer) -> OnTransfer {
             | Transfer::JsonClone
             | Transfer::XmlClone
             | Transfer::BlobCopy
-            | Transfer::StreamCopy => OnTransfer::Drop,
+            | Transfer::StreamCopy
+            | Transfer::VariantUnbox
+            | Transfer::WorkingCopy => OnTransfer::Drop,
         },
     }
 }
@@ -226,6 +235,13 @@ impl Marks {
     /// The state has no mark.
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
+    }
+
+    /// The heap behind the set.
+    pub fn heap_bytes(&self) -> usize {
+        self.0.as_ref().map_or(0, |held| {
+            std::mem::size_of::<Held>() + held.0.len() * std::mem::size_of::<Mark>()
+        })
     }
 
     /// The state has `mark` from now on.
@@ -301,7 +317,7 @@ mod tests {
 
     #[test]
     fn the_lists_name_every_transfer_and_event() {
-        assert_eq!(Transfer::EACH.len(), 23);
+        assert_eq!(Transfer::EACH.len(), 25);
         assert_eq!(Event::EACH.len(), 13);
         assert!(Event::EACH.contains(&Event::FilterChange(0)));
     }
@@ -377,6 +393,6 @@ mod tests {
             panic!("describe::tests::record gives a record");
         };
         assert!(record.borrow().value_marks.is_empty());
-        assert!(record.borrow().clone().value_marks.is_empty());
+        assert!(record.borrow().working_copy().value_marks.is_empty());
     }
 }

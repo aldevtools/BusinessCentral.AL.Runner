@@ -35,8 +35,23 @@ codeunit 51968 T {
 const COMMON: &str = "refused: ClearAll of a global codeunit variable whose instance holds temporary rows, in a shape the \
                       corpus does not pin: ";
 
+/// The refusal of `cell` when each store also holds a `Byte`, a kind no cell measures.
 fn refusal(cell: &str) -> String {
-    run_cell(SOURCE, cell, vec![]).0
+    let unmeasured = SOURCE.replace(
+        "var TempRow: Record TwRow temporary;",
+        "var B: Byte; TempRow: Record TwRow temporary;",
+    );
+    run_cell(&unmeasured, cell, vec![]).0
+}
+
+// Without the Byte, assumption clear-all-shared-instance resets each unshared store in place and keeps its rows. Cells of
+// issue 12493: two tables and array elements, third set A07/A08 (chain with rows) and A06 (array); the owner with a TableNo
+// is the chain of A07 with open corpus PR 1800 ClearAllTempRowsRun.al RunUnbound_ClearAllInOnRun :354.
+#[test]
+fn a_measured_store_with_rows_is_reset_in_place() {
+    for cell in ["TableNoUnbound", "PlainTwoTables", "ArrayElements"] {
+        assert_eq!(run_cell(SOURCE, cell, vec![]).0, "ran", "{cell}");
+    }
 }
 
 // The store with the temporary buffer alone under the owner with a TableNo (the shape of al-runner issue 6924), not bound
@@ -44,8 +59,7 @@ fn refusal(cell: &str) -> String {
 #[test]
 fn the_refusal_names_the_tableno_owner_its_global_store_table_and_why() {
     let named = "owner \"TwTableNoOwner\" (a TableNo codeunit), global \"Log\" holds \"TwOnly\", temporary table \"TwRow\" \
-                 holds 1 row; the owner with a TableNo is measured with a store of one temporary record then one Text, \
-                 EventSubscriberInstance = Manual and no interface";
+                 holds 1 row; global \"B\" of \"TwOnly\" is a Byte, a kind the corpus does not pin (depth 0)";
     assert_eq!(refusal("TableNoUnbound"), format!("{COMMON}{named}"));
     assert_eq!(refusal("TableNoBound"), format!("{COMMON}{named}"));
 }

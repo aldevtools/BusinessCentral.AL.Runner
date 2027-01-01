@@ -9,7 +9,10 @@ use super::mat::Entry;
 use super::objects::{
     Catalog, api_version_column, caption, entries, ident, member, prop, string_lit, truncate, truthy,
 };
-use super::{Providers, blank, option, pos};
+use super::{Providers, blank, option};
+use crate::platform::cell;
+use crate::platform::{columns, set};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -50,31 +53,38 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             _ => None,
         },
         |o, r| {
-            r[pos(t, 2)] = Value::Text(truncate(&o.name, 30).into());
-            r[pos(t, 3)] = Value::Text(truncate(&caption(o), 80).into());
-            r[pos(t, 4)] = Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy));
-            r[pos(t, 5)] = option(t, 5, ordinal(o, "TransactionType", TRANSACTION_TYPES, 0)?);
-            r[pos(t, 6)] = option(t, 6, ordinal(o, "Direction", DIRECTIONS, 2)?);
+            set!(r, t, 2, Value::Text(truncate(&o.name, 30).into()));
+            set!(r, t, 3, Value::Text(truncate(&caption(o), 80).into()));
+            set!(r, t, 4, Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy)));
+            set!(
+                r,
+                t,
+                5,
+                option(t, 5, ordinal(o, "TransactionType", TRANSACTION_TYPES, 0)?)
+            );
+            set!(r, t, 6, option(t, 6, ordinal(o, "Direction", DIRECTIONS, 2)?));
             // A left-out `Encoding` reads UTF16 (corpus:"Probe Metadata Defaults"/XmlPortMetadata_PropertiesLeftOut_HaveTheirDefaults). A
             // declared one reads the member of the column that it names; a name the column lacks is not
             // pinned.
-            let Value::Option(_, members) = option(t, 7, 0) else {
-                unreachable!("an option")
-            };
-            let encoding = match prop(o, "Encoding") {
-                None => "UTF16".to_string(),
-                Some(v) => ident(v),
-            };
-            let at = members.iter().position(|m| m.eq_ignore_ascii_case(&encoding)).ok_or_else(|| {
-                format!(
-                    "xmlport '{}': the Encoding column has no member `{encoding}`, and what it reads for it is not pinned",
-                    o.name
-                )
-            })?;
-            r[pos(t, 7)] = option(t, 7, at as i32);
-            r[pos(t, 8)] = option(t, 8, ordinal(o, "TextEncoding", TEXT_ENCODINGS, 1)?);
-            r[pos(t, 9)] = option(t, 9, ordinal(o, "Format", FORMATS, 0)?);
-            r[pos(t, 10)] = Value::Guid(c.owner(o));
+            set!(r, t, 7, {
+                let Value::Option(_, members) = option(t, 7, 0) else {
+                    unreachable!("an option")
+                };
+                let encoding = match prop(o, "Encoding") {
+                    None => "UTF16".to_string(),
+                    Some(v) => ident(v),
+                };
+                let at = members.iter().position(|m| m.eq_ignore_ascii_case(&encoding)).ok_or_else(|| {
+                    format!(
+                        "xmlport '{}': the Encoding column has no member `{encoding}`, and what it reads for it is not pinned",
+                        o.name
+                    )
+                })?;
+                option(t, 7, at as i32)
+            });
+            set!(r, t, 8, option(t, 8, ordinal(o, "TextEncoding", TEXT_ENCODINGS, 1)?));
+            set!(r, t, 9, option(t, 9, ordinal(o, "Format", FORMATS, 0)?));
+            set!(r, t, 10, Value::Guid(c.owner(o)));
             // InherentPermissions and InherentEntitlements as declared, blank when not
             // (xmlports/shapes-properties/YXmlPortProps.al:736-740: `X` for `X`).
             for name in ["InherentPermissions", "InherentEntitlements"] {
@@ -114,32 +124,37 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     o.name
                 ));
             }
-            r[pos(t, 2)] = Value::Text(truncate(&o.name, 30).into());
-            r[pos(t, 3)] = Value::Text(truncate(&caption(o), 80).into());
-            r[pos(t, 4)] = Value::Text(text(o, "APIPublisher", 40).into());
-            r[pos(t, 5)] = Value::Text(text(o, "APIGroup", 40).into());
-            r[pos(t, 6)] = match api_version_column(o) {
-                Ok((v, a)) => {
-                    if a.is_some() {
-                        assumed.borrow_mut().push(o.id);
+            set!(r, t, 2, Value::Text(truncate(&o.name, 30).into()));
+            set!(r, t, 3, Value::Text(truncate(&caption(o), 80).into()));
+            set!(r, t, 4, Value::Text(text(o, "APIPublisher", 40).into()));
+            set!(r, t, 5, Value::Text(text(o, "APIGroup", 40).into()));
+            set!(
+                r,
+                t,
+                6,
+                match api_version_column(o) {
+                    Ok((v, a)) => {
+                        if a.is_some() {
+                            assumed.borrow_mut().push(o.id);
+                        }
+                        Value::Text(v.into())
                     }
-                    Value::Text(v.into())
+                    Err(why) => Value::Unknown(format!("Query Metadata: query '{}': {why}", o.name).into()),
                 }
-                Err(why) => Value::Unknown(format!("Query Metadata: query '{}': {why}", o.name).into()),
-            };
-            r[pos(t, 7)] = Value::Text(text(o, "EntitySetName", 250).into());
-            r[pos(t, 8)] = Value::Text(text(o, "EntityName", 250).into());
-            r[pos(t, 10)] = Value::Guid(c.owner(o));
+            );
+            set!(r, t, 7, Value::Text(text(o, "EntitySetName", 250).into()));
+            set!(r, t, 8, Value::Text(text(o, "EntityName", 250).into()));
+            set!(r, t, 10, Value::Guid(c.owner(o)));
             Ok(())
         },
     );
     // A row whose APIVersion lists several versions rests on the assumption (objects.rs `api_version_column`).
     let assumed = assumed.into_inner();
     rows.into_iter()
-        .map(|e| match &e.row[pos(t, 1)] {
+        .map(|e| match cell(t, &e.row, 1).unwrap_or(&Value::Null) {
             Value::Integer(id) if assumed.contains(&Some(*id as u32)) => e.assuming_in(
                 al_builtins::assumptions::Assumption::ApiVersionListCommaJoined,
-                vec![pos(t, 6)],
+                columns(t, &[6]),
             ),
             _ => e,
         })
@@ -159,11 +174,13 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
     let engine = p.engine();
     let c = Catalog::new(&engine);
     let mut out = Vec::new();
+    // Per kind, the ids of the loaded objects: what an unknown publisher's id is none of.
+    let mut loaded = std::collections::HashMap::new();
     for o in c.objects {
         let Some(id) = o.id else { continue };
         if o.is_shell_of(al_ir::ObjKind::Codeunit) {
             let mut k = blank(t);
-            k[pos(t, 1)] = Value::Integer(id as i32);
+            set!(k, t, 1, Value::Integer(id as i32));
             out.push(Entry::poisoned_prefix(
                 k,
                 1,
@@ -187,22 +204,42 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
                 continue;
             };
             let mut key = blank(t);
-            key[pos(t, 1)] = Value::Integer(id as i32);
-            key[pos(t, 2)] = Value::Text(truncate(&r.name, 250).into());
+            set!(key, t, 1, Value::Integer(id as i32));
+            set!(key, t, 2, Value::Text(truncate(&r.name, 250).into()));
             let mut row = key.clone();
+            // Which object a constant with another kind's word names decides every column that describes the publisher or its event.
+            let by_constant = matches!(a.publisher, al_ir::PublisherRef::ByConstant { .. });
+            let mark = |entry: Entry| {
+                if by_constant {
+                    let word = Assumption::EventSubscriberWordConstant;
+                    entry.assuming(word).and_in(word, columns(t, &[3, 5, 6, 7, 9]))
+                } else {
+                    entry
+                }
+            };
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
-                Ok(None) => out.push(Entry::ok(row)),
-                Ok(Some((a, cols))) => {
-                    out.push(Entry::ok(row).assuming_in(a, cols.iter().map(|c| pos(t, *c)).collect()))
+                Ok(None) => out.push(mark(Entry::ok(row))),
+                Ok(Some((a, cols, also))) => {
+                    let entry = Entry::ok(row).assuming_in(a, columns(t, cols));
+                    out.push(mark(match also {
+                        // The second one too: on every read of the row, and on a scan that filters its columns.
+                        Some((b, cols)) => entry.assuming(b).and_in(b, columns(t, cols)),
+                        None => entry,
+                    }));
                 }
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
-                Err(Unworked { why, known, assumed }) => {
-                    let entry = Entry::poisoned(row, why).with_known_cols(known.iter().map(|c| pos(t, *c)).collect());
-                    out.push(match assumed {
-                        Some((a, cols)) => entry.assuming_in(a, cols.iter().map(|c| pos(t, *c)).collect()),
-                        None => entry,
-                    });
+                Err(Unworked {
+                    why,
+                    known,
+                    unknown_publisher,
+                }) => {
+                    let mut entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                    if let (Some(kind), Some(&col)) = (unknown_publisher, columns(t, &[5]).first()) {
+                        let ids = loaded.entry(kind).or_insert_with(|| c.loaded_ids(kind));
+                        entry = entry.with_none_of(col, ids.clone());
+                    }
+                    out.push(mark(entry));
                 }
             }
         }
@@ -217,21 +254,31 @@ fn subscription_row(
     a: &al_ir::Attribute,
     t: &TableDef,
     r: &mut al_data::Row,
-) -> Result<Option<Assumed>, Unworked> {
+) -> Result<Option<super::ext_event_row::Rests>, Unworked> {
     let what = || format!("subscriber '{}' of codeunit '{}'", routine, o.name);
     let manual = al_ir::ObjectFacts::of_properties(&o.properties).manual_subscriber;
     // "Subscriber Instance" reads Static-Automatic or Manual, "Error Information" is blank (record/
     // corpus:"Probe ES Columns Layouts"/Row). "Number of Calls" and
     // "Active Manual Instances" are the session's, added when a row is read.
-    r[pos(t, 12)] = Value::Text(if manual { "Manual" } else { "Static-Automatic" }.into());
+    set!(
+        r,
+        t,
+        12,
+        Value::Text(if manual { "Manual" } else { "Static-Automatic" }.into())
+    );
     // "Originating App Name" is the name of the app that declares the subscriber (events/platform-triggers/
     // corpus:"LT ESR Event Sub Rows"/EventSubscription_TableAfterInsertRow, corpus:"LT ESR Event Sub Rows"/EventSubscription_TableBeforeDeleteRow and the rows after it, `AL Language Coverage Tests`).
-    r[pos(t, 11)] = Value::Text(
-        truncate(
-            &c.apps.get(o.app as usize).map(|x| x.name.clone()).unwrap_or_default(),
-            250,
+    set!(
+        r,
+        t,
+        11,
+        Value::Text(
+            truncate(
+                &c.apps.get(o.app as usize).map(|x| x.name.clone()).unwrap_or_default(),
+                250,
+            )
+            .into(),
         )
-        .into(),
     );
     // "Originating Package ID": a Guid that changes with every publish of the subscriber's app, so the corpus scrubs it
     // (corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber, corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber; corpus:"Probe Observer"/Scrub). The runtime gives
@@ -255,13 +302,34 @@ fn subscription_row(
             known,
         ));
     };
-    r[pos(t, 4)] = option(t, 4, object_type);
+    set!(r, t, 4, option(t, 4, object_type));
     known.push(4);
-    let (target, _) = crate::events::publisher_name(args[1].rsplit("::").next().unwrap_or(""));
-    let publisher_id = c
-        .id_of(kind, &target)
-        .map_err(|e| Unworked::new(format!("{}: publisher {e}", what()), known.clone()))?;
-    r[pos(t, 5)] = Value::Integer(publisher_id as i32);
+    let parts = crate::events::publisher_parts(args[1].rsplit("::").next().unwrap_or(""));
+    let target = parts.last().cloned().unwrap_or_default();
+    // The publisher as `<Kind>::"Name"` in the subscriber's file names it: a loaded object its app sees, else the object a
+    // dependency package without AL source lists (ADR-013, amendment 2026-12-26; al-runner issue 12091). The compile
+    // already searched the loaded half (`NotVisible`: it found none). With neither, the name is looked up in every loaded
+    // app. With no id, or two that declare the name, it is not known, but it is the id of no loaded object of its type:
+    // the row is left out only of a read it cannot match.
+    let listed = matches!(a.publisher, al_ir::PublisherRef::NotVisible)
+        .then(|| c.unsourced_id(o.app, kind, &parts))
+        .flatten();
+    let by_constant = match a.publisher {
+        al_ir::PublisherRef::ByConstant { object, .. } => c.objects.get(object as usize).and_then(|p| p.id),
+        _ => None,
+    };
+    let publisher_id = match listed
+        .or(by_constant)
+        .map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok)
+    {
+        Ok(id) => id,
+        Err(e) => {
+            let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
+            unworked.unknown_publisher = c.names_no(kind, &target).then_some(kind);
+            return Err(unworked);
+        }
+    };
+    set!(r, t, 5, Value::Integer(publisher_id as i32));
     known.push(5);
     let event = crate::events::unquote(&args[2]);
     // The publisher's own routine says which kind of event it is; a table's database triggers are
@@ -315,18 +383,23 @@ fn subscription_row(
         // (corpus master, corpus PR 886: corpus:"LT Y7 Action Published Fn"/Y7_ActionEvent_PublishedFunction_PerAction, twelve
         // numbers; corpus:"LT ESR Event Sub Rows"/EventSubscription_PageAfterActionRow). An action the runtime cannot find on the page leaves that column refused.
         None if kind == al_ir::ObjKind::Page && is_action_event(&event) => {
-            r[pos(t, 3)] = option(t, 3, 0);
-            r[pos(t, 4)] = option(t, 4, object_type);
-            r[pos(t, 5)] = Value::Integer(publisher_id as i32);
-            r[pos(t, 6)] = match control_id(c, publisher_id, &element, al_ir::ControlKind::Action) {
-                Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
-                None => super::unknown(
-                    t,
-                    6,
-                    &format!("{} (the number in `{event} - <number>` of a page action event)", what()),
-                ),
-            };
-            r[pos(t, 7)] = Value::Boolean(true);
+            set!(r, t, 3, option(t, 3, 0));
+            set!(r, t, 4, option(t, 4, object_type));
+            set!(r, t, 5, Value::Integer(publisher_id as i32));
+            set!(
+                r,
+                t,
+                6,
+                match control_id(c, publisher_id, &element, al_ir::ControlKind::Action) {
+                    Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
+                    None => super::unknown(
+                        t,
+                        6,
+                        &format!("{} (the number in `{event} - <number>` of a page action event)", what()),
+                    ),
+                }
+            );
+            set!(r, t, 7, Value::Boolean(true));
             return Ok(None);
         }
         // A page trigger event's row has Event Type = Trigger and Active = Yes. A field's validate event publishes as
@@ -337,99 +410,96 @@ fn subscription_row(
         // own name (corpus:"LT Y11 PTE Rows"/PageTriggerRows_RecordTriggers, corpus:"LT Y11 PTE Rows"/PageTriggerRows_OpenClose, corpus:"LT Y11 PTE Rows"/PageTriggerRows_NewInsertModifyDelete; corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber). A field the runtime cannot find on the page leaves
         // that column refused.
         None if kind == al_ir::ObjKind::Page && page_trigger_event(&event).is_some() => {
-            r[pos(t, 3)] = option(t, 3, 0);
-            r[pos(t, 4)] = option(t, 4, object_type);
-            r[pos(t, 5)] = Value::Integer(publisher_id as i32);
-            r[pos(t, 6)] = if page_trigger_event(&event) == Some(true) {
-                match control_id(c, publisher_id, &element, al_ir::ControlKind::Field) {
-                    Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
-                    None => super::unknown(
-                        t,
-                        6,
-                        &format!("{} (the number in `{event} - <number>` of a page field event)", what()),
-                    ),
+            set!(r, t, 3, option(t, 3, 0));
+            set!(r, t, 4, option(t, 4, object_type));
+            set!(r, t, 5, Value::Integer(publisher_id as i32));
+            set!(
+                r,
+                t,
+                6,
+                if page_trigger_event(&event) == Some(true) {
+                    match control_id(c, publisher_id, &element, al_ir::ControlKind::Field) {
+                        Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
+                        None => super::unknown(
+                            t,
+                            6,
+                            &format!("{} (the number in `{event} - <number>` of a page field event)", what()),
+                        ),
+                    }
+                } else {
+                    Value::Text(truncate(&event, 250).into())
                 }
-            } else {
-                Value::Text(truncate(&event, 250).into())
-            };
-            r[pos(t, 7)] = Value::Boolean(true);
+            );
+            set!(r, t, 7, Value::Boolean(true));
             return Ok(None);
         }
         // An event an extension of the publisher declares, in a measured cell (`ext_event_row`; events/extension-events/
         // corpus:"LT EER Rows"): Event Type and Published Function as declared, Active Yes and the blank
-        // Error Information worked out above; in a cell of corpus PR 1947 the same, on assumption
-        // `extension-event-subscriber-active`. In the cell only Microsoft's tests measure, Active and Error Information alone,
-        // on that assumption.
+        // Error Information worked out above; in an unpinned cell the same, on the cell's assumption.
         None => {
-            use super::ext_event_row::Measured;
             match publisher.and_then(|p| super::ext_event_row::measured(c.objects, o, manual, p, &event, &args)) {
                 // corpus:"LT EER Rows" never reads "Number of Calls" (8), and reads "Active Manual Instances" (13)
                 // only with no instance of the subscriber codeunit bound (corpus:"LT EER Rows"/Dump, corpus:"LT EER Rows"/EER_TableExtIntegration_ManualSubscriber): both stay unknown here, and
                 // `Providers::with_event_stats` gives 13 its 0 only while no instance is bound.
-                Some(Measured::Row {
+                Some(super::ext_event_row::Row {
                     published,
                     event_type,
                     assumed,
                 }) => {
-                    r[pos(t, 8)] = super::unknown(t, 8, &format!("{}, whose event an extension declares", what()));
-                    r[pos(t, 13)] =
-                        super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()));
-                    // A cell of corpus PR 1947 (`ext_event_row::ASSUMED_ROW_CELLS`): Event Type, Published Function, Active and
-                    // Error Information rest on the assumption.
-                    let a = al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive;
-                    (published, event_type, assumed.then(|| (a, vec![3, 6, 7, 9])))
-                }
-                Some(Measured::ActiveOnly { extension }) => {
-                    r[pos(t, 7)] = Value::Boolean(true);
-                    known.extend([7, 9]);
-                    return Err(Unworked {
-                        why: format!(
-                            "{}: the Event Type and Published Function of `{event}`, which extension '{}' declares, are not pinned",
-                            what(),
-                            extension.name
-                        ),
-                        known,
-                        assumed: Some((
-                            al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
-                            vec![7, 9],
-                        )),
-                    });
+                    set!(
+                        r,
+                        t,
+                        8,
+                        super::unknown(t, 8, &format!("{}, whose event an extension declares", what()))
+                    );
+                    set!(
+                        r,
+                        t,
+                        13,
+                        super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()))
+                    );
+                    // Where the cell is not pinned, Event Type, Published Function, Active and Error Information rest on the
+                    // assumption.
+                    (published, event_type, assumed)
                 }
                 None => {
                     return Err(Unworked::new(
-                        format!("{}: the kind of event `{event}` is not known", what()),
+                        match publisher {
+                            Some(_) => format!("{}: the kind of event `{event}` is not known", what()),
+                            None => format!(
+                                "{}: the kind of event `{event}` of {kind} `{target}`, which is not loaded, is not known",
+                                what()
+                            ),
+                        },
                         known,
                     ));
                 }
             }
         }
     };
-    r[pos(t, 3)] = option(t, 3, event_type);
-    r[pos(t, 4)] = option(t, 4, object_type);
-    r[pos(t, 5)] = Value::Integer(publisher_id as i32);
-    r[pos(t, 6)] = Value::Text(truncate(&published, 250).into());
+    set!(r, t, 3, option(t, 3, event_type));
+    set!(r, t, 4, option(t, 4, object_type));
+    set!(r, t, 5, Value::Integer(publisher_id as i32));
+    set!(r, t, 6, Value::Text(truncate(&published, 250).into()));
     // A statically bound subscriber that resolved is active (corpus:"Test Event Subscription VT":`_Row_DescribesTheSubscription`).
-    r[pos(t, 7)] = Value::Boolean(true);
+    set!(r, t, 7, Value::Boolean(true));
     Ok(assumed)
 }
 
-/// A subscriber row whose columns could not all be worked out: why, the field ids whose values are real, and the assumption
-/// with the field ids whose values rest on it (a filter on one of them marks it).
+/// A subscriber row whose columns could not all be worked out: why, and the field ids whose values are real.
 struct Unworked {
     why: String,
     known: Vec<u32>,
-    assumed: Option<Assumed>,
+    /// No loaded app and no one package without source gives the publisher's id: its kind.
+    unknown_publisher: Option<al_ir::ObjKind>,
 }
-
-/// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
-type Assumed = (al_builtins::assumptions::Assumption, Vec<u32>);
 
 impl Unworked {
     fn new(why: String, known: Vec<u32>) -> Unworked {
         Unworked {
             why,
             known,
-            assumed: None,
+            unknown_publisher: None,
         }
     }
 }
@@ -515,7 +585,7 @@ pub(super) fn page_action_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // The actions are in the page itself: only the pages are made.
         let o = &c.full[i];
         let mut key = blank(t);
-        key[pos(t, 1)] = Value::Integer(id as i32);
+        set!(key, t, 1, Value::Integer(id as i32));
         let Some(page) = &o.page else {
             out.push(Entry::poisoned_prefix(
                 key,
@@ -556,15 +626,15 @@ fn page_actions(
         }
         let container = next;
         let mut r = key.clone();
-        r[pos(t, 2)] = Value::Integer(next);
-        r[pos(t, 3)] = Value::Integer(next);
-        r[pos(t, 4)] = Value::Integer(0);
-        r[pos(t, 5)] = Value::Integer(0);
-        r[pos(t, 6)] = option(t, 6, 0);
+        set!(r, t, 2, Value::Integer(next));
+        set!(r, t, 3, Value::Integer(next));
+        set!(r, t, 4, Value::Integer(0));
+        set!(r, t, 5, Value::Integer(0));
+        set!(r, t, 6, option(t, 6, 0));
         // An action container has no name: no row is named after its area (pages/lt-y72-page-probes/
         // corpus:"LT Y72 Action Control Rows" PageAction_FilterByName_ActionRef `Promoted` empty; corpus:"Test Page Action Virtual Table"
         // QZ_PageAction_CaptionColumn, the first row `=[|]`).
-        r[pos(t, 8)] = Value::Text("".into());
+        set!(r, t, 8, Value::Text("".into()));
         rows.push(Entry::ok(r));
         next += 1;
         // Depth first below the container.
@@ -585,12 +655,12 @@ fn page_actions(
                 }
             };
             let mut r = key.clone();
-            r[pos(t, 2)] = Value::Integer(next);
-            r[pos(t, 3)] = Value::Integer(next);
-            r[pos(t, 4)] = Value::Integer(depth);
-            r[pos(t, 5)] = Value::Integer(parent);
-            r[pos(t, 6)] = option(t, 6, kind);
-            r[pos(t, 8)] = Value::Text(truncate(&ctl.name, 120).into());
+            set!(r, t, 2, Value::Integer(next));
+            set!(r, t, 3, Value::Integer(next));
+            set!(r, t, 4, Value::Integer(depth));
+            set!(r, t, 5, Value::Integer(parent));
+            set!(r, t, 6, option(t, 6, kind));
+            set!(r, t, 8, Value::Text(truncate(&ctl.name, 120).into()));
             let run_id = match &ctl.run_object {
                 None => 0,
                 Some(ro) => match ro.object.and_then(|i| c.objects.get(i)).and_then(|x| x.id) {
@@ -603,7 +673,7 @@ fn page_actions(
                     }
                 },
             };
-            r[pos(t, 16)] = Value::Integer(run_id);
+            set!(r, t, 16, Value::Integer(run_id));
             rows.push(Entry::ok(r));
             let me = next;
             next += 1;
@@ -639,7 +709,7 @@ pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         let mut key = blank(t);
-        key[pos(t, 1)] = Value::Integer(id as i32);
+        set!(key, t, 1, Value::Integer(id as i32));
         let Some(table) = &o.table else {
             out.push(Entry::poisoned_prefix(
                 key,
@@ -656,16 +726,21 @@ pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             // validated (record/TestTableRelationsSequenceMetadataContracts.al:66-67, 83-84).
             if matches!(f.id, 2_000_000_002 | 2_000_000_004) {
                 let mut r = key.clone();
-                r[pos(t, 2)] = Value::Integer(f.id as i32);
-                r[pos(t, 3)] = Value::Integer(1);
-                r[pos(t, 4)] = Value::Integer(1);
-                r[pos(t, 5)] = Value::Integer(2_000_000_120);
-                r[pos(t, 6)] = Value::Integer(1);
-                r[pos(t, 10)] = Value::Boolean(true);
+                set!(r, t, 2, Value::Integer(f.id as i32));
+                set!(r, t, 3, Value::Integer(1));
+                set!(r, t, 4, Value::Integer(1));
+                set!(r, t, 5, Value::Integer(2_000_000_120));
+                set!(r, t, 6, Value::Integer(1));
+                set!(r, t, 10, Value::Boolean(true));
                 // The names of these rows are not pinned (corpus:"LT PnE Platform Probes" pins own relations only).
                 for col in 12..=15 {
                     if t.fields.iter().any(|x| x.id == col) {
-                        r[pos(t, col)] = super::unknown(t, col, &format!("the {} row of table '{}'", f.name, o.name));
+                        set!(
+                            r,
+                            t,
+                            col,
+                            super::unknown(t, col, &format!("the {} row of table '{}'", f.name, o.name))
+                        );
                     }
                 }
                 out.push(Entry::ok(r));
@@ -675,7 +750,7 @@ pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 continue;
             }
             let mut fkey = key.clone();
-            fkey[pos(t, 2)] = Value::Integer(f.id as i32);
+            set!(fkey, t, 2, Value::Integer(f.id as i32));
             match field_relations(&c, o, table, f, t, &fkey) {
                 Ok(rows) => out.extend(rows),
                 Err(why) => out.push(Entry::poisoned_prefix(fkey, 2, why)),
@@ -818,10 +893,10 @@ fn field_relations(
     let validate = al_ir::FieldFacts::of(f).validate_relation;
     for (n, arm) in arms_of(c, table, f, &what)?.iter().enumerate() {
         let mut row = fkey.clone();
-        row[pos(t, 3)] = Value::Integer(n as i32 + 1);
-        row[pos(t, 5)] = Value::Integer(arm.related_table as i32);
-        row[pos(t, 6)] = Value::Integer(arm.related_field as i32);
-        row[pos(t, 11)] = Value::Boolean(validate);
+        set!(row, t, 3, Value::Integer(n as i32 + 1));
+        set!(row, t, 5, Value::Integer(arm.related_table as i32));
+        set!(row, t, 6, Value::Integer(arm.related_field as i32));
+        set!(row, t, 11, Value::Boolean(validate));
         // The declared names of the own table and field and of the related ones (corpus:"LT PnE Platform Probes":
         // 122-125, `Table Name=LT PnE Rel Source;Field Name=Ref;Related Table Name=LT PnE Rel Target;Related Field Name=Code`).
         let related = c
@@ -837,32 +912,32 @@ fn field_relations(
         };
         for (col, name) in [(12, &o.name), (13, &f.name), (14, &related.name), (15, &related_field)] {
             if t.fields.iter().any(|x| x.id == col) {
-                row[pos(t, col)] = Value::Text(truncate(name, 30).into());
+                set!(row, t, col, Value::Text(truncate(name, 30).into()));
             }
         }
         // An arm with no condition is one row with Condition No. 1, Condition Field No. 0, type CONST and
         // an empty value (ibid.).
         if arm.conditions.is_empty() {
-            row[pos(t, 4)] = Value::Integer(1);
-            row[pos(t, 8)] = Value::Integer(0);
+            set!(row, t, 4, Value::Integer(1));
+            set!(row, t, 8, Value::Integer(0));
             rows.push(Entry::ok(row.clone()));
         }
         for (k, own) in arm.conditions.iter().enumerate() {
             let mut r = row.clone();
-            r[pos(t, 4)] = Value::Integer(k as i32 + 1);
-            r[pos(t, 8)] = Value::Integer(*own as i32);
+            set!(r, t, 4, Value::Integer(k as i32 + 1));
+            set!(r, t, 8, Value::Integer(*own as i32));
             let filter = arm.filters.get(k).copied().unwrap_or(false);
             // A filter whose members are not all named options reads a blank value: its text form is not
             // pinned (docs/probes-needed.md, "Probe fixes (corpus 345627d)").
             if let Some(Some(v)) = arm.values.get(k) {
-                r[pos(t, 9)] = Value::Text(v.clone().into());
+                set!(r, t, 9, Value::Text(v.clone().into()));
             }
             if filter {
                 // Condition Type: CONST is the first member, FILTER the second (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition).
-                r[pos(t, 7)] = option(t, 7, 1);
+                set!(r, t, 7, option(t, 7, 1));
             }
             rows.push(match arm.assumes.get(k).copied().flatten() {
-                Some(a) => Entry::ok(r).assuming_in(a, vec![pos(t, 9)]),
+                Some(a) => Entry::ok(r).assuming_in(a, columns(t, &[9])),
                 None => Entry::ok(r),
             });
         }

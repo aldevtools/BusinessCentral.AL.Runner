@@ -1,14 +1,20 @@
 //! The SystemId of an Insert: whether another row holds it, and the error when one does (moved out of `records.rs`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// Whether another row of the record's table holds the SystemId in its buffer.
+    /// Whether another row of the record's table holds the SystemId in its buffer. In a CRM table that is no error (SystemIdInsertKeptTwice
+    /// and SystemIdInsertKeptEmptyTwice of CrmRecordRefOpen.al).
     pub(super) fn system_id_taken(&mut self, rec: &Rec, t: &TableDef) -> Result<bool, Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return Ok(false);
         };
         let id = rec.borrow().fields[i].clone();
+        let crm = self.crm_rows_without_system_id(rec);
+        if crm && matches!(id, Value::Guid(g) if g == [0; 16]) {
+            return Ok(false);
+        }
         let filters = [FieldFilter {
             equal_ends: None,
             lang: al_builtins::filter::filter_language(),
@@ -17,9 +23,11 @@ impl Session {
             group: 0,
         }];
         let cx = self.cx_for(rec, t)?;
-        self.store_for(rec)?
-            .exists(&cx, t, &filters)
-            .map_err(|e| Signal::unsupported(format!("{e}")))
+        let held = (self.store_for(rec)?.exists(&cx, t, &filters)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if held && crm {
+            assume(Assumption::CrmOpenAndRecordReads);
+        }
+        Ok(held && !crm)
     }
 
     /// Refuses a SystemId another row already holds, for the SystemId an Insert keeps (`InsertWithSystemId`) and for the one
@@ -40,7 +48,7 @@ impl Session {
         let cx = self.cx_for(rec, t)?;
         let at_key = (self.store_for(rec)?.get(&cx, t, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
         if rec.borrow().temporary || at_key.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InsertKeyErrorBeforeSystemId);
+            assume(Assumption::InsertKeyErrorBeforeSystemId);
             return Ok(());
         }
         let id = rec.borrow().fields[i].clone();

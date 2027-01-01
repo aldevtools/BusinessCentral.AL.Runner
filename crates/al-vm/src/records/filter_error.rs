@@ -9,6 +9,13 @@
 
 use super::*;
 
+/// The reason of a date no Date filter reads, `bad` the failing value (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts).
+pub(crate) fn date_format_reason(bad: &str) -> String {
+    format!(
+        "The format of the Date '{bad}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+    )
+}
+
 impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).
@@ -119,6 +126,7 @@ impl Session {
     /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
     /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
     /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), and a lone range (`lone_range_filter.rs`; `from_al`, `args` there) on `rec`.
+    /// A login's SetFilter is noted here: the text can name an enum value (`login_routines.rs`).
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
@@ -128,6 +136,7 @@ impl Session {
         from_al: bool,
         args: &[Value],
     ) -> Result<(), Signal> {
+        self.note_login_field(t, pos);
         match al_builtins::filter::set_filter_text_error(text, &t.fields[pos].ty) {
             Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
             _ => self

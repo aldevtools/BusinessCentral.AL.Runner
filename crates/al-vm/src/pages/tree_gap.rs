@@ -91,18 +91,22 @@ impl Session {
             return false;
         };
         let counts = &self.tx.write_counts;
-        let mut at = end.counter;
-        let chained = writes.iter().all(|w| {
+        writes.len() == 1
+            && self.only_single_inserts(writes, end.counter)
+            && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
+            && counts.all - end.noted == writes.len() as u64
+            && counts.unmeasured == end.unmeasured
+    }
+
+    /// Whether the store changed since change counter `from` only by `writes`, each a single-row Insert of a Record, in one
+    /// unbroken run of the counter. No writes: the counter is still `from`.
+    pub(super) fn only_single_inserts(&self, writes: &[TxWrite], from: u64) -> bool {
+        let mut at = from;
+        writes.iter().all(|w| {
             let ok = w.kind == TxWriteKind::Insert && !w.through_recordref && w.bulk.is_none() && w.before == at;
             at = w.after;
             ok
-        });
-        writes.len() == 1
-            && chained
-            && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
-            && at == self.store.change_counter()
-            && counts.all - end.noted == writes.len() as u64
-            && counts.unmeasured == end.unmeasured
+        }) && at == self.store.change_counter()
     }
 
     /// Whether the store took, since `end`, only the Record writes of one DeleteAll of a table other than the page's, in the

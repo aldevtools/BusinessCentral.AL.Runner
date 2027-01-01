@@ -91,7 +91,7 @@ impl Session {
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }
-                self.relation_field_no_row_read(
+                self.row_value_read(
                     &rec,
                     Some(pos),
                     rfn::Reader::PageControl(self.field_page_open(st), read),
@@ -275,8 +275,16 @@ impl Session {
                 }
             }
         }
-        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads. None
+        // where the table field's properties do not act (`table_field_properties_act`), asked only of a field that declares one.
+        let format_field = field.clone().or_else(|| var_field.clone()).filter(|f| {
+            let declares = |(k, _): &(String, String)| {
+                ["decimalplaces", "autoformattype", "autoformatexpression"]
+                    .iter()
+                    .any(|n| k.eq_ignore_ascii_case(n))
+            };
+            !f.properties.iter().any(declares) || self.table_field_properties_act(st, idx)
+        });
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -672,7 +680,7 @@ impl Session {
         let on = if procedure && kind != "10" {
             rec.clone()
         } else {
-            Rc::new(RefCell::new(rec.borrow().clone()))
+            Rc::new(RefCell::new(rec.borrow().working_copy()))
         };
         let expr = match self.call_on_record(object, routine, on, None, Vec::new())?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),
@@ -993,13 +1001,18 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx)?;
+        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
         let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
+        let refused_option = match &expected {
+            Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
+            _ => None,
+        };
+        let actual_text = refused_option.unwrap_or(actual_text);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
         let expected_text = match &expected {
@@ -1049,10 +1062,10 @@ impl Session {
         // text as written ('Wrong' against an empty Code control, corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_TextControl_AssertEquals_Mismatch_NamesTheControl, corpus:"RPN Request Page Control Name"/Ext5803Handler).
         let on_code = matches!(&expected, Value::Text(_) | Value::Code(_))
             && matches!(self.control_type(st, idx, &actual), Some(RtType::Code(_)));
-        if on_code && expected_text.to_uppercase() == actual_text {
-            return Ok(Value::Null);
-        }
-        if expected_text != actual_text {
+        // On a request page control over a variable the letter case counts (`request_code_keeps_case`).
+        if expected_text != actual_text
+            && !(on_code && expected_text.to_uppercase() == actual_text && !self.request_code_keeps_case(st, idx))
+        {
             let engine = self.engine();
             let name = page_of(&engine, st).controls[idx].name.clone();
             // corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls and corpus:"LT P82 TestField":
@@ -1261,11 +1274,10 @@ impl Session {
 
     /// A boolean control property, evaluated now: a literal, a routine, or `default`.
     pub(super) fn prop_bool_now(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        match page_of(&engine, st).controls[idx].prop(name) {
+        match self.control_expression_prop(st, idx, name) {
             None => Ok(default),
-            Some(ir::PropVal::Lit(v)) => lit_bool(name, v),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(ir::PropVal::Lit(v)) => lit_bool(name, &v),
+            Some(routine) => match self.prop_routine_value(st, idx, &routine)? {
                 Some(v) => ops::truthy(&v),
                 None => Ok(default),
             },
@@ -1759,8 +1771,7 @@ impl Session {
     /// kept, not pinned (Tests-ERM 134117 T200_WorkTypeVariantCodeOnSalesPriceListLineResource,
     /// T205_WorkTypeVariantCodeOnPurchasePriceListLineResource read it on a line added with New and Lookup).
     pub(super) fn row_prop_bool(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        if matches!(page_of(&engine, st).controls[idx].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+        if matches!(self.control_expression_prop(st, idx, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
             && self.in_repeater(st, idx)
             && self.declares(st, "onaftergetrecord")
             && st.borrow().cursor == Cursor::Row
@@ -1877,13 +1888,7 @@ impl Session {
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };
-        let mut visible = own;
-        let mut parent = page.controls[idx].parent;
-        while let Some(p) = parent {
-            visible &= self.prop_bool_now(st, p, "visible", true)?;
-            parent = page.controls[p].parent;
-        }
-        Ok(visible)
+        Ok(self.groups_visible(st, idx)? && own)
     }
 
     /// Evaluates every control's Visible once, at open (`PageState::frozen_visible`), after OnOpenPage and before the first row's

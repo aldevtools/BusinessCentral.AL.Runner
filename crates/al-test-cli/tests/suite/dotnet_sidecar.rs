@@ -1371,29 +1371,86 @@ fn a_service_folder_without_its_runtime_config_refuses_every_dotnet_call() {
     sess.close();
 }
 
-/// A fetched service tier whose runtime configuration is neither cached nor fetchable (downloading off) refuses every
-/// DotNet call and names the build; the BC major's table is not used in its place.
+/// A fetched service tier whose runtime configuration is neither cached nor fetchable (downloading off) runs on the
+/// .NET version measured for that build, else on the nearest known build's (al-runner issue 12727); the BC major's table
+/// (8 for BC 27) is not used in its place.
+#[cfg(unix)]
 #[test]
-fn a_fetched_tier_without_its_runtime_config_refuses_every_dotnet_call() {
-    let cache = tempfile::tempdir().unwrap();
-    let build = al_deps::build::BuildId::parse("27.5.54899.58349").unwrap();
-    let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
-        al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
-        cache.path(),
-        build,
-        false,
-    ));
-    let h = SidecarHost::new(SidecarConfig {
-        bc_major: Some(27),
-        service_runtime: Some(ServiceRuntime::of_tier(tier)),
-        ..Default::default()
-    });
-    let e = h.availability().unwrap_err();
-    assert!(
-        e.0.starts_with("the .NET runtime of BC build 27.5.54899.58349's service tier is not known: ")
-            && e.0.contains("downloading is off"),
-        "{e}"
-    );
+fn a_fetched_tier_without_its_runtime_config_takes_the_nearest_known_build() {
+    for (build, version) in [("27.5.54899.58349", "10.0.13"), ("27.5.1.1", "8.0.33")] {
+        let cache = tempfile::tempdir().unwrap();
+        let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            al_deps::build::BuildId::parse(build).unwrap(),
+            false,
+        ));
+        let (got, dll) = started_with(|cfg| SidecarConfig {
+            bc_major: Some(27),
+            service_runtime: Some(ServiceRuntime::of_tier(tier, None)),
+            ..cfg
+        });
+        assert_eq!(got, format!("exec --fx-version {version} {}", dll.display()), "{build}");
+    }
+}
+
+/// Review round 1 of PR 12748: a DotNet call of a run whose own runtime configuration cannot be had flags the test
+/// when another build's folder is probed, also for a measured build; without that folder it does not.
+#[cfg(unix)]
+#[test]
+fn a_dotnet_call_beside_another_builds_folder_flags_the_test() {
+    use al_builtins::assumptions::{Assumption, clear_hits, marked};
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(
+        other.path().join("Microsoft.Dynamics.Nav.Server.runtimeconfig.json"),
+        r#"{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.0"}]}}"#,
+    )
+    .unwrap();
+    for other_build_dir in [None, Some(other.path().to_path_buf())] {
+        let (dir, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let dll = dir.path().join("AlDotNetSidecar.dll");
+        std::fs::write(&dll, b"").unwrap();
+        let frame = |reply: String| format!("printf '\\{:03o}\\000\\000\\000'\nprintf '%s' '{reply}'", reply.len());
+        let mut script = vec![
+            "if [ \"$1\" = \"--list-runtimes\" ]; then printf 'Microsoft.NETCore.App 10.0.13 [/x]\\n'; exit 0; fi"
+                .to_string(),
+            frame(format!(
+                r#"{{"id":1,"ok":true,"value":{{"protocol":{PROTOCOL},"compatible":true,"major":10}}}}"#
+            )),
+        ];
+        // With a folder to probe, the start asks for the probe before the first call.
+        let call = if other_build_dir.is_some() {
+            script.push(frame(r#"{"id":2,"ok":true,"value":null}"#.to_string()));
+            3
+        } else {
+            2
+        };
+        script.push(frame(format!(
+            r#"{{"id":{call},"ok":false,"kind":"refused","reason":"m"}}"#
+        )));
+        script.push("sleep 2".to_string());
+        let script = script.join("\n");
+        let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            al_deps::build::BuildId::parse("29.0.54011.58356").unwrap(),
+            false,
+        ));
+        let flagged = other_build_dir.is_some();
+        let h = SidecarHost::new(SidecarConfig {
+            dotnet: Some(fake_dotnet(dir.path(), &script)),
+            sidecar: Some(dll),
+            service_runtime: Some(ServiceRuntime::of_tier(tier, None)),
+            other_build_dir,
+            ..Default::default()
+        });
+        let mut sess = h.open_session(&DotNetSessionConfig::default());
+        clear_hits();
+        // The call reaches the sidecar: the fake's own reply comes back.
+        assert_eq!(refused(sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")])), "m");
+        assert_eq!(marked(Assumption::DotnetVersionInheritsNearestMeasured), flagged);
+        sess.close();
+    }
 }
 
 /// The arguments a fake `dotnet` with .NET 8.0.33, 10.0.8 and 10.0.13 installed is started with under the configuration

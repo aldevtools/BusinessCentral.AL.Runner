@@ -115,11 +115,9 @@ impl Session {
         let Ok(content) = crate::platform::object_grants(&self.engine, set) else {
             return false;
         };
-        let extended = program
-            .objects
-            .heads()
-            .iter()
-            .any(|e| e.kind == al_ir::ObjKind::PermissionSetExtension && e.extends_id == o.id);
+        let extended = !(program.objects)
+            .extensions(al_ir::ObjKind::PermissionSet, o.id)
+            .is_empty();
         o.app == program.objects[by].app
             && !included
             && !extended

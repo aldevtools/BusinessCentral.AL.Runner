@@ -104,4 +104,30 @@ codeunit 50927 "NCO Refused Tests"
         Row.Get(Lib.IdOf(4));
         Lib.Same(StrSubstNo('%1 %2', Row.Name, Row.Amount), 'four 1100');
     end;
+
+    [Test] procedure CalcFields_FlowFilterField()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.CalcFields("Entry Filter");
+    end;
+
+    [Test] procedure SetAutoCalcFields_FlowFilterField()
+    var
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Ref.Open(Database::"NCO Row");
+        Ref.SetAutoCalcFields(5);
+    end;
+
+    [Test] procedure LockTable_Argument()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.LockTable(true);
+    end;
 }

@@ -18,11 +18,66 @@ use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::{Store as _, TableDef};
 use al_ir as ir;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
 type Rec = Rc<RefCell<RecordState>>;
+/// The field a Validate checks and its new value, which the record does not hold yet.
+type Entered<'a> = (usize, &'a Value);
+
+/// How the conditions of a relation are read.
+#[derive(Clone, Copy)]
+struct Reading<'a> {
+    /// The value an own-field condition takes instead of the stored one (assumption relation-condition-own-field).
+    entered: Option<Entered<'a>>,
+    /// Whether a condition of [`quote_value_shape`] reads its quoted value: on the measured routes only
+    /// (`Record.Validate` of a non-blank value, a TestPage control, `FieldRef.Relation`; rename asks itself). Every other
+    /// route, and a blank Validate, reads the condition as written.
+    quotes: bool,
+}
+
+const AS_STORED: Reading<'static> = Reading {
+    entered: None,
+    quotes: false,
+};
+
+/// Whether condition `c` of the relation `arms` of field `pos` has the shape whose quoted value is measured: the one
+/// condition of the one arm, on the field itself (assumption relation-condition-quote-value).
+pub(crate) fn quote_value_shape(field: &ir::Field, pos: usize, c: &ir::RelationCond) -> bool {
+    normal(field) && matches!(&field.relation_runtime[..], [a] if a.conditions.len() == 1) && c.field == pos
+}
+
+/// A record with no ChangeCompany that was never read or inserted and is not temporary: the only state the cells of
+/// assumption relation-where-self-code use.
+fn fresh_own_company_record(r: &RecordState) -> bool {
+    !r.temporary && r.company.is_none() && !r.change_company_called && r.row_origin.is_none() && r.position.is_none()
+}
+
+/// A stored field: neither new reading is measured on a FlowField or a FlowFilter.
+fn normal(field: &ir::Field) -> bool {
+    ir::FieldFacts::of(field).class == ir::FieldClass::Normal
+}
+
+/// Whether the relation `arms` of field `pos` has the shape whose new-value reading is measured: one arm with one
+/// `filter(...)` condition on the field itself, then at most an else arm (assumption relation-condition-own-field).
+fn own_field_shape(field: &ir::Field, pos: usize, ty: &RtType) -> bool {
+    let first = |a: &ir::RelationArm| matches!(&a.conditions[..], [c] if c.filter && c.field == pos);
+    // A filter text with quote characters next to each other inside a value is measured as the whole condition of one arm only: beside an
+    // else arm or beside another term its reading has no cell.
+    let quoted = |a: &ir::RelationArm, alone: bool| {
+        a.conditions.iter().any(
+            |c| matches!(&c.value, al_ir::Const::Text(t) if t.contains("''''") && !(alone && quote_literal(t, ty))),
+        )
+    };
+    normal(field)
+        && match &field.relation_runtime[..] {
+            [a] => first(a) && !quoted(a, true),
+            [a, other] => first(a) && other.conditions.is_empty() && !quoted(a, false),
+            _ => false,
+        }
+}
 
 /// `SystemCreatedBy` relates to the `User` table (corpus:"Test Field Classification VTbl"/RecordRef_SystemCreatedBy_Relation_IsTheUserTable).
 const USER_TABLE: i32 = 2_000_000_120;
@@ -34,7 +89,7 @@ impl Session {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowField
     }
 
-    fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
+    pub(crate) fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowFilter
     }
 
@@ -87,12 +142,27 @@ impl Session {
             return false;
         };
         let field = &schema.fields[pos];
+        // A relation that mixes arms with and without conditions has two arms or more.
+        if !field.relation_mixed.is_empty() {
+            return true;
+        }
         let arms = || field.relation_arms.iter().chain(field.relation_runtime.iter());
         arms().count() > 1 || arms().any(|arm| !arm.conditions.is_empty())
     }
 
     /// The arm of field `pos`'s relation that applies to the buffer, if any.
     pub(crate) fn relation_arm(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<Option<ir::RelationArm>, Signal> {
+        self.arm_of(rec, t, pos, AS_STORED)
+    }
+
+    /// [`Session::relation_arm`] with the conditions read as `reading` says.
+    fn arm_of(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        pos: usize,
+        reading: Reading<'_>,
+    ) -> Result<Option<ir::RelationArm>, Signal> {
         let schema = self.engine.program.objects[t.object as usize]
             .table
             .as_ref()
@@ -113,6 +183,65 @@ impl Session {
                 t.name, field.name
             ));
         }
+        self.first_arm_that_applies(rec, t, (pos, &field.name), arms, reading)
+    }
+
+    /// The arm that a Validate of field `pos` checks its value against. A relation whose arms `modify(..)` blocks mix
+    /// (`ir::Field::relation_mixed`) is measured for the Validate of AL code (corpus:"Test TableExt Field Relation"/PydTryValidate
+    /// calls FieldRef.Validate; Record.Validate makes the same check with the same error,
+    /// corpus:"Test TableExt Field Relation"/TableExt_CaptionOfRelatedTable_InValidateErrorText). A page control, an XmlPort and a
+    /// part link keep the refusal of `relation_arm`.
+    fn validated_arm(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        (pos, value): Entered<'_>,
+        given: bool,
+        site: Option<ValidateSite>,
+    ) -> Result<Option<ir::RelationArm>, Signal> {
+        let field = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .map(|s| &s.fields[pos]);
+        let from_al = matches!(
+            site,
+            Some(ValidateSite::AlRecordValidate | ValidateSite::AlRecordValidateVariant | ValidateSite::FieldRef)
+        );
+        // Only a value handed to `Record.Validate` or a TestPage control is measured: not `Validate(Field)`.
+        let measured = given
+            && matches!(
+                site,
+                Some(ValidateSite::AlRecordValidate | ValidateSite::TestPageControl { .. })
+            );
+        // Both new readings are for a non-blank Code value. Asked here for no other: `is_blank` refuses some values, and
+        // main asks it only once an arm applies.
+        let live = measured
+            && matches!(t.fields[pos].ty, RtType::Code(_))
+            && matches!(crate::recmeta::is_blank(value), Ok(false));
+        let reading = Reading {
+            entered: live.then_some((pos, value)),
+            quotes: live,
+        };
+        match field {
+            Some(f) if from_al && !f.relation_mixed.is_empty() => {
+                let reading = AS_STORED;
+                self.first_arm_that_applies(rec, t, (pos, &f.name), &f.relation_mixed, reading)
+            }
+            _ => self.arm_of(rec, t, pos, reading),
+        }
+    }
+
+    /// The first of `arms`, the relation of the field `field_name`, whose conditions all hold for the buffer.
+    fn first_arm_that_applies(
+        &self,
+        rec: &Rec,
+        t: &TableDef,
+        (pos, field_name): (usize, &str),
+        arms: &[ir::RelationArm],
+        reading: Reading<'_>,
+    ) -> Result<Option<ir::RelationArm>, Signal> {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let field = schema.map(|s| &s.fields[pos]);
         let r = rec.borrow();
         for arm in arms {
             let mut holds = true;
@@ -122,7 +251,30 @@ impl Session {
                 if self.is_flow_filter(t.object, c.field) {
                     continue;
                 }
-                let ok = self.relation_cond_holds(t, &field.name, c, &r.fields[c.field])?;
+                let stored = &r.fields[c.field];
+                let quotes = reading.quotes && field.is_some_and(|f| quote_value_shape(f, pos, c));
+                let ok = match reading.entered {
+                    Some((_, value))
+                        if c.field == pos && field.is_some_and(|f| own_field_shape(f, pos, &t.fields[pos].ty)) =>
+                    {
+                        let ok = self.relation_cond_holds(t, field_name, c, value, quotes)?;
+                        // Marked where main, which tests the stored value as written, would answer otherwise or refuse.
+                        use al_builtins::assumptions::Assumption;
+                        match self.relation_cond_answer(t, field_name, c, stored, quotes) {
+                            Ok((held, reread)) => {
+                                if held != ok {
+                                    al_builtins::assumptions::assume(Assumption::RelationConditionOwnField);
+                                }
+                                if reread && (held != reread) != ok {
+                                    al_builtins::assumptions::assume(Assumption::RelationConditionQuoteValue);
+                                }
+                            }
+                            Err(_) => al_builtins::assumptions::assume(Assumption::RelationConditionOwnField),
+                        }
+                        ok
+                    }
+                    _ => self.relation_cond_holds(t, field_name, c, stored, quotes)?,
+                };
                 if !ok {
                     holds = false;
                     break;
@@ -146,12 +298,31 @@ impl Session {
         field_name: &str,
         c: &ir::RelationCond,
         value: &Value,
+        quotes: bool,
     ) -> Result<bool, Signal> {
+        let (holds, reread) = self.relation_cond_answer(t, field_name, c, value, quotes)?;
+        if reread {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationConditionQuoteValue);
+        }
+        Ok(holds)
+    }
+
+    /// [`Session::relation_cond_holds`] without its quoted-value mark; the second result tells whether reading the AL
+    /// string first changed the answer.
+    fn relation_cond_answer(
+        &self,
+        t: &TableDef,
+        field_name: &str,
+        c: &ir::RelationCond,
+        value: &Value,
+        quotes: bool,
+    ) -> Result<(bool, bool), Signal> {
         if let Some(a) = c.assumes {
             al_builtins::assumptions::assume(a);
         }
         if !c.filter {
-            return const_cond_holds(value, &c.value, || format!("{}.{field_name}", t.name));
+            let holds = const_cond_holds(value, &c.value, || format!("{}.{field_name}", t.name))?;
+            return Ok((holds, false));
         }
         // `Field = filter(x)`: the arm applies when the field's value passes the filter, which reads
         // like a SetFilter text (`filter('')` the blank value, `filter(<> '')` any other; corpus types/
@@ -159,35 +330,33 @@ impl Session {
         let al_ir::Const::Text(text) = &c.value else {
             return unsupported("a filter condition of a TableRelation without its text");
         };
-        // The AL string of `filter('A|B')` is the filter text `A|B`; the blank `filter('')` stays the blank value
-        // (corpus:"LT P100 Relation Arms"/P100_ZoneFilterArms).
-        let unquoted;
-        let text = match text.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')) {
-            Some(inner) if !inner.is_empty() && !inner.replace("''", "").contains('\'') => {
-                unquoted = inner.replace("''", "'");
-                &unquoted
-            }
-            _ => text,
-        };
+        let ty = &t.fields[c.field].ty;
         let engine = self.engine.clone();
         let language = al_builtins::format::FormatCtx::language(self);
         let enums = |id: u32| crate::views::enum_filter_members(&engine.program.objects[id as usize], language);
-        let expr = al_builtins::filter::parse_filter_with(text, &[], &t.fields[c.field].ty, &enums).map_err(|e| {
-            Signal::unsupported(format!(
-                "the filter condition `{text}` of the TableRelation of {}.{field_name}: {e}",
-                t.name
-            ))
-        })?;
-        // A value the filter cannot compare does not count as failing it: that would apply the next or the else arm (hard
-        // rule 4; issue 6924).
-        if let Some(e) = expr.compare_error(value) {
-            return cond_refusal(e, &format!("{}.{field_name}", t.name));
+        let holds = |text: &str| {
+            let expr = al_builtins::filter::parse_filter_with(text, &[], ty, &enums).map_err(|e| {
+                Signal::unsupported(format!(
+                    "the filter condition `{text}` of the TableRelation of {}.{field_name}: {e}",
+                    t.name
+                ))
+            })?;
+            // A value the filter cannot compare does not count as failing it: that would apply the next or the else arm
+            // (hard rule 4; issue 6924).
+            if let Some(e) = expr.compare_error(value) {
+                return cond_refusal(e, &format!("{}.{field_name}", t.name));
+            }
+            expr.matches(value)
+        };
+        if let Some(read) = quoted_not_equal(text, ty).filter(|_| quotes) {
+            let answer = holds(&read)?;
+            return Ok((answer, answer != holds(text)?));
         }
-        expr.matches(value)
+        Ok((holds(&condition_filter_text(text))?, false))
     }
 
-    /// `FieldRef.Relation`: the id of the related table, 0 without a relation.
-    pub(crate) fn field_relation(&self, rec: &Rec, t: &TableDef, pos: usize) -> Result<i32, Signal> {
+    /// The id of the related table, 0 without a relation. `quotes`: true for `FieldRef.Relation` ([`Reading`]).
+    pub(crate) fn field_relation(&self, rec: &Rec, t: &TableDef, pos: usize, quotes: bool) -> Result<i32, Signal> {
         let id = t.fields[pos].id;
         // SystemId, SystemCreatedAt and SystemModifiedAt relate to nothing, SystemCreatedBy and SystemModifiedBy to the User table, on
         // an own and on a Base Application table (corpus:"LT Y67 SF Tests").
@@ -198,7 +367,7 @@ impl Session {
                 _ => unsupported(format!("the relation of system field {}", t.fields[pos].name)),
             };
         }
-        match self.relation_arm(rec, t, pos)? {
+        match self.arm_of(rec, t, pos, Reading { entered: None, quotes })? {
             None => Ok(0),
             Some(arm) => match arm.table {
                 Some(table) => Ok(crate::object_ids::declared_id(self.engine.program.objects[table].id)? as i32),
@@ -222,13 +391,13 @@ impl Session {
             .as_ref()
             .is_some_and(|s| s.fields[pos].relation);
         if declared && self.relation_arm(rec, t, pos)?.is_some() {
-            return self.field_relation(rec, t, pos);
+            return self.field_relation(rec, t, pos, false);
         }
         let field = &t.fields[pos];
         if !self.relation_text_measured(t, pos) {
             if declared {
                 // A conditional relation no arm matches outside the measured tables keeps main's answer.
-                return self.field_relation(rec, t, pos);
+                return self.field_relation(rec, t, pos, false);
             }
             return unsupported(format!(
                 "Record.Relation of {}.{} without a relation: the error text is measured only for a table in no namespace and a field of its own, without a caption",
@@ -274,6 +443,8 @@ impl Session {
         t: &TableDef,
         pos: usize,
         value: Value,
+        // Whether the caller handed the value over (`Validate(Field, Value)`), not the one the record holds.
+        given: bool,
         site: Option<ValidateSite>,
     ) -> Result<(), Signal> {
         // Typed field facts, worked out once (a scan of the field's properties on each Validate showed in the Tests-ERM profile).
@@ -287,7 +458,7 @@ impl Session {
         if !flow_conds.is_empty() {
             self.calc_fields(rec, &flow_conds)?;
         }
-        let Some(arm) = self.relation_arm(rec, t, pos)? else {
+        let Some(arm) = self.validated_arm(rec, t, (pos, &value), given, site)? else {
             return Ok(());
         };
         if crate::recmeta::is_blank(&value)? {
@@ -405,6 +576,12 @@ impl Session {
         // A related table the baseline could not fill may hold the row in BC.
         self.unseeded_read(&related, false, "the TableRelation check")?;
         let shape = self.relation_shape(t, pos, &related, rel_pos, wheres);
+        // The code stays DB:RecordNotFound for every internal reader; `GetLastErrorCode` answers for the assumption.
+        let code_read_hit = (given
+            && site == Some(ValidateSite::AlRecordValidate)
+            && fresh_own_company_record(&rec.borrow())
+            && self.where_self_code_shape(t, pos, &arm, &related, rel_pos))
+        .then_some(al_builtins::assumptions::Assumption::RelationWhereSelfCode);
         Err(Signal::Error(Box::new(AlError {
             message: format!(
                 "The field {} of table {} contains a value ({}) that cannot be found in the related table ({}).",
@@ -418,6 +595,7 @@ impl Session {
             } else {
                 self.relation_error_code(t, pos, &related, rel_pos, wheres)
             },
+            code_read_hit,
             call_stack: String::new(),
             raised_by: RaisedBy {
                 relation: Some(shape),
@@ -440,7 +618,14 @@ impl Session {
         let one_const = |on: &dyn Fn(usize) -> bool| matches!(wheres, [ir::RelationWhere::Value { related, filter: false, .. }] if on(*related));
         let pk = related.keys[0].as_slice();
         let field_table = self.engine.program.objects[related.object as usize].id == Some(2_000_000_041);
-        if self.relation_is_conditional(t, pos) {
+        let on_other_key_field = |w: &ir::RelationWhere| matches!(w, ir::RelationWhere::Value { related: f, filter: false, .. } if *f != rel_pos && pk.contains(f));
+        let key_partly_named = !wheres.is_empty()
+            && wheres.iter().all(on_other_key_field)
+            && pk.contains(&rel_pos)
+            && 1 + wheres.len() < pk.len();
+        if key_partly_named && !field_table {
+            RelationShape::KeyPartlyNamedByConst
+        } else if self.relation_is_conditional(t, pos) {
             RelationShape::Other
         } else if field_table && one_const(&|_| true) {
             RelationShape::ToFieldTableByOneConst
@@ -463,6 +648,7 @@ impl Session {
         // A check that finds its row returns before `unseeded_read`; the chains beside a RecordRef lock must see that read
         // too (review of PR 10898, round 4, HIGH 1).
         self.note_table_read(related.object);
+        self.group1_table_read(related.object)?;
         let company = rec.and_then(|r| r.borrow().company.clone());
         self.note_indirect_read_of_queue(
             related.object as usize,
@@ -625,6 +811,72 @@ impl Session {
             .all(|(index, (ordinal, _))| usize::try_from(*ordinal) == Ok(index))
     }
 
+    /// Whether the one where() condition of `arm` is a plain constant on the related field itself, that field being the whole
+    /// primary key of the normal table `related`, in a measured arm (assumption relation-where-self-code): the one arm of a
+    /// relation without conditions, as const() or filter(), or the else arm after one arm with one condition and no where() to
+    /// the same table and related field, that condition a const() on another Code field or a filter() on the field itself, as
+    /// const(). There `GetLastErrorCode` answers DB:PrimRecordNotFound, not the DB:RecordNotFound of
+    /// conditions on other key fields ([`Session::relation_error_code`]).
+    fn where_self_code_shape(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        arm: &ir::RelationArm,
+        related: &TableDef,
+        rel_pos: usize,
+    ) -> bool {
+        let Some(
+            [
+                ir::RelationWhere::Value {
+                    related: named,
+                    text,
+                    filter,
+                },
+            ],
+        ) = arm.wheres.as_deref()
+        else {
+            return false;
+        };
+        let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {
+            return false;
+        };
+        let field = &schema.fields[pos];
+        // The arms of a relation with filter conditions are in `relation_runtime`, of any other one in `relation_arms`.
+        let arms: Vec<&ir::RelationArm> = field.relation_arms.iter().chain(&field.relation_runtime).collect();
+        let measured_arm = match arms[..] {
+            [_] => !self.relation_is_conditional(t, pos),
+            [first, other] => {
+                arm.conditions.is_empty()
+                    && !filter
+                    && other.conditions.is_empty()
+                    && matches!(&first.conditions[..], [c] if if c.filter {
+                        c.field == pos && own_field_shape(field, pos, &t.fields[pos].ty)
+                    } else {
+                        c.field != pos && normal(&schema.fields[c.field]) && matches!(t.fields[c.field].ty, RtType::Code(_))
+                    })
+                    && first.field == other.field
+                    && first.wheres.as_ref().is_some_and(Vec::is_empty)
+                    && first.table == other.table
+            }
+            _ => false,
+        };
+        let target = &self.engine.program.objects[related.object as usize];
+        let normal_target =
+            ir::ObjectFacts::of(target).has_system_id_key() && target.id.is_some_and(|id| id < 2_000_000_000);
+        measured_arm
+            && normal(field)
+            && field.relation_mixed.is_empty()
+            && normal_target
+            // A relation that names only the table ("T" where(...)) has no cell.
+            && arm.field.is_some()
+            && *named == rel_pos
+            && related.keys[0] == [rel_pos]
+            && matches!(t.fields[pos].ty, RtType::Code(_))
+            && matches!(related.fields[rel_pos].ty, RtType::Code(_))
+            && !text.is_empty()
+            && text.chars().all(char::is_alphanumeric)
+    }
+
     /// The error code of a failed TableRelation check of field `pos` of `t` against `related` (the related field `rel_pos`, the
     /// where() conditions `wheres`). Where the corpus does not pin it, the code is `UNPINNED_ERROR`: `GetLastErrorCode` then
     /// refuses, while the text stays readable (al-runner issue 7438). The text is one template in all 12 shapes measured
@@ -678,6 +930,34 @@ impl Session {
 
 /// The refusal of a source FlowFilter whose one filter is no single value.
 const EXACT_VALUE_REFUSAL: &str = "TableRelation validation requires one exact source FlowFilter value (not pinned)";
+
+/// The AL string of `filter('A|B')` is the filter text `A|B`; the blank `filter('')` stays the blank value
+/// (corpus:"LT P100 Relation Arms"/P100_ZoneFilterArms).
+fn condition_filter_text(text: &str) -> Cow<'_, str> {
+    match al_literal(text).filter(|i| !i.is_empty() && !i.replace("''", "").contains('\'')) {
+        Some(inner) => Cow::Owned(inner.replace("''", "'")),
+        None => Cow::Borrowed(text),
+    }
+}
+
+/// The filter text of `filter(<> '...')` on a Code field when the AL string holds quote characters only and is itself a
+/// quoted filter value (assumption relation-condition-quote-value). `None`: any other text, which stays as written.
+fn quoted_not_equal(text: &str, ty: &RtType) -> Option<String> {
+    let inner = al_literal(text.strip_prefix("<>")?.trim())?;
+    let quoted_value = !inner.is_empty() && inner.len() % 4 == 0 && inner.bytes().all(|b| b == b'\'');
+    (matches!(ty, RtType::Code(_)) && quoted_value).then(|| format!("<> {}", inner.replace("''", "'")))
+}
+
+/// `filter('...')` or `filter(<> '...')` whose AL string is a quoted value of quote characters.
+fn quote_literal(text: &str, ty: &RtType) -> bool {
+    let negated = format!("<> {}", text.strip_prefix("<>").unwrap_or(text).trim());
+    quoted_not_equal(&negated, ty).is_some()
+}
+
+/// What stands between the quotes of a text written as one AL string.
+fn al_literal(text: &str) -> Option<&str> {
+    text.strip_prefix('\'')?.strip_suffix('\'')
+}
 
 /// Whether a `Field = const(x)` condition holds for `value` (`relation` names the field with the relation, for the
 /// refusal).
