@@ -16,6 +16,11 @@ codeunit 50101 "NB Tests"
         ClearLastError();
     end;
 
+    local procedure RunList()
+    begin
+        Page.Run(Page::"NB List", L);
+    end;
+
     local procedure Expect(Value: Text)
     begin
         if Log.Get() <> Value then
@@ -52,7 +57,7 @@ codeunit 50101 "NB Tests"
     begin
         Init(2);
         L.SetRange("Doc No.", 'D');
-        asserterror Page.Run(Page::"NB List", L);
+        asserterror RunList();
         if GetLastErrorCode() <> 'FormAbort:TestField' then
             Error('code "%1"', GetLastErrorCode());
         if GetLastErrorText() <> 'Page NB List has to close.' then
@@ -208,18 +213,6 @@ codeunit 50101 "NB Tests"
     begin
         Init(0);
         N.SetFilter(No, '7|7');
-        Page.RunModal(Page::"NB Num List", N);
-        Expect('val=7;qc=7;');
-    end;
-
-    [Test]
-    [HandlerFunctions('NumH')]
-    procedure Served_IntegerKeyDateErrorIsHeld()
-    var
-        N: Record "NB Num";
-    begin
-        Init(6);
-        N.SetRange(No, 7);
         Page.RunModal(Page::"NB Num List", N);
         Expect('val=7;qc=7;');
     end;
@@ -538,6 +531,19 @@ codeunit 50101 "NB Tests"
         R.Insert();
         Log.Add(Format(P.GoToKey('D')));
         P.OK().Invoke();
+    end;
+
+    // Last: main refuses it, and a refusal marks every later test of main's run.
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Served_IntegerKeyDateErrorIsHeld()
+    var
+        N: Record "NB Num";
+    begin
+        Init(6);
+        N.SetRange(No, 7);
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=7;');
     end;
 
     [ModalPageHandler]
