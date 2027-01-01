@@ -213,6 +213,9 @@ fn run() -> Result<ExitCode, String> {
         ));
     }
 
+    if let Some(id) = &args.passes_through {
+        return passes_through(&args, &root, id);
+    }
     if args.awaiting_assumptions {
         // Every configured version unless `--bc-version` names one: a pin may be recorded on one major only.
         let checked: Vec<&config::VersionEntry> = match args.bc_version {
@@ -584,19 +587,29 @@ impl Lists<'_> {
     }
 }
 
-/// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
-/// assumptions the new pin contradicts, the BLOCK verdicts of the bump's awaiting run (`--pass-loss-awaiting`; without
-/// it none, so every lost flagged pass blocks). `None` without `--pass-loss-before`.
+/// The pass-loss input of BC major `major` (ADR-081 amendment 2, point 2): the old pin's report (`--pass-loss-before`).
+/// `None` without the flag.
 fn pass_loss_before(args: &Args, major: u16) -> Result<Option<pass_loss::Before>, String> {
     let Some(file) = &args.pass_loss_before else {
         return Ok(None);
     };
-    let before = pass_loss::Before::parse(&read(&per_version(file, major, true))?)?;
-    let contradicted = match &args.pass_loss_awaiting {
-        Some(a) => al_test_cli::awaiting::contradicted(&read(a)?),
-        None => Default::default(),
-    };
-    Ok(Some(before.contradicted_by_pin(contradicted)))
+    pass_loss::Before::parse(&read(&per_version(file, major, true))?).map(Some)
+}
+
+/// `--passes-through ID --pass-loss-before FILE`: how many passes of the report ran through assumption ID, per BC
+/// version and as distinct cases: the number a `wrong-result` issue names (ADR-081 amendment 2, point 3).
+fn passes_through(args: &Args, root: &Path, id: &str) -> Result<ExitCode, String> {
+    let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let (mut per, mut all) = (Vec::new(), BTreeSet::new());
+    for v in &cfg.versions {
+        let before = pass_loss_before(args, v.major)?.ok_or("--passes-through needs --pass-loss-before FILE")?;
+        let cases = before.through(id);
+        per.push(format!("BC {}: {}", v.bc_version, cases.len()));
+        all.extend(cases.into_iter().cloned());
+    }
+    println!("Passes that rest on `{id}`: {} ({})", all.len(), per.join(", "));
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The cases of an oracle file of `format`.
@@ -629,7 +642,7 @@ fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Re
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
 /// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
 /// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
-/// for a pass the pin does not show wrong; exit 6 when a line was added for a case REV's oracle had while the corpus
+/// for a pass of the old pin; exit 6 when a line was added for a case REV's oracle had while the corpus
 /// pin moves.
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
@@ -638,8 +651,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
     let mut carries = std::collections::BTreeMap::new();
-    // ADR-081: with --pass-loss-before, the old pin's flagged passes per major tell the true passes among the lines
-    // added for cases the base oracle had.
+    // ADR-081: with --pass-loss-before, every line added for a case the base oracle had hides a lost pass.
     let mut true_lost = Vec::new();
     for v in &cfg.versions {
         let before = pass_loss_before(args, v.major)?;
@@ -654,8 +666,8 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             ids.extend(carried.known);
             let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
             if let Some(b) = &before {
-                let lost = pass_loss::blocking(suite, &change.accepted_regressions, b);
-                true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
+                let lost = change.accepted_regressions.iter();
+                true_lost.extend(lost.map(|c| format!("{rel}: {} {} ({})", c.codeunit, c.name, b.was(suite, c))));
             }
             changes.push(change);
         }
@@ -664,7 +676,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     print!("{}", not_passing::render_changes(rev, &changes));
     if !true_lost.is_empty() {
         println!(
-            "\n### Lines added for true passes of the old pin ({}): a true pass never becomes failed or not run (ADR-081 decision 1b)\n",
+            "\n### Lines added for passes of the old pin ({}): a pass never becomes failed or not run (ADR-081 amendment 2, point 2)\n",
             true_lost.len()
         );
         true_lost.iter().for_each(|l| println!("- {l}"));
@@ -1509,8 +1521,8 @@ fn awaited_cases(
     cases: &[oracle::OracleCase],
     listed: &BTreeSet<oracle::CaseId>,
     ix: &corpus::CorpusIndex,
-    outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
-    marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
+    rt: &runtime::CorpusRuntime,
+    suite: &str,
 ) -> Vec<al_test_cli::awaiting::AwaitedCase> {
     cases
         .iter()
@@ -1521,11 +1533,13 @@ fn awaited_cases(
                 codeunit: c.id.codeunit,
                 codeunit_name: cu.name.clone(),
                 name: c.id.name.clone(),
-                outcome: outcome(&c.id),
+                outcome: rt.outcome_in(suite, &c.id),
                 bc_failed: c.bc_failed,
                 bc_skipped: c.bc_skipped,
                 listed: listed.contains(&c.id),
-                marks: marks(&c.id),
+                marks: rt
+                    .recorded_assumptions_in(suite, &c.id)
+                    .map(|m| m.iter().map(|a| a.info().id).collect()),
                 area: al_test_cli::awaiting::area_label(&cu.area),
             })
         })
@@ -2075,21 +2089,11 @@ fn run_version_inner(
     }
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
-        let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
-            out.extend(awaited_cases(
-                &version.bc_version,
-                cases,
-                ix,
-                &|c| rt.outcome_in(suite, c),
-                &|c| {
-                    rt.recorded_assumptions_in(suite, c)
-                        .map(|m| m.iter().map(|a| a.info().id).collect())
-                },
-            ));
-        };
-        take(&cases, index, "");
+        let listed = read_list(&root.join(&version.baseline))?;
+        out.extend(awaited_cases(&version.bc_version, &cases, &listed, index, &rt, ""));
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
-            take(cases, ix, &suite.name);
+            let listed = read_list(&root.join(&suite.baseline))?;
+            out.extend(awaited_cases(&version.bc_version, cases, &listed, ix, &rt, &suite.name));
         }
     }
 
@@ -2420,8 +2424,7 @@ fn check_lists(
                     .map(str::to_string))
             );
             if let Some(before) = pass_loss_before(args, t.major)? {
-                // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
-                // losses among the regressions.
+                // ADR-081 amendment 2, point 2: every pass of the old pin that is lost blocks, true or flagged.
                 let area_of = |cu| t.index.area_of(cu).map(str::to_string);
                 let (lost, table) = pass_loss::table(
                     &t.label,
@@ -2431,8 +2434,7 @@ fn check_lists(
                     &area_of,
                 );
                 println!("{table}");
-                // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
-                // --no-ratchet.
+                // Also under --no-ratchet.
                 failed |= lost > 0;
             }
         }
