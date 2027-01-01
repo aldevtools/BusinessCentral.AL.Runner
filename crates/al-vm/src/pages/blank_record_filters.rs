@@ -6,7 +6,7 @@
 //! every Normal field, never from filter group -1). All of them go on Rec, then each is validated in primary key order with a
 //! blank xRec, then OnNewRecord and OnAfterGetCurrRecord run (`land_on_new_line_staged` with `StampXRec::BlankRecord`).
 //! The first error ends the landing and `end_filtered_landing` says what it does to the open.
-use super::blank_record::{Cause, NoRow};
+use super::blank_record::Cause;
 use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
