@@ -217,6 +217,18 @@ codeunit 50101 "NB Tests"
         Expect('val=7;qc=7;');
     end;
 
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Served_IntegerKeyDateErrorIsHeld()
+    var
+        N: Record "NB Num";
+    begin
+        Init(6);
+        N.SetRange(No, 7);
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=7;');
+    end;
+
     // main does not run this: an unmeasured error of the Integer key's OnValidate at the landing.
     [Test]
     [HandlerFunctions('NumH')]
@@ -531,19 +543,6 @@ codeunit 50101 "NB Tests"
         R.Insert();
         Log.Add(Format(P.GoToKey('D')));
         P.OK().Invoke();
-    end;
-
-    // Last: main refuses it, and a refusal marks every later test of main's run.
-    [Test]
-    [HandlerFunctions('NumH')]
-    procedure Served_IntegerKeyDateErrorIsHeld()
-    var
-        N: Record "NB Num";
-    begin
-        Init(6);
-        N.SetRange(No, 7);
-        Page.RunModal(Page::"NB Num List", N);
-        Expect('val=7;qc=7;');
     end;
 
     [ModalPageHandler]
