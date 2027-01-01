@@ -5,7 +5,14 @@ DateFormulaSignOnlyTexts => {
     probe: "P132DateFormula.al P132_Evaluate_SignOnly_ResultUsed, P132_Evaluate_SignOnly_Statement, P132_CalcDate_SignOnly and their German forms (corpus PR 3166, content ce1fa2c355), measured on the 28 series.",
     awaiting: Awaiting {
         issues: &[12763],
-        cases: &[r#"corpus-pr3166:"LT P132 DateFormula""#],
+        cases: &[
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_Evaluate_SignOnly_ResultUsed"#,
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_Evaluate_SignOnly_Statement"#,
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_CalcDate_SignOnly"#,
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_German_Evaluate_SignOnly_ResultUsed"#,
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_German_Evaluate_SignOnly_Statement"#,
+            r#"corpus-pr3166:"LT P132 DateFormula"/P132_German_CalcDate_SignOnly"#,
+        ],
         since: "2026-12-31",
     },
 }
