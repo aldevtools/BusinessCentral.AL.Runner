@@ -316,9 +316,18 @@ impl<'a> Parser<'a> {
         self.fail_at(what, at)
     }
 
-    /// The error of `name`'s value, which starts at byte offset `value_at` behind its quote.
-    fn checked_value(&mut self, check: &mut Check, name: &str, value_at: usize) -> PResult<()> {
-        let raw = &self.s[value_at..self.i - 1];
+    /// The error of `name`'s quoted value, which starts here. Asked before the value is decoded, as a `&` or `<` in it
+    /// is the declaration's own error.
+    fn checked_value(&mut self, check: &mut Check, name: &str) -> PResult<()> {
+        let s = self.s;
+        let Some(quote @ ('"' | '\'')) = self.peek() else {
+            return Ok(());
+        };
+        let value_at = self.i + 1;
+        let Some(len) = s[value_at..].find(quote) else {
+            return Ok(());
+        };
+        let raw = &s[value_at..value_at + len];
         match check.value(name, raw) {
             None => Ok(()),
             Some(Fault::SyntaxAtQuote) => self.fail_declaration(SYNTAX, value_at - 1),
@@ -360,11 +369,11 @@ impl<'a> Parser<'a> {
             self.skip_ws();
             self.expect("=")?;
             self.skip_ws();
+            if let Some(c) = &mut check {
+                self.checked_value(c, &n)?;
+            }
             let value_at = self.i + 1;
             let v = self.quoted()?;
-            if let Some(c) = &mut check {
-                self.checked_value(c, &n, value_at)?;
-            }
             match n.as_str() {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.

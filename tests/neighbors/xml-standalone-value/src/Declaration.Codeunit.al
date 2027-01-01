@@ -1,0 +1,387 @@
+codeunit 54872 "NB XD Declaration"
+{
+    Subtype = Test;
+
+    local procedure V(): Text
+    begin
+        exit('version="1.0" ');
+    end;
+
+    local procedure VE(): Text
+    begin
+        exit('version="1.0" encoding="utf-8" ');
+    end;
+
+    local procedure Lf(): Text
+    var
+        C: Char;
+    begin
+        C := 10;
+        exit(Format(C));
+    end;
+
+    local procedure Old(var Doc: XmlDocument)
+    begin
+        XmlDocument.ReadFrom('<old />', Doc);
+        ClearLastError();
+    end;
+
+    local procedure Blob(Source: Text; var TempBlob: Codeunit "Temp Blob"; var InS: InStream)
+    var
+        Out: OutStream;
+    begin
+        TempBlob.CreateOutStream(Out, TextEncoding::UTF8);
+        Out.WriteText(Source);
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+    end;
+
+    local procedure Read(Form: Integer; Source: Text; var Doc: XmlDocument): Boolean
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Options: XmlReadOptions;
+        InS: InStream;
+    begin
+        Blob(Source, TempBlob, InS);
+        case Form of
+            1:
+                exit(XmlDocument.ReadFrom(Source, Doc));
+            2:
+                exit(XmlDocument.ReadFrom(InS, Doc));
+            3:
+                exit(XmlDocument.ReadFrom(Source, Options, Doc));
+            else
+                exit(XmlDocument.ReadFrom(InS, Options, Doc));
+        end;
+    end;
+
+    [TryFunction]
+    local procedure Statement(Form: Integer; Source: Text; var Doc: XmlDocument)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Options: XmlReadOptions;
+        InS: InStream;
+    begin
+        Blob(Source, TempBlob, InS);
+        case Form of
+            1:
+                XmlDocument.ReadFrom(Source, Doc);
+            2:
+                XmlDocument.ReadFrom(InS, Doc);
+            3:
+                XmlDocument.ReadFrom(Source, Options, Doc);
+            else
+                XmlDocument.ReadFrom(InS, Options, Doc);
+        end;
+    end;
+
+    local procedure Check(Form: Integer; Doc: XmlDocument; What: Text; Line: Integer; Position: Integer)
+    var
+        Root: XmlElement;
+        Expected: Text;
+    begin
+        Expected := StrSubstNo(
+            'The following exception was encountered when processing XML data: ''%1 Line %2, position %3.'' at line %2 and position %3.',
+            What, Line, Position);
+        if (GetLastErrorText() <> Expected) or (GetLastErrorCode() <> 'Xml:Xml') then
+            Error('Form %1: %2 [%3]', Form, GetLastErrorText(), GetLastErrorCode());
+        Doc.GetRoot(Root);
+        if Root.Name() <> 'old' then
+            Error('Form %1 replaced the document', Form);
+    end;
+
+    local procedure RefusedSource(Source: Text; What: Text; Line: Integer; Position: Integer; First: Integer; Step: Integer)
+    var
+        Doc: XmlDocument;
+        Form: Integer;
+    begin
+        Form := First;
+        while Form <= 4 do begin
+            Old(Doc);
+            if Read(Form, Source, Doc) then
+                Error('Form %1 read the document', Form);
+            Check(Form, Doc, What, Line, Position);
+            Old(Doc);
+            if Statement(Form, Source, Doc) then
+                Error('Form %1 as a statement did not raise', Form);
+            Check(Form, Doc, What, Line, Position);
+            Form += Step;
+        end;
+    end;
+
+    local procedure Refused(Attributes: Text; What: Text; Line: Integer; Position: Integer)
+    begin
+        RefusedSource('<?xml ' + Attributes + '?><r />', What, Line, Position, 1, 1);
+    end;
+
+    local procedure Syntax(Attributes: Text; Position: Integer)
+    begin
+        Refused(Attributes, 'Syntax for an XML declaration is invalid.', 1, Position);
+    end;
+
+    local procedure Reads(Attributes: Text; First: Integer; Step: Integer)
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+        Form: Integer;
+    begin
+        Form := First;
+        while Form <= 4 do begin
+            Old(Doc);
+            if not Read(Form, '<?xml ' + Attributes + '?><r />', Doc) then
+                Error('Form %1 refused: %2', Form, GetLastErrorText());
+            Doc.GetRoot(Root);
+            if Root.Name() <> 'r' then
+                Error('Form %1 kept the old document', Form);
+            Form += Step;
+        end;
+    end;
+
+    [Test]
+    procedure Yes()
+    begin
+        Reads(VE() + 'standalone="yes"', 1, 1);
+    end;
+
+    [Test]
+    procedure No()
+    begin
+        Reads(VE() + 'standalone="no"', 1, 1);
+    end;
+
+    [Test]
+    procedure SingleQuotedYes()
+    begin
+        Reads(VE() + 'standalone=''yes''', 1, 1);
+    end;
+
+    [Test]
+    procedure NoStandalone()
+    begin
+        Reads(VE(), 1, 1);
+    end;
+
+    [Test]
+    procedure VersionAlone()
+    begin
+        Reads('version="1.0"', 1, 1);
+    end;
+
+    [Test]
+    procedure VersionAndStandalone()
+    begin
+        Reads(V() + 'standalone="yes"', 1, 1);
+    end;
+
+    [Test]
+    procedure Standalone_Empty()
+    begin
+        Syntax(VE() + 'standalone=""', 49);
+    end;
+
+    [Test]
+    procedure Standalone_Maybe()
+    begin
+        Syntax(VE() + 'standalone="maybe"', 49);
+    end;
+
+    [Test]
+    procedure Standalone_OtherCase()
+    begin
+        Syntax(VE() + 'standalone="Yes"', 49);
+        Syntax(VE() + 'standalone="NO"', 49);
+        Syntax(VE() + 'standalone="YES"', 49);
+    end;
+
+    [Test]
+    procedure Standalone_Blanks()
+    begin
+        Syntax(VE() + 'standalone=" yes"', 49);
+        Syntax(VE() + 'standalone="yes "', 49);
+        Syntax(VE() + 'standalone="true"', 49);
+    end;
+
+    [Test]
+    procedure Standalone_SingleQuotes()
+    begin
+        Syntax(VE() + 'standalone=''maybe''', 49);
+        Syntax(VE() + 'standalone= ''''', 50);
+    end;
+
+    [Test]
+    procedure Standalone_WithoutEncoding()
+    begin
+        Syntax(V() + 'standalone=""', 32);
+    end;
+
+    [Test]
+    procedure Standalone_Place()
+    begin
+        Syntax(VE() + 'standalone = "maybe"', 51);
+        Syntax(VE() + 'standalone="maybe"   ', 49);
+        Syntax('   ' + VE() + '  standalone="maybe"', 54);
+        Refused(VE() + Lf() + 'standalone="maybe"', 'Syntax for an XML declaration is invalid.', 2, 12);
+        Refused(VE() + Lf() + Lf() + 'standalone = ''''', 'Syntax for an XML declaration is invalid.', 3, 14);
+    end;
+
+    [Test]
+    procedure Reference_InStandalone()
+    begin
+        Syntax(VE() + 'standalone="ye&#115;"', 50);
+        Syntax(VE() + 'standalone="&#121;es"', 50);
+        Syntax(VE() + 'standalone="may&amp;be"', 50);
+        Syntax(V() + 'standalone="mayb&#101;"', 33);
+        Syntax(VE() + 'standalone="a&b"', 50);
+        Syntax(VE() + 'standalone="<"', 50);
+    end;
+
+    [Test]
+    procedure Reference_InVersion()
+    begin
+        Syntax('version="1.&#48;"', 16);
+    end;
+
+    [Test]
+    procedure Order_Wrong()
+    begin
+        Syntax(V() + 'standalone="yes" encoding="utf-8" ', 38);
+        Syntax('encoding="utf-8" ' + V(), 7);
+        Syntax('standalone="yes" ' + V(), 7);
+    end;
+
+    [Test]
+    procedure Version_Missing()
+    begin
+        Syntax('encoding="utf-8" ', 7);
+        Syntax('standalone="yes"', 7);
+        Syntax('', 7);
+        Syntax('Version="1.0"', 7);
+    end;
+
+    [Test]
+    procedure Attribute_Repeated()
+    begin
+        Syntax(V() + V(), 21);
+        Syntax(VE() + 'encoding="utf-8" ', 38);
+        Syntax(V() + 'standalone="yes" standalone="yes"', 38);
+        Syntax(V() + 'encoding="utf-8" standalone="no" standalone="no"', 54);
+    end;
+
+    [Test]
+    procedure Attribute_Unknown()
+    begin
+        Syntax(V() + 'foo="1"', 21);
+        Syntax(V() + 'standalone="yes" foo="1"', 38);
+        Syntax(VE() + 'Standalone="yes"', 38);
+    end;
+
+    [Test]
+    procedure Attribute_NoBlank()
+    begin
+        Refused(V() + 'encoding="utf-8"standalone="yes"', '''standalone'' is an unexpected token. The expected token is ''?>''.', 1, 37);
+        Refused('version="1.0"encoding="utf-8"', '''encoding'' is an unexpected token. The expected token is ''?>''.', 1, 20);
+        Refused(V() + 'standalone="yes"x', '''x'' is an unexpected token. The expected token is ''?>''.', 1, 37);
+    end;
+
+    [Test]
+    procedure Version_Other()
+    begin
+        Refused('version="" encoding="utf-8" ', 'Version number '''' is invalid.', 1, 16);
+        Refused('version="1.1" encoding="utf-8" standalone=""', 'Version number ''1.1'' is invalid.', 1, 16);
+        Refused('version="2.0" standalone="maybe" foo="1"', 'Version number ''2.0'' is invalid.', 1, 16);
+    end;
+
+    [Test]
+    procedure Encoding_Empty_Text()
+    begin
+        Reads(V() + 'encoding=""', 1, 2);
+    end;
+
+    [Test]
+    procedure Encoding_Empty_Stream()
+    begin
+        RefusedSource('<?xml ' + V() + 'encoding=""?><r />', 'System does not support '''' encoding.', 1, 31, 2, 2);
+    end;
+
+    [Test]
+    procedure Encoding_Unknown_Text()
+    begin
+        Reads(V() + 'encoding="bogus"', 1, 2);
+    end;
+
+    [Test]
+    procedure Encoding_Unknown_Stream_Kept()
+    begin
+        // BC refuses; the runner keeps its answer (follow-up).
+        Reads(V() + 'encoding="bogus"', 2, 2);
+    end;
+
+    [Test]
+    procedure Encoding_Utf16_Text()
+    begin
+        RefusedSource('<?xml ' + V() + 'encoding="utf-16" standalone="maybe"?><r />',
+            'Syntax for an XML declaration is invalid.', 1, 50, 1, 2);
+    end;
+
+    [Test]
+    procedure Encoding_Utf16_Utf8Bytes_Kept()
+    begin
+        // BC refuses with another text; the runner keeps its answer (follow-up).
+        Reads(V() + 'encoding="utf-16" standalone="maybe"', 2, 2);
+    end;
+
+    local procedure WrittenAndReadBack(Encoding: Text; Standalone: Text; Position: Integer)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Doc: XmlDocument;
+        ReadBack: XmlDocument;
+        Out: OutStream;
+        InS: InStream;
+        Written: Text;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', Encoding, Standalone));
+        Doc.Add(XmlElement.Create('r'));
+        Doc.WriteTo(Written);
+        Old(ReadBack);
+        if XmlDocument.ReadFrom(Written, ReadBack) <> (Position = 0) then
+            Error('Text: %1 %2', Written, GetLastErrorText());
+        if Position <> 0 then
+            Check(1, ReadBack, 'Syntax for an XML declaration is invalid.', 1, Position);
+        TempBlob.CreateOutStream(Out, TextEncoding::UTF8);
+        Doc.WriteTo(Out);
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+        Old(ReadBack);
+        if XmlDocument.ReadFrom(InS, ReadBack) <> (Position = 0) then
+            Error('InStream: %1', GetLastErrorText());
+        if Position <> 0 then
+            Check(2, ReadBack, 'Syntax for an XML declaration is invalid.', 1, Position);
+    end;
+
+    [Test]
+    procedure WrittenBack_Empty()
+    begin
+        WrittenAndReadBack('UTF-8', '', 49);
+        WrittenAndReadBack('utf-8', '', 49);
+    end;
+
+    [Test]
+    procedure WrittenBack_Empty_Utf16()
+    begin
+        WrittenAndReadBack('utf-16', '', 50);
+    end;
+
+    [Test]
+    procedure WrittenBack_Other()
+    begin
+        WrittenAndReadBack('UTF-8', 'maybe', 49);
+        WrittenAndReadBack('UTF-8', 'Yes', 49);
+        WrittenAndReadBack('UTF-8', ' ', 49);
+    end;
+
+    [Test]
+    procedure WrittenBack_YesNo()
+    begin
+        WrittenAndReadBack('UTF-8', 'yes', 0);
+        WrittenAndReadBack('utf-8', 'no', 0);
+    end;
+}

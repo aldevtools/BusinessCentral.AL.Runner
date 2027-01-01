@@ -1,9 +1,11 @@
 //! `XmlDocument.ReadFrom` natives.
 
+use super::declaration::Source;
+use super::parse::parse_read_from;
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let read = read_text_into(c, r, a, 1, Statement::Raises, true)?;
+    let read = read_text_into(c, r, a, 1, Statement::Raises, true, Source::Text)?;
     if let (Value::Boolean(true), Value::Library(_, doc)) = (&read, &a[1]) {
         format_node::mark_read_bare(doc);
     }
@@ -14,7 +16,7 @@ pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
 /// does, whether the options are the default or `PreserveWhitespace` is true or false, for white space inside the
 /// text, around the root and between tags (corpus:"W4 Xml Options Tests": W4 Xml Options Tests.ReadFrom_*, BC 27.5 and 29.0).
 pub(super) fn read_from_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 2, Statement::Raises, true)
+    read_text_into(c, r, a, 2, Statement::Raises, true, Source::Text)
 }
 
 /// Which statement forms of a read that fails raise.
@@ -62,10 +64,11 @@ pub(super) fn read_text_into(
     out: usize,
     statement: Statement,
     raw_chars: bool,
+    source: Source,
 ) -> NResult {
     emptied::mark_output(&a[out]);
     let text = arg_text(a, 0)?;
-    match parse_document_detail(&text, true, raw_chars)? {
+    match parse_read_from(&text, raw_chars, source)? {
         Ok(doc) => {
             a[out] = tagged("XmlDocument", doc);
             Ok(Value::Boolean(true))
@@ -83,10 +86,16 @@ pub(super) fn read_text_into(
             pos,
             dom: true,
             invalid_char,
+            declaration,
         })) if statement == Statement::Raises
             || invalid_char
+            || declaration
             || super::read_stream_states::options_statement_raises(&text, &message) =>
         {
+            // A declaration that does not read raises in every statement form (assumed `xml-read-declaration`).
+            if declaration && statement == Statement::InvalidCharOnly {
+                crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
+            }
             Err(xml_data_error(&message, line, pos))
         }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
@@ -104,19 +113,19 @@ pub(super) fn read_text_into(
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     emptied::mark_output(&a[1]);
-    let (text, raw_chars) = match stream_text(c, &a[0]) {
+    let (text, raw_chars, source) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(answer) => return answer,
     };
     let mut args = [Value::Text(text.into()), a[1].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::Raises, raw_chars)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::Raises, raw_chars, source)?;
     a[1] = args[1].clone();
     Ok(result)
 }
 
-/// The text `ReadFrom(InStream, ..)` parses and whether the stream is the one corpus PR 1856 read characters XML does not allow
-/// from ([`measured_raw_chars_stream`]), or its answer when the stream holds none.
-fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
+/// The text `ReadFrom(InStream, ..)` parses, whether the stream is the one corpus PR 1856 read characters XML does not allow
+/// from ([`measured_raw_chars_stream`]) and what kind of bytes it held, or its answer when the stream holds none.
+fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool, Source), NResult> {
     if let Some(answer) = super::read_stream_states::never_opened(c, stream) {
         return Err(answer);
     }
@@ -178,7 +187,8 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
     let raw_chars = decoded
         .as_deref()
         .is_some_and(|t| measured_raw_chars_stream((bom16, bare16, utf8_bom, t.starts_with("<?xml"), enc, pos)));
-    decoded.map(|text| (text, raw_chars)).ok_or_else(|| {
+    let source = Source::Bytes { utf16: bom16 || bare16 };
+    decoded.map(|text| (text, raw_chars, source)).ok_or_else(|| {
         if c.ret_used() {
             Ok(Value::Boolean(false))
         } else {
@@ -214,7 +224,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
     if let Some(answer) = super::read_stream_states::never_opened(c, &a[0]) {
         return answer;
     }
-    let (text, raw_chars) = match stream_text(c, &a[0]) {
+    let (text, raw_chars, source) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(Err(e @ Signal::Unsupported(_))) => return Err(e),
         Err(Err(_)) => {
@@ -227,7 +237,7 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
     // A character XML does not allow raises in the statement form too (assumed `xml-read-invalid-chars`, corpus PR 1856,
     // XmlReadFromErrors.al:341 Stream_Options_Form).
     let mut args = [Value::Text(text.into()), a[2].clone()];
-    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, raw_chars)?;
+    let result = read_text_into(c, None, &mut args, 1, Statement::InvalidCharOnly, raw_chars, source)?;
     a[2] = args[1].clone();
     Ok(result)
 }
