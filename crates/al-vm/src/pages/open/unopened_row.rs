@@ -40,36 +40,56 @@ impl Session {
         }
     }
 
-    /// `SetRecord` with a record of another table: Rec takes its values by position in the table, whatever the field numbers and
-    /// the length of a text, a position the other table lacks is blank, and Rec keeps its filters (al-runner issue 12825).
-    /// Where a position has another type, or the other table has more fields, Rec is the blank row, as before.
+    /// `SetRecord` with a record of another table: the n-th stored field of Rec takes the value of the other table's n-th
+    /// stored field, whatever the field numbers, names and the length of a text, and Rec keeps its filters (al-runner issue
+    /// 12825). Every other field is blank, as before: BC reads a slot of another type or of the platform there.
     fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
         let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
         let mut fields = self.initial_fields(table);
-        let engine = self.engine.clone();
-        let (Some(to), Some(from)) = (&engine.tables[table], &engine.tables[other]) else {
-            return;
-        };
-        let own = |t: &al_data::TableDef| t.fields.iter().filter(|f| f.id < 2_000_000_000).count();
-        let n = own(from);
-        let same_type = |i: usize| {
-            std::mem::discriminant(&from.fields[i].ty) == std::mem::discriminant(&to.fields[i].ty)
-                && from.fields[i].stored
-                && to.fields[i].stored
-        };
-        let served = n <= own(to) && (0..n).all(same_type);
-        let mut rec = rec.borrow_mut();
-        if served {
-            let given = given.borrow();
-            for i in 0..n {
-                fields[i] = given.fields[i].clone();
-            }
+        let (pairs, _) = self.fields_by_position(table, other);
+        for &(to, from) in &pairs {
+            fields[to] = given.borrow().fields[from].clone();
         }
+        let mut rec = rec.borrow_mut();
         rec.fields = fields;
         rec.holds_own_insert = false;
         rec.row_id = None;
         rec.value_marks = Default::default();
-        st.borrow_mut().rec_row_assumed = served;
+        st.borrow_mut().rec_row_assumed = !pairs.is_empty();
+    }
+
+    /// The fields of `table` and of `other` (positions in each) that stand at one place among the stored fields with one type,
+    /// Option and Enum counted as one, and whether that is every field of `table`.
+    fn fields_by_position(&self, table: usize, other: usize) -> (Vec<(usize, usize)>, bool) {
+        use al_builtins::value::RtType;
+        let (Some(to), Some(from)) = (&self.engine.tables[table], &self.engine.tables[other]) else {
+            return (Vec::new(), false);
+        };
+        let stored = |t: &al_data::TableDef| -> Vec<usize> {
+            let own = t.fields.iter().enumerate();
+            own.filter(|(_, f)| f.id < 2_000_000_000 && f.stored)
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let one_type = |a: &RtType, b: &RtType| {
+            let choice = |t: &RtType| matches!(t, RtType::Option(_) | RtType::Enum(_));
+            (choice(a) && choice(b)) || std::mem::discriminant(a) == std::mem::discriminant(b)
+        };
+        let pairs = stored(to).into_iter().zip(stored(from));
+        let pairs: Vec<_> = pairs
+            .filter(|&(t, f)| one_type(&to.fields[t].ty, &from.fields[f].ty))
+            .collect();
+        let own = to.fields.iter().filter(|f| f.id < 2_000_000_000).count();
+        let all = pairs.len() == own;
+        (pairs, all)
+    }
+
+    /// Rec holds the record of another table that SetRecord handed over and has fields that record gave no value.
+    fn lacks_fields_of_given(&self, st: &St) -> bool {
+        self.unopened_rec_and_given(st).is_some_and(|(rec, given)| {
+            let (own, other) = (rec.borrow().table as usize, given.borrow().table as usize);
+            own != other && !self.fields_by_position(own, other).1
+        })
     }
 
     /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record's values and keeps its filters,
@@ -92,7 +112,10 @@ impl Session {
     /// `GetRecord` of a Page variable that never ran hands back Rec as it stands, also without `SetRecord` or `SetTableView`
     /// before it (al-runner issue 12825). Not where an error cleared the variable, which no cell measures.
     pub(in crate::pages) fn hands_back_unopened_rec(&self, st: &St) -> bool {
-        self.never_ran_page_var(st) && !st.borrow().cleared_by_error && self.unopened_row_measured(st)
+        self.never_ran_page_var(st)
+            && !st.borrow().cleared_by_error
+            && self.unopened_row_measured(st)
+            && !self.lacks_fields_of_given(st)
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.
@@ -165,7 +188,7 @@ impl Session {
     }
 
     /// The Rec of a Page variable that never ran and the record it holds for the run, of any table.
-    fn unopened_rec_and_given(&mut self, st: &St) -> Option<(Rec, Rec)> {
+    fn unopened_rec_and_given(&self, st: &St) -> Option<(Rec, Rec)> {
         if !self.never_ran_page_var(st) {
             return None;
         }

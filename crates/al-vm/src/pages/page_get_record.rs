@@ -76,7 +76,7 @@ impl Session {
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
             // A Page variable that never ran hands back its Rec, with what page code wrote there (al-runner issue 12825).
-            if built_here || self.holds_assumed_rec(st) {
+            if built_here || (self.holds_assumed_rec(st) && self.hands_back_unopened_rec(st)) {
                 assume(Assumption::PageVarSetRecordAfterTableview);
                 self.replace_page_record(dst, &src);
                 return Ok(Value::Null);
