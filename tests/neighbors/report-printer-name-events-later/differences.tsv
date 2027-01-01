@@ -1,0 +1,9 @@
+# test	entry
+PL Refused Tests::OneListenerWithAParameter_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
+PL Refused Tests::QuitBesideADownloadSubscriber_Refused	REFUSED a run of report "PL Quit In Row" with a subscriber to ondocumentdownload
+PL Tests::AllFour_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL Tests::BoundDuringTheForward	ASSUMED report-run-without-output
+PL Tests::Download_BeforeOnPostReport	ASSUMED report-run-without-output
+PL Tests::Download_WithoutARow_Error	ASSUMED report-run-without-output
+PL Tests::ForwardDownload	ASSUMED report-run-without-output
+PL Tests::Strategy_BeforeOnPreReport	ASSUMED report-run-without-output

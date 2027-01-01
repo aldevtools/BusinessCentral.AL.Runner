@@ -151,8 +151,8 @@ during	P.DL	corpus-pr3170:"Test Printer Name Events"::AbP0_DL
 during	P.MS	corpus-pr3170:"Test Printer Name Events"::AfullP0
 during	F.SP	corpus-pr3170:"Test Printer Name Events"::AbF0_SP
 during	F.DL	corpus-pr3170:"Test Printer Name Events"::AbF0_DL
-during	below	NOT MEASURED a target with a lower object id than its binder
-during	tray	NOT MEASURED a target bound while the paper tray event runs
+during	below	NOT MEASURED by a corpus test in this change (a target with a lower object id than its binder); probe app: codeunit 52262 mbP_TL
+during	tray	NOT MEASURED by a corpus test in this change (a target bound while the platform tray event runs); probe app: codeunit 52262 mbTP_TH
 during	P.unbound	corpus-pr3170:"Test Printer Name Lists"::Unbind_P_r2
 during	F.unbound	corpus-pr3170:"Test Printer Name Lists"::Unbind_F_r2
 during	P.second.binder	corpus-pr3170:"Test Printer Name Lists"::Second_binder_P_r2

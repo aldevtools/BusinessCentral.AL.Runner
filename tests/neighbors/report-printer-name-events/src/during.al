@@ -470,6 +470,32 @@ codeunit 50450 "PD Tests"
         Same('The report couldn’t be generated, because it was empty. Adjust your filters and try again.', GetLastErrorText());
         Same(ExpectedLog, Log.Take());
     end;
+
+    // Standalone probe cell mbP_TL (codeunit 52262): a target before its binder is not called in that event.
+    [Test]
+    procedure NameTarget_BeforeItsBinder()
+    var
+        Binder: Codeunit "PD High Binder";
+    begin
+        Seed(1);
+        Binder.Use('name', '');
+        BindSubscription(Binder);
+        Report.Run(Report::"PD Post");
+        Same('bind;PRE;POST;', Log.Take());
+    end;
+
+    // Standalone probe cell mbTP_TH (codeunit 52262): a target behind its binder is called in the same tray event.
+    [Test]
+    procedure TrayTarget_BoundDuringTheTrayEvent()
+    var
+        Binder: Codeunit "PD Tray Binder";
+    begin
+        Seed(1);
+        Binder.Use('tray', '');
+        BindSubscription(Binder);
+        Report.Run(Report::"PD Post");
+        Same('bind;tray;PRE;POST;', Log.Take());
+    end;
 }
 
 // A codeunit of its own: a refused test leaves its manual bindings behind. Each test binds its own binder first.
@@ -515,27 +541,5 @@ codeunit 50451 "PD Refused Tests"
     procedure MergeTarget_Refused()
     begin
         RunBound('merge');
-    end;
-
-    [Test]
-    procedure NameTarget_BeforeItsBinder_Refused()
-    var
-        Binder: Codeunit "PD High Binder";
-    begin
-        Seed();
-        Binder.Use('name', '');
-        BindSubscription(Binder);
-        Report.Run(Report::"PD Post");
-    end;
-
-    [Test]
-    procedure TrayTarget_BoundDuringTheTrayEvent_Refused()
-    var
-        Binder: Codeunit "PD Tray Binder";
-    begin
-        Seed();
-        Binder.Use('tray', '');
-        BindSubscription(Binder);
-        Report.Run(Report::"PD Post");
     end;
 }

@@ -1,0 +1,128 @@
+# axis	value	cell
+fwd.norow	run.both	corpus-pr3170:"Test Printer Name Events"::Cr_both_none_r0_n0
+fwd.norow	run.fPN	corpus-pr3170:"Test Printer Name Events"::Cr_fPN_none_r0_n0
+fwd.norow	run.fTR	corpus-pr3170:"Test Printer Name Events"::Cr_fTR_none_r0_n0
+fwd.norow	runmodal.both	corpus-pr3170:"Test Printer Name Events"::Cm_both_none_r0_n0
+fwd.norow	word.both	corpus-pr3170:"Test Printer Name Events"::Cw_both_none_r0_n0
+fwd.norow	extension	corpus-pr3170:"Test Printer Name Events"::Dcol_fwd0
+fwd.norow	getfilename	corpus-pr3170:"Test Printer Name Events"::Cr_both_tFN_r0_n0
+fwd.norow	static	corpus-pr3170:"Test Printer Name Static"::CS_none_r0_n0
+fwd.norow	execute	NOT MEASURED Report.Execute without a row
+fwd.norow	variable	NOT MEASURED a run of a report variable without a row
+fwd.norow	two.items	NOT MEASURED several data items without a row
+fwd.norow	skip	corpus-pr3170:"Test Printer Name Lists"::Skip_run_fwd_r2
+fwd.norow	break	corpus-pr3170:"Test Printer Name Lists"::Break_run_fwd_r2
+fwd.norow	prebreak	corpus-pr3170:"Test Printer Name Lists"::PreBreak_run_fwd_r2
+fwd.norow	view	corpus-pr3170:"Test Printer Name Lists"::View_run_fwd_r2
+extension	column	corpus-pr3170:"Test Printer Name Events"::Dcol_fwd
+extension	rdlc.layout	corpus-pr3170:"Test Printer Name Events"::DR_fwd
+extension	word.layout	corpus-pr3170:"Test Printer Name Events"::DW_fwd
+subscriber bound before the run	RDLC one data item; fN+Setup	corpus-pr3196:"Test PNT Forward"/ctl_Setup
+subscriber bound before the run	RDLC one data item; fN+Download	corpus-pr3196:"Test PNT Forward"/ctl_Download
+subscriber bound before the run	RDLC one data item; fN+Merger	corpus-pr3196:"Test PNT Forward"/ctl_Merger
+subscriber bound before the run	RDLC one data item; fN+Strategy	corpus-pr3196:"Test PNT Forward"/ctl_Strategy
+subscriber bound before the run	RDLC one data item; fN+PrintReady	corpus-pr3196:"Test PNT Forward"/ctl_PrintReady
+subscriber bound before the run	RDLC one data item; fN+DocReady	corpus-pr3196:"Test PNT Forward"/ctl_DocReady
+subscriber bound before the run	Word one data item; fN+Setup	corpus-pr3196:"Test PNT Forward"/ctlW_Setup
+subscriber bound before the run	Word one data item; fN+Download	corpus-pr3196:"Test PNT Forward"/ctlW_Download
+subscriber bound before the run	Word one data item; fN+Merger	corpus-pr3196:"Test PNT Forward"/ctlW_Merger
+subscriber bound before the run	Word one data item; fN+Strategy	corpus-pr3196:"Test PNT Forward"/ctlW_Strategy
+subscriber bound before the run	Word one data item; fN+PrintReady	corpus-pr3196:"Test PNT Forward"/ctlW_PrintReady
+subscriber bound before the run	Word one data item; fN+DocReady	corpus-pr3196:"Test PNT Forward"/ctlW_DocReady
+subscriber bound before the run	Word one data item; fAll	corpus-pr3196:"Test PNT Forward"/ctlW_fAll
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Setup	corpus-pr3196:"Test PNT Forward"/loF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Download	corpus-pr3196:"Test PNT Forward"/loF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Merger	corpus-pr3196:"Test PNT Forward"/loF_Merger
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Strategy	corpus-pr3196:"Test PNT Forward"/loF_Strategy
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/loF_PrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target DocReady	corpus-pr3196:"Test PNT Forward"/loF_DocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fSetup	corpus-pr3196:"Test PNT Forward"/loF_fSetup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fDownload	corpus-pr3196:"Test PNT Forward"/loF_fDownload
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fMerger	corpus-pr3196:"Test PNT Forward"/loF_fMerger
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fPrintReady	corpus-pr3196:"Test PNT Forward"/loF_fPrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/loF_fDocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Setup	corpus-pr3196:"Test PNT Forward"/hiF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Download	corpus-pr3196:"Test PNT Forward"/hiF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Merger	corpus-pr3196:"Test PNT Forward"/hiF_Merger
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Strategy	corpus-pr3196:"Test PNT Forward"/hiF_Strategy
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/hiF_PrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target DocReady	corpus-pr3196:"Test PNT Forward"/hiF_DocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/hiF_fDocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target Setup	corpus-pr3196:"Test PNT Forward"/loTF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target Download	corpus-pr3196:"Test PNT Forward"/loTF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target DocReady	corpus-pr3196:"Test PNT Forward"/loTF_DocReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Setup	corpus-pr3196:"Test PNT Forward"/loWF_Setup
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Download	corpus-pr3196:"Test PNT Forward"/loWF_Download
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Merger	corpus-pr3196:"Test PNT Forward"/loWF_Merger
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Strategy	corpus-pr3196:"Test PNT Forward"/loWF_Strategy
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/loWF_PrintReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target DocReady	corpus-pr3196:"Test PNT Forward"/loWF_DocReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target fMerger	corpus-pr3196:"Test PNT Forward"/loWF_fMerger
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/loWF_fDocReady
+rows read	RDLC one data item; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_run_none
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_run_fN
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_run_fAll
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_run_fN_GF
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_run_fN_OF
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_modal_none
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_modal_fN
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_modal_fAll
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_modal_fN_GF
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_modal_fN_OF
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_exec_none
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_exec_fN
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_exec_fAll
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_exec_fN_GF
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_exec_fN_OF
+rows read	RDLC one data item; Report.Execute; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_exec_fN_rows
+rows read	RDLC one data item; variable Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_var_none
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_var_fN
+rows read	RDLC one data item; variable Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_var_fAll
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_var_fN_GF
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_var_fN_OF
+rows read	RDLC one data item; variable Run; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_var_fN_rows
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_varmodal_none
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_varmodal_fN
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_varmodal_fAll
+rows read	Word one data item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_run_fN
+rows read	Word one data item; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Word_run_fAll
+rows read	Word one data item; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_exec_fN
+rows read	Word one data item; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_var_fN
+rows read	two top-level data items; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Two00_run_none
+rows read	two top-level data items; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_run_fN
+rows read	two top-level data items; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Two00_run_fAll
+rows read	two top-level data items; Report.Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/Two00_run_fN_OF
+rows read	two top-level data items; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_modal_fN
+rows read	two top-level data items; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_exec_fN
+rows read	two top-level data items; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_var_fN
+rows read	two top-level data items; variable RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_varmodal_fN
+rows read	two top-level data items; Report.Run; rows 0/1; bound none	corpus-pr3196:"Test PNT Forward"/Two01_run_none
+rows read	two top-level data items; Report.Run; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_run_fN
+rows read	two top-level data items; Report.RunModal; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_modal_fN
+rows read	two top-level data items; Report.Execute; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_exec_fN
+rows read	two top-level data items; variable Run; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_var_fN
+rows read	two top-level data items; Report.Run; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two10_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone0_run_none
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone0_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone0_modal_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone2_run_none
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone2_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Alone2_run_fAll
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone2_modal_none
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone2_modal_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail00_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail00_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/2; bound none	corpus-pr3196:"Test PNT Forward"/Detail02_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail02_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail20_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail20_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Detail20_run_fAll
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail20_modal_none
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail20_modal_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/2; bound none	corpus-pr3196:"Test PNT Forward"/Detail22_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail22_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail22_modal_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Off20_run_none
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off20_run_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off00_run_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/2; bound fN	corpus-pr3196:"Test PNT Forward"/Off02_run_fN

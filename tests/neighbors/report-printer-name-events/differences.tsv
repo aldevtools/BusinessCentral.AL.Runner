@@ -1,7 +1,7 @@
 # test	entry
 PN Edge Tests::DownloadSubscriber_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to ondocumentdownload
 PN Edge Tests::PlatformSubscriberAndPrintReady_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to getprintername
-PN Edge Tests::PlatformSubscriberWithoutARow_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to getprintername
+PN Edge Tests::PlatformSubscriberWithoutARow_Error	ASSUMED ran-after-refused-step,report-run-without-output
 PN Late Tests::BoundInPreReport_IsTooLate	ASSUMED report-run-without-output
 PN Late Tests::LayoutSelectionRow_KeepsMain	ASSUMED report-run-without-output
 PN Tests::BoundDuringTheNameEvent_GetsTheTrayEvent	ASSUMED report-run-without-output
@@ -39,8 +39,8 @@ PD Tests::ForwardWithoutARow_TwoItems_Error	ASSUMED report-run-without-output
 PD Refused Tests::SetupTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to setupprinters
 PD Refused Tests::DownloadTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
 PD Refused Tests::MergeTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ApplicationReportMergeStrategy
-PD Refused Tests::NameTarget_BeforeItsBinder_Refused	REFUSED a run of report "PD Post" with a subscriber to getprintername
-PD Refused Tests::TrayTarget_BoundDuringTheTrayEvent_Refused	REFUSED a run of report "PD Post" with a subscriber to getpapertrayforreport
+PD Tests::NameTarget_BeforeItsBinder	ASSUMED report-run-without-output
+PD Tests::TrayTarget_BoundDuringTheTrayEvent	ASSUMED report-run-without-output
 PD Tests::NoSubscriberWithoutARow_Error	ASSUMED report-run-without-output
 PD List Tests::NameTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
 PD List Tests::ForwardTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
