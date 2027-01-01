@@ -16,22 +16,19 @@ struct Waiting {
     place: Option<u32>,
 }
 
-/// The expression whose interface value `a` reads: a variable, an element of an array variable or a call.
-fn interface_source(a: &ir::Arg) -> Option<&ir::Expr> {
-    let ir::Arg::Value(ir::Expr::Builtin { id, args, .. }) = a else {
+/// The expression whose interface value the argument `a` of an interface parameter reads, and that parameter's type: the
+/// lowering has every such argument as the conversion of its read.
+fn interface_source(a: &ir::Arg) -> Option<(&ir::Expr, &RtType)> {
+    let ir::Arg::Value(ir::Expr::Convert(into, read)) = a else {
         return None;
     };
-    let [ir::Arg::Value(source)] = args.as_slice() else {
-        return None;
-    };
-    let variable = |p: &ir::Place| matches!(p, ir::Place::Local(_) | ir::Place::Global(_));
-    let measured = match source {
-        ir::Expr::Load(ir::Place::Index(base, _)) => variable(base),
-        ir::Expr::Load(p) => variable(p),
-        ir::Expr::Call { .. } => true,
-        _ => false,
-    };
-    (*id == ids::INTERFACE_READ_1 && measured).then_some(source)
+    match &**read {
+        ir::Expr::Builtin { id, args, .. } if *id == ids::INTERFACE_READ_1 => match args.as_slice() {
+            [ir::Arg::Value(source)] => Some((source, into)),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The argument a site keeps for a value in a register (as `Compiler::arg_reg` has it).
@@ -41,11 +38,7 @@ fn blank() -> ir::Arg {
 
 impl<'a> Compiler<'a> {
     /// The registers of the arguments of a call of `callee` (object, routine), and the arguments as the site keeps them.
-    pub(super) fn call_arg_regs(
-        &mut self,
-        callee: (usize, usize),
-        args: &'a [ir::Arg],
-    ) -> R<(Vec<u16>, Vec<ir::Arg>)> {
+    pub(super) fn call_arg_regs(&mut self, callee: (usize, usize), args: &'a [ir::Arg]) -> R<(Vec<u16>, Vec<ir::Arg>)> {
         if !(0..args.len()).any(|i| self.waits(callee, args, i)) {
             return self.arg_regs(args);
         }
@@ -55,7 +48,7 @@ impl<'a> Compiler<'a> {
         for (i, a) in args.iter().enumerate() {
             let source = interface_source(a).filter(|_| self.waits(callee, args, i));
             let (r, arg) = match source {
-                Some(source) => {
+                Some((source, _)) => {
                     let (early, place) = self.interface_at_its_place(source)?;
                     waiting.push(Waiting { at: i, early, place });
                     (early, blank())
@@ -72,12 +65,26 @@ impl<'a> Compiler<'a> {
     }
 
     /// Whether argument `i` of a call of `callee` is read after the others: a by-value interface parameter of a codeunit's
-    /// procedure, called from a codeunit, with a later argument that does more than name a variable or a literal.
+    /// procedure, called from a codeunit, with a later argument that does more than name a variable or a literal. The
+    /// argument is a variable, an element of an array variable or a call, declared with the parameter's own interface (one
+    /// that extends it is not measured).
     fn waits(&self, (object, routine): (usize, usize), args: &[ir::Arg], i: usize) -> bool {
         let codeunit = |o: usize| self.program.objects[o].kind == ir::ObjKind::Codeunit;
         let r = &self.program.objects[object].routines[routine];
-        interface_source(&args[i]).is_some()
-            && matches!(r.locals.get(i).map(|s| &s.ty), Some(RtType::Interface(_)))
+        let Some((source, into @ RtType::Interface(_))) = interface_source(&args[i]) else {
+            return false;
+        };
+        let declared = match source {
+            ir::Expr::Load(ir::Place::Index(base, _)) => match self.variable_ty(base) {
+                Some(RtType::Array(_, element)) => Some(&**element),
+                _ => None,
+            },
+            ir::Expr::Load(p) => self.variable_ty(p),
+            ir::Expr::Call { object, routine, .. } => self.program.objects[*object].routines[*routine].ret.as_ref(),
+            _ => None,
+        };
+        declared == Some(into)
+            && r.locals.get(i).map(|s| &s.ty) == Some(into)
             && r.by_var.get(i) == Some(&false)
             && !args[i + 1..].iter().all(trivial_arg)
             && codeunit(object)

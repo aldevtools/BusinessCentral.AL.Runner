@@ -641,8 +641,7 @@ impl<'a> Compiler<'a> {
             } => {
                 // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
                 let guard = (*try_call
-                    && (instance.as_ref().is_some_and(|i| !trivial(i))
-                        || !args.iter().all(trivial_arg)))
+                    && (instance.as_ref().is_some_and(|i| !trivial(i)) || !args.iter().all(trivial_arg)))
                 .then(|| self.emit(Op::TryArgs { end: 0, d }));
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
@@ -2024,7 +2023,7 @@ fn plain_builtin(
 }
 
 mod discarded_operand;
-mod late_interface_args;
 #[cfg(test)]
 #[path = "in_place_local_tests.rs"]
 mod in_place_local_tests;
+mod late_interface_args;

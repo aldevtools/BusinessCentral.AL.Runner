@@ -1,0 +1,41 @@
+# key	entry
+NB TA Later Tests::Later_Plain	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainClearsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainOtherCodeunit	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainRaises	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainSetsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainStatement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryArrayElement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryClearsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryDividesByZero	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryFormat	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryFunctionResult	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryRaises	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TrySetsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryStatement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryVariant	ASSUMED unassigned-interface-read
+NB TA Tests::ArrayElement	ASSUMED unassigned-interface-read
+NB TA Tests::ClearedVariable	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_CallOnUnset	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_Format	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_ListContains	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_OtherCodeunitProcedure	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_PlainProcedureOfArgument	ASSUMED unassigned-interface-read
+NB TA Tests::EarlierArgumentCalls	ASSUMED unassigned-interface-read
+NB TA Tests::FunctionResult_NeverAssigned	ASSUMED unassigned-interface-read
+NB TA Tests::GlobalVariable	ASSUMED unassigned-interface-read
+NB TA Tests::InExit	ASSUMED unassigned-interface-read
+NB TA Tests::InExpression_And	ASSUMED unassigned-interface-read
+NB TA Tests::InExpression_Or	ASSUMED unassigned-interface-read
+NB TA Tests::InIf	ASSUMED unassigned-interface-read
+NB TA Tests::InIfNot	ASSUMED unassigned-interface-read
+NB TA Tests::InsideTryFunctionBody	ASSUMED unassigned-interface-read
+NB TA Tests::LaterArgumentCalls	ASSUMED unassigned-interface-read
+NB TA Tests::Local_IgnoringBody	ASSUMED unassigned-interface-read
+NB TA Tests::Local_UsingBody	ASSUMED unassigned-interface-read
+NB TA Tests::OtherCodeunit	ASSUMED unassigned-interface-read
+NB TA Tests::RepeatedCall	ASSUMED unassigned-interface-read
+NB TA Tests::TableProcedure	ASSUMED unassigned-interface-read
+NB TA Tests::VariantParameter	ASSUMED unassigned-interface-read
+Try Argument Repro::UnsetInterface_IsTrapped	ASSUMED unassigned-interface-read
+Try Argument Repro::UnsetInterface_IsTrapped_InIf	ASSUMED unassigned-interface-read
