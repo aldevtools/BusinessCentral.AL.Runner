@@ -291,13 +291,18 @@ pub struct MediaStore {
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Sets whose items a write let go of, out of the membership too (al-vm `records/media_release.rs`).
     pub emptied_sets: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Media a write would have taken out at once, but keeps until the code behind it has run, or for good (al-vm
-    /// `records/media_release.rs`): only a read of one sees the difference. The flag: a Commit keeps the mark, which a
-    /// rollback would take away.
-    pub held_back: Rc<RefCell<HashMap<Id, bool>>>,
-    /// Media that left because a `Modify` cleared its field or let go of its set (al-vm `records/media_release.rs`).
-    /// A rollback that brings the object back ends the mark: it counts only while the object is absent.
-    pub gone_by_modify: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// For each media a write touched, the answer without the release rule (al-vm `records/media_release.rs`): only a read
+    /// that differs from it rests on the assumption.
+    pub before_rule: Rc<RefCell<HashMap<Id, BeforeRule>>>,
+}
+
+/// The answer for a media without the release rule.
+#[derive(Clone, Copy, PartialEq)]
+pub struct BeforeRule {
+    /// It is in Tenant Media.
+    pub there: bool,
+    /// A Commit ran since: a rollback leaves the mark.
+    pub committed: bool,
 }
 
 impl MediaStore {
@@ -309,42 +314,32 @@ impl MediaStore {
         }
     }
 
-    /// Every read of the media object `id` asks here first: one that is held back is there only under the assumption, and
-    /// one a Modify let go of is absent only under it.
+    /// Every read of the media object `id` asks here first.
     pub fn note_read(&self, id: Id) {
-        let present = self.objects.borrow().contains_key(&id);
-        let marked = if present {
-            self.held_back.borrow().contains_key(&id)
-        } else {
-            self.gone_by_modify.borrow().contains(&id)
-        };
-        if marked {
+        let there = self.objects.borrow().contains_key(&id);
+        if self.before_rule.borrow().get(&id).is_some_and(|m| m.there != there) {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
     }
 
-    /// Every read of the Tenant Media table asks here first: it lists the held back media, and misses those a Modify let
-    /// go of.
+    /// Every read of the Tenant Media table asks here first.
     pub fn note_table_read(&self) {
         let objects = self.objects.borrow();
-        if self.held_back.borrow().keys().any(|id| objects.contains_key(id))
-            || self.gone_by_modify.borrow().iter().any(|id| !objects.contains_key(id))
-        {
+        let differs = |(id, m): (&Id, &BeforeRule)| m.there != objects.contains_key(id);
+        if self.before_rule.borrow().iter().any(differs) {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
     }
 
-    /// A Commit: a rollback takes back none of what was held back before it.
-    pub fn commit_held_back(&self) {
-        self.held_back
-            .borrow_mut()
-            .values_mut()
-            .for_each(|committed| *committed = true);
+    /// A Commit: a rollback takes back none of the writes before it.
+    pub fn commit_marks(&self) {
+        let mut marks = self.before_rule.borrow_mut();
+        marks.values_mut().for_each(|m| m.committed = true);
     }
 
-    /// A rollback: the rows whose write held a media back since the last Commit are there again.
-    pub fn roll_back_held_back(&self) {
-        self.held_back.borrow_mut().retain(|_, committed| *committed);
+    /// A rollback: the rows written since the last Commit are as before, and their media with them.
+    pub fn roll_back_marks(&self) {
+        self.before_rule.borrow_mut().retain(|_, m| m.committed);
     }
 }
 

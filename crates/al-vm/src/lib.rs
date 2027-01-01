@@ -1818,7 +1818,7 @@ impl Session {
     pub fn restore_media_checkpoint(&mut self) {
         let removed = std::mem::take(&mut self.media_removed.1);
         self.restore_media(removed);
-        self.media.held_back.borrow_mut().clear();
+        self.media.before_rule.borrow_mut().clear();
     }
 
     /// The open transaction has ended, at a Commit or a rollback: what it held goes (`OpenTx`), and so does the
@@ -1879,7 +1879,7 @@ impl Session {
         // The Tenant Media rows a Modify or Delete of this transaction removed come back with the rows.
         let removed = std::mem::take(&mut self.media_removed.0);
         self.restore_media(removed);
-        self.media.roll_back_held_back();
+        self.media.roll_back_marks();
         // The code coverage tables keep their rows through a rollback (corpus:"PW Code Coverage Rows Probe":
         // Rollback_RowsReadBeforeAnAsserterror, Rollback_RowsFirstReadInsideFailingScope): what was
         // recorded is written into them again at the next read.
