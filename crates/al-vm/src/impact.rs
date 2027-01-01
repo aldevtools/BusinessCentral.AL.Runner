@@ -114,7 +114,7 @@ impl crate::Session {
     #[inline]
     pub(crate) fn note_indirect_read(&self, table: u32) {
         self.note_row_code_read_of(table);
-        self.note_login_table(table);
+        self.note_login_object(table as usize);
         if !self.coverage.impact_on {
             return;
         }
@@ -125,7 +125,7 @@ impl crate::Session {
 
     #[inline]
     pub(crate) fn note_table(&self, table: u32, write: bool) {
-        self.note_login_table(table);
+        self.note_login_object(table as usize);
         if !self.coverage.impact_on {
             return;
         }

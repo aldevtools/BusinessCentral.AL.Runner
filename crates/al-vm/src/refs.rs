@@ -618,7 +618,7 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
-        self.note_login_table(object as u32);
+        self.note_login_object(object);
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -1249,7 +1249,7 @@ impl Session {
             "Open" => {
                 let opened = self.rr_open(lib, args)?;
                 if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
-                    self.note_login_table(rec.borrow().table);
+                    self.note_login_object(rec.borrow().table as usize);
                 }
                 return Ok(opened);
             }

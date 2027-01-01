@@ -1,19 +1,19 @@
 //! What a login met, for a login whose data al-testrun `runtime/login_settled.rs` compares (al-runner issue 12677, assumption
-//! `partner-login-isolated-storage`): the apps whose code, tables or fields it met, the tables it used, and whether it read
-//! SystemRowVersion.
+//! `partner-login-isolated-storage`): the apps whose code, tables or fields it met, and whether it read SystemRowVersion.
 //!
 //! - An app installed after the app of the login was not there when that app was published, so al-testrun
-//!   `runtime/login_later_apps.rs` does not settle a login that met one ([`Session::login_apps`], [`Session::login_tables`]).
+//!   `runtime/login_later_apps.rs` does not settle a login that met one ([`Session::login_apps`]).
 //!   Noted where the program does it: each routine entered (`Session::note_routine`), each codeunit run (`note_entered`),
 //!   each record operation and indirect read (`note_table`, `note_indirect_read`), and each table or field named by a number
 //!   or a text (RecordRef.Open and Field, Evaluate into a RecordId).
+//! - A FieldRef on a field of an enum type, and a SetFilter on one, can tell which values the enum has: also those a later app
+//!   adds ([`Session::login_names_declared`]).
 //! - The counter behind SystemRowVersion moves at each write of any session, so a login on BC finds another value than the
 //!   logins here. A field read is no call, so the routine tells ([`reads_row_version`]): a static note, asked only while a
 //!   login is watched. Counted as a read: the field of a record, also as an argument or a filter field, a FlowField over it,
 //!   and SetView with a text that is not a constant or names the field. A FieldRef on such a field is noted where it is made.
 //!
-//! Entry points: `Session::note_login_routine`, `Session::note_login_object`, `Session::note_login_table`,
-//! `Session::note_login_field`.
+//! Entry points: `Session::note_login_routine`, `Session::note_login_object`, `Session::note_login_field`.
 
 use crate::Session;
 use crate::hostvalues::SYSTEM_ROW_VERSION;
@@ -28,14 +28,12 @@ use std::collections::BTreeSet;
 pub(crate) struct Met {
     apps: RefCell<BTreeSet<u32>>,
     routines: RefCell<BTreeSet<(usize, usize)>>,
-    tables: RefCell<BTreeSet<u32>>,
 }
 
 impl Met {
     pub(crate) fn clear(&self) {
         self.apps.borrow_mut().clear();
         self.routines.borrow_mut().clear();
-        self.tables.borrow_mut().clear();
     }
 }
 
@@ -60,7 +58,7 @@ impl Session {
         }
     }
 
-    /// The login runs or names `object`.
+    /// The login runs, uses or names `object`.
     #[inline]
     pub(crate) fn note_login_object(&self, object: usize) {
         let touched = &self.events.event_stats.login_touched;
@@ -70,17 +68,7 @@ impl Session {
         }
     }
 
-    /// The login uses or names table `table` (an object index).
-    #[inline]
-    pub(crate) fn note_login_table(&self, table: u32) {
-        let touched = &self.events.event_stats.login_touched;
-        if touched.watched() {
-            self.note_login_object(table as usize);
-            touched.met.tables.borrow_mut().insert(table);
-        }
-    }
-
-    /// AL code makes a FieldRef on field `pos` of `t`.
+    /// AL code makes a FieldRef on field `pos` of `t`, or filters it by a text.
     pub(crate) fn note_login_field(&self, t: &TableDef, pos: usize) {
         let touched = &self.events.event_stats.login_touched;
         if touched.watched() {
@@ -97,11 +85,6 @@ impl Session {
     /// The apps whose code ran in this session's login, or whose tables or fields it met.
     pub fn login_apps(&self) -> BTreeSet<u32> {
         self.events.event_stats.login_touched.met.apps.borrow().clone()
-    }
-
-    /// The tables (object indices) this session's login used.
-    pub fn login_tables(&self) -> BTreeSet<u32> {
-        self.events.event_stats.login_touched.met.tables.borrow().clone()
     }
 }
 

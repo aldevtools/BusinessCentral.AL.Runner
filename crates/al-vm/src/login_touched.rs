@@ -203,8 +203,8 @@ fn builtin_listed(id: BuiltinId) -> bool {
 }
 
 /// Whether the answer of `id`, which is listed, can differ with the values an app adds to an enum or the properties it
-/// changes of a field (caption, table relation). A FieldRef on a field of an enum type is noted where it is made
-/// (`login_routines.rs`).
+/// changes of a field (caption, table relation). A FieldRef and a SetFilter on a field of an enum type are noted where the
+/// field is known (`login_routines.rs`).
 fn names_declared(id: BuiltinId) -> bool {
     let base = id.written_base();
     let (class, _) = base.name().split_once('.').unwrap_or(("", base.name()));
