@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::globaltriggers::GlobalOp;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyText, split_key_text};
@@ -689,7 +690,12 @@ impl Session {
                 let pk = t.primary_key(&rec.borrow().fields);
                 let at = Self::mark_index(rec, &pk)?;
                 match args.first() {
-                    None => Ok(Value::Boolean(at.is_some())),
+                    None => {
+                        if at.is_some() {
+                            self.note_renamed_mark(t.object, &pk)?;
+                        }
+                        Ok(Value::Boolean(at.is_some()))
+                    }
                     // Mark(SetMark) returns the new state
                     // (corpus:"Probe Record View Copy Mark"/Mark_ReturnsTheNewState, Mark_ReturnsTheNewState).
                     Some(v) => {
@@ -2164,12 +2170,7 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
-        let mut rows = Vec::new();
-        let (key, mut after) = (rec.borrow().key, None);
-        while let Some(row) = self.scan(rec, t, true, after.take())? {
-            after = Some(al_data::position(t, key, &row));
-            rows.push(row);
-        }
+        let rows = self.rows_in_order(rec, t, true, true, None)?;
         // A field of the primary key is refused (corpus:"LT DbT Transactions"/ModifyAll_PrimaryKeyField, two rows, names as
         // captions). Over no rows, and for a name that differs from its caption, the text is not pinned.
         if t.keys[0].contains(&pos) {
@@ -2207,6 +2208,14 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
+        let by_row = self.bulk_row_code_declared(rec, RecordOp::ModifyAll, args)?;
+        self.bulk_setup_asked(
+            t,
+            rec,
+            GlobalOp::Modify,
+            run_trigger,
+            by_row || run_trigger && rows.is_empty(),
+        )?;
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
@@ -2322,15 +2331,16 @@ impl Session {
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
         let row_of_al = of_al && run_trigger;
+        let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
         // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
         // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
         let serve = if of_al && self.bulk_modify.is_none() {
-            let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
         } else {
             BulkServe::Main
         };
-        for mut row in rows {
+        let mut bulk = self.bulk_rows(&t, rec, GlobalOp::Modify, rows);
+        while let Some(mut row) = self.next_bulk_row(&t, &mut bulk)? {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {
                 return unsupported("ModifyAll of 00:00:00 into a Time field a row holds as 23:59:59.999 (not probed)");
@@ -2340,21 +2350,18 @@ impl Session {
             // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row. A bulk
             // ModifyAll runs no AL code and copies too: its Modify still writes the buffers' marks.
             crate::blob_copy::own_row_blobs(rec, &mut row);
-            let rolled_read = row.iter().any(crate::sqltime::is_rolled).then(|| {
-                let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
-                (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row))
-            });
+            let rolled_read = (row.iter().any(crate::sqltime::is_rolled))
+                .then(|| (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row)));
             crate::sqltime::read_back(&mut row);
             row[pos] = value.clone();
             let copy = {
                 let r = rec.borrow();
                 RecordState {
-                    row_id: (self.engine.tables[r.table as usize].as_deref())
-                        .and_then(|t| crate::version_entry::held_row(t, &row)),
+                    row_id: crate::version_entry::held_row(&t, &row),
                     fields: row.into(),
                     // The caller's filters and current key stay: the Rec and xRec of the modify events show them (corpus
                     // corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename#'ModifyAll(true) under a filter' `ModifyAll(true) under a filter`, al-runner issue 7408).
-                    filters: r.filters.clone(),
+                    filters: bulk.filters(rec),
                     marks: Vec::new(),
                     marked_only: false,
                     position: None,
@@ -2383,7 +2390,9 @@ impl Session {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
-            let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
+            let r = self.in_bulk_row(&bulk, &copy, |s| {
+                s.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)])
+            });
             self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;
