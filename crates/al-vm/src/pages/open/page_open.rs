@@ -148,32 +148,43 @@ impl Session {
     /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List `[2] []`) and the
     /// filters SetTableView gave, on the blank row (corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card `[0] [Id: 2]`).
     pub(in crate::pages) fn seed_unopened_rec(&mut self, st: &St) {
-        if !self.never_ran_page_var(st) {
-            return;
-        }
-        let (Some(inst), Some(given), view) = ({
-            let s = st.borrow();
-            (s.instance.clone(), s.set_record.clone(), s.set_view)
-        }) else {
+        let Some((rec, given)) = self.unopened_rec_and_given(st) else {
             return;
         };
-        let object = st.borrow().object as usize;
-        let Some(slot) = self.engine.program.objects[object].rec_slot else {
-            return;
-        };
-        let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
-            return;
-        };
-        if rec.borrow().table != given.borrow().table {
-            return;
-        }
         let given = given.borrow();
         let mut rec = rec.borrow_mut();
-        if view {
+        if st.borrow().set_view {
             rec.filters = given.filters.clone();
         } else {
             rec.take_buffer(&given, al_builtins::marks::Transfer::PageRun);
         }
+    }
+
+    /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record and keeps its filters, also
+    /// those the page's own code set (al-runner issue 12825).
+    pub(in crate::pages) fn seed_unopened_row(&mut self, st: &St) {
+        if let Some((rec, given)) = self.unopened_rec_and_given(st) {
+            rec.borrow_mut()
+                .take_buffer(&given.borrow(), al_builtins::marks::Transfer::PageRun);
+            st.borrow_mut().row_after_view = true;
+        }
+    }
+
+    /// The Rec of a Page variable that never ran and the record it holds for the run, where both are of one table.
+    fn unopened_rec_and_given(&mut self, st: &St) -> Option<(Rec, Rec)> {
+        if !self.never_ran_page_var(st) {
+            return None;
+        }
+        let (inst, given, object) = {
+            let s = st.borrow();
+            (s.instance.clone()?, s.set_record.clone()?, s.object as usize)
+        };
+        let slot = self.engine.program.objects[object].rec_slot?;
+        let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
+            return None;
+        };
+        let same = rec.borrow().table == given.borrow().table;
+        same.then_some((rec, given))
     }
 
     /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
