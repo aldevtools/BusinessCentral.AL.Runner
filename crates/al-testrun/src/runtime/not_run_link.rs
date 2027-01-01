@@ -62,7 +62,8 @@
 use super::blocked::tables_touched;
 use super::run::Carried;
 use super::written::{
-    ReachFacts, ReachIndex, call_reach_facts, reach_facts, state, union_reach_facts_without_database_events,
+    ReachFacts, ReachIndex, call_reach_facts, reach_facts, reach_with_related_rows, state,
+    union_reach_facts_without_database_events,
 };
 use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_sema::lower::Lowered;
@@ -149,7 +150,7 @@ fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) 
         engine.derived(|| {
             let mut roots = crate::install::company_open_subscribers(lowered, &engine.events, |_| true);
             roots.extend(crate::login::after_login_subscribers(lowered, &engine.events).iter());
-            let open = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[]);
+            let open = reach_with_related_rows(&engine.events, lowered, &index, &roots, true);
             OpenChanges {
                 tables: writes_bounded(&open).then(|| index.changed_tables(lowered, &open)),
                 storage: match leaves_unfollowed(&open) {
@@ -170,7 +171,9 @@ fn leaves_unfollowed(f: &ReachFacts) -> bool {
 /// static reach (tests, handler functions, OnRun, with the subscribers of the database events when it writes a table) can
 /// change, both when a part of that reach is not known or not followed (`state::MAY_LEAVE`).
 pub(super) fn changeable_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> StorageKinds {
-    storage_changeable(engine, lowered, &super::discovery::unit_facts(engine, lowered, oi))
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let reach = reach_with_related_rows(&engine.events, lowered, &index, &link_roots(lowered, oi, false), true);
+    storage_changeable(engine, lowered, &reach)
 }
 
 /// [`changeable_storage`] of reach `f`, with the stores it only reads that a company open can change ([`open_changes`]).
@@ -298,7 +301,7 @@ fn asks_all_off(
         && take_hit_bits() == HitBits::EMPTY
 }
 
-/// The own reach (without the database events) of a codeunit that ran in `session` from `roots`, when that is all it can
+/// `own`, the own reach (without the database events) of a codeunit that ran in `session`, when that is all it can
 /// leave: `known` accepts the reach, the run changed no other table since `changes_from` than the Test Runner's tables
 /// al-runner writes for its runner codeunit `runner` (`suite_rows::tables_of_runner`), and a session from `scratch` (the
 /// codeunit's start state) answers that none of its writes raises a `Global Triggers` event ([`asks_all_off`]). Else
@@ -311,13 +314,12 @@ fn asks_all_off(
 pub(super) fn own_reach_that_bounds(
     session: &mut al_vm::Session,
     (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
-    roots: Vec<(usize, usize)>,
+    mut own: ReachFacts,
     known: fn(&ReachFacts, &Lowered) -> bool,
     (changes_from, runner): (u64, Option<usize>),
     scratch: impl FnOnce() -> Option<AtStart>,
 ) -> Option<ReachFacts> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let mut own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     if !known(&own, lowered) {
         return None;
     }
@@ -343,17 +345,21 @@ pub(super) fn own_reach_that_bounds(
 
 /// What a codeunit under Disabled isolation that ran in part can leave otherwise than BC's run of it did: its full static
 /// reach when that is bounded and changes no other state, else what `own` measured of its own reach ([`own_reach_that_bounds`]), and
-/// `true` with it; without that the full reach.
+/// `true` with it; without that the full reach. Both with the subscribers of the related rows of a Rename
+/// ([`reach_with_related_rows`]): the answer only takes off what the codeunit may have changed.
 pub(super) fn partial_reach(
     (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
     oi: usize,
-    own: impl FnOnce(Vec<(usize, usize)>, fn(&ReachFacts, &Lowered) -> bool) -> Option<ReachFacts>,
+    own: impl FnOnce(ReachFacts, fn(&ReachFacts, &Lowered) -> bool) -> Option<ReachFacts>,
 ) -> (ReachFacts, bool) {
-    let full = super::discovery::unit_facts(engine, lowered, oi);
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots = link_roots(lowered, oi, false);
+    let reach = |database_events| reach_with_related_rows(&engine.events, lowered, &index, &roots, database_events);
+    let full = reach(true);
     if writes_bounded(&full) && full.state_writes & state::MAY_LEAVE == 0 {
         return (full, false);
     }
-    match own(link_roots(lowered, oi, false), own_reach_followed) {
+    match own(reach(false), own_reach_followed) {
         Some(own) => (own, true),
         None => (full, false),
     }
@@ -375,8 +381,10 @@ pub(crate) fn note_stopped(
         return;
     }
     let roots = link_roots(lowered, oi, onrun_only);
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let ran = (changes_from, runner);
-    if let Some(own) = own_reach_that_bounds(session, (engine, lowered), roots, own_reach_known, ran, scratch) {
+    if let Some(own) = own_reach_that_bounds(session, (engine, lowered), own, own_reach_known, ran, scratch) {
         let own = OwnWrites {
             onrun_only,
             storage: storage_changed(&own),

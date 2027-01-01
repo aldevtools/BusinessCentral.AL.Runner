@@ -1759,12 +1759,12 @@ fn carry_disabled(
     let mut unbounded = false;
     let partial = unfinished.is_some() || after_refused.is_some();
     // A test runner's own triggers are not in the own reach: it keeps the full one.
-    let own = |roots, known: fn(&_, &_) -> bool| match runner_disabled {
+    let own = |own_reach, known: fn(&_, &_) -> bool| match runner_disabled {
         true => None,
         false => super::not_run_link::own_reach_that_bounds(
             session,
             (engine, lowered),
-            roots,
+            own_reach,
             known,
             (changes_from, al_runner),
             at_start,
@@ -1772,8 +1772,13 @@ fn carry_disabled(
     };
     let reach = partial.then(|| super::not_run_link::partial_reach((engine, lowered), object, own));
     if let Some((reach, measured)) = &reach {
-        if *measured {
+        // The tables the codeunit names bound what it left, unless a routine may write one it does not name: then the
+        // measured reach does, when there is one.
+        let unnamed = |r| super::not_run_link::writes_unbounded(engine, lowered, object, r);
+        unbounded = unfinished.is_some() && routines.clone().any(unnamed);
+        if unbounded && *measured {
             tables.extend(&reach.writes);
+            unbounded = false;
         }
         let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
@@ -1781,8 +1786,6 @@ fn carry_disabled(
         for r in routines.clone() {
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
-            unbounded |=
-                !measured && unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the

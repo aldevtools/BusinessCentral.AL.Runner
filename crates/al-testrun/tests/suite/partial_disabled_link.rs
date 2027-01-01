@@ -597,9 +597,9 @@ table 51855 "No Audit" { fields { field(1; K; Integer) { } } keys { key(PK; K) {
 codeunit 51850 "Row Subscribers"
 {
     [EventSubscriber(ObjectType::Table, Database::"Key Child", 'OnAfterRenameEvent', '', false, false)]
-    local procedure Key(var Rec: Record "Key Child") var A: Record "Key Audit"; begin if A.Insert() then; end;
+    local procedure OnKeyChild(var Rec: Record "Key Child"; var xRec: Record "Key Child"; RunTrigger: Boolean) var A: Record "Key Audit"; begin if A.Insert() then; end;
     [EventSubscriber(ObjectType::Table, Database::"Field Child", 'OnAfterModifyEvent', '', false, false)]
-    local procedure Field(var Rec: Record "Field Child") var A: Record "Field Audit"; begin if A.Insert() then; end;
+    local procedure OnFieldChild(var Rec: Record "Field Child"; var xRec: Record "Field Child"; RunTrigger: Boolean) var A: Record "Field Audit"; begin if A.Insert() then; end;
 }
 {objects}
 codeunit 51806 "Partial Renamer"
