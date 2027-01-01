@@ -66,7 +66,7 @@ report 78920 "FFN Region Report"
         case Case_ of
             1:
                 // Under a region the field keeps main's answer, which is wrong in the separators: runner issue 13001.
-                Error('%1|%2|%3', Format(R.MinOnly), StrSubstNo('%1', R.MinOnly), Format(R.Wide));
+                Error(Format(R.MinOnly) + '|' + Format(R.Wide));
             4:
                 Error('%1', Format(R.MinOnly, 14));
             2:
