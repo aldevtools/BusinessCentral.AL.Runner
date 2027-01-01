@@ -49,10 +49,10 @@ pub(crate) fn quote_value_shape(field: &ir::Field, pos: usize, c: &ir::RelationC
     normal(field) && matches!(&field.relation_runtime[..], [a] if a.conditions.len() == 1) && c.field == pos
 }
 
-/// A record of the session's company that was never read or inserted and is not temporary: the only state the cells of
+/// A record with no ChangeCompany that was never read or inserted and is not temporary: the only state the cells of
 /// assumption relation-where-self-code use.
 fn fresh_own_company_record(r: &RecordState) -> bool {
-    !r.temporary && r.company.is_none() && r.row_origin.is_none() && r.position.is_none()
+    !r.temporary && r.company.is_none() && !r.change_company_called && r.row_origin.is_none() && r.position.is_none()
 }
 
 /// A stored field: neither new reading is measured on a FlowField or a FlowFilter.
@@ -843,9 +843,9 @@ impl Session {
                     && !filter
                     && other.conditions.is_empty()
                     && matches!(&first.conditions[..], [c] if if c.filter {
-                        c.field == pos
+                        c.field == pos && own_field_shape(field, pos, &t.fields[pos].ty)
                     } else {
-                        c.field != pos && matches!(t.fields[c.field].ty, RtType::Code(_))
+                        c.field != pos && normal(&schema.fields[c.field]) && matches!(t.fields[c.field].ty, RtType::Code(_))
                     })
                     && first.field == other.field
                     && first.wheres.as_ref().is_some_and(Vec::is_empty)

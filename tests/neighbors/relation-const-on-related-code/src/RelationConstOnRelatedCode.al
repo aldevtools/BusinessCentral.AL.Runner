@@ -35,6 +35,7 @@ table 77322 "NB RC Source"
         field(10; ThreeArms; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target".Code else if (Kind = const('B')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
         field(11; TempTarget; Code[20]) { TableRelation = "NB RC Temp Target".Code where(Code = const('ZZZ')); }
         field(12; OptionElse; Code[20]) { TableRelation = if (Sort = const(B)) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
+        field(13; OwnFilterElse; Code[20]) { TableRelation = if (OwnFilterElse = filter('AAA|BBB')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
         field(9; TwoKey; Code[20]) { TableRelation = "NB RC Pair".Code where(Code = const('ZZZ'), Loc = const('L')); }
     }
     keys { key(PK; PK) { } }
@@ -82,6 +83,15 @@ codeunit 77323 "NB RC Tests"
         Source.ChangeCompany('Other');
         asserterror Source.Validate(PlainConst, 'NOPE');
         Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure OwnFilterElse_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(OwnFilterElse, 'NOPE');
+        Expect('DB:PrimRecordNotFound');
     end;
 
     [Test]
