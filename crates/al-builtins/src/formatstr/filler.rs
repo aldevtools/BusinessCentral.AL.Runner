@@ -45,8 +45,9 @@ fn of_number(pieces: &Pieces, i: usize) -> Option<char> {
     found
 }
 
-/// `part`, the text of the number element at `i` with its default padding, padded with the element's filler.
-pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric) -> String {
+/// `part`, the text of the number element at `i` with its default padding, padded with the element's filler. `differs` is
+/// set where that is not the pinned reading; the caller passes it to [`mark`] when the whole string has a text.
+pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric, differs: &mut bool) -> String {
     let Some((name, _)) = pieces[i].1.split_once(',') else {
         return part;
     };
@@ -72,10 +73,16 @@ pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric) -> St
         ),
         _ => part,
     };
-    if out != pinned {
+    *differs |= out != pinned;
+    out
+}
+
+/// Marks the format when a number element `differs` from the pinned reading. A string that raises later has no text, and
+/// its error is not marked.
+pub(super) fn mark(differs: bool) {
+    if differs {
         assume(Assumption::FormatFillerElement);
     }
-    out
 }
 
 /// The last filler anywhere behind the element at `i`.

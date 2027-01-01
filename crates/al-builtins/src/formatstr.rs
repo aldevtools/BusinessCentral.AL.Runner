@@ -404,7 +404,7 @@ fn format_pieces(
             e
         }
     })?;
-    let mut out = String::new();
+    let (mut out, mut differs) = (String::new(), false);
     let temporal = matches!(v, Value::Date(..) | Value::Time(_) | Value::DateTime(_));
     // `<Filler Character,0>` right after a code: on a Time it pads `<Hours24,2>` and `<Hours12,2>` with zeros instead of
     // blanks (corpus:"LT DtT Format"/QR_Time_Format_StampStrings `t1`, `t4`, `t5`, `z1`, `z4`, `z5`); after the other
@@ -490,13 +490,14 @@ fn format_pieces(
                 }
             })?;
             out.push_str(&match &numeric {
-                Some(n) => filler::number(part, &pieces, i, n),
+                Some(n) => filler::number(part, &pieces, i, n, &mut differs),
                 None => part,
             });
         } else {
             out.push_str(text);
         }
     }
+    filler::mark(differs);
     // A result longer than the length is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation `date len 5 custom`;
     // a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
     // (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
