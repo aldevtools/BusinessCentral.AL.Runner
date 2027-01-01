@@ -30,7 +30,7 @@ pub(super) fn onrun_left(
         unfinished: None,
         unknown: Default::default(),
         unnamed: Default::default(),
-        may_write: Default::default(),
+        uncertain: Default::default(),
         storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
@@ -88,7 +88,7 @@ fn left_after_tests(
                 unfinished: None,
                 unknown: Default::default(),
                 unnamed: Default::default(),
-                may_write: Default::default(),
+                uncertain: Default::default(),
                 storage_why: None,
                 storage: Default::default(),
                 unpinned: Default::default(),

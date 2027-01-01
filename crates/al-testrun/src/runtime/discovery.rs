@@ -32,7 +32,7 @@
 //! `run_pass`, `refuse_after_pass`.
 
 use super::blocked::tables_touched;
-use super::carry_after::Unnamed;
+use super::carry_after::{Unnamed, uncertain::Uncertain};
 use super::chain_walk::Link;
 use super::run::Carried;
 use super::written::{ReachFacts, ReachIndex, reach_facts};
@@ -419,7 +419,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.tables.clear();
     left.unknown.clear();
     left.unnamed = Unnamed::default();
-    left.may_write = Unnamed::default();
+    left.uncertain = Default::default();
     left.as_started = false;
     if !left.storage.is_empty() {
         left.unpinned = left.storage.clone();
@@ -545,7 +545,10 @@ pub(super) fn run_pass(
         },
         tables,
         unnamed: Unnamed::any_if(unbounded),
-        may_write: Unnamed::any_if(unfinished.is_some()),
+        uncertain: match unfinished {
+            Some(_) => Uncertain::all(),
+            None => Uncertain::default(),
+        },
         storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,
         storage,
@@ -596,7 +599,7 @@ pub(super) fn not_known(why: &str) -> Carried {
     Carried {
         unfinished: Some(why.clone()),
         unnamed: Unnamed::Any,
-        may_write: Unnamed::Any,
+        uncertain: Uncertain::all(),
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
         changeable: al_vm::StorageKinds::ALL,

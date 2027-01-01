@@ -22,8 +22,9 @@ use super::run::Carried;
 use super::*;
 use std::collections::BTreeSet;
 pub(crate) use unnamed::Unnamed;
-use unnamed::{not_for_the_ask, unknown_tables};
+use unnamed::unknown_tables;
 
+pub(super) mod uncertain;
 mod unnamed;
 
 /// What a carry left, for `Unit::leak`.
@@ -33,18 +34,8 @@ pub(super) struct Left {
     pub(super) tables: BTreeSet<u32>,
     /// What of it is not known: a test that reads it is refused ([`After::refused`]).
     pub(super) unknown: al_vm::started_open::UnknownState,
-    /// The tables the trigger setup ask of this run may not read ([`not_for_the_ask`]).
-    pub(super) not_for_the_ask: Unnamed,
-}
-
-impl Left {
-    /// [`Left::not_for_the_ask`] by number, among the tables of `lowered`.
-    pub(super) fn not_for_the_ask(&self, lowered: &Lowered) -> BTreeSet<u32> {
-        match &self.not_for_the_ask {
-            Unnamed::Only(tables) => tables.clone(),
-            Unnamed::Any => (0..lowered.program.objects.len() as u32).collect(),
-        }
-    }
+    /// What can differ from BC when a chain link starts (`uncertain.rs`).
+    pub(super) before: uncertain::Before,
 }
 
 pub(super) type Leak = Option<Arc<Left>>;
@@ -279,7 +270,6 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     left.unknown.extend(before.unknown.iter().copied());
     left.tables.extend(before.tables.iter().copied());
     left.unnamed.merge(&before.unnamed);
-    left.may_write.merge(&before.may_write);
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
@@ -350,17 +340,26 @@ pub(super) fn widen_changed(changeable: al_vm::StorageKinds, mut set: al_vm::Sto
 
 /// What `carry` left, for `Unit::leak`.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
-    carry.map(|c| {
-        let unknown = al_vm::started_open::UnknownState {
+    carry.map(|c| Arc::new(left_by(c)))
+}
+
+/// [`leak`] of a chain link, which the codeunits `earlier` come before in its session.
+pub(super) fn leak_to_link(carry: Option<&Carried>, earlier: Vec<usize>) -> Arc<Left> {
+    Arc::new(Left {
+        before: uncertain::Before::new(carry, earlier),
+        ..carry.map(left_by).unwrap_or_default()
+    })
+}
+
+fn left_by(c: &Carried) -> Left {
+    Left {
+        tables: c.tables.clone(),
+        unknown: al_vm::started_open::UnknownState {
             tables: unknown_tables(c),
             storage: c.unpinned.clone(),
-        };
-        Arc::new(Left {
-            tables: c.tables.clone(),
-            unknown,
-            not_for_the_ask: not_for_the_ask(c),
-        })
-    })
+        },
+        before: Default::default(),
+    }
 }
 
 /// The tables of `left` the run of a codeunit watches. The sessions its tests start must not read, when they open their company,

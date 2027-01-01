@@ -7,15 +7,13 @@
 //! reach names refuses no reader, unless a link changed it. [`unknown_tables`] picks from `Carried::tables`, which makes
 //! the rule hold for every measured reach.
 //!
-//! The `Global Triggers` setup ask of a later partial codeunit is no reader: main has none, and its answer takes tables off.
-//! It counts only when it read no table that BC's run of an earlier link can have written otherwise, in the carry or not
-//! ([`not_for_the_ask`], `Carried::may_write`).
+//! The `Global Triggers` setup ask of a later partial codeunit is no reader: `uncertain.rs` owns what it may not read.
 
 use super::super::run::Carried;
 use std::collections::BTreeSet;
 
 /// What the links of a carry that did not run as BC's run of them may have written: beside the tables they name
-/// (`Carried::unnamed`), or in all (`Carried::may_write`).
+/// (`Carried::unnamed`), or in all (`Carried::uncertain`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Unnamed {
     /// These tables and no other. Empty in `Carried::unnamed`: the named tables bound what was left.
@@ -59,13 +57,6 @@ pub(super) fn unknown_tables(carry: &Carried) -> BTreeSet<u32> {
         Unnamed::Only(written) => carry.unknown.contains(t) || written.contains(t),
     };
     carry.tables.iter().copied().filter(unknown).collect()
-}
-
-/// The tables the trigger setup ask of a codeunit after `carry` may not read (`run.rs` `Start::scratch`).
-pub(super) fn not_for_the_ask(carry: &Carried) -> Unnamed {
-    let mut tables = Unnamed::Only(unknown_tables(carry));
-    tables.merge(&carry.may_write);
-    tables
 }
 
 #[cfg(test)]
@@ -133,13 +124,7 @@ mod tests {
     /// it: an OnRun's writes after the pass are taken back, so no later link writes a table the pass left known.
     #[test]
     fn after_a_discovery_pass_that_did_not_end_the_ask_may_read_no_table() {
-        let mut whole = carry(&BTreeSet::from([1]), Unnamed::default());
-        assert_eq!(not_for_the_ask(&whole), Unnamed::Only(BTreeSet::new()));
-        follow(
-            &mut whole,
-            &super::super::super::discovery::not_known("a panic"),
-            Ran::Known,
-        );
-        assert_eq!(not_for_the_ask(&whole), Unnamed::Any);
+        let pass = super::super::super::discovery::not_known("a panic");
+        assert_eq!(pass.uncertain.tables, Unnamed::Any);
     }
 }

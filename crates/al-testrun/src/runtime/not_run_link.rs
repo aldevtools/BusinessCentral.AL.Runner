@@ -61,6 +61,7 @@
 
 use super::blocked::tables_touched;
 use super::carry_after::Unnamed;
+use super::carry_after::uncertain::Uncertain;
 use super::run::Carried;
 use super::written::{
     ReachFacts, ReachIndex, call_reach_facts, reach_facts, reach_with_related_rows, state,
@@ -202,9 +203,9 @@ pub(super) fn tables_changeable(
     Some(tables)
 }
 
-/// The tables BC's run of the whole codeunit `oi` may write on any branch (`Carried::may_write`): those of its full reach,
-/// with the subscribers of the related rows of a Rename.
-pub(super) fn may_write(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Unnamed {
+/// What BC's run of the whole codeunit `oi` may write on any branch (`carry_after/uncertain.rs`): its full reach, with the
+/// subscribers of the related rows of a Rename.
+pub(super) fn may_write(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Uncertain {
     roots_may_write(engine, lowered, &link_roots(lowered, oi, false), true)
 }
 
@@ -214,10 +215,29 @@ fn roots_may_write(
     lowered: &Lowered,
     roots: &[(usize, usize)],
     database_events: bool,
-) -> Unnamed {
+) -> Uncertain {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let f = reach_with_related_rows(&engine.events, lowered, &index, roots, database_events);
-    Unnamed::bounded_by(tables_changeable(engine, lowered, &f))
+    Uncertain {
+        tables: Unnamed::bounded_by(tables_changeable(engine, lowered, &f)),
+        storage: storage_changeable(engine, lowered, &f),
+    }
+}
+
+/// The SingleInstance globals the codeunits `earlier` can write (`carry_after/uncertain.rs`), or any (`None`) when a part of
+/// their reach is not known.
+pub(super) fn singles_written(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    earlier: &[usize],
+) -> Option<BTreeSet<al_vm::single_track::GlobalKey>> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots: Vec<_> = (earlier.iter())
+        .flat_map(|&oi| link_roots(lowered, oi, false))
+        .collect();
+    let f = reach_with_related_rows(&engine.events, lowered, &index, &roots, true);
+    let single = |g: &(usize, usize)| object_facts(lowered, g.0).single_instance;
+    (f.unknown.is_none()).then(|| f.globals_written.into_iter().filter(single).collect())
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
@@ -288,6 +308,9 @@ pub(super) struct AtStart {
     pub watched: BTreeSet<u32>,
     /// The SingleInstance codeunits whose instances an earlier codeunit handed on: `session` does not hold them.
     pub moved: BTreeSet<usize>,
+    /// What is uncertain there, for the SingleInstance globals an earlier codeunit can have written. `None` for a codeunit
+    /// that stopped before its tests: main asks for it without this.
+    pub before: super::carry_after::Leak,
 }
 
 /// Asks scratch session `s` the `Global Triggers` setup of each table that `own` writes: `true` when every write of them
@@ -300,7 +323,9 @@ fn asks_all_off(
         session: s,
         watched,
         moved,
+        before,
     }: &mut AtStart,
+    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
     tables: &BTreeSet<u32>,
     held: &BTreeSet<al_vm::single_track::GlobalKey>,
 ) -> bool {
@@ -316,7 +341,10 @@ fn asks_all_off(
         && s.store_mut().watch_hits().is_empty()
         && s.store_mut().watch_again().is_empty()
         && !s.transaction_type_used()
-        && (s.single_out()).is_some_and(|o| !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0)))
+        && (s.single_out()).is_some_and(|o| {
+            !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0))
+                && !(before.as_ref()).is_some_and(|l| l.before.may_hold(engine, lowered, o.observed.keys()))
+        })
         && take_hit_bits() == HitBits::EMPTY
 }
 
@@ -354,7 +382,7 @@ pub(super) fn own_reach_that_bounds(
     let kept = take_hit_bits();
     let quiet = scratch().is_some_and(|mut at| {
         at.watched.extend(opened);
-        asks_all_off(&mut at, &own.writes, &held)
+        asks_all_off(&mut at, (engine, lowered), &own.writes, &held)
     });
     take_hit_bits();
     add_hit_bits(kept);
@@ -466,7 +494,7 @@ pub(super) fn not_run_link(
         .and_then(|s| s.own.as_ref())
         .filter(|s| s.onrun_only == onrun_only);
     // No database event counts when its own reach was measured.
-    let may_write = roots_may_write(engine, lowered, &roots, own.is_none());
+    let uncertain = roots_may_write(engine, lowered, &roots, own.is_none());
     let own = own.map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
     // name is not (`Carried::unnamed`).
@@ -501,7 +529,7 @@ pub(super) fn not_run_link(
     }
     if tables.is_empty() && changed.is_empty() {
         return Carried {
-            may_write,
+            uncertain,
             ..Carried::nothing()
         };
     }
@@ -527,7 +555,7 @@ pub(super) fn not_run_link(
         unknown: tables.clone(),
         tables,
         unnamed: Unnamed::any_if(unbounded),
-        may_write,
+        uncertain,
         unfinished: Some(reason.clone()),
         unpinned: left.clone(),
         storage_why: (!left.is_empty()).then_some(reason),

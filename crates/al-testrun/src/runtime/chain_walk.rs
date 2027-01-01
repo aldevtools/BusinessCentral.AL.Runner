@@ -17,7 +17,7 @@
 //! link or a member with a test refused mid-run starts fresh); `ChainReport::singles_kept` and `singles_read_carried`
 //! count for `--timings`.
 
-use super::carry_after::{After, Ran, Unnamed};
+use super::carry_after::{After, Ran, uncertain};
 use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
@@ -152,6 +152,14 @@ impl ChainWalk<'_> {
         if keep {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = Some(None));
         }
+        // The links that run no codeunit of `units` alone, for [`ChainWalk::earlier`].
+        let unrun: Vec<(usize, u32, Option<usize>)> = (chain.iter())
+            .filter_map(|(si, _, id, link)| match link {
+                Link::Run(_) => None,
+                Link::Refused(oi, _) => Some((*si, *id, Some(*oi))),
+                Link::Discovery(_) => Some((*si, 0, None)),
+            })
+            .collect();
         for (si, leg, id, link) in chain {
             if keep {
                 singles.enter(match &link {
@@ -187,6 +195,9 @@ impl ChainWalk<'_> {
                 Link::Discovery(p) => units[p.unit].oi,
             };
             let discovery = matches!(link, Link::Discovery(_));
+            // Whether it ran to a result and read nothing that can differ from BC (`carry_after/uncertain.rs`). A discovery
+            // pass that did not says so itself.
+            let mut unread = discovery;
             // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
             let mut called_sequences = false;
             let mut left = match link {
@@ -196,7 +207,9 @@ impl ChainWalk<'_> {
                         None => self.baseline,
                     };
                     let mut u = units[k].clone();
-                    u.leak = super::carry_after::leak(before.map(|(_, _, _, c)| c));
+                    let carry = before.map(|(_, _, _, c)| c);
+                    let given = super::carry_after::leak_to_link(carry, self.earlier(&u, &unrun));
+                    u.leak = Some(given.clone());
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
                     // `--explain` names where a test of the chain failed too (al-runner issue 6924).
@@ -274,6 +287,7 @@ impl ChainWalk<'_> {
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
                     }
+                    unread = given.before.unread(engine, lowered, &r);
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
                     }
@@ -314,6 +328,8 @@ impl ChainWalk<'_> {
             if before.is_none() && left.baseline.is_none() {
                 left.baseline = self.baseline.cloned();
             }
+            // Before `follow`, which makes every link after a partial one partial.
+            let partial = left.partial();
             if let Some((_, _, _, b)) = before {
                 // The stores BC's run of it may have changed otherwise, when it is not a known run or read what a link after a
                 // refused step left: both when it runs code that the reach of `link_oi` does not name.
@@ -327,13 +343,6 @@ impl ChainWalk<'_> {
                 if left.partial() || b.partial() {
                     left.changeable |= can_change;
                 }
-                // The same for the tables; a partial link named its own where it was made.
-                if !(left.partial() || known_run && !read_flagged) {
-                    left.may_write.merge(&match discovery || self.runner_code(si) {
-                        true => Unnamed::Any,
-                        false => super::not_run_link::may_write(engine, lowered, link_oi),
-                    });
-                }
                 let ran = match known_run {
                     true => Ran::Known,
                     false => Ran::NotKnown {
@@ -345,6 +354,12 @@ impl ChainWalk<'_> {
                 };
                 super::carry_after::follow(&mut left, b, ran);
             }
+            let known = partial || unread && (before.is_none() || known_run && !read_flagged);
+            let earlier = before.map(|(_, _, _, b)| b.uncertain.clone()).unwrap_or_default();
+            uncertain::after_link(&mut left, &earlier, known, || match discovery || self.runner_code(si) {
+                true => uncertain::Uncertain::all(),
+                false => super::not_run_link::may_write(engine, lowered, link_oi),
+            });
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));
             // The sequential walk needs only the last: each carries the tables and flags of the ones before it.
@@ -356,6 +371,20 @@ impl ChainWalk<'_> {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = None);
         }
         carried
+    }
+
+    /// The codeunits whose code BC can run before unit `u` in its session, in the chain or not: those of its suite with a
+    /// lower id, every one of the other hub leg (the order of the legs is not used), and every one after a discovery pass,
+    /// which ran their OnRun triggers. `unrun`: suite, id and codeunit of the refused links, and the passes (no codeunit).
+    fn earlier(&self, u: &Unit, unrun: &[(usize, u32, Option<usize>)]) -> Vec<usize> {
+        let unrun = || unrun.iter().filter(|(si, _, _)| *si == u.si);
+        let pass = unrun().any(|(_, _, oi)| oi.is_none());
+        let run = (self.units.iter())
+            .filter(|o| o.si == u.si && o.oi != u.oi)
+            .filter(|o| pass || o.hub_leg != u.hub_leg || o.id < u.id)
+            .map(|o| o.oi);
+        let refused = unrun().filter(|(_, id, _)| !u.hub_leg || *id < u.id);
+        run.chain(refused.filter_map(|(_, _, oi)| *oi)).collect()
     }
 
     /// Whether the codeunits of suite `si` run through a test runner codeunit other than the TestRunnerHub (`Unit::runner`, or
