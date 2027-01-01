@@ -1,0 +1,86 @@
+//! Refusals, marks and the strings a neighbor app cannot show (the values: tests/neighbors/format-filler-option-number).
+
+use crate::assumptions::{Assumption, take_hits};
+use crate::format::day_from_civil;
+use crate::native::Signal;
+use crate::native::tests::{call, t};
+use crate::value::Value;
+
+/// The text, and whether it rests on `format-filler-element`.
+fn fmt(v: &Value, template: &str) -> (Result<String, Signal>, bool) {
+    take_hits();
+    let r = call("System.Format#2", vec![v.clone(), Value::Integer(0), t(template)]).map(|v| match v {
+        Value::Text(s) => s.as_str().to_string(),
+        other => panic!("{template}: {other:?}"),
+    });
+    (r, take_hits().contains(&Assumption::FormatFillerElement))
+}
+
+fn date() -> Value {
+    Value::Date(day_from_civil(2016, 3, 5), false)
+}
+
+fn time() -> Value {
+    Value::Time(((9 * 60 + 5) * 60 + 7) * 1000 + 1)
+}
+
+/// A string main read right stays a clean pass; a string whose answer changed is marked.
+#[test]
+fn only_a_changed_answer_is_marked() {
+    let d = Value::Decimal(rust_decimal::Decimal::new(12301, 2));
+    for (v, template, expected, marked) in [
+        (&d, "<Sign><Integer,6><Filler Character,0>", "000123", false),
+        (&d, "<Filler Character,#><Integer,6>", "   123", false),
+        (
+            &d,
+            "<Integer,6><Filler Character,0><Filler Character,*>|",
+            "***123|",
+            false,
+        ),
+        (
+            &d,
+            "<Integer,6><Filler Character,0><Decimals,4><Filler Character,0>",
+            "000123.010",
+            false,
+        ),
+        (&d, "<Integer,2><Filler Character,*>|<Sign>|", "**||", false),
+        (&d, "<Integer,6>|<Filler Character,*>|", "   123||", true),
+        (&d, "<Sign,2><Filler Character,0><Integer,5>", "00  123", true),
+        (&d, "<Decimals,5><Filler Character,*>", ".01**", true),
+        (&date(), "<Day,4><Filler Character,0>", "0005", false),
+        (&date(), "<Day,4><Filler Character,*>", "***5", true),
+        (&time(), "<Hours24,2><Filler Character,0>", "09", false),
+        (&time(), "<Hours24,4><Filler Character,*>", "***9", true),
+    ] {
+        let (r, hit) = fmt(v, template);
+        assert_eq!(r.unwrap(), expected, "{template}");
+        assert_eq!(hit, marked, "{template}");
+    }
+}
+
+/// Shapes without a cell keep the refusal: a DateTime, 0T, other elements, two fillers in a row, a text longer than its width.
+#[test]
+fn unmeasured_dates_and_times_are_refused() {
+    let dt = Value::DateTime(i64::from(day_from_civil(2016, 3, 5) - 1) * 86_400_000 + 32_707_001);
+    for (v, template) in [
+        (&dt, "<Day,4><Filler Character,*>"),
+        (&Value::Time(0), "<Hours24,4><Filler Character,*>"),
+        (&date(), "<Year,4><Filler Character,*>"),
+        (&date(), "<Day,4><Filler Character,#><Filler Character,*>"),
+        (&date(), "<Month Text,3><Filler Character,*>"),
+        (&time(), "<Seconds,4><Filler Character,*>"),
+    ] {
+        let (r, hit) = fmt(v, template);
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{template}: {r:?}");
+        assert!(!hit, "{template}");
+    }
+}
+
+/// A `<Precision,..>` in the string: `<Decimals,N>` keeps its zeros.
+#[test]
+fn decimals_beside_a_precision_keep_their_zeros() {
+    let d = Value::Decimal(rust_decimal::Decimal::new(12301, 2));
+    let (r, hit) = fmt(&d, "<Integer><Precision,2:2><Decimals,5><Filler Character,*>");
+    assert_eq!(r.unwrap(), "123.0100");
+    assert!(!hit);
+}

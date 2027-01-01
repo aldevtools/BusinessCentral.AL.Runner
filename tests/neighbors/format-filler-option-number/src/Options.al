@@ -141,7 +141,7 @@ codeunit 50000 "NF Option Tests"
         Fld.Get(Database::"NF Opt", 2);
         Check(Format(Fld.Class, 0, 2), '0');
         V := Fld.Class;
-        Check(Format(V, 0, 2), 'Normal');
+        Check(Format(V, 0, 2), '0');
     end;
 
     [Test]

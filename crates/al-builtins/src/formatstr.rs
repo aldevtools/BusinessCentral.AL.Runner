@@ -13,6 +13,7 @@
 
 mod comma_point;
 mod field_places;
+mod filler;
 pub(crate) mod region;
 mod second_dec;
 mod separators;
@@ -33,8 +34,6 @@ pub const INVALID_FORMAT_MARK: &str = "\u{1}invalid-format:";
 /// What the codes that come after a number's digits need to know from the whole string.
 struct Numeric {
     value: Decimal,
-    /// The character `<Integer,N>` pads with (`<Filler Character,C>` anywhere in the string).
-    filler: char,
     /// The decimals `<Decimals>` shows at least: the minimum places of a Decimal field (`format_with_field_places`), else 0.
     min_decimals: u32,
     /// `<Precision,A:B>`: at least A and at most B decimals.
@@ -428,6 +427,15 @@ fn format_pieces(
         {
             continue;
         }
+        if is_code && temporal {
+            if filler::is_silent(v, &pieces, i) {
+                continue;
+            }
+            if let Some(part) = filler::moment(v, &pieces, i, |name| code(v, name, None, ctx)) {
+                out.push_str(&part.map_err(|e| format!("format string `{template}`: {e}"))?);
+                continue;
+            }
+        }
         if is_code && temporal && text == "Filler Character,0" {
             let at_start = i == 1 && pieces[0].1.is_empty();
             let after_code = i >= 2 && pieces[i - 1].1.is_empty() && pieces[i - 2].0;
@@ -472,7 +480,7 @@ fn format_pieces(
             continue;
         }
         if is_code {
-            out.push_str(&code(v, text, numeric.as_ref(), ctx).map_err(|e| {
+            let part = code(v, text, numeric.as_ref(), ctx).map_err(|e| {
                 if e == INVALID_FORMAT_MARK {
                     format!("{INVALID_FORMAT_MARK}{template}")
                 } else if e.starts_with(RAISE_MARK) {
@@ -480,7 +488,11 @@ fn format_pieces(
                 } else {
                     format!("format string `{template}`: {e}")
                 }
-            })?);
+            })?;
+            out.push_str(&match &numeric {
+                Some(n) => filler::number(part, &pieces, i, n),
+                None => part,
+            });
         } else {
             out.push_str(text);
         }
@@ -729,7 +741,6 @@ fn numeric_of(
     };
     let mut n = Numeric {
         value,
-        filler: ' ',
         min_decimals,
         precision: None,
         precision_single: false,
@@ -740,27 +751,20 @@ fn numeric_of(
             .iter()
             .any(|(code, text)| *code && text.eq_ignore_ascii_case("sign")),
     };
-    let mut seen_integer = false;
     let mut seen_std = false;
     for (is_code, text) in pieces {
         if !is_code {
             continue;
         }
-        seen_integer |= *text == "Integer" || text.starts_with("Integer,");
         seen_std |= text.starts_with("Standard Format,");
         // `Filler Character 0` (a blank instead of the comma) is no code (Format_FormatStrings_Number).
         if text.starts_with("Filler Character") && !text.starts_with("Filler Character,") {
             return Err(INVALID_FORMAT_MARK.to_string());
         }
         if let Some(c) = text.strip_prefix("Filler Character,") {
-            let mut it = c.chars();
-            let (Some(f), None) = (it.next(), it.next()) else {
+            // What the character pads: `filler::number`.
+            if c.chars().count() != 1 {
                 return Err(format!("code `<{text}>`"));
-            };
-            // A filler before the integer code pads with blanks (corpus:"LT P86 Format Decimal"/Str_Mid_3 `s24`, `<Filler Character,#><Integer,8>`);
-            // after it, the character is used (`s23`, and the other corpus tests).
-            if seen_integer {
-                n.filler = f;
             }
         } else if let Some(p) = text.strip_prefix("Precision,") {
             n.precision_after_std = seen_std;
@@ -888,8 +892,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         if w > 0 && int.len() > w {
             return Ok("*".repeat(w));
         }
-        let pad: String = std::iter::repeat_n(n.filler, w.saturating_sub(int.len())).collect();
-        return Ok(format!("{pad}{int}"));
+        return Ok(format!("{int:>w$}"));
     }
     if code == "Integer Thousand" || code.starts_with("Integer Thousand,") {
         let grouped = group(&int);
