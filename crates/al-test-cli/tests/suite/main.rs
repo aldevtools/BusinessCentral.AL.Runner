@@ -117,6 +117,7 @@ mod find_list_descending;
 mod fixes2;
 mod fixpages;
 mod flowfield_view_find;
+mod forced_close_flags;
 mod format_dateformula_length;
 mod frozen_page_update;
 mod get_record_after_part_refusal;

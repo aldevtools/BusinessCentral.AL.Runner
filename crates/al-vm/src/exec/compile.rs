@@ -159,6 +159,14 @@ fn trivial(e: &ir::Expr) -> bool {
     )
 }
 
+/// An argument whose evaluation cannot fail: [`trivial`], or a plain variable passed by reference.
+fn trivial_arg(a: &ir::Arg) -> bool {
+    match a {
+        ir::Arg::Value(e) => trivial(e),
+        ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
+    }
+}
+
 /// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 fn pure(e: &ir::Expr) -> bool {
     use ir::Expr as E;
@@ -633,18 +641,20 @@ impl<'a> Compiler<'a> {
             } => {
                 // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
                 let guard = (*try_call
-                    && (instance.as_ref().is_some_and(|i| !trivial(i))
-                        || !args.iter().all(|a| match a {
-                            ir::Arg::Value(e) => trivial(e),
-                            ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
-                        })))
-                .then(|| self.emit(Op::TryArgs { end: 0, d }));
+                    && (instance.as_ref().is_some_and(|i| !trivial(i)) || !args.iter().all(trivial_arg)))
+                .then(|| {
+                    self.emit(Op::TryArgs {
+                        end: 0,
+                        d,
+                        nested: false,
+                    })
+                });
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
                     None => None,
                 };
                 self.var_arg_writes(args);
-                let (arg_regs, site_args) = self.arg_regs(args)?;
+                let (arg_regs, site_args) = self.call_arg_regs((*object, *routine), args)?;
                 self.note_refs_into_var_variant(Some((*object, *routine)), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
@@ -1055,7 +1065,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn arg_reg(&mut self, a: &'a ir::Arg, rest_pure: bool) -> R<(u16, ir::Arg)> {
-        let blank = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
+        let blank = late_interface_args::blank();
         match a {
             ir::Arg::Value(e) => {
                 if rest_pure {
@@ -1765,6 +1775,7 @@ impl<'a> Compiler<'a> {
         if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
             *end = here;
         }
+        self.mark_nested_try_args(at);
     }
 
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
@@ -2022,3 +2033,4 @@ mod discarded_operand;
 #[cfg(test)]
 #[path = "in_place_local_tests.rs"]
 mod in_place_local_tests;
+mod late_interface_args;
