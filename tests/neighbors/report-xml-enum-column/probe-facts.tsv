@@ -11,5 +11,6 @@ column owner	report	corpus-pr3236:"LT RXE Column Tests"/VariableSourcesWriteTheM
 value type	Enum	corpus-pr3236:"LT RXE Column Tests"/VariableSourcesWriteTheMemberName
 value type	Option	corpus-pr3236:"LT RXE Column Tests"/OptionColumns
 member kind	captioned	corpus-pr3236:"LT RXE Column Tests"/VariableSourcesWriteTheMemberName
+member kind	empty caption	corpus-pr3236:"LT RXE Column Tests"/OwnItemFieldWritesTheCaption
 member kind	unknown ordinal	corpus-pr3236:"LT RXE Column Tests"/ParenthesizedTernaryAndProcedureFieldsWriteTheMemberName
 member kind	extension member	corpus-pr3236:"LT RXE Column Tests"/ParenthesizedTernaryAndProcedureFieldsWriteTheMemberName

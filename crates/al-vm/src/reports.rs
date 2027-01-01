@@ -3469,7 +3469,19 @@ impl Session {
                 Dataset::escape_caption(self.report.dataset.as_ref(), &name)?
             }
             Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
-                let shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                let mut shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                // `ReportFormat::Xml`, a field of the column's own data item: an enum member with `Caption = ''` is written
+                // empty, where `Format` gives the ordinal (assumption `report-column-enum-member-name`).
+                if let Value::Enum(id, n) = value {
+                    let own_field = own && c.field.or(c.item_field).is_some();
+                    let xml = self.report.dataset.as_ref().is_some_and(|d| d.xml);
+                    if own_field && xml && shown == n.to_string() && self.enum_caption_declared_empty(id, n) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::ReportColumnEnumMemberName,
+                        );
+                        shown.clear();
+                    }
+                }
                 Dataset::escape_caption(self.report.dataset.as_ref(), &shown)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,

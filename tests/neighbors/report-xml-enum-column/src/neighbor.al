@@ -5,6 +5,7 @@ enum 50100 "RXN Cat"
     value(0; Zero) { Caption = 'Zero cap'; }
     value(1; One) { Caption = 'enum-one'; }
     value(2; NoCap) { }
+    value(3; Empty) { Caption = ''; }
 }
 
 table 50100 "RXN Row"
@@ -20,6 +21,7 @@ table 50100 "RXN Row"
             OptionMembers = Alpha,Beta;
             OptionCaption = 'alpha-cap,enum-beta';
         }
+        field(4; Blank; Enum "RXN Cat") { }
     }
 
     keys
@@ -41,6 +43,9 @@ report 50100 "RXN Rpt"
             column(OwnEnum; Cat) { }
             column(VarOpt; GOpt) { }
             column(OwnOpt; Kind) { }
+            column(OwnEmpty; Blank) { }
+            column(OwnEmptyQual; Row.Blank) { }
+            column(VarEmpty; GEmpty) { }
 
             dataitem(Child; Integer)
             {
@@ -53,6 +58,7 @@ report 50100 "RXN Rpt"
                 GEnum := Cat;
                 GNoCap := GNoCap::NoCap;
                 GOpt := Kind;
+                GEmpty := Blank;
             end;
         }
     }
@@ -72,6 +78,7 @@ report 50100 "RXN Rpt"
         Ctl: Integer;
         GEnum: Enum "RXN Cat";
         GNoCap: Enum "RXN Cat";
+        GEmpty: Enum "RXN Cat";
         GOpt: Option Alpha,Beta;
 }
 
@@ -82,6 +89,7 @@ reportextension 50101 "RXN Rpt Ext" extends "RXN Rpt"
         add(Row)
         {
             column(ExtVar; ExtEnum) { }
+            column(ExtEmpty; Blank) { }
         }
         modify(Row)
         {
@@ -112,6 +120,7 @@ codeunit 50100 "RXN Tests"
         Row.Id := 1;
         Row.Cat := "RXN Cat"::One;
         Row.Kind := 1;
+        Row.Blank := "RXN Cat"::Empty;
         Row.Insert();
     end;
 
@@ -180,6 +189,25 @@ codeunit 50100 "RXN Tests"
     procedure ReportExtensionColumnKeepsMain()
     begin
         Check('ExtVar', 'enum-one');
+    end;
+
+    [Test]
+    procedure OwnFieldEmptyCaptionWritesNothing()
+    begin
+        Check('OwnEmpty', '');
+        Check('OwnEmptyQual', '');
+    end;
+
+    [Test]
+    procedure VariableEmptyCaptionWritesTheName()
+    begin
+        Check('VarEmpty', 'Empty');
+    end;
+
+    [Test]
+    procedure ReportExtensionEmptyCaptionKeepsMain()
+    begin
+        Check('ExtEmpty', '3');
     end;
 
     [Test]
