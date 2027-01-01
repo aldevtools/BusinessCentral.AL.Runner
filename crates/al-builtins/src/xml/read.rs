@@ -68,7 +68,14 @@ pub(super) fn read_text_into(
 ) -> NResult {
     emptied::mark_output(&a[out]);
     let text = arg_text(a, 0)?;
-    match parse_read_from(&text, raw_chars, source)? {
+    let parsed = parse_read_from(&text, raw_chars, source)?;
+    // A declaration refusal is flagged where it changes the answer. Where the parse without the check fails too, a
+    // Boolean form answers false as before and only the error text is new: flagged when it is read.
+    let assumed = matches!(&parsed, Err(Some(f)) if f.assumed);
+    if assumed && (!c.ret_used() || !matches!(parse_document_detail(&text, true, raw_chars), Ok(Err(_)))) {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
+    }
+    match parsed {
         Ok(doc) => {
             a[out] = tagged("XmlDocument", doc);
             Ok(Value::Boolean(true))
@@ -77,6 +84,9 @@ pub(super) fn read_text_into(
             // The text stays in GetLastErrorText (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid, ReadFrom_Invalid).
             if let Some(f) = f {
                 c.set_last_error(xml_data_failure(&f.message, f.line, f.pos));
+            }
+            if assumed {
+                c.mark_last_error(crate::assumptions::Assumption::XmlReadDeclaration);
             }
             Ok(Value::Boolean(false))
         }
@@ -87,6 +97,7 @@ pub(super) fn read_text_into(
             dom: true,
             invalid_char,
             declaration,
+            ..
         })) if statement == Statement::Raises
             || invalid_char
             || declaration

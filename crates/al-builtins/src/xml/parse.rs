@@ -70,6 +70,8 @@ pub(super) struct Parser<'a> {
     source: Option<Source>,
     /// The failure is in the XML declaration.
     declaration_failed: bool,
+    /// The failure is one only `declaration.rs` or an early stop of the walk finds (assumed `xml-read-declaration`).
+    declaration_assumed: bool,
     /// Where the root element starts.
     root_at: usize,
     /// What stopped the parse, when it is one of the ways `parse_broken` tells apart.
@@ -92,6 +94,7 @@ impl<'a> Parser<'a> {
             raw_chars: dom && raw_chars,
             source: None,
             declaration_failed: false,
+            declaration_assumed: false,
             root_at: 0,
             stop: None,
             partial: None,
@@ -309,9 +312,9 @@ impl<'a> Parser<'a> {
         self.decode(&raw, true, base)
     }
 
-    /// [`Self::fail_at`] for a declaration `ReadFrom` does not read (assumed `xml-read-declaration`).
+    /// [`Self::fail_at`] for a declaration `ReadFrom` does not read. The caller flags it (`read.rs`).
     fn fail_declaration<T>(&mut self, what: &str, at: usize) -> PResult<T> {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
+        self.declaration_assumed = true;
         self.declaration_failed = true;
         self.fail_at(what, at)
     }
@@ -819,6 +822,8 @@ pub(super) struct Failure {
     pub(super) invalid_char: bool,
     /// The error is in the XML declaration.
     pub(super) declaration: bool,
+    /// And it is one `xml-read-declaration` assumes.
+    pub(super) assumed: bool,
 }
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
@@ -859,6 +864,7 @@ fn detail(mut parser: Parser) -> Result<Result<Handle, Option<Failure>>, Signal>
             dom,
             invalid_char,
             declaration: parser.declaration_failed,
+            assumed: parser.declaration_assumed,
         }))),
         Err(ParseError::Unsupported(w)) => unsupported(w),
     }

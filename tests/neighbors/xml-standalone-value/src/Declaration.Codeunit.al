@@ -283,14 +283,6 @@ codeunit 54872 "NB XD Declaration"
     end;
 
     [Test]
-    procedure Version_Other()
-    begin
-        Refused('version="" encoding="utf-8" ', 'Version number '''' is invalid.', 1, 16);
-        Refused('version="1.1" encoding="utf-8" standalone=""', 'Version number ''1.1'' is invalid.', 1, 16);
-        Refused('version="2.0" standalone="maybe" foo="1"', 'Version number ''2.0'' is invalid.', 1, 16);
-    end;
-
-    [Test]
     procedure Encoding_Empty_Text()
     begin
         Reads(V() + 'encoding=""', 1, 2);
@@ -327,6 +319,25 @@ codeunit 54872 "NB XD Declaration"
     begin
         // BC refuses with another text; the runner keeps its answer (follow-up).
         Reads(V() + 'encoding="utf-16" standalone="maybe"', 2, 2);
+    end;
+
+    local procedure FalseOnly(Attributes: Text)
+    var
+        Doc: XmlDocument;
+        Form: Integer;
+    begin
+        for Form := 1 to 4 do
+            if Read(Form, '<?xml ' + Attributes + '?><r />', Doc) then
+                Error('Form %1 read the document', Form);
+    end;
+
+    [Test]
+    procedure Refused_Unread_Error()
+    begin
+        // The runner answered false before too: no error is read, so nothing is flagged.
+        FalseOnly(V() + 'foo="1"');
+        FalseOnly('encoding="utf-8" ');
+        FalseOnly('version="1.0"encoding="utf-8"');
     end;
 
     local procedure WrittenAndReadBack(Encoding: Text; Standalone: Text; Position: Integer)
@@ -383,5 +394,14 @@ codeunit 54872 "NB XD Declaration"
     begin
         WrittenAndReadBack('UTF-8', 'yes', 0);
         WrittenAndReadBack('utf-8', 'no', 0);
+    end;
+
+    // Last: the runner before this change refuses it mid-run, which marks the tests after it.
+    [Test]
+    procedure Version_Other()
+    begin
+        Refused('version="" encoding="utf-8" ', 'Version number '''' is invalid.', 1, 16);
+        Refused('version="1.1" encoding="utf-8" standalone=""', 'Version number ''1.1'' is invalid.', 1, 16);
+        Refused('version="2.0" standalone="maybe" foo="1"', 'Version number ''2.0'' is invalid.', 1, 16);
     end;
 }
