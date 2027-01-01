@@ -59,8 +59,7 @@ impl Session {
         }) else {
             return EmptyPartAtNew::Unmeasured;
         };
-        if self.host_page_type(&host) == "card" && host.borrow().test_open_edit()
-        {
+        if self.host_page_type(&host) == "card" && host.borrow().test_open_edit() {
             EmptyPartAtNew::Measured
         } else if self.trapped_card_with_linked_parts(&host) {
             EmptyPartAtNew::LocalTrapped(host)
