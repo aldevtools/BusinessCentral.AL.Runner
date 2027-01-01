@@ -103,13 +103,17 @@ impl Session {
             let h = host.borrow();
             h.open && h.cursor != Cursor::None && !h.part_insert_swallowed
         };
-        if !open || !flag(self.all_link_values(host, control, false).unwrap_or(false)) {
+        if !open || !self.all_link_values(host, control, false).unwrap_or(false) {
             return Ok(false);
         }
         let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
         if !unsaved_host(&host.borrow()) {
+            // A call passed on answers as any other part; a FactBox call kept here does too, unless the host holds an edit
+            // that a part call would save.
+            flag(!stores && host.borrow().dirty);
             return Ok(!stores);
         }
+        flag(true);
         if stores {
             return self.insert_new_host_for_part(host, m, true, false);
         }

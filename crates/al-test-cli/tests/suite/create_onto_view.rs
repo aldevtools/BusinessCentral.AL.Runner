@@ -134,8 +134,23 @@ page 61212 "COP Host"
             action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
             action(Both) { RunObject = page "COP Content"; RunPageMode = Create; }
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
+            action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
         }
     }
+}
+page 61218 "COP Keyed"
+{
+    PageType = Card;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("No."); }
+        }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."No." := 'K1'; end;
 }
 page 61213 "COP Set"
 {
@@ -278,6 +293,11 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
     // Every part links the blank value: the open answers as before, a SetValue reads the part again.
     assert!(!plain_create_flagged("COP Blank", "Unlinked", ""));
     assert!(plain_create_flagged("COP Blank", "Unlinked", "C.Memo.SetValue('M1');"));
+    // A content part of a key the link reads as blank stores the host at its first call, as any part does; the later calls on
+    // the stored host answer as any other part, so nothing is flagged.
+    let stored = "if C.Lines.\"No.\".Value <> 'K1' then Error('lines'); C.Lines.First(); if C.Lines.\"No.\".Value <> 'K1' then Error('lines');";
+    let (outcome, flagged) = plain_create("COP Keyed", "Keyed", "N.\"No.\" := 'K1'; N.Insert();", stored);
+    assert!(matches!(outcome, Outcome::Pass) && !flagged, "flagged {flagged}, {outcome:?}");
     // The rules belong to the row the open started: a stored row the page moved to, and a row New() started, link as before.
     let moved = "D.\"No.\" := 'A'; D.Insert(); C.GoToRecord(D); C.Memo.SetValue('M1');";
     assert!(!plain_create_flagged("COP Blank", "Unlinked", moved));
