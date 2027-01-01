@@ -834,7 +834,6 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
-                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 let written = match row_found {
                     true => self.store_modify(rec, &cx, &t, stored, mark)?,
@@ -842,7 +841,7 @@ impl Session {
                 };
                 match written {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
+                        self.note_modify(rec, &t, &pk, before, run, failed_insert_source_version);
                         self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());

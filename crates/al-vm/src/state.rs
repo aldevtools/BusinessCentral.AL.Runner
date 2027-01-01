@@ -485,6 +485,11 @@ impl TableWrites {
     pub(crate) fn of(&self, table: u32, company: &Option<String>) -> TableWritten {
         self.0.get(table, company).copied().unwrap_or(TableWritten::No)
     }
+
+    /// Whether the open transaction wrote or locked `table` in any company.
+    pub(crate) fn any_of(&self, table: u32) -> bool {
+        self.0.iter().any(|(t, _, _)| t == table)
+    }
 }
 
 /// [`TxState::write_counts`]: how many writes the session noted, how many of them of a kind no cell of the
@@ -573,6 +578,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// AL code had set a ReadIsolation on the variable that wrote. Read only by `Session::changed_since_free_read`.
+    pub(crate) by_level: bool,
     /// Source row version of a measured failed-Insert Modify with database hooks.
     pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.

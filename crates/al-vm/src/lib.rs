@@ -1185,6 +1185,9 @@ pub struct Session {
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
+    /// BC runs the test codeunit on its TestRunnerHub, whatever its isolation (al-testrun `Unit::hub_leg`); `false`: through the
+    /// page runner. Read only by `records/stale_rule.rs`.
+    pub on_test_runner_hub: bool,
     /// The test codeunit runs under Disabled isolation: from the hub (`isolation_from_hub` set) or from a test runner's
     /// TestIsolation = Disabled.
     pub hub_disabled: bool,
@@ -1684,6 +1687,7 @@ impl Session {
             opening_company: false,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,
+            on_test_runner_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
             blob_saves: Default::default(),
