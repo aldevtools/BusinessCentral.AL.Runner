@@ -88,10 +88,15 @@ codeunit 78763 "HI Setup"
     Subtype = Test;
     RequiredTestIsolation = Disabled;
 
-    [Test]
-    procedure SetsTheKey()
+    // In OnRun: runner 130450 rolls back a key that a test sets.
+    trigger OnRun()
     begin
         IsolatedStorage.Set('HI-K', 'v', DataScope::Module);
+    end;
+
+    [Test]
+    procedure Passes()
+    begin
     end;
 }
 

@@ -54,8 +54,8 @@ codeunit 78650 "OK W Hub Toggle Behind"
     end;
 }
 
-// A writer outside the chain (no RequiredTestIsolation). Not measured on BC: it gets no second run of OnRun, so it is
-// not run on main and head alike; head flags it with one more id.
+// A writer outside the chain (no RequiredTestIsolation). BC runs its OnRun twice too: the first run deletes the key, the
+// second sets it again (the 28 series, minor 5: a standalone probe app, its cell "PW Toggles").
 codeunit 78651 "OK W Outside Toggle"
 {
     Subtype = Test;
@@ -72,7 +72,7 @@ codeunit 78651 "OK W Outside Toggle"
     var
         Probe: Codeunit "OK Probe";
     begin
-        Probe.Expect('OK-W-OUTSIDE-EARLIER', 'absent');
+        Probe.Expect('OK-W-OUTSIDE-EARLIER', 'v');
     end;
 }
 

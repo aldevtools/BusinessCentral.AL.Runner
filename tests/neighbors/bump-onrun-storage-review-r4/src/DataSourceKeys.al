@@ -259,7 +259,8 @@ codeunit 78657 "SK R Get Case Sets"
     end;
 }
 
-/// A writer on 130450 without RequiredTestIsolation: its OnRun would toggle back in a second run.
+/// A writer on 130450 without RequiredTestIsolation: the second run of its OnRun toggles back (the 28 series, minor 5: a
+/// standalone probe app, its cell "PW Toggles").
 codeunit 78658 "SK W Undeclared Toggle"
 {
     Subtype = Test;
@@ -277,7 +278,7 @@ codeunit 78658 "SK W Undeclared Toggle"
     var
         Probe: Codeunit "SK Probe";
     begin
-        Probe.Expect('SK-OUTSIDE', 'absent');
+        Probe.Expect('SK-OUTSIDE', 'v');
     end;
 }
 

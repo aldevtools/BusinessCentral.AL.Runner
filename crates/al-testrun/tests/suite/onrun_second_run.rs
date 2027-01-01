@@ -872,7 +872,7 @@ fn a_sequence_only_the_second_run_creates_is_gone_for_later_codeunits() {
         if properties == RUN {
             assert!(matches!(outcome(&o, "Gone"), Outcome::NotRun(_)), "{o:?}");
         } else {
-            passes_by_second_run(&o, "Gone");
+            passes_by_one_run(&o, "Gone");
         }
     }
 }

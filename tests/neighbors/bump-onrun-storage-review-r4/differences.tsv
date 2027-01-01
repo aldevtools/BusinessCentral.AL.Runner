@@ -6,7 +6,7 @@ SK W Source Deletes Earlier::Rows[one]	ASSUMED disabled-test-isolated-key-next-c
 SK W Get Case Sets::Rows[one]	ASSUMED test-codeunit-onrun-rows (corpus PR 2941)
 # Not run on both; the head result carries one more id.
 SK R Source Deletes Earlier::EarlierKey	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
-SK W Undeclared Toggle::Reads	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows (corpus PR 2941)
+SK W Undeclared Toggle::Reads	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)
 # A key that "SK Setup" set in OnRun, read after a writer whose changes are rolled back.
 SK R Undeclared Toggle::ToggledKey	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
 SK W Hub OnRun::Rows[one]	ASSUMED test-codeunit-onrun-rows (corpus PR 2941)

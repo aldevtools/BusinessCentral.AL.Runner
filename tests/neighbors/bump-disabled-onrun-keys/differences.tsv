@@ -15,6 +15,6 @@ OK Rerun Commit Writes::Writes	ASSUMED test-codeunit-onrun-rows (corpus PR 2941)
 OK W Hub Toggle Behind::Toggle	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
 OK W Hub Toggle Behind::SecondValue	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
 OK W Handler Toggle::Reads	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled
-OK W Outside Toggle::Reads	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows (corpus PR 2941)
+OK W Outside Toggle::Reads	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)
 OK W Run Toggle Behind::SecondValue	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)
 OK W Run Toggle Behind::Toggle	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)
