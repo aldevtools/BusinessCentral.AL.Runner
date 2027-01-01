@@ -252,7 +252,8 @@ impl Session {
     }
 
     /// A `New()` of host `st` ends what its parts owed for an earlier one, so that every gate and `line_before_new` are read
-    /// again from each part as it stands; the refills of this one `New()` share them. A `New()` that fails keeps the earlier.
+    /// again from each part as it stands; the refills of this one `New()` share them. A part that shows no row since the
+    /// earlier one keeps that one's line (cell M_Doc_ProcNewKey). A `New()` that fails keeps what they owed.
     pub(in crate::pages) fn host_new<T>(
         &mut self,
         st: &St,
@@ -261,17 +262,17 @@ impl Session {
         let earlier: Vec<_> = Self::parts_since_new(st)
             .into_iter()
             .map(|(_, part)| {
-                let mut p = part.borrow_mut();
-                let (owed, line) = (std::mem::take(&mut p.owed_round), p.line_before_new.take());
-                drop(p);
-                (part, owed, line)
+                let owed = std::mem::take(&mut part.borrow_mut().owed_round);
+                (part, owed)
             })
             .collect();
         let r = self.within_host_new(st, step);
-        if r.is_err() {
-            for (part, owed, line) in earlier {
-                let mut p = part.borrow_mut();
-                (p.owed_round, p.line_before_new) = (owed, line);
+        for (part, owed) in earlier {
+            let mut p = part.borrow_mut();
+            if r.is_err() {
+                p.owed_round = owed;
+            } else if !p.owed_round.since_new() {
+                p.line_before_new = None;
             }
         }
         r
@@ -331,7 +332,8 @@ impl Session {
                 } else if child.borrow().held_row.is_some() {
                     Some(self.held_row_on_blank_landing(child)?)
                 } else {
-                    None
+                    // Set only when the part was still that of an earlier `New()` (`host_new`).
+                    child.borrow().line_before_new.clone()
                 };
                 child.borrow_mut().line_before_new = held;
                 u
