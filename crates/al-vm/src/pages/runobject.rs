@@ -17,6 +17,16 @@ const RUN_LINK_GROUP: i32 = 0;
 /// corpus:"ARPV Tests"/RunPageView_Where_FiltersTheOpenedPage, `g3=KEEP`).
 const RUN_VIEW_GROUP: i32 = 3;
 
+/// The host's filter on a field that a link's `field()` names (`Session::host_flow_filter`).
+pub(super) enum HostFlowFilter {
+    NotFlowFilter,
+    Unfiltered,
+    /// The one filter, of a field whose type is the target's.
+    One(FilterExpr),
+    /// Several filters, or a target field of another type.
+    Unmeasured,
+}
+
 impl Session {
     /// Invokes the `RunObject` of action control `idx` of the open page `st`.
     pub(super) fn run_object_action(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
@@ -404,19 +414,34 @@ impl Session {
         hf: usize,
         target_ty: &RtType,
     ) -> Result<Option<Option<FilterExpr>>, Signal> {
-        let table = self.table(host_rec)?;
-        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
-            return Ok(None);
-        }
-        let r = host_rec.borrow();
-        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
-        match on_field.as_slice() {
-            [] => Ok(Some(None)),
-            [one] if table.fields[hf].ty == *target_ty => Ok(Some(Some(one.expr.clone()))),
-            _ => unsupported(
+        match self.host_flow_filter(host_rec, hf, target_ty)? {
+            HostFlowFilter::NotFlowFilter => Ok(None),
+            HostFlowFilter::Unfiltered => Ok(Some(None)),
+            HostFlowFilter::One(expr) => Ok(Some(Some(expr))),
+            HostFlowFilter::Unmeasured => unsupported(
                 "RunPageLink field() of a host FlowFilter with several filters on it, or to a field of another type (not pinned)",
             ),
         }
+    }
+
+    /// The host's filter on its field `hf` as a link that passes a FlowFilter on reads it (RunPageLink and SubPageLink).
+    pub(super) fn host_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        target_ty: &RtType,
+    ) -> Result<HostFlowFilter, Signal> {
+        let table = self.table(host_rec)?;
+        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
+            return Ok(HostFlowFilter::NotFlowFilter);
+        }
+        let r = host_rec.borrow();
+        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
+        Ok(match on_field.as_slice() {
+            [] => HostFlowFilter::Unfiltered,
+            [one] if table.fields[hf].ty == *target_ty => HostFlowFilter::One(one.expr.clone()),
+            _ => HostFlowFilter::Unmeasured,
+        })
     }
 
     /// The record the target opens on: the host's stored row for `RunPageOnRec`, narrowed by
