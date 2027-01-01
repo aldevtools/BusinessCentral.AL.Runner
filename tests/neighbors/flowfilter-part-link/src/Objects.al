@@ -257,3 +257,118 @@ page 50909 "NFF Provider Card"
     }
 }
 
+codeunit 50901 "NFF Log"
+{
+    SingleInstance = true;
+
+    var
+        Calls: Integer;
+
+    procedure Add()
+    begin
+        Calls += 1;
+    end;
+
+    procedure Reset()
+    begin
+        Calls := 0;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(Calls);
+    end;
+}
+
+page 50910 "NFF Find List"
+{
+    PageType = ListPart;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NFF Log";
+    begin
+        Log.Add();
+        exit(Rec.Find(Which));
+    end;
+}
+
+page 50911 "NFF Find Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Rows; "NFF Find List")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Dim Filter" = field("Dim Filter");
+            }
+        }
+    }
+}
+
+page 50912 "NFF Action Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Part; "NFF Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearDim)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange("Dim Filter");
+                    CurrPage.Update(false);
+                end;
+            }
+            action(CrossDim)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.FilterGroup(-1);
+                    Rec.SetFilter("Dim Filter", 'D1');
+                    Rec.FilterGroup(0);
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+}
+

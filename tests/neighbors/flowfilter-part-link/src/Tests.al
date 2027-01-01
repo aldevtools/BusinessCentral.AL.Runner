@@ -190,4 +190,68 @@ codeunit 50900 "NFF Tests"
         P.OpenNew();
         Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '|Id: '''', Dim Filter: ''''');
     end;
+
+    [Test]
+    procedure HostFilterRemovedByAction()
+    var
+        H: Record "NFF Host";
+        P: TestPage "NFF Action Card";
+    begin
+        Seed(H);
+        H.SetRange("Dim Filter", 'D1');
+        P.Trap();
+        Page.Run(Page::"NFF Action Card", H);
+        P.ClearDim.Invoke();
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+    end;
+
+    [Test]
+    procedure HostGroupMinusOne()
+    var
+        H: Record "NFF Host";
+        P: TestPage "NFF Action Card";
+    begin
+        Seed(H);
+        P.Trap();
+        Page.Run(Page::"NFF Action Card", H);
+        P.CrossDim.Invoke();
+        Check(P.Part.Total.Value() + '|' + P.Part.Filters.Value(), '100|Id: H, Dim Filter: ''''');
+    end;
+
+    [Test]
+    procedure FindList_HostMovesEq()
+    begin
+        HostMoves('=D1');
+    end;
+
+    [Test]
+    procedure FindList_HostMovesOr()
+    begin
+        HostMoves('D1|D2');
+    end;
+
+    [Test]
+    procedure FindList_HostMovesRange()
+    begin
+        HostMoves('D1..D2');
+    end;
+
+    local procedure HostMoves(Filter: Text)
+    var
+        H: Record "NFF Host";
+        P: TestPage "NFF Find Card";
+        Log: Codeunit "NFF Log";
+    begin
+        Seed(H);
+        H.Id := 'I';
+        H.Insert();
+        H.Get('H');
+        H.SetFilter("Dim Filter", Filter);
+        P.Trap();
+        Page.Run(Page::"NFF Find Card", H);
+        P.Rows.Last();
+        Log.Reset();
+        P.Next();
+        Check(Format(Log.Get()) + ':' + P.Rows.Id.Value(), '0:I');
+    end;
 }
