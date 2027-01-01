@@ -16,9 +16,13 @@ codeunit 50001 "NF Filler Tests"
     end;
 
     local procedure Done()
+    var
+        Found: Text;
     begin
-        if Wrong.Length() > 0 then
-            Error(ConvertStr(Wrong.ToText(), '#', '~'));
+        Found := ConvertStr(Wrong.ToText(), '#', '~');
+        Clear(Wrong);
+        if Found <> '' then
+            Error(Found);
     end;
 
     [Test]
