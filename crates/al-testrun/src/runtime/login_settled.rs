@@ -14,8 +14,10 @@
 //!   it writes from its own session or clock is alike in both, and served.
 //! - A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
 //!   `partner_login::raise`: the codeunit is not run. A deleted entry is one that is not there.
-//! - SingleInstance globals start new in each session: a read of one that differs is refused. Manual bindings must be alike.
-//!   Tables and group 1 filters the other logins wrote are refused as those the test session's login wrote.
+//! - SingleInstance globals start new in each session: a read of one that differs is refused. Manual bindings and group 1
+//!   filters must be alike in the test session's own login and in the last one here.
+//! - Tables the other logins wrote are refused as those the test session's login wrote: the rows compare without the system
+//!   fields, which a later write moves.
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant neither kind of
 //! login here meets; a copy made before the first test by a test runner event subscriber, in a codeunit whose own reach
@@ -143,9 +145,8 @@ struct Others {
     left: Vec<Left>,
     reads: Vec<LoginReads>,
     accessed: BTreeSet<u32>,
-    /// The tables whose rows or group 1 filters they wrote.
+    /// The tables they wrote.
     tables: BTreeSet<u32>,
-    group1: BTreeSet<u32>,
     hits: HitBits,
     /// The resource texts each of these logins read.
     read: Vec<TextsRead>,
@@ -266,7 +267,7 @@ impl Before {
             return Err(not_run());
         };
         let differ = own.stamp.changed(&last.stamp);
-        if differ.session.is_some() {
+        if differ.session.is_some() || !own.stamp.group1_changed(&last.stamp).is_empty() {
             return Err(not_run());
         }
         for object in differ.singles.into_keys() {
@@ -279,7 +280,6 @@ impl Before {
             }
         }
         wrote.partner_login.tables.extend(&others.tables);
-        wrote.partner_login.group1.extend(&others.group1);
         session.settle_login_storage(&last.stamp);
         Ok(others.hits)
     }
@@ -310,13 +310,12 @@ fn run_others(
     let of = |tables: fn(&crate::partner_login::PartnerLogin) -> &BTreeSet<u32>| -> BTreeSet<u32> {
         (ran.iter().flat_map(|(_, wrote)| tables(&wrote.partner_login)).copied()).collect()
     };
-    let (accessed, tables, group1) = (of(|l| &l.accessed), of(|l| &l.tables), of(|l| &l.group1));
+    let (accessed, tables) = (of(|l| &l.accessed), of(|l| &l.tables));
     let mut others = Others {
         left: Vec::new(),
         reads: Vec::new(),
         accessed,
         tables,
-        group1,
         hits,
         read: Vec::new(),
     };
@@ -369,7 +368,6 @@ mod tests {
                     reads: Vec::new(),
                     accessed: Default::default(),
                     tables: Default::default(),
-                    group1: Default::default(),
                     hits: Default::default(),
                     read: Vec::new(),
                 };
