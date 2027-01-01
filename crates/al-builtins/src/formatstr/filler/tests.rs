@@ -76,6 +76,24 @@ fn unmeasured_dates_and_times_are_refused() {
     }
 }
 
+/// A Decimal field with fewest places (DecimalPlaces 2:5) and a filler after `<Decimals,N>` has no cell: main's text stays.
+#[test]
+fn decimals_of_a_field_with_fewest_places_keep_their_zeros() {
+    struct Ctx;
+    impl crate::format::FormatCtx for Ctx {
+        fn enum_name(&self, _: u32, _: i32) -> String {
+            unreachable!()
+        }
+    }
+    take_hits();
+    let d = Value::Decimal(rust_decimal::Decimal::new(1, 0));
+    let text = "<Integer><Decimals,5><Filler Character,*>";
+    let places = (2, false, false);
+    let r = crate::formatstr::format_with_field_places(&d, 0, text, places, &Ctx);
+    assert_eq!(r.unwrap(), "1.0000");
+    assert!(take_hits().is_empty());
+}
+
 /// A `<Precision,..>` in the string: `<Decimals,N>` keeps its zeros.
 #[test]
 fn decimals_beside_a_precision_keep_their_zeros() {

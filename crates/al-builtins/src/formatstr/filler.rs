@@ -55,8 +55,9 @@ pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric, diffe
     let width = part.chars().count();
     let out = match (name, filler) {
         ("Sign" | "Integer" | "Integer Thousand", Some(c)) => pad_left(part.trim_start_matches(' '), width, c),
-        // `<Decimals,N>` in a string with a `<Precision,..>` is not measured with a filler.
-        ("Decimals", Some(c)) if n.precision.is_none() => {
+        // `<Decimals,N>` with a filler is not measured in a string with a `<Precision,..>`, nor on a Decimal field with
+        // fewest places (DecimalPlaces).
+        ("Decimals", Some(c)) if n.precision.is_none() && n.min_decimals == 0 => {
             let digits = n.value.fract().normalize().scale() as usize;
             let kept: String = part.chars().take(digits + 1).collect();
             pad_right(&kept, width, c)
