@@ -4,7 +4,8 @@
 //! (`Engine::w1_database`) each other table that a sweep of that database looked at and found without rows, on the version
 //! of the run, or else the nearest measured one (`al_version::other_company_tables`), is empty too: assumption
 //! `other-company-empty-tables`. After AL code
-//! deleted the company and inserted it again, so are the swept tables that held rows. The rest stays refused (decision 5).
+//! deleted the company and inserted it again, so are the swept tables that held rows. The sweep says nothing about a company
+//! without its row or one that holds a copy of the session company. The rest stays refused (decision 5).
 //!
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
@@ -71,7 +72,10 @@ impl Session {
             && MEASURED_APPS.into_iter().any(of)
             && matches!(facts.table_type, None | Some(TableType::Normal))
             && !(facts.moved || facts.removed);
-        if !of_the_sweep {
+        // The sweep speaks for a company that has its row and is not a copy: a record switched before the company's
+        // delete is answered no read on BC, and a copy of the session company holds that company's rows
+        // (assumption `other-company-empty-tables`).
+        if !of_the_sweep || self.full_copies.contains(company) || !matches!(self.find_company(company), Ok(Some(_))) {
             return false;
         }
         let target = self.engine.target.as_ref();
