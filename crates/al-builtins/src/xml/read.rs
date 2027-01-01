@@ -257,8 +257,12 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
 /// reads as UTF-16 (corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl16 ReadFrom_le_bom_decl16). With a UTF-16 LE byte order
 /// mark and exactly `<?xml version="1.0" encoding="utf-8"?>` followed by `<`, BC switches to UTF-8 after the declaration
 /// and meets the zero byte of `<` (corpus:"LT AY Xml ReadFrom Stream"/ReadFrom_le_bom_decl8 ReadFrom_le_bom_decl8, statement form in a
-/// TryFunction). Every other shape is refused: no byte order mark, big endian, other text after the declaration, another
-/// declaration or encoding, the form whose result is used.
+/// TryFunction).
+///
+/// BC reports the faults of a declaration in the order of the text, so one its walk meets no later than the value of a
+/// named encoding is read as from any other source (assumed `xml-read-declaration`). Every other shape is refused: no byte
+/// order mark, big endian, other text after the declaration, another declaration or encoding, the form whose result is
+/// used.
 pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool) -> Option<NResult> {
     let rest = text.strip_prefix("<?xml")?;
     let end = rest.find("?>")?;
@@ -270,13 +274,13 @@ pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool)
         .trim_start();
     let quote = after.chars().next()?;
     let value = after[1..].split(quote).next().unwrap_or("");
-    // An empty name and a quote never closed are the declaration check's own faults (`declaration.rs`, assumed
-    // `xml-read-declaration`). It checks a declaration only, where a blank follows `<?xml`, not a processing instruction
-    // such as `<?xml-stylesheet`.
-    // `after` ends where `decl` ends, so the quote stands `after.len()` before that.
-    let unclosed = matches!(quote, '"' | '\'') && !rest[decl.len() - after.len() + 1..].contains(quote);
-    let faulty = (value.is_empty() || unclosed) && rest.starts_with([' ', '\t', '\r', '\n']);
-    if value.eq_ignore_ascii_case("utf-16") || faulty {
+    if value.eq_ignore_ascii_case("utf-16") {
+        return None;
+    }
+    // A declaration has a blank after `<?xml`; a processing instruction such as `<?xml-stylesheet` does not.
+    let walk = || parse_read_from(text, false, Source::Bytes { utf16: true });
+    if rest.starts_with([' ', '\t', '\r', '\n']) && matches!(walk(), Ok(Err(Some(f))) if f.walk_fault) {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
         return None;
     }
     const DECL8: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";

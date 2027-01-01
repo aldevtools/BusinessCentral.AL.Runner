@@ -72,6 +72,8 @@ pub(super) struct Parser<'a> {
     declaration_failed: bool,
     /// The failure is one only `declaration.rs` or an early stop of the walk finds (assumed `xml-read-declaration`).
     declaration_assumed: bool,
+    /// The walk over a declaration stopped at a fault BC was measured to give there (`read.rs`, UTF-16 streams).
+    walk_fault: bool,
     /// Where the root element starts.
     root_at: usize,
     /// What stopped the parse, when it is one of the ways `parse_broken` tells apart.
@@ -95,6 +97,7 @@ impl<'a> Parser<'a> {
             source: None,
             declaration_failed: false,
             declaration_assumed: false,
+            walk_fault: false,
             root_at: 0,
             stop: None,
             partial: None,
@@ -319,6 +322,7 @@ impl<'a> Parser<'a> {
     fn fail_declaration<T>(&mut self, what: &str, at: usize) -> PResult<T> {
         self.declaration_assumed = true;
         self.declaration_failed = true;
+        self.walk_fault = true;
         self.fail_at(what, at)
     }
 
@@ -327,6 +331,8 @@ impl<'a> Parser<'a> {
     fn checked_value(&mut self, check: &mut Check, name: &str) -> PResult<()> {
         let s = self.s;
         let Some(quote @ ('"' | '\'')) = self.peek() else {
+            // A value without its opening quote: `quoted` raises it.
+            self.walk_fault |= check.on();
             return Ok(());
         };
         let value_at = self.i + 1;
@@ -387,12 +393,16 @@ impl<'a> Parser<'a> {
             match n.as_str() {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
-                    // A name directly after the value is the fault BC reports first (`xml-read-declaration`).
+                    // BC compares the first three characters first (`xml-read-declaration`): with `1.0` there, a name directly
+                    // after the value is the fault it reports; any other start is the version's own fault.
                     let checked = check.as_ref().is_some_and(Check::on);
-                    if v != "1.0" && !(checked && self.peek().is_some_and(is_name_start)) {
+                    let starts_as_read = v.starts_with("1.0");
+                    if v != "1.0" && !(checked && starts_as_read && self.peek().is_some_and(is_name_start)) {
                         if checked {
                             let pinned_place = self.line_pos(value_at);
                             self.declaration_failed = true;
+                            // BC reads on after `1.0` and more characters, which nobody implemented.
+                            self.walk_fault |= !starts_as_read;
                             // A lone CR counts as a line break only by `xml-read-declaration`.
                             self.declaration_assumed |= self.line_pos(value_at) != pinned_place;
                         }
@@ -838,6 +848,8 @@ pub(super) struct Failure {
     pub(super) declaration: bool,
     /// And it is one `xml-read-declaration` assumes.
     pub(super) assumed: bool,
+    /// The walk over the declaration stopped at a fault measured there.
+    pub(super) walk_fault: bool,
 }
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
@@ -879,6 +891,7 @@ fn detail(mut parser: Parser) -> Result<Result<Handle, Option<Failure>>, Signal>
             invalid_char,
             declaration: parser.declaration_failed,
             assumed: parser.declaration_assumed,
+            walk_fault: parser.walk_fault,
         }))),
         Err(ParseError::Unsupported(w)) => unsupported(w),
     }
