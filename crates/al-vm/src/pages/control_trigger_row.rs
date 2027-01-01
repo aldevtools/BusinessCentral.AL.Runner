@@ -80,11 +80,6 @@ pub struct ChangedRow {
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
     is_stored: bool,
-    /// On a [`Rule::Refuses`] page the step it refused and the steps it answered since, for `end_refused_hold`.
-    /// Each with whether the test uses its answer.
-    refused_steps: Vec<(PageOp, Value, Vec<Value>, bool)>,
-    /// The last error before the refusal.
-    error_before: al_builtins::native::AlError,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -218,8 +213,6 @@ impl Session {
             phase: Phase::Shown,
             refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
             is_stored,
-            refused_steps: Vec::new(),
-            error_before: Default::default(),
         }))
     }
 
@@ -482,9 +475,6 @@ impl Session {
         {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
-        if let Some(recv) = recv {
-            self.note_refused_step(&st, op, recv, args);
-        }
         if Self::holds_refused_row(&st) {
             return self.step_on_refused_row(&st, op, recv, args);
         }
@@ -531,8 +521,7 @@ impl Session {
     /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
     /// (corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next, CRN_GK1_Next, CRN_FF2_Next, CRN_FN3_Next, CRN_VIEW_Next, CRN_ACT_Next,
     /// CRN_FL23_Next, GRN_Ref_Ok, GRN_Ref_New, GRN_Ref_Key). `None`: the step runs on the held row (reads, SetValue, Expand,
-    /// Cancel, the control triggers, Close). A step without a cell (Edit, View of a List, where BC crashes; FindPreviousField)
-    /// ends the hold.
+    /// Cancel, the control triggers, Close; Edit, and View of a List, where BC crashes).
     fn step_on_refused_row(
         &mut self,
         st: &St,
@@ -541,8 +530,8 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
         use PageMethod::{
-            Expand, FindFirstField, FindNextField, First, GoToKey, GoToRecord, Invoke, Last, New, Next, Previous,
-            SetCurrentKey, SetFilter, SetValue,
+            FindFirstField, FindNextField, FindPreviousField, First, GoToKey, GoToRecord, Invoke, Last, New, Next,
+            Previous, SetCurrentKey, SetFilter,
         };
         use state::ControlTarget;
         let target = match recv {
@@ -564,61 +553,19 @@ impl Session {
                 Some(found) => self.held_row_found(found)?,
                 None => return Ok(None),
             },
-            (None, FindNextField) => Value::Boolean(false),
+            // Without an error when the result is not used (CRN_FN3U_Mid, CRN_FP1U_Mid).
+            (None, FindNextField | FindPreviousField) => Value::Boolean(false),
             (None, New) | (Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => Value::Null,
             (Some(ControlTarget::Control(_)), Invoke) => Value::Null,
             (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {
                 "OK" => Value::Null,
                 "View" if !self.is_list_page(st) => Value::Null,
-                "Cancel" => return Ok(None),
-                _ => return self.end_refused_hold(st),
+                _ => return Ok(None),
             },
-            // These only name the action: its Invoke decides.
-            (None, PageMethod::OK | PageMethod::Cancel | PageMethod::View | PageMethod::Edit) => return Ok(None),
-            (_, m) if keeps_changed_row(m) || matches!(m, SetValue | Expand) => return Ok(None),
-            _ => return self.end_refused_hold(st),
+            _ => return Ok(None),
         };
         assume(Assumption::PageKeepsRowOfControlTrigger);
         Ok(Some(answer))
-    }
-
-    /// Notes a step that may ask for a refused save, or comes after one. Not the reads, nor the control triggers: their code runs
-    /// on the held row.
-    fn note_refused_step(&self, st: &St, op: PageOp, recv: &Value, args: &[Value]) {
-        let m = op.method();
-        let mut s = st.borrow_mut();
-        let Some(held) = s.changed_row.as_mut().filter(|h| h.rule == Rule::Refuses) else {
-            return;
-        };
-        if reads_row(m) || matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup) {
-            return;
-        }
-        if held.phase != Phase::MoveRefused {
-            held.refused_steps.clear();
-        }
-        held.refused_steps
-            .push((op, recv.clone(), args.to_vec(), self.pages.result_used));
-    }
-
-    /// The page goes on as if it had refused nothing: the steps it answered since the refusal run now, then the step that asks.
-    fn end_refused_hold(&mut self, st: &St) -> Result<Option<Value>, Signal> {
-        let held = st.borrow().changed_row.clone();
-        Self::forget_changed_row(st);
-        let Some(mut held) = held else { return Ok(None) };
-        // The last noted step is the one that asks.
-        held.refused_steps.pop();
-        self.page_rec(st).borrow_mut().fields = held.fields.into();
-        if self.last_error.code == save_abort().code {
-            self.replace_last_error(held.error_before);
-        }
-        for (op, mut recv, mut args, used) in held.refused_steps {
-            match self.with_page_result_used(used, |s| s.page_op_answering(op, Some(&mut recv), &mut args)) {
-                // An error of one of them was the test's to catch when the page answered the step.
-                Ok(_) | Err(Signal::Error(_)) => {}
-                Err(other) => return Err(other),
-            }
-        }
-        Ok(None)
     }
 
     fn is_held_key(&self, st: &St, key: &[Value]) -> Result<bool, Signal> {
@@ -889,9 +836,6 @@ impl Session {
 
     /// The page refuses the save a move asks for: SaveAbort is the last error and the page stays.
     fn refuse_move(&mut self, st: &St) -> Result<(), Signal> {
-        if let Some(held) = st.borrow_mut().changed_row.as_mut() {
-            held.error_before = (*self.last_error).clone();
-        }
         self.hold_error(save_abort())?;
         Self::set_changed_row_phase(st, Phase::MoveRefused);
         st.borrow_mut().save_aborted = true;

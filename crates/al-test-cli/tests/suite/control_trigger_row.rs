@@ -806,6 +806,7 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
             ("FIND2", "No "),
             ("FINDX", "Yes "),
             ("AGAIN3", "No "),
+            ("BACK1", "No "),
             ("VIEW", ""),
         ] {
             if step == "VIEW" && page_type == "List" {
@@ -825,26 +826,21 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
     );
 }
 
-/// No cell has FindPreviousField there, and BC crashes at Edit: both start where the page is without the held row.
+/// BC crashes at Edit there (corpus PR 3198, pages LR and CR), so it pins no answer: the runner goes on with the changed row.
+/// Edit of a list opened for view is refused with and without that row (`list_view_switch.rs`).
 #[test]
-fn after_a_refused_move_a_step_without_a_cell_runs_from_the_row_the_moves_lead_to() {
-    let go = go_searching();
-    let rows = "1=x 2=n2 3=n3 ";
-    for (page_type, steps, answers) in [
-        ("Card", "DD NEXT EDIT", "No 2:n2"),
-        ("Card", "DD NEXT NEXT EDIT", "No No 3:n3"),
-        ("Card", "DD NEXT NEXT BACK1", "No No Yes 1:x"),
-        ("List", "DD NEXT NEXT BACK1", "No No Yes 1:x"),
-    ] {
-        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
-        let body = format!("begin Go('MODIFY', '{steps} ERR SHOW CLOSE'); end;");
-        let answers = answers.rsplit_once(' ').map(|(a, row)| format!("{a}  {row}")).unwrap();
-        assert_eq!(
-            observed_with(&page, &go, &body).0,
-            format!("OBS<{answers} / TM1=x|{rows}|>"),
-            "{page_type} {steps}"
-        );
-    }
+fn after_a_refused_move_edit_of_a_card_runs_from_the_changed_row() {
+    let page = temporary_page("Card", "SV Row", "ModifyAllowed = false;", "");
+    steps_end_with(&page, "MODIFY", "DD NEXT EDIT SHOW CLOSE", "No 1:x / TM1=x|");
+}
+
+/// As for Edit: BC crashes at View of a list (pages LR and LRN).
+#[test]
+fn after_a_refused_move_view_of_a_list_runs_from_the_changed_row() {
+    let page = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
+    let body = "begin Go('MODIFY', 'DD NEXT VIEW SHOW CLOSE'); end;";
+    let expected = "OBS<No 1:x / TM1=x|>".to_string();
+    assert_eq!(observed_with(&page, &go_searching(), body), (expected, true));
 }
 
 /// Cells {LS,LR,LX,CS,CR,CX}_Rd_{GF,VC,GE,FVC}: Close does what it does without the read.
