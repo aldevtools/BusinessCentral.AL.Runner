@@ -265,7 +265,11 @@ impl Session {
     /// AllObj between the two sets; the other tables and methods: a standalone probe at Update, Snapshot, Browse and Report, BC 28.5).
     fn computed_view(r: &RecordState) -> Option<View> {
         let plain = crate::records::plain_but_a_server_view(r) && !r.marked_only && r.read_isolation.assigned() == 0;
-        plain.then_some(if r.filters.is_empty() { View::Plain } else { View::Filter })
+        plain.then_some(if r.filters.is_empty() {
+            View::Plain
+        } else {
+            View::Filter
+        })
     }
 
     /// How the read looked at the table: plain, or one step away from it. `None`: a view no cell has.
