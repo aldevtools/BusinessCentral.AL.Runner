@@ -92,7 +92,6 @@ impl Session {
     /// table triggers that write (`DbTableCode_QueryCloseFalse_Field`): not implemented.
     pub(super) fn source_page_veto_measured(&self, st: &St) -> bool {
         let engine = self.engine();
-        let object = st.borrow().object as usize;
         let started = st.borrow().parameters_wanted
             || self.report.run_bare
             || (self.report.run_by_variable && self.report.run_modal);
@@ -110,11 +109,7 @@ impl Session {
                         _ => false,
                     }
             });
-        started
-            && fields
-            && !engine.events.any_subscriber_of(object)
-            && self.global_language() == 1033
-            && st.borrow().open_writes == Some(self.write_mark())
+        started && fields && self.veto_surroundings_measured(st)
     }
 }
 

@@ -33,7 +33,13 @@ impl Session {
             && (page.extensions.is_empty() || self.request_ext_triggers(object) || self.ext_query_close_only(st))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
             && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
-            && !engine.events.any_subscriber_of(object)
+            && self.veto_surroundings_measured(st)
+    }
+
+    /// No event subscriber listens to the report, the session language is 1033, and no row was written since the page's
+    /// write mark (`open_writes`) was taken.
+    pub(super) fn veto_surroundings_measured(&self, st: &St) -> bool {
+        !self.engine().events.any_subscriber_of(st.borrow().object as usize)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
     }
