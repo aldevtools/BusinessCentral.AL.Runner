@@ -1,9 +1,15 @@
-# gate: al-vm/src/pages/open/page_open.rs, seed_unopened_row
-call order	cells	view then record
-record temporary	cells	false
+# gate: al-vm/src/pages/open/unopened_row.rs, seed_unopened_row and hands_back_unopened_rec
+# The seed leaves Rec's filters alone: a filter OnInit set stays after SetTableView, as before this change (al-runner issue 12879).
+call order	rule
+record temporary	rule
+page temporary	rule
 page ran	cells	never
-record table	cells	the page's table
+record table	rule
+Blob table missing fields at GetRecord	cells	no
+cleared by an error	cells	no
 reader	rule
-page type	rule
+GetRecord before it	rule
+page type	cells	Card|List|Document|Worksheet|ListPlus|ListPart|CardPart|HeadlinePart|ConfirmationDialog|StandardDialog|NavigatePage
+OnInit writes Rec	rule
 view filter	rule
 record state	rule

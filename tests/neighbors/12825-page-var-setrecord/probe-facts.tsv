@@ -2,17 +2,40 @@
 call order	view then record	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
 call order	record then view	corpus-pr3207:"LT PVS Tests"/SetRecordThenSetTableView
 call order	record only	corpus-pr3207:"LT PVS Tests"/SetRecordOnly
-record temporary	false	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
-record temporary	true	NOT MEASURED no cell hands a temporary record
+record temporary	false	corpus-pr3207:"LT PVK Tests"/Card_ViewThenSetRecord_KeepsViewFilter
+record temporary	true	corpus-pr3207:"LT PVK Tests"/Card_ViewThenSetRecord_KeepsViewFilter
+page temporary	false	corpus-pr3207:"LT PVK Tests"/Card_ViewThenSetRecord_KeepsViewFilter
+page temporary	true	corpus-pr3207:"LT PVK Tests"/TempCard_ViewThenSetRecord_KeepsViewFilter
 page ran	never	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
 page ran	after RunModal	corpus-pr3207:"LT PVS Tests"/RecAfterRunModal
 record table	the page's table	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
-record table	another table	NOT MEASURED no cell hands a record of another table
+record table	another table	corpus-pr3207:"LT PVK Tests"/TempCard_SetRecordOfOtherTable_CopiesCodeAndName
+Blob table missing fields at GetRecord	no	corpus-pr3207:"LT PVK Tests"/TempCard_SetRecordOfOtherTable_CopiesCodeAndName
+Blob table missing fields at GetRecord	yes	corpus-pr3207:"LT PVK Tests"/Card_SetRecordOfOtherTable_CopiesCodeAndName
+cleared by an error	no	corpus-pr3207:"LT PVO Tests"/NoSetRecord_PageRecAndGetRecordAreBlank
+cleared by an error	yes	NOT MEASURED no cell clears the page variable by an error
 reader	page procedure	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
 reader	extension procedure	corpus-pr3207:"LT PVS Tests"/PageExtensionReadsRecord
 reader	GetRecord	corpus-pr3207:"LT PVS Tests"/GetRecordAfterViewAndSetRecord
-page type	Card	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
-page type	List	corpus-pr3207:"LT PVS Tests"/ListRecordOutsideView
+reader	RecordRef	corpus-pr3207:"LT PVQ Tests"/MixedTypes_RecordRefReadable
+GetRecord before it	nothing	corpus-pr3207:"LT PVO Tests"/NoSetRecord_PageRecAndGetRecordAreBlank
+GetRecord before it	SetRecord	corpus-pr3207:"LT PVO Tests"/LookupMode_SetRecord_GetRecordGivesRecord
+GetRecord before it	SetTableView and SetRecord	corpus-pr3207:"LT PVS Tests"/GetRecordAfterViewAndSetRecord
+page type	Card	corpus-pr3207:"LT PVK Tests"/Card_ViewThenSetRecord_KeepsViewFilter
+page type	List	corpus-pr3207:"LT PVK Tests"/List_ViewThenSetRecord_KeepsViewFilter
+page type	Document	corpus-pr3207:"LT PVK Tests"/Document_ViewThenSetRecord_KeepsViewFilter
+page type	Worksheet	corpus-pr3207:"LT PVK Tests"/Worksheet_ViewThenSetRecord_KeepsViewFilter
+page type	ListPlus	corpus-pr3207:"LT PVK Tests"/ListPlus_ViewThenSetRecord_KeepsViewFilter
+page type	ListPart	corpus-pr3207:"LT PVK Tests"/ListPart_ViewThenSetRecord_KeepsViewFilter
+page type	CardPart	corpus-pr3207:"LT PVK Tests"/CardPart_ViewThenSetRecord_KeepsViewFilter
+page type	HeadlinePart	corpus-pr3207:"LT PVK Tests"/HeadlinePart_ViewThenSetRecord_KeepsViewFilter
+page type	ConfirmationDialog	corpus-pr3207:"LT PVK Tests"/ConfirmationDialog_ViewThenSetRecord_KeepsViewFilter
+page type	StandardDialog	corpus-pr3207:"LT PVK Tests"/StandardDialog_ViewThenSetRecord_KeepsViewFilter
+page type	NavigatePage	corpus-pr3207:"LT PVK Tests"/NavigatePage_ViewThenSetRecord_KeepsViewFilter
+page type	PromptDialog	NOT MEASURED no cell uses a PromptDialog page
+OnInit writes Rec	nothing	corpus-pr3207:"LT PVK Tests"/Card_ViewThenSetRecord_KeepsViewFilter
+OnInit writes Rec	a field	corpus-pr3207:"LT PVK Tests"/InitName_ViewThenSetRecord_KeepsViewFilter
+OnInit writes Rec	a Get	corpus-pr3207:"LT PVK Tests"/InitGet_ViewThenSetRecord_KeepsViewFilter
 view filter	none	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
 view filter	group 0	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
 view filter	group 2	corpus-pr3207:"LT PVS Tests"/ViewFilterInGroup2
@@ -21,3 +44,4 @@ record state	stored in the view	corpus-pr3207:"LT PVS Tests"/RecordInsideFiltere
 record state	outside the view	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
 record state	changed	corpus-pr3207:"LT PVS Tests"/ChangedRecordAfterView
 record state	not stored	corpus-pr3207:"LT PVS Tests"/UnsavedRecordAfterView
+record state	FlowField and Blob calculated or loaded in part	corpus-pr3207:"LT PVK Tests"/Card_CalculatedPartialAndBlobRecord_ValuesTaken
