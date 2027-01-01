@@ -1,1 +1,0 @@
-AL users see no change: al-runner keeps main's route, only al-test-cli (the corpus tool) takes the corpus CI script's route.
