@@ -17,13 +17,13 @@
 //! ([`Session::part_stays_over_host_move`]). A link with a filter() entry is not served.
 
 use super::part_host_update::{LineBeforeAction, UPDATE_IN_ACTION};
+use super::part_load::LoadAfter;
 use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 /// The row a part read last, from which a move of its host finds (`PageState::last_row_read`).
 #[derive(Clone, Default)]
@@ -51,7 +51,8 @@ pub(crate) struct LinkSaved {
     filters: Vec<FieldFilter>,
     /// The line the part held when the save loaded it by this link. `None`: the save loaded nothing, or the part landed since.
     held: Option<HeldLine>,
-    /// The part needed a further load before the save: only the end of the action reads this (`host_action_ended`).
+    /// No cell holds how BC reads the part, long before the save ([`Session::part_load_unmeasured`]): it reads as on main as
+    /// the action ends ([`Session::part_line_to_land_from`]) and at the next move of the host.
     long_part: bool,
 }
 
@@ -277,7 +278,7 @@ impl Session {
         child: &St,
     ) -> Result<(Option<HeldLine>, bool), Signal> {
         let now = self.part_held_line(host, control, child)?;
-        if now.is_none() {
+        if now.is_none() || Self::stays_as_on_main(child) {
             return Ok((None, false));
         }
         let before_save = (child.borrow_mut().link_saved_before_action.as_mut()).and_then(|l| l.held.take());
@@ -285,6 +286,11 @@ impl Session {
             Some(held) => (Some(held), true),
             None => (now, false),
         })
+    }
+
+    /// The save before the running action left `child` to main's reads ([`LinkSaved::long_part`]).
+    fn stays_as_on_main(child: &St) -> bool {
+        (child.borrow().link_saved_before_action.as_ref()).is_some_and(|saved| saved.long_part)
     }
 
     /// The parts of `host` linked by Provider to one of the parts `loaded`, or to a part behind it, load after it.
@@ -373,9 +379,9 @@ impl Session {
         if !host.borrow().saving_before_action {
             return Ok(false);
         }
-        let long_part = self.part_needs_a_further_load(child)?;
+        let long_part = self.part_load_unmeasured(host, control, child)?;
         if let Some(filters) = self.link_changed(host, control, child)? {
-            // How BC lands a part that needs a further load here is not measured: no held line, main's reads.
+            // How BC reads this long part is not measured: no held line, main's reads until the next action.
             if long_part {
                 let saved = LinkSaved {
                     filters,
@@ -474,12 +480,11 @@ impl Session {
             let Some(held) = self.part_held_line(host, *control, child)? else {
                 continue;
             };
-            if self.part_needs_a_further_load(child)? {
+            if Self::stays_as_on_main(child) || self.part_load_unmeasured(host, *control, child)? {
                 continue;
             }
             let served = match self.link_changed(host, *control, child)? {
                 Some(fresh) => (child.borrow().link_saved_before_action.as_ref())
-                    .filter(|saved| !saved.long_part)
                     .is_some_and(|saved| same_link_filters(&saved.filters.iter().collect::<Vec<_>>(), &fresh)),
                 None => {
                     let probe = Rc::new(RefCell::new(self.page_rec(child).borrow().working_copy()));
@@ -505,9 +510,9 @@ impl Session {
     /// A part with OnAfterGetCurrRecord and a filter of several values, the test's or the page's own, loaded by a host read
     /// that passes a record by (`GoToKey`): BC finds from the held line on each of those records and this load does not, so
     /// the record the host arrives on would give neither BC's line nor main's. Main's answer stays for it.
-    pub(super) fn note_read_passed_by(&self, host: &St, child: &St, moved: bool) {
+    pub(super) fn note_read_passed_by(&self, host: &St, control: usize, child: &St, moved: bool) {
         if !moved
-            || self.part_landing_measured(host, child, true)
+            || self.part_landing_measured(host, control, child, true)
             || host.borrow().running_action.is_some()
             || !self.declares(child, "onaftergetcurrrecord")
         {
@@ -522,12 +527,18 @@ impl Session {
     }
 
     /// The reload is one the cells hold: the host moved to another record, it runs an action whose save before it changed the
-    /// link of `child`, or it stayed and runs an action. That save itself loads the part as main does.
-    pub(super) fn part_landing_measured(&self, host: &St, child: &St, link_changed: bool) -> bool {
+    /// link of `child`, or it stayed and runs an action. That save itself loads the part as main does. An action that itself
+    /// changed the link lands the part too: cells X_* of corpus PR 3222, for the parts of their kind.
+    pub(super) fn part_landing_measured(&self, host: &St, control: usize, child: &St, link_changed: bool) -> bool {
+        let action = host.borrow().running_action.is_some();
         match link_changed {
             _ if host.borrow().saving_before_action => false,
-            true => self.host_move_running.is_some() || self.has_link_saved_before_action(child),
-            false => host.borrow().running_action.is_some(),
+            true => {
+                self.host_move_running.is_some()
+                    || self.has_link_saved_before_action(child)
+                    || action && !Self::stays_as_on_main(child) && self.long_load_measured(host, control, child)
+            }
+            false => action,
         }
     }
 
@@ -576,6 +587,7 @@ impl Session {
             // After a save that changed the link the part does not show the line BC reads here.
             let loaded_by_save = (child.borrow().link_saved_before_action.as_ref()).is_some_and(|l| l.held.is_some());
             if loaded_by_save
+                || Self::stays_as_on_main(child)
                 || child.borrow().cursor != Cursor::Row
                 || self.part_held_line(host, *control, child)?.is_none()
             {
@@ -665,12 +677,6 @@ impl Session {
         })
     }
 
-    fn finds(&mut self, probe: &Rec, which: &str) -> Result<bool, Signal> {
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, probe, &mut [Value::Text(which.into())])?;
-        Ok(matches!(found, Value::Boolean(true)))
-    }
-
     /// Lands `child`, which held `held` and has its new link filters, and reads the rows around the landed line.
     /// `false`: the part reads as a part that opens (it lands on the first line of a view, or the view is empty).
     pub(super) fn land_part_from_held_line(
@@ -702,23 +708,26 @@ impl Session {
         };
         probe.borrow_mut().fields = from.into();
         let now = match host_moved {
-            true => self.finds(&probe, "=><")?.then_some(LineNow::OfOtherHostRow),
+            true => self.land_part(&probe)?.then_some(LineNow::OfOtherHostRow),
             false => self.line_after_action(host, &probe, held.blank)?,
         };
         let Some(now) = now else {
             return Ok(false);
         };
-        // The landed line, then the lines above it from the nearest up.
-        let mut rows = self.rows_from(&probe, -1, load_size() + 2)?;
-        let at = rows.len() - 1;
-        rows.reverse();
-        rows.extend(self.rows_from(&probe, 1, load_size() + 1)?.into_iter().skip(1));
-        // A reload that needs a further load, of the lines above or of the line and those below it, is not served: main's
-        // answer stays. How many loads such a part reads depends on the lines it held before.
-        if exceeds_a_load(at) || exceeds_a_load(rows.len() - at) {
+        // A link the save before an action changed lands as after a move, and reads as after the action it is.
+        let after = match self.host_move_running {
+            Some(_) => LoadAfter::HostMove,
+            None => LoadAfter::Action,
+        };
+        let Some(load) = self.load_part(host, control, child, &probe, after)? else {
             if child.borrow().line_before_action == LineBeforeAction::UpdateAsked {
                 return unsupported(UPDATE_IN_ACTION);
             }
+            return Ok(false);
+        };
+        let (rows, at) = (&load.rows, load.at);
+        // The cells of a longer view hold a kept line and a changed link, not a line the action took away.
+        if load.long && !matches!(now, LineNow::Kept | LineNow::OfOtherHostRow) {
             return Ok(false);
         }
         // With OnAfterGetRecord alone the line shown instead of a deleted one is read once more, before the walk
@@ -750,16 +759,8 @@ impl Session {
         if !pinned {
             assume(Assumption::SubformKeepsShownLine);
         }
-        self.read_reloaded_part_rows_around(child, &rows, at, now == LineNow::Kept)?;
+        self.read_reloaded_part_rows_around(child, &load, now == LineNow::Kept)?;
         Ok(true)
-    }
-
-    /// Whether a reload around the line `child` stands on would need a further load (`land_part_from_held_line`).
-    pub(super) fn part_needs_a_further_load(&mut self, child: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(child);
-        let above = self.rows_from(&rec, -1, load_size() + 2)?.len() - 1;
-        let from_line = self.rows_from(&rec, 1, load_size() + 1)?.len();
-        Ok(exceeds_a_load(above) || exceeds_a_load(from_line))
     }
 
     /// [`Self::shown_by_link_alone`] of a part without a SubPageView.

@@ -3,6 +3,7 @@
 //! and 5780): what the client reads afterwards and which row it shows.
 
 use super::page_run_close::PageRunCall;
+use super::part_load::{PartLoad, page_begins};
 use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
@@ -552,16 +553,20 @@ impl Session {
     }
 
     /// A linked part its host reads again (`part_reload_landing.rs`): the walk of `read_other_part_rows_around` without the read
-    /// of the row before it, for a view that one load serves above and below the row.
+    /// of the row before it, over the rows of one load (`part_load.rs`).
     /// `kept`: the part held this row already; one in another key then reads it once more before the walk.
     pub(super) fn read_reloaded_part_rows_around(
         &mut self,
         st: &St,
-        rows: &[Vec<Value>],
-        at: usize,
+        load: &PartLoad,
         kept: bool,
     ) -> Result<(), Signal> {
-        self.read_refilled_rows_as(st, rows, at, Walk::Reload { kept })
+        let pages_up = load.pages_up;
+        self.read_refilled_rows_as(st, &load.rows, load.at, Walk::Reload { kept, pages_up })?;
+        if load.more_above {
+            st.borrow_mut().window.from_start = false;
+        }
+        Ok(())
     }
 
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
@@ -595,7 +600,7 @@ impl Session {
         let reload = matches!(walk, Walk::Reload { .. });
         let by_order_key = part && self.part_reads_once_more_at(st, &rec, (!reload).then_some((rows.len(), at)));
         let mut held = Vec::new();
-        if (at > 0 && !part) || by_order_key && walk != (Walk::Reload { kept: false }) {
+        if (at > 0 && !part) || by_order_key && !matches!(walk, Walk::Reload { kept: false, .. }) {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         for (n, r) in rows[at..window_end].iter().enumerate() {
@@ -612,9 +617,13 @@ impl Session {
         }
         if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
-            for r in rows[..at].iter().rev() {
+            for (n, r) in rows[..at].iter().rev().enumerate() {
                 if steps {
                     self.nav_next(st, -1)?;
+                }
+                if matches!(walk, Walk::Reload { pages_up, .. } if page_begins(pages_up, n)) {
+                    self.read_refilled_row(st, &rec, &rows[at])?;
+                    self.read_refilled_row(st, &rec, &rows[at - n])?;
                 }
                 above.push(self.read_refilled_row(st, &rec, r)?);
             }
@@ -728,7 +737,7 @@ enum Walk {
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
     /// A linked part that lands from the key it held (`read_reloaded_part_rows_around`); `kept`: on that key.
-    Reload { kept: bool },
+    Reload { kept: bool, pages_up: &'static [usize] },
 }
 
 /// The client holds `held`, read from the start of the view; `whole`: these are all its rows.

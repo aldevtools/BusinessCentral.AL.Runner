@@ -1315,7 +1315,7 @@ impl Session {
             None => {
                 let moved = !same_link;
                 let landed = match held_line {
-                    Some(held) if self.part_landing_measured(host, child, moved) => {
+                    Some(held) if self.part_landing_measured(host, control, child, moved) => {
                         self.land_part_from_held_line(host, control, child, held, moved)
                     }
                     _ => Ok(false),
@@ -1324,7 +1324,7 @@ impl Session {
                 match landed {
                     Ok(false) => {
                         let loaded = self.load_first_row(child, mode, from_row);
-                        self.note_read_passed_by(host, child, moved);
+                        self.note_read_passed_by(host, control, child, moved);
                         loaded
                     }
                     r => r.map(|_| ()),
