@@ -283,6 +283,40 @@ codeunit 50100 "POM Tests"
         L.Vw.Invoke();
     end;
 
+    // These three run first: main refuses a later test and then marks every test after it.
+    [Test]
+    procedure EmptyDialog_NoBody_Value()
+    var
+        P: TestPage "POM Bare";
+    begin
+        Start('', false);
+        P.OpenEdit();
+        State.S('v', P.NameF.Value());
+        P.Close();
+        if State.Get() <> 'v=;' then
+            Error('OBS %1', State.Get());
+    end;
+
+    [Test]
+    procedure EmptyDialog_NoBody_Set()
+    var
+        P: TestPage "POM Bare";
+    begin
+        Start('', false);
+        P.OpenEdit();
+        P.NameF.SetValue('Typed');
+    end;
+
+    [Test]
+    procedure XmlUnfinishedRootTag()
+    var
+        XD: XmlDocument;
+    begin
+        Start('', false);
+        asserterror XmlDocument.ReadFrom('<a', XD);
+        Error('OBS code=%1;text=%2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
     [Test]
     [HandlerFunctions('HM')]
     procedure EV_List()
@@ -450,38 +484,5 @@ codeunit 50100 "POM Tests"
         Start('Tf', false);
         asserterror H.OpenView();
         Finish();
-    end;
-
-    [Test]
-    procedure XmlUnfinishedRootTag()
-    var
-        XD: XmlDocument;
-    begin
-        Start('', false);
-        asserterror XmlDocument.ReadFrom('<a', XD);
-        Error('OBS code=%1;text=%2', GetLastErrorCode(), GetLastErrorText());
-    end;
-
-    [Test]
-    procedure EmptyDialog_NoBody_Value()
-    var
-        P: TestPage "POM Bare";
-    begin
-        Start('', false);
-        P.OpenEdit();
-        State.S('v', P.NameF.Value());
-        P.Close();
-        if State.Get() <> 'v=;' then
-            Error('OBS %1', State.Get());
-    end;
-
-    [Test]
-    procedure EmptyDialog_NoBody_Set()
-    var
-        P: TestPage "POM Bare";
-    begin
-        Start('', false);
-        P.OpenEdit();
-        P.NameF.SetValue('Typed');
     end;
 }

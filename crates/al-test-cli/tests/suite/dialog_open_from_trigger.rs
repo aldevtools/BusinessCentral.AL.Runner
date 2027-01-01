@@ -68,6 +68,7 @@ codeunit 69977 T
     end;
 
     [Test]
+    [HandlerFunctions('Dlg')]
     procedure ValidateReadsTheAbort()
     var P: TestPage "DT Validate";
     begin
