@@ -40,20 +40,11 @@ const PAGE: usize = load_size();
 /// The rows from the landed line downward that a load wants: with fewer it reads further upward.
 const WANTED_DOWN: usize = 5;
 
-/// An action reads a second page downward, after those above, in these measured shapes only (corpus PR 3222 cells `Down_1`,
-/// `Down_5`, `Down_6`, `HXWV_1_0_50_20`). `counted`: the rows the client counted above the line. `above`: the rows the load
-/// reads above it. `down`: the rows read from it downward, the line included. With 1, 4 and 5 counted it reads it for any
-/// number of rows downward, with 2 for up to 22 rows below the line and with 3 for up to 21 (cells `HXWV_2_0_50_22`,
-/// `HXWV_3_0_50_21`), with more counted not at all. With fewer than a page and one row above the line nothing is measured, and it
-/// reads one page.
-fn reads_page_down(counted: usize, above: usize, down: usize) -> bool {
-    above > PAGE
-        && match counted {
-            1 | 4 | 5 => true,
-            2 => down <= PAGE + 3,
-            3 => down <= PAGE + 2,
-            _ => false,
-        }
+/// An action reads a second page downward, after those above, when the client `counted` 1 to 5 rows above the line, whatever the
+/// new view holds: measured with 0 to 50 rows above the line and 20 to 60 below it (corpus PR 3222 cells `HX_1_0_0_20`,
+/// `HX_3_0_19_40`, `HX_5_0_20_24`, `HX_2_0_50_60`, `HX_6_0_50_40`).
+fn reads_page_down(counted: usize) -> bool {
+    (1..=5).contains(&counted)
 }
 
 /// No load reads more rows above the landed line.
@@ -155,7 +146,7 @@ impl Session {
         rows.truncate(reach + 1);
         let at = rows.len() - 1;
         rows.reverse();
-        let reach_down = if reads_page_down(counted_above.unwrap_or(0), at, below.len()) {
+        let reach_down = if counted_above.is_some_and(reads_page_down) {
             2 * PAGE
         } else {
             PAGE

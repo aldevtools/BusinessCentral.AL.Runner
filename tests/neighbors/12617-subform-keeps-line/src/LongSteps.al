@@ -52,7 +52,21 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HLHX_100_50_200_4() begin Run('HLHX', 100, 50, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
     [Test] procedure HLHS_100_50_0_0() begin Run('HLHS', 100, 50, 0, 0, 'r700..738 r700..660 r700 r660..580 r700 r700 c700 =700'); end;
 
-    // A second page downward: read with 1 to 5 lines counted above the line, not with 6.
+    // The same with few lines above the line.
+    [Test] procedure HLHX_1_40_200_4() begin Run('HLHX', 1, 40, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_5_40_200_4() begin Run('HLHX', 5, 40, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_6_40_200_4() begin Run('HLHX', 6, 40, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_19_40_200_4() begin Run('HLHX', 19, 40, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_20_40_200_4() begin Run('HLHX', 20, 40, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+
+    // A second page downward: read with 1 to 5 lines counted above the line, not with 6, whatever the new view holds.
+    [Test] procedure HX_1_0_0_20() begin Run('HX', 1, 0, 0, 20, 'r701..739 r701 r739..741 r701 r701 c701 =701'); end;
+    [Test] procedure HX_2_0_1_24() begin Run('HX', 2, 0, 1, 24, 'r701..739 r701..699 r701 r739..749 r701 r701 c701 =701'); end;
+    [Test] procedure HX_4_0_10_60() begin Run('HX', 4, 0, 10, 60, 'r701..739 r701..681 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_3_0_19_40() begin Run('HX', 3, 0, 19, 40, 'r701..739 r701..663 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_5_0_20_24() begin Run('HX', 5, 0, 20, 24, 'r701..739 r701..661 r701 r739..749 r701 r701 c701 =701'); end;
+    [Test] procedure HX_2_0_50_60() begin Run('HX', 2, 0, 50, 60, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_3_0_50_22() begin Run('HX', 3, 0, 50, 22, 'r701..739 r701..661 r701 r661..621 r701 r739..745 r701 r701 c701 =701'); end;
     [Test] procedure HX_1_0_50_20() begin Run('HX', 1, 0, 50, 20, 'r701..739 r701..661 r701 r661..621 r701 r739..741 r701 r701 c701 =701'); end;
     [Test] procedure HX_1_0_50_40() begin Run('HX', 1, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
     [Test] procedure HX_2_0_50_22() begin Run('HX', 2, 0, 50, 22, 'r701..739 r701..661 r701 r661..621 r701 r739..745 r701 r701 c701 =701'); end;

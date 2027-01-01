@@ -127,6 +127,9 @@ lines counted above the line, second page downward	3	corpus-pr3222:"PLS Load Siz
 lines counted above the line, second page downward	4	corpus-pr3222:"PLS Load Size"/HX_4_0_50_40
 lines counted above the line, second page downward	5	corpus-pr3222:"PLS Load Size"/HX_5_0_50_60
 lines counted above the line, second page downward	6	corpus-pr3222:"PLS Load Size"/HX_6_0_50_40
-lines below the line with 2 or 3 counted	21	corpus-pr3222:"PLS Load Size"/HX_3_0_50_21
-lines below the line with 2 or 3 counted	22	corpus-pr3222:"PLS Load Size"/HX_2_0_50_22
-lines below the line with 2 or 3 counted	20	corpus-pr3222:"PLS Load Size"/HX_3_0_50_20
+lines counted after a move up past the top line held	1	corpus-pr3222:"PLS Load Size"/HLHX_1_40_200_4
+lines counted after a move up past the top line held	5	corpus-pr3222:"PLS Load Size"/HLHX_5_40_200_4
+lines counted after a move up past the top line held	6	corpus-pr3222:"PLS Load Size"/HLHX_6_40_200_4
+lines counted after a move up past the top line held	19	corpus-pr3222:"PLS Load Size"/HLHX_19_40_200_4
+lines counted after a move up past the top line held	20	corpus-pr3222:"PLS Load Size"/HLHX_20_40_200_4
+lines counted after a move up past the top line held	100	corpus-pr3222:"PLS Load Size"/HLHX_100_50_200_4
