@@ -332,7 +332,8 @@ impl Session {
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
-        let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
+        // A Timeout of 0 or less does not stop a session that takes no time.
+        let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t.max(1));
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
         if failed && self.writes_pending() {
             self.rollback_failed_run();
@@ -422,8 +423,8 @@ impl Session {
         }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
-        // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
-        // outlives its Timeout).
+        // is not modelled. A session that ends before its Timeout is not stopped
+        // (the cases of assumption `StartSessionTimeoutNotReached`).
         if reached_timeout && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse("a session that still runs at its Timeout (it would run alongside the starting session)");
         }
@@ -560,10 +561,14 @@ impl Session {
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
-        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
+        // With a Timeout, BC measured `Error` with a literal, without and with a Record (the RunFails cases of assumption
+        // `StartSessionTimeoutNotReached`).
+        let with_timeout = timeout_ms.is_some();
+        let measured_call = !with_timeout || (!uncatchable && e.bare_literal);
+        let shape = measured_call && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        // Without a Record, the `Error` cells were read on fewer majors than the rest.
-        let majors = if no_record && !uncatchable {
+        // Without a Record or with a Timeout, the `Error` cells were read on fewer majors than the rest.
+        let majors = if with_timeout || no_record && !uncatchable {
             al_version::failed_session_no_record_error_measured(target)
         } else {
             al_version::failed_session_rollback_measured(target)
