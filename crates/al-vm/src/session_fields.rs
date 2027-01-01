@@ -42,7 +42,7 @@
 //! - deleted companies (`committed_dropped_backed_companies`, in `MemStore::committed_marks`): session; the image takes
 //!   no login that changes them (al-data `committed_row_changes_from`), and the base shape holds them; a baseline's
 //!   bytes and its frozen copy carry them (issue 9233, `MemStore::committed_deleted_companies`).
-//! - held columns (`unknown_cols`, `accent_cols`, `ae_cols`): follows, `MemStore::from_exported` notes every row
+//! - held columns (`unknown_cols`, `accent_cols`): follows, `MemStore::from_exported` notes every row
 //!   (test `baseline::tests::a_baseline_read_back_from_bytes_refuses_what_the_captured_one_refuses`).
 //! - stamps, `moves`, `shapes`, the read caches: run (a stamp only says whether a table changed, and the facts that
 //!   compare with one are carried as facts: `tx.commit_counter`, `own_read`'s "current", `baseline_origin`).
@@ -85,8 +85,8 @@
 //! - `crates/al-builtins/src/inherited.rs` `static INHERITED`: run (the pairs of BC version and measured version for
 //!   the summary line, diagnostics; the flagged mark itself is `assume`, kept in `HITS`).
 //! - `crates/al-data/src/memory.rs` `static STAMPS`, `static NO_COMPANY`, `static ORDER_BUILDS`,
-//!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
-//!   run (stamps and diagnostic counters).
+//!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `static UNIT_COUNTS`, `crates/al-vm/src/exec/mod.rs`
+//!   `static ON`, `static STATS`: run (stamps and diagnostic counters).
 //! - `crates/al-vm/src/lib.rs` `static NEXT_ENGINE_UID`, `crates/al-vm/src/baseline.rs` `static NEXT_ORIGIN`,
 //!   `crates/al-data/src/memory/row_writes.rs` `static NEXT_CLOCK`,
 //!   `crates/al-vm/src/dotnet/blob_stream.rs` `static NEXT_VIEW`: run (ids handed out once in the process).
@@ -118,7 +118,7 @@ macro_rules! session_fields {
         $with! {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
-                last_error: al_builtins::native::AlError,
+                last_error: crate::LastError,
                 // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
                 // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
                 // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).
@@ -204,6 +204,8 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // Report text only, never read by AL code (`trapped_errors.rs`); emptied when a test starts.
+                trapped,
                 // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
                 // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
                 effect_log,
@@ -219,6 +221,9 @@ macro_rules! session_fields {
                 writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
+                // `records/flowfield_place.rs`: around the loop over one record's rows. A record that holds such a read is
+                // not imaged (`login_image/record.rs`).
+                latest_selects,
             }
             linked {
                 singletons,
@@ -426,7 +431,7 @@ macro_rules! session_fields {
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
                 ref_receiver_local => |s: &Session| !s.ref_receiver_local,
-                bulk_modify => |s: &Session| !s.bulk_modify,
+                bulk_modify => |s: &Session| s.bulk_modify.is_none(),
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),

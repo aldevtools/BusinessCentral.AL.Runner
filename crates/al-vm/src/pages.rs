@@ -248,6 +248,7 @@ mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
+mod request_binding;
 mod typed_date_entry;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
@@ -300,6 +301,7 @@ pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
 mod close_save_failed;
+mod close_without_row;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
@@ -338,6 +340,7 @@ mod blank_record;
 mod blank_record_held;
 mod close_in_action;
 mod control_as;
+mod expr_set_value;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
@@ -371,6 +374,7 @@ mod rendered_field;
 mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
+pub(crate) mod key_spelling;
 mod lookup_next;
 mod lookup_ok_assigned;
 mod lookup_refresh;
@@ -380,6 +384,7 @@ mod marked_only_action;
 mod marked_refill_goto;
 mod modal_after_action;
 mod modal_answer;
+mod modify_code_reports;
 mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
@@ -389,6 +394,7 @@ mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
+pub(crate) use open::PageOpenDenial;
 pub(crate) mod pinned_shape;
 pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;
@@ -407,6 +413,7 @@ mod empty_part_rec;
 mod empty_part_rec_list;
 mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
+pub(crate) mod header_refill;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 pub(crate) mod hidden_part_update;
@@ -449,6 +456,7 @@ mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
+mod part_reread_after_host_rebuild;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
@@ -457,6 +465,8 @@ pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod read_page_again;
+pub(crate) use modify_code_reports::ModifyCode;
+pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
 mod refill;
 mod refresh_new_line;
@@ -506,7 +516,10 @@ impl Session {
                 if is_part {
                     let part = self.part_page(&p, control, runtime)?;
                     if runtime {
-                        part.borrow_mut().part_reached_by_code = true;
+                        let mut p = part.borrow_mut();
+                        p.part_reached_by_code = true;
+                        p.code_reaches += 1;
+                        drop(p);
                     }
                     return Ok(page_value(&part));
                 }
@@ -524,6 +537,16 @@ impl Session {
     /// instance (`Session::page_states_with_instance`). False when the state of one of them cannot be read now (code is
     /// changing it).
     pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        self.every_page_holding_image(rc, false, measured)
+    }
+
+    /// The same check for TransferFields also considers the page's previous record.
+    pub(crate) fn every_page_holding_image(
+        &self,
+        rc: &Rec,
+        include_previous: bool,
+        measured: impl Fn(&PageState) -> bool,
+    ) -> bool {
         let objects = &self.engine.program.objects;
         self.page_states_with_instance().all(|st| {
             let Ok(s) = st.try_borrow() else {
@@ -535,7 +558,8 @@ impl Session {
             let Ok(inst) = inst.try_borrow() else {
                 return false;
             };
-            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let same = |i| matches!(inst.globals.get(i), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            let holds = same(slot) || (include_previous && objects[s.object as usize].xrec_slot.is_some_and(same));
             !holds || measured(&s)
         })
     }

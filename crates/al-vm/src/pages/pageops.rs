@@ -447,7 +447,8 @@ impl Session {
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
-        if name != PageMethod::Close || st.borrow().unpinned_close {
+        let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
+        if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {
@@ -461,8 +462,7 @@ impl Session {
         {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
-            // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
             ));
@@ -1138,7 +1138,14 @@ impl Session {
                     return unsupported("Page.SetSelectionFilter: the page's Rec is no record");
                 };
                 if src.borrow().table != dst.borrow().table {
-                    return unsupported("Page.SetSelectionFilter into a record of another table (not pinned)");
+                    // On `CurrPage` and on a page variable, on a row and on none (corpus PR 3022).
+                    assume(Assumption::OwnProcedureBesidePageMethod);
+                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                        message: "The table IDs do not match.".into(),
+                        code: "TableIdMismatch".into(),
+                        code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+                        ..Default::default()
+                    })));
                 }
                 crate::records::write_call_xrec::note_buffer_read(&src, None);
                 // A part on no row whose Rec holds the values its SubPageLink set selects that record: a filter on its key and a
@@ -1172,7 +1179,8 @@ impl Session {
                         let s = st.borrow();
                         s.set_record.is_none() && !s.set_view
                     };
-                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st));
+                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st))
+                        || plain_dst && self.selection_after_opened_row_left(st);
                     empty_modal_worksheet =
                         plain_dst && self.empty_modal_worksheet_selection(st, &src, dst, &initial)?;
                     if empty_modal_worksheet {
@@ -1404,7 +1412,7 @@ impl Session {
             //   Activate_LiteralInvisible_OpenEdit, corpus:"LT HP Activate Tests"/Activate_ExprInvisible_OpenEdit);
             // - the page of a typed ModalPageHandler (`var P: Page`), with and without Refresh
             //   (corpus:"LT P94 Page Modal"/Activate_InsideModalHandler, corpus:"LT P94 Page Modal"/Activate_InsideModalHandlerRefresh ..Refresh).
-            // A page the test client shows, and a Refresh of an open page whose row triggers would run again, are not pinned.
+            // A shown page: `activate_shown`. A Refresh of an open page whose row triggers would run again is not pinned.
             PageMethod::Activate if method.recv() == PageRecv::Page => {
                 let refresh = matches!(args.first(), Some(Value::Boolean(true)));
                 let (open, typed) = {
@@ -1415,7 +1423,8 @@ impl Session {
                     return Ok(Value::Boolean(true));
                 }
                 if !(typed || self.is_hidden_part(st)) {
-                    return unsupported("Page.Activate on a page the test client shows (not pinned)");
+                    self.activate_shown(st, refresh)?;
+                    return Ok(Value::Boolean(true));
                 }
                 if refresh
                     && [
@@ -1494,7 +1503,10 @@ impl Session {
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }
-            self.save_row(st)
+            self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
+            let saved = self.save_row(st);
+            self.pages.spelling.by_save_record = false;
+            saved
         }
     }
 

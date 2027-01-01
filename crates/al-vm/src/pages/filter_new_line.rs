@@ -21,7 +21,7 @@
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`). Last, Previous, `New()` and the
 //! moves between held rows are in `moves.rs`; the moves after `CurrPage.SaveRecord` alone stored the line of an action
-//! are in `client_list.rs`.
+//! are in `client_list.rs`. The first filter on the row the page opened on is in `opened_row.rs`.
 
 use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
@@ -38,10 +38,16 @@ mod action;
 mod assigned;
 mod client_list;
 mod left_rows;
+mod long_view;
+mod long_view_steps;
 mod moves;
+mod opened_fill;
+mod opened_row;
+mod read_rule;
 
 use client_list::ClientList;
 use left_rows::StoredAt;
+use long_view::EndsAbove;
 
 type Key = Vec<Value>;
 
@@ -50,6 +56,15 @@ type Key = Vec<Value>;
 /// showed for them, are `PageState::window`.
 #[derive(Clone, Debug)]
 pub struct FilterLine {
+    /// The first header filter came on the row the page opened on, not on a new-row line (`opened_row.rs`).
+    opened: bool,
+    /// Such a page came back to a row from the new-row line: its later fills are those of any long view.
+    back_from_line: bool,
+    /// The filters of the view it opened with then.
+    opening_filters: Vec<FieldFilter>,
+    /// `Refresh::held` and `Refresh::above_before` of the last fill of `opened_fill.rs`.
+    held_end: bool,
+    above_before: Option<usize>,
     /// The row the page stands on.
     cursor: Option<Key>,
     /// The row the server read last.
@@ -60,6 +75,16 @@ pub struct FilterLine {
     load_above: bool,
     /// `CurrPage.SaveRecord` stored the line and the page has not read its list since: the list it moves in.
     list: Option<ClientList>,
+    /// The last refresh left the page on a row, and no move went since but Next, or Previous after it (`long_view.rs`).
+    long_view: bool,
+    /// Next went since a header filter on the line left the page on that row; later refreshes keep it (`long_view.rs`).
+    moved_next: bool,
+    /// A later fill than the header filter's first one replaced the rows the page holds: a delete then has no rule.
+    refilled: bool,
+    /// An action raised an error and the page has not read itself again since; watches its table.
+    after_error: Option<Rc<crate::table_watch::TableWatch>>,
+    /// An action with RunObject ran a page. Only reads, Close and an action have a cell after it; the action clears this.
+    ran_object: bool,
     /// The page after the last action that stored the line (`left_rows.rs`).
     stored_at: Option<StoredAt>,
     /// Where the page stood before these rules.
@@ -67,6 +92,9 @@ pub struct FilterLine {
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
     /// refuses too.
     main_refuses: bool,
+    /// Every filter since the open only changed values, on a page that opened on its first row: `filter_fill` then has an
+    /// answer for every view (corpus PR 3099).
+    value_changes: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
     /// The page stands on the line where it stood on a row before these rules (`below_rows`), and nothing saw that yet: after
@@ -111,7 +139,7 @@ impl RowStand {
     /// `own_read` and `rolled_read` and marks `version_entry` as a clone's, so they are copied one by one.
     fn give_row(&self, to: &mut RecordState) {
         let row = self.rec.borrow();
-        to.take_buffer(&row);
+        to.take_buffer(&row, al_builtins::marks::Transfer::PageRun);
         to.position = row.position.clone();
         to.load.buffer = row.load.buffer.clone();
         to.load.partial = row.load.partial;
@@ -126,6 +154,35 @@ impl RowStand {
 }
 
 impl FilterLine {
+    /// The state before the first refresh, on the line of a view without rows.
+    fn on_empty_view(writes: WriteLogMark) -> Self {
+        Self {
+            opened: false,
+            opening_filters: Vec::new(),
+            held_end: false,
+            above_before: None,
+            cursor: None,
+            server: None,
+            bookmark: None,
+            load_above: false,
+            list: None,
+            long_view: false,
+            moved_next: false,
+            refilled: false,
+            back_from_line: false,
+            after_error: None,
+            ran_object: false,
+            stored_at: None,
+            stood: Stood::Line,
+            main_refuses: false,
+            value_changes: false,
+            running: false,
+            owes_id: false,
+            writes,
+            at_call: None,
+        }
+    }
+
     /// Before these rules the page did not stand on the line here: it stood on a row, or it had refused.
     fn below_rows(&self) -> bool {
         matches!(self.stood, Stood::Row(_) | Stood::Refused)
@@ -161,6 +218,8 @@ struct ClientView {
     at: usize,
     /// `rows` begins with the first row of the view.
     from_start: bool,
+    /// The fill ends with the rows above its row (`loads_end_above`).
+    ends: Option<EndsAbove>,
 }
 
 /// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
@@ -171,6 +230,12 @@ struct CallStart {
     saves: Vec<CurrPageSave>,
     /// The row a save of an action stored from the line (`assigned.rs`).
     stored: Option<Vec<Value>>,
+    /// What an action on a row of a long view does to the page's table (`long_view.rs`).
+    watch: Option<Rc<crate::table_watch::TableWatch>>,
+    /// That row was the first of the view.
+    first: bool,
+    /// The key and MarkedOnly of the view.
+    view: (usize, bool),
 }
 
 /// Where an action on the line left the page (`Session::filter_line_after_action`).
@@ -182,6 +247,15 @@ pub(super) enum AfterFilterLine {
     /// On the row it stood on before these rules: the action goes on as one that began on that row
     /// (`Session::filter_line_row_start`).
     OnRow,
+}
+
+/// A filter on one value: a single value, or a range with two equal ends.
+fn one_value(expr: &FilterExpr) -> bool {
+    match expr {
+        FilterExpr::Eq(_) => true,
+        FilterExpr::Range(Some(a), Some(b)) => Session::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+        _ => false,
+    }
 }
 
 /// The keys of the rows the page holds, in their order.
@@ -197,6 +271,9 @@ impl CallStart {
             filters: r.filters.to_vec(),
             saves: Vec::new(),
             stored: None,
+            watch: None,
+            first: false,
+            view: (r.key, r.marked_only),
         }
     }
 }
@@ -234,7 +311,9 @@ impl Session {
     /// - on a row of such a page: Next, First and Previous (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull
     ///   request 2914, the F, L, A, N, M and E cells);
     /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below
-    ///   rows, and on a row of a page of `FilterLine::main_refuses` (`filter_line_new`).
+    ///   rows, and on a row of a page of `FilterLine::main_refuses` (`filter_line_new`);
+    /// - on the row where a refresh left the page in a view of 40 rows or more, before any move: `Visible()`, `Enabled()`,
+    ///   `Editable()` and an action (`long_view.rs`).
     ///
     /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
     /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
@@ -252,7 +331,7 @@ impl Session {
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
-        let Some(line) = st.borrow().filter_line.clone() else {
+        let Some(mut line) = st.borrow().filter_line.clone() else {
             return Ok(());
         };
         let call = match (call, control) {
@@ -272,9 +351,29 @@ impl Session {
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
             if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));
-        let property_read = on_line
-            && matches!(call, TestCall::Other(Editable | Enabled | Visible))
-            && matches!(control, Some(ControlTarget::Control(_)));
+        let on_control = matches!(control, Some(ControlTarget::Control(_)));
+        let property_read = on_control && matches!(call, TestCall::Other(Editable | Enabled | Visible));
+        let invokes = on_control && call == TestCall::Other(Invoke);
+        let closes = call == TestCall::Page(Close);
+        let sets_var = on_control && matches!(call, TestCall::Write(_)) && !types_field;
+        if line.opened_row_left() && !line.answered_off_row(call, invokes || sets_var, property_read) {
+            return self.leave_filter_line(st);
+        }
+        let after_error_unruled =
+            line.after_error.is_some() && !self.call_after_error_ruled(&line, property_read || invokes || closes);
+        let after_object_unruled = line.ran_object && !property_read && !invokes && !closes;
+        if (after_error_unruled || after_object_unruled) && !Self::call_reads_row(call) {
+            return self.leave_filter_line(st);
+        }
+        // Without the error rule this call had no line to work with.
+        if line.after_error.is_some() {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+        }
+        if property_read && self.on_long_view(st, &line)? {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+            return Ok(());
+        }
+        let property_read = property_read && on_line;
         if Self::call_reads_row(call) || property_read {
             // A line below rows: before these rules the page stood on a row there, or refused.
             if line.owes_id || (property_read && line.below_rows()) {
@@ -288,6 +387,9 @@ impl Session {
         }
         let own_list = line.list.is_some() && line.stored_own_key();
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
+        if change && line.moved_next && !self.long_view_goes_to_moved_row(st, &mut line)? {
+            return self.leave_filter_line(st);
+        }
         let ruled = match call {
             TestCall::Page(Close) => true,
             TestCall::Page(New) if on_line => matches!(line.stood, Stood::Row(_)),
@@ -309,7 +411,8 @@ impl Session {
                     || ROW_TRIGGERS.map(|t| self.declares(st, t)) == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t))
             }
             TestCall::Write(_) if matches!(line.stood, Stood::Started(_)) => false,
-            _ => on_line && change && !types_field && !own_list && matches!(control, Some(ControlTarget::Control(_))),
+            _ if change && !on_line => on_control && !types_field && self.long_view_call_ruled(st, &line, invokes)?,
+            _ => on_line && change && !types_field && !own_list && on_control,
         };
         // The id New() owes: every step takes it, one that leaves the line as well, and a typed value where code can see it.
         let unseen_value = match call {
@@ -351,7 +454,15 @@ impl Session {
         if differs {
             assume(Assumption::ListHeaderFilterNewLine);
         }
+        if !on_line && change {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+            if matches!(call, TestCall::Write(_)) {
+                self.long_view_server_to_row(st)?;
+            }
+        }
         if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.long_view_at_call(call);
+            line.ran_object &= !invokes;
             line.running = change;
             line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
         }
@@ -371,7 +482,10 @@ impl Session {
         if running && !self.plain_set_value(st)? {
             return self.leave_filter_line(st);
         }
+        let line = st.borrow().filter_line.clone();
+        let long_view = line.map_or(Ok(false), |l| self.on_long_view(st, &l))?;
         if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.long_view = long_view;
             line.owes_id |= running && line.below_rows();
             line.running = false;
             line.at_call = None;
@@ -419,7 +533,7 @@ impl Session {
             s.control_onvalidate.is_some()
                 && s.filter_line
                     .as_ref()
-                    .is_some_and(|l| l.running && !l.main_refuses && l.below_rows())
+                    .is_some_and(|l| l.running && !l.opened && !l.main_refuses && l.below_rows())
         };
         if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
@@ -503,7 +617,7 @@ impl Session {
             },
         };
         let shown = if current { page.borrow().fields.to_vec() } else { shown };
-        let rec = Rc::new(RefCell::new(page.borrow().clone()));
+        let rec = Rc::new(RefCell::new(page.borrow().working_copy()));
         rec.borrow_mut().fields = shown.clone().into();
         let mut key = self.row_key(&rec)?;
         self.ret_used = true;
@@ -563,7 +677,7 @@ impl Session {
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        if self.filter_line_refresh(st, start, without_curr)? {
+        if self.opened_row_refresh(st, start, without_curr)? || self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
         self.leave_filter_line(st)?;
@@ -572,13 +686,12 @@ impl Session {
 
     fn filter_line_refresh(&mut self, st: &St, start: &ValidateStart, without_curr: bool) -> Result<bool, Signal> {
         use CurrPageSave::{SaveRecord, Update};
+        let on_row = Self::on_long_view_call(st);
         let on_line = {
             let s = st.borrow();
             s.open
                 && s.test_open_edit()
-                && s.cursor == Cursor::NewLine
-                && s.placeholder_line
-                && s.new_line
+                && (on_row || (s.cursor == Cursor::NewLine && s.placeholder_line && s.new_line))
                 && !s.dirty
                 && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
@@ -601,8 +714,8 @@ impl Session {
             ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
             _ => return Ok(false),
         };
-        // On the line of an earlier such refresh the state is the history of the calls.
-        let again = self.on_filter_line(st);
+        // On the line of an earlier such refresh, or the row it left the page on, the state is the history of the calls.
+        let again = on_row || self.on_filter_line(st);
         if !page_ok
             || find
             || next
@@ -618,54 +731,53 @@ impl Session {
         let only_logged = self
             .other_table_writes_since(ran.record_writes, table.object)
             .is_some_and(|w| self.only_single_inserts(w, ran.changes));
-        let single = |f: &FieldFilter| match &f.expr {
-            FilterExpr::Eq(_) => true,
-            FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
-            _ => false,
-        };
         // A filter the OnValidate left as it was may have any form (BC 28.5, some of these cells are in corpus pull request 2937:
         // the b_VN, b_VB, b_ON and b_OB cells: a SourceTableView filter, and one of OnOpenPage next to it, change nothing).
         let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
+        // From the row of a long view also a range with both ends, to a view that has rows.
+        let measured = |f: &FieldFilter| one_value(&f.expr) || same_filter_before(f);
+        let bounded = |f: &FieldFilter| matches!(f.expr, FilterExpr::Range(Some(_), Some(_)));
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
-        let same_places = (!now.is_empty() || (again && filled))
-            && (now.is_empty() || now.len() == start.filters.len())
-            && now
-                .iter()
-                .all(|a| start.filters.iter().any(|b| (a.field, a.group) == (b.field, b.group)));
+        // From the row of a long view, to a view with rows, the filter may also go to another field of its group (corpus PR 3080,
+        // the second filters).
+        let same_places = |any_field: bool| {
+            (!now.is_empty() || (again && filled))
+                && (now.is_empty() || now.len() == start.filters.len())
+                && now.iter().all(|a| {
+                    let mut before = start.filters.iter();
+                    before.any(|b| a.group == b.group && (any_field || a.field == b.field))
+                })
+        };
         if rec.borrow().temporary
             || ran.positioned.is_some()
-            || !same_places
+            || !same_places(on_row)
             || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now
                 .iter()
-                .all(|f| !key.contains(&f.field) && (single(f) || same_filter_before(f)))
+                .all(|f| !key.contains(&f.field) && (measured(f) || (on_row && bounded(f))))
             || (!again && crate::records::same_filters(&start.filters, &now))
         {
             return Ok(false);
         }
         let rows = self.view_row_count(st)?;
-        // Not measured: a view without rows after SaveRecord or `Update(true)`. The page keeps its refresh.
-        if rows == 0 && !stays {
+        // Not measured: a view without rows after SaveRecord or `Update(true)`, and one with rows from the row of a long view.
+        // The page keeps its refresh.
+        if rows > 0 && on_row && stays {
+            let served = self.long_view_filtered_again(st, &start.filters);
+            return self.torn_down_on_error(st, served);
+        }
+        let measured_view = same_places(false) && now.iter().all(measured);
+        if (rows == 0 && !stays) || (rows > 0 && on_row) || !measured_view {
             return Ok(false);
         }
         let earlier = st.borrow_mut().filter_line.take();
         let held = !st.borrow().window.is_empty();
-        let mut line = earlier.clone().unwrap_or(FilterLine {
-            cursor: None,
-            server: None,
-            bookmark: None,
-            load_above: false,
-            list: None,
-            stored_at: None,
-            stood: Stood::Line,
-            main_refuses: false,
-            running: false,
-            owes_id: false,
-            writes: self.tx.write_log_mark(),
-            at_call: None,
-        });
+        let mut line = earlier
+            .clone()
+            .unwrap_or_else(|| FilterLine::on_empty_view(self.tx.write_log_mark()));
+        line.refilled |= earlier.is_some();
         let served = if stays {
             self.client_refresh(st, &mut line, false)
         } else {
@@ -704,9 +816,10 @@ impl Session {
                 && r.field_descending == 0
                 && matches!(rows, 1 | 2 | 4)
                 && !r.marked_only
-                && now.iter().all(single)
+                && now.iter().all(|f| one_value(&f.expr))
                 && !self.engine().object_facts[object].has_source_table_view
         };
+        line.long_view &= rows > 0;
         line.main_refuses |= rows > 0 && !(own[0] && own[1]);
         if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
             self.id_or_owed(st, &mut line);
@@ -891,20 +1004,20 @@ impl Session {
         Ok(())
     }
 
-    /// One load: the server stands on row `from`, then reads up to a load of rows after it (`step` 1) or before it (-1).
+    /// One load: the server stands on row `from`, then reads up to `rows` rows after it (`step` 1) or before it (-1).
     /// Gives the last row it reached. A load without a row leaves the server where it stood.
     fn client_load(
         &mut self,
         st: &St,
         line: &mut FilterLine,
         view: &mut ClientView,
-        from: usize,
-        step: isize,
+        (from, step): (usize, isize),
+        rows: usize,
     ) -> Result<usize, Signal> {
         let stood = line.server.clone();
         self.client_stand(st, line, view, from)?;
         let mut last = from;
-        for _ in 0..load_size() {
+        for _ in 0..rows {
             let Some(i) = last.checked_add_signed(step).filter(|&i| i < view.rows.len()) else {
                 break;
             };
@@ -920,14 +1033,15 @@ impl Session {
     /// The client fills its rows from row `view.at` (corpus pull request 2914, the F, L, A, N and M cells): a load that begins
     /// with that row; a load before it; when the view has more rows before these, from that row a second load before them; when
     /// it has more rows after the first load, from that row a second load after them. A second load before that is full leaves
-    /// a third one: `after_action` it runs here, else `FilterLine::load_above` holds it. `false`: the second load after was
-    /// full too, so the client does not know the end of the view.
+    /// a third one: `loads_all` (after an action, or `long_view_filtered_again` to the direct next row) it runs here (not
+    /// after Next), else `FilterLine::load_above` holds it. `ClientView::ends` ends the fill earlier. `false`: the second load
+    /// after was full too, or left out, so the client does not know the end of the view.
     fn client_fill(
         &mut self,
         st: &St,
         line: &mut FilterLine,
         view: &mut ClientView,
-        after_action: bool,
+        loads_all: bool,
     ) -> Result<bool, Signal> {
         let at = view.at;
         let mut last = view.rows.len().min(at + load_size()) - 1;
@@ -935,28 +1049,39 @@ impl Session {
             view.held[i] = Some(self.client_read(st, line, &view.rows[i])?);
         }
         self.client_stand(st, line, view, at)?;
-        let mut top = self.client_load(st, line, view, at, -1)?;
+        let mut top = self.client_load(st, line, view, (at, -1), load_size())?;
         line.load_above = false;
-        if top > 0 {
+        if top > 0 && matches!(view.ends, None | Some(EndsAbove::SecondLoad)) {
             self.client_stand(st, line, view, at)?;
             let first = top;
-            top = self.client_load(st, line, view, first, -1)?;
-            let full = first - top == load_size();
-            if full && after_action {
+            let loads = if view.ends.is_some() { 2 } else { 1 };
+            let rows = loads * load_size();
+            top = self.client_load(st, line, view, (first, -1), rows)?;
+            let full = view.ends.is_none() && first - top == load_size();
+            if full && loads_all && !line.moved_next {
                 self.client_stand(st, line, view, at)?;
-                top = self.client_load(st, line, view, top, -1)?;
+                top = self.client_load(st, line, view, (top, -1), load_size())?;
             } else {
-                line.load_above = full;
+                line.load_above = full && !loads_all;
             }
         }
         let mut to_end = true;
-        if last + 1 < view.rows.len() {
+        if matches!(view.ends, Some(EndsAbove::FirstLoad | EndsAbove::SecondLoad)) {
+            assume(Assumption::ListFilterRefreshLongViewCalls);
+            to_end = false;
+        } else if last + 1 < view.rows.len() {
             self.client_stand(st, line, view, at)?;
             let first = last;
-            last = self.client_load(st, line, view, first, 1)?;
+            last = self.client_load(st, line, view, (first, 1), load_size())?;
             to_end = last - first < load_size();
         }
-        line.bookmark = Some(view.keys[at].clone());
+        Self::client_holds(st, line, view, (top, last), to_end);
+        Ok(to_end)
+    }
+
+    /// The end of a fill from row `view.at`: the client holds the rows it read of `top` to `last`.
+    fn client_holds(st: &St, line: &mut FilterLine, view: &ClientView, (top, last): (usize, usize), to_end: bool) {
+        line.bookmark = Some(view.keys[view.at].clone());
         line.list = None;
         let from_start = view.from_start && top == 0;
         let held = view.held[top..=last].iter().flatten().cloned().collect();
@@ -964,7 +1089,6 @@ impl Session {
         super::refill::hold_refilled_rows(&mut s, held, from_start && to_end);
         s.window.from_start = from_start;
         s.window.eof = to_end;
-        Ok(to_end)
     }
 
     /// The load above the top row held that the last fill left (`FilterLine::load_above`). Rec and xRec stay as they are.
@@ -979,9 +1103,9 @@ impl Session {
         };
         let mut view = self.client_view(&top)?;
         let at = view.at;
-        let copy = rec.borrow().clone();
+        let copy = rec.borrow().working_copy();
         let (kept, xrec) = (rec.replace(copy), self.page_xrec_fields(st));
-        let first = self.client_load(st, line, &mut view, at, -1);
+        let first = self.client_load(st, line, &mut view, (at, -1), load_size());
         rec.replace(kept);
         self.set_xrec_fields(st, xrec);
         let first = first?;
@@ -1071,11 +1195,12 @@ impl Session {
             rows,
             at,
             from_start,
+            ends: None,
         })
     }
 
     /// A copy of `rec` on the row with primary key `key`; `None` when the view does not hold that row.
-    fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
+    pub(super) fn row_in_view(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
         use al_builtins::record_op::RecordOp::Find;
         let Some(probe) = self.row_by_key(rec, key)? else {
             return Ok(None);
@@ -1087,7 +1212,7 @@ impl Session {
 
     /// A copy of `rec` on the stored row with primary key `key`, in the view or not.
     fn row_by_key(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let stored = self.record_op(al_builtins::record_op::RecordOp::Get, &probe, &mut key.clone())?;
         Ok(matches!(stored, Value::Boolean(true)).then_some(probe))
@@ -1136,6 +1261,11 @@ impl Session {
             return Ok(false);
         }
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
+        // In another key an insert above has no cell: the page fills as before this rule.
+        if (after_action && self.has_long_view_row_triggers(st) && self.in_plain_primary_key(st)) || line.opened {
+            view.ends = self.loads_end_above(st, line, &view);
+        }
+        line.refilled |= after_action;
         let at = view.at;
         let stood = self.stood_in(&rec, line, after_action)?;
         let read = &view.keys[at.saturating_sub(2 * load_size())..];
@@ -1165,6 +1295,9 @@ impl Session {
         if !to_end {
             // Before these rules the page refused a view with this many rows after the row it stays on.
             line.main_refuses = true;
+            // A load above that is still to come has no cell with a call after it.
+            line.long_view = !line.load_above;
+            line.writes = self.tx.write_log_mark();
             st.borrow_mut().refresh.cancel();
             return Ok(true);
         }
@@ -1190,12 +1323,17 @@ impl Session {
 
     /// The row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`. `None`: the view has no row.
     fn nearest_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.find_row(rec, "=><")
+    }
+
+    /// A copy of `rec` on the row of the view that `Find(which)` goes to.
+    fn find_row(&mut self, rec: &Rec, which: &str) -> Result<Option<Rec>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let found = self.record_op(
             al_builtins::record_op::RecordOp::Find,
             &probe,
-            &mut [Value::Text("=><".into())],
+            &mut [Value::Text(which.into())],
         )?;
         Ok(matches!(found, Value::Boolean(true)).then_some(probe))
     }
@@ -1208,7 +1346,7 @@ impl Session {
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.rec.borrow().fields.clone(),
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = row;
         match self.settled_row(&probe)? {
             SettledRow::InView => {}
@@ -1262,7 +1400,11 @@ impl Session {
 
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
-        st.borrow().filter_line.as_ref().is_some_and(|l| l.cursor.is_none()) && Self::on_untyped_new_line(st)
+        // A page opened for view shows no line (`opened_row.rs`).
+        let no_line = |l: &FilterLine| l.opened && st.borrow().cursor == Cursor::None;
+        let s = st.borrow();
+        let line = s.filter_line.as_ref().filter(|l| l.cursor.is_none());
+        line.is_some_and(|l| no_line(l) || Self::on_untyped_new_line(st))
     }
 
     /// Whether the page stands on a new-row line that holds no typed value.

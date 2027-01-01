@@ -312,7 +312,8 @@ impl Session {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &given.borrow().fields) {
             assume(Assumption::DialogCloseRefused);
-            al_builtins::value::RecordState::copy_buffer(&given, &rec);
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer(&given, &rec, as_read);
         }
         true
     }
@@ -476,7 +477,7 @@ impl Session {
             self.refuse_if_setting_shown(st)?;
         }
         if run.refused {
-            self.last_error = veto_error();
+            self.replace_last_error(veto_error());
         }
         self.mark_closed(st);
         let registers = run.variable && run.measured();
@@ -509,17 +510,17 @@ impl Session {
             // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
-            self.last_error = e;
+            self.replace_last_error(e);
         } else if test_close && own && !in_handler {
-            self.last_error = veto_error();
+            self.replace_last_error(veto_error());
         } else if test_close && own && !run.modal {
-            self.last_error = al_builtins::native::unpinned_error();
+            self.replace_last_error(al_builtins::native::unpinned_error());
         } else if via_action && own && self.request_ext_triggers(st.borrow().object as usize) {
             // The OK or Cancel of a request page with triggers of an extension, also when the platform's Cancel then closes the
             // page (corpus PR 2391 `N1_Query_*False*`, `N2_Query_*False*`). Another request page keeps the last error it had
             // (`left_open_veto` sets it at the second veto).
             assume(Assumption::RpextRequestPageSteps);
-            self.last_error = veto_error();
+            self.replace_last_error(veto_error());
         }
     }
 

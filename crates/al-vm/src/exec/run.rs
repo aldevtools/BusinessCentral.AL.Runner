@@ -435,7 +435,7 @@ impl Session {
                             call_stack: String::new(),
                             ..Default::default()
                         })),
-                        FaultKind::ControlAddIn { control, page } => self.control_add_in_call(control, page),
+                        FaultKind::ControlAddIn(call) => self.control_add_in_call(call),
                     });
                 }
                 Op::DotNetClear => self.dotnet.clear_null_string(),
@@ -619,6 +619,7 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
+                self.close_page_of_read_denial(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
@@ -1111,9 +1112,12 @@ impl Session {
         }
         self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()
@@ -1569,15 +1573,20 @@ impl Session {
                     return r;
                 }
             }
-            return self.vm_class_call(
-                site.id,
-                site.class,
-                recv,
-                site.receiver_arg.as_ref(),
-                values,
-                site.ret_used,
-                f,
-            );
+            let modal = match (&recv, &site.receiver_arg) {
+                (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place)))
+                    if site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 =>
+                {
+                    Some((old.clone(), place))
+                }
+                _ => None,
+            };
+            let receiver = site.receiver_arg.as_ref();
+            let r = self.vm_class_call(site.id, site.class, recv, receiver, values, site.ret_used, f);
+            return match modal {
+                Some((old, place)) => self.report_after_run_modal(r, &old, place, f),
+                None => r,
+            };
         }
         let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
@@ -1701,7 +1710,11 @@ impl Session {
                     al_builtins::value::RtType::Array(_, element) => *element,
                     element => element,
                 };
-                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+                // Interfaces in a row of a 2D array, or in an array copied onto itself, are not measured.
+                let unmeasured = matches!(element, al_builtins::value::RtType::Interface(_))
+                    && (copy_array_row_back.is_some()
+                        || matches!(values.get(1), Some(Value::Array(b)) if std::rc::Rc::ptr_eq(a, b)));
+                copy_array_own = (!unmeasured).then(|| (a.clone(), a.borrow().clone(), element));
             }
         }
         let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {

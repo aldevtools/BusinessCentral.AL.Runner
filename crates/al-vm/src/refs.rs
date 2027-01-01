@@ -76,7 +76,7 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let mut copy = rec.borrow().clone();
+    let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::EventArgument);
     copy.crm_opened.into_new_record();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
@@ -167,7 +167,7 @@ impl Session {
         }
         self.open_crm_record(rec)?;
         self.open_crm_record(&dst)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefSetTable);
         // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
         copy.crm_opened = dst.borrow().crm_opened.clone();
         own_unloaded_blobs(&mut copy);
@@ -213,8 +213,6 @@ impl Session {
                 crate::state::RecordRefLock {
                     table: st.table,
                     company: st.company.clone(),
-                    plain: args.is_empty() && st.filters.is_empty(),
-                    positioned: st.position.is_some(),
                     at,
                 }
             };
@@ -419,7 +417,8 @@ impl Session {
                 }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                    let call = (sig.name == "SetRange").then_some(crate::setrange_convert::Call::FieldRefSetRange);
+                    self.held_options_into_field(rec, *pos, call, args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
@@ -559,7 +558,7 @@ impl Session {
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
-            self.record_id_tables_by_prefix(name)?
+            self.record_id_tables_by_prefix(name)
         } else {
             tables
         };
@@ -1598,7 +1597,7 @@ impl Session {
     /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
     fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
         self.copied_crm_record_check(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
         Ok(handle(
             "RecordRef",
@@ -1734,7 +1733,7 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             self.set_table_key_mark(rec, &s, &mut d)?;
-            d.take_buffer_marks(&s);
+            d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only
@@ -1744,6 +1743,14 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
             }
             d.take_mark_set(&s);
+            // The RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField, also with a temporary record on
+            // either side or on both; with ShareTable true the target gets none.
+            let auto_calc = if share { Vec::new() } else { s.auto_calc.clone() };
+            if d.auto_calc != auto_calc {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+            }
+            d.auto_calc = auto_calc;
+            d.auto_calc_dropped = !share && s.auto_calc_dropped;
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;

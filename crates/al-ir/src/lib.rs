@@ -706,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.
@@ -750,6 +754,10 @@ pub struct Report {
     /// whose effect on the dataset no test pins); empty = it can.
     #[serde(default)]
     pub dataset_unsupported: Vec<String>,
+    /// A `label(Name; ..)` entry of the report's `labels` section, or of an extension's. What it adds to the label list is
+    /// not served, so every reader of the list for a result refuses with this reason.
+    #[serde(default)]
+    pub unserved_label: Option<String>,
     /// `DefaultLayout` names a kind but the report declares no layout file (no `RDLCLayout`, `WordLayout` or
     /// `ExcelLayout` property, no `rendering` section): a rendered `Report.SaveAs` finds no valid layout.
     #[serde(default)]
@@ -782,6 +790,13 @@ pub struct Report {
 }
 
 impl Report {
+    /// Why a SaveAs cannot write what the report declares.
+    pub fn save_as_refusal(&self) -> Option<&str> {
+        self.unserved_label
+            .as_deref()
+            .or(self.dataset_unsupported.first().map(String::as_str))
+    }
+
     /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
     pub fn excel_rendering_default(&self) -> bool {
         self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()
@@ -1195,6 +1210,10 @@ pub struct XmlPort {
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]
     pub request_page: bool,
+    /// A port of the measured namespace rule (`xmlport-empty-namespace-prefix`): the port as it is without that rule. It answers
+    /// every import of a document the rule does not decide (al-vm `xmlports/namespace_import.rs`).
+    #[serde(default)]
+    pub without_rule: Option<Box<XmlPort>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1627,7 +1646,7 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
-    /// BC's message for a `visible`, `enabled` or `editable` written with `xor` in a form the corpus pins, by the
+    /// BC's message for a `visible`, `enabled`, `editable` or `hidevalue` written with `xor` in a form the corpus pins, by the
     /// lower-case property name (al-sema `xor_client_error`).
     #[serde(default)]
     pub client_xor: Vec<(String, String)>,
@@ -2053,6 +2072,8 @@ pub enum CalcValue {
     UpperLimit(usize),
     /// `field(filter(X))`: X's value read as a filter expression.
     FieldFilter(usize),
+    /// `field(upperlimit(filter(X)))`.
+    UpperLimitOfFilter(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2300,6 +2321,10 @@ pub enum PublisherRef {
     NotVisible,
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
+    /// The publisher constant uses the word of another kind (`ObjectType::Codeunit, Report::"R"`): the one visible object of the
+    /// `ObjectType` that has the id of the named object. Bound through the assumption `event-subscriber-word-constant`.
+    /// `by_name` are the other readings, the objects of the `ObjectType` that have the name: not called, their events marked.
+    ByConstant { object: u32, by_name: Vec<u32> },
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.
@@ -2474,10 +2499,14 @@ pub enum Expr {
     /// A call of a procedure of a control add-in (`CurrPage.<usercontrol>.Method(..)`). Outside a client the add-in is never
     /// created: from BC 28 the call raises 'The control add-in on control <control> on page <page> has not been instantiated.'
     /// (code DotNetControlAddInNotCreated); before BC 28 it refuses when it runs (al-version
-    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). The arguments are not evaluated.
+    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). `args` run first, left to right, as BC evaluates them before the
+    /// error; `as_declared` shows the declared usercontrol name instead of BC's converted one. al-sema
+    /// `control_add_in.rs` owns which calls have which.
     ControlAddInCall {
         control: String,
         page: String,
+        as_declared: bool,
+        args: Vec<Expr>,
     },
     /// `value is I` (`cast` false: a Boolean) or `value as I` (`cast` true: the same interface
     /// value) on an interface value. `objects` are the codeunits that implement `I`.

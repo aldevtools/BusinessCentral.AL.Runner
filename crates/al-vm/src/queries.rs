@@ -23,7 +23,7 @@ use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
 use al_builtins::query_run::{QueryRow, QueryRun};
-use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
+use al_builtins::stream_borrowed::{Route, write_export, write_routed};
 use al_builtins::value::{QueryState, RtType, Value};
 use al_ir as ir;
 use rust_decimal::Decimal;
@@ -101,23 +101,34 @@ fn assume_column_filter_removal() {
 /// The order of two Text or Code values of a query, by the database collation, without their trailing spaces
 /// (assumption `query-text-trailing-blanks`).
 fn query_text_order(a: &str, b: &str) -> Result<Ordering, Signal> {
-    let compare = |a, b| {
-        collation::compare(a, b).map_err(|_| {
-            Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
-        })
-    };
     let (x, y) = (
         collation::without_trailing_blanks(a),
         collation::without_trailing_blanks(b),
     );
-    if (x, y) == (a, b) {
-        return compare(a, b);
-    }
-    let order = compare(x, y)?;
-    if compare(a, b)? != order {
-        assume(Assumption::QueryTextTrailingBlanks);
+    let order = collation::compare_query(x, y).map_err(|_| {
+        Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
+    })?;
+    // `compare` counts the blanks: the answer rests on the assumption where they change it, or where `compare` has none.
+    if (x, y) != (a, b) {
+        let counted = collation::compare(a, b);
+        if counted.is_err() || counted != collation::compare(x, y) {
+            assume(Assumption::QueryTextTrailingBlanks);
+        }
     }
     Ok(order)
+}
+
+/// Whether two rows with these group columns are one group. Two spellings of a letter (`Strasse`, `Straße`) tie in the order;
+/// whether a query groups them is not measured.
+fn same_group(a: &[Value], b: &[Value]) -> Result<bool, Signal> {
+    if key_cmp(a, b, &[])? != Ordering::Equal {
+        return Ok(false);
+    }
+    let text = |v: &Value| matches!(v, Value::Text(_) | Value::Code(_)).then(|| trimmed_text(v));
+    if a.iter().zip(b).any(|(x, y)| text(x) != text(y)) {
+        return unsupported("sorting or grouping text with characters whose database collation order is not pinned");
+    }
+    Ok(true)
 }
 
 /// Compares two sort keys: the first `dirs.len()` entries in the given directions, the rest
@@ -608,7 +619,7 @@ impl Session {
         let Some(Value::Library(_, h)) = stream else {
             return unsupported(format!("{method} with {}", stream.describe()));
         };
-        al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+        al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
         let blob = match &*h.borrow() {
             al_builtins::value::LibraryValue::OutStream(blob, ..) => blob.clone(),
             _ => return unsupported(format!("{method} to something that is not an OutStream")),
@@ -631,16 +642,11 @@ impl Session {
             // A JSON save that raises holds the opening bracket only, 1 byte.
             bytes.truncate(1);
         }
-        let route = if method == "SaveAsJson" {
-            Route::Unmeasured
+        if method == "SaveAsJson" {
+            write_routed(&blob, &bytes, Route::Unmeasured)?;
         } else {
-            Route::Stays
-        };
-        let bytes = match route {
-            Route::Stays => unmarked_behind_bytes(&blob, &bytes),
-            _ => &bytes,
-        };
-        write_routed(&blob, bytes, route);
+            write_export(&blob, &bytes, Route::Stays)?;
+        }
         self.query_save_answer(failed)
     }
 
@@ -760,11 +766,12 @@ impl Session {
         let Some(Value::Library(_, h)) = args.first() else {
             return unsupported(format!("Query.SaveAsCsv with {}", args.first().describe()));
         };
-        al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+        al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
         let blob = match &*h.borrow() {
             al_builtins::value::LibraryValue::OutStream(blob, ..) => blob.clone(),
             _ => return unsupported("Query.SaveAsCsv to something that is not an OutStream"),
         };
+        al_builtins::file_streams::write_mode_check(&blob)?;
         let cols: Vec<usize> = (0..def.columns.len())
             .filter(|&c| !def.columns[c].filter_element)
             .collect();
@@ -843,23 +850,26 @@ impl Session {
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
         // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
         al_builtins::stream_after_stop::before_other_writer(&blob);
-        let (pos, len) = {
-            let b = blob.borrow();
-            (b.write_pos, b.bytes.len())
-        };
-        if pos > 0 {
-            let after_csv =
-                matches!(&self.report.csv_written, Some((b, l)) if std::sync::Arc::ptr_eq(b, &blob) && *l == len);
-            if !after_csv || out.len() < len {
+        {
+            let mut buf = blob.borrow_mut();
+            let len = buf.bytes.len();
+            // The length test is main's. A Blob whose position a rule of `xml-write-declared-encoding` set (`xml_position`)
+            // takes a write since the first file over that file, so there the position and the bytes must be as saved too.
+            let after_csv = out.len() >= len
+                && matches!(&self.report.csv_written, Some((b, saved)) if std::sync::Arc::ptr_eq(b, &blob)
+                    && saved.len() == len && (buf.file || !buf.xml_position || (buf.write_pos == 0 && *saved == buf.bytes)));
+            if after_csv {
+                buf.write_pos = 0;
+                buf.xml_position = false;
+            } else if buf.write_pos > 0 || (buf.xml_position && len > 0) {
                 return unsupported(
                     "Query.SaveAsCsv into a stream that holds bytes already (only a longer file after another SaveAsCsv is pinned)",
                 );
             }
-            blob.borrow_mut().write_pos = 0;
         }
-        write_routed(&blob, out.as_bytes(), Route::Stays);
-        let len = blob.borrow().bytes.len();
-        self.report.csv_written = Some((blob.clone(), len));
+        write_routed(&blob, out.as_bytes(), Route::SaveAsCsv)?;
+        let written = blob.borrow().bytes.clone();
+        self.report.csv_written = Some((blob.clone(), written));
         self.query_save_answer(failed)
     }
 
@@ -1983,7 +1993,7 @@ impl Session {
         let mut groups: Vec<(Vec<Value>, Vec<JoinedRow>)> = Vec::new();
         for (key, j) in keyed {
             match groups.last_mut() {
-                Some((k, rows)) if key_cmp(k, &key, &[])? == Ordering::Equal => rows.push(j),
+                Some((k, rows)) if same_group(k, &key)? => rows.push(j),
                 _ => groups.push((key, vec![j])),
             }
         }

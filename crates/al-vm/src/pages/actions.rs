@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::page_var_view::{marked_mismatch, mismatch_leaving_on_action, mismatch_leaving_run_object};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -570,7 +571,7 @@ impl Session {
         };
         let table = self.table(&rec)?;
         let at = table.primary_key(&rec.borrow().fields);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let mut rows = Vec::new();
         self.ret_used = true;
         let mut more = matches!(
@@ -757,7 +758,7 @@ impl Session {
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
         self.page_instance(&related)?;
         if self.has_source(&related) {
-            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().working_copy()));
             let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
             if !matches!(rows, Value::Integer(n) if n <= 1) {
                 return unsupported(format!(
@@ -896,6 +897,24 @@ impl Session {
         }
     }
 
+    /// Saves the edit before an action and refreshes the page.
+    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+        // On a Document page this save runs the host's CaptionClass expressions and not the part's
+        // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
+        let doc = st.borrow().host.is_none()
+            && st.borrow().field_captions_opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
+        }
+        self.save_edit_before_action_read(st)?;
+        let r = self.run_refresh(st);
+        if doc {
+            st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
+        }
+        r
+    }
+
     pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // An actionref invokes the action it stands for.
         let idx = match page_of(&self.engine(), st).controls[idx].action_ref.clone() {
@@ -984,21 +1003,11 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && !dirty_reread_only
         {
-            // On a Document page this save runs the host's CaptionClass expressions and not the part's
-            // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
-            let doc = st.borrow().host.is_none()
-                && st.borrow().field_captions_opened
-                && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
-            }
-            self.save_edit_before_action_read(st)?;
-            let r = self.run_refresh(st);
-            if doc {
-                st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
-            }
-            r?;
+            self.save_edit_and_refresh(st)?;
             st.borrow_mut().refresh.cancel();
+        }
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.filter_line_reload_after_error(st)?;
         }
         // The client reads the row it stands on before an action runs (corpus
         // corpus:"PC Reads Probe"/Card_ReadsAfterEachAction and List_ReadsAfterEachAction: one
@@ -1132,6 +1141,7 @@ impl Session {
                 (other, _) => other,
             };
             return match run {
+                Err(Signal::Error(e)) if marked_mismatch(&e) => Err(mismatch_leaving_run_object(e)),
                 Err(Signal::Error(mut e)) if e.code.as_str() == "Dialog" && ro.kind == ir::RunKind::Codeunit => {
                     e.code = "TestWrapped:Dialog".into();
                     Err(Signal::Error(e))
@@ -1143,7 +1153,11 @@ impl Session {
             let row_start = self.filter_line_row_start(st)?;
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
-            let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
+            let (stored_before, writes_before, changes_before) = (
+                !st.borrow().never_stored,
+                self.write_mark().0,
+                self.xrec_operation.changes(),
+            );
             st.borrow_mut().save_record_called = false;
             st.borrow_mut().refresh.action_starts();
             let empty_tree_part = self.empty_tree_part_in_key(st);
@@ -1181,6 +1195,7 @@ impl Session {
             let r = match r {
                 Err(Signal::Error(mut e)) => {
                     let add_in = e.code == crate::control_add_in::NOT_CREATED;
+                    mismatch_leaving_on_action(&mut e);
                     e.code = self.page_view_action_code(st, idx, &e, action_error_code);
                     if add_in {
                         self.read_row_after_add_in_error(st)?;
@@ -1189,6 +1204,9 @@ impl Session {
                 }
                 other => other,
             };
+            if matches!(r, Err(Signal::Error(_))) && empty == Some(EmptyShape::FilterLine) {
+                self.filter_line_action_failed(st)?;
+            }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
@@ -1222,7 +1240,7 @@ impl Session {
             if gone_row_read && self.refresh_from_gone_row(st)? {
                 return Ok(Value::Null);
             }
-            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, writes_before)? {
+            if before.is_some() && self.reread_after_refill_to_fewer_rows(st, (writes_before, changes_before))? {
                 return Ok(Value::Null);
             }
             // A temporary Worksheet whose action left Rec on another row (a refill: RmTempRefill.al:323-:420) is read again from the
@@ -1536,7 +1554,11 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
-        if self.on_filter_line(st) {
+        // `find_row_after_action` reads for such a page (corpus PR 3047, NoFind_ViewDel_No).
+        if st.borrow().close.is_left_open_without_row() {
+            return Ok(None);
+        }
+        if self.on_filter_line(st) || Self::on_long_view_call(st) {
             return Ok(Some(EmptyShape::FilterLine));
         }
         let shape = {
@@ -1632,7 +1654,7 @@ impl Session {
         }
         let ends = |s: &mut Self, op: RecordOp| -> Result<Option<Vec<Value>>, Signal> {
             let rec = s.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             s.ret_used = true;
             Ok(match s.record_op(op, &probe, &mut [])? {
                 Value::Boolean(true) => Some(s.row_key(&probe)?),
@@ -1773,7 +1795,7 @@ impl Session {
             }
             st.borrow_mut().refresh.cancel();
             st.borrow_mut().save_record_called = false;
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             let mut rows = Vec::new();
             self.ret_used = true;
             if matches!(
@@ -1829,7 +1851,7 @@ impl Session {
         let fields = match own.clone() {
             Some(f) => f,
             None => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?;
                 let found = probe.borrow();
@@ -1978,7 +2000,7 @@ impl Session {
         if same_filters || st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -1986,7 +2008,7 @@ impl Session {
         ) {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
             let fields = probe.borrow().fields.clone();
@@ -1998,7 +2020,7 @@ impl Session {
         // `false/2`; corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction Next `false/2`, Previous `true/1`; corpus:"LT Y15 NV Tests"/Y15_NV_GoToAfterAction GoToRecord and GoToKey; corpus:"LT Y15 NV Tests"/Y15_NV_NarrowWithoutUpdate the same without
         // CurrPage.Update). A view left without rows shows a blank row, and First and Last answer false (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView
         // `after none` `[]`, `none first` `false/[]`; al-runner issue 6468).
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0) {
             let fields = probe.borrow().fields.clone();
@@ -2018,7 +2040,7 @@ impl Session {
     }
 
     /// Whether a GoToKey moved the list before this action (the mark `action_invoke_body` reads), refused after a field call
-    /// between them; the marks of the step before are cleared.
+    /// between them; the marks of the step before are cleared. After a served header filter `opened_row_read_at_action` owns it.
     fn read_after_goto_at_action(st: &St) -> Result<bool, Signal> {
         let (read_after_goto, doubt) = st.borrow_mut().after_goto.action_starts();
         if read_after_goto && doubt {
@@ -2026,7 +2048,7 @@ impl Session {
                 "an action after a GoToKey moved a list without OnAfterGetCurrRecord, with a field call between them (not pinned)",
             );
         }
-        Ok(read_after_goto)
+        Ok(read_after_goto && !Self::opened_row_read_at_action(st))
     }
 
     /// `CurrPage.Update` in a control's OnValidate that changed the filters of the page's record, on a list (a Worksheet or a
@@ -2418,7 +2440,7 @@ impl Session {
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -2569,9 +2591,7 @@ impl Session {
             return Ok(());
         };
         if !st.borrow().dirty {
-            self.ret_used = true;
-            let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
-            self.record_op(RecordOp::Get, &rec, &mut pk)?;
+            self.read_row_again(&rec)?;
         }
         self.moved_rec_row_before_host_refresh(st)?;
         let r = (|| {
@@ -2744,7 +2764,8 @@ impl Session {
     /// action inserted; a row the action deleted closes a card, and moves a list to the next row,
     /// else the previous one, else none (corpus the file header of corpus:"ALT Page Update Gone Test").
     pub(super) fn settle_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_source(st) {
+        // `find_row_after_action` reads the row of a page left open without one.
+        if !self.has_source(st) || st.borrow().close.is_left_open_without_row() {
             return Ok(());
         }
         if st.borrow().gone_view_list && st.borrow().open && st.borrow().cursor == Cursor::None {
@@ -2763,7 +2784,7 @@ impl Session {
             // (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate_Twice `N:0;C:0;`, an action
             // that leaves the table empty). One that leaves rows in the view is not pinned.
             let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -3024,7 +3045,7 @@ impl Session {
             .collect();
         rec.borrow_mut().fields = unknown.clone().into();
         self.set_xrec_fields(st, unknown);
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         let mut s = st.borrow_mut();
         s.refresh.cancel();
         s.cursor = Cursor::None;
@@ -3129,7 +3150,7 @@ impl Session {
             return self.torn_down_on_error(st, r);
         }
         // The client knows no other row: nothing may be left in the view for that to be true.
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -3168,7 +3189,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let pk = table.primary_key(&rec.borrow().fields);
         for (n, &f) in table.keys[0].iter().enumerate() {
             let mut p = probe.borrow_mut();

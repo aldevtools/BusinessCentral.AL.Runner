@@ -79,6 +79,8 @@ impl Session {
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
+            // Report text only, emptied when a test starts.
+            trapped: _,
             // What ran between two marks (ADR-087): no mark outlives a call.
             effect_log: _,
             depth: _,
@@ -354,6 +356,7 @@ impl Session {
             assumed_values_stored: _,
             tx: _,
             ui_state: _,
+            latest_selects: _,
             pages: _,
             events: _,
             coverage: _,
@@ -367,7 +370,7 @@ impl Session {
                 language: self.global_language(),
                 work_date: self.work_date,
             },
-            last_error: self.last_error.clone(),
+            last_error: (*self.last_error).clone(),
             error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
@@ -426,7 +429,7 @@ impl Session {
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);
-        self.last_error = left.last_error.clone();
+        self.unpark_last_error(left.last_error.clone());
         self.error_raised_in = left.error_raised_in;
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
@@ -467,12 +470,15 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         lock_timeout: _,
         lock_timeout_duration: _,
         committed_row_version: _,
+        set_versions: _,
         commit_counter: _,
         // Read only against the counts a record's version entry noted (`version_entry.rs`), and no record outlives the
         // install code: any value.
         write_counts: _,
         followed: _,
         ended: _,
+        // Each belongs to the running call of a page and is dead without its holder.
+        watches: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,

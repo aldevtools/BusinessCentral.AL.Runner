@@ -205,7 +205,7 @@ impl Session {
                 let write = crate::records::StaleWrite::Modify { run_trigger: run };
                 let contact = match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                     Ok(_) if self.locking_read_in_tx() => Err("after a ReadIsolation read that locks"),
-                    c => c,
+                    c => c.map_err(crate::records::NoCell::text),
                 };
                 if let Err(why) = contact {
                     return Err(Signal::unsupported(format!(
@@ -422,7 +422,7 @@ impl Session {
                     && held.via == VersionVia::Assigned
             })
             .map(|held| DatabaseHookBuffer {
-                before: buffer.clone(),
+                before: buffer.working_copy(),
                 db_reads: self.tx.open.locks.db_reads,
                 accesses: self.store.accesses(),
                 filtered: held.source.how == VersionHow::FilteredBatchFindSet,

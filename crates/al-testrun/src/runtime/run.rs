@@ -313,7 +313,7 @@ fn open_company(
         }
         LoginPlan::Run => login(session)?,
     };
-    session.note_login_end();
+    session.note_login_end(wrote.partner_login.bound());
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
@@ -836,7 +836,7 @@ fn run_codeunit_inner(
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
     let (company_open, marks) = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
-        Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
+        Ok(carried) => start.carried(&mut session, carried, company_open, company_open_marks),
         Err(why) => return all(Outcome::NotRun(why.into())),
     };
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
@@ -1111,7 +1111,8 @@ fn run_codeunit_inner(
             let install_touched = skipped_install_touching(&skipped_installs, lowered, object, r, Marked).cloned();
             // Why a step of the test runner around this test was refused or failed (runner_reset.rs): what it left is not
             // known, so a later failure of the codeunit is not trusted.
-            let mut runner_refused: Option<String> = None;
+            // The second: the report's lines about the errors before a failure (al-vm `trapped_errors.rs`).
+            let (mut runner_refused, mut errors_before) = (None::<String>, Vec::new());
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
             session.part_begins(Part::of_test(case.is_some()));
@@ -1152,7 +1153,7 @@ fn run_codeunit_inner(
                         session
                             .store_mut()
                             .watch_appends(company_open.partner_login.tables.clone());
-                        session.last_error = Default::default();
+                        session.reset_test_errors();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         al_builtins::assumptions::add_hit_bits(session.later_marks());
@@ -1366,6 +1367,8 @@ fn run_codeunit_inner(
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
+                        // Taken before that step, which makes the failure the last error and may catch errors of its own.
+                        errors_before = session.errors_before_failure(failure.as_ref());
                         if let Err(why) = runner.after(session, obj, routine, (&outcome, failure.as_ref()), skipped) {
                             session.rollback_transaction();
                             runner_refused.get_or_insert(why);
@@ -1501,7 +1504,7 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                scratch.keep_stack(&name, e, &lowered.program, stacks);
+                scratch.keep_failure(&name, e, errors_before, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
@@ -1555,6 +1558,7 @@ fn run_codeunit_inner(
                     assumptions: marks,
                     ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
                     refusal: scratch.refusal_sites.of(&name),
+                    errors_before_failure: scratch.errors_before_of(&name),
                 });
             }
             if covering {
@@ -1697,6 +1701,7 @@ fn not_run_after_panic(
                 entry: None,
                 assumptions: Vec::new(),
                 ran_after_refused: None,
+                errors_before_failure: Vec::new(),
                 refusal: None,
             });
         }
@@ -2006,6 +2011,20 @@ impl Start<'_> {
             (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
         let watched = with_skipped(company_open.watched().iter(), &skipped);
         Some((session, watched))
+    }
+
+    /// `held_login::carried_marks` of the codeunit's session, without the carry mark where `held_login::mark_carried`
+    /// says it gets none.
+    fn carried(
+        &self,
+        session: &mut Session,
+        carried: bool,
+        wrote: crate::install::CompanyOpenWrites,
+        hits: al_builtins::assumptions::HitBits,
+    ) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+        let s = &self.steps;
+        let carried = held_login::mark_carried(carried, &wrote, (s.lowered, s.object), s.moved_in);
+        held_login::carried_marks(session, carried, wrote, hits)
     }
 
     /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that

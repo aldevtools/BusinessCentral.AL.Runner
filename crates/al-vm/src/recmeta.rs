@@ -20,6 +20,7 @@ use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, 
 use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
+use al_builtins::marks::Transfer;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::read_isolation::ReadIsolation;
@@ -624,7 +625,7 @@ impl Session {
                             self.tx.open.locks.lock_tx = true;
                             self.tx.open.locks.isolation_lock = true;
                             let key = (r.table, r.company.clone());
-                            self.tx.open.locks.note_isolation_lock(key.0, key.1);
+                            self.tx.open.locks.note_isolation_lock(key.0, key.1, rec);
                         }
                         // In the company open it starts nothing: no write transaction, and a set of the transaction
                         // type takes effect (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
@@ -838,14 +839,8 @@ impl Session {
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
                 rec.borrow_mut().read_isolation = Default::default();
-                // On a database table it starts the write transaction, on a temporary one not
-                // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
-                if !rec.borrow().temporary {
-                    self.tx.open.locks.lock_tx = true;
-                    let table = rec.borrow().table;
-                    self.tx.open.note_locked_table(&rec.borrow());
-                    self.note_table_locked(rec, table);
-                    self.note_row_lock_table(table);
+                if !temporary {
+                    self.lock_database_table(rec, t);
                 }
                 Ok(Value::Null)
             }
@@ -1074,9 +1069,14 @@ impl Session {
         if lookup_key_mark.is_none() && crate::records::media_key_marked(src) {
             return unsupported(format!("Copy of a record {}", crate::records::MEDIA_KEY));
         }
+        let as_copy = if share {
+            Transfer::RecordCopyShared
+        } else {
+            Transfer::RecordCopy
+        };
         let (s, holder) = {
             let src = src.borrow();
-            (src.clone(), self.holder(&src))
+            (src.transfer(as_copy), self.holder(&src))
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company
         // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
@@ -1092,7 +1092,7 @@ impl Session {
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
-        d.take_buffer_marks(&s);
+        d.take_buffer_marks(&s, as_copy);
         // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
         // Mark_Separate_Variables_Do_Not_Share `copied`).
         d.take_mark_set(&s);
@@ -1140,6 +1140,7 @@ impl Session {
         // So does the by-value copy's lack of its caller's set (record/filters/ByValueAutoCalcFields.al
         // `ByValueAutoCalc_Codeunit_CopyOfCopy`), which marks a read of the target.
         d.auto_calc_dropped = s.auto_calc_dropped;
+        d.flow_key_read = None;
         d.failed_insert_id = s.failed_insert_id;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
         d.load.list = s.load.list;
@@ -1667,7 +1668,7 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let version = crate::version_entry::row_version(t, &src_fields);
             let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
-            r.take_buffer_marks(&src.borrow());
+            r.take_buffer_marks(&src.borrow(), Transfer::TransferFields);
             r.row_id = row_id;
         }
         crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
@@ -2202,7 +2203,7 @@ impl Session {
         let shared = al_builtins::value::TableGlobals::new_shared();
         // Without triggers run, modify-event subscribers and database triggers, ModifyAll writes every row, also a row that has the
         // value already: its SystemModifiedAt changes (corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ,
-        // `row1StampChangedFalse`), while ModifyAll(.., true) leaves such a row as a Modify does (`row1StampChanged`). A declared
+        // `row1StampChangedFalse`), while ModifyAll(.., true) with code to run leaves such a row as a Modify does (`row1StampChanged`). A declared
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
@@ -2219,9 +2220,21 @@ impl Session {
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
         }
-        let outer = std::mem::replace(&mut self.bulk_modify, bulk);
+        // With RunTrigger and no code to run for a row it is one statement too (corpus PR 3137, open, "Test Bulk Write By
+        // Row"). Asked where a row's Modify asks the database trigger setup anyway, so no setup code runs over no rows.
+        let one_statement = (bulk
+            || (run_trigger
+                && !rec.borrow().temporary
+                && !rows.is_empty()
+                && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?))
+        .then_some(run_trigger);
+        let outer = std::mem::replace(&mut self.bulk_modify, one_statement);
+        let before = self.next_row_version;
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
+        if one_statement.is_some() {
+            self.note_set_versions(before);
+        }
         r
     }
 
@@ -2311,7 +2324,7 @@ impl Session {
         let row_of_al = of_al && run_trigger;
         // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
         // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
-        let serve = if of_al && !self.bulk_modify {
+        let serve = if of_al && self.bulk_modify.is_none() {
             let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
         } else {
@@ -2356,7 +2369,8 @@ impl Session {
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),
-                    ..r.clone()
+                    // The `Rec` the modify triggers and events get.
+                    ..r.transfer(Transfer::EventArgument)
                 }
             };
             let mut copy = copy;

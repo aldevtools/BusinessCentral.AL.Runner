@@ -289,20 +289,22 @@ impl Session {
         // its edits (the earlier behavior; not pinned: docs/probes-needed.md, Close after a refused entry).
         let list = self.is_list(st);
         let list_trigger_refusal = list && !st.borrow().trigger_errors.is_empty();
-        if !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
+        // Not the error of a save before another page's action that left the edit for this close (H_TestField_Card).
+        let left = st.borrow().save_failed_beside_action;
+        if !left && !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
             let trigger_errors = st.borrow().trigger_errors.clone();
             match trigger_errors.as_slice() {
                 [] => {}
-                _ if list => self.last_error = al_builtins::native::unpinned_error(),
+                _ if list => self.replace_last_error(al_builtins::native::unpinned_error()),
                 [(_, message)] => {
-                    self.last_error = al_builtins::native::AlError {
+                    self.replace_last_error(al_builtins::native::AlError {
                         message: message.clone(),
                         code: "ClientValidateField:NSValidateField".into(),
                         call_stack: String::new(),
                         ..Default::default()
-                    };
+                    });
                 }
-                _ => self.last_error = al_builtins::native::unpinned_error(),
+                _ => self.replace_last_error(al_builtins::native::unpinned_error()),
             }
             let mut s = st.borrow_mut();
             s.draft = false;
@@ -383,6 +385,11 @@ impl Session {
             all.sort_by_key(|(i, _, _)| *i);
             all
         };
+        let row_gone = st.borrow().close.row_gone_by();
+        if let Some(by) = row_gone {
+            let parts = open_parts.into_iter().map(|(_, c, _)| c).collect();
+            return self.close_code_without_row(st, by, parts, action);
+        }
         let observes = |hidden: bool| {
             open_parts
                 .iter()
@@ -511,7 +518,13 @@ impl Session {
     }
 
     /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
-    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
+    pub(in crate::pages) fn finish_close(
+        &mut self,
+        st: &St,
+        action: &str,
+        via_action: bool,
+        test_close: bool,
+    ) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
@@ -559,7 +572,7 @@ impl Session {
 
     /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
     pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let mut rec = self.page_rec(st).borrow().clone();
+        let mut rec = self.page_rec(st).borrow().working_copy();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;

@@ -65,7 +65,7 @@ impl Session {
             // Y80_Gone_ReadOnly_OpenEdit_DeleteAllUpdate `second action log` empty, also Y80_Gone_NoNew_OpenView_*). One that put
             // rows back, or a modal page, is not pinned.
             let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             let refilled = matches!(
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -91,7 +91,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,

@@ -72,6 +72,10 @@ impl Session {
         reset: bool,
         argument: bool,
     ) -> Result<Value, Signal> {
+        // Before anything is noted as written: a refused Truncate answers without a write.
+        if let Some(refusal) = self.truncate_refusal(t, rec)? {
+            return self.refuse_truncate(refusal);
+        }
         self.tenant_set_truncate(cx, t, rec)?;
         self.note_truncate_write(rec, t, argument);
         let out = self.truncate(t, rec, reset, argument);
@@ -370,7 +374,7 @@ pub(crate) fn row_record(t: &TableDef, rec: &Rec, row: Vec<Value>, shared: &al_b
     crate::sqltime::read_back(&mut row);
     crate::blob_copy::own_row_blobs(rec, &mut row);
     let row_id = crate::version_entry::held_row(t, &row);
-    let mut st = state_with_fields(rec, row.into());
+    let mut st = state_with_fields(rec, row.into(), al_builtins::marks::Transfer::EventArgument);
     st.row_id = row_id;
     st.filters.clear();
     st.globals = shared.share();

@@ -40,12 +40,17 @@ use super::Schema;
 use super::facts::{Declares, Selection, Stored};
 use crate::tenant_layouts::{TENANT_REPORT_LAYOUT, WORD};
 use crate::{Session, Signal};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::Value;
+use al_data::Store;
 
 /// Base Application's codeunit "Design-time Report Selection" and table "Report Layout Selection" (only whether the program
 /// holds it).
 const DESIGN_TIME_REPORT_SELECTION: u32 = 9654;
 const REPORT_LAYOUT_SELECTION: u32 = 9651;
+/// Base Application's tables "Custom Report Layout" and "Printer Selection".
+const CUSTOM_REPORT_LAYOUT: u32 = 9650;
+const PRINTER_SELECTION: u32 = 78;
 /// The platform table Tenant Report Layout Selection.
 const TENANT_REPORT_LAYOUT_SELECTION: u32 = 2_000_000_233;
 /// The members of the events' `LayoutType` option (codeunit Reporting Triggers).
@@ -106,6 +111,8 @@ pub(crate) struct SelectionFacts {
     pub stored: Stored,
     /// The layout a selected name resolved to.
     pub selected: Option<Arc<str>>,
+    /// A design-time layout selection was held before SelectReportLayoutCode, which clears it.
+    pub held: bool,
 }
 
 impl Session {
@@ -130,6 +137,7 @@ impl Session {
             stored: Stored::None,
             selected: None,
             row_kind: None,
+            held,
         };
         match select {
             Select::Named(_) if tenant.is_some() => Ok(unknown),
@@ -183,17 +191,17 @@ impl Session {
                     _ => None,
                 };
                 let class = class.max(tenant);
-                let held = held && matches!(select, Select::NotRaised);
+                let still_held = held && matches!(select, Select::NotRaised);
                 let selection = match class {
                     Some(RowClass::Unknown) => Selection::Unknown,
-                    _ if held => Selection::DesignTimeHeld,
+                    _ if still_held => Selection::DesignTimeHeld,
                     None => Selection::None,
                     Some(RowClass::SameKind) => Selection::SameKind,
                     Some(RowClass::OtherKind) => Selection::OtherKind,
                 };
                 let report = schema.report();
                 let declares_rdlc = report.rendering_layouts.iter().any(|l| l.kind == "rdlc") || property_rdlc;
-                let stored = if builtin == RDLC && tenant.is_none() && !held && declares_rdlc {
+                let stored = if builtin == RDLC && tenant.is_none() && !still_held && declares_rdlc {
                     Stored::RdlcBuiltin
                 } else {
                     Stored::None
@@ -203,13 +211,46 @@ impl Session {
                     stored,
                     selected: None,
                     row_kind,
+                    held,
                 })
             }
         }
     }
 
-    /// The object of Base Application's ReportManagement, whose subscribers to `al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS` this
-    /// module raises.
+    /// Whether "Report Layout Selection", "Custom Report Layout" or "Printer Selection" holds a row for the report (a
+    /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
+    pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        let tables = [
+            (REPORT_LAYOUT_SELECTION, id),
+            (CUSTOM_REPORT_LAYOUT, id),
+            (PRINTER_SELECTION, id),
+            (PRINTER_SELECTION, 0),
+        ];
+        for (table, report) in tables {
+            let Some(t) = self.table_def(table) else {
+                continue;
+            };
+            let Some(column) = field(&t, "Report ID") else {
+                continue;
+            };
+            // A count asks for no order of the rows: the keys of another report's rows stay unread.
+            let filters = [FieldFilter {
+                equal_ends: None,
+                lang: al_builtins::filter::filter_language(),
+                field: column,
+                expr: FilterExpr::Eq(Value::Integer(report)),
+                group: 0,
+            }];
+            let rows = self.store.count(&self.cx, &t, &filters);
+            if rows.map_err(|e| Signal::unsupported(format!("{e}")))? > 0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The object of Base Application's ReportManagement ([`Session::report_management_exempt`]).
     pub(super) fn report_management_object(&self) -> Option<usize> {
         self.report_management_subscriber("selectreportlayoutcode")
             .map(|(o, _)| o)

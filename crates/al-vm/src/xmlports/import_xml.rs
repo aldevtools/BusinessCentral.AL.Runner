@@ -138,11 +138,11 @@ impl Session {
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
         // While the company opens it is the stopped transaction's error (corpus-pr2655:"LT COS Tests", assumption
         // `company-open-pending-transaction`).
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         if self.opening_company {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
             if let Signal::Error(e) = self.transaction_stopped() {
-                self.last_error = *e;
+                self.replace_last_error(*e);
             }
         }
         Ok(true)
@@ -164,6 +164,11 @@ impl Session {
         };
         // `xp_import` answers a second Import before it gets here.
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
+        if let import_route::Route::Rule(decided) = &schema.route {
+            let by_rule = decided.take().expect("a run reads its document once");
+            al_builtins::assumptions::assume(namespace_rule::ASSUMPTION);
+            return self.xp_import_read(inst, schema, by_rule.top, &by_rule.document?);
+        }
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
             return Err(empty_source_error());
@@ -199,6 +204,25 @@ impl Session {
                 enc.to_ascii_uppercase()
             ));
         }
+        let table_root = Self::xp_import_root(schema, top)?;
+        // A table view (Xmlport.SetTableView, a record with filters) does not stop an import: the rows are inserted as without it,
+        // also one the filter does not match (corpus:"LT Y83 Misc Tests"/RequestFilterFields_Import `import
+        // with view`, a filter on the key of the first table element; needs the corpus bump).
+        if xp.format != ir::XmlFormat::Xml {
+            return self.xp_import_text(inst, schema, top, &text);
+        }
+
+        if let Some(layout) = prefixed_import::layout(xp) {
+            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
+                return result;
+            }
+        }
+        self.xp_import_plain(inst, schema, top, table_root, &text)
+    }
+
+    /// Whether the root is a table element, or why an import into this root is not pinned.
+    pub(super) fn xp_import_root(schema: &Schema, top: usize) -> Result<bool, Signal> {
+        let xp = schema.xp();
         // A root table element with a leaf text element and a table element is pinned for the export only
         // (`value_then_table_root`, plain_tree.rs; corpus:"LT X63 Tests"/XTT_RootTextAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootTableAfterOnly_Export, corpus:"LT X63 Tests"/XTT_RootValueOnly_Export).
         // What its import assigns and inserts nothing pins: the nearest import, corpus:"LT XNT Table Root Tests"/XNT_TextTbl_Import
@@ -230,28 +254,29 @@ impl Session {
         if !table_root && (xp.nodes[top].kind != ir::XmlNodeKind::Text || schema.children(top).is_empty()) {
             return unsupported("XmlPort import whose root is not a text element with content (not pinned)");
         }
-        // A table view (Xmlport.SetTableView, a record with filters) does not stop an import: the rows are inserted as without it,
-        // also one the filter does not match (corpus:"LT Y83 Misc Tests"/RequestFilterFields_Import `import
-        // with view`, a filter on the key of the first table element; needs the corpus bump).
-        if xp.format != ir::XmlFormat::Xml {
-            return self.xp_import_text(inst, schema, top, &text);
-        }
+        Ok(table_root)
+    }
 
-        if let Some(layout) = prefixed_import::layout(xp) {
-            if let Some(result) = self.xp_import_prefixed(inst, schema, top, &text, layout) {
-                return result;
-            }
-        }
+    /// The import of an Xml document that neither the namespace rule nor `xp_import_prefixed` reads.
+    fn xp_import_plain(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        top: usize,
+        table_root: bool,
+        text: &str,
+    ) -> Result<(), Signal> {
+        let xp = schema.xp();
         // PreserveWhiteSpace with a default namespace imports as without one (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_Import_PreserveWhiteSpace_WithNamespace).
         let parsed = match &xp.default_ns {
             None if unused_prefix_port(xp)
-                && !al_builtins::xmlport::unused_prefix_document_measured(&text, &xp.namespaces) =>
+                && !al_builtins::xmlport::unused_prefix_document_measured(text, &xp.namespaces) =>
             {
                 return unsupported(al_builtins::xmlport::UNUSED_PREFIX_DOCUMENT_OTHER);
             }
-            None => al_builtins::xmlport::parse(&text),
-            Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, &text, ns)?,
+            None => al_builtins::xmlport::parse(text),
+            Some(ns) => self.xp_parse_in_namespace(schema, top, table_root, text, ns)?,
         };
         let root = match parsed {
             Ok(r) => r,
@@ -376,18 +401,24 @@ impl Session {
         if root.name != xp.nodes[top].xml_name {
             return Err(schema_error(format!("The '{}' element is not declared.", root.name)));
         }
-        // A table element as the root is one row: its fields are validated and the row is inserted, an empty element
-        // fails the schema check (corpus:"LT AG XP Import"/QX_RootTableElement_Import).
-        if nested_root {
-            return self.xp_import_root_holding_table(inst, schema, top, &root);
+        self.xp_import_read(inst, schema, top, &root)
+    }
+
+    /// Imports a read document whose root is the port's: a table element as the root is one row (its fields are validated and
+    /// the row is inserted, an empty element fails the schema check, corpus:"LT AG XP Import"/QX_RootTableElement_Import), else
+    /// the root's children in order.
+    fn xp_import_read(&mut self, inst: &Inst, schema: &Schema, top: usize, root: &Elem) -> Result<(), Signal> {
+        let xp = schema.xp();
+        if root_holding_table(schema, top) {
+            return self.xp_import_root_holding_table(inst, schema, top, root);
         }
-        if table_root {
+        if root_table_element(schema, top) || plain_tree_root(schema, top) {
             return self
-                .xp_import_record(inst, schema, top, &root, RowAt::new(true))
+                .xp_import_record(inst, schema, top, root, RowAt::new(true))
                 .map(|_| ());
         }
         let root_triggers = Self::xp_root_triggers_pinned(schema, top)?;
-        let walked = self.xp_import_container(inst, schema, top, &root);
+        let walked = self.xp_import_container(inst, schema, top, root);
         if unused_prefix_port(xp) && matches!(walked, Err(Signal::Error(_))) {
             return unsupported("XmlPort import error in a port whose Namespaces no element uses (not pinned)");
         }
@@ -400,7 +431,7 @@ impl Session {
                     "Break or Quit in an import with an OnAfterAssignVariable on the root text element (not pinned)",
                 );
             }
-            self.xp_container_assigned(inst, schema, top, &root)?;
+            self.xp_container_assigned(inst, schema, top, root)?;
         }
         Ok(())
     }
@@ -429,7 +460,17 @@ impl Session {
         let root_decls: &[(String, String)] = if unused_prefix_port(xp) { &xp.namespaces } else { &[] };
         match al_builtins::xmlport::parse_in_namespace(text, ns, root_decls) {
             Ok(InNamespace::Tree(e)) => Ok(Ok(e)),
-            Ok(InNamespace::RootElsewhere(local)) if local == root_node.xml_name => Err(element_not_found(&local)),
+            // The namespace of an unused prefix of the port (XpBlankNsImportPorts.al 69280 to 69283; XpBlankNsBodyPorts.al 69360 to
+            // 69368 for Direction = Both and for table and field elements, 69369 for each of two prefixes).
+            Ok(InNamespace::RootElsewhere { local, ns })
+                if local == root_node.xml_name && root_decls.iter().any(|(_, uri)| *uri == ns) =>
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportEmptyNamespacePrefix);
+                Err(prefixed_import::not_declared(&ns, &local))
+            }
+            Ok(InNamespace::RootElsewhere { local, .. }) if local == root_node.xml_name => {
+                Err(element_not_found(&local))
+            }
             Ok(InNamespace::FirstChildInNone { root, child })
                 if root == root_node.xml_name
                     && matches!(schema.children(top)[..], [only] if xp.nodes[only].xml_name == child) =>

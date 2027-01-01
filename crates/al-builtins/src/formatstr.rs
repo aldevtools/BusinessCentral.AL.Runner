@@ -88,7 +88,7 @@ fn is_short_filler(name: &str) -> bool {
 /// the code invalid (`< Sign >`, `<Sign ><Integer >`, `<Sign , 1>`), which is left for the code to reject
 /// (corpus:"LT P144 Format Codes"/P144_Int_SignInteger, P144_Int_Precision, P144_Dec_*).
 /// A leading part of `Filler Character` stands for it (`is_short_filler`); `None` when the template needs no change.
-fn canonical_template(template: &str, decimal: bool) -> Option<String> {
+pub(crate) fn canonical_template(template: &str, decimal: bool) -> Option<String> {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     let mut changed = false;
@@ -172,6 +172,9 @@ pub(crate) fn format_with_field_places(
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     let out = format_with_places(v, length, template, places, ctx)?;
+    if let Some(refusal) = crate::format::document_string_unmeasured(v, template, ctx) {
+        return Err(refusal);
+    }
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
     if template.contains("<Number") && !option_number_pinned(v, template, ctx) {
@@ -208,6 +211,22 @@ fn format_with_places(
     if length != 0 && matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) {
         let bare = format_codes(v, 0, template, places, ctx)?;
         return crate::format::length::number_in_length(v, length, template, &bare, ctx);
+    }
+    // A codeunit under one `<Standard Format,N>` code in a positive length is `Format(v, length, N)`: padded or cut
+    // (corpus-pr3163:"LT UNI In Spelling Tests"; assumption `assigned-interface-value`, which that call records).
+    if length > 0
+        && matches!(v, Value::Codeunit(_))
+        && let Some(standard) = crate::format::length::lone_standard_code(template)
+    {
+        return format_value(v, length, standard, ctx).map_err(fail);
+    }
+    // A codeunit under any other string in a length: its text padded on the right, not on the left like the other values,
+    // where the gate takes it (corpus-pr3163:"LT UNI In Spelling Tests").
+    if length != 0 && matches!(v, Value::Codeunit(_)) && crate::format::length::lone_standard_code(template).is_none() {
+        let bare = format_codes(v, 0, template, places, ctx)?;
+        crate::format::length::with_format_string(v, length, template, &bare, ctx)?;
+        let width = length.unsigned_abs() as usize;
+        return Ok(format!("{bare:<width$}"));
     }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {

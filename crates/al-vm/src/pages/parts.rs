@@ -672,7 +672,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -1699,7 +1699,8 @@ impl Session {
             return Ok(());
         }
         if !Rc::ptr_eq(&a, &b) {
-            a.borrow_mut().take_buffer(&b.borrow());
+            a.borrow_mut()
+                .take_buffer(&b.borrow(), al_builtins::marks::Transfer::PageRun);
         }
         let r = (|| {
             self.populate_current(&host)?;
@@ -2488,7 +2489,7 @@ impl Session {
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
                 let rec = self.page_rec(st);
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 !matches!(
                     self.record_op(RecordOp::FindFirst, &probe, &mut [])?,

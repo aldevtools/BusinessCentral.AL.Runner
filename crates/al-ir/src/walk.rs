@@ -331,6 +331,10 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         match publisher {
             PublisherRef::NotSubscriber | PublisherRef::Unread | PublisherRef::NotVisible => {}
             PublisherRef::Only(o) => object32(v, o),
+            PublisherRef::ByConstant { object, by_name } => {
+                object32(v, object);
+                by_name.iter_mut().for_each(|o| object32(v, o));
+            }
             PublisherRef::Picked { object, twins } | PublisherRef::PickedAssumed { object, twins } => {
                 object32(v, object);
                 twins.iter_mut().for_each(|t| object32(v, t));
@@ -624,11 +628,12 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
                 walk_expr(a, v);
             }
         }
-        Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        Expr::ControlAddInCall { args, .. } => {
+            for a in args {
+                walk_expr(a, v);
+            }
+        }
+        Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
     }
 }
 
@@ -847,7 +852,10 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
     match value {
         CalcValue::Const(c) => walk_const(c, v),
         // Positions in the table being calculated.
-        CalcValue::Field(f) | CalcValue::UpperLimit(f) | CalcValue::FieldFilter(f) => fld(v, f, TableOf::Own),
+        CalcValue::Field(f)
+        | CalcValue::UpperLimit(f)
+        | CalcValue::FieldFilter(f)
+        | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
         CalcValue::Filter(_) => {}
     }
 }
@@ -1138,7 +1146,11 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         import_unsupported: _,
         assumes: _,
         request_page: _,
+        without_rule,
     } = x;
+    if let Some(port) = without_rule {
+        walk_xmlport(port, v);
+    }
     let tables: Vec<Option<usize>> = nodes.iter().map(|n| n.table).collect();
     for n in nodes {
         let XmlNode {
@@ -1273,6 +1285,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
+        empty_request_page_only: _,
         output: _,
         unsupported: _,
         extension_order: _,
@@ -1287,6 +1300,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         layout: _,
         labels: _,
         dataset_unsupported: _,
+        unserved_label: _,
         layout_file_missing: _,
         rendering_layouts: _,
         default_rendering_layout: _,

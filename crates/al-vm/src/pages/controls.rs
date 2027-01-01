@@ -49,20 +49,22 @@ impl Session {
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
         let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
+        self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
-        let r = match (
-            self.control_set_value_now(st, idx, args),
-            self.pages.set_value_insert_error.take(),
-        ) {
-            (Ok(_), Some(failed_insert)) => Err(failed_insert),
-            (Ok(_), None) if no_row => Err(row_not_found()),
-            (r, _) => r,
+        let r = match self.control_set_value_or_refuse(st, idx, args) {
+            Ok(_) if no_row => Err(row_not_found()),
+            r => r,
         };
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
         }
-        if let (Ok(_), Some(held)) = (&r, refill_held) {
+        let header_refill = st.borrow_mut().header_refill.take();
+        let read_as_refill = match header_refill {
+            Some(start) if r.is_ok() => self.read_header_refill(st, start)?,
+            _ => false,
+        };
+        if let (Ok(_), Some(held), false) = (&r, refill_held, read_as_refill) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
                 && self.held_rows_changed(st, writes_before)?
@@ -273,6 +275,10 @@ impl Session {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
             self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
+            self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
+        } else {
+            // No trigger ran, so no part asked: the noted asks are an earlier set's.
+            self.keep_rebuild_close_reads(st, &[], &start.temporary_parts, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -299,7 +305,14 @@ impl Session {
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
-    fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+    /// Called through `control_set_value_or_refuse` (`expr_set_value.rs`), which turns an error into a refusal when `old` is unread.
+    pub(super) fn control_set_value_now(
+        &mut self,
+        st: &St,
+        idx: usize,
+        args: &mut [Value],
+        old: &mut super::expr_set_value::OldValue,
+    ) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
         if st
@@ -386,7 +399,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
-        let current = self.control_value(st, idx)?;
+        let current = self.value_before_set(st, idx, old)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
         // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
@@ -401,6 +414,7 @@ impl Session {
         let var_field_ty = self.global_record_field_type(st, idx, no_source_expr)?;
         let ty = var_field_ty
             .or_else(|| self.control_type(st, idx, &current))
+            .or_else(|| self.request_bound_type(st, idx))
             .or(match &current {
                 Value::Decimal(_) if no_source_expr => Some(RtType::Decimal),
                 Value::Text(_) if no_source_expr => Some(RtType::Text(None)),
@@ -811,6 +825,9 @@ impl Session {
         }
         let parsed = match blank_enum {
             Some(v) => Ok(v),
+            None if self.request_refuses_member_name(st, idx, &ty, &text) => {
+                Err(al_builtins::pagefmt::ParseError::Invalid)
+            }
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }
@@ -871,9 +888,8 @@ impl Session {
                 }
                 // A DateTime adds that the date is not valid (corpus:"LT P106 TestField AsDateTime":
                 // P106_AsDateTime_Card, an ISO text on a table field) or that the text is no DateTime (`typed_datetime.rs`).
-                if matches!(ty, RtType::DateTime) {
-                    msg.push_str(&format!(" {}", al_builtins::pagefmt::datetime_refusal(&text, &fmt)));
-                }
+                let reason = al_builtins::pagefmt::entry_refusal_reason(&text, &ty, &fmt);
+                msg.extend(reason.iter().map(|r| format!(" {r}")));
                 // A control bound to a variable raises TestValidation (corpus:"W2 Value Tests"/Date_IsoSpellings,
                 // Enum_VariableControl_*); one bound to a table field keeps the empty code.
                 // An Enum control raises TestValidation on a card with a row too (pages/controls/
@@ -882,8 +898,8 @@ impl Session {
                 // corpus:"LT TAO Tests"/SetValue_BlankOption_AsEmptyText) and `Nope`, `5`, `2`, `Tw` (corpus:"LT N582 Test Page Edges"/N582_SetValue_OptionText_NotAMember).
                 let empty_code = rec_bound
                     && !no_row
-                    && !matches!(ty, RtType::DateTime | RtType::Enum(_))
-                    && !matches!(ty, RtType::Option(_))
+                    && reason.is_none()
+                    && !matches!(ty, RtType::Enum(_) | RtType::Option(_))
                     && !self.is_list(st);
                 // A refused number may blank the new-row line (`failed_step_blank.rs`).
                 let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
@@ -1051,6 +1067,7 @@ impl Session {
             true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
             false => Ok(None),
         };
+        self.begin_header_refill_trigger(st, idx)?;
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
@@ -1060,7 +1077,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    self.validate_table_field(st, &rec, pos, parsed.clone())
+                    self.validate_beside_other_pages(st, |s| s.validate_table_field(st, &rec, pos, parsed.clone()))
                         .inspect_err(|_| from_validation.set(true))?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
@@ -1125,7 +1142,7 @@ impl Session {
                 self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(e)) if !old.unread() => {
                 st.borrow_mut().refresh.cancel();
                 st.borrow_mut().dirty = was_dirty;
                 // The refused edit does not stay (corpus:"TPB Bool Tests",
@@ -1223,7 +1240,7 @@ impl Session {
         self.mark_failed_step_blank(st, idx)
     }
 
-    fn entry_validation_facts(
+    pub(super) fn entry_validation_facts(
         &self,
         st: &St,
         idx: usize,
@@ -1391,6 +1408,7 @@ impl Session {
                 method.method()
             ));
         }
+        self.end_reads_of_rolled_back_row(&c.page)?;
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();
@@ -1757,7 +1775,7 @@ impl Session {
                 match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
                     Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
-                    Some(_) => unsupported(format!("TestField.{m} of a computed property")),
+                    Some(_) => self.client_xor_hide_value(st, idx),
                 }
             }
             PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),
@@ -1765,7 +1783,7 @@ impl Session {
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
             PageMethod::Visible => Ok(Value::Boolean(self.control_visible_in_part(st, idx)?)),
-            PageMethod::Invoke => self.action_invoke(st, idx),
+            PageMethod::Invoke => self.action_beside_other_pages(st, idx),
             PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup => self.navigate_settled(st, idx, m),
             // SetValue on a field of a cuegroup does nothing and raises nothing
             // (corpus:"Probe Cue Fixed Grid"/CueGroup_SetValue_IsSilentlyIgnored).

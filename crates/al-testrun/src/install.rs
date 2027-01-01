@@ -1745,8 +1745,8 @@ pub(crate) fn test_session_company_open(
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();
-        let wrote = opened?;
-        match wrote.partner_login.after_open(end, lowered) {
+        let mut wrote = opened?;
+        match wrote.partner_login.after_open(s, end, lowered) {
             Some(why) => Err(why.into()),
             None => Ok(wrote),
         }
@@ -2139,7 +2139,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     session.enable_impact_trace();
     let called = session.call(object, routine, instance.clone(), Vec::new());
@@ -2151,7 +2151,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     let recorded = match &called {
         Ok((Value::Date(day, false), _)) if before == after => {

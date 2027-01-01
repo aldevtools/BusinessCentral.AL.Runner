@@ -122,7 +122,7 @@ const VALUE_FAMILIES: [&str; 16] = [
 ];
 /// The `System` builtins the code may call, by name: values, dates, text and formats (round 19, MED 1: no `Sleep`, no
 /// error, encryption, object or code coverage call).
-const SYSTEM_VALUES: [&str; 45] = [
+const SYSTEM_VALUES: [&str; 46] = [
     "Abs",
     "ArrayLen",
     "CalcDate",
@@ -141,6 +141,7 @@ const SYSTEM_VALUES: [&str; 45] = [
     "EvaluateBounded",
     "EvaluateDateVariable",
     "EvaluateEnumField",
+    "EvaluateEnumTarget",
     "EvaluateEnumVariable",
     "EvaluateIsolationLevelVariable",
     "EvaluateLocalVariable",
@@ -201,7 +202,21 @@ pub(super) fn first_find_outcomes(
     rec_slot: usize,
     ask: &str,
 ) -> Read<Reading> {
+    read_outcomes(program, page, routine, rec_slot, ask, false)
+}
+
+/// `first_find_outcomes`; with `past_foreign_calls`, a statement that calls a procedure on a variable other than Rec, of
+/// another object, with every argument by value is read as its arguments only: it cannot change the page's Rec or the Which, as a logging call.
+pub(super) fn read_outcomes(
+    program: &ir::Program,
+    page: usize,
+    routine: usize,
+    rec_slot: usize,
+    ask: &str,
+    past_foreign_calls: bool,
+) -> Read<Reading> {
     let mut reader = Reader {
+        past_foreign_calls,
         program,
         page,
         rec_slot,
@@ -243,6 +258,7 @@ pub(super) fn first_find_outcomes(
 }
 
 struct Reader<'a> {
+    past_foreign_calls: bool,
     program: &'a ir::Program,
     page: usize,
     rec_slot: usize,
@@ -394,6 +410,23 @@ impl Reader<'_> {
     fn stmt(&mut self, f: &Frame, st: &ir::Stmt, paths: Vec<Path>, done: &mut Vec<Outcome>) -> Read<Vec<Path>> {
         Ok(match st {
             ir::Stmt::Pos(_) | ir::Stmt::Assume(_) | ir::Stmt::TddMark(_) => paths,
+            ir::Stmt::Expr(ir::Expr::Call {
+                object,
+                instance: Some(instance),
+                args,
+                try_call: false,
+                ..
+            }) if self.past_foreign_calls
+                && *object != self.page
+                && matches!(bare(instance), ir::Expr::Load(p) if !self.is_rec(f, p))
+                && args.iter().all(|a| matches!(a, ir::Arg::Value(_))) =>
+            {
+                let mut paths = paths;
+                for a in args {
+                    paths = self.operand(f, a, paths)?;
+                }
+                paths
+            }
             ir::Stmt::Expr(e) => self.effects(f, e, paths)?,
             ir::Stmt::Assign(place, e) => {
                 let values = self.values(f, e, paths)?;

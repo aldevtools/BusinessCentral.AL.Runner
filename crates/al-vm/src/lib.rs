@@ -110,9 +110,11 @@ mod dispatch;
 pub mod dotnet;
 mod effect_log;
 mod effects;
+mod trapped_errors;
 pub use effect_log::{
     Check as EffectCheck, Checked as EffectChecked, Mark as EffectMark, Role as EffectRole, Window as EffectWindow,
 };
+pub use trapped_errors::LastError;
 pub mod emit_version;
 mod enum_caption_ml;
 mod enum_list_order;
@@ -130,6 +132,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_readers;
 mod flowfield_validate;
 mod flowfields;
 mod geturl;
@@ -139,10 +142,13 @@ mod hostvalues;
 mod http;
 mod http_prompt;
 pub mod impact;
+mod install_facts;
 mod install_left;
 mod login_image;
 mod option_captions;
 mod page_held_bindings;
+mod partner_bindings;
+pub use partner_bindings::PartnerBindingPlace;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
@@ -234,6 +240,7 @@ mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
+mod table_watch;
 pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
@@ -267,6 +274,7 @@ mod views;
 mod views_cross_enum;
 mod xmlports;
 mod xrec_blobs;
+pub use install_facts::{InstallFacts, OpenedByOthers};
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
@@ -359,8 +367,6 @@ pub struct Engine {
     /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
     /// first ask; shared with the siblings, which have the same program.
     pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
-    /// The tables a non-manual subscriber listens to the delete events of (see
-    /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
     pub(crate) profile_seeds: std::sync::OnceLock<Vec<(usize, i32, bool)>>,
     /// The tables `seed_platform_rows` visits (`platform::seed::seed_tables`), found on the first session; shared with
@@ -374,9 +380,11 @@ pub struct Engine {
     /// ADR-069 decision 11 (`AL_PRIVATE_BASELINE=1`): each thread builds its own rows of the test data, as before
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
-    pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
+    /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
+    pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
     pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
+    pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -394,77 +402,6 @@ pub struct Engine {
     /// What the install code of the program leaves that this runtime cannot know (ADR-046), worked out from the program
     /// once by the runner (`al-testrun` `install.rs`) before the first install routine runs.
     pub install_facts: std::sync::OnceLock<InstallFacts>,
-}
-
-/// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
-#[derive(Debug, Default, Clone)]
-pub struct InstallFacts {
-    /// Table object -> why its rows are not known: a table whose rows depend on the order of the install routines of one
-    /// app and part (amendment 1, A2 items a to c). (Decision 4c, a shared table that per-company install code writes, is
-    /// gone: the default mode models a database with one company, amendment 4.) A read whose answer depends on the rows
-    /// is refused outside install code, as for `Engine::unseeded`.
-    pub unknown: std::collections::HashMap<usize, String>,
-    /// The tables of the apps under test (ADR-046 decision 5): under the opt-in, the only per-company tables answered in
-    /// a declared company other than the session company.
-    pub under_test_tables: std::collections::HashSet<usize>,
-    /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
-    pub row_order: std::collections::HashMap<usize, String>,
-    /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
-    /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
-    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
-    /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
-    /// table outside install code is a flagged pass, through each of them.
-    pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
-    /// al-testrun `install::refuse_company_open_elsewhere`.
-    pub company_open_elsewhere: std::collections::HashSet<usize>,
-    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
-    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
-    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
-    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
-    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
-    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
-    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
-    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
-    /// The routines (object, routine) whose filter group 1 sets corpus:"LT G1S Install Session Tests" measured to end with
-    /// their install session: the install codeunits' per-company triggers and the OnAfterLogin subscribers.
-    pub pinned_group1_sets: std::collections::HashSet<(usize, usize)>,
-}
-
-/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
-/// installing app (index in `Program::apps`), in every install session of the run.
-#[derive(Debug, Default, Clone)]
-pub struct OpenedByOthers {
-    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
-    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
-    pub unfollowed: std::collections::BTreeSet<u32>,
-}
-
-impl OpenedByOthers {
-    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
-    /// there, or one of them did not run to its end.
-    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
-        match self.unfollowed.contains(&app) {
-            true => None,
-            false => self.changed.get(&app),
-        }
-    }
-}
-
-impl InstallFacts {
-    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
-    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
-    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
-        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
-        let followed = self.company_triggers_marks.get();
-        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
-        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
-        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
-        others.chain(own)
-    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -694,6 +631,7 @@ impl Engine {
             trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: Default::default(),
@@ -749,6 +687,7 @@ impl Engine {
             trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
+            modify_code: Default::default(),
             caption_open_risks: Default::default(),
             profile_seeds: Default::default(),
             seed_tables: self.seed_tables.clone(),
@@ -834,6 +773,7 @@ impl Engine {
             private_test_rows: _,
             delete_subscribed: _,
             lasting_effects: _,
+            modify_code: _,
             caption_open_risks: _,
             positions_by_object: _,
             enumerable_fields: _,
@@ -959,9 +899,11 @@ impl CarriedState {
 
 pub struct Session {
     pub engine: Arc<Engine>,
-    pub last_error: AlError,
+    pub last_error: LastError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
+    /// What a failure report shows of the errors before it (trapped_errors.rs). AL code never reads it.
+    trapped: trapped_errors::TrappedErrors,
     depth: usize,
     /// Emptied vectors of call values (arguments, a frame's slots, a builtin's operands), taken again by the next call
     /// (`spare_vec`, `return_vec`): a call of a procedure or a builtin allocates nothing once there are some.
@@ -1358,9 +1300,9 @@ pub struct Session {
     /// Media objects a Modify or Delete removed from Tenant Media: `.0` since the last commit (a rollback puts them back),
     /// `.1` committed since the test runner's checkpoint (its restore puts them back). See `Session::release_media`.
     pub(crate) media_removed: (Vec<RemovedMedia>, Vec<RemovedMedia>),
-    /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
-    /// does not change (recmeta.rs `modify_all`).
-    pub(crate) bulk_modify: bool,
+    /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
+    /// value does not change (recmeta.rs `modify_all`).
+    pub(crate) bulk_modify: Option<bool>,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1478,6 +1420,9 @@ pub struct Session {
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
     pub(crate) ui_state: UiState,
+    /// Calls of `SelectLatestVersion` without and with a table: they close the set of rows of a loop in the order of a FlowField
+    /// (`records/flowfield_place.rs`).
+    pub(crate) latest_selects: (u64, u64),
     /// What the TestPage client keeps between calls.
     pub(crate) pages: PageClients,
     /// Event subscriptions and what the Event Subscription table reports.
@@ -1576,7 +1521,6 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1598,7 +1542,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
-            backed_companies,
+            backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
@@ -1618,8 +1562,9 @@ impl Session {
             clock_draws: 0,
             work_date: None,
             engine,
-            last_error: AlError::default(),
+            last_error: LastError::of_new_session(),
             caught_errors: 0,
+            trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
@@ -1784,7 +1729,7 @@ impl Session {
             adhoc_tables: Default::default(),
             media,
             media_removed: Default::default(),
-            bulk_modify: false,
+            bulk_modify: None,
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
@@ -1802,6 +1747,7 @@ impl Session {
                 ..TxState::fresh()
             },
             ui_state: UiState::default(),
+            latest_selects: (0, 0),
             pages: PageClients::default(),
             events: EventState {
                 event_stats,
@@ -1824,8 +1770,11 @@ impl Session {
     /// tests that write setup rows put the demo values back afterwards (corpus:"LT QK Setup Rows"), which leaves the
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
+        self.restart_trapped_errors();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
+        self.report.init_language_set = false;
+        self.pages.read_denial = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this
@@ -2667,7 +2616,9 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc.borrow().copy_as_unmeasured_variable();
+                    let mut st = rc
+                        .borrow()
+                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))
