@@ -322,6 +322,11 @@ pub trait DotNetSession {
     fn is_in_process_utc_zone(&self, _handle: DotNetHandle) -> bool {
         false
     }
+    /// The id `FindSystemTimeZoneById` was asked for the `TimeZoneInfo` behind `handle`, which this session still holds;
+    /// `None` for any other object and for a zone got another way. The default: not known.
+    fn zone_id(&self, _handle: DotNetHandle) -> Option<String> {
+        None
+    }
     /// Whether the host's current culture is still the object it started with (en-US, ADR-014 section 9) and every
     /// property of its date and time formats still has its start value: no AL code of this session or of an earlier one
     /// changed them, or it set them back. The default, and any host that cannot tell: no.

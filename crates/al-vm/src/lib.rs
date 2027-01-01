@@ -23,6 +23,7 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod bulk_setup_ask;
 mod by_value;
 mod clientless;
 mod consistent_marks;
@@ -1303,6 +1304,8 @@ pub struct Session {
     /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
     /// value does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: Option<bool>,
+    /// What the database events of a write over a filter group 1 set see (`group1_sessions/bulk.rs`).
+    pub(crate) event_writes: group1_sessions::EventWrites,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1511,11 +1514,7 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // The session of a run with test data works in the restored company.
-        let host = match &engine.test_data {
-            Some(td) => host.in_company(td.provider.company()),
-            None => host,
-        };
+        let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
@@ -1730,6 +1729,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: None,
+            event_writes: Default::default(),
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
