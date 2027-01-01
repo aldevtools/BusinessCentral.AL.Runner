@@ -215,7 +215,7 @@ pub struct Halt {
 }
 
 impl Halt {
-    fn new(reason: String) -> Halt {
+    pub(super) fn new(reason: String) -> Halt {
         Halt {
             flag: Arc::default(),
             reason,
@@ -224,7 +224,7 @@ impl Halt {
     }
 
     /// Stops the run with `message`; the first stop wins.
-    fn set(&self, message: String) {
+    pub(super) fn set(&self, message: String) {
         let mut m = self.message.lock().unwrap_or_else(|e| e.into_inner());
         if m.is_none() {
             *m = Some(message);
