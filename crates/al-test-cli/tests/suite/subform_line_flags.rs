@@ -112,8 +112,8 @@ fn a_move_back_from_another_row_than_the_shown_one_is_flagged() {
     assert!(marked(FIELD_LINK, &format!("{ACT_ON_LINE_40} {BACK}")));
 }
 
-/// The marks of a test that edits the host on D1, so that the save before the action moves the link to D2 and the part does
-/// not load at that save, then runs the action `body` and moves in the part.
+/// The marks of a test that edits the host on D1 with the part on its second line, so that the save before the action,
+/// which keeps the link, skips the load of the part, then runs the action `body`, which moves the link to D2 and loads it.
 fn marked_after_a_skipped_load(body: &str) -> bool {
     let src = format!(
         r#"
@@ -156,12 +156,7 @@ page 50163 "Sl Skip Host"
             part(Lines; "Sl Skip Part") {{ SubPageLink = "Doc No." = field("Link Code"); }}
         }}
     }}
-    actions {{ area(Processing) {{ action(Act) {{ trigger OnAction() begin {body} end; }} }} }}
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        Rec."Link Code" := 'D2';
-    end;
+    actions {{ area(Processing) {{ action(Act) {{ trigger OnAction() begin {body} Rec."Link Code" := 'D2'; CurrPage.Update(true); end; }} }} }}
 }}
 codeunit 50168 "Sl Skip Tests"
 {{
@@ -187,7 +182,7 @@ codeunit 50168 "Sl Skip Tests"
         end;
         Host.OpenEdit();
         Host.GoToKey('D1');
-        Host.Lines.GoToKey(10);
+        Host.Lines.GoToKey(20);
         Host.Descr.SetValue('x');
         Host.Act.Invoke();
         if Host.Lines.Next() then;
