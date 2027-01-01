@@ -824,6 +824,7 @@ impl Session {
         self.isolated_storage = b.isolated_storage.clone();
         self.isolated_committed = b.isolated_storage.clone();
         self.isolated_written_in_codeunit.clear();
+        self.login_storage = Default::default();
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
         self.access_notes.only_restarted.clear();

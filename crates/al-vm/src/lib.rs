@@ -50,7 +50,9 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use hostvalues::TimeAt;
 pub use isolated_carry::{IsolatedLeft, LastingMark};
+pub use login_left_storage::COUNTS_LOGINS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use rename::tables_a_rename_rewrites;
@@ -151,7 +153,11 @@ mod http_prompt;
 pub mod impact;
 mod install_facts;
 mod install_left;
+mod install_session;
 mod login_image;
+mod login_left_storage;
+mod login_routines;
+mod login_touched;
 mod option_captions;
 mod page_held_bindings;
 mod partner_bindings;
@@ -234,6 +240,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod shared_elements;
 mod sleep_budget;
 mod slot_default;
 mod sqlcount;
@@ -966,6 +973,8 @@ pub struct Session {
     pub(crate) isolated_set_in_test: std::collections::HashSet<(String, String)>,
     /// The isolated storage keys this test codeunit set, in this test or an earlier one (isolated_storage_reads.rs).
     pub(crate) isolated_written_in_codeunit: std::collections::HashSet<(String, String)>,
+    /// The entries a partner login subscriber left, flagged where the test reads them.
+    pub(crate) login_storage: login_left_storage::LoginStorage,
     /// The rows this test codeunit wrote and the tables it locked, as a page background task's locking read meets them.
     pub(crate) row_locks: bg_readisolation_lock::CodeunitRowLocks,
     /// What a later test of the running codeunit may not reach (`storage_checkpoint.rs`).
@@ -1529,7 +1538,6 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
-        let companies = ident.companies.clone();
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1550,7 +1558,7 @@ impl Session {
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
-            companies,
+            companies: ident.companies.clone(),
             backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
@@ -1661,6 +1669,7 @@ impl Session {
             isolated_committed: Default::default(),
             isolated_set_in_test: Default::default(),
             isolated_written_in_codeunit: Default::default(),
+            login_storage: Default::default(),
             row_locks: Default::default(),
             unmeasured: Default::default(),
             tasks: Default::default(),
@@ -1798,6 +1807,7 @@ impl Session {
         self.shadow_begin();
         self.application_areas.clear();
         self.isolated_set_in_test.clear();
+        self.login_storage.begin_test();
         self.demo_written.clear();
         self.gl_setup_written = false;
         self.start_test_transaction();
@@ -2126,19 +2136,6 @@ impl Session {
         self.install_row_version = self.next_row_version;
         self.reset_query_cache();
         self.global_group1.install_ended();
-    }
-
-    /// The `SessionId()` this session answers: an install session's own id, else the host's.
-    pub fn session_id(&self) -> i32 {
-        self.session_id_override
-            .unwrap_or_else(|| self.host.identity.session_id())
-    }
-
-    /// The session runs as an install session with id `id`, or again as the host's session (`None`). BC installs each
-    /// app in a session of its own, which is not the test session (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
-    /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder; ADR-046 amendment 1, A4 item 1).
-    pub fn set_install_session_id(&mut self, id: Option<i32>) {
-        self.session_id_override = id;
     }
 
     /// Drops the session's SingleInstance codeunit instances: the next use starts from the initial state. BC's install

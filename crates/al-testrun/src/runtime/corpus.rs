@@ -1390,7 +1390,7 @@ impl CorpusRuntime {
         let snapshot_once =
             super::install_snapshot::InstallSnapshots::new(opts.private_baseline, memory.pool().fixed_adder());
         // What the install code left for the codeunits that start from no install baseline: one for the run (`install_once.rs`).
-        let installs = Arc::new(super::install_once::RunInstalls::default());
+        let installs = Arc::new(super::install_once::RunInstalls::of(opts.company_data.clone()));
         let passes = Pass::of_run(opts, &opts_only, &memory, order, in_program_order);
         let mut entry_ranges: Vec<std::ops::Range<usize>> = Vec::new();
         // Per finished pass: the reason of its first row that triggered its stop (`Scratch::stop_trigger`).

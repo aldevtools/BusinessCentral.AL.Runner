@@ -25,7 +25,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
-- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
+- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_group`.
 - `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.
@@ -36,6 +36,9 @@ Line format and rules: the head of `docs/codemap.md`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
+- `runtime/login_later_apps.rs`: Whether a login met an app installed after its own. Entry: `meets`.
+- `runtime/login_settled.rs`: Whether other logins before the test session's change anything it finds. Entry: `Before::settle`.
+- `runtime/login_points.rs`: Other sessions' logins on a replay of the install run, at each place BC may have logged in. Entry: `run_others`.
 - `partner_login.rs`: Partner dependency apps' "System… Entry: `subscribers`.
 - `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
 - `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.

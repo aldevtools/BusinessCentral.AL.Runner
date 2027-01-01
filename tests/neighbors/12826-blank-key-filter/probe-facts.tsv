@@ -1,0 +1,46 @@
+# axis	value	cell
+page type	List	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+page type	ListPlus	corpus-pr3217:"BKF Tests"/ListPlusTakesTheValue
+filtered field type	Code	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+filtered field type	Integer	corpus-pr3217:"BKF Tests"/BothKeyFieldsTakeTheirValues
+filtered field type	Boolean	corpus-pr3217:"BKF Tests"/PopulateAllFieldsAddsTheOtherFields
+filtered field type	Date FlowFilter	corpus-pr3217:"BKF Tests"/PopulateAllFieldsAddsTheOtherFields
+filter allows	one value	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+filter allows	many values	corpus-pr3217:"BKF Tests"/RangeOfManyValuesStaysBlank
+filter source	caller record	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+filter source	SetTableView	corpus-pr3217:"BKF Tests"/SetTableViewFilterGivesTheValue
+filter source	SourceTableView	corpus-pr3217:"BKF Tests"/SourceTableViewGivesTheValues
+filter source	OnOpenPage	corpus-pr3217:"BKF Tests"/OnOpenPageFilterGivesTheValue
+filter source	OnOpenPage filter group	corpus-pr3217:"BKF Tests"/OnOpenPageFilterGroupGivesTheValue
+filter source	two groups	corpus-pr3217:"BKF Tests"/FiltersOfTwoGroupsBothGiveValues
+PopulateAllFields	absent	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+PopulateAllFields	true	corpus-pr3217:"BKF Tests"/PopulateAllFieldsAddsTheOtherFields
+source table	stored	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+source table	temporary	corpus-pr3217:"BKF Tests"/TemporarySourceTakesTheValue
+error raised by	Error	corpus-pr3217:"BKF Tests"/ErrorInNewRecordIsHeld
+error raised by	failed Get	corpus-pr3217:"BKF Tests"/FailedGetInNewRecordIsHeld
+error raised by	TestField	corpus-pr3217:"BKF Tests"/TestFieldInNewRecordEndsThePage
+error raised by	FieldError	corpus-pr3217:"BKF Tests"/FieldErrorIsRaisedByTheOpen
+error raised by	divide by zero	corpus-pr3217:"BKF Tests"/DivisionByZeroEndsThePage
+error raised in	OnValidate	corpus-pr3217:"BKF Tests"/ErrorInTheKeyFieldValidationIsHeld
+error raised in	OnNewRecord	corpus-pr3217:"BKF Tests"/ErrorInNewRecordIsHeld
+error raised in	OnAfterGetCurrRecord	corpus-pr3217:"BKF Tests"/ErrorInAfterGetCurrRecordIsHeld
+error raised in	event subscriber	corpus-pr3217:"BKF Tests"/ErrorInTheNewRecordEventIsHeld
+open mode	RunModal	corpus-pr3217:"BKF Tests"/ErrorInNewRecordIsHeld
+open mode	Run	corpus-pr3217:"BKF Tests"/ErrorInAfterGetCurrRecordIsHeldUnderPageRun
+open mode	trap	corpus-pr3217:"BKF Tests"/ErrorHeldOnATrappedPageLeavesNoRow
+open mode	OpenEdit	corpus-pr3217:"BKM Err Tests"/ViewOpenEditNewRecord
+error raised by	duplicate Insert	corpus-pr3239:"BKN Tests"/ErrorCodesUnderRunModal
+error raised in	table extension trigger	corpus-pr3217:"BKM Err Tests"/RunModalTableExtension
+error raised in	page extension	corpus-pr3217:"BKM Err Tests"/RunModalPageExtension
+field class and filter group	Normal group 0	corpus-pr3217:"BKM Shape Tests"/FieldClassAndFilterGroup
+field class and filter group	FlowField, FlowFilter and group -1	corpus-pr3217:"BKM Shape Tests"/FieldClassAndFilterGroup
+key order	equals field order	corpus-pr3217:"BKM Shape Tests"/KeyOrderEqualsFieldOrder
+key order	differs from field order	corpus-pr3217:"BKM Shape Tests"/KeyOrderDiffersFromFieldOrderRunModal
+relation on the key	none	corpus-pr3217:"BKF Tests"/QueryCloseReadsTheKeyFilterValue
+relation on the key	plain	corpus-pr3217:"BKF Tests"/KeyValueWithItsRelatedRowIsTaken
+relation on the key	two, the second after the first OnValidate	corpus-pr3217:"BKM Shape Tests"/SecondRelationAfterTheFirstOnValidate
+relation on the key	if() arm by one key const	corpus-pr3239:"BKN Tests"/RelationMissIsHeld
+form of the erring open	called by the asserterror body	corpus-pr3239:"BKN Tests"/ErrorCodesUnderPageRun
+form of the erring open	the asserterror statement itself	corpus-pr3239:"BKO Tests"/OpenEditDirectPageEnds
+page type	Worksheet	corpus-pr3239:"BKO Tests"/WorksheetTakesTheValues
