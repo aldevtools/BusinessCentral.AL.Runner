@@ -1,5 +1,5 @@
 // The boundaries around the error of AddNamespace('xmlns', ...): BC contains it at neither a guarded Codeunit.Run nor an
-// isolated event, and a session StartSession started ends with it as with Error (corpus PR 3232,
+// isolated event, and a session StartSession started ends with it as with Error (corpus PR 3241,
 // UlXmlnsPrefixSession.al).
 
 table 61202 "CXM Row"

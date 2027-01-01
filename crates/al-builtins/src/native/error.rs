@@ -109,7 +109,7 @@ impl UncatchableSite {
 
     /// Whether a session `StartSession` started ends with this error as with `Error` (al-vm `bgsession.rs`
     /// `failed_session_served`): `ModuleInfoRead` by the cells of corpus-pr2618:"LT MIU ModuleInfo Error Tests",
-    /// `ReservedPrefixXmlns` by corpus-pr3232:"LT UXS Xmlns Session Tests". `CopyOfDeadRecord` is not measured there and
+    /// `ReservedPrefixXmlns` by corpus-pr3241:"LT UXS Xmlns Session Tests". `CopyOfDeadRecord` is not measured there and
     /// keeps the answer the runner gave before sites were told apart.
     pub fn ends_started_session(self) -> bool {
         match self {

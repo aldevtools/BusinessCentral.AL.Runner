@@ -15,7 +15,7 @@ xmlns manager state	never used	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_Af
 xmlns manager state	scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	new, loaded, variable, another manager's or its own, with or without lost declarations	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterNameTable_IsKnown
-boundary	StartSession, rows uncommitted	corpus-pr3232:"LT UXS Xmlns Session Tests"/FunctionNoRecord_UncommittedRowIsGone
-boundary	StartSession, a row committed	corpus-pr3232:"LT UXS Xmlns Session Tests"/FunctionNoRecord_CommittedRowStays
+boundary	StartSession, rows uncommitted	corpus-pr3241:"LT UXS Xmlns Session Tests"/FunctionNoRecord_UncommittedRowIsGone
+boundary	StartSession, a row committed	corpus-pr3241:"LT UXS Xmlns Session Tests"/FunctionNoRecord_CommittedRowStays
 boundary	guarded Codeunit.Run	NOT MEASURED in the corpus: BC fails the test, the error is not contained (standalone app, al-runner issue 10605)
 boundary	isolated event	NOT MEASURED in the corpus: BC fails the test, the error is not contained (standalone app, al-runner issue 10605)
