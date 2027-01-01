@@ -91,3 +91,58 @@ codeunit 54603 "NB Hub Name Outside A Test"
         // Test Runner - Mgt.
     end;
 }
+
+// The script reads an attribute only when it is alone on its line, so this method is no test to it.
+codeunit 54604 "NB Hub Attribute Next To Test"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test] [TestPermissions(TestPermissions::Disabled)]
+    procedure AttributeNextToTest()
+    var
+        R: RecordId;
+        RR: RecordRef;
+    begin
+        // Test Runner - Mgt.
+        Evaluate(R, '98765');
+        asserterror RR.Get(R);
+        Error(GetLastErrorText());
+    end;
+}
+
+codeunit 54605 "NB Hub Bare Disabled"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [TestPermissions(Disabled)]
+    procedure BareDisabled()
+    var
+        R: RecordId;
+        RR: RecordRef;
+    begin
+        Evaluate(R, '98765');
+        asserterror RR.Get(R);
+        Error(GetLastErrorText());
+    end;
+}
+
+codeunit 54606 "NB Hub Inherit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [TestPermissions(InheritFromTestCodeunit)]
+    procedure Inherit()
+    var
+        R: RecordId;
+        RR: RecordRef;
+    begin
+        Evaluate(R, '98765');
+        asserterror RR.Get(R);
+        Error(GetLastErrorText());
+    end;
+}

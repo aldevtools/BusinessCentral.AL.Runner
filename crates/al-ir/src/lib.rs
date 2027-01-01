@@ -562,9 +562,9 @@ pub const IMPLEMENTS_INTERFACE: &str = "$ImplementsInterface";
 pub const TEST_HANDLER_CODEUNITS: &str = "$TestHandlerCodeunits";
 /// The name of an object property the lowering adds to a test codeunit whose test handlers cannot be run: why.
 pub const TEST_HANDLERS_REFUSED: &str = "$TestHandlersRefused";
-/// The name of an object property the lowering adds to a test codeunit with a test procedure whose text names a test
-/// runner codeunit (al-sema `lower/ci_script_leg.rs`).
-pub const CI_SCRIPT_NAMES_TEST_RUNNER: &str = "$CiScriptNamesTestRunner";
+/// The name of an object property the lowering adds to a test codeunit whose source the corpus CI script runs under
+/// runner 130450 (al-sema `lower/ci_script_leg.rs`).
+pub const CI_SCRIPT_CLASSIC_RUNNER: &str = "$CiScriptClassicRunner";
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Object {

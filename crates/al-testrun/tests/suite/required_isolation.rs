@@ -1145,7 +1145,8 @@ codeunit 50694 "D Starts"
 // lines 10-16).
 #[test]
 fn the_ci_script_text_rules_leave_the_property_route_alone() {
-    let reader = |id: u32, test: &str, attribute: &str, comment: &str| {
+    // The script reads line by line: `head` is the text between the codeunit's variables and the procedure.
+    let reader = |id: u32, test: &str, head: &str, comment: &str| {
         format!(
             r#"
 codeunit {id} "Leg {test}"
@@ -1153,8 +1154,9 @@ codeunit {id} "Leg {test}"
     Subtype = Test;
     TestPermissions = Disabled;
     var Rows: Codeunit "Rows";
-    [Test] {attribute}
-    procedure {test}() begin
+    {head}
+    procedure {test}()
+    begin
         {comment}
         if Rows.Count() <> 0 then Error('rows %1', Rows.Count());
     end;
@@ -1162,11 +1164,20 @@ codeunit {id} "Leg {test}"
 "#
         )
     };
+    let own = |value: &str| format!("[Test]\n    [TestPermissions({value})]");
     let src = [
-        reader(50700, "Named", "", "// Test Runner - Mgt.\n"),
-        reader(50701, "Attributed", "[TestPermissions(TestPermissions::Disabled)]", ""),
+        reader(50700, "Named", "[Test]", "// Test Runner - Mgt."),
+        reader(50701, "OwnLine", &own("TestPermissions::Disabled"), ""),
+        reader(
+            50702,
+            "NextToTest",
+            "[Test] [TestPermissions(TestPermissions::Disabled)]",
+            "// Test Runner - Mgt.",
+        ),
+        reader(50703, "Bare", &own("Disabled"), ""),
+        reader(50704, "Inherit", &own("InheritFromTestCodeunit"), ""),
         r#"
-codeunit 50702 "Leg Writer"
+codeunit 50705 "Leg Writer"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1179,11 +1190,15 @@ codeunit 50702 "Leg Writer"
     ]
     .concat();
     let property = run(&src, true);
-    for test in ["Named", "Attributed", "Writer"] {
+    for test in ["Named", "OwnLine", "NextToTest", "Bare", "Inherit", "Writer"] {
         assert_eq!(outcome(&property, test), &Outcome::Pass, "{property:?}");
     }
     let script = run_ci_script(&src);
-    for moved in ["Named", "Attributed"] {
+    for moved in ["Named", "OwnLine"] {
         assert_ne!(outcome(&script, moved), &Outcome::Pass, "{script:?}");
+    }
+    // A `[Test]` that shares its line is no test to the script, so neither rule reads it.
+    for kept in ["NextToTest", "Bare", "Inherit"] {
+        assert_eq!(outcome(&script, kept), &Outcome::Pass, "{script:?}");
     }
 }
