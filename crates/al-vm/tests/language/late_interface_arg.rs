@@ -102,7 +102,10 @@ fn a_list_of_codeunits_supports_no_search() {
 #[test]
 fn a_search_in_the_body_of_a_try_function_raises_the_same() {
     let error = "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavCodeunitHandle'.";
-    assert_eq!(run("SearchesInTheBodyOfATryFunction"), (format!("No|{error}|{error}"), true));
+    assert_eq!(
+        run("SearchesInTheBodyOfATryFunction"),
+        (format!("No|{error}|{error}"), true)
+    );
 }
 
 #[test]
