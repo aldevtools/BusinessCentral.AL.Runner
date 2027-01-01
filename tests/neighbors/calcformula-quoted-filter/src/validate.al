@@ -55,6 +55,13 @@ table 83423 "NQV Head"
         field(19; CHyphen; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A-B|AA'))); }
         field(20; CFilter; Code[10]) { FieldClass = FlowFilter; }
         field(21; CFlow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = field(CFilter))); }
+        field(22; QTouch; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('..A-B|AB'))); }
+        field(23; QBelow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A-B..AC&<>AB'))); }
+        field(24; QAbove; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A..AB&<>A-B'))); }
+        field(25; QUnder; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('..AB|A-B'))); }
+        field(26; UTouch; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('AB' | ..'A-B'))); }
+        field(27; UBelow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A-B'..'AC' & <> 'AB'))); }
+        field(28; UUnder; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter(..'AB' | 'A-B'))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -283,5 +290,112 @@ codeunit 83424 "NQV Tests"
         Row.FindFirst();
         if Row.C <> 'Ä' then
             Error('Got C=%1', Row.C);
+    end;
+
+    local procedure Code(Expected: Code[10])
+    var
+        Row: Record "NQV Row";
+    begin
+        Row.FindFirst();
+        if (Row.Count() <> 1) or (Row.C <> Expected) then
+            Error('Got C=%1', Row.C);
+    end;
+
+    local procedure Flow(Filter: Text; Expected: Code[10])
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.SetFilter(CFilter, Filter);
+        Head.Validate(CFlow, 7);
+        Code(Expected);
+    end;
+
+    [Test]
+    procedure CodeQuotedTouchingUnionGivesTheUpper()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QTouch, 7);
+        Code('A-B');
+    end;
+
+    [Test]
+    procedure CodeQuotedValueBelowInKeyOrder()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QBelow, 7);
+        Code('A-B');
+    end;
+
+    [Test]
+    procedure CodeQuotedValueAboveInKeyOrder()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QAbove, 7);
+        Code('A');
+    end;
+
+    [Test]
+    procedure CodeQuotedValueUnderTheUpperBound()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QUnder, 7);
+        Code('AB');
+    end;
+
+    [Test]
+    procedure CodeFilterTouchingUnionGivesTheUpper()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(UTouch, 7);
+        Code('A-B');
+    end;
+
+    [Test]
+    procedure CodeFilterValueBelowInKeyOrder()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(UBelow, 7);
+        Code('A-B');
+    end;
+
+    [Test]
+    procedure CodeFilterValueUnderTheUpperBound()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(UUnder, 7);
+        Code('AB');
+    end;
+
+    [Test]
+    procedure CodeFlowFilterTouchingUnionGivesTheUpper()
+    begin
+        Flow('AB|..A-B', 'A-B');
+    end;
+
+    [Test]
+    procedure CodeFlowFilterValueBelowInKeyOrder()
+    begin
+        Flow('A-B..AC&<>AB', 'A-B');
+    end;
+
+    [Test]
+    procedure CodeFlowFilterValueUnderTheUpperBound()
+    begin
+        Flow('..AB|A-B', 'AB');
     end;
 }

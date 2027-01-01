@@ -11,7 +11,7 @@ Validate	cells	no|yes
 # gate: al-vm/src/flowfield_validate.rs, permitted_by_quoted and the Date arm above it
 Validate Text content	cells	value and alternatives|value or exclusion, raises|'!' as text|range and exclusion|union of three parts
 Validate Date content	cells	plain date and range|range in parentheses|=D and (D)
-Validate value order	cells	key order differs from code points, Text|key order differs from code points, Code|value left out below the range
+Validate value order	cells	key order differs from code points, Text|key order differs from code points, Code|value left out below the range|open-below union touching the other part, Code|value left out above the range in key order, Code|other part above the open-below bound, Code
 empty content, Validate	cells	blank written|raises
 # gate: al-vm/src/flowfield_quoted_filter.rs, quoted_calc_filter
 empty content, SetAutoCalcFields	cells	rows|raises
