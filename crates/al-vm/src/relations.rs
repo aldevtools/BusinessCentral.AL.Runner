@@ -570,6 +570,17 @@ impl Session {
         // A related table the baseline could not fill may hold the row in BC.
         self.unseeded_read(&related, false, "the TableRelation check")?;
         let shape = self.relation_shape(t, pos, &related, rel_pos, wheres);
+        let (code, code_read_hit) = if used_source_flowfilter {
+            (al_builtins::native::UNPINNED_ERROR.into(), None)
+        } else if given
+            && site == Some(ValidateSite::AlRecordValidate)
+            && self.where_names_related_code(t, pos, &arm, &related, rel_pos)
+        {
+            let hit = al_builtins::assumptions::Assumption::RelationWhereSelfCode;
+            ("DB:PrimRecordNotFound".into(), Some(hit))
+        } else {
+            (self.relation_error_code(t, pos, &related, rel_pos, wheres), None)
+        };
         Err(Signal::Error(Box::new(AlError {
             message: format!(
                 "The field {} of table {} contains a value ({}) that cannot be found in the related table ({}).",
@@ -578,11 +589,8 @@ impl Session {
                 self.message_value(&value)?,
                 self.relation_error_caption(&related)
             ),
-            code: if used_source_flowfilter {
-                al_builtins::native::UNPINNED_ERROR.into()
-            } else {
-                self.relation_error_code(t, pos, &related, rel_pos, wheres)
-            },
+            code,
+            code_read_hit,
             call_stack: String::new(),
             raised_by: RaisedBy {
                 relation: Some(shape),
@@ -789,6 +797,45 @@ impl Session {
             .iter()
             .enumerate()
             .all(|(index, (ordinal, _))| usize::try_from(*ordinal) == Ok(index))
+    }
+
+    /// Whether the one where() condition of `arm` is a plain constant on the related field itself, that field being the whole
+    /// primary key of `related`, in a measured arm (assumption relation-where-self-code): the arm of a relation without
+    /// conditions, as const() or filter(), or an else arm, as const(). There the code is DB:PrimRecordNotFound, not the
+    /// DB:RecordNotFound of conditions on other key fields ([`Session::relation_error_code`]).
+    fn where_names_related_code(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        arm: &ir::RelationArm,
+        related: &TableDef,
+        rel_pos: usize,
+    ) -> bool {
+        let Some(
+            [
+                ir::RelationWhere::Value {
+                    related: named,
+                    text,
+                    filter,
+                },
+            ],
+        ) = arm.wheres.as_deref()
+        else {
+            return false;
+        };
+        let mixed = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .is_none_or(|s| !s.fields[pos].relation_mixed.is_empty());
+        let measured_arm = !self.relation_is_conditional(t, pos) || (arm.conditions.is_empty() && !filter);
+        !mixed
+            && measured_arm
+            && *named == rel_pos
+            && related.keys[0] == [rel_pos]
+            && matches!(t.fields[pos].ty, RtType::Code(_))
+            && matches!(related.fields[rel_pos].ty, RtType::Code(_))
+            && !text.is_empty()
+            && text.chars().all(char::is_alphanumeric)
     }
 
     /// The error code of a failed TableRelation check of field `pos` of `t` against `related` (the related field `rel_pos`, the

@@ -1,0 +1,11 @@
+# gate: al-vm/src/relations.rs, where_names_related_code
+arm and form	cells	plain const|plain filter|else const
+route	cells	Record.Validate
+value handed over	cells	yes
+field type	cells	Code
+related primary key	cells	the related field alone
+where conditions	cells	one
+constant	cells	one plain value
+relation mixed by table extensions	cells	no
+target row of the constant	rule
+value	rule
