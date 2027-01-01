@@ -856,12 +856,7 @@ fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused(
                 "No No 1:x / TM1=x|",
             ),
             (&page, "MODIFY", "DD NEXT ASC SHOW NEXT CLOSE", "No 1:x No / TM1=x|"),
-            (
-                &reads,
-                "ASSIGN",
-                "DD NEXT TOMODIFY DD CLOSE",
-                "No / TM1=x|",
-            ),
+            (&reads, "ASSIGN", "DD NEXT TOMODIFY DD CLOSE", "No / TM1=x|"),
         ] {
             let seen = observed_with(page, &go, &format!("begin Go('{mode}', '{steps}'); end;"));
             assert_eq!(seen, (format!("OBS<{expected}>"), true), "{page_type} {mode} {steps}");
