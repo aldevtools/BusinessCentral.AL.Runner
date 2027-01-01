@@ -38,3 +38,18 @@ page type of the blank record	cells	Card|Document
 subscriber of the blank record	rule
 # gate: al-vm/src/pages/platform_close.rs, closed_in_modal_handler and forced_close_events.rs, relation_closes_kept_page
 later close in a handler of a kept page	cells	relation lookup|RunModal
+# gate: al-vm/src/pages/given_row_at_close.rs, given_row_rule and given_row_served
+given page type	cells	Card
+given run by	cells	RunModal of a Page variable after SetRecord
+given SetTableView	cells	no
+given record filters	cells	none
+given record temporary	cells	no
+given record still stored in the view	cells	yes
+given table	rule
+given action route	rule
+given calls on the page	cells	GoToKey and Invoke
+given repeater	cells	none
+given close subscriber	rule
+given part	cells	none|ListPart
+given row position	cells	apart from the deleted one|beside the deleted one
+given OnOpenPage moves Rec	rule

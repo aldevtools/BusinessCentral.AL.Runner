@@ -163,3 +163,32 @@ view change	Mark neighbor row and MarkedOnly	corpus-pr3193:"LT GPO Tests"/To_mot
 row reached by	opened on it	corpus-pr3193:"LT GPO Tests"/To_none
 row reached by	TestPage GoToKey	corpus-pr3193:"LT GPO Tests"/Tnav_none
 row reached by	SetRecord then GoToKey to another row	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given page type	Card	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given page type	Document	NOT MEASURED no cell gives a Document a record and moves it
+given run by	RunModal of a Page variable after SetRecord	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given run by	Run of a Page variable after SetRecord	NOT MEASURED main's answer
+given SetTableView	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given SetTableView	yes	NOT MEASURED main's answer
+given record filters	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given record filters	some	NOT MEASURED main's answer
+given record temporary	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given record temporary	yes	NOT MEASURED main's answer
+given record still stored in the view	yes	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given record still stored in the view	no	NOT MEASURED main's answer
+given table	database	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given table	temporary	corpus-pr3203:"LT GPK Tests"/SR_T_none
+given action route	OnAction	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given action route	RunObject codeunit with TableNo	corpus-pr3203:"LT GPK Tests"/SR_D_r_none
+given calls on the page	GoToKey and Invoke	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given calls on the page	Next or Previous or a value read	NOT MEASURED main's answer
+given repeater	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given repeater	yes	NOT MEASURED main's answer
+given close subscriber	yes	corpus-pr3203:"LT GPK Tests"/SR_BS_none
+given close subscriber	record triggers only	corpus-pr3203:"LT GPK Tests"/R_none
+given part	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given part	ListPart	corpus-pr3203:"LT GPK Tests"/NL_a_none
+given part	CardPart	NOT MEASURED no cell gives a record to a page with a CardPart
+given row position	apart from the deleted one	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given row position	beside the deleted one	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell D_a_g0
+given OnOpenPage moves Rec	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
+given OnOpenPage moves Rec	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell D_a_iL
