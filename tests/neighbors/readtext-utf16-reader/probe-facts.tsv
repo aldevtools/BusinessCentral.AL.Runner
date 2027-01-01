@@ -1,0 +1,49 @@
+# axis	value	cell
+read method	ReadText	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	ReadText of one character	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Text	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Text with a maximum	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	BigText.Read	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Byte	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	CopyStream	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+new encoding	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	UTF16	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	MSDos	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	Windows	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	default	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	UTF16	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamNeverRead
+stream source	Blob field	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+stream source	HttpContent	corpus-pr3271:"LT ISR Tests"/HttpContentStreams
+data left	some	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+data left	none after a read	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+data left	empty Blob	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+text under both decoders	different	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+text under both decoders	one ASCII character as UTF16	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+zero byte for Read and BigText	absent	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+zero byte for Read and BigText	present	NOT MEASURED Read into Text and BigText.Read over data with a zero byte
+maximum of Read into Text	above the bytes left	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+maximum of Read into Text	cuts the text	NOT MEASURED Read(Text, Length) that cuts the text
+ReadText maximum	none	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+ReadText maximum	one	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+ReadText maximum	above one	NOT MEASURED ReadText with a length above 1
+mark at the start	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+mark at the start	UTF8 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+mark at the start	UTF16 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+character at the end	whole	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+character at the end	half a surrogate pair	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+character at the end	cut off	NOT MEASURED a character cut off at the end of the data
+variable history	stream after stream	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+variable history	Clear	corpus-pr3271:"LT ISR Tests"/ClearOfTheVariable
+variable history	assignment	corpus-pr3271:"LT ISR Tests"/AssignmentToAnotherVariable
+stream moved by a call	no	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+stream moved by a call	ResetPosition or Position	NOT MEASURED InStream.Position or ResetPosition before the read
+variable scope	local	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+variable scope	global	corpus-pr3271:"LT ISR Tests"/GlobalVariable_2_CreatesUtf16
+variable scope	parameter	corpus-pr3271:"LT ISR Tests"/Parameters
+record of the Blob	database	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+record of the Blob	temporary	corpus-pr3271:"LT ISR Tests"/TemporaryRecordBlob
+record of the Blob	another record	corpus-pr3271:"LT ISR Tests"/TwoBlobsAndTwoVariables
+read errors	invalid UTF8 bytes	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read errors	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
