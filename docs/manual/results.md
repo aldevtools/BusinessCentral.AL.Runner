@@ -63,6 +63,8 @@ is a **flagged pass**, counted apart:
 - `--verbose` marks each such test `(flagged)`.
 - `--explain TEST` lists the assumptions and the probe that would settle each.
 - `--junit` lists the assumption ids in an `assumptions` property.
+- `--output-json` rows and `serve` `test` lines list the same ids in `assumptions`,
+  beside `flagged`.
 - `--top-assumptions [N]` ranks the assumptions a run went through.
 - `al-runner --list-assumptions` describes all of them, with the counts of the last run.
 
