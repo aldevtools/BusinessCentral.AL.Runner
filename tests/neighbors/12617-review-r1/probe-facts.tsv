@@ -89,8 +89,8 @@ part view	descending or filtered, action that ends with an error	NOT MEASURED no
 part row triggers	none	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
 part row triggers	OnAfterGetCurrRecord	corpus-pr3185:"SKR Subform After Action"/H1_a_F_9
 part row triggers	OnAfterGetRecord	corpus-pr3185:"SKR Subform After Action"/H2_a_F_9
-host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_t_ActQ_q
-host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
+host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_n
 action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
 action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_n
 error text	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
