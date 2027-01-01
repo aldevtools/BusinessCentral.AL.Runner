@@ -305,8 +305,15 @@ impl<'a> Parser<'a> {
     fn quoted(&mut self) -> PResult<String> {
         let q = self.peek().ok_or(ParseError::Invalid)?;
         if q != '"' && q != '\'' {
+            // In a declaration of a UTF-16 stream BC quotes the whole word that stands there (`xml-read-declaration`).
+            let rest = self.rest();
+            let word = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
+            let token = match word {
+                n if n > 0 && self.walk_fault => rest[..n].to_string(),
+                _ => q.to_string(),
+            };
             return self.fail_at(
-                &format!("'{q}' is an unexpected token. The expected token is '\"' or '''."),
+                &format!("'{token}' is an unexpected token. The expected token is '\"' or '''."),
                 self.i,
             );
         }
@@ -331,8 +338,9 @@ impl<'a> Parser<'a> {
     fn checked_value(&mut self, check: &mut Check, name: &str) -> PResult<()> {
         let s = self.s;
         let Some(quote @ ('"' | '\'')) = self.peek() else {
-            // A value without its opening quote: `quoted` raises it.
-            self.walk_fault |= check.on();
+            // A value without its opening quote: `quoted` raises it. Measured as BC's whole text only for the UTF-16
+            // stream, which main refused; another source keeps its own text.
+            self.walk_fault |= check.on() && matches!(self.source, Some(Source::Bytes { utf16: true }));
             return Ok(());
         };
         let value_at = self.i + 1;

@@ -97,14 +97,16 @@ pub(super) fn read_text_into(
             dom: true,
             invalid_char,
             declaration,
+            walk_fault,
             ..
         })) if statement == Statement::Raises
             || invalid_char
             || declaration
+            || walk_fault
             || super::read_stream_states::options_statement_raises(&text, &message) =>
         {
             // A declaration that does not read raises in every statement form (assumed `xml-read-declaration`).
-            if declaration && statement == Statement::InvalidCharOnly {
+            if (declaration || walk_fault) && statement == Statement::InvalidCharOnly {
                 crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
             }
             Err(xml_data_error(&message, line, pos))
