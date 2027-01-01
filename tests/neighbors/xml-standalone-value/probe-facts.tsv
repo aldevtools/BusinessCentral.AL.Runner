@@ -54,3 +54,5 @@ reader	XmlPort import	NOT MEASURED no XmlPort import of a declaration in the pro
 fault order in UTF-16 bytes	before or at the named encoding	corpus-pr3243:"XDM Declaration Tests"/OtherVersion_Utf16
 value without an opening quote	UTF-16 bytes	corpus-pr3243:"XDM Declaration Tests"/NameNotQuoted_Utf16
 version start with a name after it	not 1.0	corpus-pr3243:"XDM Declaration Tests"/OtherVersion_NameWithoutBlank
+source bytes	UTF-8 stream with a byte order mark	corpus-pr3243:"XDM Declaration Tests"/Utf8Mark_Faults
+source bytes	UTF-16 big endian stream with a byte order mark	corpus-pr3243:"XDM Declaration Tests"/BigEndian_Faults

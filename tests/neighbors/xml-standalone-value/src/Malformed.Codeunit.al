@@ -239,4 +239,131 @@ codeunit 54873 "NB XDM Declaration"
     begin
         Utf16Syntax('version="1.0" standalone encoding="utf-8"', 32);
     end;
+
+    local procedure WriteBytes(var Out: OutStream; First: Byte; Second: Byte)
+    begin
+        Out.Write(First);
+        Out.Write(Second);
+    end;
+
+    // Kind: w = UTF-16 little endian, x = the same with a byte order mark, z = UTF-16 big endian with a byte order mark,
+    // y = UTF-8 with a byte order mark.
+    local procedure Encoded(Kind: Char; Content: Text; var TempBlob: Codeunit "Temp Blob"; var InS: InStream)
+    var
+        Out: OutStream;
+        Zero: Byte;
+        Code: Byte;
+        Mark: Byte;
+        I: Integer;
+    begin
+        Clear(TempBlob);
+        if Kind = 'y' then begin
+            TempBlob.CreateOutStream(Out, TextEncoding::UTF8);
+            WriteBytes(Out, 239, 187);
+            Mark := 191;
+            Out.Write(Mark);
+            Out.WriteText(Content);
+            TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+            exit;
+        end;
+        TempBlob.CreateOutStream(Out, TextEncoding::UTF16);
+        if Kind = 'x' then
+            WriteBytes(Out, 255, 254);
+        if Kind = 'z' then begin
+            WriteBytes(Out, 254, 255);
+            for I := 1 to StrLen(Content) do begin
+                Code := Content[I];
+                WriteBytes(Out, Zero, Code);
+            end;
+        end else
+            Out.WriteText(Content);
+        TempBlob.CreateInStream(InS, TextEncoding::UTF16);
+    end;
+
+    [TryFunction]
+    local procedure EncodedStatement(WithOptions: Boolean; var InS: InStream; var Doc: XmlDocument)
+    var
+        Options: XmlReadOptions;
+    begin
+        if WithOptions then
+            XmlDocument.ReadFrom(InS, Options, Doc)
+        else
+            XmlDocument.ReadFrom(InS, Doc);
+    end;
+
+    // Both InStream forms, with the return value used and as a statement, on each kind of bytes.
+    local procedure BytesRefused(Kinds: Text; Attributes: Text; What: Text; Position: Integer)
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Options: XmlReadOptions;
+        Doc: XmlDocument;
+        InS: InStream;
+        WithOptions: Boolean;
+        Ok: Boolean;
+        K: Integer;
+    begin
+        for K := 1 to StrLen(Kinds) do
+            for WithOptions := false to true do begin
+                Old(Doc);
+                Encoded(Kinds[K], Source(Attributes), TempBlob, InS);
+                if WithOptions then
+                    Ok := XmlDocument.ReadFrom(InS, Options, Doc)
+                else
+                    Ok := XmlDocument.ReadFrom(InS, Doc);
+                if Ok then
+                    Error('%1: read the document', Kinds[K]);
+                Check(2, Doc, What, Position);
+                Old(Doc);
+                Encoded(Kinds[K], Source(Attributes), TempBlob, InS);
+                if EncodedStatement(WithOptions, InS, Doc) then
+                    Error('%1: the statement raised no error', Kinds[K]);
+                Check(2, Doc, What, Position);
+            end;
+    end;
+
+    local procedure NotQuoted(Word: Text): Text
+    begin
+        exit(StrSubstNo('''%1'' is an unexpected token. The expected token is ''"'' or ''''''.', Word));
+    end;
+
+    [Test]
+    procedure BigEndian_Faults()
+    begin
+        BytesRefused('z', 'version="1.0" standalone="maybe"', 'Syntax for an XML declaration is invalid.', 32);
+        BytesRefused('z', 'version="1.0" encoding="abc', 'Syntax for an XML declaration is invalid.', 31);
+        BytesRefused('z', 'version="1.0" encoding=""', 'System does not support '''' encoding.', 31);
+        BytesRefused('z', 'version="9.9"', 'Version number ''9.9'' is invalid.', 16);
+        BytesRefused('z', 'version="9.9" encoding="abc"', 'Version number ''9.9'' is invalid.', 16);
+        BytesRefused('z', 'version=1.0 encoding="abc"', NotQuoted('1.0'), 15);
+    end;
+
+    [Test]
+    procedure Utf16_NotQuoted_NoForeignEncoding()
+    begin
+        BytesRefused('wxz', 'version=1.0', NotQuoted('1.0'), 15);
+        BytesRefused('wxz', 'version=1.0 encoding="utf-16"', NotQuoted('1.0'), 15);
+        BytesRefused('wxz', 'version="1.0" standalone=yes', NotQuoted('yes'), 32);
+        BytesRefused('wxz', 'version="1.0" standalone=yes encoding="utf-16"', NotQuoted('yes'), 32);
+    end;
+
+    // The Boolean form alone, the error text never read: main's answer, no assumption.
+    [Test]
+    procedure Utf16_NotQuoted_TextNotRead()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Doc: XmlDocument;
+        InS: InStream;
+    begin
+        Encoded('w', Source('version=1.0'), TempBlob, InS);
+        if XmlDocument.ReadFrom(InS, Doc) then
+            Error('read the document');
+    end;
+
+    [Test]
+    procedure Utf8Mark_Faults()
+    begin
+        BytesRefused('y', 'version="1.0" standalone="maybe"', 'Syntax for an XML declaration is invalid.', 32);
+        BytesRefused('y', 'version="1.0" encoding="abc', 'Syntax for an XML declaration is invalid.', 31);
+        BytesRefused('y', 'version="9.9"', 'Version number ''9.9'' is invalid.', 16);
+    end;
 }

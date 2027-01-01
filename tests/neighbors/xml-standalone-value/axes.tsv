@@ -1,7 +1,7 @@
 # gate: al-builtins/src/xml/declaration.rs, Check
 overload	cells	Text|InStream|Text with options|InStream with options
 call form	rule
-source bytes	cells	Text|UTF-8 stream|stream of a written utf-16 declaration|UTF-16 stream|UTF-16 stream with a byte order mark
+source bytes	cells	Text|UTF-8 stream|stream of a written utf-16 declaration|UTF-16 stream|UTF-16 stream with a byte order mark|UTF-8 stream with a byte order mark|UTF-16 big endian stream with a byte order mark
 line break or tab	rule
 break inside a value	cells	CR or LF in version|CR or LF in standalone|CR, CRLF, LF or tab in encoding|tab in version or standalone
 closing quote	cells	never closed
