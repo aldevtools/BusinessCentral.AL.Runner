@@ -27,3 +27,5 @@ NHE Tests::PartWithTwoLinks	ASSUMED host-new-empty-part (corpus PR 2952, corpus 
 NHE Shape Tests::ListHostPartAction	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 3175)
 NHE Shape Tests::StoredHostThenNext	REFUSED OnAfterGetCurrRecord of an empty part while its host runs New()
 NHE Shape Tests::TypedKeyThenNext	REFUSED OnAfterGetCurrRecord of an empty part while its host runs New()
+NHE Round Tests::EditSecondNewStaysOnFailedLineThenKey	REFUSED OnAfterGetCurrRecord of an empty part while its host runs New()
+NHE Shape Tests::ListSecondNewAfterActionThenKey	REFUSED OnAfterGetCurrRecord of an empty part while its host runs New()
