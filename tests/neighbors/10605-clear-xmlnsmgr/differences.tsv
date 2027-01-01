@@ -21,11 +21,11 @@ CXM Tests::TableVariableKeepsNames	ASSUMED clear-xml-namespace-manager,ran-after
 CXM Tests::UsedAfterClearWithoutFill	ASSUMED clear-xml-namespace-manager,ran-after-refused-step,xml-name-table-names (corpus PR 3200, UlClearXmlRef.al)
 CXM Tests::VarParameterClearAndFill	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
 CXM Tests::VariantKeepsTheOldManager	ASSUMED clear-xml-namespace-manager,ran-after-refused-step (corpus PR 3200, UlClearXmlRef.al)
-CXM Tests::DeclaredXmlnsPrefix	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::PoppedXmlnsPrefix	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::XmlnsPrefixLostToTable	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::XmlnsPrefixOfAnotherElement	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::DeclaredThroughAssignedElement	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::DeclaringManagerAssignedToElement	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
-CXM Tests::DeclaredThenElementAssigned	REFUSED XmlNamespaceManager.AddNamespace of the prefix xmlns
+CXM Tests::DeclaredXmlnsPrefix	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::PoppedXmlnsPrefix	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::XmlnsPrefixLostToTable	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::XmlnsPrefixOfAnotherElement	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::DeclaredThroughAssignedElement	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::DeclaringManagerAssignedToElement	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Tests::DeclaredThenElementAssigned	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
 CXM Tests::AssignedElementKnowsXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3232, UlXmlnsPrefix.al)

@@ -10,7 +10,7 @@ array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_Af
 array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
 xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns declaration	none, after a manager is assigned to an array element	corpus-pr3232:"LT UL Xmlns Prefix"/XmlnsPrefix_ElementAfterAssignment_IsKnown
-xmlns declaration	declared	NOT MEASURED in the corpus: BC raises an exception AL cannot catch (standalone app, al-runner issue 10605); the runner refuses the declaration
+xmlns declaration	declared	NOT MEASURED in the corpus: BC raises an exception AL cannot catch (standalone app, al-runner issue 10605); the runner raises the same uncatchable error and the test fails
 xmlns manager state	never used	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns manager state	scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown

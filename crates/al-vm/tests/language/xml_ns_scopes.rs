@@ -90,15 +90,19 @@ codeunit 69799 C
 }
 "#;
 
-// BC raises a System.ArgumentException AL cannot catch (measured with asserterror and a TryFunction), so no manager
-// ever declared `xmlns` and the declaration stops the run.
+// BC raises a System.ArgumentException AL cannot catch, so the test fails with it and no manager ever declared
+// `xmlns`. Measured with asserterror and a TryFunction on a local service tier (al-runner issue 10605).
 #[test]
-fn a_declaration_of_xmlns_is_refused() {
+fn a_declaration_of_xmlns_raises_what_al_cannot_catch() {
     for routine in ["DeclaresXmlns", "DeclaresXmlnsThroughAnElement"] {
-        let Err(Signal::Unsupported(why)) = al_testkit::run_in(SRC, "C", routine) else {
-            panic!("{routine} ran");
+        let Err(Signal::Uncatchable(e)) = al_testkit::run_in(SRC, "C", routine) else {
+            panic!("{routine} did not raise the uncatchable error");
         };
-        assert!(why.contains("the prefix xmlns"), "{routine}: {why}");
+        assert_eq!(
+            e.message.to_string(),
+            "Unexpected CLR exception thrown.: System.ArgumentException: Prefix \"xmlns\" is reserved for use by XML.",
+            "{routine}"
+        );
     }
 }
 

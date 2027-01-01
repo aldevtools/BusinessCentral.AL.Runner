@@ -404,8 +404,8 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
-    // BC raises a System.ArgumentException AL cannot catch at AddNamespace of xmlns: the head refuses the declaring
-    // statement, where main ran it and answered what these tests assert.
+    // BC raises a System.ArgumentException AL cannot catch at AddNamespace of xmlns: the head fails the test at the
+    // declaring statement with it, where main ran it and answered what these tests assert.
     [Test]
     procedure DeclaredXmlnsPrefix()
     var
