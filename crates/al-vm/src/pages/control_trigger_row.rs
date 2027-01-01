@@ -323,7 +323,8 @@ impl Session {
         let plain = st.borrow().mode == PageMode::View
             && (st.borrow().parts.is_empty() && st.borrow().hidden_parts.is_empty()
                 || !list && self.has_one_unlinked_list_part(st));
-        let measured = (plain || rule == Rule::Refuses) && self.triggers_measured(st, rule, list, editable);
+        let placed = if rule == Rule::Refuses { self.order_measured(st) } else { plain };
+        let measured = placed && self.triggers_measured(st, rule, list, editable);
         Ok(measured.then_some(rule))
     }
 

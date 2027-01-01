@@ -20,7 +20,7 @@ impl Session {
         if !Self::holds_refused_row(st) {
             return Ok(None);
         }
-        if op != PageOp::PageSaveRecord && !self.update_read_measured(st) {
+        if op != PageOp::PageSaveRecord && !self.order_measured(st) {
             let mut s = st.borrow_mut();
             s.changed_row = None;
             s.save_aborted = true;
@@ -37,9 +37,10 @@ impl Session {
         Ok(Some(Value::Null))
     }
 
-    /// Whether the cells have the order in which an `Update` of a frozen page reads the rows: the primary key, ascending, or
-    /// another key, ascending, on a List over temporary rows whose row trigger is OnAfterGetRecord.
-    fn update_read_measured(&self, st: &St) -> bool {
+    /// Whether the cells have the order of the rows, for the move a page refuses and for the read after an `Update`: the primary
+    /// key, ascending, or another key, ascending, on a List over temporary rows whose row trigger is OnAfterGetRecord (Q_cA_U_N).
+    /// The second question is needed too: the test can turn the order of a frozen page.
+    pub(super) fn order_measured(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let r = rec.borrow();
         Self::in_primary_key_ascending(&r)
@@ -161,6 +162,9 @@ impl Session {
             return self.step_on_refused_row(st, op, recv, args);
         }
         if let Some(declared) = on_page {
+            if declared && m == PageMethod::Invoke && self.gone_row_read_by_extension(st)? {
+                return unsupported(temp_list_gone_row::GONE_ROW);
+            }
             self.read_frozen_row(st)?;
             self.step_after_frozen_list_read(st, op, declared)?;
             return Ok(None);
@@ -196,6 +200,18 @@ impl Session {
             }
         }
         answer
+    }
+
+    /// A temporary list whose held row is gone and whose OnAfterGetRecord only an extension has: no cell has an action there, so
+    /// main's refusal stays.
+    fn gone_row_read_by_extension(&mut self, st: &St) -> Result<bool, Signal> {
+        const GET: &str = "onaftergetrecord";
+        let rec = self.page_rec(st);
+        let by_extension = rec.borrow().temporary
+            && self.is_list_page(st)
+            && !self.declares(st, GET)
+            && self.ext_declares(st, &[GET]);
+        Ok(by_extension && self.gate_read(|s| s.stored_row(&rec))?.is_none())
     }
 
     /// A search on a Card that finds no later row goes through every row: on to the last one, then from the first one back to
