@@ -169,12 +169,12 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
     for decl in [TEXTCONST, LABEL] {
         assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "TC:abc", "{decl}");
     }
-    // A global Label too (corpus:"BV2 Label Variant"/Label_ArgumentToVariant_Global).
+    // A global Label too (corpus-pr2825:"BV2 Label Variant"/Label_ArgumentToVariant_Global).
     for decl in [TEXTCONST, LABEL] {
         assert_eq!(run(decl, "Error(Take(Simple));"), "TC:abc", "{decl}");
     }
-    // And a global Label returned as a Variant (corpus:"BV2 Label Variant"/Label_ReturnedAsVariant,
-    // corpus:"BV2 Label Variant"/Label_ReturnedByOtherCodeunit).
+    // And a global Label returned as a Variant (corpus-pr2825:"BV2 Label Variant"/Label_ReturnedAsVariant,
+    // corpus-pr2825:"BV2 Label Variant"/Label_ReturnedByOtherCodeunit).
     assert_eq!(run(LABEL, "V := Give(); Error(Shape(V));"), "TC:abc");
     // A Label at an unpinned site or of an unpinned form stays a Text.
     for body in [
