@@ -1010,6 +1010,40 @@ codeunit 50906 "OS Listener"
     }
 }
 
+/// An earlier codeunit left a single instance, and nothing is bound. The second run answers for the first test, but not when
+/// another test comes before the one that needs it: then main's answer, one run from the single instances of the test run.
+#[test]
+fn a_test_before_the_first_refused_one_keeps_mains_answer_after_a_single_instance() {
+    let objects = r#"
+codeunit 50899 "OS Leaves"
+{
+    Subtype = Test;
+    [Test] procedure Leaves() var S: Codeunit "OS State"; begin S.Add('A'); end;
+}
+codeunit 50904 "OS State"
+{
+    SingleInstance = true;
+    var Seen: Text;
+    procedure Add(T: Text) begin Seen += T; end;
+}"#;
+    let reads = reads(&expect("J", "second"));
+    let after_quiet = format!("[Test] procedure Quiet() begin end;\n    {reads}");
+    let run = |members: &str| {
+        Case {
+            properties: "",
+            on_run: BY_ROW,
+            members,
+            objects,
+            ..Default::default()
+        }
+        .run()
+    };
+    passes_by_second_run(&run(&reads), "WriterReads");
+    let o = run(&after_quiet);
+    passes_by_one_run(&o, "Quiet");
+    assert!(not_run(&o), "{o:?}");
+}
+
 /// BC's first OnRun finds what the first OnRun of the earlier codeunit wrote, which ran here only once: main's answer.
 #[test]
 fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {

@@ -197,7 +197,7 @@ impl ReachFacts {
 }
 
 /// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
-pub(super) fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
+fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
     (obj.routines.iter().enumerate())
         .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
         .map(|(r, _)| r)
