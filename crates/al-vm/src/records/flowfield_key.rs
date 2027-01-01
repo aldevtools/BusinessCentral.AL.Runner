@@ -561,7 +561,7 @@ impl Session {
         conds
             .filter_map(|c| match c.value {
                 V::Field(p) | V::UpperLimit(p) | V::UpperLimitOfFilter(p) | V::FieldFilter(p) => Some(p),
-                V::Const(_) | V::Filter(_) => None,
+                V::Const(_) | V::Filter(_) | V::QuotedFilter(_) => None,
             })
             .collect()
     }
