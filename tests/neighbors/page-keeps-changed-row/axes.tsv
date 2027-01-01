@@ -21,12 +21,12 @@ rows read on the side of a list move	cells	a row|none
 Blob content after the trigger	rule
 who stored the row with ModifyAllowed false	cells	action|no one
 who stored the row of a not editable temporary Blob list	cells	action
-# gate: al-vm/src/pages/control_trigger_row.rs, move_on_changed_row, skips_after_refused_move, reads_row
+# gate: al-vm/src/pages/control_trigger_row.rs, move_on_changed_row, step_on_refused_row, reads_row
 save rule	rule
 move at edge	rule
 route to the row	cells	open|GoToKey|Next|Last|First after GoToKey|Previous
 refused move before the step	cells	yes|no
-step after refused move	cells	OK|OK then Next|Cancel|New|SetCurrentKey
+step after refused move	cells	OK|OK then Next|Cancel|New|SetCurrentKey|GoToRecord same row|GoToRecord another row|GoToKey same row|GoToKey another row|FindFirstField value of the held row|FindFirstField value of another row|FindNextField|Expand(true)|Filter.SetFilter that drops the held row|Filter.SetFilter that keeps it|View on a card|control read|no control read at all|SetValue|page action
 read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
 row count	no-shape	the gate asks whether a row is there, never how many
 Commit before the step after refused move	no-shape	the gate does not read the transaction state

@@ -21,4 +21,4 @@ NB Tests::Served_CardReads_Close	ASSUMED page-keeps-row-of-control-trigger (corp
 NB Tests::Served_CardRefused_New	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_CardRefused_OK	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_CardRefused_SetCurrentKey	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
-NB Tests::Served_CardRefused_Edit	REFUSED the built-in Edit of a TestPage after a move the page refused
+NB Tests::Served_CardRefused_Edit	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3198; BC crashes at Edit, no answer is known)

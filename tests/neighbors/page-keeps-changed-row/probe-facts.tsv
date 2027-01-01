@@ -81,7 +81,22 @@ step after refused move	Cancel	corpus-pr3177:"LT CRM Tests"/LR_Ref_Cancel
 step after refused move	New	corpus-pr3177:"LT CRM Tests"/LR_Ref_New
 step after refused move	SetCurrentKey	corpus-pr3177:"LT CRM Tests"/LR_Ref_Key
 step after refused move	Edit	NOT MEASURED BC crashes (NullReferenceException), with and without the held row
-step after refused move	another built-in, FindFirstField, Expand	NOT MEASURED no cell
+step after refused move	GoToRecord same row	corpus-pr3198:"LT CRN Tests"/CRN_GR1_Next
+step after refused move	GoToRecord another row	corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next
+step after refused move	GoToKey same row	corpus-pr3198:"LT CRN Tests"/CRN_GK1_Next
+step after refused move	GoToKey another row	corpus-pr3198:"LT CRN Tests"/CRN_GK3_Next
+step after refused move	FindFirstField value of the held row	corpus-pr3198:"LT CRN Tests"/CRN_FFC_Next
+step after refused move	FindFirstField value of another row	corpus-pr3198:"LT CRN Tests"/CRN_FF2_Next
+step after refused move	FindNextField	corpus-pr3198:"LT CRN Tests"/CRN_FN3_Next
+step after refused move	Expand(true)	corpus-pr3198:"LT CRN Tests"/CRN_EXP_Next
+step after refused move	Filter.SetFilter that drops the held row	corpus-pr3198:"LT CRN Tests"/CRN_FL23_Next
+step after refused move	Filter.SetFilter that keeps it	corpus-pr3198:"LT CRN Tests"/CRN_FL13_Next
+step after refused move	View on a card	corpus-pr3198:"LT CRN Tests"/CRN_VIEW_Next
+step after refused move	control read	corpus-pr3198:"LT CRN Tests"/CRN_READ_Next
+step after refused move	no control read at all	corpus-pr3198:"LT CRN Tests"/CRN_QUIET_Next
+step after refused move	SetValue	corpus-pr3198:"LT CRN Tests"/CRN_SV_Next
+step after refused move	page action	corpus-pr3198:"LT CRN Tests"/CRN_ACT_Next
+step after refused move	View on a list	NOT MEASURED BC crashes (NullReferenceException)
 read before Close	none	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 read before Close	GetFilter	corpus-pr3177:"LT CRM Tests"/CR_Rd_GF
 read before Close	ValidationErrorCount	corpus-pr3177:"LT CRM Tests"/CR_Rd_VC
