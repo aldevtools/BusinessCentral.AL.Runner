@@ -569,6 +569,8 @@ impl Session {
             r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
+        let written_unmeasured = nested || (written && r.tree_gap != super::tree_gap::TreeGap::DeletedOtherTable);
+        Self::note_close_call(&mut r, part, call, control, written_unmeasured);
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
@@ -656,6 +658,9 @@ impl Session {
             r.probe_calls = progress;
         }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        if result.is_err() || no {
+            r.close_calls = super::part_refill_from_host::CloseCalls::Unmeasured;
+        }
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {
             r.tree_calls_eventful = true;

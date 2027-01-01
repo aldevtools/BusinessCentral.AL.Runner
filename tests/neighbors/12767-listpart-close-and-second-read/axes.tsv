@@ -1,4 +1,14 @@
-# gate: al-vm/src/pages/part_refill_from_host.rs, run_modal_calls_measured, and part_open_pins.rs (second read:)
+# gate: al-vm/src/pages/part_refill_from_host.rs, note_close_call, and part_open_pins.rs (second read:)
 second read: open route	cells	RunModal|OpenEdit
-second read: part moves before close under RunModal	cells	two Previous
+calls before close	cells	none|part Previous|part Next|part First|host Next|host First
 second read: host	cells	XA RFW Host
+# axis	value	cell
+second read: open route	RunModal	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100
+second read: open route	OpenEdit	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_NoCall_CloseReadsDay100
+calls before close	none	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100
+calls before close	part Previous	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous19_CloseReadsDay81
+calls before close	part Next	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Next_CloseReadsDay101
+calls before close	part First	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_First_CloseReadsNoRow
+calls before close	host Next	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_HostNext_CloseReadsDay100
+calls before close	host First	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_HostNext_HostFirst_CloseReadsDay100
+second read: host	XA RFW Host	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100

@@ -50,6 +50,10 @@ codeunit 60010 "NB RFW Walk Tests"
                         end;
                         Note(Op + '=' + Format(Result) + ':' + P.Lines."Day No.".Value());
                     end;
+                'H':
+                    Note('H=' + Format(P.Next()) + ':' + P.Lines."Day No.".Value());
+                'V':
+                    Note('V=' + Format(P.Previous()) + ':' + P.Lines."Day No.".Value());
                 'F':
                     Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
                 'E':
@@ -461,6 +465,26 @@ codeunit 60010 "NB RFW Walk Tests"
     begin
         Initialize('P2', 200, 100, 1);
         RunPlain(false);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_AfterHostNext()
+    begin
+        Initialize('P2,H', 200, 100, 2);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_AfterHostPrevious()
+    begin
+        Initialize('H,V', 200, 100, 2);
+        RunPlain(true);
         Note('closed');
         Error(Out);
     end;

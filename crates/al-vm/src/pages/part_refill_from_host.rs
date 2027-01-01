@@ -224,6 +224,19 @@ enum ReadsAt {
     AfterHandlerError,
 }
 
+/// The test's calls on a host and its parts, as the close read after an open of `RefillFrom::OpenClose` goes by them
+/// (`note_close_call`).
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum CloseCalls {
+    /// Only measured calls, the OK not among them yet.
+    #[default]
+    Moves,
+    /// Only measured calls, the host's OK or Close among them: the close reads.
+    MovesOk,
+    /// A call no cell made, one that answered No or raised, or a write between calls: the close reads nothing, as on main.
+    Unmeasured,
+}
+
 /// What asked the refill that left a part `HostRefill::Done`: the cells of each measured other calls after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefillFrom {
@@ -241,10 +254,12 @@ pub enum RefillFrom {
     ForwardMoveRunning,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
-    /// The one open read of a part run by `Page.RunModal(Id, Rec)` whose host's read asked its `Update(false)`
-    /// (`part_open_pins.rs` `OpenRead::ReadsOnce`): the close reads the row it stands on after the part's Previous
-    /// (`run_modal_calls_measured`).
-    RunModalOpen,
+    /// The open of a `Close_*` cell (`part_open_pins.rs` `OpenRead::{ReadsOnce, SecondOnly}`): the close reads the row
+    /// it stands on after the part's moves (`note_close_call`).
+    OpenClose,
+    /// `OpenClose`, served by the host's read of the host Next or First running now, as `HostMoveRunning` is for
+    /// `OpenHostMoves` (corpus PR 3228 `Close_Long_OpenEdit_HostNext_CloseReadsDay100`).
+    OpenCloseMoveRunning,
     /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
     /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
     /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
@@ -281,6 +296,7 @@ impl RefillFrom {
         match self {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => Some(RefillFrom::HostMoveRunning),
             RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => Some(RefillFrom::ForwardMoveRunning),
+            RefillFrom::OpenClose | RefillFrom::OpenCloseMoveRunning => Some(RefillFrom::OpenCloseMoveRunning),
             _ => None,
         }
     }
@@ -292,7 +308,10 @@ impl HostRefill {
         matches!(
             self,
             HostRefill::Done(
-                RefillFrom::HostMoveRunning | RefillFrom::ForwardMoveRunning | RefillFrom::MovedRecHostMove,
+                RefillFrom::HostMoveRunning
+                    | RefillFrom::ForwardMoveRunning
+                    | RefillFrom::MovedRecHostMove
+                    | RefillFrom::OpenCloseMoveRunning,
                 _
             )
         )
@@ -678,6 +697,9 @@ impl Session {
                 // The `=>` cells measured their own procedure's read alone: one `Update(false)`, the rows emptied.
                 ([false], PartRows::Emptied) if *running == RefillFrom::ForwardMoveRunning => Some(true),
                 _ if *running == RefillFrom::ForwardMoveRunning => None,
+                // The `Close_*` cells' host read asks one `Update(false)` (corpus PR 3228).
+                ([false], _) if *running == RefillFrom::OpenCloseMoveRunning => Some(true),
+                _ if *running == RefillFrom::OpenCloseMoveRunning => None,
                 ([], PartRows::Kept) => Some(false),
                 ([], PartRows::Emptied) => Some(self.emptied_part_refills()),
                 ([save, ..], _) if asks.iter().all(|s| s == save) && part.borrow().refresh.asked() => Some(true),
@@ -714,11 +736,18 @@ impl Session {
         if h.host.is_some() {
             return Vec::new();
         }
+        // A `Close_*` cell measured the host's Next and First; after its other moves the part keeps main's path.
+        let next_or_first = h.tree_calls.last().is_some_and(|c| {
+            c.part.is_none() && matches!(c.call, TestCall::Page(PageMethod::Next | PageMethod::First))
+        });
         (h.parts.iter())
             .filter_map(|(idx, p)| {
                 let HostRefill::Done(from, _) = p.borrow().host_refill else {
                     return None;
                 };
+                if from == RefillFrom::OpenClose && !next_or_first {
+                    return None;
+                }
                 Some((*idx, p.clone(), from.in_running_move()?))
             })
             .collect()
@@ -805,6 +834,9 @@ impl Session {
                 }
                 HostRefill::Done(RefillFrom::ForwardMoveRunning, _) => {
                     HostRefill::Done(RefillFrom::OpenForward, AsksInHostCall::default())
+                }
+                HostRefill::Done(RefillFrom::OpenCloseMoveRunning, _) => {
+                    HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default())
                 }
                 HostRefill::Done(RefillFrom::MovedRecHostMove, _) => {
                     HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default())
@@ -1000,35 +1032,39 @@ impl Session {
         self.read_refilled_parts(host, ReadsAt::AfterHandlerError)
     }
 
-    /// The calls of the cell of `RefillFrom::RunModalOpen` (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious`): value
-    /// reads, two part Previous that landed, and the host's OK; the test's own writes to the store between them
-    /// are no fact here. After any other call the close reads nothing, as on main.
-    fn run_modal_calls_measured(host: &St) -> bool {
-        let h = host.borrow();
-        let moves = h
-            .tree_calls
-            .iter()
-            .filter(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::Previous))
-            .count();
-        super::pinned_shape::tree_calls_known_past_deletes(&h)
-            && super::pinned_shape::tree_calls_all_kept(&h)
-            && moves == 2
-            && h.tree_calls.iter().any(|c| {
-                c.part.is_none() && matches!(c.call, TestCall::Page(PageMethod::OK) | TestCall::Other(PageMethod::OK))
-            })
-            && h.tree_calls.iter().all(|c| {
-                !c.no
-                    && !c.failed
-                    && match (c.part, c.call) {
-                        (_, TestCall::Read) => true,
-                        (Some(_), TestCall::Page(PageMethod::Previous)) => true,
-                        (_, TestCall::Other(m)) if Self::field_read(m) => true,
-                        (None, TestCall::Page(m) | TestCall::Other(m)) => {
-                            c.control.is_none() && matches!(m, PageMethod::OK | PageMethod::Invoke)
-                        }
-                        _ => false,
-                    }
-            })
+    /// A call the test starts on the page or its part, against the calls of the `Close_*` cells (corpus PR 3228): value
+    /// reads, the host's Next and First, part moves (none to many, so no count of calls bounds this) and the host's OK (`RunModal`) or Close
+    /// (`OpenEdit`). `written_unmeasured`: the store
+    /// was written since the call before it, other than by deleting rows of another table.
+    pub(super) fn note_close_call(
+        root: &mut PageState,
+        part: Option<usize>,
+        call: TestCall,
+        control: Option<usize>,
+        written_unmeasured: bool,
+    ) {
+        use TestCall::{Other, Page, Read};
+        let ok = part.is_none()
+            && control.is_none()
+            && matches!(
+                call,
+                Page(PageMethod::OK | PageMethod::Close) | Other(PageMethod::OK | PageMethod::Close)
+            );
+        let measured = match (part, call) {
+            _ if ok => true,
+            (_, Read) => true,
+            (Some(_), Page(PageMethod::Previous | PageMethod::Next | PageMethod::First | PageMethod::Last)) => true,
+            (_, Other(m)) if Self::field_read(m) => true,
+            (None, Page(m) | Other(m)) => {
+                control.is_none() && matches!(m, PageMethod::Invoke | PageMethod::Next | PageMethod::First)
+            }
+            _ => false,
+        };
+        if !measured || written_unmeasured {
+            root.close_calls = CloseCalls::Unmeasured;
+        } else if ok && root.close_calls == CloseCalls::Moves {
+            root.close_calls = CloseCalls::MovesOk;
+        }
     }
 
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
@@ -1101,10 +1137,10 @@ impl Session {
             if from == RefillFrom::OpenPartMoves && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
-            if from == RefillFrom::RunModalOpen && !Self::run_modal_calls_measured(host) {
+            if from == RefillFrom::OpenClose && host.borrow().close_calls != CloseCalls::MovesOk {
                 continue;
             }
-            if !matches!(from, RefillFrom::Validate | RefillFrom::RunModalOpen)
+            if !matches!(from, RefillFrom::Validate | RefillFrom::OpenClose)
                 && !Self::after_open_calls_measured(host, from)
             {
                 return unsupported(
@@ -1133,7 +1169,7 @@ impl Session {
             {
                 continue;
             }
-            if from == RefillFrom::RunModalOpen {
+            if from == RefillFrom::OpenClose {
                 assume(Assumption::OpenEditPartSecondRead);
             }
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);

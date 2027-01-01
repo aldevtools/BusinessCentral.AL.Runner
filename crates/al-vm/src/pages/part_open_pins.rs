@@ -48,10 +48,11 @@ pub(super) enum OpenRead {
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
-    /// The part reads a second time, and nothing after the open changes for it.
+    /// The part reads a second time, and its host's close then reads the row it stands on after the part's moves (corpus
+    /// PR 3228 `Close_Long_OpenEdit_NoCall_CloseReadsDay100`).
     SecondOnly,
     /// `Page.RunModal(Id, Rec)`: the part reads once, and its host's close then reads the row it stands on after the part's
-    /// moves (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious` `04_closed` `R98;`).
+    /// moves (corpus PR 3228 `Close_Long_RunModal_NoCall_CloseReadsDay100`, `..._Previous2_CloseReadsDay98`).
     ReadsOnce,
 }
 
@@ -109,7 +110,14 @@ const CELLS: &[Cell] = &[
         part: moves::PART,
         own_open_page: false,
         callees: moves::CALLEES,
-        opens: &[OPEN_EDIT],
+        opens: &[
+            OPEN_EDIT,
+            Open {
+                route: Route::OpenEdit,
+                asks: &[false],
+                rows: Some(2),
+            },
+        ],
         read: OpenRead::SecondOnly,
     },
     Cell {
@@ -117,11 +125,18 @@ const CELLS: &[Cell] = &[
         part: moves::PART,
         own_open_page: false,
         callees: moves::CALLEES,
-        opens: &[Open {
-            route: Route::RunModal,
-            asks: &[false],
-            rows: Some(1),
-        }],
+        opens: &[
+            Open {
+                route: Route::RunModal,
+                asks: &[false],
+                rows: Some(1),
+            },
+            Open {
+                route: Route::RunModal,
+                asks: &[false],
+                rows: Some(2),
+            },
+        ],
         read: OpenRead::ReadsOnce,
     },
     Cell {
@@ -443,7 +458,8 @@ impl Session {
             return Ok(None);
         };
         let viewed = match route {
-            Route::RunModal => self.filtered_on_own_key(host)?,
+            // Unfiltered too (corpus PR 3228 `Close_Long_RunModal_UnfilteredRecord_NoCall_CloseReadsDay100`).
+            Route::RunModal => self.rec_view_is(host, 0) || self.filtered_on_own_key(host)?,
             _ => self.rec_view_is(host, 0),
         };
         if !viewed {

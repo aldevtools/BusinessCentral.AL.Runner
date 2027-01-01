@@ -53,7 +53,7 @@
 use super::code_close_veto::TriggerKind;
 use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
-use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
+use super::part_refill_from_host::{AsksInHostCall, CloseCalls, HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
 use super::state::{AfterOpenCall, Moves};
 use super::*;
@@ -184,12 +184,11 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
-            // The second read only: the close and the host's moves after it stay as on main, which no cell of these objects
-            // measures (corpus PR 2926 `Plain_OpenEdit_UpdateOnly_ThenPrevious`: the close read there follows the update).
+            // The second read, then the close read as after `ReadsOnce`; the host's moves after it stay on main's path (corpus
+            // PR 3228 `Close_*_OpenEdit_*` and `Close_*_RunModal_*` read the same row at close).
             OpenRead::SecondOnly => {
-                let before = part.borrow().host_refill;
                 self.refill_part(&part, RefillFrom::Open)?;
-                part.borrow_mut().host_refill = before;
+                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
                 Ok(())
             }
             // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
@@ -206,7 +205,7 @@ impl Session {
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
             // As after a refill whose part moves and host OK were measured: the close reads the row it stands on.
             OpenRead::ReadsOnce => {
-                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::RunModalOpen, AsksInHostCall::default());
+                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
                 Ok(())
             }
         }
@@ -629,6 +628,9 @@ impl Session {
     /// the value a host field holds typed into it again, the host's OK and a host GoToRecord or GoToKey that answered No,
     /// but not after another value typed or a part's GoToKey (probe PRs 2747, 2768 and 2790).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
+        if from == RefillFrom::OpenCloseMoveRunning {
+            return host.borrow().close_calls != CloseCalls::Unmeasured;
+        }
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
         };
@@ -662,7 +664,7 @@ impl Session {
                 moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
-            RefillFrom::Validate | RefillFrom::RunModalOpen => false,
+            RefillFrom::Validate | RefillFrom::OpenClose | RefillFrom::OpenCloseMoveRunning => false,
         }
     }
 
