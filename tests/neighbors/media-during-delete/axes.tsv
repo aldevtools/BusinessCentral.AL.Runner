@@ -14,3 +14,6 @@ code behind a DeleteAll	cells	delete events|extension OnAfterDelete
 holder at the release	rule
 end of the write	rule
 temporary record	rule
+company rule: MediaSet method on a record of another company	cells	Count
+company rule: companies the items of the set came in through	cells	one
+company rule: record of the Count	cells	database|temporary

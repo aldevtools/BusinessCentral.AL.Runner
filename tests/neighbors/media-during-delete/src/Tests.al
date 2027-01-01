@@ -474,6 +474,106 @@ codeunit 97105 "NB MDD Tests"
         Done(Format(TenantMedia.Get(Other)));
     end;
 
+    // One set of two pictures, stored by ImportStream through a record of this company.
+    local procedure Pictures(var Row: Record "NB MDD Set Only")
+    var
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        Row."No." := 1;
+        for I := 1 to 2 do begin
+            Stream(InS, Temp, 's' + Format(I));
+            Row.Pics.ImportStream(InS, 's');
+        end;
+        Row.Insert();
+    end;
+
+    local procedure Elsewhere(var Other: Record "NB MDD Set Only"; var Row: Record "NB MDD Set Only")
+    begin
+        Other.ChangeCompany('NB Other Co');
+        Other.DeleteAll();
+        Other."No." := 1;
+        Other.Pics := Row.Pics;
+        Other.Insert();
+    end;
+
+    [Test]
+    procedure CompanyCountOtherRecord()
+    var
+        Row: Record "NB MDD Set Only";
+        Other: Record "NB MDD Set Only";
+    begin
+        Pictures(Row);
+        Elsewhere(Other, Row);
+        Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
+    end;
+
+    [Test]
+    procedure CompanyCountAfterChangeBack()
+    var
+        Row: Record "NB MDD Set Only";
+    begin
+        Pictures(Row);
+        Row.ChangeCompany('NB Other Co');
+        Row.ChangeCompany();
+        Done(Format(Row.Pics.Count()));
+    end;
+
+    [Test]
+    procedure CompanyCountTemporaryRecord()
+    var
+        Row: Record "NB MDD Set Only";
+        Temp: Record "NB MDD Set Only" temporary;
+    begin
+        Pictures(Row);
+        Temp.ChangeCompany('NB Other Co');
+        Temp.Pics := Row.Pics;
+        Done(Format(Temp.Pics.Count()));
+    end;
+
+    [Test]
+    procedure CompanyItemThroughOtherRecord()
+    var
+        Row: Record "NB MDD Set Only";
+        Other: Record "NB MDD Set Only";
+    begin
+        Pictures(Row);
+        Elsewhere(Other, Row);
+        Done(Format(Other.Pics.Item(1) = Row.Pics.Item(1)));
+    end;
+
+    [Test]
+    procedure CompanyTwoImports()
+    var
+        Row: Record "NB MDD Set Only";
+        Other: Record "NB MDD Set Only";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+    begin
+        Pictures(Row);
+        Elsewhere(Other, Row);
+        Stream(InS, Temp, 'there');
+        Other.Pics.ImportStream(InS, 's');
+        Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
+    end;
+
+    [Test]
+    procedure CompanyInsertThroughOtherRecord()
+    var
+        Row: Record "NB MDD Set Only";
+        Other: Record "NB MDD Set Only";
+    begin
+        Pictures(Row);
+        Other.ChangeCompany('NB Other Co');
+        Other.DeleteAll();
+        Other."No." := 1;
+        Other.Insert();
+        Other.Pics.Insert(Row.Pics.Item(1));
+        Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
+    end;
+
     // Last: it was refused on an earlier head, and a refusal marks every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()

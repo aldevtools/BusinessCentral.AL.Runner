@@ -42,3 +42,9 @@ what a Modify drops	cleared MediaSet	corpus-pr3212:"LT MRM Tests"/K_ClearSet
 receiver of a Modify that clears	Record statement	corpus-pr3212:"LT MRM Tests"/K_ClearMedia
 receiver of a Modify that clears	RecordRef	NOT MEASURED no cell
 receiver of a Modify that clears	page save	NOT MEASURED no cell
+company rule: MediaSet method on a record of another company	Count	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: MediaSet method on a record of another company	Item	corpus-pr3252:"LT MRC Tests"/ItemAnswers
+company rule: companies the items of the set came in through	one	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: companies the items of the set came in through	two	corpus-pr3252:"LT MRC Tests"/SecondImport
+company rule: record of the Count	database	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: record of the Count	temporary	corpus-pr3252:"LT MRC Tests"/TemporaryCopies
