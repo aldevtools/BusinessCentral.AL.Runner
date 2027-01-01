@@ -1,6 +1,5 @@
 # The head serves the table of value and field type; the expected texts are asserted in each test and passed on a real BC 28.
 FC Place Tests::Guid_TextVariant	ASSUMED fieldref-other-type-value
-FC Place Tests::Record_SetFilter_Three_NotNamed	ASSUMED fieldref-other-type-value
 FC Place Tests::Record_SetFilter_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::Record_Validate_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_FilterGroup2	ASSUMED fieldref-other-type-value

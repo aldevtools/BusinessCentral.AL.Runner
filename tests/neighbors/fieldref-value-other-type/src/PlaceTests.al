@@ -1348,16 +1348,6 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure Record_SetFilter_Three_NotNamed()
-    var
-        Row: Record "FC Row";
-        V: Variant;
-    begin
-        V := 'XY';
-        Row.SetFilter("Integer Field", '%2', V, 5, V);
-    end;
-
-    [Test]
     procedure SetRange_SystemCreatedAt()
     var
         Rec: RecordRef;
@@ -1605,6 +1595,27 @@ codeunit 78803 "FC Place Tests"
         F := Rec.Field(2000000000);
         T := 'XY';
         F.SetFilter('%1', G, T);
+    end;
+
+    [Test]
+    procedure Record_SetFilter_Three_NotNamed()
+    var
+        Row: Record "FC Row";
+        V: Variant;
+    begin
+        V := 'XY';
+        Row.SetFilter("Integer Field", '%2', V, 5, V);
+    end;
+
+    [Test]
+    procedure Record_SetFilter_TypedNotNamed()
+    var
+        Row: Record "FC Row";
+        V: Variant;
+        T: Text;
+    begin
+        T := 'XY';
+        Row.SetFilter("Integer Field", '%1', 5, T);
     end;
 
     [Test]

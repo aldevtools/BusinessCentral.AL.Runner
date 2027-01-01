@@ -630,7 +630,7 @@ impl Session {
             f.ty == RtType::DateTime && text.is_some_and(|text| filter_text(Some(text)).as_str().contains("..%"));
         let measured_text = text.is_none() || named.is_some();
         let order = match named {
-            Some(named) if self.filter_table_applies(rec, call, f.id) => {
+            Some(named) if self.filter_table_applies(rec, at, f.id) => {
                 let skipped = |(i, v): &(usize, &Value)| !named.contains(i) && other_type(v);
                 if values
                     .iter()
@@ -733,12 +733,14 @@ impl Session {
     }
 
     /// Whether the table of [`Session::other_type_filter`] is measured for the call on the field `id`: under GlobalLanguage 1033
-    /// (the errors follow the language), on no system field, and not in `Record.SetFilter` in filter group 6, the one of the
-    /// FlowFilters of a SubPageView.
-    fn filter_table_applies(&self, rec: &Rc<RefCell<RecordState>>, call: Call, id: u32) -> bool {
+    /// (the errors follow the language), on no system field, in a Record call with Variants alone, and not in `Record.SetFilter` in
+    /// filter group 6, the one of the FlowFilters of a SubPageView.
+    fn filter_table_applies(&self, rec: &Rc<RefCell<RecordState>>, at: CellAt, id: u32) -> bool {
         self.global_language() == 1033
             && id < 2_000_000_000
-            && !(call == Call::RecordSetFilter && rec.borrow().filter_group == 6)
+            && (at.written == Some(Written::Variant)
+                || !matches!(at.call, Call::RecordSetRange | Call::RecordSetFilter))
+            && !(at.call == Call::RecordSetFilter && rec.borrow().filter_group == 6)
     }
 
     /// The conversion of `v`, a value of the call `at`, by the table every FieldRef call shares
@@ -756,13 +758,12 @@ impl Session {
         let ty = &t.fields[pos].ty;
         if !table
             || al_builtins::fieldref_convert::own_type(v, ty)
-            || !self.filter_table_applies(rec, at.call, t.fields[pos].id)
+            || !self.filter_table_applies(rec, at, t.fields[pos].id)
         {
             return None;
         }
         let variant = match (at.call, at.written) {
             (_, Some(Written::Variant)) => Some(true),
-            (Call::RecordSetRange | Call::RecordSetFilter, _) => return None,
             (_, Some(Written::Typed | Written::FieldRefValue | Written::Label)) => Some(false),
             _ => None,
         };
