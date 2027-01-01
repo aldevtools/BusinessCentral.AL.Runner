@@ -88,12 +88,12 @@ codeunit 50100 "NB Log"
         end;
     end;
 
-    // The test commits row Z before the open.
     local procedure InsertExisting()
     var
-        Row: Record "NB Line";
+        Row: Record "NB Line" temporary;
     begin
         Row."Doc No." := 'Z';
+        Row.Insert();
         Row.Insert();
     end;
 }
