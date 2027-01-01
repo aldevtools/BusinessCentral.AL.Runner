@@ -525,6 +525,23 @@ fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -
 /// A test with the statements `body` (`C`: the Company table) under Disabled isolation. Worker writes a row that names its
 /// company, Failing ends with an error, Nested starts a session of its own, Deleting deletes the row of the test's company.
 fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
+    let (engine, l, oi) = sessions_module(&start_test(body));
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+/// The test method `Start` of [`start_sessions`] with the statements `body`.
+fn start_test(body: &str) -> String {
+    format!(
+        "[Test] procedure Start() var C: Record Company; S: Record Seen; L: Record Local; R: RecordRef; Id: Integer; begin {body} end;"
+    )
+}
+
+/// The apps of [`start_sessions`] with the test methods `tests` in the test codeunit, and its object index.
+fn sessions_module(tests: &str) -> (Arc<Engine>, al_sema::lower::Lowered, usize) {
     let main = format!(
         "{COMPANY_TABLE}
         table 60110 Seen {{ DataPerCompany = false; fields {{ field(1; Name; Text[30]) {{ }} }} }}
@@ -539,15 +556,10 @@ fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
         codeunit 60118 DeletingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Delete(); end; }}
         codeunit 60119 DeletingTest {{ trigger OnRun() var C: Record Company; begin C.Name := '{SESSION} '; C.Delete(); end; }}
         codeunit 60120 RenamingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Rename('Moved'); end; }}
-        codeunit 60114 T {{ Subtype = Test;
-            [Test] procedure Start() var C: Record Company; S: Record Seen; L: Record Local; R: RecordRef; Id: Integer; begin {body} end; }}"
+        codeunit 60114 T {{ Subtype = Test; {tests} }}"
     );
     let (engine, l, _, oi) = compiled(&[("main", &[], &main)], None, false);
-    let mut hits = Vec::new();
-    let isolation = al_testrun::isolation::TestIsolation::Disabled;
-    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
-    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
-    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+    (engine, l, oi)
 }
 
 // A declared company that was deleted and inserted again takes a session like any other
@@ -660,6 +672,20 @@ fn a_test_with_a_known_wrong_read_starts_no_session_in_another_company() {
         }
         let (o, _) = start_sessions(&format!("{read} Commit(); StartSession(Id, Codeunit::Worker);"));
         assert_eq!(o, Outcome::Pass, "{why}, own company");
+    }
+}
+
+// A later test method of the same session can use a value an earlier one kept, so the wrong read lasts as long as the session.
+#[test]
+fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_another_company() {
+    let later = "[Test] procedure Later() var Id: Integer; begin Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); end;";
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    for (first, refused) in [("if ApplicationArea() = '' then;", true), ("", false)] {
+        let (engine, l, oi) = sessions_module(&format!("{} {later}", start_test(first)));
+        let o = al_testrun::runtime::run_codeunit_isolated(&engine, &l, oi, None, isolation);
+        assert_eq!(o[0].1, Outcome::Pass, "{first}");
+        let later_is_refused = matches!(&o[1].1, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text"));
+        assert_eq!((later_is_refused, o[1].1 == Outcome::Pass), (refused, !refused), "{first}: {:?}", o[1]);
     }
 }
 

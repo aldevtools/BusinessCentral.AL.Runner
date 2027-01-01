@@ -75,7 +75,9 @@ impl Session {
     }
 
     /// The running code gets a value (`what`) of which a cell shows that BC answers another one. A test keeps it, whether the test
-    /// itself or a session it started gets it, unless the test also starts a session in another company.
+    /// itself or a session it started gets it, unless the test also starts a session in another company. A later test method
+    /// can keep using the value, so the test session remembers the read to its end, across the codeunits of the serial lane
+    /// (`single_track.rs`).
     pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
         if self.background_session || (self.in_test_codeunit && self.hub_disabled) {
             self.started_open.wrong_read.set(Some(what));
@@ -83,17 +85,16 @@ impl Session {
         self.no_wrong_read_beside_it()
     }
 
-    /// A test method starts: what an earlier one read or started is not its own.
-    pub(crate) fn forget_wrong_reads(&mut self) {
+    /// A test method starts: a session an earlier one started in another company is not its own.
+    pub(crate) fn forget_started_elsewhere(&mut self) {
         self.started_open.started_elsewhere = false;
-        self.started_open.wrong_read.set(None);
     }
 
-    /// Refuses a test that both started a session in another company and got a known wrong value, in any order.
-    fn no_wrong_read_beside_it(&self) -> Result<(), Signal> {
+    /// Refuses a test that started a session in another company when it, or the test session before it, got a known wrong value.
+    pub(crate) fn no_wrong_read_beside_it(&self) -> Result<(), Signal> {
         match self.started_open.wrong_read.get() {
             Some(what) if self.started_open.started_elsewhere => {
-                refuse(&format!("a session in another company in a test in which {what}"))
+                refuse(&format!("a session in another company in a test session in which {what}"))
             }
             _ => Ok(()),
         }

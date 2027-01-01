@@ -409,6 +409,39 @@ codeunit 50100 "NB OC Tests"
             'true||open NB Other Co 1|area []|CRONUS International Ltd. [home;] other;');
     end;
 
+    // A known wrong value closes starts in another company for the rest of the test session, so the tests that read one
+    // stand last.
+    [Test]
+    procedure Dep_Table_In_Codeunit()
+    var
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        if StartSession(Id, Codeunit::"NB OC Reads Dep", Other()) then;
+    end;
+
+    [Test]
+    procedure Dep_Table_In_Subscriber()
+    var
+        DepArm: Record "NB OC Dep Arm";
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        DepArm.PK := 'A';
+        DepArm.Insert();
+        Commit();
+        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure German_Record_Error_In_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Prepare('GERMAN');
+        if StartSession(Id, Codeunit::"NB OC Values", Other()) then;
+    end;
+
     // The next two: values of which BC is known to answer others (issues 12841 and 11772), read before such a session starts.
     [Test]
     procedure Area_Read_Before_Start()
@@ -430,37 +463,6 @@ codeunit 50100 "NB OC Tests"
         GlobalLanguage(1031);
         asserterror Row.Get(99);
         GlobalLanguage(1033);
-        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
-    end;
-
-    [Test]
-    procedure German_Record_Error_In_Started_Session()
-    var
-        Id: Integer;
-    begin
-        Prepare('GERMAN');
-        if StartSession(Id, Codeunit::"NB OC Values", Other()) then;
-    end;
-
-    [Test]
-    procedure Dep_Table_In_Codeunit()
-    var
-        Id: Integer;
-    begin
-        Prepare('PLAIN');
-        if StartSession(Id, Codeunit::"NB OC Reads Dep", Other()) then;
-    end;
-
-    [Test]
-    procedure Dep_Table_In_Subscriber()
-    var
-        DepArm: Record "NB OC Dep Arm";
-        Id: Integer;
-    begin
-        Prepare('PLAIN');
-        DepArm.PK := 'A';
-        DepArm.Insert();
-        Commit();
         if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
     end;
 }

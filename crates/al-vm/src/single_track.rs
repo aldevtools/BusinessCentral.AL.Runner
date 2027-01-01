@@ -577,6 +577,8 @@ pub struct MovedSingles {
     group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
+    /// A known wrong value the session got, which a single instance may still hold (`Session::known_wrong_read`).
+    wrong_read: Option<&'static str>,
 }
 
 impl MovedSingles {
@@ -626,6 +628,7 @@ impl Session {
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
             group1: self.global_group1.move_on(),
+            wrong_read: self.started_open.wrong_read.get(),
         }
     }
 
@@ -659,6 +662,9 @@ impl Session {
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.global_group1.continue_from(moved.group1);
+        if let Some(what) = moved.wrong_read {
+            self.started_open.wrong_read.set(Some(what));
+        }
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
@@ -757,5 +763,21 @@ mod tests {
         let marks = &second.pages.unlinked_part_unserved;
         assert_eq!(marks.len(), 1);
         assert!(std::ptr::eq(marks[0].as_ptr(), Rc::as_ptr(&second.singletons[&0])));
+    }
+
+    /// A single instance can keep a known wrong value, so the next session of the serial lane, which is BC's same
+    /// session, starts none in another company either (`Session::known_wrong_read`).
+    #[test]
+    fn a_known_wrong_read_moves_with_the_single_instances() {
+        let (_, l) = al_sema::lower::compile(Vec::new(), &Default::default());
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let mut first = crate::Session::new(engine.clone());
+        first.background_session = true;
+        first.known_wrong_read("a wrong value was read").unwrap();
+        let moved = first.take_single_instances();
+        let mut second = crate::Session::new(engine);
+        second.adopt_single_instances(moved);
+        second.started_open.started_elsewhere = true;
+        assert!(second.no_wrong_read_beside_it().is_err());
     }
 }
