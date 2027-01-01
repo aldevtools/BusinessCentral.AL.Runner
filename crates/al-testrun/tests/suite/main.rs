@@ -137,6 +137,7 @@ mod session_company_rename;
 mod single_instance_lane;
 mod single_instance_test_codeunit;
 mod skip_after_timeout;
+mod stale_write_route;
 mod start_session_record;
 mod stop_after_first_failure;
 mod stop_after_timeout;
