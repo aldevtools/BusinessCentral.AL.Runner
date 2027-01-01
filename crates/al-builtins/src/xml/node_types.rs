@@ -459,12 +459,7 @@ pub(super) fn pinned_parts(args: u8, public: bool, system: bool, subset: bool) -
 /// (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments). Every member of a type made with four
 /// arguments is pinned. Of one to three, the statement form on a [`pinned_parts`] state is, except an empty value of three
 /// arguments that no setter completed; the rest is assumption `xml-document-type-optional-parts`.
-fn doctype_get(
-    c: &mut dyn Ctx,
-    r: Option<&mut Value>,
-    out: &mut Value,
-    which: usize,
-) -> NResult {
+fn doctype_get(c: &mut dyn Ctx, r: Option<&mut Value>, out: &mut Value, which: usize) -> NResult {
     let h = doctype_recv(r)?;
     let (property, pinned) = with(&h, |d| match d {
         XData::DocType {

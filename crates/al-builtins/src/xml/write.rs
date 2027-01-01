@@ -417,14 +417,8 @@ impl Writer {
                 system,
                 subset,
                 args,
-            } => node_types::doctype_markup(
-                name,
-                public.as_deref(),
-                system.as_deref(),
-                subset.as_deref(),
-                *args,
-            )
-            .map_or(Plan::Quote, Plan::Markup),
+            } => node_types::doctype_markup(name, public.as_deref(), system.as_deref(), subset.as_deref(), *args)
+                .map_or(Plan::Quote, Plan::Markup),
             XData::Declaration {
                 version,
                 encoding,
