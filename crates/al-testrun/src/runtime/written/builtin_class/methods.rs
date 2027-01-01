@@ -18,7 +18,7 @@ const METHODS: &[(&str, &str)] = &[
     ),
     ("Boolean", "ToText"),
     ("Byte", "ToText"),
-    ("Codeunit", "Run"),
+    ("Codeunit", "Run Searched"),
     ("CompanyProperty", "DisplayName ID UrlName"),
     ("Cookie", "Domain Expires HttpOnly Name Path Secure Value"),
     ("DataSourceContext", "AppId CodeunitId"),
