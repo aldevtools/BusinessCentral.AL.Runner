@@ -501,6 +501,11 @@ impl Session {
         {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
+        if !reads_row(op.method())
+            && !matches!(op.method(), PageMethod::Next | PageMethod::Previous | PageMethod::Close)
+        {
+            st.borrow_mut().client_arrival.frozen_list_read = false;
+        }
         if Self::holds_refused_row(&st) {
             return self.step_on_frozen_page(&st, op, recv, args);
         }
@@ -915,6 +920,7 @@ impl Session {
             }
             None => self.back_on_left_row(st)?,
         };
+        self.read_row_at_close_of_frozen_list(st)?;
         let r = self.page_close(st)?;
         if records {
             self.hold_error(save_abort())?;

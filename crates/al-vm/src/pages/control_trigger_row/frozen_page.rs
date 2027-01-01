@@ -45,14 +45,15 @@ impl Session {
         const INSERT: &str = "oninsertrecord";
         if temporary
             && self.stored_row(&rec)?.is_none()
-            && !self.declares(st, INSERT)
             && !self.ext_declares(st, &[INSERT])
+            && self.page_trigger_answer(st, INSERT, vec![Value::Boolean(false)])? != Some(false)
         {
             self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
             return Ok(());
         }
         let has_parts = !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty();
         if has_parts
+            && !temporary
             && let Some(stored) = self.gate_read(|s| s.stored_row(&rec))?
             && let Some(h) = st.borrow_mut().changed_row.as_mut()
             && (h.stored.as_ref()).is_some_and(|then| Self::same_but_unwritten_blobs(then, &stored))
@@ -115,10 +116,14 @@ impl Session {
         if !asked {
             return self.step_on_refused_row(st, op, recv, args);
         }
-        // A control trigger, an action, OK and SetFilter run on the page after the read; New leaves the read waiting.
+        // A control trigger, an action and OK run on the page after the read; New leaves the read waiting. SetFilter sets the
+        // filter before the read (`frozen_page_took_filter`).
+        if m == PageMethod::SetFilter {
+            return Ok(None);
+        }
         let on_page = match recv {
             Some(Value::TestControl(c)) => match (&control_of(c).target, m) {
-                (_, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup | PageMethod::SetFilter)
+                (_, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup)
                 | (state::ControlTarget::Control(_), PageMethod::Invoke) => true,
                 (state::ControlTarget::BuiltIn(name), PageMethod::Invoke) => name.as_str() == "OK",
                 _ => false,
@@ -132,6 +137,15 @@ impl Session {
             self.read_frozen_row(st)?;
             return Ok(None);
         }
+        if let Some(key) = self.gate_read(|s| s.later_row_of_search(st, m, args))? {
+            self.read_frozen_row(st)?;
+            while !self.is_held_key(st, &key)? {
+                if !matches!(self.page_move(st, PageMethod::Next)?, Value::Boolean(true)) {
+                    return self.held_row_found(false).map(Some);
+                }
+            }
+            return Ok(Some(Value::Boolean(true)));
+        }
         let rec = self.page_rec(st);
         let ascending = rec.borrow().ascending;
         let answer = self.step_on_refused_row(st, op, recv, args);
@@ -144,6 +158,75 @@ impl Session {
             self.read_frozen_row(st)?;
         }
         answer
+    }
+
+    /// The key of the row after the held one that GoToKey, GoToRecord or FindFirstField looks for; `None`: another step, the
+    /// held row, or no later row. FindFirstField compares the field the control shows.
+    fn later_row_of_search(&mut self, st: &St, m: PageMethod, args: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let (positions, wanted) = match (m, args) {
+            (PageMethod::GoToKey, key) => (None, key.to_vec()),
+            (PageMethod::GoToRecord, [Value::Record(r), ..]) => (None, table.primary_key(&r.borrow().fields)),
+            (PageMethod::FindFirstField, [Value::TestControl(c), wanted]) => {
+                let state::ControlTarget::Control(idx) = control_of(c).target else {
+                    return Ok(None);
+                };
+                let al_ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
+                    return Ok(None);
+                };
+                if self.shown_row_matches(st, args)? != Some(false) {
+                    return Ok(None);
+                }
+                (Some(pos), vec![wanted.clone()])
+            }
+            _ => return Ok(None),
+        };
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        loop {
+            self.ret_used = true;
+            let moved = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?;
+            if !matches!(moved, Value::Integer(n) if n != 0) {
+                return Ok(None);
+            }
+            let fields = probe.borrow().fields.to_vec();
+            let key = table.primary_key(&fields);
+            let found = match positions {
+                Some(pos) => Self::variant_matches(&fields[pos], &wanted[0]),
+                None => Self::same_key(&key, &wanted),
+            };
+            if found {
+                return Ok(Some(key));
+            }
+        }
+    }
+
+    /// The test set a filter while an `Update` waits for its read: the page reads its rows in the new view and stays on the held
+    /// row. `false`: the new view does not hold the row, and the page lands as a normal page does.
+    pub(in crate::pages) fn frozen_page_took_filter(&mut self, st: &St) -> Result<bool, Signal> {
+        if !Self::holds_refused_row(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let stored = self.gate_read(|s| s.stored_row(&rec))?.is_some();
+        if stored && self.gate_read(|s| s.row_in_view(&rec, &key))?.is_none() {
+            let mut s = st.borrow_mut();
+            s.changed_row = None;
+            s.dirty = false;
+            return Ok(false);
+        }
+        self.read_frozen_row(st)?;
+        Ok(true)
+    }
+
+    /// Close of a list that [`Self::read_frozen_row`] read again: OnAfterGetRecord of the current row runs first.
+    pub(super) fn read_row_at_close_of_frozen_list(&mut self, st: &St) -> Result<(), Signal> {
+        if std::mem::take(&mut st.borrow_mut().client_arrival.frozen_list_read) && st.borrow().cursor == Cursor::Row {
+            assume(Assumption::PageKeepsRowOfControlTrigger);
+            self.populate_current(st)?;
+        }
+        Ok(())
     }
 
     /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A database row that the trigger deleted is
@@ -168,6 +251,16 @@ impl Session {
             s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
             s.dirty = false;
             s.refresh.ask_by_update(false);
+        }
+        // A list with OnAfterGetRecord alone reads the rows from the held one on, then those before it.
+        if self.is_list_page(st)
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.stored_row(&rec)?.is_some()
+        {
+            let key = self.row_key(&rec)?;
+            self.read_list_again_from_row_in_view(st, &rec, &key, false)?;
+            st.borrow_mut().client_arrival.frozen_list_read = true;
         }
         self.run_refresh(st)?;
         if let (Some(now), Some(then)) = (now, then)
