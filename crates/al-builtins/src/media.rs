@@ -294,7 +294,13 @@ pub struct MediaStore {
     /// For each media a write touched, the answer without the release rule (al-vm `records/media_release.rs`): only a read
     /// that differs from it rests on the assumption.
     pub before_rule: Rc<RefCell<HashMap<Id, BeforeRule>>>,
+    /// The sets of each write statement that has yet to let go of them, with their field positions. A statement an error
+    /// ended is gone with its frame.
+    pub open_statements: Rc<RefCell<Vec<std::rc::Weak<StatementSets>>>>,
 }
+
+/// The MediaSets a write statement has yet to let go of: field position and set id.
+pub type StatementSets = RefCell<Vec<(usize, Id)>>;
 
 /// The answer for a media without the release rule.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -306,6 +312,21 @@ pub struct BeforeRule {
 }
 
 impl MediaStore {
+    /// A write statement noted `sets`, which it lets go of at its end.
+    pub fn open_statement(&self, sets: &Rc<StatementSets>) {
+        let mut open = self.open_statements.borrow_mut();
+        open.retain(|s| s.strong_count() > 0 && !std::ptr::eq(s.as_ptr(), Rc::as_ptr(sets)));
+        open.push(Rc::downgrade(sets));
+    }
+
+    /// `set` belongs to a write statement that has yet to let go of it.
+    pub fn in_open_statement(&self, set: Id) -> bool {
+        let open = self.open_statements.borrow();
+        open.iter()
+            .filter_map(std::rc::Weak::upgrade)
+            .any(|sets| sets.borrow().iter().any(|&(_, s)| s == set))
+    }
+
     /// Every read of the members of `set` asks here first: one a write emptied answers under the assumption (al-runner
     /// issue 12828).
     pub fn note_members_read(&self, set: Id) {

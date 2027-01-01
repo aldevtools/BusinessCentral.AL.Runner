@@ -204,6 +204,8 @@ impl MediaPart {
             outside_tenant,
             emptied_sets,
             before_rule,
+            // Only inside a write statement: none is open when an image is taken or given.
+            open_statements: _,
         } = &s.media;
         MediaPart {
             before_rule: before_rule.borrow().clone(),
@@ -225,6 +227,7 @@ impl MediaPart {
             outside_tenant,
             emptied_sets,
             before_rule,
+            open_statements: _,
         } = &s.media;
         before_rule.borrow_mut().clone_from(&self.before_rule);
         emptied_sets.borrow_mut().clone_from(&self.emptied_sets);

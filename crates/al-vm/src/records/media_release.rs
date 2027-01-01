@@ -18,10 +18,8 @@
 use super::delete_all_media::{MediaHeld, StatementMedia};
 use super::sql_range::ModifyCaller;
 use super::*;
+use crate::tenant_layouts::TENANT_REPORT_LAYOUT;
 use al_builtins::assumptions::{Assumption, assume};
-
-/// The platform table whose Delete is measured to remove a media that another row still holds.
-const TENANT_REPORT_LAYOUT: i64 = 2_000_000_234;
 
 /// What the answer without the rule does with the items of a write, for the marks.
 #[derive(Clone, Copy, PartialEq)]
@@ -76,9 +74,8 @@ impl Session {
         t: &TableDef,
         held: MediaHeld,
     ) -> Result<(), Signal> {
-        let whoever_holds = self.engine.program.objects[t.object as usize]
-            .id
-            .is_some_and(|id| i64::from(id) == TENANT_REPORT_LAYOUT);
+        // The platform table whose Delete is measured to remove a media that another row still holds.
+        let whoever_holds = self.engine.program.objects[t.object as usize].id == Some(TENANT_REPORT_LAYOUT);
         for (pos, id) in held.media {
             self.refuse_stored_tenant_media(id)?;
             if !self.row_holds_guid(cx, t, pos, id)? {
@@ -125,8 +122,14 @@ impl Session {
                 }
             }
         }
-        statement.note(held, |set| self.set_items(set));
+        self.note_held(statement, held);
         Ok(())
+    }
+
+    /// Adds `held` to `statement`, whose sets keep their items until it ends (`release_first_set`).
+    fn note_held(&self, statement: &StatementMedia, held: MediaHeld) {
+        statement.note(held, |set| self.set_items(set));
+        self.media.open_statement(&statement.candidates);
     }
 
     /// Records whether the answer without the rule has the media `id` after this write.
@@ -193,8 +196,9 @@ impl Session {
     /// Lets go of `set`: it loses its members, and its items leave Tenant Media, but those another set lists that a row of
     /// any table of the session's company holds (a row of another table that holds `set` itself does not keep them,
     /// `Holders_OtherTable`; a set of a deleted row holds nothing, `Combinations_SharedItems`; another company's rows do
-    /// not count, `Holders_OtherCompany`, all of corpus PR 2262). Where the holders are not known every other set counts.
-    /// Whether another set lists an item.
+    /// not count, `Holders_OtherCompany`, all of corpus PR 2262). A set that an outer statement has yet to let go of counts
+    /// too: the event code of a write that lets go of a set with the same item leaves that item. Where the holders are not
+    /// known every other set counts. Whether another set lists an item.
     fn release_first_set(&mut self, set: [u8; 16]) -> Result<bool, Signal> {
         let items = self.set_items(set);
         let mut sharing: Vec<_> = {
@@ -207,7 +211,7 @@ impl Session {
         let shared = !sharing.is_empty();
         if shared && self.holders_known(true) {
             let held = self.media_holders(false, true)?;
-            sharing.retain(|s| held.sets.contains(s));
+            sharing.retain(|s| held.sets.contains(s) || self.media.in_open_statement(*s));
         }
         let (kept, free): (Vec<_>, Vec<_>) = {
             let sets = self.media.sets.borrow();
@@ -283,7 +287,7 @@ impl Session {
         };
         self.note_row(cx, t, into, swapped, Before::Removes)?;
         self.note_row(cx, t, into, rest, Before::Keeps)?;
-        into.note(pinned, |set| self.set_items(set));
+        self.note_held(into, pinned);
         Ok(own)
     }
 

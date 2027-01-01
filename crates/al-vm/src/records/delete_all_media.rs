@@ -77,7 +77,7 @@ pub(crate) struct StatementMedia {
     uneven: Cell<bool>,
     media: RefCell<Vec<(usize, [u8; 16])>>,
     /// The sets of the rows that hold items, in the order of the rows.
-    candidates: RefCell<Vec<(usize, [u8; 16])>>,
+    pub(super) candidates: Rc<al_builtins::media::StatementSets>,
     /// The items of the sets of the rows so far, to see whether two rows hold one item.
     items_seen: RefCell<Vec<[u8; 16]>>,
     /// Two rows hold one Media id or one item.
