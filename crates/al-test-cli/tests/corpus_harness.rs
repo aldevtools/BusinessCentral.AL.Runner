@@ -943,22 +943,17 @@ fn a_renamed_case_that_passed_and_now_fails_makes_the_bump_red() {
         err.contains("the rename map sends the passing case 60900 WasFailing to 60900 Nowhere"),
         "{err}"
     );
-    // Without a map line a passing case that is gone is lost (ADR-081 amendment 2); the new case is new.
+    // Neighbor: without a map line the old case was removed and the new one is new (ADR-065 section 3), as before. The
+    // run names the removed passing case, as information.
     let root = renamed_root(&[], "");
     let (code, _, err) = run_fixture(root.path(), "", &["--list-new-cases", "HEAD"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 0, "{err}");
     assert!(
-        err.contains("the passing case 60900 WasFailing is gone from its oracle"),
+        err.contains(
+            "note: BC 27.5: 1 passing case(s) removed from the corpus (ADR-065 section 3)\n  60900 WasFailing\n"
+        ),
         "{err}"
     );
-    // A listed one that is gone loses no pass.
-    let root = renamed_root(&[], "60900 WasFailing\n");
-    let (code, _, err) = run_fixture(
-        root.path(),
-        "60900 WasFailing\n",
-        &["--list-new-cases", "HEAD", "--prune-not-passing"],
-    );
-    assert_eq!(code, 0, "{err}");
     assert_eq!(
         std::fs::read_to_string(root.path().join("not-passing.txt"))
             .unwrap()

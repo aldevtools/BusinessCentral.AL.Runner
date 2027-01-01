@@ -441,12 +441,15 @@ fn awaiting_assumptions(
         && args.update_awaiting_pending
         && awaiting_pending::refuses_new_pin(lists.file, lists.pin, &found.unsettled).is_some());
     for ((e, keys, compiles), &ran) in landed.iter().zip(&ran_all) {
-        let v = awaiting::verdict(e.id, keys, &cases, compiles);
-        let m = awaiting::message(e, &v, &run.join(", "));
+        let mut v = awaiting::verdict(e.id, keys, &cases, compiles);
         let whole = v.compared() && ran;
         if whole {
             found.observed.insert(e.id.to_string());
+        } else if let awaiting::Verdict::Contradicted { by_area, .. } = &mut v {
+            // A wrong value stands, but what a partial run did not run is no evidence (as for `PendingServe` below).
+            by_area.clear();
         }
+        let m = awaiting::message(e, &v, &run.join(", "));
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
             // Only tests that ran are evidence: a partial run lists no id, prints no `pending-serve` line, removes nothing.
@@ -472,13 +475,16 @@ fn awaiting_assumptions(
             }
             _ => println!("{m}"),
         }
-        if matches!(v, awaiting::Verdict::Contradicted { .. }) {
-            found.contradicted.insert(e.id.to_string());
-            let why = awaiting_contradicted::problem(awaiting_pending::PATH, &lists.file.contradicted, e.id);
-            failed |= why.is_some();
-            why.iter().for_each(|w| println!("{w}"));
-        }
         failed |= v.blocks();
+        if let awaiting::Verdict::Contradicted { rows, by_area, .. } = v {
+            if !by_area.is_empty() {
+                found.pending.insert(e.id.to_string());
+            }
+            let why = awaiting_contradicted::problems(awaiting_pending::PATH, &lists.file.contradicted, e.id, &rows);
+            failed |= !why.is_empty();
+            why.iter().for_each(|w| println!("{w}"));
+            found.contradicted.insert(e.id.to_string(), rows);
+        }
     }
     // The write order of the combined command (review of PR 10785, round 9): the list first (one rename, and it refuses
     // before any file changes), then the staged files. A failure at any step leaves a state the complete retry finishes.
@@ -640,7 +646,8 @@ fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Re
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
-/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2), or real BC skips or fails such a case
+/// now (ADR-081 amendment 2, point 2). ADR-081: exit 3 also when
 /// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
 /// for a pass of the old pin; exit 6 when a line was added for a case REV's oracle had while the corpus
 /// pin moves.
@@ -681,8 +688,12 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
         );
         true_lost.iter().for_each(|l| println!("- {l}"));
     }
-    // ADR-065 amendment 1, item 2, and ADR-081 amendment 2, point 2: a passing case that no run at head can pass (it is
-    // gone, or real BC skips or fails it now: `rename_map::Cause`) makes the bump red. Exit 4.
+    // ADR-065 section 3: a removed passing case is information.
+    for v in &cfg.versions {
+        print!("{}", carries[&v.major].removed_note(&v.bc_version));
+    }
+    // ADR-065 amendment 1, item 2, and ADR-081 amendment 2, point 2: a passing case the map sends nowhere, or that real
+    // BC skips or fails now (`rename_map::Cause`), makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
         .iter()
@@ -1518,7 +1529,7 @@ fn without_readings_only(
 /// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
 /// run gave each, and whether the not-passing list `listed` of that suite names it (`--awaiting-assumptions`).
 fn awaited_cases(
-    bc_version: &str,
+    version: &config::VersionEntry,
     cases: &[oracle::OracleCase],
     listed: &BTreeSet<oracle::CaseId>,
     ix: &corpus::CorpusIndex,
@@ -1530,7 +1541,9 @@ fn awaited_cases(
         .filter_map(|c| {
             let cu = ix.codeunits.get(&c.id.codeunit)?;
             Some(al_test_cli::awaiting::AwaitedCase {
-                bc_version: bc_version.to_string(),
+                bc_version: version.bc_version.clone(),
+                major: version.major,
+                suite: suite.to_string(),
                 codeunit: c.id.codeunit,
                 codeunit_name: cu.name.clone(),
                 name: c.id.name.clone(),
@@ -2091,10 +2104,10 @@ fn run_version_inner(
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
         let listed = read_list(&root.join(&version.baseline))?;
-        out.extend(awaited_cases(&version.bc_version, &cases, &listed, index, &rt, ""));
+        out.extend(awaited_cases(version, &cases, &listed, index, &rt, ""));
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
             let listed = read_list(&root.join(&suite.baseline))?;
-            out.extend(awaited_cases(&version.bc_version, cases, &listed, ix, &rt, &suite.name));
+            out.extend(awaited_cases(version, cases, &listed, ix, &rt, &suite.name));
         }
     }
 
@@ -2561,12 +2574,12 @@ fn carry_lines(
         red = true;
     }
     // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
-    // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
     for l in carry.lost.iter().filter(|l| l.old_suite == t.suite) {
         eprintln!("{}", rename_map::lost_line(&t.label, l));
         red = true;
     }
     if t.suite.is_none() {
+        eprint!("{}", carry.removed_note(&t.label));
         // `--list-new-cases` refuses BC's order (`run`), so the strict list is written here only.
         let strict = root.join(al_test_cli::strict_not_run::path(t.major));
         if strict.exists() {

@@ -7,7 +7,7 @@
 //! - the landed assumptions whose awaited tests all pass but whose removal the bump tool cannot apply: one row
 //!   `<id> <area> <pin> <issue>` per entry and area (`awaiting_pending_removal.rs` owns the rows, decision 3);
 //! - the landed assumptions whose pin shows a wrong value that main already gives: one row `<id> contradicted <issue>`
-//!   per entry (`awaiting_contradicted.rs` owns the rows, amendment 2, point 3). `#` lines are comments.
+//!   per entry and one `<id> contradicted-case ...` row per wrong case (`awaiting_contradicted.rs` owns the rows, amendment 2, point 3). `#` lines are comments.
 //!
 //! It is a ratchet. `--awaiting-assumptions` fails when an entry is pending and not listed (only a bump adds one), when
 //! a listed id is no longer pending (a stale line), or when the file is of another pin (a bump that did not update it).
@@ -47,17 +47,12 @@ impl Pending {
             .ok_or_else(|| format!("{PATH}: the first line is not `{PIN}<commit>`"))?;
         let mut ids = BTreeSet::new();
         let mut rows = Vec::new();
-        let mut contradicted = contradicted::Rows::new();
-        for l in lines.filter(|l| !l.starts_with('#')) {
+        let (contradicted, lines) =
+            contradicted::parse(lines.filter(|l| !l.starts_with('#'))).map_err(|e| format!("{PATH}: {e}"))?;
+        for l in lines {
             match l.split(' ').collect::<Vec<_>>()[..] {
                 [id] => {
                     ids.insert(id.to_string());
-                }
-                [id, contradicted::WORD, issue] => {
-                    let issue = contradicted::parse(id, issue).map_err(|e| format!("{PATH}: {e}"))?;
-                    if contradicted.insert(id.to_string(), issue).is_some() {
-                        return Err(format!("{PATH}: two `{id} {}` rows", contradicted::WORD));
-                    }
                 }
                 [a, b, c, d] => rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?),
                 _ => {
@@ -104,8 +99,9 @@ pub struct Run {
     pub pending: BTreeSet<String>,
     /// The observed manual removals now.
     pub removals: removal::Now,
-    /// The ids the pin contradicts now. A wrong value stands also when the run did not compare every awaited test.
-    pub contradicted: BTreeSet<String>,
+    /// The ids the pin contradicts now, with their wrong cases. A wrong value stands also when the run did not compare
+    /// every awaited test.
+    pub contradicted: contradicted::Now,
 }
 
 impl Run {
@@ -115,12 +111,12 @@ impl Run {
         for l in &file.removals.lines {
             removals.entry(l.id.clone()).or_default().insert(l.area.clone());
         }
-        let contradicted: BTreeSet<String> = file.contradicted.keys().cloned().collect();
+        let contradicted = contradicted::listed(&file.contradicted);
         let known: BTreeSet<String> = file
             .ids
             .iter()
             .chain(removals.keys())
-            .chain(&contradicted)
+            .chain(contradicted.keys())
             .cloned()
             .collect();
         Run {
@@ -256,6 +252,11 @@ mod tests {
         let without = Pending::parse("corpus abc\ns\n").unwrap();
         assert!(update(&without, "abc", &Run::of(&linked)).is_err());
         assert!(update(&without, "def", &Run::of(&linked)).is_ok());
+        // A case added to a listed assumption is refused the same way.
+        let more = Pending::parse(&format!("{}c contradicted-case 29 - 1 T\n", text("7"))).unwrap();
+        let err = update(&linked, "abc", &Run::of(&more)).unwrap_err();
+        assert!(err.ends_with("c contradicted-case 29 - 1 T"), "{err}");
+        assert!(update(&linked, "def", &Run::of(&more)).is_ok());
         assert_eq!(check(&linked, "abc", &Run::of(&linked)), Vec::<String>::new());
         for bad in ["c contradicted x", "c other 7", "c contradicted 7\nc contradicted 8"] {
             assert!(Pending::parse(&format!("corpus abc\n{bad}\n")).is_err(), "{bad}");
