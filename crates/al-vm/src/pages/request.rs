@@ -30,6 +30,9 @@ pub(crate) enum RequestClosed {
     /// The handler cancelled: no parameters, and a run stops
     /// (corpus:"Test Report Run RequestPage"/Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
     Cancel,
+    /// The page of a `RunRequestPage` whose close OnQueryClosePage refused, closed by the platform (`left_open_veto`): the
+    /// report runs, and the parameters hold no options. Under a Run or RunModal that close is `Ok`.
+    Vetoed,
     /// The handler called `SaveAsXml`: the report ran there, and the page is closed.
     SavedAsXml,
     /// The handler invoked the Preview action: the report runs as a preview.
@@ -461,12 +464,19 @@ impl Session {
         match result.as_deref() {
             Some("OK") => {
                 self.refuse_ext_save_values_close(&st, "OK")?;
-                let parameters = if want_parameters {
-                    Some(self.request_parameters(inst, &exts, object, seed.is_some_and(|x| !x.is_empty()))?)
+                if !want_parameters {
+                    return Ok((RequestClosed::Ok, None));
+                }
+                // On a RunRequestPage only `left_open_veto` closes the page as the platform with the result OK.
+                let vetoed = st.borrow().closed_by == Some(ClosedBy::Platform);
+                let seeded = seed.is_some_and(|x| !x.is_empty());
+                let parameters = self.request_parameters(inst, &exts, object, seeded, vetoed)?;
+                let closed = if vetoed {
+                    RequestClosed::Vetoed
                 } else {
-                    None
+                    RequestClosed::Ok
                 };
-                Ok((RequestClosed::Ok, parameters))
+                Ok((closed, Some(parameters)))
             }
             Some("Cancel") => Ok((RequestClosed::Cancel, None)),
             Some("Preview") => Ok((RequestClosed::Preview, None)),
@@ -498,7 +508,7 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes && !self.platform_closes_ext_triggers(st) {
+        if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
         let source = self.has_source(st);
@@ -561,7 +571,7 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes && !self.platform_closes_ext_triggers(st) {
+        if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
         if self.has_source(st) {
@@ -613,8 +623,12 @@ impl Session {
         }
         // An error of a close trigger at this close is measured with code Dialog on both sides, the handler's and the trigger's
         // (corpus PR 2966 `*HandlerRaises`); without close triggers of an extension also only at a page no earlier close failed.
+        // Of the extension pages only those `platform_closes_ext_triggers` names, not those of `ext_query_close_served`.
         let errors_measured = raised_by_error(&err.code)
-            && (ext_closes || (!st.borrow().close.error() && self.request_close_error_measured(st)));
+            && match ext_closes {
+                true => self.platform_closes_ext_triggers(st),
+                false => !st.borrow().close.error() && self.request_close_error_measured(st),
+            };
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
@@ -1008,13 +1022,15 @@ impl Session {
 
     /// The parameters of the request page as BC returns them from `RunRequestPage`: the report's
     /// options (the controls bound to variables) and the view of every data item.
-    /// `seeded`: the page opened with a parameters text.
+    /// `seeded`: the page opened with a parameters text. `vetoed`: the page closed as `RequestClosed::Vetoed`, the text has the
+    /// data items and no options (corpus-pr3194:"QCL Ext Tests"/Params_Leave).
     pub(crate) fn request_parameters(
         &mut self,
         inst: &Inst,
         exts: &[(usize, Inst)],
         object: usize,
         seeded: bool,
+        vetoed: bool,
     ) -> Result<String, Signal> {
         let engine = self.engine();
         let o = &engine.program.objects[object];
@@ -1024,7 +1040,8 @@ impl Session {
         // The base report's controls come first, then each report extension's, whatever place the extension gave them on the
         // page: an `addfirst(Content)` control is written after the base's (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText
         // `BaseVal` before `Params."Per Zone"`, corpus PR 1202; corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls `OwnVal` of the first extension before `Own2` of the second).
-        let mut ordered: Vec<&ir::Control> = page.controls.iter().collect();
+        let in_text = |c: &&ir::Control| !vetoed || c.kind == ir::ControlKind::DataItem;
+        let mut ordered: Vec<&ir::Control> = page.controls.iter().filter(in_text).collect();
         ordered.sort_by_key(|c| {
             c.owner
                 .map(|e| exts.iter().position(|(o, _)| *o == e).map_or(usize::MAX, |p| p + 1))
@@ -1118,6 +1135,13 @@ impl Session {
         // A report without data items has no `DataItems` element (reports/Y14ReportSubstitute.al:225, :276, corpus
         // master). Without options as well the text is not pinned by a test.
         let items = if items.is_empty() {
+            if vetoed {
+                // corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave
+                let name = xml_escape(&o.name);
+                return Ok(format!(
+                    "{PARAMETERS_DECLARATION}<ReportParameters name=\"{name}\" id=\"{id}\" />"
+                ));
+            }
             if options.is_empty() {
                 return unsupported("the parameters of a report with no option and no data item (not pinned)");
             }

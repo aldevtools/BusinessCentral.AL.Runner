@@ -189,7 +189,7 @@ impl Session {
         };
         let rec = self.page_rec(&child);
         let table = self.table(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         // The link replaces the filters of its group on its own fields alone: a SubPageView on another field stays.
         let linked = self.link_fields(st, i);
         probe
@@ -240,13 +240,13 @@ impl Session {
     pub(super) fn sheet_walk_measured(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.format_procedure_goto
+            s.cursor == Cursor::Row && !s.draft && !s.goto_record_moving
         };
         if !on_row || !self.temp_sheet(st)? {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let target = Rc::new(RefCell::new(rec.borrow().clone()));
+        let target = Rc::new(RefCell::new(rec.borrow().working_copy()));
         for (&f, v) in self.table(&rec)?.keys[0].iter().zip(want) {
             target.borrow_mut().fields[f] = v.clone();
         }
@@ -343,7 +343,7 @@ impl Session {
         if on_key.is_empty() || same_filters(&now, &opened) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().filters = on_key.into();
         Ok(!self.view_rows(&probe, 1)?.is_empty())
     }
@@ -367,7 +367,7 @@ impl Session {
         } else {
             Vec::new()
         };
-        let counted = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let counted = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         counted
             .borrow_mut()
             .filters

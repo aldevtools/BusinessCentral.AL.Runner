@@ -4,6 +4,7 @@
 //! and the page works as usual (corpus:"LT AC ControlAddIn" TZ_*). Code that does not reach a call still runs (issue 34:
 //! Base Application's "Item Tracking Lines" calls its barcode add-in only after the client said it is supported).
 
+use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppSource;
 use al_test_cli::report::Outcome;
 use al_test_cli::runtime::run_codeunit;
@@ -222,6 +223,85 @@ codeunit 50101 T
     assert_eq!(by(&o, "NotSet"), Outcome::Pass);
     match by(&o, "Called") {
         Outcome::NotRun(why) => assert!(why.contains("ControlAddIn variable"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Each test calls the add-in of one usercontrol and keeps the error text as its own error.
+const NAMES: &str = r#"
+controladdin "QN Addin" { procedure Ping(); }
+page 63540 "QN Card"
+{
+    layout { area(Content) {
+        usercontrol("QN-Ctl"; "QN Addin") { }
+        usercontrol("5N (x) ""q"" é"; "QN Addin") { }
+        usercontrol("QN Ctl"; "QN Addin") { }
+        usercontrol("‿QN-𝐀©"; "QN Addin") { }
+        usercontrol("QN-"; "QN Addin") { } } }
+    procedure Hyphen() begin CurrPage."qn-ctl".Ping(); end;
+    procedure Mixed() begin CurrPage."5N (x) ""q"" é".Ping(); end;
+    procedure Spaced() begin CurrPage."QN Ctl".Ping(); end;
+    procedure Kinds() begin CurrPage."‿QN-𝐀©".Ping(); end;
+    procedure Unmeasured() begin CurrPage."QN-".Ping(); end;
+}
+pageextension 63541 "QN Card Ext" extends "QN Card"
+{
+    layout { addlast(Content) { usercontrol("QN.Ext"; "QN Addin") { } } }
+    actions { addlast(Processing) { action(ExtAct) { trigger OnAction() begin CurrPage."QN.Ext".Ping(); end; } } }
+}
+codeunit 63542 T
+{
+    Subtype = Test;
+    [Test] procedure Hyphen() var P: Page "QN Card"; begin P.Hyphen(); end;
+    [Test] procedure Mixed() var P: Page "QN Card"; begin P.Mixed(); end;
+    [Test] procedure Spaced() var P: Page "QN Card"; begin P.Spaced(); end;
+    [Test] procedure Kinds() var P: Page "QN Card"; begin P.Kinds(); end;
+    [Test] procedure Unmeasured() var P: Page "QN Card"; begin P.Unmeasured(); end;
+    [Test] procedure Extension() var P: TestPage "QN Card"; begin P.OpenView(); P.ExtAct.Invoke(); end;
+}
+"#;
+
+/// The error names a usercontrol by its converted name (corpus PR 3167, assumption `usercontrol-quoted-name`); a name of
+/// letters, digits, `_` and spaces stays as declared and unflagged.
+#[test]
+fn the_error_shows_the_converted_name_of_a_quoted_usercontrol() {
+    let l = al_testkit::compile_apps(vec![al_testkit::app(NAMES)]);
+    let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let oi = l.program.objects.iter().position(|o| o.name == "T").unwrap();
+    let mut hits = Vec::new();
+    let o = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        al_testrun::isolation::TestIsolation::Codeunit,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    let flagged = |test: &str| {
+        hits.iter()
+            .any(|(t, m)| t == test && m.contains(&Assumption::UsercontrolQuotedName))
+    };
+    for (test, shown, assumed) in [
+        ("Hyphen", "QNa45Ctl", true),
+        ("Mixed", "_5N_a40xa41__q__é", true),
+        ("Spaced", "QN Ctl", false),
+        ("Kinds", "_‿QNa45a55349a56320a169", true),
+        ("Extension", "QNa46Ext", true),
+    ] {
+        let text = format!("The control add-in on control {shown} on page QN Card has not been instantiated.");
+        match by(&o, test) {
+            Outcome::Fail(why) => assert!(why.contains(&text), "{test}: {why}"),
+            other => panic!("{test}: {other:?}"),
+        }
+        assert_eq!(flagged(test), assumed, "{test}");
+    }
+    match by(&o, "Unmeasured") {
+        Outcome::NotRun(why) => assert!(why.contains("not measured"), "{why}"),
         other => panic!("{other:?}"),
     }
 }

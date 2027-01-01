@@ -180,7 +180,7 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        let nearest = Rc::new(RefCell::new(rec.borrow().clone()));
+        let nearest = Rc::new(RefCell::new(rec.borrow().working_copy()));
         nearest.borrow_mut().position = None;
         self.ret_used = true;
         if matches!(

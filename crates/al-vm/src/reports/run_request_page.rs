@@ -136,6 +136,13 @@ impl Session {
         match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
+            // The report runs inside RunRequestPage, as a Run does after that close
+            // (corpus-pr3194:"QCL Ext Tests"/Params_Leave).
+            (RequestClosed::Vetoed, parameters) => {
+                self.commit_snapshot_page()?;
+                self.report_after_page(&run, schema)?;
+                Ok(parameters.expect("parameters were asked for"))
+            }
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }

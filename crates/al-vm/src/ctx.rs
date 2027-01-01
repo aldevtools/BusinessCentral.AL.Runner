@@ -4,6 +4,10 @@ use super::*;
 use crate::state::ReportStart;
 
 impl al_builtins::format::FormatCtx for Session {
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let o = self.engine.program.objects.get(object as usize)?;
+        (o.kind == al_ir::ObjKind::Codeunit).then_some(o.id? as i32)
+    }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }
@@ -377,7 +381,7 @@ impl al_builtins::native::Ctx for Session {
                     temporary: rc.borrow().temporary,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, false, args)?;
+                    s.held_options_into_record(&rc, None, args)?;
                     Session::record_validate_variant(s, &rc, args)
                 })
             }
@@ -1271,7 +1275,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
+                    s.held_options_into_record(&rc, call, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }
