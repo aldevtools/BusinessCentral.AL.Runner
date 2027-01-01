@@ -34,7 +34,7 @@ const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 /// tests), one that needs Base Application and so does not run under `--no-deps` (three tests), and a codeunit of a
 /// suite recorded on BC 28 only (two tests).
 pub(super) const FX_PRESENT: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Tests""#);
-const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
+pub(super) const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
 const MISSING_FX: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
 const FX_BC28_ONLY: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Isolation""#);
 

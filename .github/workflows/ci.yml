@@ -763,7 +763,7 @@ jobs:
             echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5), or adds an id to metrics/awaiting-pending.txt at the same corpus pin (ADR-081 decision 2)"
             exit 1
           elif [ "$status" = 4 ]; then
-            echo "::error::the corpus rename map sends a case that passed on the base branch to a key no oracle has (ADR-065 amendment 1)"
+            echo "::error::a case that passed on the base branch cannot pass any more: the corpus rename map sends it to a key no oracle has (ADR-065 amendment 1), or real BC skips or fails it in the new oracle (ADR-081 amendment 2)"
             exit 1
           elif [ "$status" != 0 ]; then
             echo "::error::al-test-cli --list-changes failed"
@@ -992,6 +992,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/contradicted_assumptions.py metrics/awaiting-pending.txt "$RUNNER_TEMP/awaiting.txt"
+      # The same point: a contradicted case comes in only for a wrong value that main already gives. Only when the pull
+      # request adds a case row (a corpus bump): build the base commit (the first parent of the merge commit) and run its
+      # check on this tree. Its exit code says nothing here; the rows in its output do. Last, because the build replaces
+      # target/release/al-test-cli.
+      - name: Main gives the added contradicted cases too
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.binary == 'awaiting_registry' }}
+        run: |
+          base="$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)"
+          git fetch -q --no-tags --depth=1 origin "$base"
+          git show "$base:metrics/awaiting-pending.txt" > "$RUNNER_TEMP/base-pending.txt"
+          added="$(python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt)"
+          [ -n "$added" ] || { echo "no contradicted case added"; exit 0; }
+          git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
+          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p al-test-cli)
+          ./target/release/al-test-cli --root . --no-deps --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || true
+          python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails

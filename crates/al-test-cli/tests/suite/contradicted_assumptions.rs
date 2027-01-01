@@ -4,7 +4,7 @@
 //! and number are checked by `al-test-cli --awaiting-assumptions`, the issue itself by
 //! `tools/contradicted_assumptions.py` (run here with a fake `gh`). The fixture is that of `awaiting_assumptions.rs`.
 
-use super::awaiting_assumptions::{FX_PRESENT, Fixture, cli_pending, pin};
+use super::awaiting_assumptions::{FX_NOT_RUN, FX_PRESENT, Fixture, cli_pending, pin};
 use std::path::Path;
 use std::process::Command;
 
@@ -40,7 +40,12 @@ fn contradicted(majors: &[u32]) -> Fixture {
 
 /// `al-test-cli --awaiting-assumptions ARGS` with the one entry, on the list file `pending`.
 fn awaiting(fx: &Fixture, args: &[&str], pending: &Path) -> (i32, String) {
-    let extra = format!("{ID};5806;2026-12-18;{FX_PRESENT}");
+    awaiting_of(FX_PRESENT, fx, args, pending)
+}
+
+/// `awaiting` with an entry that waits for `awaited`.
+fn awaiting_of(awaited: &str, fx: &Fixture, args: &[&str], pending: &Path) -> (i32, String) {
+    let extra = format!("{ID};5806;2026-12-18;{awaited}");
     let args = [&["--awaiting-assumptions"], args].concat();
     let (code, out, err) = cli_pending(fx.root(), &args, Some(&extra), Some(pending));
     (code, out + &err)
@@ -54,6 +59,15 @@ fn awaiting_with(fx: &Fixture, row: &str) -> (i32, String) {
     awaiting(fx, &[], &file)
 }
 
+/// The rows of the assumption with `issue` and its case on the BC `majors`.
+fn rows(issue: &str, majors: &[u32]) -> String {
+    let cases: String = majors
+        .iter()
+        .map(|m| format!("{ID} contradicted-case {m} - 50100 Fixture_AlsoPasses\n"))
+        .collect();
+    format!("{ID} contradicted {issue}\n{cases}")
+}
+
 const ALL: [u32; 3] = [27, 28, 29];
 const UNLISTED: &str = "on no not-passing list";
 const NO_ROW: &str = "has no `write-text-accent-bytes contradicted";
@@ -61,7 +75,7 @@ const NO_ISSUE: &str = "names no issue";
 
 #[test]
 fn a_listed_and_linked_contradicted_assumption_is_a_warning() {
-    let (code, out) = awaiting_with(&contradicted(&ALL), &format!("{ID} contradicted 7\n"));
+    let (code, out) = awaiting_with(&contradicted(&ALL), &rows("7", &ALL));
     assert_eq!(code, 0, "{out}");
     // Still printed, for the warning of the job summary.
     assert!(out.contains(&format!("\ncontradicted-by-pin {ID}: ")), "{out}");
@@ -75,7 +89,7 @@ fn a_listed_and_linked_contradicted_assumption_is_a_warning() {
 #[test]
 fn a_contradicted_case_on_no_not_passing_list_fails() {
     for listed in [&[][..], &[27, 28][..]] {
-        let (code, out) = awaiting_with(&contradicted(listed), &format!("{ID} contradicted 7\n"));
+        let (code, out) = awaiting_with(&contradicted(listed), &rows("7", &ALL));
         assert_eq!(code, 1, "{out}");
         let line = out
             .lines()
@@ -91,7 +105,7 @@ fn a_contradicted_case_on_no_not_passing_list_fails() {
 #[test]
 fn a_contradicted_assumption_without_a_row_or_an_issue_number_fails() {
     let fx = contradicted(&ALL);
-    for (row, why) in [(String::new(), NO_ROW), (format!("{ID} contradicted -\n"), NO_ISSUE)] {
+    for (row, why) in [(String::new(), NO_ROW), (rows("-", &ALL), NO_ISSUE)] {
         let (code, out) = awaiting_with(&fx, &row);
         assert_eq!(code, 1, "{out}");
         assert!(out.contains(why) && !out.contains(UNLISTED), "{out}");
@@ -113,7 +127,42 @@ fn only_a_new_pin_records_a_contradicted_assumption() {
     std::fs::write(&file, "corpus 0000000\n").unwrap();
     awaiting(&fx, &["--update-awaiting-pending"], &file);
     let written = std::fs::read_to_string(&file).unwrap();
-    assert!(written.contains(&format!("\n{ID} contradicted -\n")), "{written}");
+    assert!(written.ends_with(&rows("-", &ALL)), "{written}");
+}
+
+/// A wrong value does not hide the awaited tests that do not run: the entry is listed as serving pending too, with its
+/// `pending-serve` line.
+#[test]
+fn a_contradicted_assumption_with_a_test_that_does_not_run_is_serving_pending_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending.txt");
+    std::fs::write(&file, "corpus 0000000\n").unwrap();
+    let both = format!("{FX_PRESENT},{FX_NOT_RUN}");
+    let (_, out) = awaiting_of(&both, &contradicted(&ALL), &["--update-awaiting-pending"], &file);
+    assert!(out.contains("\npending-serve "), "{out}");
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(written.contains(&format!("\n{ID}\n")), "{written}");
+    assert!(written.ends_with(&rows("-", &ALL)), "{written}");
+}
+
+/// A listed assumption does not carry a new wrong case in at the same pin: a case that did not run on one version when
+/// the bump wrote the rows and is wrong there now fails the check, and the update refuses it.
+#[test]
+fn a_new_wrong_case_of_a_listed_assumption_fails_at_the_same_pin() {
+    let fx = contradicted(&ALL);
+    let case = format!("{ID} contradicted-case 28 - 50100 Fixture_AlsoPasses");
+    let (code, out) = awaiting_with(&fx, &rows("7", &[27, 29]));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains(&format!("has no row `{case}`")), "{out}");
+    assert!(!out.contains(UNLISTED) && !out.contains(NO_ISSUE), "{out}");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("awaiting-pending.txt");
+    let text = format!("corpus {}\n{}", pin(fx.root()), rows("7", &[27, 29]));
+    std::fs::write(&file, &text).unwrap();
+    let (code, out) = awaiting(&fx, &["--update-awaiting-pending"], &file);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains(&format!("may be added (ADR-081): {case}")), "{out}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
 }
 
 /// `al-test-cli --baseline-diff` of BC 29 on `fx`, with the old pin's report in which the case was a flagged pass.
@@ -240,6 +289,39 @@ fn script(rows: &str, awaiting: Option<&str>, issue: Option<&str>) -> (i32, Stri
         read("summary"),
         read("calls"),
     )
+}
+
+/// A new pin adds a case row only for a wrong value that the base branch's binary gives on the new pin too
+/// (`tools/contradicted_assumptions.py --added`, run by CI).
+#[test]
+fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let added = |files: &[&str]| {
+        let out = Command::new("python3")
+            .arg("-I")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
+            .arg("--added")
+            .args(files.iter().map(|f| at(f)))
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let case = |major: u32| format!("{ID} contradicted-case {major} - 50100 Fixture_AlsoPasses\n");
+    std::fs::write(at("base"), format!("corpus 0\n{}", rows("7", &[27]))).unwrap();
+    std::fs::write(at("head"), format!("corpus 1\n{}", rows("7", &ALL))).unwrap();
+    std::fs::write(at("both"), format!("text\n{}{}{}", case(27), case(28), case(29))).unwrap();
+    std::fs::write(at("one"), format!("text\n{}{}", case(27), case(28))).unwrap();
+    assert_eq!(added(&["base", "base"]), (Some(0), String::new()));
+    assert_eq!(added(&["base", "head"]), (Some(0), case(28) + &case(29)));
+    let (code, out) = added(&["base", "head", "both"]);
+    assert_eq!(code, Some(0), "{out}");
+    let (code, out) = added(&["base", "head", "one"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(case(29).trim_end()) && !out.contains(case(28).trim_end()),
+        "{out}"
+    );
 }
 
 /// An issue as `gh issue view --json state,labels,body,url` prints it.

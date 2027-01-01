@@ -14,6 +14,12 @@ wrong value that main already gives (crates/al-test-cli/src/awaiting_contradicte
 
 `al-test-cli --awaiting-assumptions` itself fails on a contradicted assumption without a row, without an issue number or
 with a case on no not-passing list; this script holds only what needs the network. Without a row it calls no `gh`.
+
+    python3 -I tools/contradicted_assumptions.py --added BASE_LIST LIST [MAIN_OUTPUT]
+
+The case rows (`<id> contradicted-case ...`) that LIST has and the base branch's BASE_LIST has not. Without MAIN_OUTPUT it
+prints them, one per line. MAIN_OUTPUT is what the base branch's `al-test-cli --awaiting-assumptions` printed on the tree
+of LIST: exit 1 unless it has every added row, so a wrong value that main does not give cannot enter with a new pin.
 """
 import json
 import os
@@ -27,7 +33,8 @@ from corpus_bump_area_issues import gh_and_repo  # noqa: E402
 
 LABEL = "wrong-result"
 ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
-BY_PIN = re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
+CASE_ROW = re.compile(r"^\S+ contradicted-case \d+ \S+ \d+ \S")
+BY_PIN =re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
 ATTEMPTS = 3
 
 
@@ -110,7 +117,27 @@ def main(list_file, output_file):
     return 1 if failed else 0
 
 
+def case_rows(path):
+    with open(path, encoding="utf-8") as f:
+        return {l for l in f.read().splitlines() if CASE_ROW.match(l)}
+
+
+def added(base_list, list_file, main_output=None):
+    rows = sorted(case_rows(list_file) - case_rows(base_list))
+    if main_output is None:
+        print("".join(f"{r}\n" for r in rows), end="")
+        return 0
+    new = [r for r in rows if r not in case_rows(main_output)]
+    for r in new:
+        print(f"::error::the base branch does not give the wrong value of `{r}`: this pull request introduces it, so "
+              "fix the code (ADR-081 amendment 2)")
+    print(f"added contradicted cases: {len(rows)}, not given by the base branch: {len(new)}")
+    return 1 if new else 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--added"] and len(sys.argv) in (4, 5):
+        sys.exit(added(*sys.argv[2:]))
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     sys.exit(main(sys.argv[1], sys.argv[2]))
