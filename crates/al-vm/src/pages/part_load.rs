@@ -40,10 +40,21 @@ const PAGE: usize = load_size();
 /// The rows from the landed line downward that a load wants: with fewer it reads further upward.
 const WANTED_DOWN: usize = 5;
 
-/// An action reads a second page downward, after those above, when the client counted 1 to this many rows above the line.
-/// Measured for 20 to 60 rows below the landed line: with 1, 4 and 5 counted it reads, with 6 to 40 it does not (corpus PR 3222
-/// cells `HXWV_1_0_50_20`, `LFNX_30_0_200_4`; the other counts are to follow there).
-const MOST_ABOVE_FOR_PAGE_DOWN: usize = 5;
+/// An action reads a second page downward, after those above, in these measured shapes only (corpus PR 3222 cells `Down_1`,
+/// `Down_5`, `Down_6`, `HXWV_1_0_50_20`). `counted`: the rows the client counted above the line. `above`: the rows the load
+/// reads above it. `down`: the rows read from it downward, the line included. With 1, 4 and 5 counted it reads it for any
+/// number of rows downward, with 2 for up to 22 rows below the line and with 3 for up to 21 (cells `HXWV_2_0_50_22`,
+/// `HXWV_3_0_50_21`), with more counted not at all. With fewer than a page and one row above the line nothing is measured, and it
+/// reads one page.
+fn reads_page_down(counted: usize, above: usize, down: usize) -> bool {
+    above > PAGE
+        && match counted {
+            1 | 4 | 5 => true,
+            2 => down <= PAGE + 3,
+            3 => down <= PAGE + 2,
+            _ => false,
+        }
+}
 
 /// No load reads more rows above the landed line.
 const MOST_UP: usize = 3 * PAGE;
@@ -123,20 +134,16 @@ impl Session {
         after: LoadAfter,
     ) -> Result<Option<PartLoad>, Signal> {
         let end_shown = child.borrow().window.end_was_shown();
-        let reach_down = match after {
-            LoadAfter::Action { above } if end_shown && (1..=MOST_ABOVE_FOR_PAGE_DOWN).contains(&above) => 2 * PAGE,
-            _ => PAGE,
-        };
-        let mut below = self.rows_from(probe, 1, reach_down + 1)?;
-        let more_below = exceeds_a_load(below.len());
-        below.truncate(reach_down);
-        let pages_up = PagesUp::of(after, end_shown, below.len());
         // Such an action reads rows the client does not count: it goes on from the count it had (cells `HXS_20_0_200_50`,
         // `HXNS_19_0_200_14`).
         let counted_above = match after {
             LoadAfter::Action { above } if end_shown && above > 0 => Some(above),
             _ => None,
         };
+        let mut below = self.rows_from(probe, 1, 2 * PAGE + 1)?;
+        let more_below = exceeds_a_load(below.len());
+        below.truncate(2 * PAGE);
+        let pages_up = PagesUp::of(after, end_shown, below.len());
         let reach = pages_up.rows();
         // The landed line comes first here; one row more than the load reads tells whether the view goes on.
         let mut rows = self.rows_from(probe, -1, reach + 2)?;
@@ -148,6 +155,12 @@ impl Session {
         rows.truncate(reach + 1);
         let at = rows.len() - 1;
         rows.reverse();
+        let reach_down = if reads_page_down(counted_above.unwrap_or(0), at, below.len()) {
+            2 * PAGE
+        } else {
+            PAGE
+        };
+        below.truncate(reach_down);
         let shows_end = below.len() < reach_down;
         rows.extend(below.into_iter().skip(1));
         Ok(Some(PartLoad {

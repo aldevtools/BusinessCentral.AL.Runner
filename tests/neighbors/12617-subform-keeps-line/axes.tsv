@@ -22,3 +22,5 @@ an end shown before the action	rule
 step before the action	cells	none|action that changes the link|action that changes the link back|host move|Next after an action|Last|Last, then back to the line
 rows counted above the blank line	rule	2|22|41
 way to the blank line	cells	Next|Last|Next, a second time
+lines counted above the line, second page downward	rule	1|2|3|4|5|6
+lines below the line with 2 or 3 counted	rule	21|22

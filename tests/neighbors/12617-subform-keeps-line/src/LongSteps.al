@@ -45,6 +45,22 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HLHX_50_50_50_4() begin Run('HLHX', 50, 50, 50, 4, 'r701..709 r701..661 r701 r661..601 r701 r701 c701 =701'); end;
     [Test] procedure HLHX_50_9_50_9() begin Run('HLHX', 50, 9, 50, 9, 'r701..719 r701..661 r701 r661..601 r701 r701 c701 =701'); end;
 
+    // Last and a move up past the rows held: every line above the line is counted again.
+    [Test] procedure HLHX_50_50_200_4() begin Run('HLHX', 50, 50, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_60_50_200_4() begin Run('HLHX', 60, 50, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_61_50_200_4() begin Run('HLHX', 61, 50, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HLHX_100_50_200_4() begin Run('HLHX', 100, 50, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HLHS_100_50_0_0() begin Run('HLHS', 100, 50, 0, 0, 'r700..738 r700..660 r700 r660..580 r700 r700 c700 =700'); end;
+
+    // A second page downward: read with 1 to 5 lines counted above the line, not with 6.
+    [Test] procedure HX_1_0_50_20() begin Run('HX', 1, 0, 50, 20, 'r701..739 r701..661 r701 r661..621 r701 r739..741 r701 r701 c701 =701'); end;
+    [Test] procedure HX_1_0_50_40() begin Run('HX', 1, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_2_0_50_22() begin Run('HX', 2, 0, 50, 22, 'r701..739 r701..661 r701 r661..621 r701 r739..745 r701 r701 c701 =701'); end;
+    [Test] procedure HX_3_0_50_21() begin Run('HX', 3, 0, 50, 21, 'r701..739 r701..661 r701 r661..621 r701 r739..743 r701 r701 c701 =701'); end;
+    [Test] procedure HX_4_0_50_40() begin Run('HX', 4, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_5_0_50_60() begin Run('HX', 5, 0, 50, 60, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
+    [Test] procedure HX_6_0_50_40() begin Run('HX', 6, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+
     // Next to the blank line after the action (the part W of the cell HXWV_ with the same numbers). Want '': no row is read.
     [Test] procedure HXWV_17_0_50_4() begin Run('HXNNNNN', 17, 0, 50, 4, 'c0 r621..601 =0'); end;
     [Test] procedure HXWV_18_0_50_4() begin Run('HXNNNNN', 18, 0, 50, 4, ''); end;

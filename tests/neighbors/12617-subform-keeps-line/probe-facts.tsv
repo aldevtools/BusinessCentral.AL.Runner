@@ -121,3 +121,11 @@ rows counted above the blank line	41	corpus-pr3222:"PLS Load Size"/Grid_D21
 way to the blank line	Next	corpus-pr3222:"PLS Load Size"/HXWV_17_0_50_4
 way to the blank line	Last	corpus-pr3222:"PLS Load Size"/HXLWV_9_0_50_4
 way to the blank line	Next, a second time	corpus-pr3222:"PLS Load Size"/HXWPWV_9_0_90_4
+lines counted above the line, second page downward	1	corpus-pr3222:"PLS Load Size"/HX_1_0_50_40
+lines counted above the line, second page downward	2	corpus-pr3222:"PLS Load Size"/HX_2_0_50_22
+lines counted above the line, second page downward	3	corpus-pr3222:"PLS Load Size"/HX_3_0_50_21
+lines counted above the line, second page downward	4	corpus-pr3222:"PLS Load Size"/HX_4_0_50_40
+lines counted above the line, second page downward	5	corpus-pr3222:"PLS Load Size"/HX_5_0_50_60
+lines counted above the line, second page downward	6	corpus-pr3222:"PLS Load Size"/HX_6_0_50_40
+lines below the line with 2 or 3 counted	21	corpus-pr3222:"PLS Load Size"/HX_3_0_50_21
+lines below the line with 2 or 3 counted	22	corpus-pr3222:"PLS Load Size"/HX_2_0_50_22
