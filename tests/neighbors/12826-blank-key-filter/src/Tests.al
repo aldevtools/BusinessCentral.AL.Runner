@@ -396,15 +396,61 @@ codeunit 50101 "NB Tests"
             Error('read "%1"', R."Doc No.");
     end;
 
-    // Page.Run as the asserterror statement itself: the page opens and raises nothing, so the asserterror fails.
+    local procedure ExpectError(Code: Text; TextPart: Text)
+    begin
+        if GetLastErrorCode() <> Code then
+            Error('code "%1"', GetLastErrorCode());
+        if StrPos(GetLastErrorText(), TextPart) = 0 then
+            Error('text "%1"', GetLastErrorText());
+    end;
+
+    local procedure OpenCurr()
+    var
+        P: TestPage "NB Curr";
+    begin
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    // Page.Run as the asserterror statement itself: the error keeps its own text.
     [Test]
     [HandlerFunctions('ListRunH')]
-    procedure Unchanged_AssertErrorOnPageRunItself()
+    procedure Served_AssertErrorOnPageRunItself()
     begin
         Init(2);
         L.SetRange("Doc No.", 'D');
-        asserterror asserterror Page.Run(Page::"NB List", L);
-        if StrPos(GetLastErrorText(), 'ASSERTERROR') = 0 then
+        asserterror Page.Run(Page::"NB List", L);
+        ExpectError('TestField:TargetInvocation', 'Flag must have a value');
+        // The handler has to run once.
+        Log.Reset(0);
+        Page.Run(Page::"NB List", L);
+    end;
+
+    [Test]
+    procedure Served_CurrRecordErrorInACalledOpenEdit()
+    begin
+        Init(2);
+        asserterror OpenCurr();
+        ExpectError('FormAbort:TestField', 'Page NB Curr has to close.');
+    end;
+
+    [Test]
+    procedure Served_CurrRecordErrorOnOpenEditItself()
+    var
+        P: TestPage "NB Curr";
+    begin
+        Init(2);
+        asserterror P.OpenEdit();
+        ExpectError('TestField:TargetInvocation', 'Flag must have a value');
+    end;
+
+    // No asserterror around the open: not measured, the page opens.
+    [Test]
+    procedure Unchanged_CurrRecordErrorWithoutAssertError()
+    begin
+        Init(2);
+        OpenCurr();
+        if GetLastErrorText() <> '' then
             Error('text "%1"', GetLastErrorText());
     end;
 

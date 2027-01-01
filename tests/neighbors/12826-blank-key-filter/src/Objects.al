@@ -318,6 +318,22 @@ page 50100 "NB List"
     end;
 }
 
+// The error of the landing is raised by OnAfterGetCurrRecord.
+page 50112 "NB Curr"
+{
+    PageType = List;
+    SourceTable = "NB Line";
+    SourceTableView = where("Doc No." = const('D'));
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(Flag; Rec.Flag) { ApplicationArea = All; } } } }
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Fail(Rec);
+    end;
+}
+
 page 50101 "NB Insertable"
 {
     PageType = List;

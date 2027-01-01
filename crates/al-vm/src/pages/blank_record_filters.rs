@@ -287,7 +287,7 @@ impl Session {
             // BC answers by the form of the call; the other forms keep main's answer.
             AtOpen::PageAbort => match self.open_below_asserterror() {
                 None => return Ok(false),
-                // The open is the asserterror statement itself: the error's own text (corpus PR 3239 DirectOpenKeepsTheError).
+                // The open is the asserterror statement itself: the error's own text (corpus PR 3239 OpenEditDirectPageEnds).
                 Some(false) => e.code = format!("{class}:TargetInvocation"),
                 Some(true) => {
                     let Some(shown) = self.name_of_closed_page(object) else {
@@ -305,6 +305,8 @@ impl Session {
             AtOpen::NotMeasured => return Ok(false),
         }
         self.mark_closed(st);
+        // This is the error the test sees: `open_row_error` must not word it again for the trigger that raised it.
+        self.pages.failed_trigger = None;
         Err(Signal::Error(Box::new(e)))
     }
 
