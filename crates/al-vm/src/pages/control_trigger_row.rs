@@ -452,11 +452,7 @@ impl Session {
 
     /// Every method of a TestPage or its controls passes here: only moves, GoToKey, Close, a control trigger and reads leave the
     /// changed row held. `Some`: the page skips the step, which does not run.
-    pub(super) fn changed_row_step(
-        &mut self,
-        recv: Option<&Value>,
-        op: PageOp,
-    ) -> Result<Option<Value>, Signal> {
+    pub(super) fn changed_row_step(&mut self, recv: Option<&Value>, op: PageOp) -> Result<Option<Value>, Signal> {
         let (st, declared) = match recv {
             Some(Value::TestPage(st)) if op.recv() == PageRecv::TestPage => (st_of(st).clone(), false),
             Some(Value::TestControl(c)) => {
