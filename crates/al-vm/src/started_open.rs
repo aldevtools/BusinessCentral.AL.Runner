@@ -55,10 +55,11 @@ pub enum OpenStep {
 pub(crate) enum StartForm {
     /// The return value is used: every error answers false.
     Function,
-    /// A statement of the test session: every error is raised.
+    /// A statement of the test session in a test method: every error is raised.
     OfTest,
-    /// A statement of a company-open subscriber of a started session: the end of a chain is raised.
-    OfSubscriber,
+    /// A statement of a company-open subscriber of a started session, or of the test session outside a test method (the OnRun
+    /// of the test codeunit): the end of a chain is raised, any other error keeps main's answer.
+    ChainEndOnly,
     /// A statement of the codeunit of a started session: nothing is measured.
     OfCodeunit,
 }
@@ -67,7 +68,7 @@ impl StartForm {
     fn answers(self, e: &AlError) -> bool {
         match self {
             Self::Function | Self::OfTest => true,
-            Self::OfSubscriber => e.raised_by.chain_end.is_some(),
+            Self::ChainEndOnly => e.raised_by.chain_end.is_some(),
             Self::OfCodeunit => false,
         }
     }
@@ -85,8 +86,13 @@ pub(crate) struct OpenError {
 const EMPTY_ERROR: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
-/// `e` with the text and the code of a StartSession statement whose session did not open.
-fn wrapped(e: AlError, text: String) -> AlError {
+/// `e` with the text and the code of a StartSession statement whose session did not open. What `GetLastErrorCallStack` reads of
+/// a subscriber's own error is not measured, so no text function reads past the mark; the end of a chain keeps main's stack.
+fn wrapped(mut e: AlError, text: String, of_chain: bool) -> AlError {
+    if !of_chain {
+        e.call_stack.push('\n');
+        e.call_stack.push_str(UNTRACKED_CALL_STACK);
+    }
     AlError {
         message: text,
         code: "DB:Ok".into(),
@@ -111,6 +117,9 @@ pub struct StartedOpen {
     pub(crate) chain: crate::bgsession::Chain,
     /// The running session works in another company than the test's (`started_elsewhere.rs`).
     pub(crate) elsewhere: bool,
+    /// The running test read a value of which BC is known to answer another one: no session in another company starts after it
+    /// (`Session::known_wrong_read`).
+    pub(crate) wrong_read: std::cell::Cell<Option<&'static str>>,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
@@ -492,7 +501,7 @@ impl Session {
             true => Assumption::StartedSessionChain,
             false => Assumption::StartedSessionCompanyOpen,
         });
-        gets_text.then(|| wrapped(e, text))
+        gets_text.then(|| wrapped(e, text, of_chain))
     }
 
     /// The result of a test: no AL code caught the error of its StartSession statement whose session did not open because of a
@@ -504,7 +513,7 @@ impl Session {
                     return Err(Signal::Error(e));
                 };
                 assume(Assumption::StartedSessionCompanyOpen);
-                Err(Signal::Error(Box::new(wrapped(*e, text))))
+                Err(Signal::Error(Box::new(wrapped(*e, text, false))))
             }
             result => result,
         }

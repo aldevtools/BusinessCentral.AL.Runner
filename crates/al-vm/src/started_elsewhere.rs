@@ -43,10 +43,16 @@ impl Session {
         let Some(company) = company.filter(|c| c != &*self.cx.company) else {
             return self.start_background_session(codeunit, record, timeout_ms);
         };
-        let declared = self.companies.contains(&company) && self.find_company(&company)?.is_some();
+        // No cell starts a session in a company that Database.CopyCompany made from the one of the test.
+        let declared = self.companies.contains(&company)
+            && !self.full_copies.contains(&company)
+            && self.find_company(&company)?.is_some();
         let plain_call = record.is_none() && timeout_ms.is_none();
         if self.background_session || !plain_call || !declared {
             return refuse("a session in another company");
+        }
+        if let Some(what) = self.started_open.wrong_read.get() {
+            return refuse(&format!("a session in another company after {what}"));
         }
         // A declared company that AL code deleted and inserted again takes the session too: BC was measured on a company
         // that existed, was deleted and inserted again by AL (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
@@ -64,6 +70,19 @@ impl Session {
     /// Whether the running session is one [`Session::start_session`] started in another company than the test's.
     pub(crate) fn works_elsewhere(&self) -> bool {
         self.started_open.elsewhere
+    }
+
+    /// The running code gets a value (`what`) of which a cell shows that BC answers another one. Main answers it in the company of
+    /// the test and does not run a session in another company, so a test that gets it there, or before it starts such a session, is
+    /// not run.
+    pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
+        if self.works_elsewhere() {
+            return refuse(&format!("a session in another company in which {what}"));
+        }
+        if self.in_test_codeunit && self.hub_disabled {
+            self.started_open.wrong_read.set(Some(what));
+        }
+        Ok(())
     }
 
     fn enter_company(&mut self, company: &str) -> Left {

@@ -62,6 +62,7 @@ fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) ->
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
+    session.begin_ui_scope(Vec::new(), None).expect("a test method");
     session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
     take_hit_bits();
     session

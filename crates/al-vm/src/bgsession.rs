@@ -286,6 +286,7 @@ impl Session {
         let id = self.next_background_session_id();
         let first = self.first_session_id();
         let starter_step_open = self.sequence_step_open();
+        let in_test_method = self.ui_state.scope.is_some();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_chain = self.started_open.chain;
@@ -304,9 +305,9 @@ impl Session {
         // Any other error is measured for the test's own statement only.
         let form = match (value_used, starter_in_background) {
             (true, _) => StartForm::Function,
-            (false, false) => StartForm::OfTest,
-            (false, true) if from_open => StartForm::OfSubscriber,
-            (false, true) => StartForm::OfCodeunit,
+            (false, false) if in_test_method => StartForm::OfTest,
+            (false, true) if !from_open => StartForm::OfCodeunit,
+            (false, _) => StartForm::ChainEndOnly,
         };
         let opened = self.run_started_open(form);
         self.started_open.failed = opened == Opened::Failed;

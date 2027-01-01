@@ -617,6 +617,11 @@ impl Session {
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
     /// pinned refuses.
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
+        // The sentence around it is English here and in the session language in BC
+        // (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772).
+        if self.global_language() != 1033 {
+            self.known_wrong_read("a record error was built in English under another language")?;
+        }
         let mut parts = Vec::new();
         for &i in &t.keys[0] {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
