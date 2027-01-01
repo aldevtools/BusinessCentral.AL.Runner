@@ -289,7 +289,7 @@ impl Session {
     }
 
     /// The TestPermissions of the test codeunit of the running test (its first frame).
-    fn codeunit_test_permissions(&self) -> &str {
+    pub(crate) fn codeunit_test_permissions(&self) -> &str {
         let heads = self.engine.program.objects.heads();
         let codeunit = self.frames.get(self.test_frame_base()).map(|&t| &heads[t]);
         crate::test_runner_host::codeunit_test_permissions(codeunit.map_or(&[], |c| c.properties.as_slice()))

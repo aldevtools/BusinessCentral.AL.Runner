@@ -402,7 +402,9 @@ impl Session {
     }
 
     /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
-    /// the cells have: no rollback, another LockTimeout, company or TransactionModel::None test before.
+    /// the cells have: no rollback, another LockTimeout or company. After a TransactionModel::None test only a test codeunit
+    /// without TestPermissions (Restrictive) is measured to raise (a local BC of the 28 series); with Disabled BC accepts the
+    /// write (corpus PR 3180, "LT SW Model Tests" M13), and every other value keeps main's answer.
     fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
         let r = rec.borrow();
         mine < theirs
@@ -410,20 +412,42 @@ impl Session {
             && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
             && r.company.is_none()
             && !self.tx.rolled_back
-            && !self.tx.none_tests[0]
+            && (!self.tx.none_tests[0] || self.codeunit_test_permissions().eq_ignore_ascii_case("Restrictive"))
             && self.tx.lock_timeout
     }
 
     /// Whether a one-statement ModifyAll through another Record changed the row since a free read gave `rec` its version: the
     /// open transaction holds no other write of the table, and no lock of the row.
     fn swept_since(&self, t: &TableDef, rec: &Rec, versions: (i64, i64, Option<i64>)) -> bool {
-        let open = &self.tx.open;
         self.set_version(versions.1)
             && self.newer_than_committed_buffer(rec, versions)
-            && open.locks.recordref_locks.is_empty()
+            && self.tx.open.locks.recordref_locks.is_empty()
             && self.locks_on_row(t, &None, rec) == Some(false)
-            && (open.writes.iter().filter(|w| w.table == t.object))
-                .all(|w| w.kind == TxWriteKind::ModifyAll && w.company.is_none() && !w.by_level && !w.through_recordref)
+            && self.only_swept(t)
+    }
+
+    /// Whether every write of `t` in the open transaction is a ModifyAll sent as one statement, or the note of a row of one.
+    fn only_swept(&self, t: &TableDef) -> bool {
+        let mut writes = self.tx.open.writes.iter();
+        while let Some(w) = writes.next() {
+            if w.table != t.object {
+                continue;
+            }
+            let one_statement = w.kind == TxWriteKind::ModifyAll
+                && w.company.is_none()
+                && !w.by_level
+                && !w.through_recordref
+                && w.by
+                    .is_some_and(|by| self.bulk_route_known(t, RecordOp::ModifyAll, by.run_trigger) == Some(false));
+            let Some(bulk) = w.bulk.filter(|_| one_statement) else {
+                return false;
+            };
+            // The notes of its rows follow it.
+            if bulk.entries > 0 {
+                writes.nth(bulk.entries - 1);
+            }
+        }
+        true
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.
