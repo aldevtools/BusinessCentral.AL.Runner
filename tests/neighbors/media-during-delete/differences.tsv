@@ -18,3 +18,5 @@ NB MDD Tests::DeleteNoTriggerTwoSets	ASSUMED media-released-after-delete-events 
 NB MDD Tests::RecordRefDeleteAllWithEvent	ASSUMED media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::PageSaveClears	ASSUMED delete-all-media-set-first-row,media-released-after-delete-events (corpus PR 3212)
 NB MDD Tests::RecordRefModifyClears	ASSUMED delete-all-media-set-first-row,media-released-after-delete-events (corpus PR 3212)
+NB MDD Tests::CompanyCountOtherRecord	ASSUMED media-released-after-delete-events (corpus PR 3252)
+NB MDD Tests::CompanyCountTemporaryRecord	ASSUMED media-released-after-delete-events (corpus PR 3252)
