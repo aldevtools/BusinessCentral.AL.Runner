@@ -33,15 +33,22 @@ pub(super) struct PartLoad {
 
 const PAGE: usize = load_size();
 
-/// The pages a load reads above the landed line, `down` rows read from that line downward (corpus PR 3222, cells `S_*`, `X_*` and
-/// `C_*` after an action, `H_*` after a host move). `None`: not measured.
-fn pages_up(after: LoadAfter, down: usize) -> Option<&'static [usize]> {
-    match (after, down) {
-        (_, 10..) => Some(&[PAGE]),
-        (LoadAfter::Action, 5..=9) => Some(&[PAGE, 2 * PAGE]),
-        (LoadAfter::Action, 1..=4) => Some(&[PAGE, PAGE, PAGE]),
-        (LoadAfter::HostMove, 1..=4) => Some(&[PAGE, PAGE]),
-        _ => None,
+/// A load goes on upward until it holds this many rows.
+const ENOUGH: usize = PAGE + 5;
+
+/// The pages a load reads above the landed line, `down` rows read from that line downward (corpus PR 3222).
+///
+/// Every load reads one page, and a second one when it holds fewer than [`ENOUGH`] rows by then. That is all after a move of the
+/// host (cells `H_D*`, `H_Old*`). An action reads on to three pages above the line when the reads of the part before it had
+/// shown the end of its view (`end_shown`), and one page when they had not (cells `S_*`, `X_*`, `W_*`). Not served: BC reads
+/// fewer pages when the part had loaded at most one page before the action, or stood on its first row (`W_9_0_D5_A50`).
+fn pages_up(after: LoadAfter, end_shown: bool, down: usize) -> &'static [usize] {
+    match (after, down + PAGE < ENOUGH) {
+        (LoadAfter::HostMove, true) => &[PAGE, PAGE],
+        (LoadAfter::HostMove, false) => &[PAGE],
+        (LoadAfter::Action, _) if !end_shown => &[PAGE],
+        (LoadAfter::Action, true) => &[PAGE, PAGE, PAGE],
+        (LoadAfter::Action, false) => &[PAGE, 2 * PAGE],
     }
 }
 
@@ -80,13 +87,14 @@ impl Session {
         let mut below = self.rows_from(probe, 1, PAGE + 1)?;
         let more_below = exceeds_a_load(below.len());
         below.truncate(PAGE);
-        let pages = pages_up(after, below.len()).unwrap_or(&[PAGE]);
+        let end_shown = child.borrow().window.end_was_shown();
+        let pages = pages_up(after, end_shown, below.len());
         let reach: usize = pages.iter().sum();
         // The landed line comes first here; one row more than the load reads tells whether the view goes on.
         let mut rows = self.rows_from(probe, -1, reach + 2)?;
         let more_above = rows.len() > reach + 1;
         let long = more_below || exceeds_a_load(rows.len() - 1);
-        if long && (!self.long_load_measured(host, control, child) || pages_up(after, below.len()).is_none()) {
+        if long && !self.long_load_measured(host, control, child) {
             return Ok(None);
         }
         rows.truncate(reach + 1);
