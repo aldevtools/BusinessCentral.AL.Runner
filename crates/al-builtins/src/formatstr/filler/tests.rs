@@ -141,6 +141,9 @@ fn unmeasured_dates_and_times_are_refused() {
         (&date(), "<Day,4><Filler Character,#><Filler Character,*>"),
         (&date(), "<Day,3><Filler Character,#><Day,4><Filler Character,#>"),
         (&time(), "<Thousands,4><Filler Character,#>"),
+        // Two characters after the comma are no filler (a local BC raises the invalid-format error).
+        (&date(), "<Day,4><Filler Character,xy>|"),
+        (&time(), "<Hours24,4><Filler Character,xy>|"),
     ] {
         let (r, hit) = fmt(v, template);
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{template}: {r:?}");

@@ -17,9 +17,11 @@ use crate::value::Value;
 /// The parts of a format string: (is a code, its text). Literal text and codes alternate, literal text first.
 type Pieces<'a> = [(bool, &'a str)];
 
-/// The character of a `<Filler Character,c>` code.
+/// The character of a `<Filler Character,c>` code: exactly one. A longer text is no filler, and the code keeps its
+/// refusal.
 fn character(text: &str) -> Option<char> {
-    text.strip_prefix("Filler Character,")?.chars().next()
+    let mut chars = text.strip_prefix("Filler Character,")?.chars();
+    chars.next().filter(|_| chars.next().is_none())
 }
 
 /// The code right after `pieces[i]`, without literal text between them.
