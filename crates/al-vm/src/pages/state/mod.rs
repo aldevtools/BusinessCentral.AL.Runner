@@ -1963,9 +1963,15 @@ impl PageState {
         self.open_preset = None;
     }
 
-    /// The preset the running page took, or one it still holds (a part takes none).
+    /// The `Editable` given to this page before it opened (a Page variable, or the host for its part), still held or
+    /// already taken by the open. Records no assumption: for a rule that only asks whether code set it.
+    pub(crate) fn given_preset(&self) -> Option<bool> {
+        self.editable_preset.or(self.open_preset)
+    }
+
+    /// `given_preset` for a reader that answers from the value.
     pub(crate) fn run_preset(&self) -> Option<bool> {
-        let preset = self.editable_preset.or(self.open_preset);
+        let preset = self.given_preset();
         if preset.is_some() != self.variable_preset.is_some() {
             assume(Assumption::TrapPageEditablePreset);
         }

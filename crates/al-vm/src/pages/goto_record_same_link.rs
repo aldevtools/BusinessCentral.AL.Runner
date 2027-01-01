@@ -170,7 +170,7 @@ impl Session {
                 || h.refresh.asked()
                 || h.saves_asked != 0
                 || h.editability_set_by_code()
-                || h.editable_preset.is_some()
+                || h.given_preset().is_some()
                 || !h.parts.iter().any(|(i, c)| *i == control && Rc::ptr_eq(c, child))
             {
                 return Ok(false);
@@ -183,7 +183,7 @@ impl Session {
                 || c.refresh.asked()
                 || c.saves_asked != 0
                 || c.editability_set_by_code()
-                || c.editable_preset.is_some()
+                || c.given_preset().is_some()
             {
                 return Ok(false);
             }

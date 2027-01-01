@@ -127,7 +127,7 @@ impl Session {
                         || [RUNS_NONE, RUNS_NEW, READS_ROWS, READS_AND_NEW, READS_AND_CURRENT].contains(&runs)))
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && (s.editable_preset.is_none() || s.modal && runs == READS_ROWS && s.editable_preset == Some(true));
+            && (s.given_preset().is_none() || s.modal && runs == READS_ROWS && s.given_preset() == Some(true));
         drop(s);
         property && untouched && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
     }
