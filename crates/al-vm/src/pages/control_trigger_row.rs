@@ -81,7 +81,8 @@ pub struct ChangedRow {
     /// The trigger stored the row itself.
     is_stored: bool,
     /// On a [`Rule::Refuses`] page the step it refused and the steps it answered since, for `end_refused_hold`.
-    refused_steps: Vec<(PageOp, Value, Vec<Value>)>,
+    /// Each with whether the test uses its answer.
+    refused_steps: Vec<(PageOp, Value, Vec<Value>, bool)>,
     /// The last error before the refusal.
     error_before: al_builtins::native::AlError,
 }
@@ -481,7 +482,7 @@ impl Session {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
         if let Some(recv) = recv {
-            Self::note_refused_step(&st, op, recv, args);
+            self.note_refused_step(&st, op, recv, args);
         }
         if Self::holds_refused_row(&st) {
             return self.step_on_refused_row(&st, op, recv, args);
@@ -571,6 +572,8 @@ impl Session {
                 "Cancel" => return Ok(None),
                 _ => return self.end_refused_hold(st),
             },
+            // These only name the action: its Invoke decides.
+            (None, PageMethod::OK | PageMethod::Cancel | PageMethod::View | PageMethod::Edit) => return Ok(None),
             (_, m) if keeps_changed_row(m) || matches!(m, SetValue | Expand) => return Ok(None),
             _ => return self.end_refused_hold(st),
         };
@@ -580,7 +583,7 @@ impl Session {
 
     /// Notes a step that may ask for a refused save, or comes after one. Not the reads, nor the control triggers: their code runs
     /// on the held row.
-    fn note_refused_step(st: &St, op: PageOp, recv: &Value, args: &[Value]) {
+    fn note_refused_step(&self, st: &St, op: PageOp, recv: &Value, args: &[Value]) {
         let m = op.method();
         let mut s = st.borrow_mut();
         let Some(held) = s.changed_row.as_mut().filter(|h| h.rule == Rule::Refuses) else {
@@ -592,7 +595,8 @@ impl Session {
         if held.phase != Phase::MoveRefused {
             held.refused_steps.clear();
         }
-        held.refused_steps.push((op, recv.clone(), args.to_vec()));
+        held.refused_steps
+            .push((op, recv.clone(), args.to_vec(), self.pages.result_used));
     }
 
     /// The page goes on as if it had refused nothing: the steps it answered since the refusal run now, then the step that asks.
@@ -606,8 +610,8 @@ impl Session {
         if self.last_error.code == save_abort().code {
             self.replace_last_error(held.error_before);
         }
-        for (op, mut recv, mut args) in held.refused_steps {
-            match self.with_page_result_used(true, |s| s.page_op_answering(op, Some(&mut recv), &mut args)) {
+        for (op, mut recv, mut args, used) in held.refused_steps {
+            match self.with_page_result_used(used, |s| s.page_op_answering(op, Some(&mut recv), &mut args)) {
                 // An error of one of them was the test's to catch when the page answered the step.
                 Ok(_) | Err(Signal::Error(_)) => {}
                 Err(other) => return Err(other),
@@ -697,11 +701,12 @@ impl Session {
         Ok(false)
     }
 
-    /// What a move answers on a page that refuses to save its changed row, at the refusal and after it: Last Yes; First Yes on a
-    /// card (CR_Mid_First) and on the first row of a list, else No (LR_Mid_First, LNmID_M_MidRefused_First); Next and Previous No.
+    /// What a move answers on a page that refuses to save its changed row, at the refusal and after it: Last Yes, but No on a card
+    /// that Last() brought to the row (corpus-pr3198:"LT CRN Tests"/CRN_Last_NextEnd, BRN_Last_NextEnd); First Yes on a card
+    /// (CR_Mid_First) and on the first row of a list, else No (LR_Mid_First, LNmID_M_MidRefused_First); Next and Previous No.
     fn refused_move_answer(&self, st: &St, how: PageMethod) -> Result<Value, Signal> {
         Ok(Value::Boolean(match how {
-            PageMethod::Last => true,
+            PageMethod::Last => self.is_list_page(st) || st.borrow().client_arrival.last_row != LastRow::ByLast,
             PageMethod::First => !self.is_list_page(st) || self.on_first_list_row(st)?,
             _ => false,
         }))
