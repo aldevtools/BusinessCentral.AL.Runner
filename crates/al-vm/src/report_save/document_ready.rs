@@ -243,11 +243,10 @@ impl Session {
             }
             return handed;
         }
-        if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
+        if !run.wrote_row.get() {
             return Ok(());
         }
-        self.refuse_rebound_run_events(run, schema, since)?;
-        self.raise_run_document(schema)
+        self.raise_run_document_events(run, schema, since)
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
@@ -306,7 +305,7 @@ impl Session {
         Ok(())
     }
 
-    fn run_document_is_seen(&self, schema: &Schema, at: BoundAt) -> bool {
+    pub(crate) fn run_document_is_seen(&self, schema: &Schema, at: BoundAt) -> bool {
         self.run_makes_a_document(schema) && self.after_document_ready_is_seen(at)
     }
 
@@ -330,7 +329,7 @@ impl Session {
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
     /// output, so a subscriber's Success changes nothing.
-    fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
+    pub(crate) fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
         let document = al_builtins::stream::new_blob();
         write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
         let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());

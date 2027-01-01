@@ -7,7 +7,7 @@
 //! - any other raise calls nobody: a subscriber the test can see refuses the run, or the run goes on in silence.
 //!
 //! Base Application's ReportManagement passes each event on ([`RunEvent::forward`]). SubstituteReport comes earlier
-//! (`reports.rs`), OnAfterDocumentReady later (`report_save::document_ready`).
+//! (`reports.rs`), the others later (`later_events`; OnAfterDocumentReady also in `report_save::document_ready`).
 
 use crate::dispatch::BoundAt;
 use crate::report_save::Since;
@@ -17,43 +17,41 @@ use al_builtins::native::unsupported;
 use std::cell::{Cell, RefCell};
 
 /// An event of "Reporting Triggers", and the one ReportManagement raises from its own subscriber to it.
-struct RunEvent {
-    platform: &'static str,
-    forward: &'static str,
+pub(super) struct RunEvent {
+    pub(super) platform: &'static str,
+    pub(super) forward: &'static str,
 }
 
 const NAME: RunEvent = RunEvent {
     platform: "getprintername",
     forward: "onaftergetprintername",
 };
-const TRAY: RunEvent = RunEvent {
+pub(super) const TRAY: RunEvent = RunEvent {
     platform: "getpapertrayforreport",
     forward: "onaftergetpapertrayforreport",
 };
-
-const FILE_NAME: RunEvent = RunEvent {
+pub(super) const FILE_NAME: RunEvent = RunEvent {
     platform: "getfilename",
     forward: "ongetfilename",
+};
+pub(super) const SETUP: RunEvent = RunEvent {
+    platform: "setupprinters",
+    forward: "onaftersetupprinters",
+};
+pub(super) const DOWNLOAD: RunEvent = RunEvent {
+    platform: "ondocumentdownload",
+    forward: "onafterdocumentdownload",
 };
 
 /// The events a measured run raises.
 const RAISED: &[RunEvent] = &[NAME, TRAY];
 
-/// The events after [`RAISED`] that no run raises. A subscriber to the platform event refuses the run; one to the
-/// integration event refuses it while the test sees ReportManagement's subscriber too (without that, no cell measures the
-/// call, and the run goes on).
-const REFUSED: &[RunEvent] = &[
-    RunEvent {
-        platform: "setupprinters",
-        forward: "onaftersetupprinters",
-    },
-    RunEvent {
-        platform: "ondocumentdownload",
-        forward: "onafterdocumentdownload",
-    },
-];
+/// The events after [`RAISED`] that refuse a run where `later_events` does not serve them. A subscriber to the platform event
+/// refuses the run; one to the integration event refuses it while the test sees ReportManagement's subscriber too (else the
+/// run goes on in silence).
+const REFUSED: &[RunEvent] = &[SETUP, DOWNLOAD];
 
-/// The events that no run raises and that refuse nothing by themselves. Beside a subscriber to one of [`RAISED`] that the
+/// The events that refuse nothing by themselves where no run raises them. Beside a subscriber to one of [`RAISED`] that the
 /// test can see they do ([`Session::refuse_beside_unraised_events`]).
 const SILENT: &[RunEvent] = &[
     FILE_NAME,
@@ -81,10 +79,11 @@ pub(crate) struct RunFacts {
     pub(crate) page_shown: bool,
     /// The bindings after the measured events; `None` while the run raised none.
     raised_at: Cell<Option<BoundAt>>,
-    /// The subscriber to one of [`RAISED`] the test could see when the run raised them, as text for a refusal.
+    /// The subscriber to one of [`RAISED`] or to a later event the test could see when the run raised them, as text for a
+    /// refusal.
     seen: RefCell<Option<String>>,
-    /// The test sees a subscriber to a forward of one of [`RAISED`], and none that fills `seen`.
-    forward_only: Cell<bool>,
+    /// The run raised GetFilename.
+    pub(super) file_named: Cell<bool>,
 }
 
 impl RunFacts {
@@ -99,6 +98,14 @@ impl RunFacts {
     fn raised(&self) -> bool {
         self.raised_at.get().is_some()
     }
+
+    pub(super) fn events_end_at(&self, at: BoundAt) {
+        self.raised_at.set(Some(at));
+    }
+
+    pub(super) fn is_seen(&self) -> bool {
+        self.seen.borrow().is_some()
+    }
 }
 
 impl Session {
@@ -106,7 +113,7 @@ impl Session {
     /// request page shown (BC raises GetPrinterName before the page, corpus-pr3144:"Test Report Events"), Base Application's
     /// ReportManagement there, and no layout selected by "Report Layout Selection", "Custom Report Layout" or a held
     /// design-time selection. A Tenant Report Layout Selection row changes neither event, nor does a Printer Selection row.
-    fn printer_events_measured(&self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    pub(super) fn printer_events_measured(&self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         Ok(!run.facts.page_shown
             && matches!(schema.report().default_layout_kind.as_str(), "rdlc" | "word")
             && self.report_management_object().is_some()
@@ -115,55 +122,53 @@ impl Session {
     }
 
     /// The printer events before OnPreReport, where a caller checked the layout events: raised when measured, else a
-    /// subscriber the test can see refuses the run. One to a later event ([`REFUSED`]) refuses either way, and so does
-    /// one bound during the events ([`Session::refuse_bound_during`]).
+    /// subscriber the test can see refuses the run. One to a later event is called where `later_events` serves it; else it
+    /// refuses, and so does one bound during the events ([`Session::refuse_bound_during`]).
     pub(super) fn raise_printer_events(&mut self, run: &Run, schema: &Schema) -> Result<(), Signal> {
         let since = self.since(self.bound_at(), false);
         if !self.printer_events_measured(run, schema)? {
-            return self.refuse_run_events(schema, &[RAISED, REFUSED], since);
+            return self.refuse_run_events(schema, &[RAISED, REFUSED], &[], since);
         }
-        self.refuse_run_events(schema, &[REFUSED], since)?;
+        let served = self.served_later(run, schema, since)?;
+        self.refuse_run_events(schema, &[REFUSED], &served, since)?;
         for event in RAISED {
             let who = self.run_event_seen(schema, event, since)?;
             run.facts.seen.replace_with(|seen| seen.take().or(who));
         }
-        let forward = |s: &Self| {
-            RAISED.iter().any(|e| {
-                s.unraised_subscriber_since("reportmanagement", Some(e.forward), None, since.at)
-                    .is_some()
-            })
-        };
-        run.facts
-            .forward_only
-            .set(run.facts.seen.borrow().is_none() && forward(self));
+        let later = self.later_event_seen(schema, since)?;
+        run.facts.seen.replace_with(|seen| seen.take().or(later));
         self.raise_printer_name(schema)?;
         self.raise_paper_tray(schema)?;
+        self.raise_before_pre_report(run, schema, since)?;
         self.refuse_bound_during(run, schema, since)?;
-        run.facts.raised_at.set(Some(self.bound_at()));
+        run.facts.events_end_at(self.bound_at());
         Ok(())
     }
 
-    /// After the printer events the test saw raised, or saw a forward of: BC calls a subscriber bound during them for every
-    /// later event (corpus-pr3196:"Test PNT Forward"), and one this path does not raise refuses the run. SelectReportLayoutCode, HasCustomLayout
-    /// and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not called for them. `since`: before the events.
-    /// A run whose raise the test does not see goes on, and the later event stays silent.
-    fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
-        if self.bound_at() == since.at || run.facts.seen.borrow().is_none() && !run.facts.forward_only.get() {
+    /// After events of a run the test saw raised: BC calls a subscriber bound during them for every later event
+    /// (corpus-pr3196:"Test PNT Forward"), and one this path does not raise (`later_events`) refuses the run.
+    /// SelectReportLayoutCode, HasCustomLayout and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not
+    /// called for them. `since`: before the events. A run without a platform subscriber the test sees goes on, and such an
+    /// event stays silent.
+    pub(super) fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        if self.bound_at() == since.at || !run.facts.is_seen() {
             return Ok(());
         }
         let now = Since {
             at: self.bound_at(),
             ..since
         };
-        self.refuse_run_events(schema, &[REFUSED], now)?;
-        self.refuse_layout_event_subscribers(schema, "a run", BEFORE_THE_NAME, None, now)
+        let served = self.served_later(run, schema, now)?;
+        self.refuse_run_events(schema, &[REFUSED], &served, now)?;
+        let except = [BEFORE_THE_NAME, &served].concat();
+        self.refuse_layout_event_subscribers(schema, "a run", &except, None, now)
     }
 
     /// The error BC gives a run without a dataset row, after the data items and in place of OnPostReport: "The report
     /// couldn't be generated, because it was empty." Measured for Run, RunModal and Execute by number and for Run and RunModal
     /// of a variable, with an RDLC and a Word layout, one and several data items, with and without subscribers, and for a
-    /// PrintOnlyIfDetail item without a child row (corpus-pr3196:"Test PNT Forward"). Beside a subscriber to GetFilename,
-    /// which BC calls and this path does not, the run keeps ending without the error; so does a report without data items.
+    /// PrintOnlyIfDetail item without a child row (corpus-pr3196:"Test PNT Forward"). Beside a subscriber to GetFilename
+    /// that this run did not call, it keeps ending without the error; so does a report without data items.
     pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Result<Option<Signal>, Signal> {
         if run.dataset
             || run.wrote_row.get()
@@ -177,7 +182,7 @@ impl Session {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let named = self.unraised_subscriber_since(&reporting, Some(FILE_NAME.platform), own, at);
         let forward = self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at);
-        if named.is_some() || forward.is_some() {
+        if !run.facts.file_named.get() && (named.is_some() || forward.is_some()) {
             return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
@@ -226,21 +231,16 @@ impl Session {
         {
             return Ok(());
         }
-        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: event.platform,
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, args)?;
-        Ok(())
+        self.raise_reporting(event.platform, names, args)
     }
 
     /// The subscriber to `event` the test can see, as text for a refusal.
-    fn run_event_seen(&self, schema: &Schema, event: &RunEvent, since: Since) -> Result<Option<String>, Signal> {
+    pub(super) fn run_event_seen(
+        &self,
+        schema: &Schema,
+        event: &RunEvent,
+        since: Since,
+    ) -> Result<Option<String>, Signal> {
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let RunEvent { platform, forward } = event;
         // Nothing heard, ReportManagement's own included: the event cannot refuse the run, its forward neither.
@@ -258,9 +258,16 @@ impl Session {
             .map(|(_, sub)| format!("a subscriber to ReportManagement's {forward} ({sub})")))
     }
 
-    /// Refuses a run while a subscriber the test can see listens to one of `events`.
-    fn refuse_run_events(&self, schema: &Schema, events: &[&[RunEvent]], since: Since) -> Result<(), Signal> {
-        for event in events.iter().copied().flatten() {
+    /// Refuses a run while a subscriber the test can see listens to one of `events` that is not in `served`.
+    fn refuse_run_events(
+        &self,
+        schema: &Schema,
+        events: &[&[RunEvent]],
+        served: &[&str],
+        since: Since,
+    ) -> Result<(), Signal> {
+        let refused = |e: &&RunEvent| !served.contains(&e.platform);
+        for event in events.iter().copied().flatten().filter(refused) {
             if let Some(who) = self.run_event_seen(schema, event, since)? {
                 return self.refuse_run_with(schema, &who);
             }
@@ -275,31 +282,37 @@ impl Session {
         if self.bound_at() == since.at && !self.report_management_state_unmeasured(schema, since)? {
             return Ok(());
         }
-        self.refuse_run_layout_subscribers(schema, since)?;
+        self.refuse_run_layout_subscribers(run, schema, since)?;
+        let served = self.served_later(run, schema, since)?;
         let events: &[&[RunEvent]] = if run.facts.raised() {
             &[REFUSED]
         } else {
             &[RAISED, REFUSED]
         };
-        self.refuse_run_events(schema, events, since)
+        self.refuse_run_events(schema, events, &served, since)
     }
 
-    /// The end of a run that raised its printer events to a subscriber the test can see, where BC does something this runtime
-    /// leaves out in silence: an event of [`SILENT`] with a listener, or the "report was empty" error of a run without a row
-    /// (`empty`). `since`: from after the events.
+    /// The end of a run that raised its events to a subscriber the test can see, where BC does something this runtime leaves
+    /// out in silence: an event of [`SILENT`] with a listener, the "report was empty" error of a run without a row, or the
+    /// document events of a run that a Quit ended (`ran`, the answer of the run). `since`: from after the events.
     pub(super) fn refuse_beside_unraised_events(
         &self,
         run: &Run,
         schema: &Schema,
-        empty: bool,
-        ended_early: bool,
+        ran: &Result<bool, Signal>,
         since: Since,
     ) -> Result<(), Signal> {
         if !run.facts.raised() {
             return Ok(());
         }
-        let mut silent = empty;
+        let at_end = matches!(ran, Ok(true)) || ran.is_err() && run.items_done.get();
+        let ended_early = ran.is_err() && !run.past_pre_report.get();
+        let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events();
+        let mut silent = at_end && !run.wrote_row.get() || quit;
         for event in SILENT {
+            if event.platform == FILE_NAME.platform && run.facts.file_named.get() {
+                continue;
+            }
             silent = silent || self.run_event_seen(schema, event, since)?.is_some();
         }
         if !silent {
@@ -314,7 +327,7 @@ impl Session {
         if ended_early || !changed {
             return Ok(());
         }
-        self.refuse_run_events(schema, &[RAISED], since)
+        self.refuse_run_events(schema, &[RAISED], &[], since)
     }
 
     fn refuse_run_with<T>(&self, schema: &Schema, who: &str) -> Result<T, Signal> {

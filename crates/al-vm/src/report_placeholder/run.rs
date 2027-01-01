@@ -39,7 +39,7 @@ impl Session {
             return refused();
         }
         let at = self.bound_at();
-        self.refuse_run_layout_events(schema, at)?;
+        self.refuse_run_layout_events(run, schema, at)?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             return unsupported(format!(
@@ -125,9 +125,7 @@ impl Session {
                 // A run that ends normally asks for a subscriber bound on the way too.
                 self.refuse_rebound_run_events(run, schema, since)?;
             }
-            let at_end = matches!(ran, Ok(true)) || ran.is_err() && run.items_done.get();
-            let ended_early = ran.is_err() && !run.past_pre_report.get();
-            self.refuse_beside_unraised_events(run, schema, at_end && !run.wrote_row.get(), ended_early, since)?;
+            self.refuse_beside_unraised_events(run, schema, &ran, since)?;
         }
         if run.dataset {
             return ran;

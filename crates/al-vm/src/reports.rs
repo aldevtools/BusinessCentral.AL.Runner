@@ -2588,7 +2588,7 @@ impl Session {
 
     /// Raises `SetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])` with an empty dictionary when something
     /// subscribes to it. What the subscribers add is not read: a printer they add is refused.
-    fn raise_setup_printers(&mut self) -> Result<(), Signal> {
+    pub(crate) fn raise_setup_printers(&mut self) -> Result<(), Signal> {
         if !self
             .engine
             .events
@@ -2596,18 +2596,8 @@ impl Session {
         {
             return Ok(());
         }
-        let names = vec!["Printers".to_string()];
-        let printers = Value::Dictionary(Rc::default());
-        let mut args = vec![printers.clone()];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "setupprinters",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
+        let mut args = [Value::Dictionary(Rc::default())];
+        self.raise_reporting("setupprinters", &["Printers"], &mut args)?;
         if let Value::Dictionary(d) = &args[0] {
             if !d.borrow().is_empty() {
                 return unsupported(
