@@ -1321,8 +1321,8 @@ impl Session {
         Ok(true)
     }
 
-    /// The row nearest the blank Rec `rec`, in the order of the view: `Find('=><')`. `None`: the view has no row.
-    fn nearest_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
+    /// The row nearest `rec`, in the order of the view: `Find('=><')`. `None`: the view has no row.
+    pub(super) fn nearest_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
         self.find_row(rec, "=><")
     }
 

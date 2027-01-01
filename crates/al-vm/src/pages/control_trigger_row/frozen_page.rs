@@ -51,6 +51,14 @@ impl Session {
             self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
             return Ok(());
         }
+        let has_parts = !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty();
+        if has_parts
+            && let Some(stored) = self.stored_row(&rec)?
+            && let Some(h) = st.borrow_mut().changed_row.as_mut()
+            && (h.stored.as_ref()).is_some_and(|then| Self::same_but_unwritten_blobs(then, &stored))
+        {
+            h.moves_unmeasured |= !Self::same_but_unwritten_blobs(&stored, &rec.borrow().fields);
+        }
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, MODIFY, vec![]))?;
         if keep != Some(false) {
             self.reset_table_globals(&rec)?;
@@ -96,14 +104,17 @@ impl Session {
         recv: Option<&Value>,
         args: &[Value],
     ) -> Result<Option<Value>, Signal> {
-        if !(st.borrow().changed_row.as_ref()).is_some_and(|h| h.update_asked) {
+        let m = op.method();
+        let (asked, unmeasured) =
+            (st.borrow().changed_row.as_ref()).map_or((false, false), |h| (h.update_asked, h.moves_unmeasured));
+        // After such a save BC reads the row of a page with parts again, and how often is not measured: main's refusal stays.
+        if unmeasured && recv.is_none() && matches!(m, PageMethod::First | PageMethod::Last | PageMethod::Previous) {
+            return self.move_after_refused_save(st, m);
+        }
+        if !asked {
             return self.step_on_refused_row(st, op, recv, args);
         }
-        let m = op.method();
-        if matches!(
-            m,
-            PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup
-        ) {
+        if matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup) {
             self.read_frozen_row(st)?;
             return Ok(None);
         }
@@ -132,10 +143,15 @@ impl Session {
         if !temporary && now.is_none() && then.is_some() {
             return Ok(());
         }
+        // The row is gone: the page goes to the row after it.
+        if now.is_none()
+            && let Some(near) = self.nearest_row(&rec)?
+        {
+            rec.borrow_mut().fields = near.borrow().fields.clone();
+        }
         {
             let mut s = st.borrow_mut();
-            s.changed_row = None;
-            s.save_aborted = false;
+            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
             s.dirty = false;
             s.refresh.ask_by_update(false);
         }

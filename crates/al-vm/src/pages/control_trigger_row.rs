@@ -89,6 +89,8 @@ pub struct ChangedRow {
     page_saved: bool,
     /// On the frozen page: a CurrPage.Update waits for its read of the row.
     update_asked: bool,
+    /// On the frozen page: after the next step First, Last and Previous are not measured.
+    moves_unmeasured: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -228,6 +230,7 @@ impl Session {
             is_stored,
             page_saved: false,
             update_asked: false,
+            moves_unmeasured: false,
         }))
     }
 
