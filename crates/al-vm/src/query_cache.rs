@@ -554,7 +554,7 @@ fn calc_formulas<'a>(
         return None;
     }
     let plain = |v: &al_ir::CalcValue| match *v {
-        al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => true,
+        al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) | al_ir::CalcValue::QuotedFilter(_) => true,
         al_ir::CalcValue::Field(x) => !flow_field(row, x),
         al_ir::CalcValue::FieldFilter(x) => !flow_field(row, x),
         al_ir::CalcValue::UpperLimit(_) | al_ir::CalcValue::UpperLimitOfFilter(_) => false,
