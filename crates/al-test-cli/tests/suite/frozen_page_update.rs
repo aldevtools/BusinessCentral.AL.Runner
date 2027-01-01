@@ -7,7 +7,7 @@ use al_test_cli::report::Outcome;
 const SOURCE: &str = include_str!("frozen_page_update.al");
 
 /// The cells of corpus PR 3253, codeunit "LT FZS Tests": the name of the test, and the text BC ends it with.
-const MEASURED: [(&str, &str); 8] = [
+const MEASURED: [(&str, &str); 6] = [
     (
         "G_cA_U_N",
         "u tm2 v2d / gr2 gr3 gr4 gr2 gr1 N 2d / Y 3n3 / gr3 qc3 cl3 | 1n1 2d 3n3 4n4",
@@ -29,16 +29,22 @@ const MEASURED: [(&str, &str); 8] = [
         "u tm2 v2d / gr2 2d / N 2d / gr3 Y 3n3 / N 3n3 / N 3n3 / qc3 cl3 | 1n1 2d 3n3 4n4",
     ),
     ("I_cD_S_N", "u ir2 ti2 v2c / N 2c / | 1n1 2c 3n3 4n4"),
-    ("L_cA_U_OK", "u tm2 v2d / qc2 cl2 | 1n1 2d 3n3 4n4"),
-    ("L_cA_U_NEW", "u tm2 v2d / 2d / N 2d / qc2 cl2 | 1n1 2d 3n3 4n4"),
 ];
 
-/// Rows in an order no cell has: a database table in another key, ascending and descending, and a temporary one in the
-/// primary key descending. The texts are what main answers.
-const UNMEASURED_ORDER: [(&str, &str); 3] = [
+/// Pages that do not freeze (`freeze_measured`); the texts are what main answers. D, E and F: rows in an order no cell has, a
+/// database table in another key, ascending and descending, and a temporary one in the primary key descending. L, a List
+/// without OnAfterGetRecord, and D_Z, a database List: the cells of corpus PR 3253 are not served, because the test can turn
+/// the order of such a page before or after its Update, which no cell has or the page does not build.
+const KEEPS_MAIN: [(&str, &str); 6] = [
     ("D_U_N", "u gr2 / N 2n2 / qc | 1n1 2n2 3c 4n4"),
     ("E_U_N", "u gr3 / N 3n3 / qc | 1n1 2c 3n3 4n4"),
     ("F_U_N", "u gr2 / N 2n2 / qc | 1n1 2n2 3c 4n4"),
+    ("L_cA_U_OK", "u v3d / qc3 cl3 | 1n1 2c 3n3 4n4"),
+    ("L_cA_U_NEW", "u v3d / 0 / N 0 / qc0 cl0 | 1n1 2c 3n3 4n4"),
+    (
+        "D_Z_U_N",
+        "/ gr4 gr3 gr2 gr1 gr4 4n4 / u v4d gr4 / N 4n4 / qc4 cl4 | 1n1 2c 3n3 4n4",
+    ),
 ];
 
 #[test]
@@ -51,7 +57,7 @@ fn an_update_on_a_frozen_page_reads_as_measured_and_keeps_mains_answer_beside() 
             .unwrap_or_else(|| panic!("{name}: {out:?}"));
         (outcome, marks.contains(&Assumption::PageKeepsRowOfControlTrigger))
     };
-    for (cells, flagged) in [(&MEASURED[..], true), (&UNMEASURED_ORDER[..], false)] {
+    for (cells, flagged) in [(&MEASURED[..], true), (&KEEPS_MAIN[..], false)] {
         for (name, expected) in cells {
             let (outcome, held) = of(name);
             let Outcome::Fail(text) = outcome else {
@@ -61,15 +67,6 @@ fn an_update_on_a_frozen_page_reads_as_measured_and_keeps_mains_answer_beside() 
             assert_eq!(held, flagged, "{name}");
         }
     }
-    // Ascending turns a database list before its Update: BC reads in the turned order, which is not built, so the page
-    // answers as main does (corpus PR 3253, codeunit "LT FZU Tests", D_Z_U_N). The refused move before it keeps the id.
-    let (outcome, held) = of("D_Z_U_N");
-    let text = format!("{outcome:?}");
-    assert!(
-        text.contains("OBS</ gr4 gr3 gr2 gr1 gr4 4n4 / u v4d gr4 / N 4n4 / qc4 cl4 | 1n1 2c 3n3 4n4>"),
-        "{text}"
-    );
-    assert!(held);
     // Only an extension has OnAfterGetRecord: no cell has an action after the row is gone, so main's refusal stays.
     let (outcome, _) = of("H_DU_GO");
     let text = format!("{outcome:?}");

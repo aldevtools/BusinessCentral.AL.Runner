@@ -840,7 +840,10 @@ fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused(
     for page_type in ["List", "Card"] {
         let reads = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "")
             .replace("'ASSIGN': Rec.Status := 'x';", "'ASSIGN': Rec.Status += 'x';");
-        let page = reads.replace("trigger OnAfterGetRecord() begin end;", "");
+        // Without OnAfterGetRecord and without CurrPage.SaveRecord, as the pages of the cells (`freeze_measured`).
+        let page = reads
+            .replace("trigger OnAfterGetRecord() begin end;", "")
+            .replace("CurrPage.SaveRecord();", "");
         for (page, mode, steps, expected) in [
             (&page, "MODIFY", "DD NEXT TOASSIGN DD NEXT SHOW CLOSE", "No No 1:xx / "),
             (
