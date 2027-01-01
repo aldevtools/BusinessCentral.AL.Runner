@@ -21,7 +21,7 @@ use super::Rec;
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::sqltime::{BadKind, BadValue, InsertEvidence};
-use crate::state::WriteOfAl;
+use crate::state::{ImmediateErrors, WriteOfAl};
 
 /// What a failed Insert and a failed Modify put back on the buffer: its row version and the stamped fields.
 pub(super) type Stamps = (Option<(usize, Value)>, crate::hostvalues::Replaced);
@@ -201,7 +201,10 @@ impl Session {
     /// The facts every measured write shares: a database record that is not a CRM table's, outside the page client.
     fn sql_range_write_measured(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
-        matches!((r.temporary, r.crm, self.tx.immediate_errors), (false, false, false))
+        matches!(
+            (r.temporary, r.crm, self.tx.immediate_errors),
+            (false, false, ImmediateErrors::No)
+        )
     }
 
     /// An Insert of a value its SQL column cannot hold.

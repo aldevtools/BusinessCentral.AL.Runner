@@ -18,9 +18,11 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod caption_set;
+pub mod client_arrival;
 mod close;
 mod closed;
 mod control_onvalidate;
+mod editable_left;
 mod list_view;
 mod lookup_left;
 mod marked_action;
@@ -37,8 +39,9 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
+pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, RowGoneBy, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
+pub use editable_left::{EditableLeft, LeftValue};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -210,7 +213,7 @@ pub struct MovedRecOpen {
     /// names it.
     pub changes: u64,
     /// Rec's view: filters, key, order and MarkedOnly.
-    pub view: RecordState,
+    pub view: std::rc::Rc<RecordState>,
     /// The row is the first of the view: the mark lasts through the calls the cells made on row 1 alone
     /// (`moved_rec_actions.rs` `moved_rec_unmark_row_one`).
     pub row_one: bool,
@@ -247,7 +250,7 @@ pub enum CodeInsertedSave {
 /// (`code_inserted_coded.rs`) the code may write other tables, so `rows` holds every stored row of the page's table instead.
 #[derive(Debug, Clone)]
 pub struct SavedView {
-    pub rec: RecordState,
+    pub rec: std::rc::Rc<RecordState>,
     pub writes: (i64, u64),
     pub rows: Option<Vec<Vec<Value>>>,
     /// The save ran code that is not a pinned page's under the effect gate of `code_inserted_extra.rs`: between the save and
@@ -411,6 +414,8 @@ pub struct ValidateStart {
     pub filters: Vec<al_builtins::filter::FieldFilter>,
     /// The field values of the page's record when the OnValidate began (`refresh_new_line.rs` `get_record_free_cell`).
     pub fields: Vec<Value>,
+    /// The page's `saves_asked` when the OnValidate began.
+    pub saves_asked: u32,
     /// A save in the OnValidate moved a List from its new-row line onto the row page code found, in the cells of
     /// `refresh_new_line.rs` `found_row_cell`: the refresh reads the view as from that line (`validate_refresh_offers_line`).
     pub left_new_line: bool,
@@ -426,6 +431,7 @@ impl ValidateStart {
         Self {
             filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
+            saves_asked: 0,
             left_new_line: false,
             ran: None,
         }
@@ -442,6 +448,20 @@ pub enum MainClose {
     Read,
     /// Refused a moved Rec on a page without both row triggers.
     Refused,
+}
+
+/// How the action ran whose effects a page settles, for the close a deleted row forces (`pages/forced_close_events.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActionRoute {
+    /// No settling action, or one the close is not measured after.
+    #[default]
+    Other,
+    /// The page's OnAction.
+    OnAction,
+    /// The OnAction of a page over the database that left another row in Rec than the page showed.
+    OnActionOtherRow,
+    /// A RunObject codeunit with TableNo, which got the page's record and left it on the same row.
+    PassedRec,
 }
 
 /// The test client's state for one page (ADR-012). Fields grow with the
@@ -470,6 +490,12 @@ pub struct PageState {
     /// The save of a changed row failed on a page whose ModifyAllowed is false (`SaveAbort`): the change stays shown, nothing is
     /// stored and a Next no longer moves (corpus:"LT Y80 Modify Denied Tests" Y80_MD_List_Set_Next_Next).
     pub save_aborted: bool,
+    /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
+    /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
+    pub save_failed_beside_action: bool,
+    /// A TestField error ended the save before an action of this page: its later actions do not run (`dirty_step.rs`
+    /// `hold_save_error`), until a SetValue.
+    pub test_field_holds_actions: bool,
     /// `Visible` of each control as it was when the page opened (the property is frozen then,
     /// corpus:"TPCL Tests"/AfterTheGlobalChanges_TheControlsOwnVisibleIsUnchanged).
     pub frozen_visible: Vec<bool>,
@@ -507,7 +533,7 @@ pub struct PageState {
     /// fetch that ran it: (control index, value); a read of the control takes it (`format_procedure.rs`).
     pub field_format_texts: Vec<(usize, Value)>,
     /// A TestPage GoToRecord is moving the page (`format_procedure.rs`).
-    pub format_procedure_goto: bool,
+    pub goto_record_moving: bool,
     /// Where a page whose open ran an AutoFormatExpression procedure stands in the probe's steps (`format_procedure.rs`).
     pub format_procedure_step: FormatProcedureStep,
     /// The open ran the CaptionClass expressions of the source table's fields with an empty record (`field_captions`).
@@ -554,9 +580,18 @@ pub struct PageState {
     /// The test moved on this page or called New() since it opened: a filter after that is unmeasured there
     /// (`listpart_own_caption.rs` `note_new_line_call`).
     pub moved_since_open: bool,
+    /// How the client came to its row (`pages/client_row.rs`).
+    pub client_arrival: client_arrival::ClientArrival,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
+    /// A part without a source table or record triggers has been visible at the open or at an action start
+    /// (`provider_hidden.rs`), also when `seen_visible` was lowered since.
+    pub shown_since_open: bool,
+    /// This part read its rows at a host move that left its link as it was (`goto_record_same_link.rs`).
+    pub read_at_unchanged_link: bool,
+    /// The host's key when this part was last synced to its link.
+    pub host_key_read: Option<Vec<Value>>,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
     /// The body of the action running on the host turned this part of the journal shape visible: the database store's change
@@ -605,6 +640,9 @@ pub struct PageState {
     /// The page opens on the row its OnOpenPage left Rec on, not the first of the view: a list's open read also reads the
     /// rows above it (see `read_rows_above_the_moved_rec`).
     pub open_reads_above: bool,
+    /// The stored row an open left Rec on, on a page of `temp_list_opens_from_rec` (`note_temp_list_open`); taken by the
+    /// open read.
+    pub temp_list_open_row: Option<Vec<Value>>,
     /// The list opened on the row its OnOpenPage left Rec on (see `open_on_rec_moved_by_onopenpage`).
     pub opened_on_moved_rec: bool,
     /// The client read the rows around the cursor row again after a move onto a deleted row (`moved_onto_deleted`): Previous
@@ -674,8 +712,12 @@ pub struct PageState {
     /// The static `Page.Run(Id, Rec)` or `Page.RunModal(Id, Rec)` of AL code runs this page with a record and no field number
     /// (`PageState::static_run`).
     pub static_run_record_only: bool,
+    /// AL code's static run named this page by number (`Page::X`), not by its qualified name.
+    pub static_run_by_id: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// What OnInit and the opens before this one left for the OK of a lookup run (`lookup_ok_assigned.rs`).
+    pub editable_left: EditableLeft,
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
@@ -700,6 +742,8 @@ pub struct PageState {
     /// A lookup page handed the related row a field holds opens on it as a list opens on a row its OnOpenPage left Rec on
     /// (`lookup_start.rs`).
     pub lookup_held_row: bool,
+    /// The filters a variable control's lookup page has to hold after each of its triggers (`relation_lookup_variable.rs`).
+    pub lookup_filters: Option<(String, Option<String>)>,
     /// Set by the opener for the page's next open: while OnOpenPage runs, Rec's buffer is not pinned and a use that reads it
     /// refuses with this reason (`RecordState::unpinned_buffer`; a page an action opens through `RunPageLink`).
     pub open_rec_unpinned: Option<&'static str>,
@@ -707,6 +751,14 @@ pub struct PageState {
     pub run_page_link_opened: bool,
     /// Its OnOpenPage moved Rec to a linked row with a FindFirst or FindLast that found one.
     pub run_page_link_open_moved: bool,
+    /// The filters Rec had before OnOpenPage, when a measured action with `RunPageMode = Create` opened the page
+    /// (`runobject/create_onto_view.rs` `measured`); every open clears it.
+    pub create_action_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
+    /// Set by the opener for the page's next open: such an action.
+    pub open_create_measured: bool,
+    /// Set by the opener for the page's next open: an action whose OnOpenPage reads of Rec the corpus measured
+    /// (`runobject/create_onto_view.rs` `open_reads_measured`).
+    pub open_reads_measured: bool,
     /// Set by the opener for the page's next open: the values an action's `RunPageLink` fills into Rec before OnOpenPage
     /// (field position, value), with the link's filters (`RecordState::run_page_link`). `None`: the link fills nothing pinned.
     pub open_rec_fill: Option<RunPageLinkFill>,
@@ -777,8 +829,13 @@ pub struct PageState {
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
     /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
     pub set_value_held: bool,
+    /// With `set_value_held`: one of those SetValue changed the row, also when a later one set it back
+    /// (`part_call_stores_pending.rs` `holds_stored_values`).
+    pub set_value_changed: bool,
     /// While the row is dirty: a SetValue changed a value of Rec since the row was read (`Session::note_set_value`).
     pub set_value_changed_rec: bool,
+    /// While the row is dirty: an expression control's SetValue inserted it, so the next save modifies it (`expr_set_value.rs`).
+    pub(crate) inserted_row_unsaved: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
@@ -792,6 +849,9 @@ pub struct PageState {
     /// The call depth (`Session::frames`) at which the client's save of this page's row last failed, cleared before each step
     /// the client saves for: tells the save before a step from a save the step's own code made.
     pub save_failure_depth: Option<usize>,
+    /// The call depth of the client's save before an action whose every error is held (`dirty_step.rs` `saves_before_action`);
+    /// set only while that save can run.
+    pub save_before_action_depth: Option<usize>,
     /// The client's save of this page's row before a step failed (pages/actions/Y45SaveBeforeAction.al:1808
     /// Card_ModifyError_Action_PageState): the page keeps the edit and one validation error; see `pages/dirty_step.rs`.
     pub save_failed: bool,
@@ -874,6 +934,10 @@ pub struct PageState {
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
+    /// A part's: the host value its one `field()` link entry was last built from (`goto_record_same_link.rs`).
+    pub link_host_value: Option<Value>,
+    /// A part's: its table's stamp and the rollbacks so far when its link last made it read (`goto_record_same_link.rs`).
+    pub link_read_stamp: Option<(u64, u64)>,
     /// A SetValue on a control of this page is running its validation (CurrPage.SaveRecord inside it keeps xRec).
     pub validating_control: bool,
     /// Rec before the control was typed whose validation runs now (`pages/part_insert_xrec.rs`).
@@ -913,6 +977,8 @@ pub struct PageState {
     /// While an action runs: the view of the page's record (filters, key and its ad-hoc fields, Ascending) as it was before
     /// the action, so the refresh inside the action can tell the view changed (al-runner issue 6381).
     pub view_before_action: Option<ActionView>,
+    /// While an action runs: the end of the write log before the action (`temp_sheet_parts.rs` `action_stored_part_rows`).
+    pub log_before_action: Option<crate::state::WriteLogMark>,
     /// An action runs on a list whose Rec had MarkedOnly on: a refresh after it that finds MarkedOnly off holds the rows it read.
     pub unmarking_action: bool,
     /// A marking OnDrillDown with CurrPage.Update(false) left Rec on another row of a list without row triggers, with a part, in a
@@ -934,11 +1000,15 @@ pub struct PageState {
     pub part_kept_view: PartKeptView,
     /// What a part without a source table shows after its host moved (`part_shown_vars.rs`).
     pub shown_vars: crate::pages::part_shown_vars::ShownVars,
+    pub hidden_ask: crate::pages::hidden_part_update::HiddenAsk,
     /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
     /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
     pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// When the part last read its rows after a host control's OnValidate: its store change counter, and whether it stood
+    /// below the first row, and how many calls the test had made on the host.
+    pub reread_at_changes: Option<(u64, bool, usize)>,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,
@@ -956,6 +1026,9 @@ pub struct PageState {
     /// The action that set `empty_list_row_behind` did what the one-row pin's action did (`empty_list_one_row.rs`,
     /// `Session::one_row_action_pinned`); set and taken with that flag.
     pub empty_list_action_pinned: bool,
+    /// The new-row line a header control's filter left the page on (`filter_new_line.rs`); every landing on a new-row line
+    /// clears it (`land_on_new_line_staged`).
+    pub filter_line: Option<crate::pages::filter_new_line::FilterLine>,
     /// An action put a list that showed stored rows on a row the client did not hold before it (an insert through Rec): what a
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
@@ -1070,6 +1143,14 @@ pub struct PageState {
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
+    /// The close a deleted row forced on this page was refused, and the page then showed these values (and whether their row
+    /// was stored): a later close that is refused while the page still shows them is served, also after another action
+    /// (`pages/forced_close_events.rs`).
+    pub forced_close_vetoed: Option<(Vec<Value>, bool)>,
+    /// The action whose effects the page settles now (`settle_on_route`).
+    pub action_route: ActionRoute,
+    /// That veto came in the running action: the read of the page that follows an action is not made again.
+    pub forced_close_vetoed_in_action: bool,
     /// The blank line of a top-level list took key filter values (a journal filtered to one template and batch, open on no row or
     /// after its only row went): its first line is numbered 10000 by AutoSplitKey, not 20000 (misc/lt-probes-needed-7/
     /// corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.INSR(T1/B1/10000,typed)`).
@@ -1077,6 +1158,10 @@ pub struct PageState {
     /// The parts read their rows for a host row a GoToKey walked past (pages/parts/QjPartPropagation.al:1183):
     /// on the target row they read again even when the host stayed on it.
     pub walk_synced_parts: bool,
+    /// The FactBoxes of this temporary Worksheet read at a moment where one without a row reads a blank record
+    /// (`temp_sheet_parts.rs`): on while the page opens over an empty table and while a First or Next moves it
+    /// (`sheet_blank_landing`); a GoToKey sets it (`sheet_walk_measured`) and the next GoToKey clears it as it starts.
+    pub sheet_walk: bool,
     /// xRec of a part that shows no row as it landed on its blank line: OnNewRecord sees it again on the part's Last() and New()
     /// (pages/parts/QjPartPropagation.al:1346 QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
     /// for the host row before).
@@ -1098,6 +1183,14 @@ pub struct PageState {
     pub opened_in_test_method: u32,
     /// Since the page opened, each `CurrPage.Update` its code asked (`part_find_again_at_open.rs`).
     pub updates_asked: u32,
+    /// A sourceless part's Update served beside row triggers (`no_source_part_row_triggers.rs`).
+    pub row_trigger_ask: bool,
+    /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
+    pub saves_asked: u32,
+    /// The header refill of the OnValidate running now, when the page stood in a measured shape before it (`header_refill.rs`).
+    pub header_refill: Option<crate::pages::header_refill::HeaderRefill>,
+    /// The client's place on this part after a host action moved `Rec` and replaced no filter (`client_part_filters.rs`).
+    pub client_place: Option<crate::pages::client_part_filters::ClientPlace>,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
     pub asked_before_first_read: bool,
     /// The session opened this page's object before this open, noted as its parts are about to read.
@@ -1221,6 +1314,12 @@ pub struct PageState {
     /// `New()` started its line below a row `CurrPage.Update(true)` in page code saved in the call before (`saved_by_update`), the
     /// shape corpus:"PNL New Row Then Move"/TypeOneRowThenNewList pins (al-vm pages/leave_new_line.rs).
     pub after_new_by_update: bool,
+    /// OnNewRecord or an OnNewRecordEvent subscriber changed a field value of the line `New()` started (`save_blank_line_update_true`).
+    pub new_record_changed_line: bool,
+    /// OnAfterGetCurrRecord on this blank new line called `CurrPage.Update(true)` (`part_new_row_update.rs`).
+    pub blank_line_update_true: bool,
+    /// `CurrPage.Update(false)` left this typed new line of a part on a Card host unstored (`refuse_call_beside_kept_line`).
+    pub update_kept_line: bool,
     /// OnInit/OnOpenPage are running, and `CurrPage.Editable(false)` has been called in them.
     pub opening: bool,
     pub editable_off: bool,
@@ -1257,6 +1356,8 @@ pub struct PageState {
     /// when xRec is a blank row with the single-value key filters (the part link) on it (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue
     /// `L.AGCR(D1/10000|d1 l1 x=D1/0)`, `U.AGCR(D1/10000 x=/0)`).
     pub agcr_xrec: Option<Vec<Value>>,
+    /// The xRec OnAfterGetCurrRecord saw when it ran last on a stored row, as `agcr_xrec` held it (`part_new_row_others.rs`).
+    pub agcr_saw_xrec: Option<Vec<Value>>,
     /// The row Rec stood on when OnAfterGetCurrRecord last started on a stored row (`marked_view_changed_by_move`).
     pub agcr_started: Option<Vec<Value>>,
     /// OnAfterGetCurrRecord ran last on a row that is not stored (a new row): the next one on a stored row sees the xRec the
@@ -1268,10 +1369,25 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A Provider part was filled, and its first fill passed no row: a later fill that passes none is another shape
+    /// (`provider_update_reread.rs` `show_row_inserted_without_update`).
+    pub provider_filled: bool,
+    pub provider_empty_since_open: bool,
+    /// A Provider part whose read after its `CurrPage.Update` found no row (`provider_update_reread.rs`).
+    pub update_reread_no_row: bool,
+    /// A linked part that shows no row finds its first row with OnFindRecord(`-`) as it fills again.
+    pub find_first_after_no_row: bool,
+    /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
+    /// the link sets it again.
+    pub link_names_no_row: bool,
+    /// A linked part whose AL code ran without its link since it opened (`link_without_provider_row`).
+    pub ran_without_provider_row: std::cell::Cell<bool>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
     /// A part: AL code took its page (`CurrPage.<part>.Page`) since its host opened (`open/load_lines_which.rs`).
     pub part_reached_by_code: bool,
+    /// A part: how often AL code took its page since its host opened (`part_reread_after_host_rebuild.rs`).
+    pub code_reaches: usize,
     /// What the test did on this page before `New()` (`new_row_focus.rs`).
     pub before_new: super::new_row_focus::BeforeNew,
     /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
@@ -1280,6 +1396,8 @@ pub struct PageState {
     pub typed_new_row: super::new_row_focus::TypedRow,
     /// The control the SetValue that inserted that row typed into.
     pub typed_new_control: Option<usize>,
+    /// What the test typed since its last move, `New()` or action (`expr_set_value.rs`).
+    pub typed_since: super::expr_set_value::TypedSince,
     /// The focus has since moved to another control outside the key, where main inserts that row too.
     pub typed_row_inserted_on_main: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
@@ -1307,13 +1425,15 @@ pub struct PageState {
     /// A new host whose insert, tried by the first Visible() or Editable() of a part, failed and was swallowed (pages/parts/
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
-    /// The save of this host's edit that the first call on a part without a link made failed and was swallowed
-    /// (`part_save_swallowed.rs` `swallow_part_call_save`): which failure it was, and what the test did since.
-    pub part_save_swallowed: Option<PartSaveSwallowed>,
-    /// The save of this host's edit that the first call on a part makes is running
-    /// (`part_call_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
-    /// (`draft.rs`).
-    pub part_call_saving: bool,
+    /// The save that the first call on a part of this host made failed and was swallowed (`part_save_swallowed.rs`
+    /// `swallow_part_call_save`).
+    pub part_save_swallowed: Option<SwallowedSave>,
+    /// The control that had the focus when a call on a part stored this page's row, until the test types elsewhere: an edit in
+    /// that same control is held until Close (`part_call_stores_pending.rs` `held_until_close`).
+    pub saved_by_part_call: Option<SavedAtPartCall>,
+    /// The save of this page's row that the first call on a part makes is running (`part_call_stores_pending.rs`). For a host's
+    /// edit, a DB:RecordNotFound of its triggers, with the row still stored, is their own error (`draft.rs`).
+    pub part_call_saving: Option<SavesAtPartCall>,
     /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
     /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
     pub new_row_stored_by_part_access: bool,
@@ -1362,6 +1482,13 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
+    /// The trap caught the `Run()` of a Page variable in lookup mode (`catch_by_trap`).
+    pub trapped_lookup: bool,
+    /// The values of the record the page was given when it opened, by any route (`given_row_at_close.rs`).
+    pub given_record: Option<al_builtins::record_fields::Fields>,
+    /// What ran on the Page variable before this run that the cells of a denied open do not cover. RunModal: the variable had
+    /// an instance or ran before. A Run a Trap() takes: code of the page left values in its Rec.
+    pub unmeasured_before_run: bool,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
@@ -1464,6 +1591,8 @@ pub struct PageState {
     pub control_failed_as_measured: bool,
     /// The page control's own OnValidate while it runs (`code_inserted_new_line.rs` `run_control_onvalidate`).
     pub control_onvalidate: Option<ControlOnValidate>,
+    /// What the triggers of control validations left behind since the page opened.
+    pub validation_left: crate::pages::validation_left::ValidationLeft,
     /// `CurrPage.SaveRecord()` saved the row page code found from the new-row line through assumption
     /// `new-line-saverecord-found-row` in the running test call; taken when that call ends (`refresh_new_line.rs`).
     pub found_row_save_assumed: bool,
@@ -1503,6 +1632,8 @@ pub struct PageState {
     pub shown_current: bool,
     /// The kinds of unpinned events since that refresh (bits of al-vm `pages/shown.rs`).
     pub shown_doubts: u16,
+    /// A `TestPage.Next` alone, or the `Previous` after it (`expr_set_value.rs`).
+    pub next_mark: super::expr_set_value::NextMark,
     /// The first call since that refresh after which a read of an expression it does not keep is refused.
     pub shown_doubt_call: Option<&'static str>,
     /// The page was run by code and caught by `TestPage.Trap()`, not opened by the test (OpenView, OpenEdit, OpenNew).
@@ -1877,6 +2008,7 @@ impl PageState {
         self.test_calls_overflow = false;
         self.unmeasured_new_line_call = false;
         self.moved_since_open = false;
+        self.client_arrival = Default::default();
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
         self.hand_on_invokes = 0;
@@ -1899,6 +2031,7 @@ impl PageState {
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();
         self.fields_typed_over = None;
+        self.validation_left = Default::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
@@ -1918,8 +2051,10 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.filter_reading = Default::default();
+        self.keep_editable_left();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
+        self.close.refusal_if_query_raises = None;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;
@@ -1981,23 +2116,32 @@ pub enum OpenEditable {
     Unset,
     /// One assignment, in OnOpenPage, of this value.
     InOpenPage(bool),
-    /// An assignment in OnInit, or more than one.
+    /// At most one assignment in OnInit, then any number in OnOpenPage: the OnInit value and the last OnOpenPage one.
+    Assigned { init: Option<bool>, open: Option<bool> },
+    /// More than one assignment in OnInit.
     Other,
 }
 
 impl OpenEditable {
     /// Page code assigns `on` while the page opens.
     pub(crate) fn assigned(self, on: bool) -> Self {
+        let open = Some(on);
         match self {
             OpenEditable::Unset => OpenEditable::InOpenPage(on),
-            _ => OpenEditable::Other,
+            OpenEditable::InOpenPage(_) => OpenEditable::Assigned { init: None, open },
+            OpenEditable::Assigned { init, .. } => OpenEditable::Assigned { init, open },
+            OpenEditable::Other => OpenEditable::Other,
         }
     }
 
-    /// OnInit has run: an assignment made in it is `Other`.
+    /// OnInit has run: what was assigned so far was assigned in it.
     pub(crate) fn after_init(self) -> Self {
         match self {
             OpenEditable::Unset => OpenEditable::Unset,
+            OpenEditable::InOpenPage(on) => OpenEditable::Assigned {
+                init: Some(on),
+                open: None,
+            },
             _ => OpenEditable::Other,
         }
     }
@@ -2193,32 +2337,32 @@ pub enum LiteralClassesAtOpen {
     Resolved { revision: u64 },
 }
 
-/// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),
-/// as the host table's pin names it (`part_call_save_pins.rs`): the cells of corpus PR 2213 measure different later calls
-/// for each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SwallowedSave {
-    /// `Error('literal')` alone after the log in OnModify ("LT NTC Fail Host"): the "LT NTC Fail Tests" cells measure the
-    /// host's moves, a SetValue of the typed control and a second call on the part after it.
-    PlainError,
-    /// The same, the typed field declaring an OnValidate that logs ("LT NTC Fail Validated Host"): a SetValue of the typed
-    /// control raises TestValidation (Fail_*_ThenTypedValidated).
-    ValidatedError,
-    /// The other measured failures: only reads of the host's fields and Close are measured.
-    Other,
-    /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
-    TestField,
+/// Whose row the save at the first call on a part stores (`PageState::part_call_saving`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavesAtPartCall {
+    Host,
+    Part,
 }
 
-/// A swallowed save of a part call (`PageState::part_save_swallowed`).
-#[derive(Clone, Debug)]
-pub struct PartSaveSwallowed {
-    pub kind: SwallowedSave,
-    /// The host control the test typed before the call (every Fail_* cell types the Name field).
-    pub typed: usize,
-    /// The record the swallow restored, and the database writes made until then.
-    pub record: Rc<[Value]>,
-    pub writes: (i64, u64),
-    /// The test typed again after the swallow.
-    pub typed_since: bool,
+/// The row a call on a part stored (`PageState::saved_by_part_call`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SavedAtPartCall {
+    /// The control that had the focus.
+    pub control: usize,
+    /// The row was new: the call inserted it.
+    pub inserted: bool,
+}
+
+/// The failure of the save that the first call on a part made, which BC swallowed (`part_save_swallowed.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SwallowedSave {
+    /// Any error but a TestField one: the page and its parts store nothing any more. `part`: the control of the part whose row
+    /// failed, `None` for the host's. `filter_set`: the test set a filter on the host since.
+    Error {
+        text: Rc<str>,
+        part: Option<usize>,
+        filter_set: bool,
+    },
+    /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
+    TestField,
 }

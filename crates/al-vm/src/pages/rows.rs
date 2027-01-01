@@ -346,6 +346,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        st.borrow_mut().close.row_read();
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -444,7 +445,7 @@ impl Session {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
+        st.borrow_mut().window.forget_eof();
         st.borrow_mut().window.whole = false;
         st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;
@@ -492,14 +493,19 @@ impl Session {
                 shown: rec.borrow().fields.to_vec(),
             });
             if i + 1 == load_size() {
-                self.note_end_at_full_open(st)?;
+                self.note_end_at_full_open(st, &keys[i].stored)?;
                 break;
             }
             if !self.nav_next(st, 1)? {
                 end_reached = true;
+                st.borrow_mut().window.note_short_fill();
                 break;
             }
             walked += 1;
+        }
+        if opening && self.temp_list_open_read(st, &start) {
+            st.borrow_mut().open_reads_above = false;
+            return self.fill_temp_list_from_rec(st, keys, end_reached);
         }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
@@ -637,14 +643,7 @@ impl Session {
                 let mut above = Vec::new();
                 let mut top_unread = false;
                 while self.nav_next(st, -1)? {
-                    let key = self.row_key(&rec)?;
-                    let stored = rec.borrow().fields.to_vec();
-                    self.populate_current(st)?;
-                    above.push(crate::pages::WindowRow {
-                        key,
-                        stored,
-                        shown: rec.borrow().fields.to_vec(),
-                    });
+                    above.push(self.read_row_held(st, &rec)?);
                     if is_a_load(above.len()) {
                         top_unread = true;
                         break;
@@ -739,6 +738,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !self.get_record_only_filter_refill(st, opening)?
             && !st.borrow().part_row_read_deferred
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -808,7 +808,7 @@ impl Session {
         if rec.borrow().ascending {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
     }
@@ -918,7 +918,8 @@ impl Session {
     /// FindList_Descending_25Rows `desc25_first` = `R21;N(-1);R22;...;R25;N(-1);F(=);R25;C`). When there is no row above, the top
     /// row is read once more before `=` (:404 PW_FindList_Descending_21Rows `desc21_first` = `R21;N(-1);R21;F(=);R21;C`). A second
     /// full block is refused. A part that read a full load upward from its row (`RowBlock::above_unread`) does the same, over
-    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F); without OnFindRecord the top
+    /// every row above (corpus-pr2705:"LT PRV Part Reads Cells Tests"/H2_LfT_25RowsHidden_L_V_F, H2_LfT_21RowsHidden_L_V_F),
+    /// also over more than one load (corpus-pr2705:"LT PRW Long List Tests"/Long_LfT_41RowsHidden_L_V_F, Long_LfT_81RowsHidden_L_V_F `R61;...;R1;N(-1);F(=);R1;C1`); without OnFindRecord the top
     /// row with none above is read once less (H2_LfP_21RowsHidden_L_V_F `R1;R1;C1`).
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
@@ -1006,7 +1007,7 @@ impl Session {
     /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
     /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
     pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
@@ -1028,7 +1029,7 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
@@ -1155,6 +1156,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
+        st.borrow_mut().window.note_later_load(is_a_load(new_rows));
         Ok((is_a_load(new_rows), last_key))
     }
 
@@ -1162,7 +1164,6 @@ impl Session {
     /// does (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt).
     /// The cursor is on the last row of the view and stays there.
     pub(super) fn reread_last_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
         let n = st.borrow().window.len();
         if n >= 2 {
             if !self.nav_next(st, -1)? {
@@ -1172,7 +1173,6 @@ impl Session {
             self.nav_next(st, 1)?;
         }
         self.populate_current(st)?;
-        let _ = rec;
         st.borrow_mut().window.eof = true;
         Ok(())
     }
@@ -1334,7 +1334,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }
@@ -1547,6 +1547,9 @@ impl Session {
         }
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
+        }
+        if let Some(moved) = self.get_record_only_move(st, how)? {
+            return Ok(Some(moved));
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
@@ -1949,6 +1952,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if let Some(answer) = self.filter_line_move(st, how)? {
+            return Ok(answer);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2033,6 +2039,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {
@@ -2041,6 +2050,19 @@ impl Session {
             }
         }
         Ok(landed)
+    }
+
+    /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
+    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let wanted = self.table(&rec)?.keys[0].len();
+        if given != wanted && (st.borrow().host.is_some() || given > wanted) {
+            return Err(error_code(
+                "The number of arguments does not match the number of primary key fields.",
+                "TestInvalidNumberOfKeyFieldValues",
+            ));
+        }
+        Ok(())
     }
 
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
@@ -2068,16 +2090,7 @@ impl Session {
         // Texts and codes: corpus:"Probe TestPage Contracts"/TestPart_GoToKey_Arity_AndMissingKey (TestPart_GoToKey_Arity_AndMissingKey).
         // A page too raises for more values than the key has fields (corpus:"LT P82 TestPage"/Navigation_GoToKey
         // `too-many-key-values`); fewer is pinned for a part only.
-        {
-            let rec = self.page_rec(st);
-            let wanted = self.table(&rec)?.keys[0].len();
-            if key.len() != wanted && (st.borrow().host.is_some() || key.len() > wanted) {
-                return Err(error_code(
-                    "The number of arguments does not match the number of primary key fields.",
-                    "TestInvalidNumberOfKeyFieldValues",
-                ));
-            }
-        }
+        self.go_to_key_value_count(st, key.len())?;
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, &from, None, result_used);
         }
@@ -2114,6 +2127,13 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
+        if let Some(shown) = self.shown_row_after_swallowed_part_save(st, &want)? {
+            return if shown {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss_in_place(st, &from, result_used)
+            };
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
@@ -2163,6 +2183,8 @@ impl Session {
                 "GoToKey on a descending find list whose open read stopped a full window above its last row (not pinned)",
             );
         }
+        st.borrow_mut().walk_synced_parts = false;
+        st.borrow_mut().sheet_walk = false;
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
             return Self::go_to_key_answer(found, result_used);
         }
@@ -2234,7 +2256,6 @@ impl Session {
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
         let mut passed = RowsPassed::new(walk, stood_on);
-        st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
             if self.is_list(st) && st.borrow().window.from_start && !st.borrow().window.is_empty() {
@@ -2270,7 +2291,7 @@ impl Session {
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.
-            if let Some((true, last)) = &block {
+            if let Some((true, last)) = &self.goto_block_with_held_row(st, &mut block)? {
                 if Self::same_key(&self.row_key(&rec)?, last) {
                     if self.nav_next(st, 1)? {
                         // Where more rows follow, the read goes on with the next block as a GoToKey past the rows read does: the
@@ -2456,7 +2477,7 @@ impl Session {
 
     /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
     pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut []),
@@ -2497,7 +2518,7 @@ impl Session {
             st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
-                super::page_run_close::PageRun::catch_by_trap(&trap, &st);
+                self.catch_by_trap(&trap, &st);
                 // A variable that still holds an open page closes it first, as Close() does: OnQueryClosePage(OK), then OnClosePage
                 // with the old record (ui-handlers/F3TrappedAndModal.al:Trap_02_SameVariableTrappedAgain line 36).
                 if trap.borrow().open {
@@ -2779,8 +2800,10 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
+        self.pages.pages_in_handler.push(Rc::downgrade(&st));
         let handled =
             self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
+        self.pages.pages_in_handler.pop();
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;
@@ -2795,7 +2818,10 @@ impl Session {
         }
         let vetoed_in_handler = st.borrow_mut().close.take_test_vetoed_in_handler();
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
-        if modal && (vetoed_in_handler || closed_in_handler && !self.relation_closed_in_handler(&st)) {
+        if modal
+            && (vetoed_in_handler
+                || closed_in_handler && !self.relation_closed_in_handler(&st) && !self.relation_closes_kept_page(&st))
+        {
             return self.closed_in_modal_handler(&st, vetoed_in_handler);
         }
         self.close_page_left_open(&st, modal)?;

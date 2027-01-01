@@ -131,6 +131,15 @@ fn format_text(v: &Value, ctx: &dyn FormatCtx) -> Option<String> {
     crate::format::try_format(v, 0, 0, ctx).ok()
 }
 
+/// The Format text an Evaluate error of `v` names. The errors before BC 28 name none: no Format runs for them.
+fn error_text(v: &Value, from28: bool, ctx: &dyn FormatCtx) -> Option<String> {
+    if from28 {
+        format_text(v, ctx)
+    } else {
+        Some(String::new())
+    }
+}
+
 /// The .NET type a number field reads its value as.
 fn wide(t: &RtType) -> bool {
     matches!(t, RtType::BigInteger | RtType::Duration)
@@ -299,7 +308,12 @@ fn into_temporal(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatCtx) -> Op
         (Value::DateTime(_), RtType::Date) => not_valid("date", "DateInvalid"),
         (Value::Date(..) | Value::DateTime(_), RtType::Time) => not_valid("time", "InvalidTime"),
         (Value::Date(..) | Value::Time(_), _) => None,
-        _ => Some(Err(temporal_value_error(nav_of(v)?, &format_text(v, ctx)?, t, from28))),
+        _ => Some(Err(temporal_value_error(
+            nav_of(v)?,
+            &error_text(v, from28, ctx)?,
+            t,
+            from28,
+        ))),
     }
 }
 
@@ -321,7 +335,7 @@ fn into_guid(v: &Value, variant: bool, from28: bool, ctx: &dyn FormatCtx) -> Opt
                 (false, _) if matches!(v, Value::DateFormula(_)) => "NavVariant",
                 (false, _) => nav_of(v)?,
             };
-            Some(Err(guid_value_error(nav, &format_text(v, ctx)?, from28)))
+            Some(Err(guid_value_error(nav, &error_text(v, from28, ctx)?, from28)))
         }
     }
 }

@@ -13,10 +13,7 @@ impl Lowerer<'_> {
         if !sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
             return None;
         }
-        let marked = matches!(
-            self.checked.resolutions.get(&key(self.file, target)),
-            Some(Res::AssignCall(_))
-        );
+        let marked = matches!(self.raw_res(target), Some(Res::AssignCall(_)));
         let listed = || {
             matches!(target.kind(), SyntaxKind::MemberExpr | SyntaxKind::NameRef)
                 && matches!(self.res(target), Some(Res::Builtin(id))

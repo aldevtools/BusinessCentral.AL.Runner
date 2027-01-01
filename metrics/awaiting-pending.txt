@@ -37,10 +37,8 @@ cuegroup-field-value
 data-caption-kept-open-triggers
 data-caption-kept-open-wide
 decimal-column-cuts-twenty-places
-decimal-field-assign-range
 decimal-limit-rounds-down
 decimal-overflow-past-limit
-decimal-var-field-range
 delete-all-row-code-scan-order
 dotnet-datetime-tostring-plain-space
 dotnet-datetime-utc-zone-conversions
@@ -116,7 +114,6 @@ list-next-onto-last-held-row-reads-on
 list-previous-on-top-held-row-close-code-reads-first
 list-reopen-after-mode-switch
 list-resources-names-order
-list-search-json
 list-validate-view-refresh
 local-trapped-card-empty-part
 local-trapped-card-enum-flowfilter
@@ -150,7 +147,6 @@ partner-login-setup-ask-cache
 partner-login-wrapper-empty-cache
 post-left-other-key-on-new-line
 read-from-yaml-final-shapes
-read-from-yaml-probed-shapes
 record-locktable-true-true
 record-relation-no-relationship
 recordref-get-record-id-no-table-error
@@ -183,7 +179,6 @@ temp-getbysystemid-null-first-row
 test-handler-default-before-success
 test-page-set-value-table-relation
 testpage-getfield-control-id
-text-key-ae-sorts-as-ae
 text-surrogate-half-readers
 transaction-type-carries-to-next-test
 transaction-type-read-only-writes
@@ -213,9 +208,5 @@ xmlport-root-once-zero-rows
 xmlport-stored-again-assign-triggers
 xmlport-text-column-states
 xmlport-unused-namespace-prefix
-xrec-after-nested-write
-xrec-sites-composed
-xrec-table-proc-callers-subscribers
-xrec-table-proc-routes
 zip-blob-writes
 zone-datetime-utc-instant

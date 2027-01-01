@@ -112,7 +112,7 @@ fn variant_conversions_and_log_message() {
     ));
     assert!(matches!(
         call("System.Variant2Date#1", vec![Value::Integer(1)]),
-        Err(Signal::Unsupported(_))
+        Err(Signal::Error(..))
     ));
     assert!(matches!(
         call("Session.LogMessage#2", vec![t("E"), t("m")]),
@@ -195,6 +195,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateBounded#1",
         "System.EvaluateDateVariable#1",
         "System.EvaluateEnumField#1",
+        "System.EvaluateEnumTarget#1",
         "System.EvaluateEnumVariable#1",
         "System.EvaluateOptionField#1",
         "System.EvaluateIsolationLevelVariable#1",
@@ -203,7 +204,6 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateNumber#1",
         "System.EvaluateOtherNumber#1",
         "System.FormatVariant#1",
-        "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
         "FieldRef.SetRangeTyped#1",
         "FieldRef.SetRangeVariant#1",
@@ -253,6 +253,12 @@ fn every_registered_id_is_in_the_catalog() {
         "TextBuilder.AppendFieldValue#1",
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
+        "Interface.Read#1",
+        "List.AddRangeInterfaces#1",
+        "Interface.Searched#1",
+        "Interface.Removed#1",
+        "Codeunit.Searched#1",
+        "Interface.Compare#2",
         "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",
         "Variant.FromTransactionType#1",

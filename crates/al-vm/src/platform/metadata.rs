@@ -12,6 +12,7 @@ use super::objects::{
 use super::{Providers, blank, option};
 use crate::platform::cell;
 use crate::platform::{columns, set};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -173,6 +174,8 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
     let engine = p.engine();
     let c = Catalog::new(&engine);
     let mut out = Vec::new();
+    // Per kind, the ids of the loaded objects: what an unknown publisher's id is none of.
+    let mut loaded = std::collections::HashMap::new();
     for o in c.objects {
         let Some(id) = o.id else { continue };
         if o.is_shell_of(al_ir::ObjKind::Codeunit) {
@@ -204,17 +207,39 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             set!(key, t, 1, Value::Integer(id as i32));
             set!(key, t, 2, Value::Text(truncate(&r.name, 250).into()));
             let mut row = key.clone();
+            // Which object a constant with another kind's word names decides every column that describes the publisher or its event.
+            let by_constant = matches!(a.publisher, al_ir::PublisherRef::ByConstant { .. });
+            let mark = |entry: Entry| {
+                if by_constant {
+                    let word = Assumption::EventSubscriberWordConstant;
+                    entry.assuming(word).and_in(word, columns(t, &[3, 5, 6, 7, 9]))
+                } else {
+                    entry
+                }
+            };
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
-                Ok(None) => out.push(Entry::ok(row)),
-                Ok(Some((a, cols))) => out.push(Entry::ok(row).assuming_in(a, columns(t, &cols))),
+                Ok(None) => out.push(mark(Entry::ok(row))),
+                Ok(Some((a, cols, also))) => {
+                    let entry = Entry::ok(row).assuming_in(a, columns(t, cols));
+                    out.push(mark(match also {
+                        // The second one too: on every read of the row, and on a scan that filters its columns.
+                        Some((b, cols)) => entry.assuming(b).and_in(b, columns(t, cols)),
+                        None => entry,
+                    }));
+                }
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
-                Err(Unworked { why, known, assumed }) => {
-                    let entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
-                    out.push(match assumed {
-                        Some((a, cols)) => entry.assuming_in(a, columns(t, &cols)),
-                        None => entry,
-                    });
+                Err(Unworked {
+                    why,
+                    known,
+                    unknown_publisher,
+                }) => {
+                    let mut entry = Entry::poisoned(row, why).with_known_cols(columns(t, &known));
+                    if let (Some(kind), Some(&col)) = (unknown_publisher, columns(t, &[5]).first()) {
+                        let ids = loaded.entry(kind).or_insert_with(|| c.loaded_ids(kind));
+                        entry = entry.with_none_of(col, ids.clone());
+                    }
+                    out.push(mark(entry));
                 }
             }
         }
@@ -229,7 +254,7 @@ fn subscription_row(
     a: &al_ir::Attribute,
     t: &TableDef,
     r: &mut al_data::Row,
-) -> Result<Option<Assumed>, Unworked> {
+) -> Result<Option<super::ext_event_row::Rests>, Unworked> {
     let what = || format!("subscriber '{}' of codeunit '{}'", routine, o.name);
     let manual = al_ir::ObjectFacts::of_properties(&o.properties).manual_subscriber;
     // "Subscriber Instance" reads Static-Automatic or Manual, "Error Information" is blank (record/
@@ -279,10 +304,31 @@ fn subscription_row(
     };
     set!(r, t, 4, option(t, 4, object_type));
     known.push(4);
-    let (target, _) = crate::events::publisher_name(args[1].rsplit("::").next().unwrap_or(""));
-    let publisher_id = c
-        .id_of(kind, &target)
-        .map_err(|e| Unworked::new(format!("{}: publisher {e}", what()), known.clone()))?;
+    let parts = crate::events::publisher_parts(args[1].rsplit("::").next().unwrap_or(""));
+    let target = parts.last().cloned().unwrap_or_default();
+    // The publisher as `<Kind>::"Name"` in the subscriber's file names it: a loaded object its app sees, else the object a
+    // dependency package without AL source lists (ADR-013, amendment 2026-12-26; al-runner issue 12091). The compile
+    // already searched the loaded half (`NotVisible`: it found none). With neither, the name is looked up in every loaded
+    // app. With no id, or two that declare the name, it is not known, but it is the id of no loaded object of its type:
+    // the row is left out only of a read it cannot match.
+    let listed = matches!(a.publisher, al_ir::PublisherRef::NotVisible)
+        .then(|| c.unsourced_id(o.app, kind, &parts))
+        .flatten();
+    let by_constant = match a.publisher {
+        al_ir::PublisherRef::ByConstant { object, .. } => c.objects.get(object as usize).and_then(|p| p.id),
+        _ => None,
+    };
+    let publisher_id = match listed
+        .or(by_constant)
+        .map_or_else(|| c.id_of_from(kind, &target, Some(o.app)), Ok)
+    {
+        Ok(id) => id,
+        Err(e) => {
+            let mut unworked = Unworked::new(format!("{}: publisher {e}", what()), known);
+            unworked.unknown_publisher = c.names_no(kind, &target).then_some(kind);
+            return Err(unworked);
+        }
+    };
     set!(r, t, 5, Value::Integer(publisher_id as i32));
     known.push(5);
     let event = crate::events::unquote(&args[2]);
@@ -389,16 +435,13 @@ fn subscription_row(
         }
         // An event an extension of the publisher declares, in a measured cell (`ext_event_row`; events/extension-events/
         // corpus:"LT EER Rows"): Event Type and Published Function as declared, Active Yes and the blank
-        // Error Information worked out above; in a cell of corpus PR 1947 the same, on assumption
-        // `extension-event-subscriber-active`. In the cell only Microsoft's tests measure, Active and Error Information alone,
-        // on that assumption.
+        // Error Information worked out above; in an unpinned cell the same, on the cell's assumption.
         None => {
-            use super::ext_event_row::Measured;
             match publisher.and_then(|p| super::ext_event_row::measured(c.objects, o, manual, p, &event, &args)) {
                 // corpus:"LT EER Rows" never reads "Number of Calls" (8), and reads "Active Manual Instances" (13)
                 // only with no instance of the subscriber codeunit bound (corpus:"LT EER Rows"/Dump, corpus:"LT EER Rows"/EER_TableExtIntegration_ManualSubscriber): both stay unknown here, and
                 // `Providers::with_event_stats` gives 13 its 0 only while no instance is bound.
-                Some(Measured::Row {
+                Some(super::ext_event_row::Row {
                     published,
                     event_type,
                     assumed,
@@ -415,30 +458,19 @@ fn subscription_row(
                         13,
                         super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()))
                     );
-                    // A cell of corpus PR 1947 (`ext_event_row::ASSUMED_ROW_CELLS`): Event Type, Published Function, Active and
-                    // Error Information rest on the assumption.
-                    let a = al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive;
-                    (published, event_type, assumed.then(|| (a, vec![3, 6, 7, 9])))
-                }
-                Some(Measured::ActiveOnly { extension }) => {
-                    set!(r, t, 7, Value::Boolean(true));
-                    known.extend([7, 9]);
-                    return Err(Unworked {
-                        why: format!(
-                            "{}: the Event Type and Published Function of `{event}`, which extension '{}' declares, are not pinned",
-                            what(),
-                            extension.name
-                        ),
-                        known,
-                        assumed: Some((
-                            al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive,
-                            vec![7, 9],
-                        )),
-                    });
+                    // Where the cell is not pinned, Event Type, Published Function, Active and Error Information rest on the
+                    // assumption.
+                    (published, event_type, assumed)
                 }
                 None => {
                     return Err(Unworked::new(
-                        format!("{}: the kind of event `{event}` is not known", what()),
+                        match publisher {
+                            Some(_) => format!("{}: the kind of event `{event}` is not known", what()),
+                            None => format!(
+                                "{}: the kind of event `{event}` of {kind} `{target}`, which is not loaded, is not known",
+                                what()
+                            ),
+                        },
                         known,
                     ));
                 }
@@ -454,23 +486,20 @@ fn subscription_row(
     Ok(assumed)
 }
 
-/// A subscriber row whose columns could not all be worked out: why, the field ids whose values are real, and the assumption
-/// with the field ids whose values rest on it (a filter on one of them marks it).
+/// A subscriber row whose columns could not all be worked out: why, and the field ids whose values are real.
 struct Unworked {
     why: String,
     known: Vec<u32>,
-    assumed: Option<Assumed>,
+    /// No loaded app and no one package without source gives the publisher's id: its kind.
+    unknown_publisher: Option<al_ir::ObjKind>,
 }
-
-/// An assumption and the field ids of a subscriber row whose values rest on it (a filter on one of them marks it).
-type Assumed = (al_builtins::assumptions::Assumption, Vec<u32>);
 
 impl Unworked {
     fn new(why: String, known: Vec<u32>) -> Unworked {
         Unworked {
             why,
             known,
-            assumed: None,
+            unknown_publisher: None,
         }
     }
 }

@@ -4,7 +4,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use al_builtins::describe::Describe;
 use al_builtins::fieldref_convert;
-use al_builtins::fieldref_variant_cells::WrittenArg;
+use al_builtins::fieldref_variant_cells::{WrittenArg, text_into_temporal_field};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -154,6 +154,13 @@ impl Session {
         }
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
         let clean = self.write_is_pinned(rec, t, pos, v, validate, written);
+        // A text no rule answered into a Date, Time or DateTime field has its own probe and entry (`fieldref-text-into-temporal`).
+        if !clean
+            && unmeasured.is_none()
+            && let Some(r) = text_into_temporal_field(v, ty, from28, self)
+        {
+            return Ok(Some(r));
+        }
         let before = || Some(unmeasured.clone().unwrap_or_else(|| ops::convert(v.clone(), ty)));
         let converted = self.other_type_value(t, pos, v, Some(variant), clean, before);
         Ok(converted.or(unmeasured))

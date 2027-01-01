@@ -1791,6 +1791,25 @@ fn session_application_identifier_is_nav() {
     assert!(matches!(run(src, "F"), Ok(Value::Text(t)) if t == "NAV"));
 }
 
+/// Red first: a blank "Application ID" of a Webhook Subscription row was stored as the constant 'NAV' although the server
+/// named another identifier. The row follows the one owner, `Ctx::application_identifier` ('FIN' is the measured value of
+/// a newer server, corpus commit 52dce0aaac C303_Webhook_RowsAndWrites).
+#[test]
+fn webhook_row_takes_the_application_identifier_of_the_server() {
+    let src = r#"table 2000000199 "Webhook Subscription" {
+    fields { field(1; "Subscription ID"; Text[150]) { } field(7; "Application ID"; Text[20]) { } }
+    keys { key(PK; "Subscription ID") { } } }
+codeunit 50100 C { procedure F(): Text var W: Record "Webhook Subscription"; begin
+        W."Subscription ID" := 'a'; W.Insert(); W.Get('a'); exit(W."Application ID"); end; }"#;
+    let built = al_testkit::Built::from_source(src);
+    let (oi, ri) = built.routine("F");
+    let host = al_host::Host::default().with_measured_application_identifier(Some("FIN".into()));
+    let mut s = Session::with_host(al_testkit::engine(&built.lowered), host);
+    let inst = s.instance(oi);
+    let answer = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
+    assert!(matches!(&answer, Ok(Value::Text(t)) if t == "FIN"), "{answer:?}");
+}
+
 /// Red first: `ProductName.Full()`, `Short()` and `Marketing()` were refused as not implemented.
 /// Measured on real BC (corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers).
 #[test]

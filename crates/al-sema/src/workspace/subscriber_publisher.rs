@@ -14,11 +14,14 @@
 use super::{ObjKind, Workspace, eq_ns};
 use al_ir::PublisherRef;
 use al_syntax::ast;
+use al_syntax::scan::ScannedSubscriber;
 
 /// What an `[EventSubscriber]` subscribes with besides the publisher: the part of the subscription that a table twin's pick
 /// depends on (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", their TableSubscriber tests, measure a manual subscriber, an event the table declares with `[IntegrationEvent]`, and an empty element).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Subscription<'a> {
+    /// The word before `::` in the publisher argument (`Codeunit`, `Database`, ...); empty for a bare id.
+    pub word: &'a str,
     /// The event name as written (an identifier or a quoted text).
     pub event: &'a str,
     /// The element argument as written.
@@ -39,11 +42,89 @@ enum AccessPick {
     NoAnswer,
 }
 
+/// The kind the word of a publisher constant names, for the pairs of `ObjectType` and another kind's word that corpus PR 3005
+/// measures ("EVT KWD Tests", assumption `event-subscriber-word-constant`); `None` for the kind's own word and every other pair.
+fn other_kind_word(kind: ObjKind, word: &str) -> Option<ObjKind> {
+    let named = match word.to_ascii_lowercase().as_str() {
+        "codeunit" => ObjKind::Codeunit,
+        "database" => ObjKind::Table,
+        "page" => ObjKind::Page,
+        "report" => ObjKind::Report,
+        _ => return None,
+    };
+    matches!(
+        (kind, named),
+        (ObjKind::Codeunit, ObjKind::Report | ObjKind::Page | ObjKind::Table)
+            | (ObjKind::Report, ObjKind::Codeunit | ObjKind::Page)
+            | (ObjKind::Table, ObjKind::Codeunit | ObjKind::Report)
+            | (ObjKind::Page, ObjKind::Codeunit)
+    )
+    .then_some(named)
+}
+
+/// The one pair of `ObjectType` and another kind's word for which an id no object has is measured to name nothing:
+/// `ObjectType::Codeunit` with `Report::` (must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al;
+/// corpus PR 3116). The other pairs of [`other_kind_word`] keep the lookup by name there.
+fn name_never_used(kind: ObjKind, word: &str) -> bool {
+    kind == ObjKind::Codeunit && word.eq_ignore_ascii_case("report")
+}
+
 impl Workspace {
+    /// The id a constant with the word of another kind than the `ObjectType` stands for ([`other_kind_word`]): that of the one
+    /// visible object the constant names. `None`: another pair of kinds, a number after the word, or not exactly one object.
+    fn constant_id(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<u32> {
+        let named_kind = other_kind_word(kind, word)?;
+        if parts.last()?.parse::<u32>().is_ok() {
+            return None;
+        }
+        let &[named] = self.publisher_candidates(file, named_kind, parts).as_slice() else {
+            return None;
+        };
+        self.objects[named].id
+    }
+
+    /// The publisher of a subscriber whose constant is only an id ([`Self::constant_id`]): the one visible object of `kind` with
+    /// that id, and [`PublisherRef::NotVisible`] where there is none and [`name_never_used`]. `None`: the lookup by name
+    /// answers (no such constant, the name and the id are one object, several objects of the id, or an unmeasured pair).
+    fn publisher_by_constant(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<PublisherRef> {
+        let id = self.constant_id(file, kind, parts, word)?.to_string();
+        let publisher = match self.publisher_candidates(file, kind, &[id]).as_slice() {
+            &[publisher] => publisher,
+            [] if name_never_used(kind, word) => return Some(PublisherRef::NotVisible),
+            _ => return None,
+        };
+        let by_name = self.publisher_candidates(file, kind, parts);
+        // Name and id are one object: both readings agree, so the lookup by name answers.
+        (by_name != [publisher]).then(|| PublisherRef::ByConstant {
+            object: publisher as u32,
+            by_name: by_name.iter().map(|&o| o as u32).collect(),
+        })
+    }
+
+    /// The id of a constant that names no object of `kind` although BC needs one ([`name_never_used`]): alc's AL0185. `None`
+    /// also where the object may be elsewhere: a dependency or the platform app is not loaded, a package's objects cannot be
+    /// listed, or a package without AL source declares it.
+    pub(crate) fn id_no_object_has(&self, file: usize, kind: ObjKind, parts: &[String], word: &str) -> Option<u32> {
+        let id = self.constant_id(file, kind, parts, word)?;
+        let absent = name_never_used(kind, word)
+            && self.publisher_candidates(file, kind, &[id.to_string()]).is_empty()
+            && self.no_app_absent(self.files[file].app)
+            && self.unsourced.unlisted.is_empty()
+            && self
+                .unsourced
+                .name_of(|o| o.kind == kind && i64::from(o.id) == i64::from(id))
+                .is_none();
+        absent.then_some(id)
+    }
+
     /// What the publisher name `parts` (namespace segments and name, or one numeric id) of kind `kind` names from `file`, as indexes
     /// into `objects` (the indexes of the program the compile makes).
     ///
-    /// The candidates are [`Self::publisher_candidates`]. None: [`PublisherRef::NotVisible`]. One: [`PublisherRef::Only`].
+    /// A qualified name that `Codeunit::Ns.Name` resolves to the object of a package without AL source
+    /// ([`Self::unsourced_object_id`]) names no loaded object: [`PublisherRef::NotVisible`], whatever loaded objects have the
+    /// name in other namespaces (ADR-013, amendment 2026-12-26).
+    ///
+    /// Else the candidates are [`Self::publisher_candidates`]. None: [`PublisherRef::NotVisible`]. One: [`PublisherRef::Only`].
     /// Several: [`PublisherRef::Picked`] or [`PublisherRef::PickedAssumed`] when [`Self::pick_twin`] names one, else
     /// [`PublisherRef::Unpicked`].
     pub fn subscriber_publisher(
@@ -53,6 +134,12 @@ impl Workspace {
         parts: &[String],
         sub: &Subscription,
     ) -> PublisherRef {
+        if let Some(publisher) = self.publisher_by_constant(file, kind, parts, sub.word) {
+            return publisher;
+        }
+        if parts.len() > 1 && self.unsourced_object_id(file, kind, parts).is_some() {
+            return PublisherRef::NotVisible;
+        }
         let twins = self.publisher_candidates(file, kind, parts);
         let index = |i: usize| i as u32;
         match twins.as_slice() {
@@ -288,13 +375,31 @@ impl Workspace {
         }
     }
 
-    /// The objects whose events a subscriber of a scanned object with publisher name `parts`, written in `file`, is indexed under
-    /// (`Workspace::subscribers_of`, which the subscribers that are not compiled come from). Such a subscriber does not run: an
-    /// event of an object it is indexed under is refused. As the index by written name did, among the visible candidates
-    /// ([`Self::publisher_candidates`]): a plain name or an id under each of them, a qualified name under those of the written
-    /// namespace. No twin is picked here: that a subscriber that does not run leaves the other twins' events alone is not
-    /// measured.
-    pub(super) fn scanned_subscriber_publishers(&self, file: usize, kind: ObjKind, parts: &[String]) -> Vec<usize> {
+    /// The objects whose events the subscriber `sub` of a scanned object, written in `file` with an `ObjectType` of `kind`, is
+    /// indexed under (`Workspace::subscribers_of`): the compile on demand compiles the subscriber when one of these events is
+    /// raised, and a subscriber it did not compile refuses them.
+    ///
+    /// A constant with another kind's word ([`Self::publisher_by_constant`]): the object with the id, and the objects that only have
+    /// the name. The subscriber is not called for the events of those, but it must be compiled for the event load to mark them.
+    /// A constant that names no object ([`name_never_used`]): none.
+    ///
+    /// Else the visible candidates ([`Self::publisher_candidates`]): a plain name or an id under each of them, a qualified name
+    /// under those of the written namespace. No twin is picked here: that a subscriber that does not run leaves the other twins'
+    /// events alone is not measured.
+    pub(super) fn scanned_subscriber_publishers(
+        &self,
+        file: usize,
+        kind: ObjKind,
+        sub: &ScannedSubscriber,
+    ) -> Vec<usize> {
+        let parts = sub.publisher.as_slice();
+        match self.publisher_by_constant(file, kind, parts, &sub.word) {
+            Some(PublisherRef::ByConstant { object, by_name }) => {
+                return std::iter::once(object).chain(by_name).map(|o| o as usize).collect();
+            }
+            Some(PublisherRef::NotVisible) => return Vec::new(),
+            _ => {}
+        }
         let candidates = self.publisher_candidates(file, kind, parts);
         if parts.len() < 2 {
             return candidates;
@@ -398,6 +503,7 @@ mod tests {
 
     /// The pinned table subscription: manual, the `[IntegrationEvent]` both twins declare, an empty element.
     const PING: Subscription = Subscription {
+        word: "",
         event: "'OnX'",
         element: "''",
         manual: true,
@@ -447,6 +553,63 @@ mod tests {
                 "{header:?} {parts:?} {got:?}"
             );
         }
+    }
+
+    /// corpus-pr3005:"EVT KWD Tests"/EventSubscriber_OtherKindWord_TwinName_CodeunitWithTheReportIdIsThePublisher: `Report::Rep`
+    /// under ObjectType Codeunit is the codeunit with the report's id, not the codeunit `Rep`. The own word, a word no cell
+    /// measures (Query) and a number after the word keep the lookup by name; a report whose id no codeunit has names nothing
+    /// (corpus-pr3116:"EVT EVR Row Tests"/EventSubscriber_ReportConstantAsCodeunit_BindsDependencyCodeunitOfThatId), and for
+    /// the other pairs, which no cell measures, keeps the lookup by name.
+    #[test]
+    fn a_constant_with_another_kinds_word_is_only_an_id() {
+        let objects = "codeunit 10 Pub { }\ncodeunit 20 Rep { }\ncodeunit 30 Alone { }\nreport 10 Rep { }\n\
+                       report 40 Alone { }\nquery 10 Rep { }\ncodeunit 50 Same { }\nreport 50 Same { }\n\
+                       codeunit 70 Sheet { }\npage 80 Sheet { }\n";
+        let ws = Workspace::load_apps(
+            vec![app("s", &[], &[("s.al", objects)])],
+            vec![AppKind::Workspace],
+            &Default::default(),
+        );
+        let codeunit = |id: u32| {
+            let found = ws
+                .objects
+                .iter()
+                .position(|o| o.kind == ObjKind::Codeunit && o.id == Some(id));
+            found.unwrap() as u32
+        };
+        // The codeunit that has the report's name is the other reading: not called, and marked by the event load.
+        let by_constant = || PublisherRef::ByConstant {
+            object: codeunit(10),
+            by_name: vec![codeunit(20)],
+        };
+        for (word, name, want) in [
+            ("Report", "Rep", by_constant()),
+            ("report", "Rep", by_constant()),
+            ("Report", "Same", PublisherRef::Only(codeunit(50))),
+            ("Codeunit", "Rep", PublisherRef::Only(codeunit(20))),
+            ("Query", "Rep", PublisherRef::Only(codeunit(20))),
+            ("Report", "10", PublisherRef::Only(codeunit(10))),
+            ("Report", "Alone", PublisherRef::NotVisible),
+            // A report of that name only, for a pair no cell measures: the codeunit of the name, as before.
+            ("Page", "Sheet", PublisherRef::Only(codeunit(70))),
+        ] {
+            let sub = Subscription { word, ..PING };
+            let got = ws.subscriber_publisher(0, ObjKind::Codeunit, &[name.to_string()], &sub);
+            assert_eq!(got, want, "{word}::{name}");
+        }
+        // The scan index follows: no object is demanded for a constant that names no object.
+        let scanned = |name: &str| ScannedSubscriber {
+            publisher: vec![name.to_string()],
+            word: "report".into(),
+            publisher_kind: "codeunit".into(),
+            event: "OnX".into(),
+            element: String::new(),
+            offset: 0,
+        };
+        assert!(
+            ws.scanned_subscriber_publishers(0, ObjKind::Codeunit, &scanned("Alone"))
+                .is_empty()
+        );
     }
 
     /// Twin access cells, corpus PR 2560: beyond the pin, so through the assumption.

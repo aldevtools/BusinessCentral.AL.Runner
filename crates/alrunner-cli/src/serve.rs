@@ -1079,17 +1079,19 @@ fn inline_app(
     Ok(dir)
 }
 
-/// A statement list with apps under `sourcePaths` (issue 9987, review): the request is compiled once with no `OnRun`
-/// to run (`ScratchRuns::Nothing`), and when a codeunit of another app of that compile, a dependency package included,
-/// has [`WRAPPER_ID`], the wrapper is written again with the id [`wrapper_id`] gives. The run that follows compiles
-/// again: a kept compile is reused only for the runs it was made with (issue 10210), so each such request compiles
-/// twice (issue 10393: a settle compile with the request's runs). A compile that fails or panics here is left to that
-/// run to report.
+/// A statement list with apps under `sourcePaths` (issue 9987, review): the request is compiled with its own runs
+/// ([`WarmCtx::compile_only`]), and the wrapper is written again when its id is not the one [`wrapper_id`] gives for
+/// the codeunits of the other apps of that compile, dependency packages included. The run that follows takes that
+/// compile (issue 10393). The compile is made with the id of the last request ([`WarmCtx::wrapper_id`]), so a moved
+/// wrapper compiles twice only the first time; the id the run gets always comes from this compile. A compile that fails
+/// or panics here is left to that run to report.
 fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut WarmCtx) -> Result<(), String> {
-    let mut compile = a.clone();
-    compile.scratch_runs = crate::args::ScratchRuns::Nothing;
-    let compiled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run::test_with(&compile, Some(ctx))));
-    (ctx.report, ctx.used) = (None, None);
+    let write = |id: u32| std::fs::write(dir.join("Inline.al"), inline_source(code, id)).map_err(|e| e.to_string());
+    let first = ctx.wrapper_id.unwrap_or(WRAPPER_ID);
+    write(first)?;
+    ctx.compile_only = true;
+    let compiled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run::test_with(a, Some(ctx))));
+    ctx.compile_only = false;
     if compiled.is_err() {
         ctx.runtime.clear();
         return Ok(());
@@ -1106,10 +1108,11 @@ fn settle_wrapper(a: &TestArgs, dir: &std::path::Path, code: &str, ctx: &mut War
         .filter(|h| h.kind == al_ir::ObjKind::Codeunit && Some(h.app as usize) != inline)
         .filter_map(|h| h.id)
         .collect();
-    if taken.contains(&WRAPPER_ID) {
-        let source = inline_source(code, wrapper_id(&taken)?);
-        std::fs::write(dir.join("Inline.al"), source).map_err(|e| e.to_string())?;
+    let id = wrapper_id(&taken)?;
+    if id != first {
+        write(id)?;
     }
+    ctx.wrapper_id = Some(id);
     Ok(())
 }
 
@@ -1334,6 +1337,39 @@ mod tests {
         assert_eq!(taken(50100..=50100), Ok(50000));
         assert_eq!(taken(50000..=50100), Ok(50101));
         assert!(taken(50000..=99999).unwrap_err().contains("whole object"));
+    }
+
+    /// Issue 10393: a statement list over apps compiles once, with the runs of the request. Where an app has the id
+    /// 50100, the first request compiles twice (the id is only known from a compile) and the next one not at all.
+    #[test]
+    fn a_statement_list_over_apps_compiles_once() {
+        let root = std::env::temp_dir().join(format!("al-runner-compile-count-{}", std::process::id()));
+        let app = root.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            app.join("app.json"),
+            json!({ "id": "7f1c0a52-9d7e-4a3b-8a55-2f0d6c1b9e11", "name": "Dep", "publisher": "T", "version": "1.0.0.0" })
+                .to_string(),
+        )
+        .unwrap();
+        let request = fields(json!({ "code": "Message('x');", "sourcePaths": [app.to_str().unwrap()] }));
+        let mut ctx = WarmCtx::default();
+        let flags = Flags::default();
+        let mut compiles = |id: u32| {
+            let source = format!("codeunit {id} \"Dep Unit\" {{ }}");
+            std::fs::write(app.join("Dep.al"), source).unwrap();
+            let before = ctx.runtime.compiles();
+            execute(&base(), &request, &mut ctx, &flags);
+            ctx.runtime.compiles() - before
+        };
+        assert_eq!([compiles(50001), compiles(50001)], [1, 0], "the wrapper keeps 50100");
+        assert_eq!([compiles(50100), compiles(50100)], [2, 0], "the wrapper moves");
+        assert_eq!(
+            compiles(50001),
+            2,
+            "and back: the id comes from this compile, not from the request before"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1692,8 +1728,13 @@ mod tests {
         event.assumptions = marks;
         let line = event_line(&event);
         assert_eq!(line["flagged"], true, "{line:?}");
+        // Al-runner issue 12835: the line names the ids.
+        assert_eq!(line["assumptions"], json!(["no-client-session"]), "{line:?}");
         let row = doc["tests"][0].as_object().unwrap().clone();
         assert_eq!(test_line(row), line, "the serve line is the output-json row");
+        // Al-runner issue 9914: a skipped row is flagged on its line too.
+        event.outcome = al_testrun::Outcome::Skipped("off".into());
+        assert_eq!(event_line(&event)["flagged"], true);
         let summary = summary_head(&doc, 0);
         assert_eq!(
             (summary["passed"].clone(), summary["flagged"].clone()),

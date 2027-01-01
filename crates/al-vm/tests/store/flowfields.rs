@@ -935,9 +935,10 @@ fn run_trunc(body: &str) -> Result<Value, Signal> {
 }
 
 // corpus:"Test Record Delete"/Record_Truncate_AllRecordsDeleted_TableIsEmpty and corpus:"Test BC System Field Contracts"/Truncate_AllRecords_Deleted (Truncate empties
-// the table); corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue (Truncate(true) restarts the counter at 1).
+// the table). Truncate() and Truncate(true) restart the counter at 1: corpus-pr3011:"LT Marks Trunc Counter"/Counter_Plain_Off,
+// and this very body on a BC server of the 28 series (standalone app).
 #[test]
-fn truncate_empties_the_table_and_only_truncate_true_restarts_the_counter() {
+fn truncate_empties_the_table_and_restarts_the_counter() {
     let r = run_auto(
         "procedure F(): Text
         var P: Record \"AI Probe\"; Seen: Text;
@@ -950,8 +951,7 @@ fn truncate_empties_the_table_and_only_truncate_true_restarts_the_counter() {
             exit(Seen + Format(P.IsEmpty()) + Format(Zero()));
         end;",
     );
-    // Truncate() keeps the counter (next key 4); Truncate(true) restarts it (next key 1).
-    assert_eq!(text(r), "Yes4Yes1");
+    assert_eq!(text(r), "Yes1Yes1");
 }
 
 // corpus record/TestAutoIncrementEdges.al:36-170: a rollback to the last commit brings the
@@ -1662,39 +1662,56 @@ codeunit 50112 C
     );
 }
 
-/// A quoted literal with an operator no corpus test measured inside quotes (a lone `<` or `>`, `<=`, `=`, `@`, parentheses)
-/// stays refused.
+/// A lone `<`, `>`, `<=`, `=`, `@` and parentheses inside quotes read as the filter on the Code field: the codes compare
+/// as text, and the empty code is below `10`. Assumption `calc-formula-quoted-filter-text` (corpus PR 3151). These six contents over these rows
+/// are measured on the 28 series with a standalone app (R = the sum of one bit per row).
 #[test]
-fn a_calc_formula_filter_quoted_whole_with_unmeasured_operators_is_refused() {
-    for filter in ["'<10'", "'>10'", "'<=10'", "'=10'", "'@a*'", "'(10|20)'"] {
-        let src = format!(
-            r#"
-table 50113 "Q Entry" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Cat; Code[20]) {{ }} field(3; Amount; Decimal) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+fn a_calc_formula_filter_quoted_whole_with_single_operators_reads_as_the_filter() {
+    let src = r#"
+table 50113 "Q Entry" { fields { field(1; Id; Integer) { } field(2; Cat; Code[20]) { } field(3; Amount; Decimal) { } } keys { key(PK; Id) { } } }
 table 50114 "Q Sum"
-{{
+{
     fields
-    {{
-        field(1; "No."; Integer) {{ }}
-        field(2; Total; Decimal) {{ FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter({filter}))); }}
-    }}
-    keys {{ key(PK; "No.") {{ }} }}
-}}
-codeunit 50115 C
-{{
-    procedure Total(): Decimal
-    var S: Record "Q Sum";
-    begin
-        S.CalcFields(Total);
-        exit(S.Total);
-    end;
-}}
-"#
-        );
-        match al_testkit::run_in(&src, "C", "Total") {
-            Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("quoted"), "{filter}: {why}"),
-            other => panic!("{filter}: expected a refusal, got {other:?}"),
-        }
+    {
+        field(1; "No."; Integer) { }
+        field(2; Less; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('<10'))); }
+        field(3; Greater; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('>10'))); }
+        field(4; LessEqual; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('<=10'))); }
+        field(5; Equal; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('=10'))); }
+        field(6; AtStar; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('@a*'))); }
+        field(7; Parens; Decimal) { FieldClass = FlowField; CalcFormula = sum("Q Entry".Amount where(Cat = filter('(10|20)'))); }
     }
+    keys { key(PK; "No.") { } }
+}
+codeunit 50115 C
+{
+    local procedure Add(Id: Integer; Cat: Code[20])
+    var
+        E: Record "Q Entry";
+    begin
+        E.Id := Id;
+        E.Cat := Cat;
+        E.Amount := Power(2, Id - 1);
+        E.Insert();
+    end;
+
+    procedure Sums(): Text
+    var
+        S: Record "Q Sum";
+    begin
+        Add(1, '10'); Add(2, '250'); Add(3, '25'); Add(4, '2000'); Add(5, '3'); Add(6, '450'); Add(7, '100');
+        Add(8, '500'); Add(9, '1'); Add(10, 'B'); Add(11, 'C1'); Add(12, 'X'); Add(13, '20'); Add(14, '9');
+        Add(15, 'A'); Add(16, 'AB'); Add(17, '');
+        S.CalcFields(Less, Greater, LessEqual, Equal, AtStar, Parens);
+        exit(Format(S.Less, 0, 9) + '|' + Format(S.Greater, 0, 9) + '|' + Format(S.LessEqual, 0, 9) + '|' +
+            Format(S.Equal, 0, 9) + '|' + Format(S.AtStar, 0, 9) + '|' + Format(S.Parens, 0, 9));
+    end;
+}
+"#;
+    assert_eq!(
+        text(al_testkit::run_in(src, "C", "Sums")),
+        "65792|65278|65793|1|49152|4097"
+    );
 }
 
 /// `filter(<> 0D)`, `filter(<>0D)` and `filter(0D)` on a Date field of the source table match the dated and the empty rows

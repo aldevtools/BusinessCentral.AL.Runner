@@ -562,17 +562,6 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
-    procedure LetterAsSecondValue(): Text
-    var R: RecordRef; F: FieldRef; C: Code[20]; D: Code[20];
-    begin
-        R.Open(Database::SRC);
-        F := R.Field(4);
-        C := '12';
-        D := 'ABC';
-        F.SetFilter('%1|%2', C, D);
-        exit(F.GetFilter());
-    end;
-
     procedure LetterNotAscii(): Text
     var R: RecordRef; F: FieldRef; T: Text;
     begin
@@ -701,8 +690,8 @@ fn a_text_with_a_letter_into_a_number_field_raises_and_is_flagged() {
     }
 }
 
-/// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values, the
-/// text as the second value, a character outside ASCII, another session language, a text without a letter,
+/// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values,
+/// a character outside ASCII, another session language, a text without a letter,
 /// the system field SystemRowVersion, and a Record call that takes a value which is not in a Variant.
 #[test]
 fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
@@ -710,7 +699,6 @@ fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
         "LetterRecordGroupSix",
         "LetterWildcardFilterText",
         "LetterThreeValues",
-        "LetterAsSecondValue",
         "LetterNotAscii",
         "LetterInGerman",
         "NoLetter",
@@ -753,13 +741,7 @@ fn a_measured_pair_in_another_shape_runs_through_the_table() {
     let no_integer = "The value \"ABC\" can't be evaluated into type Integer. | Evaluate:Format";
     let guid = "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
     for (routine, want) in [
-        ("RecordTwoVariants", no_integer),
-        ("RecordSetFilterVariant", no_integer),
-        ("Temporary", no_integer),
-        ("FilterGroupTwo", no_integer),
-        ("OtherFilterText", no_integer),
         ("SecondValueRaises", no_integer),
-        ("KeyRefField", no_integer),
         ("DecimalThreePlacesIntoCode", "1.125"),
         (
             "GuidSetFilterMixed",

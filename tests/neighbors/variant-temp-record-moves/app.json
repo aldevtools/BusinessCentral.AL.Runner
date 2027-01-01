@@ -1,0 +1,11 @@
+{
+  "id": "7b0f1c9e-3a52-4d8b-9c1e-12399aa00001",
+  "name": "Variant Move Probe",
+  "publisher": "Probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "dependencies": [],
+  "idRanges": [ {"from": 50100, "to": 50149} ],
+  "runtime": "14.0",
+  "target": "Cloud"
+}

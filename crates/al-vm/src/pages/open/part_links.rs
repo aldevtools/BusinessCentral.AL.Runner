@@ -221,7 +221,7 @@ impl Session {
             if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
                 continue;
             }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
+            match self.validate_relation(&rec, &table, pos, now.clone(), false, None) {
                 Err(Signal::Error(e)) => return Ok(Some(e)),
                 other => other?,
             }
@@ -246,20 +246,29 @@ impl Session {
     /// PopulateAllFields: each field whose combined filter is a single value, when the field is part of the primary key or
     /// the page sets PopulateAllFields.
     pub(in crate::pages) fn filter_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
+        let rec = self.page_rec(st);
+        self.filter_stamps_on(st, &rec)
+    }
+
+    /// `filter_stamps` from the filters of `rec`: the record of page `st`, or a copy of it with only the filters that count.
+    pub(in crate::pages) fn filter_stamps_on(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+    ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let object = st.borrow().object as usize;
         let populate_all = self.engine().program.objects[object]
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let rec = self.page_rec(st);
-        Self::mark_handed_view_read(&rec);
-        let table = self.table(&rec)?;
+        Self::mark_handed_view_read(&self.page_rec(st));
+        let table = self.table(rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
             if !(populate_all || table.keys[0].contains(&pos)) {
                 continue;
             }
-            let Some((v, several)) = Self::single_filter_value(&rec, pos) else {
+            let Some((v, several)) = Self::single_filter_value(rec, pos) else {
                 continue;
             };
             if several {
@@ -374,7 +383,7 @@ impl Session {
                 // without its where() or not at all is not pinned.
                 if top_level
                     && matches!(
-                        self.validate_relation(&rec, &table, pos, v.clone(), None),
+                        self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
                     )
                 {
@@ -433,7 +442,7 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         st.borrow_mut().link_validate_failed = true;
         Ok(())
     }
@@ -536,7 +545,7 @@ impl Session {
                 self.split_view_upper(st, &rec, &key)?
             }
             Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 {
                     let fields = rec.borrow().fields.clone();
                     let mut p = probe.borrow_mut();

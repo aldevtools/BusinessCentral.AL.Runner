@@ -4,7 +4,7 @@
 //! says the same is no new answer and carries no mark (al-vm `fieldref_value_into`). Entry: [`unmeasured_write`]. It goes when
 //! the probe of the assumption `fieldref-other-type-value` has those languages and fields.
 
-use super::{Converted, MS_PER_DAY, NS, error, format_text, whole_into};
+use super::{Converted, MS_PER_DAY, NS, error, error_text, whole_into};
 use crate::fieldref_variant_cells::{guid_value_error, nav_of, temporal_value_error, text_evaluate_error};
 use crate::format::FormatCtx;
 use crate::native::Signal;
@@ -55,8 +55,11 @@ pub fn unmeasured_write(v: &Value, t: &RtType, w: Write, ctx: &dyn FormatCtx) ->
 fn by_kind(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatCtx) -> Option<Converted> {
     match t {
         RtType::Guid if matches!(v, Value::Guid(_)) => None,
-        RtType::Guid if !from28 => Some(Err(guid_value_error("NavVariant", "", false))),
-        RtType::Guid => Some(Err(guid_value_error("NavVariant", &format_text(v, ctx)?, true))),
+        RtType::Guid => Some(Err(guid_value_error(
+            "NavVariant",
+            &error_text(v, from28, ctx)?,
+            from28,
+        ))),
         RtType::Date | RtType::Time | RtType::DateTime => into_temporal(v, t, from28, ctx),
         _ => into_number(v, t, from28, ctx),
     }
@@ -112,7 +115,12 @@ fn into_temporal(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatCtx) -> Op
         Value::Date(..) | Value::Time(_) | Value::DateTime(_) => super::into_temporal(v, t, from28, ctx),
         Value::Byte(_) | Value::Char(_) => None,
         _ if from28 && !never_temporal(v) => None,
-        _ => Some(Err(temporal_value_error(nav_of(v)?, &format_text(v, ctx)?, t, from28))),
+        _ => Some(Err(temporal_value_error(
+            nav_of(v)?,
+            &error_text(v, from28, ctx)?,
+            t,
+            from28,
+        ))),
     }
 }
 

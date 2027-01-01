@@ -1,0 +1,11 @@
+# gate: al-vm/src/variant_copy.rs, source_of (which assignments are a site) and Session::out_of_variant (which table the taker gets)
+what put the record into the source Variant	rule
+source expression	cells	local Variant|global Variant|by-value Variant parameter|var Variant parameter|array element|ternary of Variants|ternary with one Variant arm|protected Variant of the base page or table|procedure result|interface method result
+taker	rule
+content of the target before	rule
+rows of the table	rule
+record state	rule
+temporary by	rule
+object that runs the move	rule
+argument of a by-value Variant parameter	cells	procedure result|codeunit method result|interface method result|ternary of record results
+named return value used directly	cells	with and without exit
