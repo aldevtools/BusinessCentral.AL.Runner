@@ -151,6 +151,16 @@ impl Session {
         }
     }
 
+    /// The end of a Modify of one row: the release of the statement of its own, when it has one.
+    pub(super) fn release_of_modify(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        media: Option<StatementMedia>,
+    ) -> Result<(), Signal> {
+        media.map_or(Ok(()), |m| self.release_statement_media(cx, t, &m))
+    }
+
     /// The end of a statement over `t`: lets go of what its rows held, by the rule of the header.
     pub(crate) fn release_statement_media(
         &mut self,

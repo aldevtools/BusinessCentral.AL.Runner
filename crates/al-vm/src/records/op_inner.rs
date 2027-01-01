@@ -690,8 +690,7 @@ impl Session {
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
                 let ret_used = self.ret_used;
-                let caller = self.take_modify_caller();
-                let bulk_media = self.tx.modify_all_media.take();
+                let (caller, bulk_media) = (self.take_modify_caller(), self.tx.modify_all_media.take());
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
                 self.document_service_trigger_refused(&t, rec, run, "Modify")?;
@@ -869,9 +868,7 @@ impl Session {
                             self.run_ext_trigger(&t, "OnAfterModify", rec, xrec.as_ref())?;
                         }
                         self.table_event(&t, "onaftermodifyevent", rec, xrec.as_ref(), run, None)?;
-                        if let Some(media) = media {
-                            self.release_statement_media(&cx, &t, &media)?;
-                        }
+                        self.release_of_modify(&cx, &t, media)?;
                         Ok(Value::Boolean(true))
                     }
                     WriteOutcome::NotFound => {
