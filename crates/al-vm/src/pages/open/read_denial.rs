@@ -3,8 +3,10 @@
 //! An `asserterror` in the AL frame that opened the page reads the denial, `DB:ClientReadDenied`
 //! (SameFrameVarRunReadsTheDenial, AsserterrorInTheOpeningProcedureReadsTheDenial). One in a frame above it reads
 //! `Page <name> has to close.` with `FormAbort:Permission` (ProcedureRunOfOuterPageVarClosesThePage,
-//! CodeunitOnRunRunClosesThePage). A page variable's RunModal of a List, its handler declared, gives the denial's text
-//! with `ClientPageAbort:FormAbort` in both places (ProcedureRunModalIsAPageAbort, SameFrameRunModalIsAPageAbort). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
+//! CodeunitOnRunRunClosesThePage). A RunModal, its handler declared, gives the denial's text with `ClientPageAbort:FormAbort`:
+//! a List variable's in both places (ProcedureRunModalIsAPageAbort, SameFrameRunModalIsAPageAbort), `Page.RunModal` of a List
+//! without a record in both (corpus PR 3124, cells ProcedureStaticRunModal and SameFrameStaticRunModal), and a Card variable's above the opening frame
+//! (CardProcedureRunModal). The open marks the denial ([`Session::page_open_read_denial`]), the `asserterror`
 //! decides ([`Session::close_page_of_read_denial`]). Every other catcher, route and page keeps the denial.
 
 use super::super::page_run_close::PageRunCall;
@@ -19,11 +21,20 @@ pub(crate) struct PageOpenDenial {
     depth: usize,
     page: usize,
     error: (String, String),
-    /// A page variable's RunModal opened it: every `asserterror` reads the denial's text as a page abort.
-    modal: bool,
+    /// A RunModal opened it: an `asserterror` reads the denial's text as a page abort, in the opening frame only where
+    /// that frame is measured.
+    modal: Option<ModalOpen>,
     /// The denial's text and code where the error carries the refusal of an OpenEdit instead: only the `asserterror` of the
     /// opening frame reads them.
     withheld: Option<(String, String)>,
+}
+
+/// The frames whose `asserterror` a measured RunModal open answers with a page abort.
+#[derive(Clone, Copy)]
+enum ModalOpen {
+    AnyFrame,
+    /// A Card: not measured in the opening frame, which keeps the denial.
+    AboveTheOpeningFrame,
 }
 
 impl Session {
@@ -50,29 +61,27 @@ impl Session {
         let codeunits_only = self.frames.iter().all(|&o| objects[o].kind == al_ir::ObjKind::Codeunit);
         // A denial an inner open noted is not this page's own.
         self.pages.read_denial = None;
-        let (modal, only_call) = {
+        let (modal, by_variable, by_static) = {
             let s = st.borrow();
             (
                 s.modal,
                 s.code_calls == [PageMethod::RunModal] && !s.unmeasured_before_run,
+                s.static_modal_without_record(),
             )
         };
-        let own = codeunits_only
-            && origin == Some("onaftergetrecord")
-            && first_row
-            && !fed
-            && handled == modal
-            && if modal {
-                only_call && self.measured_denied_modal(st, mode, test_open)
-            } else {
-                self.measured_denied_open(st, mode, test_open)
-            };
-        if !own {
-            return Ok(Err(Signal::Error(e)));
-        }
+        let own = codeunits_only && origin == Some("onaftergetrecord") && first_row && !fed && handled == modal;
+        let modal = match modal {
+            _ if !own => return Ok(Err(Signal::Error(e))),
+            true => match self.measured_denied_modal(st, mode, test_open, (by_variable, by_static)) {
+                Some(frames) => Some(frames),
+                None => return Ok(Err(Signal::Error(e))),
+            },
+            false if self.measured_denied_open(st, mode, test_open) => None,
+            false => return Ok(Err(Signal::Error(e))),
+        };
         let mut withheld = None;
         // `open_row_error` refuses an OpenEdit, and every other catcher still gets that.
-        if !modal && test_open && mode == PageMode::Edit {
+        if modal.is_none() && test_open && mode == PageMode::Edit {
             let refusal = al_builtins::native::unpinned_error();
             let code = std::mem::replace(&mut e.code, refusal.code);
             let message = std::mem::replace(&mut e.message, refusal.message);
@@ -115,18 +124,28 @@ impl Session {
         route && measured_type && self.probed_page(st)
     }
 
-    /// Such a List with no close trigger, opened by a page variable's RunModal. The handler the test declares never runs.
-    fn measured_denied_modal(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
+    /// A page with no close trigger, opened by RunModal: a List by its variable or by `Page.RunModal` without a record, a
+    /// Card by its variable. Only the List variable's is measured with its result used. The declared handler never runs.
+    fn measured_denied_modal(
+        &mut self,
+        st: &St,
+        mode: PageMode,
+        test_open: bool,
+        (by_variable, by_static): (bool, bool),
+    ) -> Option<ModalOpen> {
+        let used = self.pages.result_used;
         let route = {
             let s = st.borrow();
             matches!(mode, PageMode::View | PageMode::Edit) && !test_open && s.host.is_none()
         };
         let object = st.borrow().object as usize;
-        route
-            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
-            && !self.declares(st, "onqueryclosepage")
-            && !self.declares(st, "onclosepage")
-            && self.probed_page(st)
+        let frames = match self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::List) if by_variable || (by_static && !used) => ModalOpen::AnyFrame,
+            Some(al_ir::PageType::Card) if by_variable && !used => ModalOpen::AboveTheOpeningFrame,
+            _ => return None,
+        };
+        (route && !self.declares(st, "onqueryclosepage") && !self.declares(st, "onclosepage") && self.probed_page(st))
+            .then_some(frames)
     }
 
     /// The page over a stored table, its trigger and its declarations are those of the probe pages.
@@ -181,9 +200,11 @@ impl Session {
         if denial.error.0 != e.message || denial.error.1 != e.code {
             return;
         }
-        if denial.modal {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
-            e.code = "ClientPageAbort:FormAbort".into();
+        if let Some(frames) = denial.modal {
+            if matches!(frames, ModalOpen::AnyFrame) || denial.depth > self.call_stack.len() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenReadDenialCloses);
+                e.code = "ClientPageAbort:FormAbort".into();
+            }
             return;
         }
         if denial.depth <= self.call_stack.len() {
