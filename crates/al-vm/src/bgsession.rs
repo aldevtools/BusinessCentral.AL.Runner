@@ -518,9 +518,9 @@ impl Session {
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
-    /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
-    /// argument). A number NumberSequence.Next took stays taken
+    /// nested `Codeunit.Run` that commits or fails. Served for a plain Record handed over and an error of the kinds below
+    /// (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only argument; with a
+    /// Timeout, for that `Error` alone). A number NumberSequence.Next took stays taken
     /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
     /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
     /// writes before it) keeps main's answer.

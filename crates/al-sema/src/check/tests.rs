@@ -636,20 +636,25 @@ fn a_number_takes_the_timeout_overload_of_start_session() {
         ("StartSession(Id, 50000, 60000)", "Session.StartSession#3"),
         ("StartSession(Id, 50000, D)", "Session.StartSession#3"),
         ("StartSession(Id, 50000, B)", "Session.StartSession#3"),
-        ("StartSession(Id, 50000, 60000, CompanyName())", "Session.StartSession#3"),
-        ("StartSession(Id, 50000, 60000, CompanyName(), R)", "Session.StartSession#3"),
-        ("StartSession(Id, 50000, CompanyName(), R, 60000)", "Session.StartSession#2"),
+        (
+            "StartSession(Id, 50000, 60000, CompanyName())",
+            "Session.StartSession#3",
+        ),
+        (
+            "StartSession(Id, 50000, 60000, CompanyName(), R)",
+            "Session.StartSession#3",
+        ),
+        (
+            "StartSession(Id, 50000, CompanyName(), R, 60000)",
+            "Session.StartSession#2",
+        ),
         ("StartSession(Id, 50000, CompanyName())", "Session.StartSession#1"),
         ("StartSession(Id, 50000, CompanyName(), R)", "Session.StartSession#1"),
     ] {
         let src = cu(&format!(
             "procedure P() var Id: Integer; B: BigInteger; D: Duration; R: Record \"ALT Universal\"; begin {call}; end;"
         ));
-        assert_eq!(
-            res_in(&[TABLE, &src], call, call),
-            Res::Builtin(id.into()),
-            "{call}"
-        );
+        assert_eq!(res_in(&[TABLE, &src], call, call), Res::Builtin(id.into()), "{call}");
     }
 }
 
