@@ -12,7 +12,9 @@ use al_vm::Session;
 /// Runs the step in `session`, which opens the company. Code that does not end leaves the areas empty, as before the step
 /// existed: the login refuses nothing for it (CLAUDE.md, hard rule 4, shared setup code).
 pub(crate) fn set_up(lowered: &Lowered, session: &mut Session) {
-    if !(session.hub_disabled && session.isolation_from_hub && session.has_interactive_client()) {
+    if !(session.hub_disabled && session.isolation_from_hub && session.has_interactive_client())
+        || session.areas_set_at_open()
+    {
         return;
     }
     let objs = &lowered.program.objects;

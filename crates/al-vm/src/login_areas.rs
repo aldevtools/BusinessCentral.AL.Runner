@@ -13,7 +13,8 @@ use al_builtins::assumptions::{self, Assumption, HitBits};
 /// What the login left in `ApplicationArea()`, and where the value in force comes from.
 #[derive(Clone, Debug)]
 pub struct LoginAreas {
-    /// The login's list, kept as it was: later changes of the setup tables do not reach it.
+    /// The login's list, kept as it was: later changes of the setup tables do not reach it. Empty: a company-open subscriber
+    /// set the areas ([`Session::areas_set_at_open`]).
     list: String,
     /// The assumption marks of the login code that made it.
     marks: HitBits,
@@ -35,6 +36,12 @@ impl Session {
         });
     }
 
+    /// A company-open subscriber of this session set the areas ([`Session::set_areas`]). BC gives its value to the tests too
+    /// (issue 12938); until that is served the login's list stays out, and OnRun and the tests read what every other run gives.
+    pub fn areas_set_at_open(&self) -> bool {
+        self.login_areas.as_ref().is_some_and(|l| l.list.is_empty())
+    }
+
     /// What the login of an earlier Disabled codeunit left (`Baseline`), taken out before this session's own login runs.
     pub fn take_login_areas(&mut self) -> Option<LoginAreas> {
         self.login_areas.take()
@@ -44,10 +51,11 @@ impl Session {
     /// (`earlier`) stays in force, also when a codeunit changed the setup rows since. It replaces what this session's own
     /// login made of the rows as they are now. A codeunit under another isolation takes nothing.
     pub fn keep_login_areas(&mut self, earlier: Option<LoginAreas>) {
-        if let (true, Some(earlier)) = (self.hub_disabled && self.isolation_from_hub, earlier) {
+        let takes = self.hub_disabled && self.isolation_from_hub && !self.areas_set_at_open();
+        if let (true, Some(earlier)) = (takes, earlier) {
             self.application_areas.clone_from(&earlier.list);
             self.login_areas = Some(LoginAreas {
-                before_first_test: true,
+                before_first_test: !earlier.list.is_empty(),
                 started_with: true,
                 ..earlier
             });
@@ -71,6 +79,13 @@ impl Session {
         self.application_areas = areas;
         if let Some(login) = &mut self.login_areas {
             login.started_with = false;
+        } else if self.opening_company && !self.background_session && self.hub_disabled && self.isolation_from_hub {
+            self.login_areas = Some(LoginAreas {
+                list: String::new(),
+                marks: HitBits::default(),
+                before_first_test: false,
+                started_with: false,
+            });
         }
     }
 

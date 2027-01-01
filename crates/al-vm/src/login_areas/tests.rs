@@ -59,6 +59,55 @@ fn without_a_login_every_test_starts_with_no_area() {
     assert!(s.served_areas().is_none());
 }
 
+/// A session in which a company-open subscriber set the areas.
+fn set_by_a_subscriber(engine: &Arc<Engine>) -> Session {
+    let mut s = session(engine, true);
+    s.opening_company = true;
+    s.set_areas("#Subscriber".into());
+    s.opening_company = false;
+    s
+}
+
+/// Issue 12938: OnRun reads what a company-open subscriber set and every test starts with no area, as in a run without the
+/// login's list, whether an earlier codeunit had the list (`true`) or not.
+#[test]
+fn a_value_a_company_open_subscriber_set_keeps_the_login_list_out() {
+    let engine = engine();
+    for earlier_list in [true, false] {
+        let earlier = earlier_list.then(|| logged_in(&engine).take_login_areas()).flatten();
+        let mut s = set_by_a_subscriber(&engine);
+        assert!(s.areas_set_at_open());
+        s.keep_login_areas(earlier);
+        assert_eq!(s.application_areas, "#Subscriber");
+        assert!(s.served_areas().is_none(), "no mark: main has none");
+        s.set_areas("#OnRun".into());
+        for _ in 0..2 {
+            s.start_test_areas();
+            assert_eq!(s.application_areas, "");
+            assert!(s.served_areas().is_none());
+        }
+        s.in_test_codeunit = true;
+        s.application_area(None).unwrap();
+        assert!(
+            s.started_open.wrong_read.get().is_some(),
+            "the empty text is a known wrong value"
+        );
+    }
+}
+
+/// The codeunit after it, whose own login raised no such subscriber: no list either.
+#[test]
+fn a_later_codeunit_gets_no_list_after_a_subscriber_set_the_areas() {
+    let engine = engine();
+    let earlier = set_by_a_subscriber(&engine).take_login_areas();
+    let mut later = logged_in(&engine);
+    later.keep_login_areas(earlier);
+    assert_eq!(later.application_areas, "");
+    later.set_areas("#OnRun".into());
+    later.start_test_areas();
+    assert_eq!(later.application_areas, "");
+}
+
 #[test]
 fn the_list_of_the_first_login_reaches_a_later_disabled_codeunit_through_a_shared_baseline() {
     let engine = engine();

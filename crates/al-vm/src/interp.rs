@@ -551,7 +551,8 @@ impl Session {
                 // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
                 if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
-                } else if self.application_areas.is_empty() && self.login_areas.is_none() {
+                } else if self.application_areas.is_empty() && (self.login_areas.is_none() || self.areas_set_at_open())
+                {
                     // BC answers the list the login set (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST, issue 12841).
                     self.known_wrong_read("ApplicationArea() answered an empty text")?;
                 }
