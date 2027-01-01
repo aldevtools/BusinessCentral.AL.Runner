@@ -81,8 +81,8 @@ pub struct RunOptions {
     pub strict_after: Option<StrictAfter>,
     /// The tables those codeunits changed there; `CorpusRuntime::run_then_strict` sets it (`strict_left.rs`).
     pub strict_left: super::StrictLeft,
-    /// `StrictAfter::only` in the run in BC's order, which holds those codeunits and the ones that leave rows before them
-    /// (`strict_left.rs` `hold_probes`); `CorpusRuntime::run_then_strict` sets it. `None`: every codeunit.
+    /// `StrictAfter::only` in the run in BC's order, which holds those codeunits and the unlisted ones that run before
+    /// them there (`strict_left.rs` `hold_probes`); `CorpusRuntime::run_then_strict` sets it. `None`: every codeunit.
     pub strict_probes: Option<Vec<(usize, u32)>>,
     /// The test runner (ADR-066). Default: al-runner's own.
     pub test_runner: TestRunner,

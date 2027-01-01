@@ -4,7 +4,7 @@
 //! install baseline's NumberSequence values. Some corpus codeunits exist to pin what carries from one test codeunit to
 //! the next on BC. They are listed in `metrics/strict-order-codeunits.txt`, one codeunit citation token per line
 //! (`citation.rs`; a line may end in a `#` comment, a `#` line is a comment). Each pass first runs the listed test
-//! codeunits, after the unlisted ones that leave rows (ADR-070 amendment 1), with `--strict-order`
+//! codeunits, after the unlisted ones ADR-070 amendment 1 names, with `--strict-order`
 //! (`RunOptions::strict_order`), and the listed cases take the outcome of that run.
 //! They must pass there; no not-passing line is added for them.
 //!
