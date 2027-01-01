@@ -40,6 +40,22 @@ fn a_move_after_a_typed_key_refuses() {
     );
 }
 
+/// A second `New()` reads the part as it stands: BC does not store a line typed into it at that `New()` (probe cells
+/// DO_CU_line, LI_CU_line), which is not implemented, so the part keeps its refusal.
+#[test]
+fn a_second_new_after_a_typed_part_line_refuses() {
+    let what = "        P.\"No.\".SetValue('N1');\n        Expect(6);\n";
+    assert_eq!(FIXTURE.matches(what).count(), 1);
+    let line = "        P.Lines.Description.SetValue('x');\n        P.New();\n";
+    let src = FIXTURE.replace(what, &format!("{what}{line}"));
+    let outcomes = run_with_deps(&[], &src);
+    assert!(
+        outcomes.iter().any(|(name, o)| name.contains("EditRowNewKey")
+            && matches!(o, Outcome::NotRun(why) if why.contains("host runs New()"))),
+        "{outcomes:?}"
+    );
+}
+
 /// Only host reads and Close are measured after the two rounds of a typed name: an action of the host refuses.
 #[test]
 fn a_call_after_the_rounds_of_a_typed_name_refuses() {
