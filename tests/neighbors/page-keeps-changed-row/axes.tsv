@@ -38,7 +38,7 @@ frozen step	cells	refused move|Next|Previous|First|Last|GoToKey held row|GoToKey
 frozen second change	cells	assigned|modified|modified with the same value|modified through another variable|CurrPage.SaveRecord|deleted, temporary row|deleted, database row|renamed
 frozen step after second change	cells	Next|Close
 frozen second change trigger	cells	OnDrillDown
-# gate: al-vm/src/pages/control_trigger_row/frozen_page.rs, save_or_update_on_frozen_page, order_measured, step_on_frozen_page, read_frozen_row
+# gate: al-vm/src/pages/control_trigger_row/frozen_page.rs, save_or_update_on_frozen_page, freeze_measured, code_sets_order, step_on_frozen_page, read_frozen_row
 frozen update page	cells	card with OnAfterGetRecord|list without record triggers|list with OnAfterGetRecord|card with OnInsertRecord|card, OnInsertRecord returns false|list, OnInsertRecord returns true|card, OnInsertRecord in a page extension|list with Editable = false|list, OnAfterGetRecord in a page extension|list sorted by a second key|list with a list part|list over database rows
 frozen update row	cells	second|last
 frozen update change	rule

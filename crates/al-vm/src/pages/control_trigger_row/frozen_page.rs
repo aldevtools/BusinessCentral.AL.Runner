@@ -209,12 +209,15 @@ impl Session {
             true => Some(self.stored_row(&rec)?),
             false => None,
         };
-        // As the first change of a list: a step without a cell (another key, the built-in Edit) is refused.
+        // As the first change of a list: a step without a cell (another key, the built-in Edit) is refused, also after
+        // CurrPage.SaveRecord, which ModifyAllowed = false denies on a page that is not frozen.
         let unstored = m == PageMethod::DrillDown
             && changed
+            && !asked
             && self.is_list(st)
-            && !(self.gate_read(|s| s.stored_row(&rec))?)
-                .is_some_and(|row| Self::same_but_unwritten_blobs(&rec.borrow().fields, &row));
+            && (saved
+                || !(self.gate_read(|s| s.stored_row(&rec))?)
+                    .is_some_and(|row| Self::same_but_unwritten_blobs(&rec.borrow().fields, &row)));
         if let Some(h) = st.borrow_mut().changed_row.as_mut() {
             h.refuses_other_steps |= unstored;
             h.page_saved = false;
