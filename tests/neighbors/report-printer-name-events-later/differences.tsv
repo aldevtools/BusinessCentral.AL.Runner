@@ -7,6 +7,7 @@ PL Tests::Download_BeforeOnPostReport	ASSUMED report-run-without-output
 PL Tests::Download_WithoutARow_Error	ASSUMED report-run-without-output
 PL Tests::ForwardDownload	ASSUMED report-run-without-output
 PL Tests::Strategy_BeforeOnPreReport	ASSUMED report-run-without-output
+PL Tests::StrategyInARunWithARecord	ASSUMED report-run-without-output
 PL File Tests::FileNameBesideATraySubscriber	ASSUMED report-run-without-output
 PL File Tests::FileNameArguments	ASSUMED report-run-without-output
 PL File Tests::DefaultPage_Run_InOrder	ASSUMED report-document-ready-event,report-run-without-output

@@ -183,6 +183,19 @@ codeunit 50470 "PL Tests"
         Same('Strategy;PRE;POST;', Log.Take());
     end;
 
+    // Cell All_D_record_1: a run that gets a record calls the listener before OnPreReport.
+    [Test]
+    procedure StrategyInARunWithARecord()
+    var
+        Row: Record "PN Row";
+        Strategy: Codeunit "PL Strategy Sub";
+    begin
+        Seed(1);
+        BindSubscription(Strategy);
+        Report.Run(Report::"PD Post", false, false, Row);
+        Same('Strategy;PRE;POST;', Log.Take());
+    end;
+
     // Cell ctl_Download.
     [Test]
     procedure Download_BeforeOnPostReport()
@@ -299,22 +312,6 @@ codeunit 50471 "PL Refused Tests"
     begin
         Seed();
         Report.Run(Report::"PL Trigger Binder");
-    end;
-
-    // Cell All_D_record_1: a run that gets a record calls the listener before OnPreReport.
-    [Test]
-    procedure StrategyInARunWithARecord()
-    var
-        Row: Record "PN Row";
-        Strategy: Codeunit "PL Strategy Sub";
-        Log: Codeunit "PN Log";
-    begin
-        Seed();
-        Log.Take();
-        BindSubscription(Strategy);
-        Report.Run(Report::"PD Post", false, false, Row);
-        if Log.Take() <> 'Strategy;PRE;POST;' then
-            Error('the strategy listener was not called');
     end;
 
     // The values of the payload are not measured.
