@@ -54,3 +54,7 @@ rows return without Update	row into a Find part empty at open	corpus-pr3219:"FPE
 rows return without Update	more than two rows	NOT MEASURED no cell has it
 Update(true) asked	Card host over a temporary part with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateTrue_ProviderLosesItsRows_FactBoxGroupIsHidden
 Update(true) asked	other hosts and parts	NOT MEASURED no cell has it
+Rec after two inserts	first row	corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedIntoAnEmptiedProvider_FirstAnswersYes
+Rec after two inserts	second row	corpus-pr3245:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedWithRecOnTheSecond_StandsOnTheFirstRow
+find on the inserted row	finds it	corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows
+find on the inserted row	answers no	corpus-pr3245:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAFindProviderThatHidesIt_FactBoxStaysHidden

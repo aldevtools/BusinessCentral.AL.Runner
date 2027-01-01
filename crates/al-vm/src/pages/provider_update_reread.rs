@@ -170,8 +170,9 @@ impl Session {
     /// corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedIntoAnEmptiedProvider_FirstAnswersYes), and one row
     /// into a part empty since the open, without OnFindRecord
     /// (corpus-pr3219:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAProviderEmptyAtOpen_FactBoxGroupShows) or with it,
-    /// which is asked `=` first
-    /// (corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows).
+    /// which is asked `=` first, and nothing follows when it answers no
+    /// (corpus-pr3245:"FPE Provider Empty Tests"/NoUpdate_RowInsertedIntoAFindProviderThatHidesIt_FactBoxStaysHidden,
+    /// corpus-pr3219:"FPE Provider Empty Tests"/UpdateFalse_RowInsertedIntoAFindProviderEmptyAtOpen_FactBoxGroupShows).
     fn show_row_inserted_without_update(
         &mut self,
         host: &St,
@@ -199,14 +200,20 @@ impl Session {
                 || !self.page_rec(&part).borrow().temporary
                 || !self.host_of_measured_reread(host, control)
                 || !self.measured_reread_provider(host, part_control, &part)
-                || !self.rec_on_an_inserted_row(&part, if at_open { 1 } else { MEASURED_INSERTED_ROWS })?
             {
                 continue;
             }
+            let most = if at_open { 1 } else { MEASURED_INSERTED_ROWS };
+            let Some(first) = self.first_row_after_insert(&part, most)? else {
+                continue;
+            };
             al_builtins::assumptions::assume(ENTRY);
             if finds {
                 self.read_found_row(&part)?;
             } else {
+                // It stands on the first row, wherever the inserts left Rec
+                // (corpus-pr3245:"FPE Provider Empty Tests"/NoUpdate_TwoRowsInsertedWithRecOnTheSecond_StandsOnTheFirstRow).
+                self.page_rec(&part).borrow_mut().fields = first.into();
                 self.read_rows_around_found(&part, false)?;
             }
             if part.borrow().cursor != Cursor::Row {
@@ -240,18 +247,19 @@ impl Session {
         Ok(())
     }
 
-    fn rec_on_an_inserted_row(&mut self, part: &St, most: i32) -> Result<bool, Signal> {
+    /// The first row of the part's view, of at most `most`, when Rec is on one of them.
+    fn first_row_after_insert(&mut self, part: &St, most: i32) -> Result<Option<Vec<Value>>, Signal> {
         if !(1..=most).contains(&self.view_row_count(part)?) || !self.rec_holds_a_row(part)? {
-            return Ok(false);
+            return Ok(None);
         }
         let rec = self.page_rec(part);
         let table = self.table(&rec)?;
         let key = self.row_key(&rec)?;
-        // Rec on the first row of the view: with two rows, another one is not measured.
-        let view = self.view_rows(&rec, 1)?;
-        Ok(view
+        let view = self.view_rows(&rec, most as usize)?;
+        let on_one = view
             .iter()
-            .any(|fields| Self::same_key(&table.primary_key(fields), &key)))
+            .any(|fields| Self::same_key(&table.primary_key(fields), &key));
+        Ok(view.into_iter().next().filter(|_| on_one))
     }
 
     /// Whether the part's Rec, blank since the reread, is on a row again.
