@@ -119,6 +119,27 @@ codeunit 78710 "NFR Tests"
         Show(Row);
     end;
 
+    // Review round 2: beside an operator a leading-blank caption keeps main's quotes (no cell), so GetFilter reads back.
+    [Test]
+    procedure Lead_EnumOperatorRoundTrip()
+    var
+        Row: Record "NFR Row";
+        Ref: RecordRef;
+        Field: FieldRef;
+    begin
+        Fill();
+        Ref.Open(Database::"NFR Row");
+        Field := Ref.Field(Row.FieldNo(LeadE));
+        Row.SetFilter(LeadE, '<>%1', Row.LeadE::Blank);
+        Field.SetFilter(Row.GetFilter(LeadE));
+        if Field.GetFilter() <> '<>'' Lead''' then
+            Error('FieldRef read %1', Field.GetFilter());
+        Row.SetFilter(LeadE, '>=%1', Row.LeadE::Blank);
+        Field.SetFilter(Row.GetFilter(LeadE));
+        if Field.GetFilter() <> '>='' Lead''' then
+            Error('FieldRef read %1', Field.GetFilter());
+    end;
+
     [Test]
     procedure Lead_OptionFieldRef()
     var

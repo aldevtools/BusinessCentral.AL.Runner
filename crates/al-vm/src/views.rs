@@ -300,15 +300,11 @@ impl Session {
                     // SetRange of one wildcard text reads back as `='A*B'` (corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues, corpus:"REC PhWild Tests"/Code_SetRange_WildcardValues).
                     format!("{}{}", equal_sign(a), self.filter_value_with(a, form)?)
                 } else {
-                    format!(
-                        "{}..{}",
-                        self.filter_value_with(a, form)?,
-                        self.filter_value_with(b, form)?
-                    )
+                    format!("{}..{}", self.operand_text(a, form)?, self.operand_text(b, form)?)
                 }
             }
-            FilterExpr::Range(Some(a), None) => format!("{}..", self.filter_value_with(a, form)?),
-            FilterExpr::Range(None, Some(b)) => format!("..{}", self.filter_value_with(b, form)?),
+            FilterExpr::Range(Some(a), None) => format!("{}..", self.operand_text(a, form)?),
+            FilterExpr::Range(None, Some(b)) => format!("..{}", self.operand_text(b, form)?),
             FilterExpr::Range(None, None) => return unsupported("an unbounded range filter"),
             // A literal wildcard text is shown after `=`: the text `*` from `SetFilter(F, '%1', '*')` as `='*'` (record/filters/
             // corpus:"W4 Filter Tests" SetFilterPercent1_WildcardTogetherWithOperators `star_alone`), `?` and `=%1` with `A*B` as `='?'` and
@@ -323,11 +319,11 @@ impl Session {
             }
             // `<>%1` with the text `*` or `?` reads back quoted (corpus:"LT BL Wildcard GetFilter"/Placeholders;
             // corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues), as `filter_value_with` writes a literal wildcard text.
-            FilterExpr::Ne(v) => format!("<>{}", self.filter_value_with(v, form)?),
-            FilterExpr::Lt(v) => format!("<{}", self.filter_value_with(v, form)?),
-            FilterExpr::Le(v) => format!("<={}", self.filter_value_with(v, form)?),
-            FilterExpr::Gt(v) => format!(">{}", self.filter_value_with(v, form)?),
-            FilterExpr::Ge(v) => format!(">={}", self.filter_value_with(v, form)?),
+            FilterExpr::Ne(v) => format!("<>{}", self.operand_text(v, form)?),
+            FilterExpr::Lt(v) => format!("<{}", self.operand_text(v, form)?),
+            FilterExpr::Le(v) => format!("<={}", self.operand_text(v, form)?),
+            FilterExpr::Gt(v) => format!(">{}", self.operand_text(v, form)?),
+            FilterExpr::Ge(v) => format!(">={}", self.operand_text(v, form)?),
             // With `>` too: `'@a>b@x.com'` (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt, corpus master).
             FilterExpr::Like(p, ci) if needs_quotes(p) && !p.contains('\'') => {
                 format!("'{}{p}'", if *ci { "@" } else { "" })

@@ -1,14 +1,13 @@
-# gate: al-vm/src/records/member_filter_text.rs (written_member_text, set_member_or, view_member_or, typed_sets_no_filter)
+# gate: al-vm/src/records/member_filter_text.rs (written_member_text, operand_text, set_member_or, view_member_or, typed_sets_no_filter)
 # gate: al-builtins/src/filter_member_text.rs, member_text_error; al-vm/src/recmeta.rs, CopyFilter to a Text field
-# Cells of issue 12212 without a corpus test yet (a corpus pull request follows): Lead against a blank and Lead, a caption
-# that is a number, the other lists with an at sign, GetView of an Option field with every operator, the page kinds. They are
-# in the neighbor folder filter-text-member-captions-review-r1 and get rows here with their corpus tests.
+# The cells are in corpus pull request 2963 and corpus pull request 2997. A leading-blank caption beside an operator has
+# no cell: operand_text keeps main's quoted text there.
 field type	rule
 caption holds	rule
 reader	rule
 caption shared with	rule
 rejected SetFilter text	cells	word with parentheses|word with parentheses before a list|at sign before a quoted caption with parentheses
 TestFilter text	cells	quoted caption|Enum caption with a comma|Option caption with a leading blank
-page kind	no-shape	BC gives the same answer on every page kind and way to open it (124 cells of issue 12212, corpus pull request follows)
-CopyFilter source	no-shape	BC raises the error with a source filter and without one (14 cells of issue 12212, corpus pull request follows)
+page kind	rule
+CopyFilter source	rule
 session language	cells	English

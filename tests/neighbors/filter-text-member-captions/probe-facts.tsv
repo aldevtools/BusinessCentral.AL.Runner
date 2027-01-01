@@ -26,3 +26,6 @@ TestFilter text	Option caption with a leading blank	corpus-pr2963:"PKF GetFilter
 page kind	List	corpus-pr2963:"PKF GetFilter Pages And Dups"/PageOpt_ParenQuoted
 CopyFilter source	with a filter	corpus-pr2963:"PKF GetFilter Errors"/CopyFilter_EnumParen_ToTextRefused
 session language	English	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Paren_Quoted
+page kind	Card	corpus-pr2997:"PKL TestFilter Captions"/CardViewQuotedEnumParenSetsNoFilter
+page kind	Modal	corpus-pr2997:"PKL TestFilter Captions"/ModalQuotedParenSetsNoFilter
+CopyFilter source	without a filter	corpus-pr2997:"PKL CopyFilter To Text"/EnumWithoutSourceFilterRaises

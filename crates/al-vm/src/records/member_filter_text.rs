@@ -152,6 +152,18 @@ fn outranks_the_parser(text: &str) -> bool {
 }
 
 impl Session {
+    /// A value beside `<>`, a comparison or in a range of two values: as `filter_value_with` writes it, except that a caption
+    /// with a leading blank keeps its quotes there. BC's text of that shape is not measured, so it is the one from before.
+    pub(crate) fn operand_text(&self, v: &Value, form: FilterForm) -> Result<String, Signal> {
+        if form != FilterForm::Plain && matches!(v, Value::Enum(..) | Value::Option(..)) {
+            let caption = self.message_value(v)?;
+            if caption.starts_with(' ') {
+                return Ok(blank_quoted(caption));
+            }
+        }
+        self.filter_value_with(v, form)
+    }
+
     /// The filter SetFilter takes for `text`, which the parser reads as `parsed`, on an Enum or Option field; every other field
     /// and call keeps `parsed`. `from`: the call is Record.SetFilter from AL, it is FieldRef.SetFilter without placeholder
     /// arguments; `arguments`: it has placeholder arguments.
