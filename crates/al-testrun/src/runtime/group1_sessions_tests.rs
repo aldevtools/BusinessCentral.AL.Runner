@@ -316,35 +316,227 @@ fn a_filter_of_a_dependency_setter_that_stops_ends_with_the_install_session() {
     assert_eq!(o, [(Outcome::Pass, false)]);
 }
 
-/// The test session's first write of a table is a second record's Insert under the set of the first; `setup` is the
-/// body of the `Global Triggers` subscriber that answers for that table.
-fn first_write_under_a_set(setup: &str) -> Outcome {
-    let a = format!(
-        "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Tag; Integer) {{ }} }} keys {{ key(PK; No) {{ }} }} }}
-        codeunit 60953 Setup {{
+/// The test session's first write of a table is a second record's Insert under the set of the first, and the
+/// `Global Triggers` subscriber leaves the triggers off.
+fn first_write_under_a_set() -> Outcome {
+    let a =
+        "table 60950 Item { fields { field(1; No; Code[20]) { } field(2; Tag; Integer) { } } keys { key(PK; No) { } } }
+        codeunit 60953 Setup {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", GetDatabaseTableTriggerSetup, '', false, false)]
-            local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean) begin {setup} end; }}
-        codeunit 60962 T {{ Subtype = Test;
+            local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean) begin end; }
+        codeunit 60962 T { Subtype = Test;
             [Test] procedure Writes() var Holder: Record Item; Other: Record Item;
             begin Holder.FilterGroup(1); Holder.SetRange(Tag, 1); Holder.FilterGroup(0);
-                Other.No := 'A'; Other.Tag := 1; Other.Insert(); if Other.Count() <> 1 then Error('%1', Other.Count()); end; }}"
+                Other.No := 'A'; Other.Tag := 1; Other.Insert(); if Other.Count() <> 1 then Error('%1', Other.Count()); end; }";
+    outcomes_and_hits_of_apps(&[("a", &[], a)], "T").0[0].1.clone()
+}
+
+// The write asks the setup itself, and an answer that leaves the trigger off serves it
+// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany). With the triggers on the case is in the corpus
+// (corpus-pr2953:"LT G1M Event Set Tests"/FirstWrite_Insert_SetByAnotherVariable).
+#[test]
+fn a_first_write_under_a_set_with_the_global_trigger_off_runs() {
+    assert_eq!(first_write_under_a_set(), Outcome::Pass);
+}
+
+/// The measurement app of a first write (standalone-g1m-round-2-matrix-6df2867a6857.json, cells `First_*_pk_Rec`):
+/// install code seeds six rows, so the test's DeleteAll or ModifyAll is the session's first write of the table. The
+/// writer has its own filters in groups 0 and 2; `events` is the body of the setup subscriber after the table check.
+/// The test fails with the cell's text unless it is `expected`.
+fn first_write_cell(events: &str, shape: &str, stmt: &str, expected: &str) -> Outcome {
+    let a = format!(
+        "table 60950 Item {{ fields {{ field(1; Grp; Code[10]) {{ }} field(2; \"No.\"; Code[20]) {{ }} field(3; Qty; Integer) {{ }}
+            field(4; Amt; Integer) {{ }} field(5; Note; Integer) {{ }} }} keys {{ key(PK; Grp, \"No.\") {{ }} key(K2; Qty) {{ }} }} }}
+        codeunit 60952 Seed {{ Subtype = Install; trigger OnInstallAppPerCompany() var R: Record Item; I: Integer;
+            begin for I := 1 to 6 do begin R.Init(); R.Grp := 'A'; R.\"No.\" := Format(I); R.Qty := I; R.Amt := I * 10; R.Insert(); end; end; }}
+        codeunit 60953 Ctx {{ SingleInstance = true;
+            var T: Text; Shape: Text; EventNo: Integer; Armed: Boolean;
+            procedure Arm(NewShape: Text) begin Shape := NewShape; EventNo := 0; T := ''; Armed := true; end;
+            procedure Disarm(): Text begin Armed := false; exit(T); end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+            local procedure Setup(TableId: Integer; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean)
+            begin if TableId <> Database::Item then exit; {events} end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'OnDatabaseModify', '', false, false)]
+            local procedure OnMod(RecRef: RecordRef) begin Seen('m', RecRef); end;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'OnDatabaseDelete', '', false, false)]
+            local procedure OnDel(RecRef: RecordRef) begin Seen('d', RecRef); end;
+            local procedure Seen(Ev: Text; var RecRef: RecordRef) var N: RecordRef;
+            begin
+                if not Armed then exit;
+                EventNo += 1;
+                See(Ev, RecRef);
+                if (EventNo <> 1) or (Shape = 'keep') then exit;
+                N.Open(Database::Item);
+                N.FilterGroup(1);
+                case Shape of
+                    'replace': N.Field(3).SetRange(4, 6);
+                    'open': N.Field(3).SetFilter('>=4');
+                    else N.Field(3).SetRange();
+                end;
+                N.FilterGroup(0);
+                See('post ' + Ev, RecRef);
+            end;
+            local procedure See(Ev: Text; var RecRef: RecordRef) var X: Text; F: Text; G: Integer; I: Integer;
+            begin
+                X := Ev + Format(RecRef.Field(2).Value);
+                if RecRef.FilterGroup() <> 0 then X += ' g' + Format(RecRef.FilterGroup());
+                G := RecRef.FilterGroup();
+                for I := 0 to 3 do begin
+                    RecRef.FilterGroup(I);
+                    F := RecRef.GetFilters();
+                    if F <> '' then X += ' ' + Format(I) + '[' + F + ']';
+                end;
+                RecRef.FilterGroup(G);
+                X += ' n' + Format(RecRef.Count()) + ' k' + Format(RecRef.CurrentKeyIndex());
+                if not RecRef.Ascending() then X += 'D';
+                T += X + '|';
+            end; }}
+        codeunit 60962 T {{ Subtype = Test;
+            [Test] procedure Writes() var C: Codeunit Ctx; W: Record Item; S: Record Item; R: Record Item;
+                Rows: Text; Events: Text; Writer: Text; Now: Text; X: Text;
+            begin
+                S.FilterGroup(1); S.SetFilter(Qty, '2..6'); S.FilterGroup(0);
+                W.SetRange(Grp, 'A'); W.FilterGroup(2); W.SetFilter(Note, '<=999'); W.FilterGroup(0);
+                C.Arm('{shape}');
+                if '{stmt}' = 'DeleteAll' then W.DeleteAll(true) else W.ModifyAll(Note, 30, true);
+                Events := C.Disarm();
+                Writer := '0[' + W.GetFilters() + ']';
+                W.FilterGroup(1); Writer += ' 1[' + W.GetFilters() + ']';
+                W.FilterGroup(2); Writer += ' 2[' + W.GetFilters() + ']';
+                R.FilterGroup(1); Now := R.GetFilters(); R.SetRange(Qty); R.FilterGroup(0);
+                if R.FindSet() then repeat Rows += R.\"No.\" + ':' + Format(R.Qty) + ':' + Format(R.Note) + ' '; until R.Next() = 0;
+                X := StrSubstNo('OBS %1 w=%2 set=[%3] rows=%4#', Events, Writer, Now, Rows);
+                if X <> '{expected}' then Error('%1', X);
+            end; }}"
     );
     outcomes_and_hits_of_apps(&[("a", &[], &a)], "T").0[0].1.clone()
 }
 
-// The write asks the setup itself, and an answer that leaves the trigger off serves it
-// (corpus-pr2655:"LT G2 Install"/OnInstallAppPerCompany).
-#[test]
-fn a_first_write_under_a_set_with_the_global_trigger_off_runs() {
-    assert_eq!(first_write_under_a_set(""), Outcome::Pass);
+const EVENTS_ON: &str = "OnDatabaseModify := true; OnDatabaseDelete := true;";
+
+/// A first write's text: the event lines, then the writer with `set` between its own filters, the set and the rows.
+fn first_write_text(events: &str, set: &str, rows: &str) -> String {
+    let group1 = if set.is_empty() { "" } else { set };
+    format!("OBS {events} w=0[Grp: A] 1[{group1}] 2[Note: <=999] set=[{set}] rows={rows} #")
 }
 
-// The same write whose setup turns the trigger on keeps main's refusal: no cell has a global trigger over a set.
+/// The line of one event: the row, the set's filters between the writer's own, and the count.
+fn event_line(row: &str, set: &str, n: u32) -> String {
+    let set = if set.is_empty() {
+        String::new()
+    } else {
+        format!(" 1[{set}]")
+    };
+    format!("{row} 0[Grp: A]{set} 2[Note: <=999] n{n} k1|")
+}
+
+fn assert_first_write(shape: &str, stmt: &str, lines: &[(&str, &str, u32)], set: &str, rows: &str) {
+    let events: String = lines.iter().map(|(row, set, n)| event_line(row, set, *n)).collect();
+    let expected = first_write_text(&events, set, rows).replace('\'', "''");
+    assert_eq!(first_write_cell(EVENTS_ON, shape, stmt, &expected), Outcome::Pass);
+}
+
+const SET: &str = "Qty: 2..6";
+const NEW_SET: &str = "Qty: 4..6";
+
+// Cell First_DeleteAll_keep_pk_Rec: the first write starts with the writer's own group 2 filter.
 #[test]
-fn a_first_write_under_a_set_with_the_global_trigger_on_is_not_run() {
-    let out = first_write_under_a_set("if TableId = Database::Item then OnDatabaseInsert := true;");
+fn a_first_delete_all_with_an_own_group2_filter_goes_by_the_set() {
+    let lines = [
+        ("d2", SET, 5),
+        ("d3", SET, 4),
+        ("d4", SET, 3),
+        ("d5", SET, 2),
+        ("d6", SET, 1),
+    ];
+    assert_first_write("keep", "DeleteAll", &lines, SET, "1:1:0");
+}
+
+// Cell First_DeleteAll_replace_pk_Rec.
+#[test]
+fn a_first_delete_all_goes_on_with_the_set_its_event_made() {
+    let lines = [
+        ("d2", SET, 5),
+        ("post d2", NEW_SET, 3),
+        ("d4", NEW_SET, 3),
+        ("d5", NEW_SET, 2),
+        ("d6", NEW_SET, 1),
+    ];
+    assert_first_write("replace", "DeleteAll", &lines, NEW_SET, "1:1:0 3:3:0");
+}
+
+// Cell First_DeleteAll_takeback_pk_Rec.
+#[test]
+fn a_first_delete_all_goes_on_without_the_set_its_event_took_back() {
+    let lines = [
+        ("d2", SET, 5),
+        ("post d2", "", 6),
+        ("d3", "", 5),
+        ("d4", "", 4),
+        ("d5", "", 3),
+        ("d6", "", 2),
+    ];
+    assert_first_write("takeback", "DeleteAll", &lines, "", "1:1:0");
+}
+
+// Cell First_ModifyAll_keep_pk_Rec.
+#[test]
+fn a_first_modify_all_with_an_own_group2_filter_goes_by_the_set() {
+    let lines = ["m2", "m3", "m4", "m5", "m6"].map(|row| (row, SET, 5));
+    let rows = "1:1:0 2:2:30 3:3:30 4:4:30 5:5:30 6:6:30";
+    assert_first_write("keep", "ModifyAll", &lines, SET, rows);
+}
+
+// Cell First_ModifyAll_replace_pk_Rec.
+#[test]
+fn a_first_modify_all_goes_on_with_the_set_its_event_made() {
+    let lines = [
+        ("m2", SET, 5),
+        ("post m2", NEW_SET, 3),
+        ("m4", NEW_SET, 3),
+        ("m5", NEW_SET, 3),
+        ("m6", NEW_SET, 3),
+    ];
+    let rows = "1:1:0 2:2:30 3:3:0 4:4:30 5:5:30 6:6:30";
+    assert_first_write("replace", "ModifyAll", &lines, NEW_SET, rows);
+}
+
+// Cells First_ModifyAll_replace_pk_Rec and O6_Q5_ModifyAll_event (standalone-lg5-open-range-cells-6330eb921365.json).
+#[test]
+fn a_first_modify_all_goes_on_with_the_open_range_its_event_made() {
+    let open = "Qty: >=4";
+    let lines = [
+        ("m2", SET, 5),
+        ("post m2", open, 3),
+        ("m4", open, 3),
+        ("m5", open, 3),
+        ("m6", open, 3),
+    ];
+    let rows = "1:1:0 2:2:30 3:3:0 4:4:30 5:5:30 6:6:30";
+    assert_first_write("open", "ModifyAll", &lines, open, rows);
+}
+
+// Cell First_ModifyAll_takeback_pk_Rec.
+#[test]
+fn a_first_modify_all_goes_on_without_the_set_its_event_took_back() {
+    let lines = [
+        ("m2", SET, 5),
+        ("post m2", "", 6),
+        ("m3", "", 6),
+        ("m4", "", 6),
+        ("m5", "", 6),
+        ("m6", "", 6),
+    ];
+    let rows = "1:1:0 2:2:30 3:3:30 4:4:30 5:5:30 6:6:30";
+    assert_first_write("takeback", "ModifyAll", &lines, "", rows);
+}
+
+// Not measured: the writer has an own group 2 filter and the table has no database event.
+#[test]
+fn a_first_delete_all_with_an_own_group2_filter_and_no_database_event_is_not_run() {
+    let out = first_write_cell("", "keep", "DeleteAll", "");
     assert!(
-        matches!(&out, Outcome::NotRun(why) if why.contains("with its global database trigger on")),
+        matches!(&out, Outcome::NotRun(why) if why.contains("with its own filters in filter group 2 and no such trigger")),
         "{out:?}"
     );
 }
