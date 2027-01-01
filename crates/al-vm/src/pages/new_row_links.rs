@@ -26,6 +26,13 @@ fn started_row(p: &PageState) -> Option<&Vec<Value>> {
     p.draft_start.as_ref().filter(|_| measured)
 }
 
+/// Where a part stands that shows the rows of the values its Create host holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StartedPart {
+    Content,
+    FactBox,
+}
+
 /// Whether the row of `p` is a new host row that is not stored yet.
 pub(super) fn unsaved_host(p: &PageState) -> bool {
     p.host.is_none() && p.draft && !p.draft_stored
@@ -117,15 +124,80 @@ impl Session {
     /// Whether part `child` is a FactBox that `call_on_started_part` answers for: its New() and its moves store nothing of the
     /// host, and its writes stored it already.
     pub(super) fn started_factbox(&self, child: &St) -> bool {
-        let host = child
+        flag(self.started_part(child) == Some(StartedPart::FactBox))
+    }
+
+    /// Where part `child` stands on its host, when `call_on_started_part` answers for it.
+    fn started_part(&self, child: &St) -> Option<StartedPart> {
+        let (host, control) = child
             .borrow()
             .host
             .as_ref()
-            .and_then(|(h, c)| Some((h.upgrade()?, *c)));
-        host.is_some_and(|(host, control)| {
-            page_of(&self.engine(), &host).controls[control].factbox
-                && flag(self.all_link_values(&host, control, false).unwrap_or(false))
+            .and_then(|(h, c)| Some((h.upgrade()?, *c)))?;
+        self.all_link_values(&host, control, false)?.then(|| {
+            if page_of(&self.engine(), &host).controls[control].factbox {
+                StartedPart::FactBox
+            } else {
+                StartedPart::Content
+            }
         })
+    }
+
+    /// A move of part `st`, whose whole view the client holds, onto a row it holds; `want` is the key of a GoToKey. `None`: not
+    /// such a part, or a move no cell has, which goes the way of any other part.
+    ///
+    /// - First on the first row reads and saves nothing, also while that row holds a typed value
+    ///   (corpus-pr3192:"RPM Create Part Typed Later"/H_D_SV, H_F_SV).
+    /// - First off the untouched line New() started, and GoToKey onto another row, read the row twice and run
+    ///   OnAfterGetCurrRecord (corpus-pr3192:"RPM Create Part Typed Later"/H_D_NW, S_F_NW, S_F_GK).
+    /// - Last on a part in the FactBoxes does the same: it is not editable, so it has no blank line to pass
+    ///   (corpus-pr3192:"RPM Create Part Typed Later"/S_F_LA, S_L_LA). A content part passes it (`part_last_first`).
+    pub(super) fn started_part_move(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+        want: Option<&[Value]>,
+    ) -> Result<Option<bool>, Signal> {
+        let Some(part) = self.started_part(st).filter(|_| self.part_view_held(st)) else {
+            return Ok(None);
+        };
+        let now = self.row_key(&self.page_rec(st))?;
+        let (on_row, off_new_line, dirty, held, target) = {
+            let s = st.borrow();
+            let at = |key: &[Value]| s.window.iter().position(|w| same_key(&w.key, key));
+            (
+                (s.cursor == Cursor::Row && !s.draft).then(|| at(&now)).flatten(),
+                s.draft && s.draft_from_new && how == PageMethod::First,
+                s.dirty,
+                s.window.len(),
+                want.and_then(at),
+            )
+        };
+        let target = match how {
+            PageMethod::First if held > 0 => 0,
+            PageMethod::Last if part == StartedPart::FactBox && held > 0 => held - 1,
+            PageMethod::GoToKey => match target {
+                Some(target) => target,
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        if on_row == Some(target) {
+            return Ok((how == PageMethod::First && flag(true)).then_some(true));
+        }
+        if dirty || (on_row.is_none() && !off_new_line) {
+            return Ok(None);
+        }
+        flag(true);
+        let before = self.xrec_before_move(st);
+        {
+            let mut s = st.borrow_mut();
+            s.take_after_new();
+            s.cursor = Cursor::Row;
+            s.draft = false;
+        }
+        self.read_client_row_from(st, target, false, before)?;
+        Ok(Some(true))
     }
 
     /// Whether the link of the part `control` of `host` reads host fields and each had a value other than blank when the new row

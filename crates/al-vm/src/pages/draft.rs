@@ -822,6 +822,12 @@ impl Session {
         if draft {
             return self.insert_draft(st).map(|()| None);
         }
+        // BC shows what a SetValue wrote on a stored row of such a FactBox and never stores it
+        // (corpus-pr3192:"RPM Create Part Typed Later"/S_F_SV, S_L_SV, H_F_SV, U_F_SV: the row after Close).
+        if self.started_factbox(st) {
+            st.borrow_mut().dirty = false;
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
