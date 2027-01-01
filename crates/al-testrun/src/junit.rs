@@ -192,17 +192,16 @@ pub fn write_with_baseline(
     s
 }
 
-/// Oracle dialect: markup characters escaped, and the control characters XML 1.0 forbids (all below U+0020 but tab,
-/// LF, CR) replaced by `?`.
+/// A character XML 1.0 allows nowhere, not even as a character reference: a control character below U+0020 but tab,
+/// LF and CR, U+FFFE or U+FFFF. Every XML writer of a test report asks this.
+pub fn xml_forbidden(c: char) -> bool {
+    matches!(c, '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}')
+}
+
+/// Oracle dialect: markup characters escaped, and the characters XML 1.0 forbids replaced by `?`.
 fn esc_oracle(t: &str) -> String {
     t.chars()
-        .map(|c| {
-            if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') {
-                '?'
-            } else {
-                c
-            }
-        })
+        .map(|c| if xml_forbidden(c) { '?' } else { c })
         .collect::<String>()
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -210,8 +209,7 @@ fn esc_oracle(t: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Runner dialect: markup characters, line breaks and tabs escaped; the other control characters (XML 1.0 has none)
-/// dropped.
+/// Runner dialect: markup characters, line breaks and tabs escaped; the characters XML 1.0 forbids dropped.
 fn esc_runner(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -223,7 +221,7 @@ fn esc_runner(s: &str) -> String {
             '\n' => out.push_str("&#10;"),
             '\r' => out.push_str("&#13;"),
             '\t' => out.push_str("&#9;"),
-            c if (c as u32) < 0x20 => {}
+            c if xml_forbidden(c) => {}
             c => out.push(c),
         }
     }
@@ -589,5 +587,32 @@ mod tests {
     fn the_oracle_dialect_replaces_control_characters_and_the_runner_dialect_drops_them() {
         assert_eq!(esc_oracle("a\u{1f}b\u{0}c\td"), "a?b?c\td");
         assert_eq!(esc_runner("a\u{1f}b\u{0}c\td\n"), "abc&#9;d&#10;");
+    }
+
+    /// Al-runner issue 8740: XML 1.0 allows neither U+FFFE nor U+FFFF, in no text of the file and in neither dialect.
+    #[test]
+    fn neither_dialect_writes_the_two_noncharacters_xml_forbids() {
+        let text = "a\u{ffff}b\u{fffe}c\u{fffd}";
+        let fail = Outcome::Fail(text.to_string());
+        let suites = [Suite {
+            name: text.into(),
+            codeunit: 7,
+            cases: vec![Case {
+                class: text.into(),
+                name: text,
+                time: 0.0,
+                outcome: &fail,
+                assumptions: &[],
+                stack: text.into(),
+                disabled: false,
+                properties: vec![("p".into(), text.into())],
+            }],
+            properties: vec![("s".into(), text.into())],
+        }];
+        for (dialect, expected) in [(Dialect::Oracle, "a?b?c\u{fffd}"), (Dialect::Runner, "abc\u{fffd}")] {
+            let x = write(&suites, dialect, Some(text), 0.0);
+            assert!(!x.contains(['\u{fffe}', '\u{ffff}']), "{x:?}");
+            assert!(x.contains(&format!("message=\"{expected}\"")), "{x:?}");
+        }
     }
 }

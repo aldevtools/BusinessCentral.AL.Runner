@@ -17,6 +17,19 @@ impl Session {
         }
     }
 
+    /// Whether every group around control `idx` of `st` is visible now.
+    pub(super) fn groups_visible(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let mut visible = true;
+        let mut parent = page.controls[idx].parent;
+        while let Some(p) = parent {
+            visible &= self.prop_bool_now(st, p, "visible", true)?;
+            parent = page.controls[p].parent;
+        }
+        Ok(visible)
+    }
+
     /// `Some(false)` when the part control that shows `st` hides its controls; `None` when it does not (or `st` is no part).
     fn part_visible_gate(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let Some((host, idx)) = st.borrow().host.clone() else {

@@ -15,3 +15,11 @@ NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a
 NFL Served::HostTypedWithCodeOnModify	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
 NFL Served::HostActionNeverRuns	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostCode_Failed_ActionSaves)
 NFL Refused On Main::HostTypesLinkValueInLowerCase	REFUSED a link value that has another text in the part's field
+NFL Host Save Errors::DocumentErrorAtCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Fail_LinesLast)
+NFL Host Save Errors::DocumentErrorAtClose	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Fail_NoCall)
+NFL Host Save Errors::CardErrorAtClose	ASSUMED part-link-error-swallowed (corpus PR 2886 Card_TypedHost_Coded_Fail_NoCall)
+NFL Host Save Errors::DocumentVetoAtCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Veto_LinesLast)
+NFL Host Save Errors::DocumentTypedAgainThenSecondPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostTyped_OtherPartLast, the first call stores the host; that the second edit waits for Close is the rule of main, first-part-call-stores-pending-row)
+NFL Host Save Errors::CardTestFieldAtClose	REFUSED an error other than Error(...), or after a write, in the save of a host with a failed link value
+NFL Host Save Errors::CardTestFieldAtCallOnPart	REFUSED an error other than Error(...), or after a write, or at a write to a row of a part
+NFL Host Save Errors::CardActionOfAnotherPart	REFUSED TestField.Invoke beside a link value that failed its validation as the host opened

@@ -154,7 +154,7 @@ impl Session {
     /// last of the view; marked rows after it, no marked row before it or no part are refused. `None` when Rec is on a marked row;
     /// else Rec is moved to that row and the row it was left on is answered.
     fn marked_refill_outside(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -170,12 +170,12 @@ impl Session {
         if st.borrow().parts.is_empty() {
             return refuse("with Rec left outside the marked rows");
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
             return refuse("with Rec left outside the marked rows, before a marked row");
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0) {
             return refuse("with Rec left outside the marked rows, after no marked row");

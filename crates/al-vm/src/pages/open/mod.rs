@@ -12,16 +12,17 @@ mod close;
 mod empty_view_open;
 mod failed_link;
 pub(in crate::pages) use failed_link::{
-    open_pinned, part_host, raised_by_error_statement, refuse_rows_after_filter_beside_failed_link,
-    refuse_unmeasured_beside_failed_link, scope_of_host, shows_row,
+    refuse_rows_after_filter_beside_failed_link, refuse_unmeasured_beside_failed_link,
 };
 mod first_find_body;
 mod first_row_which;
 pub(crate) use first_row_which::FirstRowLanding;
 pub(in crate::pages) use first_row_which::Forward;
+mod group1_open;
 mod handed_moved;
 mod item_start;
 mod landing;
+mod load_lines_which;
 pub(in crate::pages) use landing::{Landing, StampXRec};
 mod modal_card_find;
 mod or_group;
@@ -30,6 +31,8 @@ mod part_links;
 mod part_rec_row;
 mod plain_first;
 mod query_close_unhandled;
+mod read_denial;
+pub(crate) use read_denial::PageOpenDenial;
 mod record_refusals;
 mod repeater_new_line;
 mod saved_row;

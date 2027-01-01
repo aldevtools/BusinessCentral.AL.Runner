@@ -32,6 +32,10 @@ struct Reached {
 }
 
 impl Session {
+    pub(super) fn implements_no_interface(&self, object: usize) -> bool {
+        !lists_interface(&self.engine.program, object)
+    }
+
     /// Whether codeunit `store` is the store of a tree corpus PR 1672 measures and no other store shape names: a codeunit
     /// that is not SingleInstance, has no TableNo and lists no interface, whose every global is an Integer or a codeunit,
     /// each codeunit global [`MAX_DEPTH`] levels deep at most and one of: the store itself (the self link "Myself",

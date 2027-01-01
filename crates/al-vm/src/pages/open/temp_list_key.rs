@@ -62,14 +62,14 @@ impl Session {
             );
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let has_rows = matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
             Value::Boolean(true)
         );
         let mut pk = self.row_key(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let on_row = has_rows && matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true));
         if (tree_ws || flat_ws) && !on_row {

@@ -35,7 +35,7 @@ const PA_NAME: u32 = 4;
 const PA_PUBLISHER: u32 = 5;
 const PA_TENANT_VISIBLE: u32 = 30;
 /// Object ids from here on are the platform's own tables.
-const SYSTEM_TABLES: u32 = 2_000_000_000;
+pub(crate) const SYSTEM_TABLES: u32 = 2_000_000_000;
 
 impl Session {
     /// Runs `f`, a step of the Find method `method` on `rec` (its scan for the first row, the load of the row it found), with
@@ -78,11 +78,11 @@ impl Session {
     /// `CalcFields`, `CalcSums` and `SetAutoCalcFields` on a Record method call: [`Self::flow_op_asked`] with the caller from
     /// [`Self::asked_by_calc_fields`]. Shape 2 is pinned for a CalcFields of one FlowField called by codeunit code
     /// (corpus:"SFP SysFlow Perm"/Op, `Op` of the test codeunit): CalcFields of two or more fields, or with a page,
-    /// a table or another object on the call stack, asks as [`Asked::Other`], so shape 2 does not take it.
+    /// a table or another object on the call stack, asks as [`Asked::CalcFieldsWider`], so shape 2 does not take it.
     pub(crate) fn flow_op(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let asked = match self.asked_by_calc_fields(method, rec) {
             Asked::CalcFields if args.len() == 1 && self.called_by_codeunits_only() => Asked::CalcFields,
-            Asked::CalcFields => Asked::Other,
+            Asked::CalcFields => Asked::CalcFieldsWider,
             other => other,
         };
         self.flow_op_asked(method, rec, args, asked)

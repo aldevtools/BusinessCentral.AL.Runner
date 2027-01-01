@@ -63,7 +63,7 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
     };
     let publish = match app {
         Some(_) => Vec::new(),
-        None => main.publish_dirs(&[])?,
+        None => main.publish_dirs()?,
     };
     let mut apps = publish
         .iter()
@@ -91,8 +91,7 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
     let deps = main.load_dependencies(&publish, &[], Some(&provision), &[])?;
     let dirs: Vec<std::path::PathBuf> = publish.iter().chain(main.dirs()).cloned().collect();
     deps.add_implied_to_folders(&mut apps, &dirs)?;
-    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
-    manifests.extend(deps.manifests);
+    deps.extend_run(&mut kinds, &mut manifests);
     lazy.extend(deps.lazy);
     apps.extend(deps.apps);
     Ok(Prepared {

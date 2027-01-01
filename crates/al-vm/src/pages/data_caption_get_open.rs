@@ -39,6 +39,7 @@ const GET_OPENED_END: PinnedEnd = PinnedEnd {
     close: true,
     ok: false,
     walk: false,
+    set_filter: false,
     part_steps: &[],
     reopen: false,
     steps_assumption: None,
@@ -224,7 +225,7 @@ impl Session {
     /// `MOST_ROWS`.
     fn handed_view_rows(&mut self, st: &St, handed: &HandedRecord) -> Result<Vec<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut p = probe.borrow_mut();
             p.filters = handed.filters.clone().into();

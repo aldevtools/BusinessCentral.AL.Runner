@@ -1,6 +1,7 @@
 //! A Blob assigned from another record's Blob, then `CalcFields` on the target with no Modify in between (al-runner issue
 //! 7961, the reporter's repro, measured by the reporter on real BC): the target keeps the assigned value, as it keeps one a
-//! stream wrote: corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns).
+//! stream wrote: corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns). What the marks of the buffer do not
+//! say follows the stored row, flagged (`blob-calcfields-by-stored-row`).
 
 use al_builtins::assumptions::{clear_hits, take_hits};
 
@@ -52,7 +53,7 @@ codeunit 50301 C
         exit(StrSubstNo('before=%1 after=%2', Before, Row.Content.HasValue()));
     end;
 
-    // Neighbor: the target is a temporary record. CalcFields of a temporary record always reads the row.
+    // Neighbor: the target is a temporary record that inserted its row with an empty Blob: the assigned value is the row's too.
     procedure NeighborTemporaryTarget(): Text
     var
         Row: Record "PX Blob Row" temporary;
@@ -85,7 +86,7 @@ codeunit 50301 C
         Row.CalcFields(Content);
         exit(Format(Row.Content.HasValue()));
     end;
-    // Neighbor: a stored source read with Get and CalcFields. Outside the assumption: main's result.
+    // Neighbor: a stored source read with Get and CalcFields.
     procedure NeighborStoredSource(): Text
     var
         Row: Record "PX Blob Row";
@@ -177,10 +178,10 @@ fn calcfields_keeps_a_blob_a_stream_wrote_unflagged() {
     assert_eq!(run("WriteThenCalcFields"), ("before=Yes after=Yes".into(), false));
 }
 
-/// The result as before this rule.
+/// corpus:"LT BACF Matrix"/Assign_Temp_FromTmpIns.
 #[test]
-fn a_temporary_target_reads_its_row_as_before() {
-    assert_eq!(run("NeighborTemporaryTarget").0, "No");
+fn a_temporary_target_with_an_empty_row_keeps_the_assigned_blob() {
+    assert_eq!(run("NeighborTemporaryTarget"), ("Yes".into(), true));
 }
 
 /// The result as before this rule, unflagged.
@@ -189,10 +190,10 @@ fn a_source_with_an_unsaved_write_is_copied_as_before() {
     assert_eq!(run("NeighborUnsavedSource"), ("Yes".into(), false));
 }
 
-/// Main's result, unflagged: the gate needs the source a temporary record's Insert stored.
+/// corpus:"LT BACF Matrix"/Assign_Ins_FromCalc.
 #[test]
-fn a_stored_source_read_with_calcfields_is_copied_as_before() {
-    assert_eq!(run("NeighborStoredSource"), ("No".into(), false));
+fn a_stored_source_read_with_calcfields_is_kept_too() {
+    assert_eq!(run("NeighborStoredSource"), ("Yes".into(), true));
 }
 
 /// Main's result, unflagged: the gate needs a target Blob without content.
