@@ -388,4 +388,118 @@ codeunit 54040 "NB34 Tests"
     begin
         Card.OK().Invoke();
     end;
+
+    [Test]
+    procedure StoredRowChangedThenClose()
+    var
+        Row: Record "NB34 Row";
+        Card: TestPage "NB34 Stored Host";
+    begin
+        Seed(3, 3, false);
+        Row.DeleteAll();
+        Row."Line No." := 1;
+        Row.Insert();
+        Row."Line No." := 2;
+        Row.Insert();
+        Row."Line No." := 3;
+        Row.Insert();
+        Card.OpenView();
+        Row.Get(3);
+        Row.Qty := 9;
+        Row.Modify();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure SecondKeyViewThenClose()
+    var
+        Card: TestPage "NB34 Sorted Host";
+    begin
+        Seed(5, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure NarrowViewThenClose()
+    var
+        Card: TestPage "NB34 Narrow Host";
+    begin
+        Seed(5, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure NarrowLinkThenClose()
+    var
+        Card: TestPage "NB34 Linked Host";
+    begin
+        Seed(5, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure ProviderLinkThenClose()
+    var
+        Card: TestPage "NB34 Provider Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('VetoMoveHandler')]
+    procedure VetoedOkMoveThenOk()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.RunModal(Page::"NB34 Veto Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure VetoMoveHandler(var Card: TestPage "NB34 Veto Host")
+    begin
+        Card.OK().Invoke();
+        Card.P.First();
+        Card.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseInConfirm')]
+    procedure CloseFromConfirmHandler()
+    begin
+        Seed(3, 3, false);
+        GlobalCard.OpenView();
+        if Confirm('close') then;
+    end;
+
+    [ConfirmHandler]
+    procedure CloseInConfirm(Question: Text[1024]; var Reply: Boolean)
+    begin
+        GlobalCard.Close();
+        Reply := true;
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseInMessage')]
+    procedure CloseFromMessageHandler()
+    begin
+        Seed(3, 3, false);
+        GlobalCard.OpenView();
+        Message('close');
+    end;
+
+    [MessageHandler]
+    procedure CloseInMessage(Msg: Text[1024])
+    begin
+        GlobalCard.Close();
+    end;
+
+    var
+        GlobalCard: TestPage "NB34 Lines Host";
 }

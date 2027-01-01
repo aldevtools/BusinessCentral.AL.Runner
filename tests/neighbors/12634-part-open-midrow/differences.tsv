@@ -15,3 +15,11 @@ NB34 Tests::PageRunHandlerInvokesOk	REFUSED closing a page whose part was filled
 NB34 Tests::BlobPartWalksAndCloses	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3146)
 NB34 Tests::PartHiddenAfterOpen	REFUSED closing a page whose hidden part was filled before its first read
 NB34 Tests::VetoedCloseThenClose	REFUSED closing a page whose filled part was read again or closed before
+NB34 Tests::CloseFromConfirmHandler	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::CloseFromMessageHandler	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::NarrowLinkThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::NarrowViewThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::ProviderLinkThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::SecondKeyViewThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::StoredRowChangedThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
+NB34 Tests::VetoedOkMoveThenOk	REFUSED closing a page whose filled part was read again or closed before

@@ -69,7 +69,7 @@ cursor row at close	3	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowTh
 cursor on the first row at close	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 cursor on the first row at close	true	NOT MEASURED no cell closes a served part with its cursor on the first row
 called inside a handler	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
-called inside a handler	true	NOT MEASURED no cell calls Close() in a Page.Run handler
+called inside a handler	true	corpus-pr3234:"PHF Part Open Tests"/CloseInMessageHandler_CloseReadsTheCursorRow
 part read again	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 part read again	true	NOT MEASURED no cell closes after a second read
 cursor row at close	18	corpus-pr3179:"PHF Part Open Tests"/Card_MovedToRowEighteenOfNineteen_CloseReadsRowEighteen
@@ -81,3 +81,13 @@ extension triggers	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRo
 extension triggers	true	NOT MEASURED no cell extends the part or the host
 Rec inside the view	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
 Rec inside the view	false	NOT MEASURED no cell leaves Rec outside the view
+stored row changed before close	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+stored row changed before close	true	corpus-pr3234:"PHF Part Open Tests"/StoredPart_CursorRowModifiedInDatabase_CloseReadsTheHeldRow
+view key	primary	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+view key	second	corpus-pr3234:"PHF Part Open Tests"/SortedSourceTableView_CloseReadsTheCursorRow
+link leaves out rows	false	corpus-pr3127:"PHF Part Open Tests"/Card_LinkedPartFilledOnRowThree_ReadsBackToRowOne
+link leaves out rows	true	corpus-pr3234:"PHF Part Open Tests"/SubPageLinkLeavesOutRows_CloseReadsTheCursorRow
+part Provider	false	corpus-pr3146:"PHF Part Open Tests"/TwoParts_CloseReadsTheSecondPartFirst
+part Provider	true	corpus-pr3234:"PHF Part Open Tests"/ProviderLinkedFilledPart_CloseReadsBothParts
+close vetoed	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
+close vetoed	true	corpus-pr3234:"PHF Part Open Tests"/VetoedClose_TheTestPageIsNotOpenAfterwards
