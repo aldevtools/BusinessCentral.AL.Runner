@@ -58,7 +58,7 @@ impl Session {
     /// the field numbers, names and the length of a text, and Rec keeps its filters (al-runner issue 12825). A slot the other
     /// table does not have holds the field's own initial value; a FlowField there raises from the 29 series on
     /// (`past_source_end`). Between a stored and a not stored slot the 27 and 28 series copy, the 29 series gives the field's
-    /// initial value. BC converts a value between two types or raises on the read, so a pair of two types leaves Rec as it was.
+    /// initial value. BC converts a value between two types or raises on the read, so Rec takes nothing with a pair of two types.
     fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
         let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
         let strict = al_builtins::assumptions::inherited_in(

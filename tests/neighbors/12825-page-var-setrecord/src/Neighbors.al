@@ -986,18 +986,6 @@ codeunit 79706 "NB PVS Update Tests"
     end;
 
     [Test]
-    procedure OtherTablePageWriteThenUpdate()
-    var
-        Card: Page "NB PVS Save Card";
-    begin
-        Init();
-        Card.SetRecord(Other);
-        Card.Write('page');
-        Card.Save();
-        Error('CELL %1', Rows());
-    end;
-
-    [Test]
     procedure OtherTableSplitWriteThenUpdate()
     var
         Split: Page "NB PVS Split";
@@ -1046,6 +1034,18 @@ codeunit 79706 "NB PVS Update Tests"
         Given.Insert();
         Card.SetRecord(Given);
         Error('CELL %1', Card.CaughtInsert());
+    end;
+
+    [Test]
+    procedure OtherTablePageWriteThenUpdate()
+    var
+        Card: Page "NB PVS Save Card";
+    begin
+        Init();
+        Card.SetRecord(Other);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
     end;
 }
 
