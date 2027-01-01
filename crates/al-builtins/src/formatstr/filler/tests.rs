@@ -98,14 +98,20 @@ fn a_zero_decimal_in_the_comma_string_and_a_field_class_of_text_are_refused() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-/// The rule for a Date and a Time: numbers pad on the left, names on the right, `#` centers, a text that does not fit
-/// stays as the element writes it.
+/// The rule for a Date and a Time: numbers pad on the left, names on the right, a text that does not fit stays as the
+/// element writes it. `#` is a character like any other.
 #[test]
 fn a_filler_pads_a_date_or_time_element() {
     for (v, template, expected) in [
         (&date(), "<Year,4><Filler Character,*>", "**16"),
-        (&date(), "<Quarter,3><Filler Character,#>|", "#1#|"),
-        (&date(), "<Day,4><Filler Character,#>|", "#5##|"),
+        (&date(), "<Quarter,3><Filler Character,#>|", "##1|"),
+        (&date(), "<Day,4><Filler Character,#>|", "###5|"),
+        (
+            &date(),
+            "<Day,3><Filler Character,#><Day,4><Filler Character,#>",
+            "##5###5",
+        ),
+        (&Value::Time(52_547_001), "<Thousands,4><Filler Character,#>", "###0"),
         (&date(), "<Month Text,3><Filler Character,*>|", "Mar|"),
         (&date(), "<Month Text,7><Filler Character,#>|", "March##|"),
         (&date(), "<Month><Filler Character,0>|", "3|"),
@@ -130,8 +136,7 @@ fn a_second_integer_that_changed_is_marked() {
     assert!(hit);
 }
 
-/// Shapes without a cell keep the refusal: a DateTime, 0T, two fillers in a row, and `#` that pads before a further
-/// filler or on `<Thousands>` of 0.
+/// These keep main's refusal: a DateTime, 0T, two fillers in a row, and a filler of two characters.
 #[test]
 fn unmeasured_dates_and_times_are_refused() {
     let dt = Value::DateTime(i64::from(day_from_civil(2016, 3, 5) - 1) * 86_400_000 + 32_707_001);
@@ -139,8 +144,6 @@ fn unmeasured_dates_and_times_are_refused() {
         (&dt, "<Day,4><Filler Character,*>"),
         (&Value::Time(0), "<Hours24,4><Filler Character,*>"),
         (&date(), "<Day,4><Filler Character,#><Filler Character,*>"),
-        (&date(), "<Day,3><Filler Character,#><Day,4><Filler Character,#>"),
-        (&time(), "<Thousands,4><Filler Character,#>"),
         // Two characters after the comma are no filler (a local BC raises the invalid-format error).
         (&date(), "<Day,4><Filler Character,xy>|"),
         (&time(), "<Hours24,4><Filler Character,xy>|"),

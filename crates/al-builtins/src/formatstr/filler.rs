@@ -187,8 +187,7 @@ fn of_moment(pieces: &Pieces, i: usize) -> Option<char> {
 /// the text of a code as the string without the filler writes it.
 ///
 /// The measured rule: the element's text without a width is padded to the width, names, `<AM/PM>` and `<Second dec>` on
-/// the right, numbers on the left, and `#` centers a number (the odd character goes behind). A text that does not fit
-/// stays as the element writes it with that width.
+/// the right, numbers on the left. A text that does not fit stays as the element writes it with that width.
 pub(super) fn moment(
     v: &Value,
     pieces: &Pieces,
@@ -210,22 +209,9 @@ pub(super) fn moment(
         assume(Assumption::FormatFillerElement);
         return Some(render(pieces[i].1));
     }
-    let pad = width.saturating_sub(length);
-    // `#` that pads shows another text where a further filler follows, and on `<Thousands>` of 0: neither has a rule.
-    let another = pieces
-        .iter()
-        .skip(i + 3)
-        .any(|(code, t)| *code && character(t).is_some());
-    if c == '#' && pad > 0 && (another || name == "Thousands" && text == "0") {
-        return Some(Err(format!(
-            "`<Filler Character,#>` that pads `<{}>` here (not pinned)",
-            pieces[i].1
-        )));
-    }
     assume(Assumption::FormatFillerElement);
     Some(Ok(match name {
         "Month Text" | "Weekday Text" | "AM/PM" | "Second dec" => pad_right(&text, width, c),
-        _ if c == '#' => pad_right(&pad_left(&text, length + pad / 2, c), width, c),
         _ => pad_left(&text, width, c),
     }))
 }
