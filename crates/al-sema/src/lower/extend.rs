@@ -35,6 +35,11 @@ pub struct Growable {
     /// [`grow`]: the runner changes the program it runs in place (it sets the manifest facts), and a program held here
     /// too would make that change copy it.
     facts: KeptFacts,
+    /// Per object: where its source positions are in the kept compile's program (start, count).
+    pos_ranges: Vec<(u32, u32)>,
+    /// Per object: what the compile took from the compile before it. `None`: lowered by this compile, so its program
+    /// holds the object.
+    taken: Vec<Option<KeptObject>>,
 }
 
 impl Growable {
@@ -58,7 +63,8 @@ impl Growable {
         let src = &mut self.facts;
         src.facts.truncate(n_obj);
         src.heads.truncate(n_obj);
-        src.pos_ranges.truncate(n_obj);
+        self.pos_ranges.truncate(n_obj);
+        self.taken.truncate(n_obj);
         let stale = crate::provided::relower_set(ws, n_obj, &self.facts);
         self.stale.truncate(n_obj);
         for (s, t) in self.stale.iter_mut().zip(stale) {
@@ -86,15 +92,13 @@ impl Growable {
 struct KeptFacts {
     facts: Vec<DepFacts>,
     heads: Vec<ir::ObjectHead>,
-    pos_ranges: Vec<(u32, u32)>,
 }
 
-impl KeptFacts {
-    fn from(exported: crate::provided::DepSet, lowered: &Lowered) -> KeptFacts {
+impl From<crate::provided::DepSet> for KeptFacts {
+    fn from(exported: crate::provided::DepSet) -> KeptFacts {
         KeptFacts {
             facts: exported.facts,
             heads: exported.heads,
-            pos_ranges: lowered.pos_ranges.clone(),
         }
     }
 }
@@ -117,11 +121,47 @@ impl DepSource for KeptFacts {
     }
 }
 
+/// An object a later compile takes from the compile that lowered it, with its source positions.
+#[derive(Clone)]
+struct KeptObject {
+    object: std::sync::Arc<ir::Object>,
+    /// The id of its first source position, as the references in `object` have it.
+    pos_start: u32,
+    positions: std::sync::Arc<[ir::SrcPos]>,
+}
+
 /// The objects of a kept compile, as a source of supplied objects (`provided.rs`): their facts as the lowering exported
-/// them, and the objects themselves from the kept compile's program.
+/// them, and the objects themselves. It holds no program: the grown program holds this source, so a program here would
+/// keep the programs of all earlier passes, each with its own copy of every object it moved the positions of.
 struct KeptProgram {
     kept: KeptFacts,
-    program: std::sync::Arc<ir::Program>,
+    objects: Vec<KeptObject>,
+}
+
+impl KeptProgram {
+    /// The objects of `program`, the program of the kept compile: each from the compile that lowered it (`taken`, or
+    /// `program` itself, where `pos_ranges` says its positions are).
+    fn of(
+        kept: KeptFacts,
+        taken: Vec<Option<KeptObject>>,
+        pos_ranges: &[(u32, u32)],
+        program: &ir::Program,
+    ) -> KeptProgram {
+        let lowered_here = |object: usize| {
+            let (start, len) = pos_ranges[object];
+            KeptObject {
+                object: std::sync::Arc::clone(program.objects.get_shared(object).expect("one object per slot")),
+                pos_start: start,
+                positions: (start..start + len).map(|id| program.positions[id as usize]).collect(),
+            }
+        };
+        let objects = taken
+            .into_iter()
+            .enumerate()
+            .map(|(object, before)| before.unwrap_or_else(|| lowered_here(object)))
+            .collect();
+        KeptProgram { kept, objects }
+    }
 }
 
 impl DepSource for KeptProgram {
@@ -136,17 +176,13 @@ impl DepSource for KeptProgram {
     }
     fn block(&self, object: usize) -> Result<DepBlock, String> {
         let o = self
-            .program
             .objects
-            .get_shared(object)
-            .ok_or_else(|| format!("the kept program has no object {object}"))?;
-        let (start, len) = self.kept.pos_ranges[object];
+            .get(object)
+            .ok_or_else(|| format!("the kept compile has no object {object}"))?;
         Ok(DepBlock {
-            object: Some(std::sync::Arc::clone(o)),
-            pos_start: start,
-            positions: (start..start + len)
-                .map(|id| self.program.positions[id as usize])
-                .collect(),
+            object: Some(std::sync::Arc::clone(&o.object)),
+            pos_start: o.pos_start,
+            positions: o.positions.to_vec(),
         })
     }
 }
@@ -222,7 +258,9 @@ pub fn compile_loaded_growable(
             stale: vec![false; ws.objects.len()],
             members: Vec::new(),
             left_out: (0..ws.objects.len()).map(|oi| checked.is_left_out(oi)).collect(),
-            facts: KeptFacts::from(exported, &lowered),
+            facts: exported.into(),
+            pos_ranges: lowered.pos_ranges.clone(),
+            taken: vec![None; ws.objects.len()],
         }),
         _ => None,
     };
@@ -352,10 +390,8 @@ fn grow_inner(
             reached_now[o] += 1;
         }
     }
-    let src = std::sync::Arc::new(KeptProgram {
-        kept: kept.facts,
-        program,
-    });
+    let src = std::sync::Arc::new(KeptProgram::of(kept.facts, kept.taken, &kept.pos_ranges, &program));
+    drop(program);
     crate::provided::check_identity_prefix(&ws, n_old, &*src).map_err(|why| (Vec::new(), why))?;
     let relower = crate::provided::relower_set(&ws, n_old, &*src);
     let blocks: Vec<Option<DepBlock>> = (0..ws.objects.len())
@@ -410,7 +446,7 @@ fn grow_inner(
 
 /// What a grown compile keeps for a later pass ([`grow_growable`]); the members are the caller's to add. An object the
 /// grown compile took from the kept one (`supplied`) keeps the kept compile's facts: the export of a supplied object
-/// holds only its key. Its block comes from the grown program, which makes it from the kept one on first touch.
+/// holds only its key. The object itself is passed on as the compile that lowered it made it (`Growable::taken`).
 fn kept_grown(
     ws: &Workspace,
     checked: &mut crate::check::CheckResult,
@@ -445,7 +481,13 @@ fn kept_grown(
         stale: vec![false; ws.objects.len()],
         members: Vec::new(),
         left_out: (0..ws.objects.len()).map(|oi| checked.is_left_out(oi)).collect(),
-        facts: KeptFacts::from(exported, lowered),
+        facts: exported.into(),
+        pos_ranges: lowered.pos_ranges.clone(),
+        taken: supplied
+            .iter()
+            .enumerate()
+            .map(|(oi, &s)| s.then(|| before.objects[oi].clone()))
+            .collect(),
     })
 }
 
@@ -825,10 +867,15 @@ codeunit 82000 S2Test
         let mut kept = kept.expect("the compile can be grown");
         kept.truncate(&mut ws, main.len());
         let n_more = more.len();
+        // As the runner does: what a pass does not keep for the next one is dropped, and the kept compile owns the
+        // program.
+        let main_program = main_pass.program.clone();
+        drop(main_pass);
+        let first = std::sync::Arc::downgrade(&main_program);
         let (mut ws, second, kept) = grow_growable(
             ws,
             kept,
-            main_pass.program,
+            main_program,
             more,
             more_kinds,
             &symbols,
@@ -842,10 +889,13 @@ codeunit 82000 S2Test
         let gone = kept.truncate(&mut ws, main.len());
         assert_eq!(gone.len(), n_more, "the second pass's apps leave the kept compile");
         let third = vec![app("t", &["a", "d1"], THIRD)];
+        let second_program = second.program.clone();
+        drop(second);
+        let before = std::sync::Arc::downgrade(&second_program);
         let (_, grown) = grow(
             ws,
             kept,
-            second.program,
+            second_program,
             third.clone(),
             vec![AppKind::Workspace],
             &symbols,
@@ -855,6 +905,10 @@ codeunit 82000 S2Test
         )
         .map_err(|e| e.1)
         .expect("the third pass's app can be added");
+        // The grown compile holds the objects it took, not the programs it took them from: a program held here would
+        // hold the one before it too, and the memory of a run would grow with every pass.
+        assert!(first.upgrade().is_none(), "the main pass's program is still held");
+        assert!(before.upgrade().is_none(), "the second pass's program is still held");
         let mut all = main;
         all.extend(third);
         let mut kinds = main_kinds;

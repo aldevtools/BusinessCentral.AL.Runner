@@ -170,6 +170,9 @@ impl Session {
             value(!self.isolation_from_hub, "isolation_from_hub", |s| {
                 s.isolation_from_hub.canon()
             }),
+            value(!self.on_test_runner_hub, "on_test_runner_hub", |s| {
+                s.on_test_runner_hub.canon()
+            }),
             value(!self.hub_disabled, "hub_disabled", |s| s.hub_disabled.canon()),
             value(self.blob_saves.is_default(), "blob_saves", |s| s.blob_saves.canon()),
             value(self.test_object_by_content().is_none(), "test_object", |s| {
