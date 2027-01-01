@@ -215,9 +215,9 @@ impl Session {
     }
 
     /// Whether the renamed row, now `new`, passes the constants and filters of the arm's where() on the related table (the
-    /// `field()` links are per referencing row: `rows_that_follow`). With `old`, a condition that has a literal reading
-    /// (`where_literal`) is read so: a primary key field against the row before the rename, another field only where the
-    /// rename leaves it unchanged.
+    /// `field()` links are per referencing row: `rows_that_follow`). With `old`, a primary key field of a measured type
+    /// is read against the row before the rename, however its condition is spelled (`reads_row_before`), and a literal
+    /// reading (`where_literal`) replaces the filter text there and on another field the rename leaves unchanged.
     pub(crate) fn arm_takes_renamed_row(
         &self,
         t: &TableDef,
@@ -231,21 +231,22 @@ impl Session {
                 related, text, literal, ..
             } = w
             {
+                let row = match old {
+                    Some(old) if reads_row_before(t, *related) => old,
+                    _ => new,
+                };
                 let literal = match old {
                     // A key field is read as it was; another field only where the rename leaves it as it was.
-                    Some(old) if t.keys[0].contains(related) || rename_equal(&old[*related], &new[*related])? => self
-                        .where_literal(t, *related, text, literal.as_deref())
-                        .map(|expr| (expr, if t.keys[0].contains(related) { old } else { new })),
+                    Some(old) if t.keys[0].contains(related) || rename_equal(&old[*related], &new[*related])? => {
+                        self.where_literal(t, *related, text, literal.as_deref())
+                    }
                     _ => None,
                 };
-                let (expr, row) = match literal {
-                    Some(read) => read,
-                    None => {
-                        let expr = self
-                            .parse_filter_text(text, &t.fields[*related].ty)
-                            .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?;
-                        (expr, new)
-                    }
+                let expr = match literal {
+                    Some(expr) => expr,
+                    None => self
+                        .parse_filter_text(text, &t.fields[*related].ty)
+                        .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
                 };
                 // A value the filter cannot compare does not count as failing it (hard rule 4; issue 6924).
                 if let Some(e) = expr.compare_error(&row[*related]) {
@@ -545,12 +546,13 @@ impl Session {
                 let companies = std::iter::once(&*own.company).chain(others.iter().map(String::as_str));
                 self.mark_literal_rename(t, &child, r, companies, &old[rel], new);
             }
-            if !takes {
+            let ty = &child.fields[r.pos].ty;
+            let converted = (ops::convert(old[rel].clone(), ty), ops::convert(new[rel].clone(), ty));
+            // A key that does not convert, where the filter reading takes the arm, keeps that reading's answer below.
+            if !takes && (by_filter != Some(true) || matches!(converted, (Ok(_), Ok(_)))) {
                 continue;
             }
-            let ty = &child.fields[r.pos].ty;
-            let (old_value, new_value) = match (ops::convert(old[rel].clone(), ty), ops::convert(new[rel].clone(), ty))
-            {
+            let (old_value, new_value) = match converted {
                 (Ok(o), Ok(n)) => (o, n),
                 (old_value, new_value) => {
                     // What the other companies' rows do with a key that does not convert is not measured.
@@ -725,6 +727,13 @@ fn single_not_equal(v: &al_ir::Const) -> bool {
         }),
         _ => false,
     }
+}
+
+/// Whether a where() condition on field `pos` of the renamed table reads the row before the rename: a primary key field
+/// of a type that was measured (corpus PR 3255 and its key rename follow-up). A Date or another key type is not.
+fn reads_row_before(t: &TableDef, pos: usize) -> bool {
+    use al_builtins::value::RtType::{Boolean, Code, Enum, Integer, Option, Text};
+    t.keys[0].contains(&pos) && matches!(t.fields[pos].ty, Code(_) | Text(_) | Option(_) | Enum(_) | Integer | Boolean)
 }
 
 /// Whether two values of a relation are equal; a comparison that cannot be answered is refused, never counted as "differ"

@@ -1,5 +1,5 @@
-//! A `TableRelation` condition `where(F = const(X))`: X is one value of F, not a filter text. `Validate` and `Rename`
-//! of the related record ask here.
+//! A `TableRelation` condition `where(F = const(X))`: X is one value of F, not a filter text; `Validate` and `Rename`
+//! of the related record ask here. `Rename` also asks which row a condition is read against.
 //!
 //! Entry points: `where_literal`, `rename_arm_takes`.
 
@@ -38,8 +38,9 @@ impl Session {
     }
 
     /// Whether the rename of the row `old` of `t` to `new` takes the references of `arm`, and what the filter reading of
-    /// every condition answers (`None`: it refuses the rename). BC reads a literal condition against the row before the
-    /// rename (corpus PR 3242 measures `Validate`; the rename cells name their follow-up in the assumption).
+    /// every condition answers (`None`: it refuses the rename). BC reads a condition on a primary key field against the
+    /// row before the rename, plain `const()` and `filter()` alike (corpus PR 3255 and the key rename follow-up named
+    /// in the assumption; corpus PR 3242 measures the `Validate` reading of a literal).
     pub(crate) fn rename_arm_takes(
         &self,
         t: &TableDef,
@@ -55,8 +56,10 @@ impl Session {
             ir::RelationWhere::Field { .. } => false,
         });
         if !literal {
-            let takes = by_filter?;
-            return Ok((takes, Some(takes)));
+            let by_filter = by_filter?;
+            // The row before the rename alone is measured only where both rows compare.
+            let takes = self.arm_takes_renamed_row(t, arm, Some(old), new).unwrap_or(by_filter);
+            return Ok((takes, Some(by_filter)));
         }
         let takes = self.arm_takes_renamed_row(t, arm, Some(old), new)?;
         Ok((takes, by_filter.ok()))
