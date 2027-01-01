@@ -257,7 +257,8 @@ codeunit 50108 "NB SR Function Tests"
 
 // Neighbor: Init after RequestSessionUpdate(false) of the same test is not measured in BC and keeps main's answer. An Init in a
 // later test reads the row (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage). A codeunit with handlers
-// runs under runner 130450, so under Codeunit isolation; a session started after the request: folder session-settings-update.
+// runs under runner 130450, so under Codeunit isolation; a session started after the request: folder
+// session-settings-own-row-review-r2.
 codeunit 50107 "NB SR Update Tests"
 {
     Subtype = Test;
