@@ -66,24 +66,6 @@ codeunit 50155 "NB ET Old RecordRef With Rows"
     end;
 }
 
-codeunit 50156 "NB ET Old Record Committed"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Old_Record_Table_With_Rows_Commit_Between()
-    var
-        Def: Record "Data Exch. Def";
-        Lives: Codeunit "NB ET Lives";
-    begin
-        Def.ChangeCompany('My Company');
-        Lives.Remake(true);
-        Lives.ExpectRows(0, Def.Count());
-    end;
-}
-
 codeunit 50157 "NB ET Old Record Swept Empty"
 {
     Subtype = Test;

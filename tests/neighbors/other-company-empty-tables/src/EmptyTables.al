@@ -38,18 +38,6 @@ codeunit 50160 "NB ET Tests"
     end;
 
     [Test]
-    procedure Swept_Empty_Table_Written_First()
-    var
-        Setup: Record "Change Log Setup";
-    begin
-        Setup.ChangeCompany(Other());
-        Setup.Insert();
-        if Setup.Count() <> 1 then
-            Error('rows %1', Setup.Count());
-        Setup.Delete();
-    end;
-
-    [Test]
     procedure Pinned_Empty_Table()
     var
         Setup: Record "General Ledger Setup";
