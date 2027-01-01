@@ -72,17 +72,7 @@ fn property_names(sec: &ast::Section) -> Vec<String> {
     sec.properties().map(|p| p.name().to_ascii_lowercase()).collect()
 }
 
-/// The text inside `raw` when `raw` is exactly one single-quoted AL string.
-pub(crate) fn whole_literal(raw: &str) -> Option<String> {
-    let t = raw.trim();
-    let inner = t.strip_prefix('\'')?.strip_suffix('\'')?;
-    // A quote inside must be doubled, or the literal ended early.
-    let mut rest = inner;
-    while let Some(i) = rest.find('\'') {
-        rest = rest[i + 1..].strip_prefix('\'')?;
-    }
-    Some(inner.replace("''", "'"))
-}
+pub(crate) use crate::quoted_filter::whole_literal;
 
 pub fn layout(ws: &Workspace, members: &MemberTable<'_>, oi: usize) -> QueryLayout {
     let obj = ws.object_ast(oi);
