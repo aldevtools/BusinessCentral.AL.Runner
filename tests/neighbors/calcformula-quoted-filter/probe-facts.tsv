@@ -48,3 +48,6 @@ source table at Validate	holds rows	NOT MEASURED
 value at Validate	unchanged	NOT MEASURED
 formula method at Validate	sum	corpus-pr3191:"QCG Quoted Filter Tests"/EmptyContentValidateWrites
 formula method at Validate	other than sum	NOT MEASURED
+Validate value order	key order differs from code points, Text	corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder
+Validate value order	key order differs from code points, Code	corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder
+Validate value order	value left out below the range	corpus-pr3191:"QCG Quoted Filter Tests"/ValidateIgnoresAValueLeftOutBelowTheRange

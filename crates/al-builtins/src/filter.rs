@@ -81,6 +81,28 @@ pub fn code_number(v: &Value) -> Option<i64> {
     }
 }
 
+fn exact_order(v: &Value, x: &Value) -> Option<Ordering> {
+    let (v, x) = (blank_if_spaces(v), blank_if_spaces(x));
+    crate::ops::hyphen_filter_order(&v, &x).or_else(|| compare(&v, &x).ok())
+}
+
+/// The order of a value against a bound of a range or a comparison filter, and so of two bounds of one filter: the one
+/// owner. Two texts follow the collation order of the keys, letters without regard to case first (corpus:"LT UC Quoted Values"
+/// SetView_FilterGreaterB `view_txt_plain_ids`, PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
+pub fn bound_order(v: &Value, x: &Value) -> Option<Ordering> {
+    match (&*blank_if_spaces(v), x) {
+        (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Some(crate::collation::text_key_order(a, b))
+        }
+        // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
+        // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
+        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            crate::collation::code_filter_order(a, b, || exact_order(v, x)).or_else(|| exact_order(v, x))
+        }
+        _ => exact_order(v, x),
+    }
+}
+
 impl FilterExpr {
     /// Whether a field value passes; a filter whose matching is not pinned ([`FilterExpr::UnpinnedMatch`]) refuses, whoever
     /// asks (hard rule 4).
@@ -106,24 +128,8 @@ impl FilterExpr {
         }
         let raw = v;
         let v = &*blank_if_spaces(v);
-        let cmp = |x: &Value| {
-            let x = blank_if_spaces(x);
-            crate::ops::hyphen_filter_order(v, &x).or_else(|| compare(v, &x).ok())
-        };
-        // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
-        // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
-        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
-        let ord = |x: &Value| match (v, x) {
-            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
-                Some(crate::collation::text_key_order(a, b))
-            }
-            // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
-            // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
-            (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
-                crate::collation::code_filter_order(a, b, || cmp(x)).or_else(|| cmp(x))
-            }
-            _ => cmp(x),
-        };
+        let cmp = |x: &Value| exact_order(v, x);
+        let ord = |x: &Value| bound_order(v, x);
         // Equality is exact, but a letter ties with its two-letter spelling: `Straße` finds `Strasse`
         // (corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
         let eq = |x: &Value| match (v, x) {

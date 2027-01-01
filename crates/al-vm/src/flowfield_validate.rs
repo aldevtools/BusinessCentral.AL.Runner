@@ -12,7 +12,7 @@ use crate::transactions::al_error_code;
 use crate::translations::CaptionReader;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FilterExpr, quoted_content_marked};
+use al_builtins::filter::{FilterExpr, bound_order, quoted_content_marked};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -546,7 +546,9 @@ fn refuse<T>(f: &ir::Field, why: &str) -> Result<T, Signal> {
 /// an expression answer.
 fn permitted(e: &FilterExpr) -> Permitted {
     use FilterExpr as F;
-    let order = |a: &Value, b: &Value| ops::compare(a, b).ok();
+    // The order of the filter's bounds, as CalcFields reads them: collation, not code points
+    // (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder).
+    let order = bound_order;
     match e {
         F::Eq(v) | F::Range(Some(v), _) | F::Ge(v) | F::Le(v) | F::Range(None, Some(v)) => Permitted::Value(v.clone()),
         F::Ne(_) | F::Gt(_) | F::Lt(_) | F::Like(..) | F::NotLike(..) => Permitted::Error,
@@ -575,8 +577,7 @@ fn permitted(e: &FilterExpr) -> Permitted {
 /// `A|>B` on Code, Text and Integer, the others on Text alone.
 fn permitted_quoted_only(e: &FilterExpr, on_text: bool) -> Permitted {
     use FilterExpr as F;
-    let less = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Less);
-    let same = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Equal);
+    let same = |a: &Value, b: &Value| bound_order(a, b) == Some(Ordering::Equal);
     let (F::And(parts) | F::Or(parts)) = e else {
         return Permitted::Unmeasured;
     };
@@ -592,6 +593,11 @@ fn permitted_quoted_only(e: &FilterExpr, on_text: bool) -> Permitted {
             (F::Ge(c), F::Le(a)) if on_text && less(a, c) => Permitted::Error,
             (F::Le(c), F::Ge(a)) if on_text && less(a, c) => value(a),
             (F::Gt(a), F::Lt(c)) if on_text && less(a, c) => Permitted::Error,
+            // `B..C&<>A`, `A..C&<>a`: a value left out below the range changes nothing
+            // (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateIgnoresAValueLeftOutBelowTheRange).
+            (F::Range(Some(a), Some(c)), F::Ne(x @ (Value::Text(_) | Value::Code(_)))) if less(x, a) && less(a, c) => {
+                value(a)
+            }
             // `A..C&B..D`.
             (F::Range(Some(a), Some(c)), F::Range(Some(b), Some(d)))
                 if on_text && less(a, b) && less(b, c) && less(c, d) =>
@@ -614,10 +620,13 @@ fn permitted_quoted_only(e: &FilterExpr, on_text: bool) -> Permitted {
     }
 }
 
+fn less(a: &Value, b: &Value) -> bool {
+    bound_order(a, b) == Some(Ordering::Less)
+}
+
 /// [`permitted`] of values, closed ranges and `..B` joined by `|`.
 fn lowest_of_union(parts: &[FilterExpr]) -> Permitted {
     use FilterExpr as F;
-    let less = |a: &Value, b: &Value| ops::compare(a, b).ok() == Some(Ordering::Less);
     // (lower bound, upper bound)
     let mut bounded: Vec<(&Value, &Value)> = Vec::new();
     let mut open_below: Vec<&Value> = Vec::new();

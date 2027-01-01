@@ -25,6 +25,7 @@ table 83422 "NQV Row"
         field(8; E; Enum "NQV Blank") { }
         field(9; N; Enum "NQV Member") { }
         field(10; Amount; Decimal) { }
+        field(11; C; Code[10]) { }
     }
     keys { key(PK; Id) { } }
 }
@@ -49,6 +50,11 @@ table 83423 "NQV Head"
         field(14; EEnumNoBlank; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(N = filter(''))); }
         field(15; EEnumBlank; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(E = filter(''))); }
         field(16; OSpace; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(O = filter(' '))); }
+        field(17; TKeyOrder; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(T = filter('C|b'))); }
+        field(18; TBelow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(T = filter('A..C&<>a'))); }
+        field(19; CHyphen; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A-B|AA'))); }
+        field(20; CFilter; Code[10]) { FieldClass = FlowFilter; }
+        field(21; CFlow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = field(CFilter))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -230,5 +236,52 @@ codeunit 83424 "NQV Tests"
     begin
         Setup(Head);
         Head.Validate(OSpace, 7);
+    end;
+
+    [Test]
+    procedure TextUnionFollowsTheKeyOrder()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(TKeyOrder, 7);
+        Made('b', 0D);
+    end;
+
+    [Test]
+    procedure TextValueLeftOutBelowTheRange()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(TBelow, 7);
+        Made('A', 0D);
+    end;
+
+    [Test]
+    procedure CodeUnionFollowsTheKeyOrder()
+    var
+        Head: Record "NQV Head";
+        Row: Record "NQV Row";
+    begin
+        Setup(Head);
+        Head.Validate(CHyphen, 7);
+        Row.FindFirst();
+        if Row.C <> 'AA' then
+            Error('Got C=%1', Row.C);
+    end;
+
+    [Test]
+    procedure CodeFlowFilterUnionFollowsTheKeyOrder()
+    var
+        Head: Record "NQV Head";
+        Row: Record "NQV Row";
+    begin
+        Setup(Head);
+        Head.SetFilter(CFilter, 'B|Ä');
+        Head.Validate(CFlow, 7);
+        Row.FindFirst();
+        if Row.C <> 'Ä' then
+            Error('Got C=%1', Row.C);
     end;
 }
