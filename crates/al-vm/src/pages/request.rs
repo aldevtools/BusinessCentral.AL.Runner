@@ -431,6 +431,7 @@ impl Session {
             return unsupported("a request page without a handler");
         };
         self.check_section_variables(&st)?;
+        self.source_page_reaches_handler(&st);
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
@@ -539,6 +540,9 @@ impl Session {
         let closed = self.close_with(st, "Cancel", false, true);
         if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
             return refuse("a close trigger that raises, on a request page with a source table");
+        }
+        if source && !st.borrow().open && super::request_source_table::handler_pressed(st) {
+            return refuse("an OnQueryClosePage that lets the page close after it refused the handler's OK or Cancel");
         }
         if closed.is_ok() && self.left_open_query_error(st) {
             return Ok(());
