@@ -135,6 +135,7 @@ mod fieldref_value_into;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_quoted_filter;
 mod flowfield_readers;
 mod flowfield_validate;
 mod flowfields;

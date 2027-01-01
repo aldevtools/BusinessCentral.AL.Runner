@@ -2074,6 +2074,8 @@ pub enum CalcValue {
     FieldFilter(usize),
     /// `field(upperlimit(filter(X)))`.
     UpperLimitOfFilter(usize),
+    /// `filter('...')` written as one string: its content, read as a filter expression whose errors are BC's.
+    QuotedFilter(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
