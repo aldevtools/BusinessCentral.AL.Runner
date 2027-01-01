@@ -92,7 +92,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let shown = Rc::new(RefCell::new(rec.borrow().clone()));
+        let shown = Rc::new(RefCell::new(rec.borrow().working_copy()));
         match self.settled_row(&rec)? {
             SettledRow::InView => {}
             // `settle_after_action` leaves a deleted row for this one.
@@ -420,8 +420,9 @@ impl Session {
     /// Whether the action saved Rec itself, so it is not saved again: it holds the stored values, or a SaveRecord stored the
     /// row shown (`save_record_was_last`).
     pub(super) fn saved_by_action(&mut self, st: &St, rec: &Rec, stored: Option<&[Value]>) -> Result<bool, Signal> {
+        let kept = self.holds_kept_row(rec, stored)?;
         let holds_stored = stored.is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));
-        Ok(holds_stored || self.save_record_was_last(st)?)
+        Ok(kept || holds_stored || self.save_record_was_last(st)?)
     }
 
     /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so
@@ -770,7 +771,7 @@ impl Session {
 
     /// Whether the view Rec holds has a row `step` rows from it. Rec stays where it is.
     fn row_beside(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0))
     }

@@ -104,8 +104,8 @@ pub struct Registry {
     /// told apart from another object of the same name). Raising such an event is refused.
     pub missing: HashMap<(usize, String), Vec<Missing>>,
     /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
-    /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]): asking for their
-    /// subscribers marks each of them.
+    /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]), or one written with the
+    /// word of another kind ([`ir::PublisherRef::ByConstant`]): asking for their subscribers marks each of them.
     by_id_assumed: HashMap<(usize, String), std::collections::BTreeSet<Assumption>>,
     /// (twin, lower-case event name) of the events of every twin of a subscriber bound by a pick beyond the pin
     /// ([`ir::PublisherRef::PickedAssumed`]): asking for their subscribers marks the assumption `subscriber-publisher-table-twins`.
@@ -1021,20 +1021,17 @@ impl Registry {
     /// Whether any subscriber (manual or not) listens to `event` of `object`, or one that is
     /// declared but not compiled would.
     /// A subscriber of platform event `event` (lower case, `None`: any event) of codeunit `publisher` (lower case) that the
-    /// runtime does not raise and that test codeunit `test` can see: the test codeunit is the subscriber's codeunit or holds a
-    /// variable of one of its witnesses (`Unraised::witnesses`). A test that names none of them cannot tell whether the event
-    /// ran, unless the subscriber changes what the raising statement does (decided without owner review, 2026-10-19:
-    /// refusing every caption translation of the corpus for one logging fixture would stop corpus cases that cannot see it).
-    /// Only a subscriber for which `active` holds counts (`Session::unraised_active`: a Manual one only while bound). Leaves
-    /// out the subscribers of object `but` (one the runtime raises the event to).
+    /// runtime does not raise and for which `counts` holds: one the test can see (`Session::unraised_seen`) and that can run
+    /// (`Session::unraised_active`). A test that cannot see it cannot tell whether the event ran, unless the subscriber
+    /// changes what the raising statement does (decided without owner review, 2026-10-19: refusing every caption translation
+    /// of the corpus for one logging fixture would stop corpus cases that cannot see it). Leaves out the subscribers of
+    /// object `but` (one the runtime raises the event to).
     pub fn unraised_subscriber(
         &self,
         publisher: &str,
         event: Option<&str>,
-        test: Option<&ir::Object>,
-        test_index: Option<usize>,
         but: Option<usize>,
-        active: &dyn Fn(&Unraised) -> bool,
+        counts: &dyn Fn(&Unraised) -> bool,
     ) -> Option<(&str, &str)> {
         let mut found: Vec<(&str, &str)> = self
             .unraised
@@ -1042,7 +1039,7 @@ impl Registry {
             .filter(|((p, e), _)| p == publisher && event.is_none_or(|want| e == want))
             .flat_map(|((_, e), subs)| {
                 subs.iter()
-                    .filter(|u| Some(u.object) != but && u.seen_by(test, test_index) && active(u))
+                    .filter(|u| Some(u.object) != but && counts(u))
                     .map(move |u| (e.as_str(), u.subscriber.as_str()))
             })
             .collect();
@@ -1128,6 +1125,13 @@ impl Registry {
 
     pub fn is_subscribed(&self, object: usize, event: &str) -> bool {
         self.is_heard(object, event, |_| true)
+    }
+
+    /// A subscriber of `event` of `object` that would run has no compiled code, so raising the event refuses: one of an app that
+    /// was not compiled, or one whose body the lowering refused (`refused`).
+    pub fn lacks_code(&self, object: usize, event: &str, runs_refused: impl Fn(&Subscriber) -> bool) -> bool {
+        let key = (object, event.to_string());
+        self.missing.contains_key(&key) || self.subscribers.get(&key).is_some_and(|v| v.iter().any(runs_refused))
     }
 
     /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
@@ -1295,6 +1299,11 @@ impl Registry {
         self.by_id_codeunit.contains(&(object, routine))
     }
 
+    /// Whether any subscriber is one of [`Registry::is_by_id_codeunit`].
+    pub fn has_by_id_codeunit(&self) -> bool {
+        !self.by_id_codeunit.is_empty()
+    }
+
     /// The publisher object that subscriber attribute `a` of routine `r` of object `oi` (kind `kind` named in its first argument)
     /// is bound to, for `event`: the object the compile resolved its publisher name to in the subscriber's file (`ir::PublisherRef`,
     /// al-sema `Workspace::subscriber_publisher`), a shell never. `Some(None)`: no object of the program. `None`: the subscriber is
@@ -1315,6 +1324,15 @@ impl Registry {
         let (targets, why): (Vec<usize>, MissingWhy) = match &a.publisher {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
+            ir::PublisherRef::ByConstant { object, by_name } => {
+                for &t in by_name.iter().chain([object]) {
+                    self.by_id_assumed
+                        .entry((t as usize, event.to_string()))
+                        .or_default()
+                        .insert(Assumption::EventSubscriberWordConstant);
+                }
+                return Some(compiled(*object));
+            }
             // corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests": codeunit twins and, in the
             // TableSubscriber tests of the first two, table twins with an IntegrationEvent the twin declares.
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
@@ -1433,6 +1451,12 @@ pub fn split_args(attribute: &str) -> Vec<String> {
 /// (`Microsoft.Foundation.Company."Company-Initialize"` is `Company-Initialize`), and whether
 /// there was a namespace. Dots inside quotes belong to the name.
 pub(crate) fn publisher_name(written: &str) -> (String, bool) {
+    let parts = publisher_parts(written);
+    (parts.last().cloned().unwrap_or_default(), parts.len() > 1)
+}
+
+/// The written publisher name as its namespace segments and name, each unquoted.
+pub(crate) fn publisher_parts(written: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -1447,8 +1471,7 @@ pub(crate) fn publisher_name(written: &str) -> (String, bool) {
         }
     }
     parts.push(cur);
-    let qualified = parts.len() > 1;
-    (unquote(parts.last().map_or("", |p| p.as_str())), qualified)
+    parts.iter().map(|p| unquote(p)).collect()
 }
 
 /// The text of a name argument: `'On Foo'` → `On Foo` (`''` is an

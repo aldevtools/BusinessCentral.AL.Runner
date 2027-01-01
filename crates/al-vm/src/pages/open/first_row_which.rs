@@ -8,9 +8,9 @@
 //!   e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b); assumed until the last three are in the corpus
 //!   pin (`onopenpage-first-row-find-forward`; `onopenpage_left_rec_on_the_first_row`).
 //!
-//! A part that is a measured cell of its host's open asks `=>` too, whatever row its OnOpenPage left Rec on: its host's
-//! read deletes the rows before the read, so the cell's text tells (`part_open_pins.rs`
-//! `open_cell_first_read_forward`).
+//! A part of a measured cell of its host's open asks `=>` too when its OnOpenPage left Rec on a row, whichever row, also
+//! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`). The load lines of a
+//! ListPlus host have a gate of their own (`load_lines_which.rs`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -19,6 +19,7 @@
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::RtType;
 
@@ -56,7 +57,7 @@ pub(in crate::pages) enum Forward {
 
 /// Rec's buffer against its stored row, in a measured shape (`rec_holds_its_stored_row`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Held {
+pub(super) enum Held {
     /// Every field as stored.
     Exactly,
     /// One field (its index) differs, of a kind a cell measured.
@@ -64,7 +65,7 @@ enum Held {
 }
 
 /// What a served reading of OnFindRecord asks of the gate (`first_find_measured`).
-struct Served {
+pub(super) struct Served {
     /// More than a find with the Which or true over the stored row (`other_answers_measured`).
     uses_other: bool,
     /// A true answer may leave Rec on the last row (`FindLast`, `Find('+')`).
@@ -72,7 +73,7 @@ struct Served {
     /// The second ask may move Rec off the first row (`Forward::OnTheFirstRow`).
     second_moves: bool,
     /// Every path of `=>` answers the result of a find with the Which.
-    plain_find: bool,
+    pub(super) plain_find: bool,
     /// Every path of `=>` answers true with no find.
     true_without_find: bool,
 }
@@ -100,7 +101,7 @@ const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entri
 
 /// The kind of the one field Rec's buffer holds apart from its stored row.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Changed {
+pub(super) enum Changed {
     /// A count over the counted table's first key field, holding what a recount gives.
     CountOverKey,
     /// Such a count holding something else: assigned.
@@ -120,10 +121,18 @@ impl Session {
         if st.borrow().lookup || !self.is_list(st) {
             return Ok(Forward::No);
         }
+        // The temporary list of `temp_list_opens_from_rec` is asked `=>` also with Rec on the first row (the probe's
+        // `FindOpen_*_RecOnRow1` cells, assumption `temp-list-opens-from-rec`).
+        let temp_list = st.borrow().before_first_open_row && self.note_temp_list_open(st)?;
         Ok(if self.onopenpage_left_rec_past_the_first_row(st)? {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
+        } else if temp_list {
+            assume(Assumption::TempListOpensFromRec);
+            Forward::PastTheFirstRow
+        } else if self.load_lines_first_read_forward(st)? {
+            Forward::PastTheFirstRow
         } else if self.open_cell_first_read_forward(st)? {
             // A measured part cell asks a plain `=>`, as a row past the first one does (`part_open_pins.rs`).
             Forward::PastTheFirstRow
@@ -171,7 +180,7 @@ impl Session {
             blank_on_read_again: changed_count,
         };
         let rec = self.page_rec(st);
-        let before = rec.borrow().clone();
+        let before = rec.borrow().working_copy();
         // Corpus PR 2666 OpenFirstRowSingleAnswer.al:4773 `Part_*_FieldCtl_Plain`: `Rec.Find(Which)` leaves the row's own
         // count on Rec. Only for this ask.
         if let Some(field) = find_calculates {
@@ -202,7 +211,7 @@ impl Session {
     }
 
     /// Rec's primary key is not blank and names a stored row of its view (found on a copy, so Rec does not move).
-    fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(in crate::pages) fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let table = self.table(&rec)?;
@@ -213,7 +222,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -437,6 +446,41 @@ impl Session {
             .all(|p| p.and_then(|p| self.later_part(p, first)) == Some(LaterPart::List(Body::Plain)))
     }
 
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers and reads no field of Rec, calling no other
+    /// object (`first_find_body.rs`): what Rec held before the ask cannot be observed.
+    pub(in crate::pages) fn find_record_only_finds(&self, st: &St) -> bool {
+        self.find_record_finds_on(st, "-", true)
+    }
+
+    /// Whether every path of OnFindRecord answers what `Find(Which)` on Rec answers for each Which the client may ask a
+    /// list; unlike `find_record_only_finds` it may read a field of Rec and call another object, as a body that logs does.
+    pub(in crate::pages) fn find_record_answers_as_find(&self, st: &St) -> bool {
+        ["=", "-", "+", "=>", "=><"]
+            .iter()
+            .all(|which| self.find_record_finds_on(st, which, false))
+    }
+
+    fn find_record_finds_on(&self, st: &St, which: &str, no_rec_read: bool) -> bool {
+        use super::first_find_body::{Answer, Reads, read_outcomes};
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let routine = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")
+            .map(|&(_, r)| r);
+        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
+            return false;
+        };
+        read_outcomes(&engine.program, page, routine, rec_slot, which, !no_rec_read).is_ok_and(|read| {
+            (!no_rec_read || read.rec_fields.is_empty())
+                && read
+                    .outcomes
+                    .iter()
+                    .all(|o| (o.answer, o.reads) == (Answer::Found, Reads::WHICH))
+        })
+    }
+
     /// Whether every outcome OnFindRecord's code can reach, read before it runs (`first_find_body`), is one the cells measure
     /// with Rec's buffer `held`; `uses_other` when that takes more than the plain ones. Plain, measured by every cell of the
     /// first-row rule: a find with the Which, Rec on its row, or the constant true with no read over the stored row. Else,
@@ -469,7 +513,7 @@ impl Session {
     /// answers: false, `FindLast`, then a find with the Which (2249; one answer alone, 2630 :1914-:1936).
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
-    fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
+    pub(super) fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
         use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
         let engine = self.engine();
         let page = st.borrow().object as usize;
@@ -670,8 +714,12 @@ impl Session {
     /// another FlowField or FlowFilter, another system field, a SystemRowVersion that differs), or a field that
     /// differs on another route, is not measured. Which code made the difference is not a fact: the Which is decided before
     /// the read, from the buffer as it stands then.
-    fn rec_holds_its_stored_row(&mut self, rec: &Rec, changed_measured: bool) -> Result<Option<Held>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+    pub(super) fn rec_holds_its_stored_row(
+        &mut self,
+        rec: &Rec,
+        changed_measured: bool,
+    ) -> Result<Option<Held>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -902,10 +950,12 @@ impl Session {
         let extensions_of_its_app = p.extensions.iter().all(|e| {
             objects[*e].app == o.app
                 && objects[*e].properties.is_empty()
-                && (objects[*e].routines.iter()).all(|r| r.is_trigger || r.name.starts_with("__source"))
+                && objects[*e]
+                    .written_routines()
+                    .all(|r| r.is_trigger || r.name.starts_with("__source"))
         });
         let repeater = p.controls.iter().any(|c| c.kind == al_ir::ControlKind::Repeater);
-        let triggers = o.routines.iter().all(|r| r.is_trigger)
+        let triggers = o.written_routines().all(|r| r.is_trigger)
             && p.triggers.iter().all(|(n, _)| n == "onopenpage")
             && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
         let page_measured = self.table_runs_no_trigger(table)

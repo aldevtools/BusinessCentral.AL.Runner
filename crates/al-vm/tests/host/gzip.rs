@@ -2,6 +2,7 @@
 //! (`GZipCompress`, `GZipDecompress`), served by the runtime. Every literal is what the real service tier
 //! answered in the pinned corpus: corpus:"PZ Gzip Probe" (BC 29.0).
 //! The AL below is my own minimal version of the System Application's two procedures.
+//! Its records are never inserted, so it calls no CalcFields: that empties a Blob without a row (`records/blob_in_hand.rs`).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -49,28 +50,27 @@ codeunit 50100 C
     procedure Pack(var Plain: Record "GZ Blob"; var Packed: Record "GZ Blob")
     var I: InStream; O: OutStream; Impl: Codeunit "GZ Impl";
     begin
-        Plain.CalcFields(Data); Plain.Data.CreateInStream(I);
+        Plain.Data.CreateInStream(I);
         Clear(Packed.Data); Packed.Data.CreateOutStream(O);
         Impl.Compress(I, O);
     end;
     procedure PackClose(var Plain: Record "GZ Blob"; var Packed: Record "GZ Blob")
     var I: InStream; O: OutStream; Impl: Codeunit "GZ Impl";
     begin
-        Plain.CalcFields(Data); Plain.Data.CreateInStream(I);
+        Plain.Data.CreateInStream(I);
         Clear(Packed.Data); Packed.Data.CreateOutStream(O);
         Impl.CompressClose(I, O);
     end;
     procedure Unpack(var Packed: Record "GZ Blob"; var Plain: Record "GZ Blob")
     var I: InStream; O: OutStream; Impl: Codeunit "GZ Impl";
     begin
-        Packed.CalcFields(Data); Packed.Data.CreateInStream(I);
+        Packed.Data.CreateInStream(I);
         Clear(Plain.Data); Plain.Data.CreateOutStream(O);
         Impl.Decompress(I, O);
     end;
     procedure Len(var B: Record "GZ Blob"): Integer
     var I: InStream;
     begin
-        B.CalcFields(Data);
         if not B.Data.HasValue() then exit(0);
         B.Data.CreateInStream(I);
         exit(I.Length());

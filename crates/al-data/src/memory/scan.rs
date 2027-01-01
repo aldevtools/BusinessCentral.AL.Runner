@@ -194,6 +194,7 @@ impl MemStore {
         if !order_fits(&order, table) {
             return None;
         }
+        order.used();
         let row_at = |k: &Key| table.row(k);
         let mut band = 0..order.len();
         if let Some(seek) = Seek::of(t, scan.key, scan.filters, table.rows().next()) {
@@ -273,8 +274,10 @@ impl MemStore {
             return Some(by.first_of(rows.map(|(_, r)| r), scan.after).cloned());
         }
         let mut rows: Vec<(&Key, &Row)> = rows.collect();
-        rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
-        let list = std::rc::Rc::new(rows.into_iter().map(|(k, r)| by.placed(k, r)).collect::<Vec<_>>());
+        let list = std::rc::Rc::new(Ordered::built(|| {
+            rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
+            rows.into_iter().map(|(k, r)| by.placed(k, r)).collect()
+        }));
         self.alt_keep(&slot, t, scan.key, scan.filters, Some(list.clone()));
         Some(search_sorted(table, &list, scan, by))
     }
@@ -288,6 +291,7 @@ fn pk_step(t: &TableDef, scan: &Scan, table: &Table) -> Option<Row> {
     let after = scan.after.map(|a| Key::of(t, a[..k.min(a.len())].to_vec()));
     if scan.ascending {
         let seek = Seek::of(t, 0, scan.filters, table.rows().next());
+        ordered::raise_order(table, || seek.as_ref().is_some_and(Seek::one_key));
         let from = seek
             .as_ref()
             .filter(|s| !s.lo.is_empty())
@@ -305,6 +309,9 @@ fn pk_step(t: &TableDef, scan: &Scan, table: &Table) -> Option<Row> {
             .find(|r| passes(r, scan.filters))
             .cloned();
     }
+    ordered::raise_order(table, || {
+        Seek::of(t, 0, scan.filters, table.rows().next()).is_some_and(|s| s.one_key())
+    });
     let upper = after.map_or(Unbounded, Excluded);
     table
         .rows_in((Unbounded, upper))
@@ -326,7 +333,8 @@ fn looked_up() {
 }
 
 /// The row after the position of `scan` in `list` (the rows that pass, in the order of the scan's key `by`).
-fn search_sorted(table: &Table, list: &[Placed], scan: &Scan, by: KeyOrder) -> Option<Row> {
+fn search_sorted(table: &Table, list: &Ordered<Placed>, scan: &Scan, by: KeyOrder) -> Option<Row> {
+    list.used();
     let past = by.past_in(list, scan.after, |p, a| {
         Some(by.cmp_values_to_position(p.position.iter(), a))
     });

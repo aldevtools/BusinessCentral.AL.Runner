@@ -189,6 +189,12 @@ pub fn hit(a: Assumption) -> bool {
     true
 }
 
+/// Whether this thread carries the mark of `a`. Only asks: [`hit`] sets the mark.
+#[inline]
+pub fn marked(a: Assumption) -> bool {
+    HITS.with(|h| h.get().has(a))
+}
+
 /// Forgets the marks of this thread (a test is about to start).
 pub fn clear_hits() {
     HITS.with(|h| h.set(HitBits::EMPTY));
@@ -230,7 +236,7 @@ pub fn listed(bits: HitBits) -> Vec<Assumption> {
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 
-pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};
+pub use crate::inherited::{inherited_build, inherited_in, inherited_noted, inherited_summary, measured_in};
 
 /// The entry with this id.
 pub fn by_id(id: &str) -> Option<Assumption> {

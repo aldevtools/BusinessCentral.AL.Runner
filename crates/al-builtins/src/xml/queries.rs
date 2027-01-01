@@ -133,8 +133,12 @@ pub(super) fn inner_text_fn(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Val
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlElement"));
     }
+    let h = recv(r)?;
+    if let Some(half) = lone_halves::only_text(&h) {
+        return Ok(Value::Text(half));
+    }
     let mut s = String::new();
-    inner_text(&recv(r)?, &mut s);
+    inner_text(&h, &mut s);
     Ok(Value::Text(s.into()))
 }
 

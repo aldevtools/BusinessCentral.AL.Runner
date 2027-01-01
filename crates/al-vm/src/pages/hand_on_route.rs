@@ -155,7 +155,7 @@ impl Session {
         if !matches!(crate::recmeta::is_blank(value), Ok(false)) {
             return false;
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields[field] = value.clone();
         matches!(self.row_exists(&probe), Ok(false))
     }

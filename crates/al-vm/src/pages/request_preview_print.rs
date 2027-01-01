@@ -7,26 +7,48 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// Refuses the Preview or Print action (`which`) of a request page in a shape no test measured. A processing-only report and
-    /// the page `RunRequestPage` opens do not offer the two (`request_builtin_offered`): the call raises TestActionNotFound
-    /// (corpus:"LT RpT Request Page"/Preview_Invoke_RunsReport, corpus:"LT RpT Request Page"/Print_Invoke_RunsReport,
-    /// corpus:"W3 Order Probe"/RunRequestPage_NonProcessingOnly_ActionsOfThePage).
-    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str) -> Result<(), Signal> {
-        if self.save_values(st) {
-            return unsupported(format!(
-                "the {which} action on the request page of a report with SaveValues (not pinned)"
-            ));
-        }
-        let measured_page = which == "Preview" && !self.report.run_modal && self.request_without_layout(st);
+    /// Refuses the Preview or Print action (`which`) of a request page in a shape no test measured. The lookup of the action and
+    /// its `Invoke` (`invoking`) both ask.
+    ///
+    /// - A processing-only report and the page `RunRequestPage` opens do not offer the two (`request_builtin_offered`): the call
+    ///   raises TestActionNotFound (corpus:"LT RpT Request Page"/Preview_Invoke_RunsReport, corpus:"LT RpT Request Page"/Print_Invoke_RunsReport,
+    ///   corpus:"W3 Order Probe"/RunRequestPage_NonProcessingOnly_ActionsOfThePage).
+    /// - With an Excel rendering default both fail as the run does, started by `Run` and `RunModal` (corpus pull request 3053,
+    ///   codeunit 98355), on a page without OnQueryClosePage.
+    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str, invoking: bool) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
-        if !self.request_builtin_offered(st, which) {
-            // The pins open a processing-only report with `Report.Run`.
-            if self.report.run_modal && !st.borrow().parameters_wanted {
+        let report = self.engine.program.objects[object].report.as_ref();
+        let processing_only = report.is_some_and(|r| r.processing_only);
+        let asks = self.object_asks_at_close(object);
+        let refuse = |what: &str| unsupported(format!("the {which} action on {what} (not pinned)"));
+        if self.save_values(st) {
+            return refuse("the request page of a report with SaveValues");
+        }
+        if st.borrow().parameters_wanted {
+            if processing_only || asks {
+                return refuse("the page RunRequestPage opens");
+            }
+            if which == "Preview" {
+                assume(Assumption::ReportExtensionLayoutProperties);
+            }
+            return Ok(());
+        }
+        if processing_only {
+            // The pins open a page without OnQueryClosePage with `Report.Run`.
+            if self.report.run_modal || asks {
                 assume(Assumption::RequestPagePreviewPrint);
             }
             return Ok(());
         }
-        if measured_page && !self.object_asks_at_close(object) {
+        if report.is_some_and(|r| r.excel_rendering_default()) {
+            return if asks {
+                refuse("a request page with OnQueryClosePage and an Excel layout")
+            } else {
+                Ok(())
+            };
+        }
+        let without_layout = which == "Preview" && !self.report.run_modal && self.request_without_layout(st);
+        if !asks && (without_layout || !invoking && !self.new_lookup(st, which)) {
             return Ok(());
         }
         let what = if self.has_source(st) {
@@ -41,14 +63,50 @@ impl Session {
         } else {
             return Ok(());
         };
-        unsupported(format!("the {which} action on a request page with {what} (not pinned)"))
+        refuse(&format!("a request page with {what}"))
     }
 
-    /// Marks what the page answers to the two actions, but for the pinned page: `Report.Run` of a report without a layout and
-    /// without OnQueryClosePage (corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction,
-    /// corpus:"W3 Order Probe"/Run_PrintActionOfTheRequestPage, corpus:"W3 Order Probe"/Run_NonProcessingOnly_ActionsOfThePage).
-    pub(super) fn mark_preview_print(&self, st: &St) {
+    /// Whether a handler reaches the action `which` of a report that renders only under the assumption: on a page with
+    /// OnQueryClosePage, and in a `RunModal` but for a Preview with a measured `Visible` and an Excel rendering default.
+    pub(super) fn new_lookup(&self, st: &St, which: &str) -> bool {
         let object = st.borrow().object as usize;
+        let Some(report) = self.engine.program.objects[object].report.as_ref() else {
+            return false;
+        };
+        if report.processing_only || report.excel_rendering_default() {
+            return false;
+        }
+        self.object_asks_at_close(object)
+            || self.report.run_modal && (which != "Preview" || self.preview_cell(report).is_none())
+    }
+
+    /// `Visible` and `Enabled` (`enabled`) of an action only the assumption reaches ([`Session::new_lookup`]). Measured is
+    /// `Visible` where the layout of the report gives Preview one, and `Enabled` under `Report.Run` (codeunit "RPT ReqPreview Tests"
+    /// `Preview_VisibleAndEnabled`, `Preview_VisibleAndEnabled_Rdlc`).
+    pub(super) fn mark_new_lookup(&self, st: &St, which: &str, enabled: bool) -> Result<(), Signal> {
+        if !self.is_request_page(st) || !matches!(which, "Preview" | "Print") || !self.new_lookup(st, which) {
+            return Ok(());
+        }
+        let object = st.borrow().object as usize;
+        let report = self.engine.program.objects[object].report.as_ref();
+        if report.and_then(|r| self.preview_cell(r)).is_none() || enabled && self.report.run_modal {
+            return unsupported(format!(
+                "Visible or Enabled of the {which} action on a request page with OnQueryClosePage or under RunModal (not pinned)"
+            ));
+        }
+        assume(Assumption::RequestPagePreviewPrint);
+        Ok(())
+    }
+
+    /// Marks the close by one of the two actions, but for what main answers without the assumption: `Report.Run` of a report
+    /// without a layout and without OnQueryClosePage (corpus:"W3 ObjId Probe"/Preview_RequestPagePreviewAction,
+    /// corpus:"W3 Order Probe"/Run_PrintActionOfTheRequestPage), and an Excel rendering default.
+    fn mark_preview_print(&self, st: &St) {
+        let object = st.borrow().object as usize;
+        let report = self.engine.program.objects[object].report.as_ref();
+        if report.is_some_and(|r| r.excel_rendering_default()) {
+            return;
+        }
         if self.report.run_modal || !self.request_without_layout(st) || self.object_asks_at_close(object) {
             assume(Assumption::RequestPagePreviewPrint);
         }

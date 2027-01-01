@@ -301,12 +301,8 @@ fn args_children(a: &[Arg], f: &mut dyn FnMut(&Expr)) {
 /// Calls `f` on the expressions directly inside `e` (through places, arguments and sets), in the order of the table.
 pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     match e {
-        Expr::Const(_)
-        | Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        Expr::Const(_) | Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
+        Expr::ControlAddInCall { args, .. } => args.iter().for_each(f),
         Expr::Load(p) => place_children(p, f),
         Expr::Unary(_, x) | Expr::Convert(_, x) | Expr::DotNetCoerce(_, x) | Expr::DotNetOperand(x, _) => f(x),
         Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {

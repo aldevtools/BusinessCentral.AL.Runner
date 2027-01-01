@@ -123,18 +123,25 @@ fn clear_all_of_an_unshared_self_holder_keeps_mains_answer() {
     same_as_twin("SelfUnshared", "SelfDecUnshared", "0");
 }
 
-// Another variable shares the instance, or the instance holds itself (`measured_cell`): no measured cell, so it refuses.
-#[test]
-fn clear_all_of_a_shared_self_holder_refuses() {
-    refused_as_twin("SelfShared", "SelfDecShared", SHARED);
-    refused_as_twin("SelfLinked", "SelfDecLinked", SHARED);
+/// Asserts that `name` and its `Decimal` twin `twin` both read the reset of the instance another variable shares (assumption
+/// clear-all-shared-instance).
+fn reset_as_twin(name: &str, twin: &str) {
+    assert_eq!(cell(twin).0, "0", "{twin}");
+    assert_eq!(cell(name).0, "0", "{name}");
 }
 
-// Two codeunits that hold each other.
+// Another variable shares an instance whose own link is not made (cell C10), or that holds itself (cell A05).
+#[test]
+fn clear_all_of_a_shared_self_holder_resets_it() {
+    reset_as_twin("SelfShared", "SelfDecShared");
+    reset_as_twin("SelfLinked", "SelfDecLinked");
+}
+
+// Two codeunits that hold each other (cells A01 and A02).
 #[test]
 fn clear_all_of_a_two_codeunit_cycle_ends() {
     same_as_twin("CycleUnshared", "CycleDecUnshared", "0");
-    refused_as_twin("CycleShared", "CycleDecShared", SHARED);
+    reset_as_twin("CycleShared", "CycleDecShared");
 }
 
 // A TableNo codeunit with the register's globals (`register_kinds`) whose codeunit global is its own type, or a codeunit
@@ -149,12 +156,8 @@ fn clear_all_of_a_register_that_holds_itself_ends() {
 
 // A global array of self holders whose element another variable shares (`clear_all_store_array`).
 #[test]
-fn clear_all_of_an_array_of_self_holders_refuses() {
-    refused_as_twin(
-        "ArrShared",
-        "ArrDecShared",
-        "whose codeunit element another variable shares",
-    );
+fn clear_all_of_an_array_of_self_holders_resets_it() {
+    reset_as_twin("ArrShared", "ArrDecShared");
 }
 
 /// What the login check reads after `name` made the store a SingleInstance codeunit holds directly (`login_store`): the

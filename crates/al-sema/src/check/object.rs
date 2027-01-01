@@ -37,6 +37,8 @@ impl<'a> Checker<'a> {
             company_data_apps: Vec::new(),
             keep_demand: false,
             kept_demand: None,
+            with_draft: None,
+            currpage_subjects: Vec::new(),
         }
     }
 
@@ -793,38 +795,7 @@ impl<'a> Checker<'a> {
             return;
         }
         if node.kind() == SyntaxKind::WithStmt {
-            // `with Rec do Stmt`: the record's members come before every variable and procedure of the code around
-            // it (corpus:"LT WithAmb": a field wins over a global, a
-            // local, a procedure of the codeunit and a builtin method of the same name; corpus:"LT WithN":
-            // the inner statement's record first, then the outer's). The record expression itself is read in the
-            // scope outside this statement.
-            let mut kids = node.children();
-            let record = kids.next();
-            let pushed = match &record {
-                Some(r) if is_expr(r.kind()) => {
-                    let t = self.ty(sc, r);
-                    // Names are only taken from a record whose table is known: an unresolved one would swallow every
-                    // name and hide the unresolved-name diagnostics.
-                    let known = match &t {
-                        Ty::Record { table, .. } => self.resolve(sc, ObjKind::Table, table).is_some(),
-                        Ty::Object(kind, name) => self.resolve(sc, *kind, name).is_some(),
-                        // A RecordRef or a FieldRef subject (al-runner issue 8082: alc accepts its bare members, warning
-                        // AL0606); the lowering refuses running it.
-                        Ty::Builtin(name) => matches!(&**name, "RecordRef" | "FieldRef"),
-                        _ => false,
-                    };
-                    known.then(|| {
-                        sc.withs.push((t, usize::from(node.text_range().start())));
-                    })
-                }
-                _ => None,
-            };
-            for child in kids {
-                self.walk(sc, &child);
-            }
-            if pushed.is_some() {
-                sc.withs.pop();
-            }
+            self.walk_with(sc, node);
             return;
         }
         if node.kind() == SyntaxKind::AssignStmt {

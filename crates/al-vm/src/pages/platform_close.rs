@@ -11,7 +11,9 @@
 use super::state::{ModalRun, veto_error};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_ir::PageType::{self, Card, ConfirmationDialog, List, StandardDialog};
+use al_ir::PageType::{
+    self, Card, ConfirmationDialog, Document, List, ListPlus, NavigatePage, StandardDialog, Worksheet,
+};
 
 /// The argument of a close trigger asked with `action`.
 pub(in crate::pages) fn action_value(action: &str) -> Value {
@@ -105,6 +107,18 @@ impl EndedRun {
     /// four page types is measured, so none of those is read here.
     fn measured(&self) -> bool {
         self.plain && matches!(self.page, Some(StandardDialog | Card | List | ConfirmationDialog))
+    }
+
+    /// An allowed `TestPage.Close()` in the handler: these page types raise as a Card does, with and without parts, by a
+    /// variable or by id (BC 28.5, cells {Document,ListPlus,Worksheet,NavigatePage,Part*}_{L,P,S}_Close_N_E, corpus PR 2705).
+    /// The pinned corpus holds a Worksheet with a ListPart (corpus:"LT WB Modal Close Tests"/ExplicitTestPageCloseRaisesAlreadyClosedError).
+    fn handler_close_measured(&self) -> bool {
+        !self.refused
+            && !self.others
+            && matches!(
+                self.page,
+                Some(Card | List | Document | ListPlus | Worksheet | NavigatePage)
+            )
     }
 
     /// The rule for a RunModal the platform closed: a refused close leaves the form registered, else it is the variable's own.
@@ -297,7 +311,8 @@ impl Session {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &given.borrow().fields) {
             assume(Assumption::DialogCloseRefused);
-            al_builtins::value::RecordState::copy_buffer(&given, &rec);
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer(&given, &rec, as_read);
         }
         true
     }
@@ -453,7 +468,12 @@ impl Session {
         let run = self.ended_run(st);
         // Main serves: modal, refused by the page's own trigger alone, or an error of it.
         let main = modal && (error && !run.refused || own && !run.others);
-        if !main {
+        // A page a subscriber kept open over its deleted row asks again when its handler ends, and answers the same
+        // (corpus-pr3152:"EVT GoneClose Tests").
+        let kept = modal && run.refused && !error && !own && self.keeps_refused_forced_close(st);
+        if !main && kept {
+            assume(Assumption::ForcedCloseEvents);
+        } else if !main {
             if error || !run.refused || !run.measured() {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
@@ -461,7 +481,7 @@ impl Session {
             self.refuse_if_setting_shown(st)?;
         }
         if run.refused {
-            self.last_error = veto_error();
+            self.replace_last_error(veto_error());
         }
         self.mark_closed(st);
         let registers = run.variable && run.measured();
@@ -494,11 +514,18 @@ impl Session {
             // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
-            self.last_error = e;
-        } else if test_close && own && !in_handler {
-            self.last_error = veto_error();
+            self.replace_last_error(e);
+        } else if test_close && !in_handler && (own || !run.modal && self.keeps_refused_forced_close(st)) {
+            // The second arm: a subscriber keeps the page a deleted row would close (`forced_close_events.rs`).
+            self.replace_last_error(veto_error());
         } else if test_close && own && !run.modal {
-            self.last_error = al_builtins::native::unpinned_error();
+            self.replace_last_error(al_builtins::native::unpinned_error());
+        } else if via_action && own && self.request_ext_triggers(st.borrow().object as usize) {
+            // The OK or Cancel of a request page with triggers of an extension, also when the platform's Cancel then closes the
+            // page (corpus PR 2391 `N1_Query_*False*`, `N2_Query_*False*`). Another request page keeps the last error it had
+            // (`left_open_veto` sets it at the second veto).
+            assume(Assumption::RpextRequestPageSteps);
+            self.replace_last_error(veto_error());
         }
     }
 
@@ -532,6 +559,8 @@ impl Session {
             !run.others
         } else {
             match (&run.page, of) {
+                // A page a refused forced close kept open (cells P_M*_V of standalone probes R6 and R8 of its entry).
+                (_, ModalRun::Static | ModalRun::Variable) if self.keeps_refused_forced_close(st) => true,
                 (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
                 // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
                 (Some(Card | List), ModalRun::Static) if run.plain && !run.others => true,
@@ -540,7 +569,7 @@ impl Session {
         };
         if !pinned {
             // `Other` (a relation lookup from a place no pin names) keeps the refusal it had (issue 7479).
-            if of == ModalRun::Other || !run.measured() {
+            if of == ModalRun::Other || !(run.measured() || run.handler_close_measured()) {
                 if vetoed {
                     self.refuse_unpinned_modal_veto(st)?;
                 }

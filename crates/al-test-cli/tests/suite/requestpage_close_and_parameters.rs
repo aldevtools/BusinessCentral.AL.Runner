@@ -276,6 +276,12 @@ fn preview_and_print_where_they_are_not_measured_are_refused() {
             "",
             "an error in OnQueryClosePage",
         ),
+        (
+            "",
+            "trigger OnClosePage() begin Error('no'); end;",
+            "",
+            "an error in OnClosePage",
+        ),
         ("SaveValues = true;", "", "", "SaveValues"),
         ("SourceTable = \"RC Row\";", "", "", "a source table"),
         (

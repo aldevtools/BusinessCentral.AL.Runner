@@ -28,6 +28,7 @@ mod clear_open_test_page;
 mod close_action_navigate_parts;
 mod code_close_veto_asked_again;
 mod collapsed_tree_page_code;
+mod computed_hide_value;
 mod control_entry;
 mod control_expr_arithmetic;
 mod control_properties;
@@ -41,16 +42,20 @@ mod drilldown_marked_only_part;
 mod drilldown_marked_only_update;
 mod drilldown_marked_rec_left;
 mod drilldown_marked_refill_other_key;
+mod early_stored_host;
 mod empty_list_action;
 mod empty_to_empty_batch_switch;
 mod empty_tree_part_landing_shape;
 mod ext_caption_refusals;
 mod ext_column_visible;
 mod ext_record_method_source;
+mod ext_validate_chart_part_reads;
 mod ext_validate_load_part_reads;
 mod ext_validate_part_reads;
 mod ext_validate_variable;
+mod filter_enum_text;
 mod filter_eq_text;
+mod filter_eq_text_ext_write;
 mod filter_eq_text_open_edit;
 mod filterpage;
 mod filterpage_view_dates;
@@ -63,6 +68,7 @@ mod findlist_update_first;
 mod findrecord_view;
 mod flowfield_drilldown;
 mod flowfield_key_page_run;
+mod forced_close_phases;
 mod format_test_control;
 mod gone_row;
 mod gone_row_key_filter;
@@ -83,11 +89,14 @@ mod list_caption_expression;
 mod list_caption_filter;
 mod list_caption_relation_where;
 mod list_mode_reopen;
+mod page_close_unwritten_blob;
 mod page_events_counter;
 mod part_find_again_at_open;
 mod relation_text_entry;
 mod secondary_key_marked_refill;
 mod selection_new_line;
+mod temp_sheet_blank;
+mod temp_sheet_parts;
 
 mod dirty_save;
 mod dutch_validation_text;
@@ -103,7 +112,9 @@ mod gone_only_row_y80;
 mod gone_row_key_filter_relation;
 mod gone_row_rec_on_unheld_key;
 mod journal_batch_switch;
+mod key_spelling_rename;
 mod listpart_table_validate_empty_error;
+mod load_lines_first_read;
 mod lookup_empty_error;
 mod marked_only_action_save;
 mod marked_view_changed_by_page_code;
@@ -131,12 +142,15 @@ mod pageext_event_sender;
 mod pageext_leads;
 mod pages;
 mod part_both_later_row;
+mod part_call_new_host;
+mod part_call_store_refusals;
 mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
 mod part_host_state;
 mod part_keeps_row_after_update;
 mod part_kept_view;
+mod part_new_row_update;
 mod part_next_read_only;
 mod part_onopenpage_row;
 mod part_refill_error_ends_refill;
@@ -178,13 +192,17 @@ mod run_page_link_copy_testfield;
 mod run_record_group2;
 mod runpagelink_flowfilter_host;
 mod save_abort_move_answer;
+mod set_value_new_refusals;
+mod sub_page_link_flow_filter;
 mod subpagelink_blank_recordid;
 mod subpageview_cross_enum;
 mod table_field_values_allowed;
 mod temp_list_gone_middle_row;
 mod temp_list_refill_unpinned;
+mod temp_refill_gone_next;
 mod temp_refill_to_fewer_rows;
 mod temp_refill_to_one_row;
+mod temp_refill_without_update;
 mod test_filter_enum_range;
 mod trap_reopen;
 mod tree_expand_indented_leaf;
@@ -209,3 +227,31 @@ mod view_boolean_filter_text;
 mod view_filters_unprobed;
 mod widen_view_from_last;
 mod worksheet_save_before_validate;
+
+/// `src` with `ApplicationArea = All` on every field control without properties and on every part, as on the pages of corpus PR
+/// 2805's New_* cells (BC shows no control without it).
+fn with_control_application_area(src: &str) -> String {
+    let mut fields = src.split("; Rec.");
+    let mut out = fields.next().unwrap_or_default().to_string();
+    for field in fields {
+        out = out + "; Rec." + &field.replacen(") { }", ") { ApplicationArea = All; }", 1);
+    }
+    let mut parts = out.split("part(Lines; ");
+    let mut with = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        with = with + "part(Lines; " + &part.replacen('{', "{ ApplicationArea = All;", 1);
+    }
+    with
+}
+
+/// `src` with a page-level `ApplicationArea = All` on every page that has a source table, as the BC runs of these pages had
+/// it: BC does not show the controls of a page without one.
+fn with_application_area(src: &str) -> String {
+    let mut parts = src.split("SourceTable = \"");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (table, rest) = part.split_once(';').expect("a SourceTable ends with a semicolon");
+        out = out + "SourceTable = \"" + table + "; ApplicationArea = All;" + rest;
+    }
+    out
+}

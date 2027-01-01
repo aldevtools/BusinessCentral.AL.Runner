@@ -37,10 +37,13 @@ pub struct MarkedUses {
 
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
-    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) {
-        if let Some(inst) = self.singletons.get(&object) {
+    /// Returns whether the session has one.
+    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) -> bool {
+        let inst = self.singletons.get(&object);
+        if let Some(inst) = inst {
             inst.borrow_mut().unmeasured = Some(SingleMark::Refused(why));
         }
+        inst.is_some()
     }
 
     /// Marks the single instance of codeunit `object`, if the session has one and it carries no mark yet: what it holds is
@@ -123,9 +126,11 @@ impl Session {
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
     /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
     /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
-    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]).
+    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]). The instances of a session
+    /// `StartSession` started are its own (`Session::park_session`): an answer from before it read none of them, and the answer of
+    /// an ask it made itself carries their marks.
     pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
-        for o in &uses.read {
+        for o in uses.read.iter().filter(|_| !self.background_session) {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {

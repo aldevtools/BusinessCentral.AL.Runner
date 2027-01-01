@@ -138,6 +138,27 @@ codeunit 77160 "NB PP Log"
                     Counts.Add(CloseAction, 5);
                     Add('key ' + Format(Counts.Get(CloseAction)) + ' ' + Format(Counts.ContainsKey(Action::OK)));
                 end;
+            'var ok evaluate':
+                begin
+                    Kept := CloseAction;
+                    OkThenEvaluate(Kept);
+                    Add('after ' + Format(Kept));
+                end;
+            'var ok evaluate outside':
+                begin
+                    Kept := CloseAction;
+                    MakeOk(Kept);
+                    if Evaluate(Kept, 'Cancel') then
+                        Add('evaluated ' + Format(Kept) + ' ' + Format(Kept = Action::Cancel));
+                end;
+            'var ok and back':
+                begin
+                    Kept := CloseAction;
+                    MakeOk(Kept);
+                    Add('ok ' + Format(Kept));
+                    ByVar(Kept, CloseAction);
+                    Add('back ' + Format(Kept) + ' ' + Format(Kept = CloseAction));
+                end;
             'evaluate':
                 begin
                     Add('evaluate ' + Format(Evaluate(Kept, 'Print')) + ' ' + Format(Kept));
@@ -190,6 +211,18 @@ codeunit 77160 "NB PP Log"
                 Add('query ' + Format(CloseAction));
         end;
         exit(true);
+    end;
+
+    local procedure MakeOk(var Taken: Action)
+    begin
+        Taken := Action::OK;
+    end;
+
+    local procedure OkThenEvaluate(var Taken: Action)
+    begin
+        Taken := Action::OK;
+        if Evaluate(Taken, 'Cancel') then
+            Add('evaluated ' + Format(Taken) + ' ' + Format(Taken = Action::Cancel));
     end;
 
     local procedure ByVar(var Target: Action; Source: Action)
@@ -2017,6 +2050,576 @@ reportextension 77194 "NB PP Item Extension" extends "NB PP Added Item"
     }
 }
 
+report 77195 "NB PP Rdlc Alone"
+{
+    UsageCategory = None;
+    RDLCLayout = './NBPPRdlcAlone.rdl';
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            DataItemTableView = where(Id = const(99));
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77196 "NB PP Beside Detail"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+        dataitem(Other; "NB PP Row")
+        {
+            PrintOnlyIfDetail = true;
+            column(D; Col('d')) { }
+        dataitem(Child; "NB PP Row")
+        {
+            column(E; Id) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Child ' + Format(Child.Id));
+            end;
+        }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Other ' + Format(Other.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPBesideDetail.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77197 "NB PP Beside No Detail"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+        dataitem(Other; "NB PP Row")
+        {
+            PrintOnlyIfDetail = true;
+            column(D; Col('d')) { }
+        dataitem(Child; "NB PP Row")
+        {
+            DataItemTableView = where(Id = const(99));
+            column(E; Id) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Child ' + Format(Child.Id));
+            end;
+        }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Other ' + Format(Other.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPBesideNoDetail.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77198 "NB PP Beside No Child"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+        dataitem(Other; "NB PP Row")
+        {
+            PrintOnlyIfDetail = true;
+            column(D; Col('d')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Other ' + Format(Other.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPBesideNoChild.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77199 "NB PP Language Set"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPLanguageSet.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+        CurrReport.Language := 1031;
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77200 "NB PP Language Read"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPLanguageRead.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+        Log.Add(Format(CurrReport.Language()));
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77201 "NB PP Region Read"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPRegionRead.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+        Log.Add('<' + CurrReport.FormatRegion() + '>');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77202 "NB PP Region Back"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+
+        trigger OnOpenPage()
+        begin
+            CurrReport.FormatRegion := 'de-DE';
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPRegionBack.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+        CurrReport.FormatRegion := 'en-US';
+        Log.Add('<' + CurrReport.FormatRegion() + '>');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77204 "NB PP Excel Rendering"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+    }
+
+    rendering { layout(Main) { Type = Excel; LayoutFile = './NBPPExcelRendering.xlsx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
+report 77203 "NB PP Language Page"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = Main;
+    dataset
+    {
+        dataitem(Row; "NB PP Row")
+        {
+            column(C; Col('c')) { }
+            trigger OnAfterGetRecord()
+            begin
+                Note('Row ' + Format(Row.Id));
+            end;
+        }
+    }
+    requestpage
+    {
+        layout { area(Content) { field(NumCtl; Num) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(CloseAction));
+        end;
+
+        trigger OnOpenPage()
+        begin
+            CurrReport.Language := 1031;
+        end;
+    }
+    rendering { layout(Main) { Type = Word; LayoutFile = './NBPPLanguagePage.docx'; } }
+
+    trigger OnPreReport()
+    begin
+        Note('pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Note('post');
+    end;
+
+    var
+        Log: Codeunit "NB PP Log";
+        Num: Integer;
+
+    procedure Note(What: Text)
+    begin
+        Log.Add(What + '=' + Format(CurrReport.Preview()));
+    end;
+
+    procedure Col(What: Text): Integer
+    begin
+        Note('column ' + What);
+        exit(Num);
+    end;
+}
+
 report 77188 "NB PP Region Property"
 {
     UsageCategory = None;
@@ -2979,6 +3582,60 @@ codeunit 77163 "NB PP Served Tests"
         Check('ternary Print;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
     end;
 
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_VarOkThenEvaluate()
+    begin
+        Seed('Preview', 'var ok evaluate');
+        Report.Run(Report::"NB PP Main");
+        Check('evaluated Cancel Yes;after Cancel;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_VarOkThenEvaluate()
+    begin
+        Seed('Print', 'var ok evaluate');
+        Report.Run(Report::"NB PP Main");
+        Check('evaluated Cancel Yes;after Cancel;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_VarOkThenEvaluateOutside()
+    begin
+        Seed('Preview', 'var ok evaluate outside');
+        Report.Run(Report::"NB PP Main");
+        Check('evaluated Cancel Yes;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_VarOkThenEvaluateOutside()
+    begin
+        Seed('Print', 'var ok evaluate outside');
+        Report.Run(Report::"NB PP Main");
+        Check('evaluated Cancel Yes;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_VarOkAndBack()
+    begin
+        Seed('Preview', 'var ok and back');
+        Report.Run(Report::"NB PP Main");
+        Check('ok OK;back Preview Yes;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_VarOkAndBack()
+    begin
+        Seed('Print', 'var ok and back');
+        Report.Run(Report::"NB PP Main");
+        Check('ok OK;back Print Yes;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
     local procedure Seed(NewAct: Text; Shape: Text)
     var
         Row: Record "NB PP Row";
@@ -3006,6 +3663,23 @@ codeunit 77163 "NB PP Served Tests"
             Main.Run();
     end;
 
+    local procedure InLanguage()
+    var
+        Main: Report "NB PP Main";
+    begin
+        Main.Language := 1031;
+        Main.Run();
+    end;
+
+    local procedure Touch()
+    var
+        Row: Record "NB PP Row";
+    begin
+        Row.Get(1);
+        Row.Amount := 3;
+        Row.Modify();
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Take() <> Expected then
@@ -3028,6 +3702,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3065,6 +3749,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3098,6 +3792,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3135,6 +3839,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3168,6 +3882,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3205,6 +3929,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3238,6 +3972,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3275,6 +4019,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3308,6 +4062,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3345,6 +4109,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3378,6 +4152,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3415,6 +4199,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3448,6 +4242,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3485,6 +4289,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3518,6 +4332,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3555,6 +4379,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3588,6 +4422,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3625,6 +4469,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3658,6 +4512,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -3695,6 +4559,16 @@ codeunit 77163 "NB PP Served Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -3728,6 +4602,16 @@ codeunit 77163 "NB PP Served Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4157,6 +5041,244 @@ codeunit 77164 "NB PP Refused Tests"
         Check('query Print;pre=No;1,5=No;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
     end;
 
+    [Test]
+    [HandlerFunctions('RdlcAloneHandler')]
+    procedure Preview_RdlcLayoutAlone()
+    begin
+        Seed('Preview', '');
+        asserterror Report.Run(Report::"NB PP Rdlc Alone");
+        Log.Add(GetLastErrorCode());
+        Check('query Preview;pre=Yes;ReportResultEmpty;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RdlcAloneHandler')]
+    procedure Print_RdlcLayoutAlone()
+    begin
+        Seed('Print', '');
+        asserterror Report.Run(Report::"NB PP Rdlc Alone");
+        Log.Add(GetLastErrorCode());
+        Check('query Print;pre=No;ReportResultEmpty;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideDetailHandler')]
+    procedure Preview_BesidePrintOnlyIfDetail()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Beside Detail");
+        Check('query Preview;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;Other 1=Yes;Child 1=Yes;column d=Yes;Child 2=Yes;Other 2=Yes;Child 1=Yes;column d=Yes;Child 2=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideDetailHandler')]
+    procedure Print_BesidePrintOnlyIfDetail()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Beside Detail");
+        Check('query Print;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;Other 1=No;Child 1=No;column d=No;Child 2=No;Other 2=No;Child 1=No;column d=No;Child 2=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideNoDetailHandler')]
+    procedure Preview_BesidePrintOnlyIfDetailNoRow()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Beside No Detail");
+        Check('query Preview;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;Other 1=Yes;Other 2=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideNoDetailHandler')]
+    procedure Print_BesidePrintOnlyIfDetailNoRow()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Beside No Detail");
+        Check('query Print;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;Other 1=No;Other 2=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideNoChildHandler')]
+    procedure Preview_BesidePrintOnlyIfDetailNoChild()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Beside No Child");
+        Check('query Preview;pre=Yes;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;Other 1=Yes;Other 2=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BesideNoChildHandler')]
+    procedure Print_BesidePrintOnlyIfDetailNoChild()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Beside No Child");
+        Check('query Print;pre=No;Row 1=No;column c=No;Row 2=No;column c=No;Other 1=No;Other 2=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageSetHandler')]
+    procedure Preview_LanguageSet()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Language Set");
+        Check('query Preview;pre=Yes;Row 1=Ja;column c=Ja;Row 2=Ja;column c=Ja;post=Ja;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageSetHandler')]
+    procedure Print_LanguageSet()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Language Set");
+        Check('query Print;pre=No;Row 1=Nein;column c=Nein;Row 2=Nein;column c=Nein;post=Nein;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageReadHandler')]
+    procedure Preview_LanguageRead()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Language Read");
+        Check('query Preview;pre=Yes;1033;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageReadHandler')]
+    procedure Print_LanguageRead()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Language Read");
+        Check('query Print;pre=No;1033;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RegionReadHandler')]
+    procedure Preview_RegionRead()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Region Read");
+        Check('query Preview;pre=Yes;<>;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RegionReadHandler')]
+    procedure Print_RegionRead()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Region Read");
+        Check('query Print;pre=No;<>;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RegionBackHandler')]
+    procedure Preview_RegionSetBack()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Region Back");
+        Check('query Preview;pre=Yes;<en-US>;Row 1=Yes;column c=Yes;Row 2=Yes;column c=Yes;post=Yes;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RegionBackHandler')]
+    procedure Print_RegionSetBack()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Region Back");
+        Check('query Print;pre=No;<en-US>;Row 1=No;column c=No;Row 2=No;column c=No;post=No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguagePageHandler')]
+    procedure Preview_LanguageInOnOpenPage()
+    begin
+        Seed('Preview', '');
+        Report.Run(Report::"NB PP Language Page");
+        Check('query Preview;pre=Ja;Row 1=Ja;column c=Ja;Row 2=Ja;column c=Ja;post=Ja;');
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguagePageHandler')]
+    procedure Print_LanguageInOnOpenPage()
+    begin
+        Seed('Print', '');
+        Report.Run(Report::"NB PP Language Page");
+        Check('query Print;pre=Nein;Row 1=Nein;column c=Nein;Row 2=Nein;column c=Nein;post=Nein;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_LanguageOfTheVariable()
+    begin
+        Seed('Preview', '');
+        InLanguage();
+        Check('query Preview;pre=Ja;Row 1=Ja;column c=Ja;Row 2=Ja;column c=Ja;post=Ja;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_LanguageOfTheVariable()
+    begin
+        Seed('Print', '');
+        InLanguage();
+        Check('query Print;pre=Nein;Row 1=Nein;column c=Nein;Row 2=Nein;column c=Nein;post=Nein;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExcelRenderingHandler')]
+    procedure Preview_ExcelRenderingDefault()
+    begin
+        Seed('Preview', '');
+        asserterror Report.Run(Report::"NB PP Excel Rendering");
+        Log.Add(GetLastErrorCode());
+        Check('query Preview;ReportUnsupportedOperation;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ExcelRenderingHandler')]
+    procedure Print_ExcelRenderingDefault()
+    begin
+        Seed('Print', '');
+        asserterror Report.Run(Report::"NB PP Excel Rendering");
+        Log.Add(GetLastErrorCode());
+        Check('query Print;ReportUnsupportedOperation;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_Enabled()
+    begin
+        Seed('Preview Enabled', '');
+        Report.Run(Report::"NB PP Main");
+        Check('enabled Yes;query Cancel;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_Enabled()
+    begin
+        Seed('Print Enabled', '');
+        Report.Run(Report::"NB PP Main");
+        Check('enabled Yes;query Cancel;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Preview_EnabledModal()
+    begin
+        Seed('Preview Enabled', '');
+        Report.RunModal(Report::"NB PP Main");
+        Check('enabled Yes;query Cancel;');
+    end;
+
+    [Test]
+    [HandlerFunctions('MainHandler')]
+    procedure Print_EnabledModal()
+    begin
+        Seed('Print Enabled', '');
+        Report.RunModal(Report::"NB PP Main");
+        Check('enabled Yes;query Cancel;');
+    end;
+
     local procedure Seed(NewAct: Text; Shape: Text)
     var
         Row: Record "NB PP Row";
@@ -4184,6 +5306,23 @@ codeunit 77164 "NB PP Refused Tests"
             Main.Run();
     end;
 
+    local procedure InLanguage()
+    var
+        Main: Report "NB PP Main";
+    begin
+        Main.Language := 1031;
+        Main.Run();
+    end;
+
+    local procedure Touch()
+    var
+        Row: Record "NB PP Row";
+    begin
+        Row.Get(1);
+        Row.Amount := 3;
+        Row.Modify();
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Take() <> Expected then
@@ -4206,6 +5345,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4243,6 +5392,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4276,6 +5435,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4313,6 +5482,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4346,6 +5525,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4383,6 +5572,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4416,6 +5615,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4453,6 +5662,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4486,6 +5705,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4523,6 +5752,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4556,6 +5795,16 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4593,6 +5842,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4628,6 +5887,16 @@ codeunit 77164 "NB PP Refused Tests"
                     Log.Add('visible ' + Format(RP.Print().Visible()));
                     RP.Cancel().Invoke();
                 end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
             'Preview Error':
                 begin
                     RP.Preview().Invoke();
@@ -4661,6 +5930,466 @@ codeunit 77164 "NB PP Refused Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure RdlcAloneHandler(var RP: TestRequestPage "NB PP Rdlc Alone")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure BesideDetailHandler(var RP: TestRequestPage "NB PP Beside Detail")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure BesideNoDetailHandler(var RP: TestRequestPage "NB PP Beside No Detail")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure BesideNoChildHandler(var RP: TestRequestPage "NB PP Beside No Child")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure LanguageSetHandler(var RP: TestRequestPage "NB PP Language Set")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure LanguageReadHandler(var RP: TestRequestPage "NB PP Language Read")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure RegionReadHandler(var RP: TestRequestPage "NB PP Region Read")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure RegionBackHandler(var RP: TestRequestPage "NB PP Region Back")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure LanguagePageHandler(var RP: TestRequestPage "NB PP Language Page")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Error':
+                begin
+                    RP.Preview().Invoke();
+                    Error('boom');
+                end;
+            'Print Error':
+                begin
+                    RP.Print().Invoke();
+                    Error('boom');
+                end;
+            'OK':
+                RP.OK().Invoke();
+            'Cancel':
+                RP.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure ExcelRenderingHandler(var RP: TestRequestPage "NB PP Excel Rendering")
+    begin
+        case Act of
+            'Preview':
+                RP.Preview().Invoke();
+            'Print':
+                RP.Print().Invoke();
+            'Preview Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Preview().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Visible':
+                begin
+                    Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4745,6 +6474,23 @@ codeunit 77165 "NB PP Kept Tests"
             Main.Run();
     end;
 
+    local procedure InLanguage()
+    var
+        Main: Report "NB PP Main";
+    begin
+        Main.Language := 1031;
+        Main.Run();
+    end;
+
+    local procedure Touch()
+    var
+        Row: Record "NB PP Row";
+    begin
+        Row.Get(1);
+        Row.Amount := 3;
+        Row.Modify();
+    end;
+
     local procedure Check(Expected: Text)
     begin
         if Log.Take() <> Expected then
@@ -4767,6 +6513,16 @@ codeunit 77165 "NB PP Kept Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':
@@ -4802,6 +6558,16 @@ codeunit 77165 "NB PP Kept Tests"
             'Print Visible':
                 begin
                     Log.Add('visible ' + Format(RP.Print().Visible()));
+                    RP.Cancel().Invoke();
+                end;
+            'Preview Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Preview().Enabled()));
+                    RP.Cancel().Invoke();
+                end;
+            'Print Enabled':
+                begin
+                    Log.Add('enabled ' + Format(RP.Print().Enabled()));
                     RP.Cancel().Invoke();
                 end;
             'Preview Error':

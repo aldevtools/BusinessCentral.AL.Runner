@@ -128,9 +128,7 @@ impl Session {
                 && !h.temporary
                 && !p.temporary
                 && !p.marked_only
-                && p.filters
-                    .iter()
-                    .all(|f| f.group == super::parts::LINK_GROUP && f.field == key)
+                && self.filtered_by_link_on(part, &[key])
         };
         if !(same_table && self.rec_view_is(host, 0)) {
             return Ok(None);
@@ -268,9 +266,9 @@ impl Session {
 
     /// Whether part `st`, which found no row, lands inside a measured step of its host (`with_blank_landing`): it then runs
     /// OnAfterGetCurrRecord on the blank record (`card_part_blank_on_new_host`).
-    pub(super) fn factbox_blank_landing(&self, st: &St) -> bool {
+    pub(super) fn factbox_blank_landing(&mut self, st: &St) -> Result<bool, Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| h.borrow().factbox_blank_landing)
+        Ok(host.is_some_and(|h| h.borrow().factbox_blank_landing) && self.sheet_reads_blank(st)?)
     }
 
     /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
@@ -284,6 +282,9 @@ impl Session {
         if !empty {
             if self.coded_open_on_empty_view(st)? {
                 return Ok(());
+            }
+            if self.sheet_opens_without_row(st)? {
+                return self.sheet_blank_landing(st, |s| s.sync_parts_at_open(st));
             }
             return self.sync_parts_at_open(st);
         }
@@ -448,7 +449,7 @@ impl Session {
         let Ok(typed) = ops::convert(Value::Text(text.clone()), &table.fields[field].ty) else {
             return Ok(false);
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields[field] = typed;
         self.key_is_new(&probe)
     }
@@ -560,7 +561,7 @@ impl Session {
                 )
             });
         if !onto_line {
-            return self.sync_parts_after_move(st, name == PageMethod::Previous);
+            return self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::Previous));
         }
         st.borrow_mut().factbox_line = FactboxLine::Off;
         self.with_blank_landing(st, |s| s.sync_parts_after_move(st, false))

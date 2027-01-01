@@ -53,6 +53,10 @@ const NOT_COMPILE: &[(&str, &str)] = &[
     ),
     ("AL_CRASH_CHILD", "the crash report child process"),
     (
+        "AL_EFFECT_LOG_CHECK",
+        "the run phase's differential check of the effect log (ADR-087)",
+    ),
+    (
         "AL_FRESH_PASS_COMPILE",
         "the corpus harness's passes (ADR-063): a growing compile turns the layer off",
     ),

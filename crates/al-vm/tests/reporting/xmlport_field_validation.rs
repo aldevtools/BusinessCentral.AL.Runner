@@ -311,14 +311,17 @@ fn a_blank_field_attribute_with_a_table_relation_is_not_validated() {
 }
 
 #[test]
-fn a_blank_validated_field_attribute_without_a_table_relation_is_refused() {
-    // Only fields with a TableRelation are pinned for a blank attribute (corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn).
+fn a_blank_field_attribute_without_a_table_relation_is_not_validated() {
+    // Only fields with a TableRelation are pinned for a blank attribute (corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn);
+    // the others run through the assumption.
+    al_builtins::assumptions::take_hits();
     let r = run(
         &attr_src("", "FieldValidate = Yes;", r#"<Root><Row Id="1" Txt=""/></Root>"#),
         "F",
     );
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("blank field attribute Txt")),
-        "{r:?}"
+    assert_eq!(al_testkit::text(r), "1::0:,");
+    assert_eq!(
+        al_builtins::assumptions::take_hits(),
+        [al_builtins::assumptions::Assumption::XmlportAssignTriggerThenValidate]
     );
 }
