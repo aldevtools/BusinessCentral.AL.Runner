@@ -49,6 +49,11 @@ fn library(kind: &str, value: LibraryValue) -> Value {
     Value::Library(kind.into(), Rc::new(RefCell::new(value)))
 }
 
+/// A database record of any company was measured, a temporary one only without ChangeCompany.
+fn measured_company(rec: &crate::records::RecordState) -> bool {
+    !(rec.temporary && rec.change_company_called)
+}
+
 impl Session {
     /// Whether an active subscriber that `counts`, other than ReportManagement's own, listens to `event` or its forward.
     fn run_event_heard(&self, event: &RunEvent, counts: &dyn Fn(&crate::events::Unraised) -> bool) -> bool {
@@ -170,8 +175,12 @@ impl Session {
     /// Keeps `argument`, the record argument of the run of `inst` about to start, for GetFilename: as it is at the call, with
     /// all filter groups, values, key, order and marks, temporary or not, and nothing the report adds
     /// (corpus-pr3196:"Test PNC Cells"/R_Group2More, R_Changed, R_Key, R_Descending, R_MarkedMore, R_Temp, R_DivBoth and
-    /// R_InitRange for Run, R_ModalFlt for RunModal, E_RecFlt for the static Execute). `None`: a record argument of another
-    /// call, not measured, and neither is a record after ChangeCompany or a RecordRef that is not open.
+    /// R_InitRange for Run, R_ModalFlt for RunModal, E_RecFlt for the static Execute). It stays the record of its company,
+    /// after ChangeCompany or a RecordRef.Open on another one
+    /// (corpus-pr3196:"Test PNC Cells"/R_ChgRun, R_ChgModal, E_ChgRec, E_OpenOther, E_DupOther, E_VarOther, E_GetTableChg),
+    /// and SetTable hands the record variable no company (corpus-pr3196:"Test PNC Cells"/R_SetTableOther). `None`: a record
+    /// argument of another call, not measured, and neither is a temporary record after ChangeCompany or a RecordRef that is
+    /// not open.
     pub(crate) fn note_run_record(&mut self, inst: &Inst, argument: Option<&Value>) {
         let rec = match argument {
             Some(Value::Record(rec)) => Some(rec.clone()),
@@ -182,7 +191,7 @@ impl Session {
             _ => None,
         };
         let record = match rec {
-            Some(rec) if !rec.borrow().change_company_called => RunRecord::Given(crate::refs::record_ref_value(&rec)),
+            Some(rec) if measured_company(&rec.borrow()) => RunRecord::Given(crate::refs::record_ref_value(&rec)),
             _ => RunRecord::Unmeasured,
         };
         self.report.run_record = Some((Rc::downgrade(inst), record));
