@@ -218,8 +218,8 @@ pub(super) fn textconst_text(language: i32, args: &[Value]) -> Result<Value, Sig
     // An ENU then DAN TextConst read in 1030 takes its DAN text; no other list is read in 1030.
     if language == 1030
         && let [Value::Text(enu), _, Value::Text(dan), Value::Text(text)] = args
-        && enu.to_string() == "ENU"
-        && dan.to_string() == "DAN"
+        && enu == "ENU"
+        && dan == "DAN"
     {
         assume(Assumption::TextConstantIntoVariant);
         return Ok(Value::Text(text.clone()));
