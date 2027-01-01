@@ -50,7 +50,15 @@ impl Lowerer<'_> {
             return DecimalFieldFormat::Places(places, mode);
         }
         let Some((record, pos, kind)) = self.auto_format_expression_field(arg) else {
-            return DecimalFieldFormat::Value;
+            // AutoFormatType 0 reads no expression: a constant one leaves the field a plain Decimal, every digit it has.
+            let plain = self.decimal_field_property(arg, "AutoFormatType").as_deref() == Some("0")
+                && self
+                    .decimal_field_property(arg, "AutoFormatExpression")
+                    .is_some_and(|e| e.starts_with('\''));
+            return match form {
+                FormatForm::Substitution if plain => DecimalFieldFormat::Places("0:".into(), 5),
+                _ => DecimalFieldFormat::Value,
+            };
         };
         let expression = self
             .decimal_field_property(arg, "AutoFormatExpression")
