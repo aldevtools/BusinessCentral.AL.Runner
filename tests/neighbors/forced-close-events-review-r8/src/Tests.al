@@ -30,7 +30,7 @@ codeunit 93573 "GV Cells"
     [Test] [HandlerFunctions('H_Part')] procedure PartStatic_goto_a() begin Cell('Part', 'goto', 'a', 'Ec 3:7c4;a LookupCancel;g 3:7c4;'); end;
     [Test] [HandlerFunctions('H_Box')] procedure BoxStatic_goto_a() begin Cell('Box', 'goto', 'a', 'Ec 3:7c4;a LookupCancel;g 3:7c4;'); end;
 
-    // Without a move the caller gets the row the card moved on to: PartStatic n_a, and CPartStatic none a of corpus PR 3220.
+    // Without a move the caller gets the row the card moved on to: CardWithListPart of corpus PR 3248, CardWithCardPart of 3220.
     [Test] [HandlerFunctions('H_Part')] procedure PartStatic_none_a() begin Cell('Part', '', 'a', 'Ec 4:7c4;a LookupCancel;g 4:7c4;'); end;
     [Test] [HandlerFunctions('H_Box')] procedure BoxStatic_none_a() begin Cell('Box', '', 'a', 'Ec 4:7c4;a LookupCancel;g 4:7c4;'); end;
     // The same page without a subscriber (corpus PR 3220, AskTrapLook none a and AskTrap none a).

@@ -209,8 +209,12 @@ given close subscriber	yes	corpus-pr3203:"LT GPK Tests"/SR_BS_none
 given close subscriber	record triggers only	corpus-pr3203:"LT GPK Tests"/R_none
 given close subscriber	none	corpus-pr3220:"GVR_Given Row Close"/OtherPageKinds
 given part	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given part	ListPart	corpus-pr3203:"LT GPK Tests"/NL_a_none
+given part	ListPart	corpus-pr3248:"GVR_Given Row Close"/CardWithListPart
 given part	CardPart	corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart
+hands-back part	ListPart	corpus-pr3248:"GVR_Given Row Close"/CardWithListPart
+hands-back part	CardPart	corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart
+hands-back close subscriber	yes	corpus-pr3248:"GVR_Given Row Close"/CardWithListPart
+hands-back close subscriber	none	corpus-pr3248:"GVR_Given Row Close"/CardWithListPartWithoutSubscribers
 given row position	apart from the deleted one	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given row position	beside the deleted one	corpus-pr3220:"GVR_Given Row Close"/CardThatReadsRowsWithSubscribers
 given OnOpenPage moves Rec	no	corpus-pr3203:"LT GPK Tests"/SR_D_none

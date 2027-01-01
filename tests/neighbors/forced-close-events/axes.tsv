@@ -55,3 +55,6 @@ given close subscriber	rule
 given part	cells	none|ListPart|CardPart
 given row position	cells	apart from the deleted one|beside the deleted one
 given OnOpenPage moves Rec	rule
+# gate: al-vm/src/pages/modal_after_action.rs, hands_back_row_closed_on
+hands-back part	cells	ListPart|CardPart
+hands-back close subscriber	rule

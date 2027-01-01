@@ -48,8 +48,10 @@ impl Session {
 
     /// Whether `Page.RunModal(Id, Rec)` as a value hands back the row its Card closed on, where `left_row_rule` does not cover the
     /// page because it has a part: the OnAction deleted the shown row of the database, left Rec on it, and the page closed on
-    /// another row, with the parts of `kept_row_parts`. A CardPart: corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart
-    /// (`CPartStatic none a`); a ListPart: cell PartStatic n_a of the standalone probe "Given" of the entry `forced-close-events`.
+    /// another row, with the parts of `kept_row_parts`. With a close event subscriber: a ListPart by
+    /// corpus-pr3248:"GVR_Given Row Close"/CardWithListPart, a CardPart by corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart.
+    /// Without one: corpus-pr3248:"GVR_Given Row Close"/CardWithListPartWithoutSubscribers and
+    /// corpus-pr3248:"GVR_Given Row Close"/CardWithCardPartWithoutSubscribers.
     /// A page that reads rows in triggers, or whose action changed the view, is not measured here and leaves the caller's record.
     fn hands_back_row_closed_on(&self, st: &St, rule: GoneRowRule) -> bool {
         let run = {
