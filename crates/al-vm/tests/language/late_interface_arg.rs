@@ -1,0 +1,66 @@
+//! An interface argument is read after the later arguments of the call (al-vm `exec/compile/late_interface_args.rs`,
+//! assumption `unassigned-interface-read`): the rows `Later_TrySetsTheVariable` and `Later_TryDividesByZero` of
+//! `tests/neighbors/try-argument-interface`, until the corpus cases are pinned.
+
+use al_builtins::assumptions::Assumption;
+
+const SRC: &str = r#"
+interface IShape { procedure Sides(): Integer; }
+codeunit 50737 Square implements IShape { procedure Sides(): Integer begin exit(4); end; }
+
+codeunit 50738 C
+{
+    var
+        GlobalShape: Interface IShape;
+        Seen: Text;
+
+    [TryFunction]
+    local procedure TryShape(Shape: Interface IShape; N: Integer)
+    begin
+        Seen += Format(Shape.Sides()) + ';';
+    end;
+
+    local procedure Sets(): Integer
+    var
+        Square: Codeunit Square;
+    begin
+        GlobalShape := Square;
+        Seen += 'set;';
+    end;
+
+    procedure SetByLaterArgument(): Text
+    var
+        Ok: Boolean;
+    begin
+        Ok := TryShape(GlobalShape, Sets());
+        exit(Format(Ok) + '|' + Seen);
+    end;
+
+    procedure LaterArgumentDivides(): Text
+    var
+        Shape: Interface IShape;
+        Zero: Integer;
+    begin
+        asserterror if TryShape(Shape, 1 div Zero) then;
+        exit(GetLastErrorText());
+    end;
+}
+"#;
+
+fn run(proc: &str) -> (String, bool) {
+    al_builtins::assumptions::clear_hits();
+    let got = al_testkit::text(al_testkit::run_in(SRC, "C", proc));
+    let flagged = al_builtins::assumptions::hit_bits().has(Assumption::UnassignedInterfaceRead);
+    (got, flagged)
+}
+
+#[test]
+fn the_variable_a_later_argument_sets_is_the_one_the_call_gets() {
+    assert_eq!(run("SetByLaterArgument"), ("Yes|set;4;".to_string(), true));
+}
+
+#[test]
+fn the_error_of_a_later_argument_wins_over_the_read() {
+    let (got, _) = run("LaterArgumentDivides");
+    assert_eq!(got, "Attempted to divide by zero.");
+}

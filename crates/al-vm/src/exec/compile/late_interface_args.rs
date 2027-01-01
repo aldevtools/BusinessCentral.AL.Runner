@@ -64,7 +64,18 @@ impl<'a> Compiler<'a> {
         Ok((regs, out))
     }
 
-    /// Whether argument `i` of a call of `callee` is read after the others: a by-value interface parameter of a codeunit's
+    /// Marks the `Op::TryArgs` emitted after the one at `outer`, which guard TryFunction calls inside its arguments. With an
+    /// unset interface such a call has no BC value (BC on Linux crashes the test), so its error is not trapped there or
+    /// further out (`Session::op_try_args`).
+    pub(super) fn mark_nested_try_args(&mut self, outer: usize) {
+        for op in &mut self.chunk.code[outer + 1..] {
+            if let Op::TryArgs { nested, .. } = op {
+                *nested = true;
+            }
+        }
+    }
+
+    /// Whether argument `i` of a call of `callee` is read after the others:a by-value interface parameter of a codeunit's
     /// procedure, called from a codeunit, with a later argument that does more than name a variable or a literal. The
     /// argument is a variable, an element of an array variable or a call, declared with the parameter's own interface (one
     /// that extends it is not measured).

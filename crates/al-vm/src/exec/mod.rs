@@ -359,6 +359,8 @@ pub(crate) enum Op {
     TryArgs {
         end: u32,
         d: u16,
+        /// The call is itself inside the arguments of another such call (`compile/late_interface_args.rs`).
+        nested: bool,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
     /// `lone`: what the body is when it is one statement ([`LoneBody`]).

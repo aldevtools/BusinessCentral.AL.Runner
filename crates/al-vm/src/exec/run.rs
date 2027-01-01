@@ -530,7 +530,9 @@ impl Session {
                 Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
-                Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
+                Op::TryArgs { end: stop, d, nested } => {
+                    pc = self.op_try_args(chunk, f, pc, stop as usize, d, nested)?;
+                }
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
                     if !self.op_foreach_next(&chunk.foreachs[s as usize], f)? {
@@ -554,7 +556,15 @@ impl Session {
     /// The arguments of a TryFunction call whose result is used (`Op::TryArgs`): runs `pc..stop`, which evaluates
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
-    fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
+    fn op_try_args(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        stop: usize,
+        d: u16,
+        nested: bool,
+    ) -> Result<usize, Signal> {
         let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
@@ -563,6 +573,12 @@ impl Session {
             // 12871; assumption `unassigned-interface-read`). Every other one (a conversion, a builtin, and the division by
             // zero and the overflow that BC does raise there) goes on at the call as before.
             Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.unset_interface => Err(Signal::Error(e)),
+            // A nested call does not trap it either, and takes the mark off for the calls around it
+            // (`Compiler::mark_nested_try_args`).
+            Err(Signal::Error(mut e)) if nested && e.call_stack.is_empty() => {
+                e.raised_by.unset_interface = false;
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e)) => {
                 if e.call_stack.is_empty() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);

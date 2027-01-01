@@ -296,6 +296,17 @@ codeunit 77233 "NB TA Tests"
         Check('No|No|x;|Interface not initialized|InvalidOperation');
     end;
 
+    // No BC value (BC on Linux crashes the test): main's answer.
+    [Test]
+    procedure NotMeasured_ArgumentOfTryFunction()
+    var
+        Shape: Interface "IShape Try";
+    begin
+        Start();
+        asserterror Finish(TryBoolean(TryIgnore(Shape)));
+        Check('raised||Interface not initialized|InvalidOperation');
+    end;
+
     [Test]
     procedure InsideTryFunctionBody()
     begin

@@ -642,7 +642,13 @@ impl<'a> Compiler<'a> {
                 // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
                 let guard = (*try_call
                     && (instance.as_ref().is_some_and(|i| !trivial(i)) || !args.iter().all(trivial_arg)))
-                .then(|| self.emit(Op::TryArgs { end: 0, d }));
+                .then(|| {
+                    self.emit(Op::TryArgs {
+                        end: 0,
+                        d,
+                        nested: false,
+                    })
+                });
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
                     None => None,
@@ -1769,6 +1775,7 @@ impl<'a> Compiler<'a> {
         if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
             *end = here;
         }
+        self.mark_nested_try_args(at);
     }
 
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
