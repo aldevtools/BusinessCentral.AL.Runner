@@ -9,6 +9,7 @@ use super::*;
 use crate::records::{View, has_filter};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_data::TableDef;
 
 /// The view of one data item before OnPreReport (`Run::start_views`).
 pub(crate) struct StartView {
@@ -64,12 +65,12 @@ impl Session {
             let start = self.report.view_given_to(&rec).cloned().unwrap_or_else(View::first);
             let t = self.table(&rec)?;
             let mut left = View::of(&rec.borrow());
-            if left.runs_as(&start, &t) && crate::records::same_filters(&left.filters, &start.filters) {
+            if unchanged(&left, &start, &t) {
                 continue;
             }
             start.clone().put(&mut rec.borrow_mut());
             if how == ItemStart::Run {
-                left.filters.retain(|f| f.group != 0 || has_filter(&start.filters, f));
+                left.filters.retain(|f| f.group != 0 || holds(&start.filters, f));
             }
             // A DataItemTableView that sorts goes over the order, whoever set it.
             if self.item_view_sorts(object, slot) {
@@ -125,9 +126,9 @@ impl Session {
         let link = &run.item(r).link;
         left.filters
             .retain(|f| f.group != LINK_GROUP || !link.iter().any(|&(own, _)| own == f.field));
-        // `runs_as` does not compare the filters of the DataItemTableView, which a Reset or Clear takes away
+        // The filters of the DataItemTableView count too: a Reset or Clear takes them away
         // (corpus-pr3194:"QCL Item View Tests"/A_Reset, corpus-pr3194:"QCL Item View Tests"/A_Clear).
-        if left.runs_as(&kept.view, &t) && crate::records::same_filters(&left.filters, &kept.view.filters) {
+        if unchanged(&left, &kept.view, &t) {
             return Ok(None);
         }
         kept.view.clone().put(&mut rec.borrow_mut());
@@ -155,17 +156,28 @@ impl LeftView {
         (order(left) != order(start) && order(now) == order(start))
             || (marks(left) != marks(start) && marks(now) == marks(start))
             || (left.filter_group != start.filter_group && now.filter_group == start.filter_group)
-            || (left.filters.iter().filter(|f| !has_filter(&start.filters, f)))
-                .chain(start.filters.iter().filter(|f| !has_filter(&left.filters, f)))
+            || (left.filters.iter().filter(|f| !holds(&start.filters, f)))
+                .chain(start.filters.iter().filter(|f| !holds(&left.filters, f)))
                 .any(|f| same_on_field(&now.filters, &start.filters, f))
     }
 }
 
+/// Whether `left` is the view `start` itself.
+fn unchanged(left: &View, start: &View, t: &TableDef) -> bool {
+    left.same_beside_filters(start, t)
+        && left.filters.len() == start.filters.len()
+        && left.filters.iter().zip(start.filters.iter()).all(|(a, b)| a.identical(b))
+}
+
+/// `has_filter`, also for a filter it never finds equal to itself, as `@` alone.
+fn holds(list: &[FieldFilter], f: &FieldFilter) -> bool {
+    list.iter().any(|g| g.identical(f)) || has_filter(list, f)
+}
+
 /// Whether `a` and `b` filter the field and group of `f` alike.
 fn same_on_field(a: &[FieldFilter], b: &[FieldFilter], f: &FieldFilter) -> bool {
-    let on = |list: &[FieldFilter]| -> Vec<FieldFilter> {
-        let own = list.iter().filter(|g| g.field == f.field && g.group == f.group);
-        own.cloned().collect()
+    let within = |list: &[FieldFilter], other: &[FieldFilter]| {
+        (list.iter().filter(|g| g.field == f.field && g.group == f.group)).all(|g| holds(other, g))
     };
-    crate::records::same_filters(&on(a), &on(b))
+    within(a, b) && within(b, a)
 }

@@ -34,15 +34,24 @@ impl View {
     }
 
     /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
-    pub(crate) fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
+    fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         self.filter_group == other.filter_group && self.selects_as(other, t)
+    }
+
+    /// Whether this view and `other` are the same but for their filters: sorting, marks and active filter group.
+    pub(crate) fn same_beside_filters(&self, other: &Self, t: &TableDef) -> bool {
+        self.filter_group == other.filter_group && self.sorts_and_marks_as(other, t)
     }
 
     /// Whether this view and `other` have the same filters, sorting and marks. The active filter group does not count.
     fn selects_as(&self, other: &Self, t: &TableDef) -> bool {
         crate::records::same_filters(&user_filters(&self.filters), &user_filters(&other.filters))
             && same_order(&self.filters, &other.filters)
-            && (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
+            && self.sorts_and_marks_as(other, t)
+    }
+
+    fn sorts_and_marks_as(&self, other: &Self, t: &TableDef) -> bool {
+        (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
             && self.marked_only == other.marked_only
             && self.marks.len() == other.marks.len()
             && (self.marks.iter().zip(&other.marks))
@@ -286,9 +295,7 @@ impl Session {
         own: bool,
     ) -> Result<(), Signal> {
         let t = self.table(rec)?;
-        let mut left = View::of(&rec.borrow());
-        left.filters = before.filters.clone();
-        let more_than_filters = !left.runs_as(&before, &t);
+        let more_than_filters = !View::of(&rec.borrow()).same_beside_filters(&before, &t);
         before.put(&mut rec.borrow_mut());
         if more_than_filters {
             let object = inst.borrow().object as usize;
