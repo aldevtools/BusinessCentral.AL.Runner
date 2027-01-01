@@ -100,7 +100,7 @@ codeunit 50102 "G1V Subs"
             'greater':
                 begin
                     O.FilterGroup(1);
-                    O.SetFilter(Qty, '>3');
+                    O.SetFilter(Qty, '2..3|5');
                 end;
             'or':
                 begin
@@ -471,7 +471,7 @@ fn delete_all_goes_on_with_a_set_whose_or_filter_appears() {
     assert!(text.ends_with(" rows=2:0 4:0 6:0 9:0 "), "{text}");
 }
 
-/// Not measured: the set of another variable changes to `>3` in the first event. Which rows go then is not known.
+/// Not measured: the set of another variable changes to `2..3|5` in the first event. Which rows go then is not known.
 #[test]
 fn delete_all_over_a_set_changed_to_an_unmeasured_form_is_refused() {
     let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "DeleteAllGreaterSet"));

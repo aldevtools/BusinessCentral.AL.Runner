@@ -42,7 +42,10 @@ impl Session {
                 .any(|n| !self.ext_triggers(t, n).is_empty())
         };
         let trigger = run && (self.table_trigger(t, "OnModify").is_some() || of_extension());
-        match trigger || !self.normal_table_of_an_app(t) {
+        // No cell measures a license that does not give Read in full: the ask keeps the place it had (issue 11762).
+        let id = self.engine.program.objects.heads()[t.object as usize].id;
+        let read_limited = id.is_some_and(|id| !self.engine.license_leaves_read(id));
+        match trigger || read_limited || !self.normal_table_of_an_app(t) {
             true => SetupAsk::InRow,
             false => SetupAsk::First,
         }
