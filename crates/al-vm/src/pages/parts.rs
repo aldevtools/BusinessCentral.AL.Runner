@@ -1249,11 +1249,12 @@ impl Session {
         let page = page_of(&engine, host);
         let held_line = self.part_held_line(host, control, child)?;
         if held_line.is_some()
-            && (self.part_stays_over_action_save(host, child)?
+            && (self.part_stays_over_action_save(host, control, child)?
                 || self.part_stays_over_host_move(host, control, child)?)
         {
             return Ok(());
         }
+        Self::note_part_loads(child);
         child.borrow_mut().last_row_read = Default::default();
         let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {

@@ -323,6 +323,10 @@ impl Session {
         if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
+        // A host with OnFindRecord or OnNextRecord and a row trigger reads its own row otherwise around such an Update
+        // (corpus-pr3123:"LT SL E Tests"/W_C_f, corpus-pr3123:"LT SL E Tests"/V_SE_t): not modelled.
+        let finds_with_row_trigger =
+            (self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord")) && self.has_row_trigger(st);
         let parts = st.borrow().parts.clone();
         for (_, child) in &parts {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
@@ -331,6 +335,7 @@ impl Session {
             if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
                 let before = child.borrow().line_before_action;
                 match before {
+                    _ if finds_with_row_trigger => return unsupported(UPDATE_IN_ACTION),
                     LineBeforeAction::Unread => return unsupported(UPDATE_IN_ACTION),
                     LineBeforeAction::Read => child.borrow_mut().line_before_action = LineBeforeAction::UpdateAsked,
                     LineBeforeAction::ReadAfterSave | LineBeforeAction::UpdateAsked => {}

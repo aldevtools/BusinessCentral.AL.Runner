@@ -45,6 +45,8 @@ pub(crate) struct SkippedLoad {
     host_row: Vec<Value>,
     /// How often page code had reached the part by then (`PageState::code_reaches`).
     code_reaches: usize,
+    /// The action or the refresh after it loaded the part since: where that load lands decides what the part shows.
+    made: bool,
 }
 
 /// Whether two sets of link filters name the same rows.
@@ -224,14 +226,16 @@ impl Session {
             let mut c = child.borrow_mut();
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && failed;
             let link_changed = c.link_saved_before_action.take().is_some();
-            let reached = c.load_skipped_over_save.as_ref().is_some_and(|s| s.code_reaches != c.code_reaches);
+            let Some(skipped) = c.load_skipped_over_save.take() else {
+                continue;
+            };
             let load_due = failed && link_changed;
-            // Page code that reached the part saw it without the load.
-            if c.load_skipped_over_save.is_some() && (reached || !load_due) {
+            // Page code that reached the part saw it without the load, and a part that nothing loads later stays without it.
+            if !skipped.made && (skipped.code_reaches != c.code_reaches || !load_due) {
                 assume(Assumption::SubformKeepsShownLine);
             }
-            if !load_due {
-                c.load_skipped_over_save = None;
+            if load_due {
+                c.load_skipped_over_save = Some(skipped);
             }
         }
         if unserved {
@@ -335,20 +339,56 @@ impl Session {
 
     /// The save of an edit before a host action reads nothing of a part that keeps its line: BC serves the action as one on a
     /// host without an edit (assumed). A part that needs a further load keeps main's reads.
-    pub(super) fn part_stays_over_action_save(&mut self, host: &St, child: &St) -> Result<bool, Signal> {
+    pub(super) fn part_stays_over_action_save(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<bool, Signal> {
         if !host.borrow().saving_before_action || self.part_needs_a_further_load(child)? {
             return Ok(false);
         }
-        // The skipped reads of a part with a row trigger show in what the trigger does; those of another part only as the
-        // action ends (`host_action_ended`).
+        // The skipped reads of a part with a row trigger show in what the trigger does; those of another part only in the row
+        // the part holds, as the action ends (`host_action_ended`).
         if self.has_row_trigger(child) {
             assume(Assumption::SubformKeepsShownLine);
+        } else if self.load_changes_nothing(host, control, child)? {
+            return Ok(true);
         }
         let host_row = self.page_rec(host).borrow().fields.to_vec();
         let mut c = child.borrow_mut();
         let code_reaches = c.code_reaches;
-        c.load_skipped_over_save = Some(SkippedLoad { host_row, code_reaches });
+        c.load_skipped_over_save = Some(SkippedLoad {
+            host_row,
+            code_reaches,
+            made: false,
+        });
         Ok(true)
+    }
+
+    /// Whether a load of `child`, a part without a row trigger, would leave it as it is: its link did not change, and it shows
+    /// the first line of its view as that line is stored.
+    fn load_changes_nothing(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        if child.borrow().cursor != Cursor::Row || self.link_changed(host, control, child)?.is_some() {
+            return Ok(false);
+        }
+        let rec = self.page_rec(child);
+        let shown = rec.borrow().fields.to_vec();
+        let stored = self.stored_row(&rec)?.is_some_and(|row| Self::same_values(&row, &shown));
+        Ok(stored && self.rows_from(&rec, -1, 2)?.len() == 1)
+    }
+
+    /// `child` loads now: a load the save before the running action skipped shows no longer, unless page code reached the part
+    /// before this one.
+    pub(super) fn note_part_loads(child: &St) {
+        let mut c = child.borrow_mut();
+        let code_reaches = c.code_reaches;
+        if let Some(skipped) = c.load_skipped_over_save.as_mut().filter(|s| !s.made) {
+            skipped.made = true;
+            if skipped.code_reaches != code_reaches {
+                assume(Assumption::SubformKeepsShownLine);
+            }
+        }
     }
 
     /// The parts of a host with OnFindRecord or OnNextRecord load again after an action, whose own refresh does not read them
