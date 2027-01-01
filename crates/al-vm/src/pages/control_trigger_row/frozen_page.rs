@@ -135,6 +135,7 @@ impl Session {
         }
         if on_page {
             self.read_frozen_row(st)?;
+            Self::step_after_frozen_list_read(st, op, matches!(m, PageMethod::Invoke));
             return Ok(None);
         }
         if let Some(key) = self.gate_read(|s| s.later_row_of_search(st, m, args))? {
@@ -156,8 +157,25 @@ impl Session {
         };
         if reads {
             self.read_frozen_row(st)?;
+            let missed = matches!(answer, Ok(Some(Value::Boolean(false))) | Err(_));
+            if missed
+                && matches!(m, PageMethod::GoToKey | PageMethod::GoToRecord | PageMethod::FindFirstField)
+                && !self.is_list_page(st)
+            {
+                self.walk_rows_back_to_this(st)?;
+            }
         }
         answer
+    }
+
+    /// A search on a Card that finds no later row goes through every row: on to the last one, then from the first one back to
+    /// the row it stands on. It answers No, also when it came past the row it looks for.
+    fn walk_rows_back_to_this(&mut self, st: &St) -> Result<(), Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        while matches!(self.page_move(st, PageMethod::Next)?, Value::Boolean(true)) {}
+        self.page_move(st, PageMethod::First)?;
+        while !self.is_held_key(st, &key)? && matches!(self.page_move(st, PageMethod::Next)?, Value::Boolean(true)) {}
+        Ok(())
     }
 
     /// The key of the row after the held one that GoToKey, GoToRecord or FindFirstField looks for; `None`: another step, the
@@ -212,7 +230,7 @@ impl Session {
         let stored = self.gate_read(|s| s.stored_row(&rec))?.is_some();
         if stored && self.gate_read(|s| s.row_in_view(&rec, &key))?.is_none() {
             let mut s = st.borrow_mut();
-            s.changed_row = None;
+            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
             s.dirty = false;
             return Ok(false);
         }
@@ -220,13 +238,22 @@ impl Session {
         Ok(true)
     }
 
-    /// Close of a list that [`Self::read_frozen_row`] read again: OnAfterGetRecord of the current row runs first.
-    pub(super) fn read_row_at_close_of_frozen_list(&mut self, st: &St) -> Result<(), Signal> {
-        if std::mem::take(&mut st.borrow_mut().client_arrival.frozen_list_read) && st.borrow().cursor == Cursor::Row {
-            assume(Assumption::PageKeepsRowOfControlTrigger);
-            self.populate_current(st)?;
+    /// A step of the test on a list that [`Self::read_frozen_row`] read again. An action and Close read the current row once more
+    /// first, as they do after a GoToKey (`PageState::after_goto`). That lasts over Next, Previous, Last and the action itself,
+    /// where the mark of a GoToKey ends with the next move.
+    pub(super) fn step_after_frozen_list_read(st: &St, op: PageOp, declared: bool) {
+        let mut s = st.borrow_mut();
+        if !s.client_arrival.frozen_list_read {
+            return;
         }
-        Ok(())
+        s.after_goto.take();
+        match op.method() {
+            PageMethod::Next | PageMethod::Previous | PageMethod::Last => {}
+            m if reads_row(m) => {}
+            PageMethod::Close => s.after_goto.moved(true),
+            PageMethod::Invoke if declared => s.after_goto.moved(true),
+            _ => s.client_arrival.frozen_list_read = false,
+        }
     }
 
     /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A database row that the trigger deleted is
