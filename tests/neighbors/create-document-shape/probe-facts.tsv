@@ -154,3 +154,16 @@ search terms: host, target	AdditionalSearchTerms	corpus-pr3246:"RPM Create Searc
 search terms: host, target	AdditionalSearchTermsML	corpus-pr3246:"RPM Create Search Terms"/ML_ML
 search terms: action	RunPageLink alone + Create	corpus-pr3246:"RPM Create Search Terms"/Card_Order
 search terms: action	RunPageOnRec or RunPageView	NOT MEASURED the cells write RunPageLink alone
+outside view filter changed by	OnBeforeValidate of a page extension	corpus-pr3246:"RPM Create BefValidate Filter"/X_Before_M
+outside view filter changed by	OnBeforeValidate subscriber	corpus-pr3246:"RPM Create BefValidate Filter"/S_Before_M
+outside view filter changed by	OnAfterValidate of a page extension	corpus-pr3246:"RPM Create BefValidate Filter"/X_After_RW
+outside view filter changed by	OnAfterValidate subscriber	corpus-pr3246:"RPM Create BefValidate Filter"/S_After_RW
+outside view filter change beside	a written row	corpus-pr3246:"RPM Create BefValidate Filter"/X_After_RW
+outside view filter change beside	a changed field	corpus-pr3246:"RPM Create BefValidate Filter"/X_After_RN
+outside view filter change beside	a FlowFilter	corpus-pr3246:"RPM Create BefValidate Filter"/X_After_MF
+new host part rows value set by	page extension	corpus-pr3246:"RPM Create Part Blank Rows"/Ext_Rows
+new host part rows value set by	subscriber	corpus-pr3246:"RPM Create Part Blank Rows"/Sub_Rows
+new host move over blank key part rows	Last on a Card	corpus-pr3246:"RPM Create Part Blank Rows"/Card_Rows_LastAndValues
+new host part link entry	field only	corpus-pr3246:"RPM Create Part Blank Rows"/Ext_Rows
+new host part link entry	const with rows	corpus-pr3246:"RPM Create Part Blank Rows"/Const_Rows
+new host part link entry	const without rows	corpus-pr3246:"RPM Create Part Blank Rows"/Const_NoRows

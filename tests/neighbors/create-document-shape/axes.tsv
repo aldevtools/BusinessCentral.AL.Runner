@@ -52,3 +52,8 @@ part save: call	rule
 part save: lines for the blank key	no-shape	the part save does not read it; the cells answer the same with and without them
 search terms: host, target	cells	none|AdditionalSearchTerms|AdditionalSearchTermsML
 search terms: action	cells	RunPageLink alone + Create
+outside view filter changed by	cells	OnBeforeValidate of a page extension|OnBeforeValidate subscriber|OnAfterValidate of a page extension|OnAfterValidate subscriber
+outside view filter change beside	cells	a written row|a changed field|a FlowFilter
+new host part rows value set by	cells	page extension|subscriber
+new host move over blank key part rows	cells	Last on a Card
+new host part link entry	cells	field only

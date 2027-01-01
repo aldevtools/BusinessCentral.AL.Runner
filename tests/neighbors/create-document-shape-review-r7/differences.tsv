@@ -1,5 +1,5 @@
 # key	entry
-# Every row equals the result of a local BC 28.5 (standalone app Obs12807R14). The cells are not in corpus PR 3246 yet.
+# Every row equals the result of a local BC 28.5 (standalone app Obs12807R14). Corpus PR 3246 holds these cells.
 VF Tests::XB_M	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
 VF Tests::XB_R	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
 VF Tests::SB_M	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
