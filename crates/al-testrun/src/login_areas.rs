@@ -15,8 +15,9 @@ const LIST_EVENT: (u32, &str, &str) = (9178, "Application Area Mgmt.", "onbefore
 
 /// Runs the step in `session`, which opens the company. The login refuses nothing for it (CLAUDE.md, hard rule 4, shared
 /// setup code): the areas stay empty, as before the step existed, when its code does not end, when it reads a table that a
-/// `skipped` install leaves unknown, and when an app subscribes to [`LIST_EVENT`]. BC runs such a subscriber once per run and
-/// serves the list it gives (measured on a standalone app); here it would run again in each codeunit with a login of its own.
+/// `skipped` install leaves unknown, and when a subscriber of [`LIST_EVENT`] would run: a static one, or a `Manual` one that
+/// is bound at this step. BC runs a static one once per run and serves the list it gives (measured on a standalone app); here
+/// it would run again in each codeunit with a login of its own. A bound `Manual` one is not measured.
 pub(crate) fn set_up(lowered: &Lowered, session: &mut Session, skipped: &[al_vm::SkippedInstall]) {
     if !(session.hub_disabled && session.isolation_from_hub && session.has_interactive_client())
         || session.areas_set_at_open()
@@ -34,13 +35,15 @@ pub(crate) fn set_up(lowered: &Lowered, session: &mut Session, skipped: &[al_vm:
         return;
     };
     let engine = session.engine.clone();
-    if crate::login::automatic_subscribers(lowered, &engine.events, LIST_EVENT)
-        .next()
-        .is_some()
+    let before = al_builtins::assumptions::take_hit_bits();
+    if crate::login::event_subscribers(lowered, &engine.events, LIST_EVENT)
+        .any(|s| s.can_run(|object| session.is_bound_object(object)))
     {
+        // Main's answer, so nothing read to find the subscriber is relied on.
+        al_builtins::assumptions::take_hit_bits();
+        al_builtins::assumptions::add_hit_bits(before);
         return session.login_left_no_areas();
     }
-    let before = al_builtins::assumptions::take_hit_bits();
     let (called, unknown) = watching_skipped_installs(lowered, session, skipped, Assumed::Refused, |s| {
         let instance = s.codeunit_instance(object);
         s.call(object, routine, instance, Vec::new())

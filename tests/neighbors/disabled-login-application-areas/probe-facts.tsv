@@ -30,3 +30,4 @@ list the login made	not empty	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 list the login made	empty, no setup rows	NOT MEASURED main keeps the empty text in every codeunit (app disabled-login-application-areas-no-rows)
 app that subscribes to OnBeforeGetApplicationAreas	none	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 app that subscribes to OnBeforeGetApplicationAreas	one that adds an area	NOT MEASURED in the corpus, standalone app only; BC runs it once per run and serves its list (app disabled-login-application-areas-list-event)
+app that subscribes to OnBeforeGetApplicationAreas	a manual one bound when the login makes the list	NOT MEASURED main keeps the empty text (app disabled-login-application-areas-list-event-bound)
