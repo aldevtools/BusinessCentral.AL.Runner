@@ -98,7 +98,7 @@ impl Session {
         if !self.get_miss_measured(t, by_key, rec) {
             return None;
         }
-        let ident = self.identification_text(t, row).ok()?;
+        let ident = self.identification_text(t, row, &t.keys[0]).ok()?;
         match self.get_miss_language() {
             // corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST, corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN
             Some(1031) => Some(format!(

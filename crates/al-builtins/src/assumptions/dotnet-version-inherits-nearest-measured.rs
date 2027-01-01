@@ -1,0 +1,6 @@
+DotnetVersionInheritsNearestMeasured => {
+    id: "dotnet-version-inherits-nearest-measured",
+    assumed: "The .NET version of the service tier of a named BC build whose runtime configuration cannot be had (not on disk and withdrawn from the feed, not downloaded after the retries, or downloading off) is that of the nearest known build (extracted, cached or measured) of the same build line (major and third number), else of the same major, else of any, picked by the al-version resolver (`nearest_service_runtime`). Each use of the .NET helper (a DotNet call, a report render) marks it. In that state a DotNet call is marked also for a measured build when another extracted build's service folder is probed for assemblies. Nothing about the named build is known: its .NET version may differ on real BC. Not covered: a value of a per-version table (`version-inherits-nearest-measured`), and a run with no named build.",
+    tests: "No Microsoft test: owner decision of 2026-12-01 (ADR-015 amendment), so that a build whose runtime configuration cannot be had does not refuse every DotNet call.",
+    probe: "None: it is a fact of one artifact build, read from that build's runtime configuration. Evidence to retire the flag for a build: that file, or a measured row for the build.",
+}

@@ -131,6 +131,7 @@ mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
+mod filter_order;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;

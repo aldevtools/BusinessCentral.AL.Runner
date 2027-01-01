@@ -39,7 +39,7 @@ pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
-mod empty_find_origin;
+pub(crate) mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
@@ -619,14 +619,24 @@ impl Session {
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
     /// pinned refuses. For an English sentence ([`Session::note_english_record_error`]).
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
-        self.note_english_record_error()?;
-        self.identification_text(t, fields)
+        self.identification_of(t, fields, &t.keys[0])
     }
 
-    /// [`Self::identification`] for a sentence whose language the caller answers for.
-    pub(crate) fn identification_text(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
+    /// [`Self::identification`] over the fields `named`.
+    pub(crate) fn identification_of(&self, t: &TableDef, fields: &[Value], named: &[usize]) -> Result<String, Signal> {
+        self.note_english_record_error()?;
+        self.identification_text(t, fields, named)
+    }
+
+    /// [`Self::identification_of`] for a sentence whose language the caller answers for.
+    pub(crate) fn identification_text(
+        &self,
+        t: &TableDef,
+        fields: &[Value],
+        named: &[usize],
+    ) -> Result<String, Signal> {
         let mut parts = Vec::new();
-        for &i in &t.keys[0] {
+        for &i in named {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
             // The field's caption names it (recordref-fieldref/recordref + records/lt-record-meta: `Code Caption='A1'`).
             parts.push(format!("{}='{}'", self.field_caption(t, i), v));
@@ -804,7 +814,7 @@ impl Session {
         if self.ret_used {
             return Ok(Value::Boolean(false));
         }
-        let identification = self.identification_text(t, fields)?;
+        let identification = self.identification_text(t, fields, &t.keys[0])?;
         let (message, code) = if exists {
             (
                 format!(

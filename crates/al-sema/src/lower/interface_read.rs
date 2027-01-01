@@ -12,22 +12,36 @@
 //!
 //! The search value of a List of interfaces has its own answer, with or without parentheses around it: `Contains`,
 //! `IndexOf`, `LastIndexOf` and `Remove` are not supported on such a list, and `in` cannot compare two assigned
-//! interfaces (corpus-pr3163:"LT UNI Uses Tests").
+//! interfaces (corpus-pr3163:"LT UNI Uses Tests"). A List of codeunits supports none of the four searches either, and
+//! names its own handle type (corpus-pr3226:"TAE Codeunit Search Tests").
 use super::*;
 
 const READ: &str = "Interface.Read#1";
 const SEARCHED: &str = "Interface.Searched#1";
 const REMOVED: &str = "Interface.Removed#1";
+const CODEUNIT_SEARCHED: &str = "Codeunit.Searched#1";
 const ADD_RANGE: &str = "List.AddRangeInterfaces#1";
 const COMPARE: &str = "Interface.Compare#2";
 
 impl Lowerer<'_> {
-    /// The check the expression `n` makes when it reads an interface value; `None` when it reads none.
+    /// The check the expression `n` makes when it reads an interface value, or is the codeunit searched in a List of
+    /// codeunits; `None` otherwise.
     pub(crate) fn reads_interface(&self, n: &SyntaxNode) -> Option<&'static str> {
-        if !matches!(self.ty_ref(n), Ty::Object(ObjKind::Interface, _)) || !self.reads_value(n) {
+        let interface = match self.ty_ref(n) {
+            Ty::Object(ObjKind::Interface, _) => true,
+            Ty::Object(ObjKind::Codeunit, _) => false,
+            _ => return None,
+        };
+        if !self.reads_value(n) {
             return None;
         }
-        match self.list_search_of(n).as_deref() {
+        if !interface {
+            return match self.list_search_of(n, ObjKind::Codeunit).as_deref() {
+                Some("contains" | "indexof" | "lastindexof" | "remove") => Some(CODEUNIT_SEARCHED),
+                _ => None,
+            };
+        }
+        match self.list_search_of(n, ObjKind::Interface).as_deref() {
             Some("contains" | "indexof") => Some(SEARCHED),
             // As a statement too (corpus-pr3163:"LT UNI Uses Tests").
             Some("remove" | "lastindexof") => Some(REMOVED),
@@ -50,7 +64,7 @@ impl Lowerer<'_> {
     /// `e`, the lowered call `n`: `AddRange` on a List of interfaces adds element by element and raises at the first
     /// unset one, so it is its own builtin (corpus-pr3163:"LT UNI Uses Tests"; assumption `unassigned-interface-read`).
     pub(crate) fn interface_add_range(&self, n: &SyntaxNode, mut e: ir::Expr) -> L<ir::Expr> {
-        if self.list_method_of(n).as_deref() == Some("addrange")
+        if self.list_method_of(n, ObjKind::Interface).as_deref() == Some("addrange")
             && let ir::Expr::Builtin { id, .. } = &mut e
             && *id == super::call::builtin_id("List.AddRange#1")?
         {
@@ -59,22 +73,22 @@ impl Lowerer<'_> {
         Ok(e)
     }
 
-    /// The name of the method of a List of interfaces whose argument `n` is, of those `list_method_of` knows.
-    fn list_search_of(&self, n: &SyntaxNode) -> Option<String> {
+    /// The name of the method of a List of `elements` whose argument `n` is, of those `list_method_of` knows.
+    fn list_search_of(&self, n: &SyntaxNode, elements: ObjKind) -> Option<String> {
         let args = unparenthesized(n)
             .parent()
             .filter(|p| p.kind() == SyntaxKind::ArgList)?;
-        self.list_method_of(&args.parent()?)
+        self.list_method_of(&args.parent()?, elements)
     }
 
-    /// The method `call` calls on a List of interfaces, of those with their own answer here.
-    fn list_method_of(&self, call: &SyntaxNode) -> Option<String> {
+    /// The method `call` calls on a List of `elements` (interfaces or codeunits), of those with their own answer here.
+    fn list_method_of(&self, call: &SyntaxNode, elements: ObjKind) -> Option<String> {
         if call.kind() != SyntaxKind::CallExpr {
             return None;
         }
         let member = call.children().next().filter(|m| m.kind() == SyntaxKind::MemberExpr)?;
         let list = member.children().next()?;
-        if !matches!(self.ty_ref(&list), Ty::List(e) if matches!(**e, Ty::Object(ObjKind::Interface, _))) {
+        if !matches!(self.ty_ref(&list), Ty::List(e) if matches!(**e, Ty::Object(k, _) if k == elements)) {
             return None;
         }
         let method = member.children().nth(1)?.text().to_string().trim().to_ascii_lowercase();
