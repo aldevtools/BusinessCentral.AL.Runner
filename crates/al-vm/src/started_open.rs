@@ -381,6 +381,8 @@ impl Session {
             add_hit_bits(hits);
             return Opened::NotServed;
         }
+        // The open of the session that started this one goes on only because this one did: its test rests on the same answer.
+        self.started_open.kept_by_cache |= kept_by_cache;
         let known = &before.trigger_setups.0;
         self.started_open.asked = (self.events.global_setups.keys().copied())
             .filter(|t| !known.contains_key(t))

@@ -19,6 +19,7 @@ codeunit 50791 "PR Open"
     var
         Arm: Record "PR Arm";
         Numbers: Record Integer;
+        Id: Integer;
     begin
         if not Arm.Get(1) then
             exit;
@@ -41,6 +42,23 @@ codeunit 50791 "PR Open"
                     Numbers.SetRange(Number, 1, 3);
                     if Numbers.FindSet() then;
                     if TrySet() then;
+                    exit;
+                end;
+            'tryread':
+                begin
+                    Numbers.SetRange(Number, 1, 3);
+                    if Numbers.FindSet() then;
+                    if not TrySet() then
+                        Error('the filtered FindSet started the transaction');
+                    exit;
+                end;
+            'nested':
+                begin
+                    Arm.What := 'filtered';
+                    Arm.Modify();
+                    Commit();
+                    if not StartSession(Id, Codeunit::"PR Started") then
+                        Error('the inner session did not start');
                     exit;
                 end;
         end;
@@ -89,6 +107,22 @@ codeunit 50793 "PR Tests"
         if not StartSession(Id, Codeunit::"PR Started") then
             Error('the error of a set in a TryFunction ended the open');
     end;
+    [Test] procedure SetInATryFunctionWhoseResultIsRead()
+    var
+        Id: Integer;
+    begin
+        Arm('tryread');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the set in the TryFunction raised');
+    end;
+    [Test] procedure OpenInsideAnOpen()
+    var
+        Id: Integer;
+    begin
+        Arm('nested');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the outer session did not start');
+    end;
     local procedure Arm(What: Text[30])
     var
         Row: Record "PR Arm";
@@ -125,7 +159,7 @@ fn a_method_no_cell_has_keeps_the_answer_of_the_read_list() {
         &opts,
     );
     // Each pass rests on whether the read started the transaction, so each is flagged; the open that the read list decides the
-    // same way, or that catches the error of the set, leaves nothing a test sees.
+    // same way leaves nothing a test sees. The caught set is flagged whether the subscriber reads the result or not.
     let flagged =
         |r: &al_testrun::runtime::TestResult| r.assumptions.contains(&Assumption::CompanyOpenPendingTransaction);
     let outcomes: Vec<_> = (rt.results().iter())
@@ -137,7 +171,9 @@ fn a_method_no_cell_has_keeps_the_answer_of_the_read_list() {
             ("MeasuredFilteredFindSet", &Outcome::Pass, true),
             ("UnmeasuredFindSet", &Outcome::Pass, true),
             ("FilteredIsEmpty", &Outcome::Pass, false),
-            ("SetInATryFunction", &Outcome::Pass, false),
+            ("SetInATryFunction", &Outcome::Pass, true),
+            ("SetInATryFunctionWhoseResultIsRead", &Outcome::Pass, true),
+            ("OpenInsideAnOpen", &Outcome::Pass, true),
         ]
     );
 }

@@ -148,7 +148,11 @@ impl Session {
         if set && method != RecordOp::Next {
             self.started_open.sets.0.remove(&t.object);
         }
-        let (Some(view), Ok(value)) = (self.server_view(method, t, &rec.borrow()), done) else {
+        let view = match platform {
+            Some(Platform::Computed) => Self::computed_view(&rec.borrow()),
+            _ => self.server_view(method, t, &rec.borrow()),
+        };
+        let (Some(view), Ok(value)) = (view, done) else {
             return Reached::OtherRead;
         };
         let by_query = matches!(view, View::Plain | View::Filter);
@@ -254,6 +258,14 @@ impl Session {
             RecordOp::Delete => Reached::Write(Write::Delete(key)),
             _ => Reached::OtherWrite,
         }
+    }
+
+    /// [`Self::server_view`] of a computed table: the server asks the database for no read of it, so the transaction type does not
+    /// count (corpus-pr2655:"LT CTX Tests", Later_B_NU, Later_U_NB, Later_S_NU and Later_R_NU: other apps' subscribers run a Get of
+    /// AllObj between the two sets; the other tables and methods: a standalone probe at Update, Snapshot, Browse and Report, BC 28.5).
+    fn computed_view(r: &RecordState) -> Option<View> {
+        let plain = crate::records::plain_but_a_server_view(r) && !r.marked_only && r.read_isolation.assigned() == 0;
+        plain.then_some(if r.filters.is_empty() { View::Plain } else { View::Filter })
     }
 
     /// How the read looked at the table: plain, or one step away from it. `None`: a view no cell has.

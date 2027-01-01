@@ -237,9 +237,8 @@ impl Session {
         );
         let done = match (started, from, new) {
             (false, ..) => {
-                // An error that a TryFunction or a guarded run catches does not end the open.
-                self.started_open.kept_by_cache |=
-                    open.listed_read_decided && raises_once_started && self.tx.try_depth == 0 && self.tx.tx_world == 0;
+                // In a TryFunction or a guarded run too: whether its caller reads the result is not known here.
+                self.started_open.kept_by_cache |= open.listed_read_decided && raises_once_started;
                 self.set_company_open_type(new);
                 Ok(())
             }
