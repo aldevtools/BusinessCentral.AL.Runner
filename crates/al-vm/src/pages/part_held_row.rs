@@ -324,7 +324,7 @@ impl Session {
 
     /// The part row of the passed host row: its last one at the first row of the host's view, its first one at a later row.
     fn passed_part_row(&mut self, link: &PassedLink) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(&link.part).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(&link.part).borrow().working_copy()));
         {
             let mut p = probe.borrow_mut();
             p.filters

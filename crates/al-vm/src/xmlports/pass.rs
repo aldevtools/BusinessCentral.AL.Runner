@@ -648,7 +648,7 @@ impl Session {
                 (n.link_fields.iter().zip(&link)).any(|(&(_, other), (then, _))| !now[other].identical(then))
             };
             if changed {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 link = self.xp_set_link(n, &probe, &parent, Some(XP_LINK_GROUP))?;
             }
         }

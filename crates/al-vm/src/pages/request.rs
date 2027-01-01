@@ -427,6 +427,7 @@ impl Session {
         else {
             return unsupported("a request page without a handler");
         };
+        self.check_section_variables(&st)?;
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
@@ -1044,15 +1045,13 @@ impl Session {
                 (ir::ControlKind::Field, b) if b.var_slot(c.owner).is_some() => {
                     let (slot, who) = b.var_slot(c.owner).expect("a variable binding");
                     let owner = owner_inst(inst, exts, who);
+                    let global = engine.program.objects[who.unwrap_or(object)].globals.get(slot);
                     let v = owner.borrow().globals[slot].clone();
                     let text = self.request_option_text(&v)?;
                     // The parameter carries the name of the variable, not of the control (corpus:"PA Report Contracts":
                     // RunRequestPage_ParametersText: control OptName shows variable NameValue).
-                    let var_name = engine.program.objects[who.unwrap_or(object)]
-                        .globals
-                        .get(slot)
-                        .map_or_else(|| c.name.clone(), |g| g.name.clone());
-                    options.push_str(&option_field(&var_name, &text));
+                    let var_name = global.map_or(c.name.as_str(), super::request_binding::parameter_name);
+                    options.push_str(&option_field(var_name, &text));
                 }
                 (ir::ControlKind::DataItem, ir::Binding::Var(slot)) => {
                     // ShowFilter = false still writes the data item with its view (corpus:"PA Report Contracts":
@@ -1227,7 +1226,7 @@ impl Session {
                         engine.program.objects[who.unwrap_or(object)]
                             .globals
                             .get(slot)
-                            .is_some_and(|g| g.name == name)
+                            .is_some_and(|g| super::request_binding::parameter_name(g) == name)
                     })
             }) else {
                 // Looked up after the variables: a control named like its variable is seeded by that name, both controls
@@ -1551,7 +1550,8 @@ fn names_own_member(engine: &crate::Engine, object: usize, name: &str) -> bool {
             .iter()
             .any(|c| c.owner.is_none() && c.name.eq_ignore_ascii_case(name))
     });
-    control || o.globals.iter().any(|g| g.name.eq_ignore_ascii_case(name))
+    let named = |g: &ir::Slot| super::request_binding::parameter_name(g).eq_ignore_ascii_case(name);
+    control || o.globals.iter().any(named)
 }
 
 /// Whether `name` is, in any letter case, a control or a global of a report extension of the request page.

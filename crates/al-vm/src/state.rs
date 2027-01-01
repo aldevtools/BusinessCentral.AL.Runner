@@ -768,6 +768,8 @@ pub(crate) struct PageClients {
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
+    /// OnInsertRecord inserted the new row itself and answered false; taken by `pages/expr_set_value.rs`.
+    pub(crate) trigger_inserted_row: bool,
     /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
     /// (`parts_read_past_waiting_insert`).
     pub(crate) parts_read_past_insert: Option<usize>,
@@ -789,6 +791,8 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
+    /// Rec of the page whose OnOpenPage runs, when an action's link or view filled it (`run_page_link_open/action_open.rs`).
+    pub(crate) action_open: Option<crate::run_page_link_open::action_open::ActionOpen>,
     /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
     /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
     pub(crate) page_events_running: u32,
@@ -801,8 +805,8 @@ pub(crate) struct PageClients {
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
-    /// The error a SetValue raises once it has written its value, after its insert of the new row failed
-    /// (`Session::set_value_insert_hits_onopenpage_row`).
+    /// The error a SetValue raises once it has written its value: its insert of the new row failed
+    /// (`Session::set_value_insert_hits_onopenpage_row`), or put the row outside the view (`Session::inserted_outside_view`).
     pub(crate) set_value_insert_error: Option<Signal>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
@@ -859,6 +863,8 @@ pub(crate) struct EventState {
     /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
     /// opens no company.
     pub(crate) login_bindings: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
+    /// The ones a partner app's login subscriber made (`partner_bindings.rs`); none of them is in `login_bindings`.
+    pub(crate) partner_bindings: crate::partner_bindings::PartnerBindings,
     /// Manual bindings whose bound instance the globals of a page reached when they were made (`page_held_bindings.rs`,
     /// al-runner issue 6924).
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
@@ -996,12 +1002,18 @@ pub(crate) struct CoverageState {
     pub(crate) watch_sites: Option<std::collections::BTreeMap<u32, Vec<crate::FaultFrame>>>,
 }
 
-/// `Language` and `FormatRegion` set on a report variable outside a run.
+/// `Language` and `FormatRegion` of a report instance.
 pub(crate) struct VariableCulture {
     pub(crate) inst: std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>,
+    /// The last language the caller or a trigger assigned; `None` reads as -1.
     pub(crate) language: Option<i32>,
+    /// The caller assigned `language`, no trigger.
+    pub(crate) by_caller: bool,
     pub(crate) region: Option<String>,
+    /// A run or a SaveAs used what the caller set: `FormatRegion` is not measured any more.
     pub(crate) spent: bool,
+    /// That was a SaveAs: `Language` is not measured any more either.
+    pub(crate) saved: bool,
 }
 
 /// The report being run: language, trigger flow, dataset.
@@ -1018,6 +1030,10 @@ pub(crate) struct ReportState {
     pub(crate) curr_report_language: Option<i32>,
     /// `CurrReport.FormatRegion` of the report started by `Run` or `RunModal` (empty text until a trigger sets it).
     pub(crate) format_region: Option<String>,
+    /// The instance had a `Language` when the running run started: no trigger changes the running language.
+    pub(crate) language_fixed: bool,
+    /// An OnInitReport of this test set `CurrReport.Language`: from there on every read of the language is assumed.
+    pub(crate) init_language_set: bool,
     /// A trigger of this run set `format_region` after `CurrReport.Language`.
     pub(crate) region_after_language: bool,
     /// `Language` and `FormatRegion` set on a report variable outside a run, by variable (`reports.rs` `variable_culture`):

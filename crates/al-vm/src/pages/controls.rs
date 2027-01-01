@@ -52,13 +52,9 @@ impl Session {
         self.start_header_refill(st, idx)?;
         let writes_before = self.write_mark().0;
         let no_row = self.get_record_only_no_row(st, idx)?;
-        let r = match (
-            self.control_set_value_now(st, idx, args),
-            self.pages.set_value_insert_error.take(),
-        ) {
-            (Ok(_), Some(failed_insert)) => Err(failed_insert),
-            (Ok(_), None) if no_row => Err(row_not_found()),
-            (r, _) => r,
+        let r = match self.control_set_value_or_refuse(st, idx, args) {
+            Ok(_) if no_row => Err(row_not_found()),
+            r => r,
         };
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
@@ -309,7 +305,14 @@ impl Session {
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
-    fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+    /// Called through `control_set_value_or_refuse` (`expr_set_value.rs`), which turns an error into a refusal when `old` is unread.
+    pub(super) fn control_set_value_now(
+        &mut self,
+        st: &St,
+        idx: usize,
+        args: &mut [Value],
+        old: &mut super::expr_set_value::OldValue,
+    ) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
         if st
@@ -396,7 +399,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let ctl = &page.controls[idx];
-        let current = self.control_value(st, idx)?;
+        let current = self.value_before_set(st, idx, old)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
         // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
@@ -411,6 +414,7 @@ impl Session {
         let var_field_ty = self.global_record_field_type(st, idx, no_source_expr)?;
         let ty = var_field_ty
             .or_else(|| self.control_type(st, idx, &current))
+            .or_else(|| self.request_bound_type(st, idx))
             .or(match &current {
                 Value::Decimal(_) if no_source_expr => Some(RtType::Decimal),
                 Value::Text(_) if no_source_expr => Some(RtType::Text(None)),
@@ -821,6 +825,9 @@ impl Session {
         }
         let parsed = match blank_enum {
             Some(v) => Ok(v),
+            None if self.request_refuses_member_name(st, idx, &ty, &text) => {
+                Err(al_builtins::pagefmt::ParseError::Invalid)
+            }
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }
@@ -1135,7 +1142,7 @@ impl Session {
                 self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(e)) if !old.unread() => {
                 st.borrow_mut().refresh.cancel();
                 st.borrow_mut().dirty = was_dirty;
                 // The refused edit does not stay (corpus:"TPB Bool Tests",
@@ -1401,6 +1408,7 @@ impl Session {
                 method.method()
             ));
         }
+        self.end_reads_of_rolled_back_row(&c.page)?;
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();

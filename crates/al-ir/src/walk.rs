@@ -628,11 +628,12 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
                 walk_expr(a, v);
             }
         }
-        Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        Expr::ControlAddInCall { args, .. } => {
+            for a in args {
+                walk_expr(a, v);
+            }
+        }
+        Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
     }
 }
 
@@ -855,7 +856,7 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
         | CalcValue::UpperLimit(f)
         | CalcValue::FieldFilter(f)
         | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
-        CalcValue::Filter(_) => {}
+        CalcValue::Filter(_) | CalcValue::QuotedFilter(_) => {}
     }
 }
 

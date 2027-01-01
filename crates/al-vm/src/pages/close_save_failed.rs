@@ -624,6 +624,9 @@ impl Session {
             }
         }
         self.refuse_after_list_edit_back_control(c, method.method())?;
+        if !assigns && super::runobject::reads_outside_view(&c.page, method.method()) {
+            return Ok(());
+        }
         self.refuse_unpinned_state_only(&c.page)
     }
 }

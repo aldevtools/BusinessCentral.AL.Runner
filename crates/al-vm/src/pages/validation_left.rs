@@ -63,7 +63,7 @@ impl Session {
         if !self.has_source(st) || !self.page_rec(st).borrow().temporary || !self.validation_state_read(st) {
             return code(self);
         }
-        let before = self.page_rec(st).borrow().clone();
+        let before = self.page_rec(st).borrow().working_copy();
         let found = self
             .row_as_stored(&before)
             .and_then(|stored| Ok((stored, self.keys_held(st)?)));
@@ -91,7 +91,7 @@ impl Session {
     ) -> Result<ValidationLeft, Signal> {
         let identical = |a: &[Value], b: &[Value]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));
         let rec = self.page_rec(st);
-        let now = rec.borrow().clone();
+        let now = rec.borrow().working_copy();
         let same_marks = now.marks.len() == before.marks.len()
             && now.marks.iter().zip(&before.marks).all(|(a, b)| Self::same_key(a, b));
         if !Self::same_view(&now, &before) || !same_marks {
@@ -144,7 +144,7 @@ impl Session {
     /// The stored row with the primary key of `rec`. The trigger around it sees nothing of the lookup.
     fn row_as_stored(&mut self, rec: &RecordState) -> Result<Option<Vec<Value>>, Signal> {
         let ret_used = self.ret_used;
-        let row = self.stored_row(&Rc::new(RefCell::new(rec.clone())));
+        let row = self.stored_row(&Rc::new(RefCell::new(rec.working_copy())));
         self.ret_used = ret_used;
         row
     }

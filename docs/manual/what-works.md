@@ -131,6 +131,14 @@ The build of the run is, in this order:
 1. The build Microsoft's apps came from, when the run took them from its cache or the feed.
 2. The build `--bc-version` names with four numbers. It need not be extracted or cached:
    AL Runner fetches what it needs, and with `--no-download` it says what is missing.
+   The .NET version of such a build is in its runtime configuration. When that file cannot
+   be read (Microsoft withdrew the build, the download fails after its retries, or
+   `--no-download` is set), AL Runner takes the .NET version of the nearest known build:
+   of the same build line (the third number), else the nearest line of the same major. Known
+   builds are the extracted and cached ones and the ones AL Runner has measured. A warning names
+   both builds and the reason, and every test that uses DotNet is a flagged pass. A measured build
+   is flagged only when another build's assemblies can serve it. `--dotnet-assembly-dir` does not
+   change this: its folders are searched for assemblies only.
 3. With a shorter `--bc-version` (`29`, `29.1`), or with Microsoft packages on disk, a build
    of that version whose service tier can serve the run. Without `--bc-version` the version is
    the run's major, not below the `application` version of `app.json`. `System.app` names no

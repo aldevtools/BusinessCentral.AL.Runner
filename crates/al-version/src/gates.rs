@@ -379,8 +379,9 @@ pub enum Gate {
     /// BC 28 (corpus:"LT AG Cs Holder"/ExpectedRunnerFrames, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
     /// (corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
     CallStackRunnerFramesGoneFrom28,
-    /// The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub from BC 28, under the codeunit's
-    /// `RequiredTestIsolation`; on BC 27 it runs every codeunit under runner 130450 (Codeunit isolation). A difference of the
+    /// The corpus CI runs a test codeunit without handlers and with TestPermissions = Disabled through BC's TestRunnerHub
+    /// from BC 28, under the codeunit's `RequiredTestIsolation`; every other one, and on BC 27 every one, under runner
+    /// 130450 (Codeunit isolation). A difference of the
     /// CI's harness, not of the platform (codeunits/run-onrun/QuCommitIsolation.al:10-16, 36-39; the BC28PLUS
     /// guards of codeunits/run-onrun/RqIsolationModes.al mark the same difference, :38-41). Consumed by
     /// `al-test-cli` (`RunOptions::required_isolation`). The same harness difference keeps the Test Runner app's frames out of
@@ -1211,6 +1212,18 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
         (Span::major(27), true),
         (Span::major(28), false),
         (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
+/// Whether a filter on SystemId is listed right after the filters on stored fields on `bc_major`, instead of last: BC 29 does,
+/// BC 27 and 28 list it after the FlowFields. Corpus PR 3085 (open), FilterOrderFieldClassTests.al
+/// `SystemIdField_GetFilters`. Consumed by `al-vm` filter_order.rs.
+pub fn system_id_filter_after_stored_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
     ];
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }

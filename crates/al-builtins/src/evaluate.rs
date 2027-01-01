@@ -1612,6 +1612,11 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
     evaluate_with_max(c, a, false, None, false, Place::Field)
 }
 
+/// `Evaluate` into an Enum variable that is a global, a parameter, the named return value or an array element.
+pub fn evaluate_enum_target(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::Target)
+}
+
 /// `Evaluate` without a format number into a number target the pinned corpus measures: `filter_text` reads the texts measured there.
 pub fn evaluate_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Number)
@@ -1632,6 +1637,8 @@ pub(super) enum Place {
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
+    /// `System.EvaluateEnumTarget#1`: an Enum variable of another kind (al-sema `evaluate_id`).
+    Target,
     /// `System.EvaluateNumber#1`: a number target the pinned corpus measures the filter texts on, without a format number
     /// (al-sema `pinned_number_target`).
     Number,
@@ -2082,7 +2089,10 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
     } else {
         let read = match place {
             Place::Variable => c.evaluate_record_id_variable(text, number),
-            Place::Field | Place::Number | Place::OtherNumber | Place::Other => c.evaluate_record_id(text, number),
+            // The lowering chooses `Target` for an Enum only.
+            Place::Field | Place::Target | Place::Number | Place::OtherNumber | Place::Other => {
+                c.evaluate_record_id(text, number)
+            }
         };
         match read {
             Some(Ok(Some(v))) => v,
@@ -2250,11 +2260,7 @@ fn evaluate_with_max(
     let Some(text) = text else {
         return unsupported("Evaluate of a source that is not text");
     };
-    let number = match a.get(2) {
-        None => 0,
-        Some(Value::Integer(n)) => i64::from(*n),
-        Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
-    };
+    let number = format_number::given_number(a.get(2))?;
     // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
     // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
     if place == Place::Variable
@@ -2386,6 +2392,9 @@ fn evaluate_with_max(
         // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
         Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
+            if let Some(answer) = crate::datefns::sign_only::evaluate(c, &text, number) {
+                return answer;
+            }
             match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
                 crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
                 // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).

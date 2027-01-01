@@ -359,6 +359,8 @@ pub(crate) enum Op {
     TryArgs {
         end: u32,
         d: u16,
+        /// The call is itself inside the arguments of another such call (`compile/late_interface_args.rs`).
+        nested: bool,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
     /// `lone`: what the body is when it is one statement ([`LoneBody`]).
@@ -627,6 +629,11 @@ pub(crate) enum AuxSite {
         max: u32,
         why: String,
     },
+    /// The interface value in `a`, whose read for a parameter waits for the later arguments (`compile/late_interface_args.rs`):
+    /// at its place, or read after them with the register of the first value in `early` (`interfaces::note_late_read`).
+    InterfaceWaits {
+        early: Option<u16>,
+    },
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
     /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
     HeldBackCompare {
@@ -649,10 +656,7 @@ pub(crate) enum FaultKind {
         code: String,
     },
     /// A call of a control add-in procedure: the error the add-in that was never created raises (`ir::Expr::ControlAddInCall`).
-    ControlAddIn {
-        control: String,
-        page: String,
-    },
+    ControlAddIn(crate::control_add_in::Call),
 }
 
 pub(crate) struct SpecialSite {

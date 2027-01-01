@@ -76,7 +76,7 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let mut copy = rec.borrow().clone();
+    let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::EventArgument);
     copy.crm_opened.into_new_record();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
@@ -167,7 +167,7 @@ impl Session {
         }
         self.open_crm_record(rec)?;
         self.open_crm_record(&dst)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefSetTable);
         // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
         copy.crm_opened = dst.borrow().crm_opened.clone();
         own_unloaded_blobs(&mut copy);
@@ -417,7 +417,8 @@ impl Session {
                 }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                    let call = (sig.name == "SetRange").then_some(crate::setrange_convert::Call::FieldRefSetRange);
+                    self.held_options_into_field(rec, *pos, call, args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
@@ -1596,7 +1597,7 @@ impl Session {
     /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
     fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
         self.copied_crm_record_check(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
         Ok(handle(
             "RecordRef",
@@ -1732,7 +1733,7 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             self.set_table_key_mark(rec, &s, &mut d)?;
-            d.take_buffer_marks(&s);
+            d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only
@@ -2053,7 +2054,7 @@ impl Session {
                 let m = al_builtins::sysenum::option_members("FieldClass").expect("known");
                 Ok(Value::Option(ord, m.into()))
             }
-            "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
+            "Relation" => self.field_relation(&rec, &t, pos, true).map(Value::Integer),
             "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
             // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
@@ -2094,12 +2095,10 @@ impl Session {
                 self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
-                let r = self.flow_op_asked(
-                    RecordOp::CalcFields,
-                    &rec,
-                    &[Value::Integer(pos as i32)],
-                    temporary_field_ref_asked(&rec),
-                );
+                let asked = temporary_field_ref_asked(&rec);
+                let r = self.calc_field_ref_in_set_of_now(&t, &rec, pos, |s| {
+                    s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                });
                 self.unmark_al_record_read(read);
                 r
             }

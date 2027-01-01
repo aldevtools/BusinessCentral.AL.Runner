@@ -287,6 +287,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().static_run_by_id = by_id;
                 st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
@@ -447,7 +448,8 @@ impl Session {
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             return super::open::part_call_after_link_validate_failed(name);
         }
-        if name != PageMethod::Close || st.borrow().unpinned_close {
+        let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
+        if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {
@@ -461,8 +463,7 @@ impl Session {
         {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
-            // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
                 "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
             ));
@@ -744,6 +745,7 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.refuse_update_after_row_trigger_ask(st, false)?;
         self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
@@ -754,7 +756,7 @@ impl Session {
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.drop_shown_vars(st, save);
-        self.keep_part_view(st)?;
+        self.keep_part_view(st, save)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
@@ -1388,6 +1390,7 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
+                    self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

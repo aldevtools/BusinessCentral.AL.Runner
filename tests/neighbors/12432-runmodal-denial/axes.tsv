@@ -1,9 +1,0 @@
-# gate: al-vm/src/pages/open/read_denial.rs, page_open_read_denial
-catcher frame	rule
-open route	cells	page variable RunModal
-page type	cells	List
-page handler	cells	ModalPageHandler declared
-catcher TryFunction	cells	no
-call before RunModal	cells	no
-close triggers	cells	none
-RunModal result	cells	not used|assigned|compared

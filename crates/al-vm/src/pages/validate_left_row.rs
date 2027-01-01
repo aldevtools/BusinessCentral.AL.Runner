@@ -464,7 +464,7 @@ impl Session {
     /// Whether `filter` alone leaves every row of the table in the view of `rec` (counted from the table).
     fn filter_admits_every_row(&mut self, rec: &Rec, filter: &FieldFilter) -> Result<bool, Signal> {
         let [all, filtered] = [false, true].map(|with| {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             {
                 let mut p = probe.borrow_mut();
                 p.filters.clear();
@@ -606,7 +606,7 @@ impl Session {
         let Some(cell) = self.left_row_cell(st, start, without_curr)? else {
             return Ok(None);
         };
-        let at_settled = Rc::new(RefCell::new(rec.borrow().clone()));
+        let at_settled = Rc::new(RefCell::new(rec.borrow().working_copy()));
         at_settled.borrow_mut().fields = settled.to_vec().into();
         let first = !self.has_row_before(&at_settled)?;
         cell.assume(first);

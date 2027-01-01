@@ -7,6 +7,7 @@ use super::freeze::{Holder, Walker};
 use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
+use al_builtins::marks::Transfer;
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
     ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
@@ -73,6 +74,8 @@ pub(crate) struct RecordNode {
     row_source: RowSource,
     request_page_source: bool,
     methods: al_builtins::record_op::MethodTrail,
+    /// ADR-088: what `Transfer::SessionImage` carries, at the freeze and again at the thaw.
+    value_marks: al_builtins::marks::Marks,
 }
 
 impl RecordNode {
@@ -91,6 +94,7 @@ impl RecordNode {
                 b.row.as_ref().map_or(0, String::len) + b.assigned.len() * size_of::<usize>()
             });
         all(&self.fields)
+            + self.value_marks.heap_bytes()
             + self.filters.len() * size_of::<PlainFilter>()
             + self
                 .marks
@@ -283,8 +287,7 @@ impl Walker<'_> {
             request_page_source,
             // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
             uncreated_import: _,
-            // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
-            value_marks: _,
+            value_marks,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -417,6 +420,7 @@ impl Walker<'_> {
             row_source: *row_source,
             request_page_source: *request_page_source,
             methods: *methods,
+            value_marks: value_marks.transfer(Transfer::SessionImage),
         })
     }
 
@@ -620,6 +624,7 @@ impl Maker<'_> {
             row_source,
             request_page_source,
             methods,
+            value_marks,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
         let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.field_values(v));
@@ -702,7 +707,7 @@ impl Maker<'_> {
             codeunit_read: Default::default(),
             row_source: *row_source,
             request_page_source: *request_page_source,
-            value_marks: Default::default(),
+            value_marks: value_marks.transfer(Transfer::SessionImage),
             rolled_read: Default::default(),
             flow_key_read: None,
             failed_insert_id: false,

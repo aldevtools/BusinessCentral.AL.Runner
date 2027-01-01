@@ -159,10 +159,13 @@ impl<'a> Checker<'a> {
 
     /// The resolution the checker stored for `node`.
     pub(crate) fn res_at(&self, sc: &Scope, node: &SyntaxNode) -> Option<&Res> {
+        self.stored_res(sc, node).map(Res::inner)
+    }
+
+    /// The resolution of `node` with its wrappers (`with` statement, assumption), for code that stores it again.
+    fn stored_res(&self, sc: &Scope, node: &SyntaxNode) -> Option<&Res> {
         let r = node.text_range();
-        self.resolutions
-            .get(&(sc.file, r.start().into(), r.end().into()))
-            .map(Res::inner)
+        self.resolutions.get(&(sc.file, r.start().into(), r.end().into()))
     }
 
     /// Whether `rhs` is `CurrPage.Caption` or `CurrPage.Caption()` and names the platform method `Page.Caption`.
@@ -488,14 +491,33 @@ impl<'a> Checker<'a> {
         }
         let name = name_of(&callee);
         let own = self.members[sc.self_obj].procedures_named(&name);
-        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
-        let try_function = self
+        if own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase()) {
+            return;
+        }
+        let has_try_overload = self
             .ws
             .object_ast(sc.self_obj)
             .routines()
             .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
-        if try_function || own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase())
+        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues). The routine
+        // the call binds answers it: in a table extension `self_obj` is the extended table, which does not declare it.
+        if let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs)
+            && let in_with = self.with_of(sc, rhs)
+            && self.reaches_try_function(sc, object, offset, in_with)
+            // Into another type only the object's own function is measured (case 6223).
+            && (*target == Ty::Boolean || object == sc.oi && !in_with)
         {
+            if *target != Ty::Boolean {
+                return self.al_try_result_into_other_type(sc, rhs, target);
+            }
+            // Assumed until corpus-pr2910:"ERR TryExt Tests" is in the pin. Beside a TryFunction of the same name in the
+            // table itself the call compiled before and carries no mark.
+            if !has_try_overload && self.ws.objects[object].kind == ObjKind::TableExtension {
+                self.assume_try_result(sc, rhs);
+            }
+            return;
+        }
+        if has_try_overload {
             return;
         }
         self.diag(
@@ -504,6 +526,62 @@ impl<'a> Checker<'a> {
             "AL0122",
             format!("Cannot implicitly convert type 'None' to '{target}'"),
         );
+    }
+
+    /// Whether the call binds a `[TryFunction]` whose result the calling object is known to take: its own, or one that
+    /// another extension of the same table in the same app declares and that is not `local` (a `local` procedure is not
+    /// visible in another object, must-not-compile 0359-local-procedure-of-table-via-record.al:1). Public ones, and the
+    /// caller's own `internal` one: corpus-pr2910:"ERR TryExt Tests". The `protected` ones and a sibling's `internal` one,
+    /// also in a `with` statement: corpus-pr3160:"ERR TryExt Tests" (assumption `table-extension-try-result-assigned`
+    /// until both are in the pin). A function of the table itself compiled
+    /// before, so it needs no answer here. Not measured, so AL0122 from None stays: an extension of another app (issue
+    /// 12318), the code of the table itself, and in a `with` statement the record of another table or a `local` procedure.
+    fn reaches_try_function(&self, sc: &Scope, object: usize, offset: usize, in_with: bool) -> bool {
+        let declared_in = self.ws.object_ast(object);
+        let Some(routine) = declared_in
+            .routines()
+            .find(|r| usize::from(r.syntax().text_range().start()) == offset && r.is_try_function())
+        else {
+            return false;
+        };
+        if object == sc.oi {
+            return !(in_with && routine.is_local());
+        }
+        let (caller, declaring) = (&self.ws.objects[sc.oi], &self.ws.objects[object]);
+        caller.kind == ObjKind::TableExtension
+            && declaring.kind == ObjKind::TableExtension
+            && declaring.app == caller.app
+            && self.ws.extension_target(object) == Some(sc.self_obj)
+            && !routine.is_local()
+    }
+
+    /// Whether a `with` statement supplied the name that the call `rhs` binds.
+    fn with_of(&self, sc: &Scope, rhs: &SyntaxNode) -> bool {
+        self.stored_res(sc, rhs).is_some_and(|res| res.with_stmt().is_some())
+    }
+
+    /// AL0122 (corpus pull request 2910, must-not-compile 6223-tryfunction-result-assigned-to-other-type): the result of a
+    /// TryFunction is a Boolean, and a scalar target of another type does not take it. The case was compiled by hand with
+    /// the compilers of the three supported majors: each rejects it with AL0122 (the 27 series without the second
+    /// sentence of the message), so there is no version gate.
+    fn al_try_result_into_other_type(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty) {
+        self.diag(
+            sc,
+            rhs,
+            "AL0122",
+            format!("Cannot implicitly convert type 'Boolean' to '{target}'"),
+        );
+    }
+
+    /// The call `rhs` rests on the assumption `table-extension-try-result-assigned`: lowering marks the statement.
+    fn assume_try_result(&mut self, sc: &Scope, rhs: &SyntaxNode) {
+        if let Some(res) = self.stored_res(sc, rhs).cloned() {
+            let assumed = Res::Assumed {
+                assumption: al_builtins::assumptions::Assumption::TableExtensionTryResultAssigned,
+                inner: Box::new(res),
+            };
+            self.record(sc, rhs, assumed);
+        }
     }
 
     /// AL0122 (corpus must-not-compile 3215): `P.M()` on a local Page variable names a procedure of the page that
@@ -1641,7 +1719,7 @@ impl<'a> Checker<'a> {
                 for (i, a) in args.iter().enumerate() {
                     // On a receiver outside the workspace, a bare name may be one of
                     // its fields: resolve it if we can, but never report it.
-                    if unknown_callee && a.kind() == NameRef {
+                    if unknown_callee && a.kind() == NameRef && !self.add_in_procedure_argument(sc, node, callee, a) {
                         let t = match self.lookup_name(sc, a) {
                             Some(E::Val(t)) => t,
                             _ => Ty::Unknown,

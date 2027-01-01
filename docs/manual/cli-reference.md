@@ -224,7 +224,8 @@ and `al-runner impact-index`. See [Impact analysis](impact.md).
 `--dotnet-timeout-secs N` and `--require-dotnet` control the optional .NET helper.
 `--dotnet-assembly-dir` folders are searched before the BC service-tier DLLs that AL Runner
 finds or downloads for the build in use. The .NET version the helper runs on follows that
-build's service tier, also with `--dotnet-assembly-dir`.
+build's service tier, also with `--dotnet-assembly-dir`; for a build whose runtime
+configuration cannot be read, it is the one of the nearest known build.
 See [What works](what-works.md#dotnet).
 
 ## Test-microsoft

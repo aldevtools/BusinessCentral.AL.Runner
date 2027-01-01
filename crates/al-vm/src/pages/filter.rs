@@ -332,9 +332,10 @@ impl Session {
 
     /// Whether the test's `Filter.SetFilter` makes the client ask OnFindRecord `-` on this List over a temporary table (al-runner
     /// issue 12431; assumption `testfilter-find-temp-list-lands-at-start`), for any number of matching rows, from any row (a page that stands on none keeps `=><`).
-    /// Only the measured page shape: Editable = false, no SourceTableView, tree repeater, part, page extension or event
-    /// subscriber, opened with OpenView, with OnFindRecord that only finds Rec and with OnAfterGetRecord that sets neither
-    /// Rec nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
+    /// Only the measured page shape: Editable = false, no SourceTableView but a `sorting` on the primary key, no tree
+    /// repeater, part, page extension or event subscriber, opened with OpenView, with OnFindRecord that only finds Rec and
+    /// with OnAfterGetRecord that sets neither Rec (a by-value hand-on: assumption
+    /// `testfilter-find-temp-list-view-or-rec-copy`) nor a header value; neither OnNextRecord nor OnAfterGetCurrRecord; only SetFilter and GoToRecord called before
     /// but reads; one plain value on a stored Code field outside the primary key, in primary key order.
     fn find_temp_list_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
@@ -343,10 +344,7 @@ impl Session {
             s.test_open_view() && s.parts.is_empty() && s.hidden_parts.is_empty()
         } && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
             && self.page_property_is(st, "editable", "false")
-            && !self.engine().program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            && self.source_table_view_only_sorts_by_primary_key(st)
             && Self::calls_before(st, PageMethod::SetFilter).is_some_and(|calls| {
                 calls.iter().all(|c| {
                     matches!(
@@ -362,7 +360,7 @@ impl Session {
             && !self.declares(st, "onaftergetcurrrecord")
             && self.find_record_only_finds(st)
             && !self.has_tree_repeater(st)
-            && !self.row_trigger_sets_rec_or_header_value(st);
+            && !self.row_trigger_sets(st, true);
         if !page {
             return Ok(false);
         }
@@ -385,7 +383,54 @@ impl Session {
             return Ok(false);
         };
         let table = self.table(&rec)?;
-        Ok(!table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters))
+        let served = !table.keys[0].contains(&field) && Self::group_0_on_stored_fields(&table, &rec.borrow().filters);
+        if served && (self.page_has_source_table_view(object) || self.row_trigger_sets_rec_or_header_value(st)) {
+            assume(Assumption::TestfilterFindTempListViewOrRecCopy);
+        }
+        Ok(served)
+    }
+
+    pub(super) fn page_has_source_table_view(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let properties = &engine.program.objects[object].properties;
+        properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+    }
+
+    /// No SourceTableView, or one with a `sorting` alone that names the primary key, as the probe's does.
+    pub(super) fn source_table_view_only_sorts_by_primary_key(&mut self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let views: Vec<&String> = engine.program.objects[object]
+            .properties
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"))
+            .map(|(_, v)| v)
+            .collect();
+        if views.is_empty() {
+            return true;
+        }
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let key: Vec<String> = table.keys[0]
+            .iter()
+            .map(|&p| table.fields[p].name.to_ascii_lowercase())
+            .collect();
+        views.iter().all(|v| {
+            let v = v.trim().to_ascii_lowercase();
+            v.strip_prefix("sorting")
+                .and_then(|v| v.trim_start().strip_prefix('('))
+                .and_then(|v| v.strip_suffix(')'))
+                .is_some_and(|names| {
+                    names
+                        .split(',')
+                        .map(|n| n.trim().trim_matches('"'))
+                        .eq(key.iter().map(String::as_str))
+                })
+        })
     }
 
     /// The page reads its rows again after the filter or the key changed, and stands on the first

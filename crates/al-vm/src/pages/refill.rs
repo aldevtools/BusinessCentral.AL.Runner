@@ -76,7 +76,7 @@ impl Session {
         let rec = self.page_rec(st);
         let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().filters.clear();
             let mut pk = w.key.clone();
             self.ret_used = true;
@@ -97,7 +97,7 @@ impl Session {
     /// The rows of the page's view, counted on a copy of its record.
     pub(super) fn view_row_count(&mut self, st: &St) -> Result<i32, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(match self.record_op(RecordOp::Count, &probe, &mut [])? {
             Value::Integer(n) => n,
@@ -107,7 +107,7 @@ impl Session {
 
     /// The rows of the view from its start, up to `limit` of them.
     pub(super) fn view_rows(&mut self, rec: &Rec, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -120,7 +120,7 @@ impl Session {
 
     /// The row `rec` stands on and the rows of the view that follow it in steps of `step`, up to `limit` rows.
     pub(super) fn rows_from(&mut self, rec: &Rec, step: i32, limit: usize) -> Result<Vec<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let mut rows = Vec::new();
         loop {
             rows.push(probe.borrow().fields.to_vec());
@@ -246,7 +246,7 @@ impl Session {
                 "an action on a temporary Worksheet that refilled it with more rows than a window while the client stood on its first row (the reads of later moves are not built)",
             );
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         let mut pk = held.to_vec();
         self.ret_used = true;
@@ -497,7 +497,7 @@ impl Session {
         let rec = self.page_rec(st);
         let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().filters.clear();
             let mut pk = w.key.clone();
             self.ret_used = true;

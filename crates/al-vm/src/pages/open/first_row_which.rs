@@ -180,7 +180,7 @@ impl Session {
             blank_on_read_again: changed_count,
         };
         let rec = self.page_rec(st);
-        let before = rec.borrow().clone();
+        let before = rec.borrow().working_copy();
         // Corpus PR 2666 OpenFirstRowSingleAnswer.al:4773 `Part_*_FieldCtl_Plain`: `Rec.Find(Which)` leaves the row's own
         // count on Rec. Only for this ask.
         if let Some(field) = find_calculates {
@@ -222,7 +222,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -719,7 +719,7 @@ impl Session {
         rec: &Rec,
         changed_measured: bool,
     ) -> Result<Option<Held>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,

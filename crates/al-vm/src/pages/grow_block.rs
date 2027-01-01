@@ -87,7 +87,7 @@ impl Session {
             rec.borrow_mut().fields = held;
             more?
         } else {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().fields = last.to_vec().into();
             self.rows_from(&probe, 1, 2)?.len() == 2
         };

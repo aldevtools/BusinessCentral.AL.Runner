@@ -139,7 +139,7 @@ impl RowStand {
     /// `own_read` and `rolled_read` and marks `version_entry` as a clone's, so they are copied one by one.
     fn give_row(&self, to: &mut RecordState) {
         let row = self.rec.borrow();
-        to.take_buffer(&row);
+        to.take_buffer(&row, al_builtins::marks::Transfer::PageRun);
         to.position = row.position.clone();
         to.load.buffer = row.load.buffer.clone();
         to.load.partial = row.load.partial;
@@ -617,7 +617,7 @@ impl Session {
             },
         };
         let shown = if current { page.borrow().fields.to_vec() } else { shown };
-        let rec = Rc::new(RefCell::new(page.borrow().clone()));
+        let rec = Rc::new(RefCell::new(page.borrow().working_copy()));
         rec.borrow_mut().fields = shown.clone().into();
         let mut key = self.row_key(&rec)?;
         self.ret_used = true;
@@ -1103,7 +1103,7 @@ impl Session {
         };
         let mut view = self.client_view(&top)?;
         let at = view.at;
-        let copy = rec.borrow().clone();
+        let copy = rec.borrow().working_copy();
         let (kept, xrec) = (rec.replace(copy), self.page_xrec_fields(st));
         let first = self.client_load(st, line, &mut view, (at, -1), load_size());
         rec.replace(kept);
@@ -1212,7 +1212,7 @@ impl Session {
 
     /// A copy of `rec` on the stored row with primary key `key`, in the view or not.
     fn row_by_key(&mut self, rec: &Rec, key: &Key) -> Result<Option<Rec>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let stored = self.record_op(al_builtins::record_op::RecordOp::Get, &probe, &mut key.clone())?;
         Ok(matches!(stored, Value::Boolean(true)).then_some(probe))
@@ -1328,7 +1328,7 @@ impl Session {
 
     /// A copy of `rec` on the row of the view that `Find(which)` goes to.
     fn find_row(&mut self, rec: &Rec, which: &str) -> Result<Option<Rec>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let found = self.record_op(
             al_builtins::record_op::RecordOp::Find,
@@ -1346,7 +1346,7 @@ impl Session {
             Stood::Refused => return Ok(None),
             Stood::Row(row) => row.rec.borrow().fields.clone(),
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = row;
         match self.settled_row(&probe)? {
             SettledRow::InView => {}

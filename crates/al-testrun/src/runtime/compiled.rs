@@ -118,6 +118,11 @@ pub struct RunOptions {
     /// Microsoft's runner 130450 runs every codeunit (the corpus CI on BC 27), whatever the property says
     /// (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
     pub required_isolation: bool,
+    /// With `required_isolation`, the corpus CI script chooses the hub, not the property alone: a test codeunit goes there
+    /// only with TestPermissions = Disabled (`al-test-cli`; ADR-074; the file header of corpus:"LT RQ Codeunit A"). Off,
+    /// every codeunit without handlers that sets `RequiredTestIsolation = Function` or `Disabled` goes there
+    /// (`al-runner --isolation required`; which route it should copy is al-runner issue 12152).
+    pub hub_by_ci_script: bool,
     /// The verification of the rule that skips the install baseline (`observe.rs`, `tools/baseline_rule_check.sh`; also
     /// `AL_CHECK_BASELINE_RULE=1`): the baseline runs, but each test codeunit the rule calls free of it starts on an empty
     /// store.

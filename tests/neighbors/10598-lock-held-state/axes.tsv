@@ -1,9 +1,0 @@
-# gate: al-vm/src/records/stale_rule.rs, recordref_lock_shape
-filter	rule	none|on the key|that holds no row|on another field|by SetView|in group 2|in group -1|MarkedOnly
-row held at the lock	rule	none|by Get|by FindFirst|by FindSet and Next|by GetTable
-arguments of LockTable	rule	none|true|true, false
-write	cells	Modify(false)|Delete(false)
-company of a lock with a filter	cells	the buffer's|another
-locks through one RecordRef	rule	one|three|five
-filter between two locks	rule	kept|changed|set|cleared
-chain with a lock in another company	cells	F1|F2|F3|F4|F5|F6|buffer of another company

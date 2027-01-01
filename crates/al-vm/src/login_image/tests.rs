@@ -519,7 +519,7 @@ fn a_binding_holds_the_thawn_instance_a_global_holds() {
 fn a_table_globals_set_two_records_share_stays_one_set() {
     let mut f = fx();
     let one = record_of(f.get("Rec"));
-    let two = Rc::new(RefCell::new(one.borrow().clone()));
+    let two = Rc::new(RefCell::new(one.borrow().working_copy()));
     let set = al_builtins::value::TableGlobals::new_shared();
     set.set_instance(f.row as u32, f.session.instance(f.row));
     one.borrow_mut().globals = set.share();

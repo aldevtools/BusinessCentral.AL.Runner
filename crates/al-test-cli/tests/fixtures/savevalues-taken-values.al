@@ -277,12 +277,25 @@ codeunit 50890 T
         Same(KeptPage, 7);
     end;
 
+    // The failed `RunModal` of `Global_FailedRunWithoutPage` left a new instance, so this run shows the request page again: real BC
+    // answers it so (cell S_Global2 of the probe for corpus PR 3103, assumption `report-run-modal-raised`).
     [Test]
+    [HandlerFunctions('PageHandler')]
     procedure Global_LaterRunAfterDeleteAll()
     begin
         DeleteRows();
         Kept.SetFail(false);
         Kept.RunModal();
+        Same(Kept, 7);
+    end;
+
+    // `Clear` gives a new instance that no raised run stands behind.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Global_ClearedThenGetter()
+    begin
+        Store();
+        Clear(Kept);
         Same(Kept, 7);
     end;
 

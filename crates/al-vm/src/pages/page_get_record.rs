@@ -135,7 +135,8 @@ impl Session {
     pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
         let fields = src.borrow().fields.clone();
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
-        al_builtins::value::RecordState::copy_buffer_marks(dst, src);
+        let as_read = al_builtins::marks::Transfer::PageGetRecord;
+        al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static

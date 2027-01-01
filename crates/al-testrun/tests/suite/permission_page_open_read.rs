@@ -8,6 +8,7 @@ use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions};
 
 const MAIN: &str = r#"
+namespace PO;
 table 51550 "PO Row" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 51551 "PO Extra" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 
@@ -20,6 +21,11 @@ page 51550 "PO List"
     begin
         if Extra.Get(Rec.Code) then;
     end;
+
+    procedure Narrow()
+    begin
+        Rec.SetFilter(Code, 'A');
+    end;
 }
 page 51551 "PO Card"
 {
@@ -29,6 +35,10 @@ page 51551 "PO Card"
     var Extra: Record "PO Extra";
     begin
         if Extra.Get(Rec.Code) then;
+    end;
+
+    procedure Nothing()
+    begin
     end;
 }
 
@@ -180,6 +190,40 @@ codeunit 51551 "PO Tests"
         Expect('Sorry, the current permissions prevented the action. (TableData 51551 PO Extra Read: main)', 'ClientPageAbort:FormAbort');
     end;
 
+    local procedure NarrowedList(var P: TestPage "PO List")
+    var Opening: Page "PO List";
+    begin
+        Opening.Narrow();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    local procedure UsedCard(var P: TestPage "PO Card")
+    var Opening: Page "PO Card";
+    begin
+        Opening.Nothing();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure RunAfterAListProcedureCloses()
+    var P: TestPage "PO List";
+    begin
+        Arrange();
+        asserterror NarrowedList(P);
+        Expect('Page PO List has to close.', 'FormAbort:Permission');
+    end;
+
+    [Test]
+    procedure RunAfterACardProcedureCloses()
+    var P: TestPage "PO Card";
+    begin
+        Arrange();
+        asserterror UsedCard(P);
+        Expect('Page PO Shown has to close.', 'FormAbort:Permission');
+    end;
+
     [ModalPageHandler]
     procedure ListHandler(var P: TestPage "PO List")
     begin
@@ -204,6 +248,106 @@ codeunit 51551 "PO Tests"
         Arrange();
         asserterror Opening.RunModal();
         Aborted();
+        Page.RunModal(Page::"PO List");
+    end;
+
+    local procedure StaticModal()
+    begin
+        Page.RunModal(Page::"PO List");
+    end;
+
+    local procedure ModalCard()
+    var Opening: Page "PO Card";
+    begin
+        Opening.RunModal();
+    end;
+
+    local procedure UsedStatic()
+    var Answer: Action;
+    begin
+        Answer := Page.RunModal(Page::"PO List");
+    end;
+
+    local procedure UsedModalCard()
+    var Opening: Page "PO Card"; Answer: Action;
+    begin
+        Answer := Opening.RunModal();
+    end;
+
+    [ModalPageHandler]
+    procedure CardHandler(var P: TestPage "PO Card")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure StaticModalFromAProcedure()
+    begin
+        Arrange();
+        asserterror StaticModal();
+        Aborted();
+        Page.RunModal(Page::"PO List");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure StaticModalInTheFrame()
+    begin
+        Arrange();
+        asserterror Page.RunModal(Page::"PO List");
+        Aborted();
+        Page.RunModal(Page::"PO List");
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure CardModalFromAProcedure()
+    begin
+        Arrange();
+        asserterror ModalCard();
+        Aborted();
+        Page.RunModal(Page::"PO Card");
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure CardModalInTheFrame()
+    var Opening: Page "PO Card";
+    begin
+        Arrange();
+        asserterror Opening.RunModal();
+        Denied();
+        Page.RunModal(Page::"PO Card");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure UsedStaticModal()
+    begin
+        Arrange();
+        asserterror UsedStatic();
+        Denied();
+        Page.RunModal(Page::"PO List");
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure UsedCardModal()
+    begin
+        Arrange();
+        asserterror UsedModalCard();
+        Denied();
+        Page.RunModal(Page::"PO Card");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure NamedStaticModalKeepsTheDenial()
+    begin
+        Arrange();
+        asserterror Page.RunModal('PO."PO List"');
+        Denied();
         Page.RunModal(Page::"PO List");
     end;
 }
@@ -260,4 +404,40 @@ fn a_run_modal_from_a_procedure_is_a_page_abort() {
 #[test]
 fn a_run_modal_in_the_asserterror_frame_is_a_page_abort() {
     passes("SameFrameRunModalIsAPageAbort");
+}
+#[test]
+fn a_run_after_a_list_procedure_closes() {
+    passes("RunAfterAListProcedureCloses");
+}
+#[test]
+fn a_run_after_a_card_procedure_closes() {
+    passes("RunAfterACardProcedureCloses");
+}
+#[test]
+fn a_static_run_modal_from_a_procedure_is_a_page_abort() {
+    passes("StaticModalFromAProcedure");
+}
+#[test]
+fn a_static_run_modal_in_the_asserterror_frame_is_a_page_abort() {
+    passes("StaticModalInTheFrame");
+}
+#[test]
+fn a_card_run_modal_from_a_procedure_is_a_page_abort() {
+    passes("CardModalFromAProcedure");
+}
+#[test]
+fn a_card_run_modal_in_the_asserterror_frame_keeps_the_denial() {
+    passes("CardModalInTheFrame");
+}
+#[test]
+fn a_used_static_run_modal_keeps_the_denial() {
+    passes("UsedStaticModal");
+}
+#[test]
+fn a_used_card_run_modal_keeps_the_denial() {
+    passes("UsedCardModal");
+}
+#[test]
+fn a_static_run_modal_by_page_name_keeps_the_denial() {
+    passes("NamedStaticModalKeepsTheDenial");
 }

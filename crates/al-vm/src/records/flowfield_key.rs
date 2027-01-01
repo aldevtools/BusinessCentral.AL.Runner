@@ -142,7 +142,7 @@ impl Session {
         drop(calc);
         let table = rec.borrow().table as usize;
         let probe = {
-            let mut p = rec.borrow().clone();
+            let mut p = rec.borrow().working_copy();
             p.fields = row.clone().into();
             p.temporary = false;
             p.auto_calc.clear();
@@ -561,7 +561,7 @@ impl Session {
         conds
             .filter_map(|c| match c.value {
                 V::Field(p) | V::UpperLimit(p) | V::UpperLimitOfFilter(p) | V::FieldFilter(p) => Some(p),
-                V::Const(_) | V::Filter(_) => None,
+                V::Const(_) | V::Filter(_) | V::QuotedFilter(_) => None,
             })
             .collect()
     }
@@ -781,7 +781,7 @@ impl Session {
             return Ok(());
         }
         // Every row, those the range leaves out too.
-        let mut all = rec.borrow().clone();
+        let mut all = rec.borrow().working_copy();
         all.filters.retain(|f| !ranged.contains(&f.field));
         let all = Rc::new(RefCell::new(all));
         let key = rec.borrow().key;
@@ -789,7 +789,7 @@ impl Session {
         let mut cursor = None;
         while let Some(row) = self.scan_plain(&all, t, true, cursor.take())? {
             cursor = Some(position(t, key, &row));
-            let mut probe = all.borrow().clone();
+            let mut probe = all.borrow().working_copy();
             probe.fields = row.into();
             let probe = Rc::new(RefCell::new(probe));
             for &ff in &ranged {

@@ -92,7 +92,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let shown = Rc::new(RefCell::new(rec.borrow().clone()));
+        let shown = Rc::new(RefCell::new(rec.borrow().working_copy()));
         match self.settled_row(&rec)? {
             SettledRow::InView => {}
             // `settle_after_action` leaves a deleted row for this one.
@@ -771,7 +771,7 @@ impl Session {
 
     /// Whether the view Rec holds has a row `step` rows from it. Rec stays where it is.
     fn row_beside(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0))
     }

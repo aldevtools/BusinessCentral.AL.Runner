@@ -219,7 +219,7 @@ impl Session {
     }
 
     fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
@@ -272,7 +272,7 @@ impl Session {
     /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
     pub(in crate::pages) fn first_view_row_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             Value::Boolean(true) => Ok(Some(self.row_key(&probe)?)),

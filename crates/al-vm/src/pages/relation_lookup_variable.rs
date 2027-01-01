@@ -119,7 +119,11 @@ impl Session {
             let view = if filtered { &first } else { &related };
             self.lookup_start_row(view, &current, Some(pos))?
         };
-        let handed = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let handed = Rc::new(RefCell::new(
+            self.page_rec(&related)
+                .borrow()
+                .transfer(al_builtins::marks::Transfer::PageRun),
+        ));
         if let Some(fields) = start {
             handed.borrow_mut().fields = fields.into();
             related.borrow_mut().lookup_held_row = true;

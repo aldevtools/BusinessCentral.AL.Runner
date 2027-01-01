@@ -247,7 +247,7 @@ impl Session {
         if modal {
             self.note_unpinned_next_use(st);
             let used = st.borrow().ran || st.borrow().instance.is_some();
-            st.borrow_mut().built_before_run = used;
+            st.borrow_mut().unmeasured_before_run = used;
         }
         self.drop_what_the_trap_took(st);
         let record = st.borrow().set_record.clone();
@@ -616,7 +616,7 @@ impl Graph {
 }
 
 /// The codeunit instances `v` holds: a codeunit variable, or the cells of an array of them.
-fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
+pub(crate) fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
     match v {
         Value::Codeunit(c) => out.push(c.clone()),
         Value::Array(cells) => {

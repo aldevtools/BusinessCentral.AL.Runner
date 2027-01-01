@@ -2,8 +2,18 @@
 //! Entry: `reading_number`. A Duration reads the numbers 1 and 2 itself (`duration`), Text and Code in `text_or_code`.
 
 use super::{Place, document_date, platform_options, unsupported};
+use crate::describe::Describe;
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
+
+/// The format number the call names: 0 without one.
+pub(super) fn given_number(arg: Option<&Value>) -> Result<i64, Signal> {
+    match arg {
+        None => Ok(0),
+        Some(Value::Integer(n)) => Ok(i64::from(*n)),
+        Some(other) => unsupported(format!("Evaluate format number {}", other.describe())),
+    }
+}
 
 /// The number the reader of `target` runs with for the number given, or a refusal where that number is not pinned for it.
 /// A number the corpus pins for the target is handed on as it is. Else 1 and 2 under language 1033 read as 0, for the

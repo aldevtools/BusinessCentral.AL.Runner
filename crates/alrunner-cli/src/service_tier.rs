@@ -102,9 +102,10 @@ fn dotnet_dirs_in(a: &TestArgs, build: Option<&BuildId>, major: u32, sandbox: Op
     // the run build's own extracted folder or fetched tier, never another build's.
     let service_runtime = match (&extracted, &tier) {
         (Some(dir), _) => Some(ServiceRuntime::of_dir(dir.clone())),
-        (None, Some(t)) => Some(ServiceRuntime::of_tier(t.clone())),
+        (None, Some(t)) => Some(ServiceRuntime::of_tier(t.clone(), sandbox.clone())),
         (None, None) => None,
     };
+    let runtime = service_runtime.clone();
     let assembly_dirs = al_testrun::dotnet::probe_dirs(
         &a.dotnet_assembly_dirs,
         sandbox.as_deref(),
@@ -125,7 +126,7 @@ fn dotnet_dirs_in(a: &TestArgs, build: Option<&BuildId>, major: u32, sandbox: Op
             AssemblyFetch(Arc::new(move |assembly: &str| {
                 let fetched = fetch(&t, &user, assembly);
                 let note = other.as_deref().and_then(|other| {
-                    let major = al_deps::service_runtime::major_of_tier(&t).ok()?;
+                    let major = (runtime.as_ref()?.0)().ok()?.major;
                     other_build_note(assembly, t.build(), &t.dir(), other, &user, major)
                 });
                 if let Some(note) = note {
@@ -226,7 +227,7 @@ mod tests {
     }
 
     /// The .NET table of issue 10235: the named build names the .NET major, also with `--dotnet-assembly-dir`; when it
-    /// is not extracted and offline nothing of it is cached, its runtime is missing and no other build's is taken.
+    /// is not extracted and offline nothing of it is cached, it takes the nearest known build's, flagged.
     #[test]
     fn the_named_build_names_the_dotnet_version() {
         for (named, newer) in [(8, Some(8)), (8, Some(10)), (10, Some(8)), (10, None)] {
@@ -243,8 +244,12 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         extract(&t.path().join("sandbox"), NEWER, 10, true);
         let cfg = run_of_named(t.path(), Vec::new());
-        let missing = (cfg.service_runtime.unwrap().0)().unwrap_err();
-        assert!(missing.contains(&format!("BC build {NAMED}")), "{missing}");
+        // The named build is not measured: the measured build of its line at or below it (issue 12727).
+        let need = (cfg.service_runtime.unwrap().0)().unwrap();
+        assert_eq!(
+            (need.major, need.inherited),
+            (8, Some((NAMED.into(), "28.4.53241.55685".into())))
+        );
     }
 
     #[test]

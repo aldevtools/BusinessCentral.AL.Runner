@@ -56,7 +56,7 @@ impl Session {
         if rec.borrow().marked_only {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let full = st.borrow().window.holds_one_load();
         let mut rows: Vec<crate::pages::WindowRow> = Vec::new();
         self.ret_used = true;
@@ -132,7 +132,7 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("-".into())])?,

@@ -566,6 +566,8 @@ pub struct MovedSingles {
     /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
     /// single instances they bind replace the ones its own login made, so they are its login's bindings.
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Those of `bindings` a partner app's login subscriber made (`partner_bindings.rs`).
+    partner_bindings: Vec<crate::partner_bindings::PartnerBinding>,
     /// The manual bindings live before the move were not exactly those the earlier session's login left: one more, or one
     /// of them gone ([`Session::login_bindings_unchanged`]).
     binds_unlike_login: bool,
@@ -600,19 +602,8 @@ impl MovedSingles {
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
     pub fn take_single_instances(&mut self) -> MovedSingles {
-        // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
-        // that of a single instance, and that of an ordinary instance a single instance's global holds.
-        let mut held: HashSet<usize> = HashSet::new();
-        for inst in self.singletons.values() {
-            held.insert(Rc::as_ptr(inst) as *const () as usize);
-            if let Ok(i) = inst.try_borrow() {
-                for v in &i.globals {
-                    if let Value::Codeunit(c) = v {
-                        held.insert(Rc::as_ptr(c) as *const () as usize);
-                    }
-                }
-            }
-        }
+        // The bindings BC keeps for the next test codeunit (`partner_bindings.rs`).
+        let held = self.carried_by_singles();
         let bindings: Vec<crate::dispatch::Binding> = self
             .events
             .bindings
@@ -639,6 +630,7 @@ impl Session {
         let marks = self.marks_of_singles();
         MovedSingles {
             marks,
+            partner_bindings: crate::partner_bindings::moving(&self.events.partner_bindings, &bindings),
             bindings,
             login_bindings,
             binds_unlike_login,
@@ -690,6 +682,7 @@ impl Session {
         // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
         self.events.login_bindings.retain(|l| l.strong_count() > 0);
         self.events.login_bindings.splice(0..0, moved.login_bindings);
+        crate::partner_bindings::adopt(&mut self.events.partner_bindings, moved.partner_bindings);
         self.sync_active_instances();
     }
 

@@ -209,6 +209,7 @@ mod lane_text_compare;
 mod lane_values_builtins;
 mod last_error_global_text;
 mod last_error_origin;
+mod late_interface_arg;
 mod lazy_objects;
 mod list_read_in_foreach;
 mod list_search_xml;

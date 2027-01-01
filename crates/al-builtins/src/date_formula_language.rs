@@ -188,6 +188,12 @@ pub(crate) fn evaluate(
     if number == 9 && reported_number_nine(text, language) {
         return crate::datefns::evaluate_formula(text);
     }
+    // `1D` under 1031 with number 9 and the result used reads the English unit (corpus PR 3166, P132DateFormula.al
+    // `P132_German_Evaluate_SignOnly_ResultUsed`).
+    if number == 9 && ret_used && language == 1031 && text == "1D" {
+        crate::assumptions::assume(crate::assumptions::Assumption::DateFormulaSignOnlyTexts);
+        return crate::datefns::evaluate_formula(text);
+    }
     if let Some(read) = reported_evaluate(text, language).filter(|_| number == 0) {
         if !ret_used {
             return Err(crate::native::Signal::unsupported(format!(
@@ -233,6 +239,13 @@ pub(crate) fn calcdate_text(
     )))
 }
 
+/// The German text for a formula whose unit is not one of German's.
+pub(crate) fn german_unit_missing(f: &str) -> String {
+    format!(
+        "Die Datumsformel \u{201e}{f}\u{201c} muss eine Zeiteinheit enthalten.\\\\Mögliche Zeiteinheiten: T,WT,W,M,Q oder J.\\L, die laufende Zeiteinheit basierend auf dem Datum, kann als Präfix der Zeiteinheit angegeben werden."
+    )
+}
+
 fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Result<Value, Signal>> {
     if !matches!(language, 1030 | 1031 | 1036 | 1044 | 1053) || !formula.chars().any(char::is_alphabetic) {
         return None;
@@ -268,12 +281,7 @@ fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Res
     }
     let f = formula;
     match language {
-        1031 => Some(raise(
-            format!(
-                "Die Datumsformel \u{201e}{f}\u{201c} muss eine Zeiteinheit enthalten.\\\\Mögliche Zeiteinheiten: T,WT,W,M,Q oder J.\\L, die laufende Zeiteinheit basierend auf dem Datum, kann als Präfix der Zeiteinheit angegeben werden."
-            ),
-            "Evaluate",
-        )),
+        1031 => Some(raise(german_unit_missing(f), "Evaluate")),
         1036 => Some(raise(
             format!(
                 "La formule de date \u{ab}\u{a0}{f}\u{a0}\u{bb} devrait inclure une unité de temps.\\\\Les unités de temps peuvent être\u{a0}: J,JS,S,M,T ou A.\\F, signifiant unité de temps actuelle basée sur la date, peut être spécifié comme préfixe de l\u{2019}unité de temps."

@@ -312,7 +312,8 @@ impl Session {
         let rec = self.page_rec(st);
         if !Self::same_values(&rec.borrow().fields, &given.borrow().fields) {
             assume(Assumption::DialogCloseRefused);
-            al_builtins::value::RecordState::copy_buffer(&given, &rec);
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer(&given, &rec, as_read);
         }
         true
     }
@@ -468,7 +469,12 @@ impl Session {
         let run = self.ended_run(st);
         // Main serves: modal, refused by the page's own trigger alone, or an error of it.
         let main = modal && (error && !run.refused || own && !run.others);
-        if !main {
+        // A page a subscriber kept open over its deleted row asks again when its handler ends, and answers the same
+        // (corpus-pr3152:"EVT GoneClose Tests").
+        let kept = modal && run.refused && !error && !own && self.keeps_refused_forced_close(st);
+        if !main && kept {
+            assume(Assumption::ForcedCloseEvents);
+        } else if !main {
             if error || !run.refused || !run.measured() {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
@@ -510,7 +516,8 @@ impl Session {
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
             self.replace_last_error(e);
-        } else if test_close && own && !in_handler {
+        } else if test_close && !in_handler && (own || !run.modal && self.keeps_refused_forced_close(st)) {
+            // The second arm: a subscriber keeps the page a deleted row would close (`forced_close_events.rs`).
             self.replace_last_error(veto_error());
         } else if test_close && own && !run.modal {
             self.replace_last_error(al_builtins::native::unpinned_error());
@@ -553,6 +560,8 @@ impl Session {
             !run.others
         } else {
             match (&run.page, of) {
+                // A page a refused forced close kept open (cells P_M*_V of standalone probes R6 and R8 of its entry).
+                (_, ModalRun::Static | ModalRun::Variable) if self.keeps_refused_forced_close(st) => true,
                 (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
                 // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
                 (Some(Card | List), ModalRun::Static) if run.plain && !run.others => true,

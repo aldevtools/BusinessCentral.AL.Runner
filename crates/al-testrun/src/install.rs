@@ -1745,8 +1745,8 @@ pub(crate) fn test_session_company_open(
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();
-        let wrote = opened?;
-        match wrote.partner_login.after_open(end, lowered) {
+        let mut wrote = opened?;
+        match wrote.partner_login.after_open(s, end, lowered) {
             Some(why) => Err(why.into()),
             None => Ok(wrote),
         }

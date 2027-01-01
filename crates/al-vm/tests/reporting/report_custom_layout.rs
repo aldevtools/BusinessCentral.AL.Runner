@@ -245,3 +245,13 @@ fn a_merger_gets_no_filter_text_of_a_later_year() {
     assert!(matches!(own("2031"), Ok(Value::Text(_))), "an earlier year");
     assert!(matches!(views("2031"), Ok(Value::Text(_))), "an earlier year");
 }
+
+/// The dataset header of a SaveAs in another language is measured for the Xml dataset and for a Pdf without a merger; a
+/// merger gets that header, so a Pdf with a Custom layout in session 1031 is refused.
+#[test]
+fn a_custom_layout_pdf_in_session_1031_is_refused() {
+    match run_save("", &format!("GlobalLanguage(1031); {STATIC_SAVE}")) {
+        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("in language 1031"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}

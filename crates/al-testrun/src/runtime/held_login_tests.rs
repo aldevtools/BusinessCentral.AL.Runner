@@ -473,6 +473,39 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     assert!(wrote.held_marks.is_none());
 }
 
+// corpus:"LGN DLW Anchor"/DLW_Anchor_Session (LgnDisabledLoginWrites.al:348): the holder the corpus CI script runs on the
+// hub gets no carry mark. A holder the script does not run there, one that moved SingleInstance state in and a codeunit
+// that took the held login keep it.
+#[test]
+fn only_the_holder_in_the_measured_shape_gets_no_carry_mark() {
+    let (l, _) = super::tests::engine_for(
+        "codeunit 50100 Anchor { Subtype = Test; TestPermissions = Disabled; }
+         codeunit 50101 Restricted { Subtype = Test; }
+         codeunit 50102 Handled { Subtype = Test; TestPermissions = Disabled;
+             [Test] [HandlerFunctions('H')] procedure T() begin end;
+             [MessageHandler] procedure H(M: Text) begin end; }",
+    );
+    let marked = |name: &str, wrote: &CompanyOpenWrites, moved_in: bool| {
+        super::held_login::mark_carried(true, wrote, (&l, object(&l, name)), moved_in)
+    };
+    let holder = CompanyOpenWrites::default();
+    assert!(!marked("Anchor", &holder, false));
+    assert!(marked("Anchor", &holder, true));
+    assert!(marked("Restricted", &holder, false));
+    assert!(marked("Handled", &holder, false));
+    let taker = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            setups: Default::default(),
+            singles: None,
+            marks: al_builtins::assumptions::HitBits::EMPTY,
+        }),
+        ..Default::default()
+    };
+    assert!(marked("Anchor", &taker, false));
+}
+
 // A Disabled codeunit that carries the held login: with held marks, the carry mark joins them (only a test that can see the
 // login carries it); the codeunit that holds the login it ran (no held marks) marks every test.
 #[test]

@@ -798,7 +798,6 @@
 67749 TransactionTypeReport_ReportThatWrites
 67761 FormatRegion_OddValues
 67761 Language_RejectedValues
-67761 Language_Set1031_FormatAndColumns
 67761 QV_Preview_Execute
 67761 QV_Preview_Run_PreviewAction
 67761 QV_Preview_Run_PrintAction
@@ -980,7 +979,6 @@
 70046 Filter_Time_Wild
 70047 Filter_Bool_Args
 70047 Filter_Bool_Empty
-70047 Filter_Bool_View
 70047 Filter_Bool_Wild
 70047 Filter_Enum_Args
 70047 Filter_Enum_Empty
@@ -3754,8 +3752,6 @@
 81070 BdProperty_De_SaveAsExcelHtml
 81070 BdProperty_De_SaveAsPdfWord
 81070 BdProperty_De_TestRequestPageSaveAsXml
-81070 BdSetterLanguage_1031_EnUS
-81070 BdSetterLanguage_1031_None
 81070 BdSetterLanguage_1036_Blank
 81070 BdSetterLanguage_1036_EnUS
 81070 BdSummaryML_1030

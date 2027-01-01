@@ -2074,6 +2074,8 @@ pub enum CalcValue {
     FieldFilter(usize),
     /// `field(upperlimit(filter(X)))`.
     UpperLimitOfFilter(usize),
+    /// `filter('...')` written as one string: its content, read as a filter expression whose errors are BC's.
+    QuotedFilter(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2499,10 +2501,14 @@ pub enum Expr {
     /// A call of a procedure of a control add-in (`CurrPage.<usercontrol>.Method(..)`). Outside a client the add-in is never
     /// created: from BC 28 the call raises 'The control add-in on control <control> on page <page> has not been instantiated.'
     /// (code DotNetControlAddInNotCreated); before BC 28 it refuses when it runs (al-version
-    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). The arguments are not evaluated.
+    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). `args` run first, left to right, as BC evaluates them before the
+    /// error; `as_declared` shows the declared usercontrol name instead of BC's converted one. al-sema
+    /// `control_add_in.rs` owns which calls have which.
     ControlAddInCall {
         control: String,
         page: String,
+        as_declared: bool,
+        args: Vec<Expr>,
     },
     /// `value is I` (`cast` false: a Boolean) or `value as I` (`cast` true: the same interface
     /// value) on an interface value. `objects` are the codeunits that implement `I`.

@@ -745,10 +745,7 @@ impl Session {
         if !measured {
             return Ok(false);
         }
-        let output = self
-            .dataset_header(schema)
-            .and_then(|header| dataset.finish_counted(&header));
-        let Ok((bytes, rows, _)) = output else {
+        let Some((bytes, rows, _)) = self.output_before_end(schema, dataset)? else {
             return Ok(false);
         };
         if ready == ReadySeen::BoundOnly {
