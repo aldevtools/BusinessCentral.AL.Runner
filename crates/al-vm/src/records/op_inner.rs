@@ -964,12 +964,11 @@ impl Session {
                         let held = rec.borrow().fields.to_vec();
                         let ident = self.get_not_found_ident(&t, args, &key, held)?;
                         // corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow: the exception of a Get without a row.
-                        self.fail(&t, &ident, false).map_err(|s| match s {
+                        self.fail_in_english(&t, &ident, false).map_err(|s| match s {
                             Signal::Error(mut e) if e.code == "DB:RecordNotFound" => {
                                 e.exception = al_builtins::native::ExceptionKind::RecordNotFound;
                                 let by_key = from_id.is_none().then_some(args);
-                                self.word_get_miss(&mut e, &t, by_key, &ident, rec.borrow().temporary);
-                                Signal::Error(e)
+                                self.word_get_miss(e, &t, by_key, &ident, rec.borrow().temporary)
                             }
                             other => other,
                         })

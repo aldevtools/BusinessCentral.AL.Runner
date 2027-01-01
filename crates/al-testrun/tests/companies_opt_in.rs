@@ -549,7 +549,7 @@ fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
 /// The test method `Start` of [`start_sessions`] with the statements `body`.
 fn start_test(body: &str) -> String {
     format!(
-        "[Test] procedure Start() var C: Record Company; S: Record Seen; L: Record Local; R: RecordRef; Id: Integer; begin {body} end;"
+        "[Test] procedure Start() var C: Record Company; S: Record Seen; K: Record Coded; L: Record Local; R: RecordRef; Id: Integer; begin {body} end;"
     )
 }
 
@@ -558,6 +558,7 @@ fn sessions_module(tests: &str) -> (Arc<Engine>, al_sema::lower::Lowered, usize)
     let main = format!(
         "{COMPANY_TABLE}
         table 60110 Seen {{ DataPerCompany = false; fields {{ field(1; Name; Text[30]) {{ }} }} }}
+        table 60123 Coded {{ DataPerCompany = false; fields {{ field(1; K; Code[20]) {{ }} }} }}
         codeunit 60111 Worker {{ trigger OnRun() var S: Record Seen; begin S.Name := CompanyName(); S.Insert(); end; }}
         codeunit 60112 Failing {{ trigger OnRun() begin Error('failed'); end; }}
         codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
@@ -691,6 +692,22 @@ fn a_test_with_a_known_wrong_read_starts_no_session_in_another_company() {
         }
         let (o, _) = start_sessions(&format!("{read} Commit(); StartSession(Id, Codeunit::Worker);"));
         assert_eq!(o, Outcome::Pass, "{why}, own company");
+    }
+}
+
+// The error of a Get by one Code value is German where BC's is (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST), so
+// it closes no start. The same Get under a language without a cell does.
+#[test]
+fn a_get_error_in_the_language_of_the_session_is_no_wrong_read() {
+    let elsewhere = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    for (language, passes) in [(1031, true), (1036, false)] {
+        let read = format!(
+            "Id := GlobalLanguage(); GlobalLanguage({language}); asserterror K.Get('NONE'); GlobalLanguage(Id);"
+        );
+        for body in [format!("{read} {elsewhere}"), format!("{elsewhere} {read}")] {
+            let (o, _) = start_sessions(&body);
+            assert_eq!(o == Outcome::Pass, passes, "{body}: {o:?}");
+        }
     }
 }
 

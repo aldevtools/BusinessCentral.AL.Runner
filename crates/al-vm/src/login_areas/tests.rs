@@ -35,6 +35,19 @@ fn the_first_test_keeps_what_onrun_left_and_later_tests_get_the_login_list() {
     assert!(s.served_areas().is_some());
 }
 
+/// The empty text that code set itself is BC's answer (corpus-pr3225:"LT LAA Values Emptied"/T1_FirstReadsEmpty), so reading it
+/// closes no start in another company. Without the login's list the empty text is a known wrong value.
+#[test]
+fn an_empty_text_the_code_set_is_no_wrong_read() {
+    let engine = engine();
+    for (mut s, wrong) in [(logged_in(&engine), false), (session(&engine, true), true)] {
+        s.in_test_codeunit = true;
+        s.set_areas(String::new());
+        s.application_area(None).unwrap();
+        assert_eq!(s.started_open.wrong_read.get().is_some(), wrong);
+    }
+}
+
 #[test]
 fn without_a_login_every_test_starts_with_no_area() {
     let engine = engine();
