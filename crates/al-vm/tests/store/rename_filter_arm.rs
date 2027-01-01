@@ -41,8 +41,14 @@ fn a_rename_reaches_the_rows_that_pass_a_filter_condition() {
 fn marks(kind: &str, held: &str) -> (String, bool) {
     let src = SRC
         .replace("filter(<> C)", "filter(<> B & <> C)")
-        .replace("C1.Kind := C1.Kind::A; C1.Ref := 'OLD'", &format!("C1.Kind := C1.Kind::{kind}; C1.Ref := '{held}'"))
-        .replace("C2.Id := 2; C2.Kind := C2.Kind::C; C2.Ref := 'OLD'; C2.Insert();", "C2.Id := 2; C2.Insert();");
+        .replace(
+            "C1.Kind := C1.Kind::A; C1.Ref := 'OLD'",
+            &format!("C1.Kind := C1.Kind::{kind}; C1.Ref := '{held}'"),
+        )
+        .replace(
+            "C2.Id := 2; C2.Kind := C2.Kind::C; C2.Ref := 'OLD'; C2.Insert();",
+            "C2.Id := 2; C2.Insert();",
+        );
     take_hits();
     let got = text(al_testkit::run_in(&src, "C", "F"));
     (got, take_hits().contains(&Assumption::RenameFollowsFilterConditionArms))
