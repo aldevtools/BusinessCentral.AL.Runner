@@ -103,6 +103,18 @@ impl DotNetSession for FakeSession {
     fn is_in_process_utc_zone(&self, handle: DotNetHandle) -> bool {
         handle == 8
     }
+    /// The id the last zone lookup asked for (`linux_zone_host`: handle 8 is `UTC`, handle 7 every other id).
+    fn zone_id(&self, handle: DotNetHandle) -> Option<String> {
+        self.0.log().iter().rev().find_map(|r| match r {
+            Req::Invoke(DotNetTarget::Static(_), m, a) if m == "FindSystemTimeZoneById" => {
+                match a.first().map(|a| &a.value) {
+                    Some(DotNetValue::Str(s)) if (s == "UTC") == (handle == 8) => Some(s.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+    }
     fn release(&mut self, handles: &[DotNetHandle]) {
         self.0.log.lock().unwrap().push(Req::Release(handles.to_vec()));
     }
@@ -286,6 +298,19 @@ fn run_extra(
     extra: &str,
     setup: impl FnOnce(&mut Session),
 ) -> Ran {
+    run_on_host(cfg, al_host::Host::default(), vars, body, ret, extra, setup)
+}
+
+/// `run_extra` on `host` (for example another clock).
+fn run_on_host(
+    cfg: DotNetConfig,
+    host: al_host::Host,
+    vars: &str,
+    body: &str,
+    ret: &str,
+    extra: &str,
+    setup: impl FnOnce(&mut Session),
+) -> Ran {
     let (program, blocked, oi, ri) = compile_extra(vars, body, ret, extra);
     if let Some(Some(r)) = blocked.get(oi).and_then(|o| o.get(ri)) {
         return Ran {
@@ -294,7 +319,7 @@ fn run_extra(
         };
     }
     let engine = Engine::with_dotnet(program, blocked, cfg);
-    let mut s = Session::new(engine);
+    let mut s = Session::with_host(engine, host);
     setup(&mut s);
     let inst = s.instance(oi);
     let result = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
@@ -1006,6 +1031,66 @@ fn utc_offset_of_the_session_year_reaches_dotnet_off_windows() {
     let r = run_extra(zone_cfg(&host, false), "", body, ": Text", OFFSET_OF_PARAM, |_| {});
     assert!(r.result.is_ok(), "{:?}", r.result);
     assert!(reached(&host, "GetUtcOffset"), "{:?}", host.calls());
+}
+
+/// Issue 12824: a date that ran while the session clock was in its year still runs in every later year, for the zones
+/// whose offsets were measured. Off Windows `GetUtcOffset` takes the years 2026 to 2036 up to the clock's year for
+/// those zones, and the clock's own year for every zone.
+#[test]
+fn utc_offset_of_a_past_year_does_not_stop_at_new_year_off_windows() {
+    const JAN_1_2027: i64 = 1_798_761_600_000;
+    const JAN_1_2030: i64 = 1_893_456_000_000;
+    const JAN_1_2040: i64 = 2_208_988_800_000;
+    let on = |zone: &str, clock: i64, day: &str, time: &str| {
+        let off = format!(
+            "procedure Off(At: DateTime): Text var Z: DotNet TimeZoneInfo; D: Duration; begin \
+             Z := Z.FindSystemTimeZoneById('{zone}'); D := Z.GetUtcOffset(At); exit(Format(D)); end;"
+        );
+        let host = linux_zone_host();
+        let r = run_on_host(
+            zone_cfg(&host, false),
+            al_host::Host::with_clock(al_host::FixedClock::new(clock)),
+            "",
+            &format!("exit(Off(CreateDateTime(DMY2Date({day}), {time})));"),
+            ": Text",
+            &off,
+            |_| {},
+        );
+        let utc = matches!(args_of(&host, "GetUtcOffset").as_slice(), [DotNetValue::DateTimeUtc(_)]);
+        assert_eq!(r.result.is_ok(), utc, "{zone} {clock} {day} {time}: {:?}", r.result);
+        if !utc {
+            assert!(
+                unsupported(&r).contains("Windows zone data"),
+                "{zone} {clock} {day} {time}"
+            );
+        }
+        utc
+    };
+    const WE: &str = "W. Europe Standard Time";
+    for (zone, clock, day, time, served) in [
+        (WE, JAN_1_2027, "1, 6, 2026", "120000T", true),
+        (WE, JAN_1_2027, "1, 1, 2026", "000000T", true),
+        (WE, JAN_1_2027, "31, 12, 2026", "235959T", true),
+        (WE, JAN_1_2027, "1, 6, 2027", "120000T", true),
+        (WE, JAN_1_2030, "1, 6, 2026", "120000T", true),
+        (WE, JAN_1_2030, "1, 6, 2028", "120000T", true),
+        (WE, JAN_1_2040, "1, 6, 2036", "120000T", true),
+        (WE, JAN_1_2040, "1, 6, 2040", "120000T", true),
+        (WE, JAN_1_2040, "1, 6, 2037", "120000T", false),
+        ("India Standard Time", JAN_1_2027, "1, 6, 2026", "120000T", true),
+        // A zone measured different, or whose Windows rules may differ: the clock's year only.
+        ("Central Asia Standard Time", JAN_1_2030, "1, 6, 2026", "120000T", false),
+        ("Central Asia Standard Time", JAN_1_2027, "1, 6, 2027", "120000T", true),
+        ("Egypt Standard Time", JAN_1_2027, "1, 6, 2026", "120000T", false),
+        ("Mid-Atlantic Standard Time", JAN_1_2027, "1, 6, 2026", "120000T", false),
+        // Main's refusals stay: before the first served year, and after the clock's year.
+        (WE, JAN_1_2027, "31, 12, 2025", "235959T", false),
+        (WE, JAN_1_2027, "1, 1, 2028", "000000T", false),
+        (WE, al_host::DEFAULT_INSTANT_MILLIS, "1, 6, 2026", "120000T", false),
+        (WE, al_host::DEFAULT_INSTANT_MILLIS, "1, 6, 2023", "120000T", false),
+    ] {
+        assert_eq!(on(zone, clock, day, time), served, "{zone} {clock} {day} {time}");
+    }
 }
 
 /// The zone of the id `UTC` made in process keeps main's answer for one `DateTime` of any year (ADR-038 amendment
