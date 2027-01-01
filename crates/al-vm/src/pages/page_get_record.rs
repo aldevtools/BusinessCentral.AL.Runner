@@ -70,15 +70,19 @@ impl Session {
             // A page that never ran hands back the record SetRecord gave it (corpus:"LT NeverRan SetRecord":
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
-            // So does a Page variable that never ran and was given SetTableView then SetRecord, while its Rec still holds that
-            // record (al-runner issue 12825; local BC 28.5: `get=B`).
-            let given = st.borrow().set_record.clone().filter(|g| {
-                let s = st.borrow();
-                let untouched = s.row_after_view && Self::same_stored_images(&g.borrow().fields, &src.borrow().fields);
-                !s.ran && (s.host.is_some() || untouched)
-            });
+            // A Page variable that never ran and was given SetTableView then SetRecord hands back its Rec, with what page code
+            // wrote there since (al-runner issue 12825).
+            if self.holds_row_after_view(st) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
+            let given = st
+                .borrow()
+                .set_record
+                .clone()
+                .filter(|_| !st.borrow().ran && st.borrow().host.is_some());
             if let Some(given) = given.filter(|g| g.borrow().table == dst.borrow().table) {
-                self.assume_row_after_view(st);
                 self.replace_page_record(dst, &given);
                 return Ok(Value::Null);
             }
