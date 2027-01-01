@@ -433,7 +433,7 @@ codeunit 50102 "LG4N Form Tests"
         Check('d3 d4 |1:0 2:0 ', Got + '|' + Rows());
     end;
 
-    // B3_FlowFlt_DeleteAll_replace_other: the runner refuses at the call of the subscriber.
+    // B3_FlowFlt_DeleteAll_replace_other: nothing reads a FlowField here; login-group1-writes-review-r5 has the values.
     [Test]
     procedure FlowFilterInEvent_DeleteAll()
     var

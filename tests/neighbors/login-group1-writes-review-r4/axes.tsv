@@ -1,6 +1,6 @@
-# gate: al-vm/src/group1_sessions/forms.rs, event_form_measured; al-vm/src/bulk_setup_ask.rs, bulk_setup_asked; al-vm/src/group1_sessions/bulk.rs, refuse_flow_filter_in_bulk_row
+# gate: al-vm/src/group1_sessions/forms.rs, event_form_measured; al-vm/src/bulk_setup_ask.rs, bulk_setup_asked; al-vm/src/group1_sessions/bulk/flow_filters.rs, flow_filters_of_now
 set form at start	cells	CodeWild|TextWild|OrOpt|OrInt|OrCode|FlowFlt|Bool|Opt|Enum|Date|EqInt|EqCode|IntOpen|DecOpen|DateOpen|TxtOpen|CodOpen|KeyOpen
-set form taken during statement	cells	CodeWild|TextWild|OrOpt|OrInt|OrCode|Bool|Opt|Enum|Date|EqInt|EqCode|IntOpen|DecOpen|DateOpen|TxtOpen|CodOpen|KeyOpen
+set form taken during statement	cells	CodeWild|TextWild|OrOpt|OrInt|OrCode|FlowFlt|Bool|Opt|Enum|Date|EqInt|EqCode|IntOpen|DecOpen|DateOpen|TxtOpen|CodOpen|KeyOpen
 statement	cells	Insert|Modify|Delete|Rename|ModifyAll|DeleteAll
 set holder	cells	login|other
 only database event on	cells	ins|mod|del|ren

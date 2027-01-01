@@ -158,8 +158,6 @@ codeunit 50101 "LG5N Events"
         Setter: Record "LG5N Item";
         Other: RecordRef;
     begin
-        if not (RecRef.Number in [Database::"LG5N Item", Database::"LG5N Trg Item"]) then
-            exit;
         Log += Format(RecRef.Field(1).Value) + ':';
         if Mode = 'OTHERREF' then begin
             Other.Open(Database::"LG5N Item");
@@ -191,6 +189,7 @@ codeunit 50102 "LG5N Flow Tests"
 
     var
         Events: Codeunit "LG5N Events";
+        Armed: Boolean;
 
     // FT_M_EV_offfalse_false_ptrue
     [Test]
@@ -253,6 +252,7 @@ codeunit 50102 "LG5N Flow Tests"
         S: Record "LG5N Trg Item";
         W: Record "LG5N Trg Item";
     begin
+        Seed();
         S.FilterGroup(1);
         S.SetRange(Qty, 2, 6);
         Events.Arm('TRIGGER');
@@ -267,6 +267,7 @@ codeunit 50102 "LG5N Flow Tests"
         S: Record "LG5N Trg Item";
         W: Record "LG5N Trg Item";
     begin
+        Seed();
         S.FilterGroup(1);
         S.SetRange(Qty, 2, 6);
         Events.Arm('TRIGGERREF');
@@ -326,10 +327,22 @@ codeunit 50102 "LG5N Flow Tests"
     local procedure Seed()
     var
         Item: Record "LG5N Item";
-        Seeder: Codeunit "LG5N Install";
+        Trg: Record "LG5N Trg Item";
+        Seeder:Codeunit "LG5N Install";
     begin
-        if Item.IsEmpty() then
-            Seeder.SeedItems();
+        // The set lives as long as the session: an earlier test of this codeunit can have left one.
+        if Armed then begin
+            Item.FilterGroup(1);
+            Item.SetRange(Qty);
+            Item.SetRange("Day Filter");
+            Item.FilterGroup(0);
+            Trg.FilterGroup(1);
+            Trg.SetRange(Qty);
+            Trg.SetRange("Day Filter");
+            Trg.FilterGroup(0);
+        end;
+        Armed := true;
+        Seeder.SeedItems();
     end;
 }
 
@@ -356,7 +369,7 @@ codeunit 50100 "LG5N Install"
             Evaluate(Item.Qty, No);
             if Item.Qty <> 9 then
                 Item.Qty *= 2;
-            Item.Insert();
+            if Item.Insert() then;
         end;
     end;
 

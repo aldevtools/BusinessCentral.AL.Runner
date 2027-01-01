@@ -108,11 +108,6 @@ codeunit 50102 "G1V Subs"
                     O.SetRange(Note, 0);
                     O.SetFilter(Qty, '3|5');
                 end;
-            'flowfilter':
-                begin
-                    O.FilterGroup(1);
-                    O.SetRange(Flt, 1, 3);
-                end;
             'group2':
                 begin
                     Log.AddGroup2();
@@ -314,17 +309,6 @@ codeunit 50103 C
         S.SetFilter(Qty, '2..6');
         Log.Arm('text');
         W.DeleteAll();
-        exit(Result());
-    end;
-
-    procedure FlowFilterGivenInTheModifyEvent(): Text
-    var S: Record "G1V Item"; W: Record "G1V Item";
-    begin
-        Seed();
-        S.FilterGroup(1);
-        S.SetFilter(Qty, '9');
-        Log.Arm('flowfilter');
-        W.ModifyAll(Note, 1, true);
         exit(Result());
     end;
 
@@ -566,11 +550,8 @@ codeunit 50103 C
 /// RecordRef calculates with it; another RecordRef, in the event or in a table trigger before the ask, has no cell.
 #[test]
 fn a_flowfilter_given_to_the_set_in_a_bulk_write_shows_in_the_event_and_is_refused_for_another_recordref() {
-    for (procedure, text) in [("ReadByTheEvent", "10"), ("WithoutEffect", "11")] {
-        let Value::Text(got) = al_testkit::run_in(FLOW, "C", procedure).unwrap() else {
-            panic!("text expected")
-        };
-        assert_eq!(got.to_string(), text, "{procedure}");
+    for (procedure, sums) in [("ReadByTheEvent", "10"), ("WithoutEffect", "11")] {
+        assert_eq!(text(al_testkit::run_in(FLOW, "C", procedure)), sums, "{procedure}");
     }
     for procedure in ["ReadByAnotherRef", "ReadByATriggerRef"] {
         let why = al_testkit::refusal(al_testkit::run_in(FLOW, "C", procedure));
