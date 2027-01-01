@@ -696,6 +696,12 @@ pub struct PageState {
     /// Such a part whose OnOpenPage asked its own `CurrPage.Update(false)` once (`part_refill_at_open.rs`
     /// `refill_part_asked_at_open`).
     pub onopenpage_asked_one_update: bool,
+    /// Such a part whose Rec named its view's first stored row when its `=>` first read started: the host's procedure kept
+    /// the rows.
+    pub first_read_on_the_first_row: bool,
+    /// Such a part whose host asked it at the open read without an `Update`: its Close reads the row it stands on when no
+    /// call ran (`part_open_pins.rs` `note_part_read_without_ask`).
+    pub close_reads_part_row: bool,
     /// Until the page has its first row, a Card's Rec as it stood when OnOpenPage started; and whether OnOpenPage left Rec on
     /// another primary key (`handed_moved.rs`).
     pub rec_before_onopenpage: Option<Rc<RefCell<RecordState>>>,

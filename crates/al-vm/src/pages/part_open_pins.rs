@@ -19,7 +19,8 @@
 //! (pages/parts/PartOpenReadsTwiceAfterMisses.al, merged, not yet in the pin).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
-//! (by `open/first_row_which.rs`, before the part's open read).
+//! (by `open/first_row_which.rs`, before the part's open read), `note_part_left_a_row` (at the part's open),
+//! `note_part_read_without_ask` (by `refill_part_asked_at_open`, for the host's Close).
 
 use super::pinned_body::{Callees, Names, callees_deep_are, page_is, page_lines, table_is};
 use super::*;
@@ -345,6 +346,12 @@ impl Session {
                 && self.cell_objects_are(&host, part, c)
         });
         if forward {
+            // Asked before the read, after the host's procedure ran: it may have emptied the rows the read inserts again.
+            let kept = self.rec_on_a_stored_row(part)? && {
+                let rec = self.page_rec(part);
+                self.on_first_row_of_view(&rec)?
+            };
+            part.borrow_mut().first_read_on_the_first_row = kept;
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
         }
         Ok(forward)
@@ -368,6 +375,40 @@ impl Session {
         let one_update = c.updates_asked == 1 && c.refresh.asked_by_update_false();
         c.onopenpage_left_a_row = left && (c.updates_asked == 0 || one_update);
         c.onopenpage_asked_one_update = left && one_update;
+        Ok(())
+    }
+
+    /// At the end of the open of `host`, whose read asked no part's `Update`: on a Card opened by OpenView with one host row,
+    /// whose part's OnOpenPage left Rec on the first row and whose procedure kept the rows, the host's Close reads the part's row
+    /// (corpus-pr2747:"PAG AM After Moves Tests"/OpenView_Card_FindFirstKeepRows_NoUpdate_Close `close` `R30;`). No other
+    /// shape was measured.
+    pub(super) fn note_part_read_without_ask(&mut self, host: &St) -> Result<(), Signal> {
+        let part = match &host.borrow().parts[..] {
+            [(_, part)] => part.clone(),
+            _ => return Ok(()),
+        };
+        {
+            let p = part.borrow();
+            if !p.onopenpage_left_a_row
+                || !p.first_read_on_the_first_row
+                || p.updates_asked != 0
+                || p.refresh.asked()
+                || p.cursor != Cursor::Row
+            {
+                return Ok(());
+            }
+        }
+        if Self::cell_route(host, &part) != Some(Route::OpenView) || !self.rec_view_is(host, 0) {
+            return Ok(());
+        }
+        let measured =
+            (CELLS.iter()).any(|c| c.host == CARD_HOST && c.part == FIND_PART && self.cell_objects_are(host, &part, c));
+        let host_rec = self.page_rec(host);
+        if !measured || self.stored_rows_passing(&host_rec, Vec::new())? != 1 || !self.rec_view_is(&part, 0) {
+            return Ok(());
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
+        part.borrow_mut().close_reads_part_row = true;
         Ok(())
     }
 

@@ -56,6 +56,7 @@
 //! `refuse_action_after_extension_refill` (by `actions.rs` `action_invoke`).
 
 use super::pinned_shape::TestCall;
+use super::state::Moves;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::BuiltinId;
@@ -980,6 +981,7 @@ impl Session {
     /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
     /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
+        self.read_part_row_on_close(host)?;
         self.read_refilled_parts(host, ReadsAt::CloseRead)
     }
 
@@ -996,6 +998,30 @@ impl Session {
     /// `NBX Guards::HandlerError_PlainPart_MainsResult`).
     pub(super) fn read_refilled_parts_after_handler_error(&mut self, host: &St) -> Result<(), Signal> {
         self.read_refilled_parts(host, ReadsAt::AfterHandlerError)
+    }
+
+    /// The Close of a host that read its part without an ask (`note_part_read_without_ask`): after no call, the part's
+    /// OnAfterGetRecord runs for the row it stands on when it ran for another row last. After any call nothing is read.
+    fn read_part_row_on_close(&mut self, host: &St) -> Result<(), Signal> {
+        if host.borrow().calls_after_open.moves() != Some(Moves::default()) {
+            return Ok(());
+        }
+        let parts = host.borrow().parts.clone();
+        for (_, part) in parts {
+            if !std::mem::take(&mut part.borrow_mut().close_reads_part_row) {
+                continue;
+            }
+            let stands_on = self.row_key(&self.page_rec(&part))?;
+            if part
+                .borrow()
+                .agr_row
+                .as_ref()
+                .is_some_and(|k| !Self::same_key(k, &stands_on))
+            {
+                self.page_trigger(&part, "onaftergetrecord", vec![])?;
+            }
+        }
+        Ok(())
     }
 
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {

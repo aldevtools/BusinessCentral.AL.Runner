@@ -1,0 +1,11 @@
+{
+  "id": "0b7d2c1a-4f3e-4d8a-9b61-10741c0a0001",
+  "name": "NB 10741 KeepRows Close",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70500, "to": 70519 }],
+  "dependencies": []
+}
