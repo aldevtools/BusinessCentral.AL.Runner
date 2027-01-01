@@ -6,10 +6,12 @@
 //!
 //! [`FirstRuns`] keeps the single instances of the listing session beside those of the walk. A global of them that can differ
 //! from BC's is in `unlike`: a codeunit whose first OnRun reads one gets no second run and keeps the answer of its one run.
+//! [`Earlier`] is the check of the default order, where no codeunit finds another one's single instances.
 
 use super::carry_after::After;
 use super::onrun::{OnRunLeft, OnRunPass, pass, runs_twice, second_can_answer, take_left};
 use super::run::{CARRIED, LANE_SINGLES};
+use super::single_lane::{Lane, streams};
 use super::*;
 use al_vm::single_track::{GlobalKey, MovedSingles, SingleOut};
 
@@ -139,6 +141,52 @@ impl FirstRuns {
             _ => true,
         });
         self.unlike.extend(by_tests);
+    }
+}
+
+/// The earlier codeunits of unit `k`'s BC session in the default order, which gives every codeunit fresh single instances
+/// (ADR-070). The carry chain runs before codeunits that come first in BC, so what they can write is asked statically.
+#[derive(Clone, Copy)]
+pub(super) struct Earlier<'a> {
+    pub lane: &'a Lane<'a>,
+    /// The codeunits with RequiredTestIsolation = Disabled that are not run: (suite, id, object, why).
+    pub refused: &'a [(usize, u32, usize, String)],
+    pub k: usize,
+}
+
+impl<'a> Earlier<'a> {
+    pub(super) fn new(lane: &'a Lane<'a>, refused: &'a [(usize, u32, usize, String)], k: usize) -> Self {
+        Earlier { lane, refused, k }
+    }
+
+    /// Whether one of `runs` of the codeunit read a single instance global that an earlier codeunit can write: BC's second run
+    /// of OnRun finds what that one left, ours a fresh instance. A reach that is not fully known can write every global.
+    pub(super) fn can_write_what(&self, engine: &Arc<Engine>, runs: [&UnitResult; 2]) -> bool {
+        let Lane { lowered, units, .. } = *self.lane;
+        let u = &units[self.k];
+        if !u.watch {
+            return false;
+        }
+        let [Some(a), Some(b)] = runs.map(singles_out) else {
+            return true;
+        };
+        let read: BTreeSet<&GlobalKey> = a.observed.keys().chain(b.observed.keys()).collect();
+        if read.is_empty() {
+            return false;
+        }
+        let sessions = streams(units, self.lane.place, &|_| true, self.lane.suites);
+        let before = (sessions.iter())
+            .filter_map(|ks| ks.iter().position(|&k| k == self.k).map(|at| &ks[..at]))
+            .flatten()
+            .map(|&k| units[k].oi);
+        let refused = (self.refused.iter()).filter(|(si, ..)| u.hub_leg && *si == u.si);
+        let objects: BTreeSet<usize> = before.chain(refused.map(|(_, _, oi, _)| *oi)).collect();
+        let roots: Vec<_> = (objects.into_iter())
+            .flat_map(|oi| super::handlers::unit_roots(lowered, oi, true))
+            .collect();
+        let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+        let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[]);
+        f.unknown.is_some() || read.into_iter().any(|g| f.globals_written.contains(g))
     }
 }
 

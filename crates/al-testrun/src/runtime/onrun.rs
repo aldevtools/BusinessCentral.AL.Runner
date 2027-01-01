@@ -158,6 +158,8 @@ pub(super) struct Rerun<'a> {
     pub trace: bool,
     /// The second run starts with other single instances than the first (`onrun_held.rs`): every test takes its result.
     pub held: bool,
+    /// The default order: what the single instances of this codeunit's BC session hold is not followed (`onrun_held.rs`).
+    pub earlier: Option<super::onrun_held::Earlier<'a>>,
     pub details: &'a mut Details,
 }
 
@@ -261,7 +263,8 @@ pub(super) fn second_can_answer(after: &After, r: &UnitResult, whole: &dyn Fn(&U
 /// Judges run `r` of a codeunit that comes after what `after` describes, and gives the tests that one run of OnRun does not
 /// answer for BC's result: that of a second run from `left`, what the OnRun of `r` left ([`take_left`]). `whole`: whether
 /// a run is refused as a whole for a reason `after` does not hold. Without `left`, after a second OnRun that did not run to
-/// its end, or when the second run has other tests (a data source that reads what OnRun wrote), those tests stay refused.
+/// its end, when the second run has other tests (a data source that reads what OnRun wrote), or in the default order when a
+/// run read a single instance global that an earlier codeunit can write ([`Rerun::earlier`]), those tests stay refused.
 pub(super) fn serve<'a>(
     after: &'a After,
     r: &mut UnitResult,
@@ -292,7 +295,8 @@ pub(super) fn serve<'a>(
     };
     let Some(left) = left else { return stop(stays) };
     let (second, details, second_left) = rerun.run(&left);
-    if !same_tests_after_onrun(r, &second) || whole(&second) {
+    let other_singles = |e: super::onrun_held::Earlier| e.can_write_what(rerun.engine, [r, &second]);
+    if !same_tests_after_onrun(r, &second) || whole(&second) || rerun.earlier.is_some_and(other_singles) {
         return stop(stays);
     }
     // The tests before the first one refused have the answer of their one run, unless it found other single instances.

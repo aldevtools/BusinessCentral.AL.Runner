@@ -971,6 +971,51 @@ fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {
     assert!(not_run(&o), "{o:?}");
 }
 
+/// The default order gives each codeunit fresh single instances (ADR-070), so a second run would not find what an earlier
+/// codeunit left there, which BC's finds (cells "B None" of the probe app C12189S): main's answer when an earlier codeunit
+/// can write a global that one of the two runs read. One that only the codeunit itself writes is no such global.
+#[test]
+fn the_default_order_keeps_mains_answer_when_a_run_read_a_single_instance_an_earlier_codeunit_writes() {
+    for (earlier, view, served) in [("S.Add('A');", "AO", false), ("if S.View() = '' then;", "O", true)] {
+        let objects = format!(
+            r#"
+codeunit 50899 "OS Leaves"
+{{
+    Subtype = Test;
+    [Test] procedure Leaves() var S: Codeunit "OS State"; begin {earlier} end;
+}}
+codeunit 50904 "OS State"
+{{
+    SingleInstance = true;
+    var Seen: Text;
+    procedure Add(T: Text) begin Seen += T; end;
+    procedure View(): Text begin exit(Seen); end;
+}}
+codeunit 50905 "OS Notes" {{ trigger OnRun() var S: Codeunit "OS State"; begin S.Add('O'); end; }}"#
+        );
+        let members = format!(
+            "[Test] procedure WriterReads() var S: Codeunit \"OS State\"; begin \
+             if S.View() <> '{view}' then Error('view %1', S.View()); \
+             if not IsolatedStorage.Contains('K', DataScope::Module) then Error('K'); end;"
+        );
+        let on_run = format!("{TOGGLE} Codeunit.Run(50905);");
+        let o = Case {
+            properties: "",
+            on_run: &on_run,
+            members: &members,
+            objects: &objects,
+            strict_order: false,
+            ..Default::default()
+        }
+        .run();
+        if served {
+            passes_by_second_run(&o, "WriterReads");
+        } else {
+            assert!(not_run(&o), "{o:?}");
+        }
+    }
+}
+
 /// A change made in a session that `StartSession` started is no test's change and no OnRun change: the cells of
 /// `disabled-test-isolated-key-next-codeunit` start no session. Main's answer.
 #[test]

@@ -20,6 +20,7 @@
 use super::carry_after::{After, Ran};
 use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
+use super::onrun_held::Earlier;
 use super::*;
 
 /// A member of the chain: a codeunit to run (an index into the units), or one with RequiredTestIsolation = Disabled
@@ -54,6 +55,8 @@ pub(super) struct ChainWalk<'a> {
     /// The sequential walk's runner 130450 codeunits whose place against some hub-leg writers is not pinned
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
+    /// The default order: the BC sessions of the run and the codeunits not run ([`Earlier`]).
+    pub lane: Option<(&'a super::single_lane::Lane<'a>, &'a [(usize, u32, usize, String)])>,
 }
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
@@ -249,6 +252,7 @@ impl ChainWalk<'_> {
                             limit: self.limit,
                             trace: self.trace,
                             held: ran.held,
+                            earlier: (self.lane).map(|(lane, refused)| Earlier::new(lane, refused, k)),
                             details,
                         };
                         super::onrun::serve(after, &mut r, ran.left, &all, rerun)

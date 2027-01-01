@@ -184,6 +184,49 @@ codeunit 78767 "HI Binds"
     end;
 }
 
+codeunit 78769 "HI Own"
+{
+    SingleInstance = true;
+
+    var
+        Seen: Text;
+
+    procedure Add(T: Text)
+    begin
+        Seen += T;
+    end;
+
+    procedure View(): Text
+    begin
+        exit(Seen);
+    end;
+}
+
+// Only the codeunit itself writes the single instance it reads: both runs find it empty, in either order.
+codeunit 78770 "HI Sole Writer"
+{
+    Subtype = Test;
+
+    trigger OnRun()
+    var
+        Work: Codeunit "HI Work";
+        Own: Codeunit "HI Own";
+    begin
+        Work.Toggle();
+        Own.Add('O');
+    end;
+
+    [Test]
+    procedure FindsOneRunOfItsOwn()
+    var
+        Own: Codeunit "HI Own";
+    begin
+        if IsolatedStorage.Contains('HI-K', DataScope::Module) then;
+        if Own.View() <> 'O' then
+            Error('view %1', Own.View());
+    end;
+}
+
 // A manual binding that a test made is there for the second run only: the gate does not serve it, main's answer.
 codeunit 78768 "HI After Binding"
 {

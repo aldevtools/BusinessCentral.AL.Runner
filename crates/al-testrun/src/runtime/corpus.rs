@@ -5,6 +5,7 @@
 //! `run_suites_with`, `compile_suites`, `run_compiled`.
 use super::carry_after::After;
 use super::narrowing::{Met, Narrowing};
+use super::onrun_held::Earlier;
 use super::*;
 use crate::events::Phase;
 
@@ -1596,7 +1597,7 @@ impl CorpusRuntime {
             // and the lane's analysis to do. By default the walk takes the carry chain only, each member with fresh single
             // instances.
             #[rustfmt::skip]
-            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
+            let carried = { let lane = super::single_lane::Lane { lowered, units: &units, place: &place, suites: opts.test_suites.as_deref() }; let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None, lane: (!opts.strict_order).then_some((&lane, &refused_disabled)) }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
             // The other codeunits run as before; one that comes after a Disabled codeunit notes whether it reads a table that
             // codeunit left rows in, and then runs again below, from what it left.
             note_leaks(&mut units, &carried, &sees);
@@ -1625,10 +1626,16 @@ impl CorpusRuntime {
                     |b: Option<&al_vm::Baseline>, k: usize| run_unit(&engine, lowered, b, &units[rest[k]], None, limit);
                 super::threads::run_parallel(memory.pool(), rest.len(), baseline.as_ref(), &own, &run)
             };
+            let lane = super::single_lane::Lane {
+                lowered,
+                units: &units,
+                place: &place,
+                suites: opts.test_suites.as_deref(),
+            };
             for (k, mut r) in rest.into_iter().zip(results) {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
-                let before = at.map(|i| &carried[i]);
-                let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
+                let after = (at.map(|i| &carried[i]))
+                    .map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r) || a.one_run(&r).is_some()) {
                     let storage = after.read_storage(&r) || after.one_run(&r).is_some();
                     // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
@@ -1645,6 +1652,7 @@ impl CorpusRuntime {
                             limit,
                             trace: opts.trace,
                             held: false,
+                            earlier: Some(Earlier::new(&lane, &refused_disabled, k)),
                             details: &mut details,
                         };
                         r = rerun.after(&after, c.baseline.as_ref());
@@ -1666,13 +1674,7 @@ impl CorpusRuntime {
                 slots[k] = Some(r);
             }
             if !opts.strict_order {
-                super::single_lane::Lane {
-                    lowered,
-                    units: &units,
-                    place: &place,
-                    suites: opts.test_suites.as_deref(),
-                }
-                .run(&mut slots, &mut chain_report.single_lane);
+                lane.run(&mut slots, &mut chain_report.single_lane);
             }
             super::discovery::refuse_after_pass(&mut slots, &chain_report, &engine, lowered, opts.strict_order);
             let results: Vec<UnitResult> = super::accounted::filled(slots, &units, lowered);
