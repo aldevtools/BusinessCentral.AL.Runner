@@ -815,6 +815,8 @@ pub(crate) struct PageClients {
     /// The error a SetValue raises once it has written its value: its insert of the new row failed
     /// (`Session::set_value_insert_hits_onopenpage_row`), or put the row outside the view (`Session::inserted_outside_view`).
     pub(crate) set_value_insert_error: Option<Signal>,
+    /// The page before the OnValidate of a SetValue that inserted a row outside a Create page's filters.
+    pub(crate) create_validate: Option<crate::pages::OutsideValidate>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
     /// The TestPage calls running now, innermost last: the root page of the call's page tree and what the pages' own code

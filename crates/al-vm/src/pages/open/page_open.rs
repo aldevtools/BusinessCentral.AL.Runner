@@ -1889,6 +1889,8 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_new = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
+    s.created_row_key = None;
+    s.blank_key_rows = Default::default();
     s.part_accessed = false;
     s.before_new = Default::default();
     s.new_row_focus_was = None;

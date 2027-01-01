@@ -1314,6 +1314,9 @@ impl Session {
             );
             return Ok(Value::Boolean(false));
         }
+        if let Some(moved) = self.started_part_move(st, how, None)? {
+            return Ok(Value::Boolean(moved));
+        }
         // Last and First on a part whose whole view the client holds (`part_last_first`).
         if st.borrow().after_new.is_none() {
             if let Some(r) = self.part_last_first(st, how)? {
@@ -2138,6 +2141,9 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         if let Some(found) = self.part_go_to_key_held(st, &want)? {
+            return Ok(Value::Boolean(found));
+        }
+        if let Some(found) = self.started_part_move(st, PageMethod::GoToKey, Some(&want))? {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());

@@ -1505,9 +1505,9 @@ impl Session {
                 st.borrow_mut().dirty = true;
             }
             self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
-            let saved = self.save_row(st);
+            let saved = self.explicit_save_step(st).and_then(|step| self.save_row_by(st, step));
             self.pages.spelling.by_save_record = false;
-            saved
+            saved.map(|_| ())
         }
     }
 

@@ -364,6 +364,7 @@ impl Session {
         } else {
             which
         };
+        self.note_blank_key_rows(st)?;
         let found = if host_shows_no_row {
             None
         } else {
@@ -386,6 +387,7 @@ impl Session {
                             .part_link
                             .as_ref()
                             .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
+                        && !self.links_started_values(h, *c)
                 });
             // The host is inserted when a part field is read or the part's First runs, not at Close (PartLineBeforeHostKey.al
             // QH_BlankRows_*; :838 reads a part field before Close): `first_part_access`. What else the host and its part may do

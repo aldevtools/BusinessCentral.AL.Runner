@@ -125,7 +125,7 @@ impl Session {
     /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,
     /// `failure_measured`: for a part without a link, the call is `Visible()` of the part on the row OpenNew opened, where a
     /// failed or vetoed insert is measured. Answers `Ok(true)` (the call was handled).
-    fn insert_new_host_for_part(
+    pub(super) fn insert_new_host_for_part(
         &mut self,
         host: &St,
         m: PageMethod,

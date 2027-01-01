@@ -149,6 +149,7 @@ impl Session {
             s.inserted_row_unsaved &= s.dirty;
         }
         let written = self.control_set_value_now(st, idx, args, &mut old);
+        let written = self.create_validate_done(st, written);
         let failed_insert = self.pages.set_value_insert_error.take();
         // The next save modifies the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
         if old.saves_again && written.is_ok() && failed_insert.is_none() {

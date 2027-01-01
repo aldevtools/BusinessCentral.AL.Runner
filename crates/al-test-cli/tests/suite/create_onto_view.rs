@@ -1,0 +1,383 @@
+//! What a page an action opened with `RunPageMode = Create` refuses once its new row fell outside its filters, beyond
+//! the measured cells (al-vm `pages/runobject/create_onto_view.rs`).
+
+use al_test_cli::report::Outcome;
+
+const OBJECTS: &str = r#"
+table 61200 "COV Host" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
+table 61201 "COV Doc"
+{
+    fields
+    {
+        field(1; "Doc Type"; Option) { OptionMembers = Quote,Order; }
+        field(2; "No."; Code[10]) { }
+        field(3; "Sell-to No."; Code[10]) { }
+        field(4; Memo; Code[10]) { }
+    }
+    keys { key(PK; "Doc Type", "No.") { } }
+}
+page 61200 "COV Host Card"
+{
+    PageType = Card;
+    SourceTable = "COV Host";
+    layout { area(Content) { field("No."; Rec."No.") { } } }
+    actions { area(Processing) { action(NewDoc) { RunObject = page "COV Card"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; } } }
+}
+page 61201 "COV Card"
+{
+    PageType = Card;
+    SourceTable = "COV Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Sell; Rec."Sell-to No.") { }
+            field(Quiet; Rec.Memo) { trigger OnValidate() begin end; }
+            field(Other; Rec.Memo) { trigger OnValidate() begin Rec."Sell-to No." := 'X'; end; }
+            field(Own; Rec.Memo) { trigger OnValidate() begin Rec.Memo := 'X'; end; }
+            field(Raises; Rec.Memo) { trigger OnValidate() begin Error('own'); end; }
+            field(ExtRaises; Rec.Memo) { }
+            field(ExtFilters; Rec.Memo) { }
+            field(ExtChanges; Rec.Memo) { }
+        }
+    }
+}
+pageextension 61202 "COV Ext" extends "COV Card"
+{
+    layout
+    {
+        modify(ExtRaises) { trigger OnAfterValidate() begin Error('ext'); end; }
+        modify(ExtFilters) { trigger OnAfterValidate() begin Rec.SetRange(Memo, 'X'); end; }
+        modify(ExtChanges) { trigger OnAfterValidate() begin Rec."Sell-to No." := 'X'; end; }
+    }
+}
+"#;
+
+/// The outcome of `step`, called as a TryFunction, and then `after`. The TestPages are globals of the test codeunit: the end of
+/// the scope of a local one would refuse first and hide the reason.
+fn outcome(step: &str, after: &str) -> Outcome {
+    let src = format!(
+        "{OBJECTS}
+codeunit 61200 T
+{{
+    Subtype = Test;
+    var H: TestPage \"COV Host Card\"; C: TestPage \"COV Card\";
+    [TryFunction] local procedure Step() begin {step} end;
+    [Test] procedure P()
+    var R: Record \"COV Host\";
+    begin
+        R.\"No.\" := 'H1';
+        R.Insert();
+        H.OpenEdit();
+        C.Trap();
+        H.NewDoc.Invoke();
+        if Step() then Error('nothing raised');
+        {after}
+    end;
+}}"
+    );
+    al_testkit::outcomes_in(&src, "T").pop().expect("one test").1
+}
+
+fn refusal(step: &str, after: &str) -> String {
+    match outcome(step, after) {
+        Outcome::NotRun(why) => why,
+        other => panic!("{step}: {other:?}"),
+    }
+}
+
+#[test]
+fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_insert_outside_the_view() {
+    // The control's own trigger, and the code of a page extension on a control without one.
+    for control in ["Other", "Own", "Raises", "ExtFilters"] {
+        let why = refusal(&format!("C.{control}.SetValue('M1');"), "C.Close();");
+        assert!(
+            why.contains("an OnValidate that raised, wrote or changed a field or a filter"),
+            "{control}: {why}"
+        );
+    }
+    // An error of extension code comes out as on main (corpus-pr3192:"RPM Create Outside View"/X_E).
+    for control in ["Quiet", "ExtChanges", "ExtRaises"] {
+        let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
+        assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
+    }
+}
+
+const PLAIN_CREATE: &str = r#"
+table 61210 "COP Row" { fields { field(1; "No."; Code[10]) { } field(2; Name; Code[10]) { } } keys { key(PK; "No.") { } } }
+page 61219 "COP Saving"
+{
+    PageType = CardPart;
+    SourceTable = "COP Row";
+    layout
+    {
+        area(Content)
+        {
+            field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
+            field(Looks; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); end; }
+        }
+    }
+}
+page 61220 "COP Saved"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } }
+        area(FactBoxes) { part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+table 61211 "COP Doc"
+{
+    fields
+    {
+        field(1; "Doc Type"; Option) { OptionMembers = Quote,Order; }
+        field(2; "No."; Code[10]) { }
+        field(3; "Sell-to No."; Code[10]) { }
+        field(4; Memo; Code[10]) { }
+    }
+    keys { key(PK; "Doc Type", "No.") { } }
+}
+page 61210 "COP Lines" { PageType = ListPart; SourceTable = "COP Doc"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
+page 61216 "COP Rows" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
+page 61211 "COP Info" { PageType = CardPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
+page 61212 "COP Host"
+{
+    PageType = Card;
+    SourceTable = "COP Row";
+    layout { area(Content) { field("No."; Rec."No.") { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Linked) { RunObject = page "COP Set"; RunPageMode = Create; }
+            action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
+            action(Both) { RunObject = page "COP Content"; RunPageMode = Create; }
+            action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
+            action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
+            action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
+        }
+    }
+}
+page 61218 "COP Keyed"
+{
+    PageType = Card;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("No."); }
+        }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."No." := 'K1'; end;
+}
+page 61213 "COP Set"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Sell; Rec."Sell-to No.") { }
+            field(Memo; Rec.Memo) { }
+            part(Lines; "COP Lines") { SubPageLink = "Doc Type" = field("Doc Type"); }
+        }
+        area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+page 61214 "COP Blank"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Memo; Rec.Memo) { }
+        }
+        area(FactBoxes) { part(Info; "COP Info") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+}
+page 61217 "COP Content"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+        area(FactBoxes) { part(Info; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+page 61215 "COP List"
+{
+    PageType = List;
+    SourceTable = "COP Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    layout
+    {
+        area(Content)
+        {
+            repeater(R) { field(Memo; Rec.Memo) { } }
+        }
+        area(FactBoxes) { part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+"#;
+
+/// Whether the test that invokes `action` and then runs `step` passes through `run-object-create-onto-view`.
+fn plain_create_flagged(page: &str, action: &str, step: &str) -> bool {
+    let (outcome, flagged) = plain_create(page, action, "", step);
+    assert!(matches!(outcome, Outcome::Pass), "{action} {step}: {outcome:?}");
+    flagged
+}
+
+/// The outcome of the test that runs `before`, invokes `action` and then runs `step`, and whether it passes through
+/// `run-object-create-onto-view`.
+fn plain_create(page: &str, action: &str, before: &str, step: &str) -> (Outcome, bool) {
+    let src = format!(
+        "{PLAIN_CREATE}
+codeunit 61210 T
+{{
+    Subtype = Test;
+    [Test] procedure P()
+    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\"; N: Record \"COP Row\";
+    begin
+        {before}
+        H.OpenEdit();
+        if N.Get('H2') then H.GoToRecord(N);
+        C.Trap();
+        H.{action}.Invoke();
+        {step}
+    end;
+}}"
+    );
+    let (_, outcome, marks) = al_testkit::outcomes_and_marks_in(&src, "T").pop().expect("one test");
+    (
+        outcome,
+        marks.contains(&al_builtins::assumptions::Assumption::RunObjectCreateOntoView),
+    )
+}
+
+#[test]
+fn every_first_call_on_a_part_keeps_the_rows_of_the_started_values() {
+    // corpus-pr3192:"RPM Create Part First Call": the D, F and L cells, each call with (B) and without (E) a row of the blank key.
+    let row = "N.\"No.\" := 'H2'; N.Insert();";
+    let blank = "N.\"No.\" := ''; N.Insert();";
+    for (page, action, part, stored) in [
+        ("COP Content", "Both", "Lines", 1),
+        ("COP Content", "Both", "Info", 0),
+        ("COP List", "Listed", "Lines", 0),
+    ] {
+        let part = format!("C.{part}");
+        for call in [
+            format!("{part}.\"No.\".AssertEquals('H2');"),
+            format!("if {part}.\"No.\".Value <> 'H2' then Error('value');"),
+            format!("if {part}.\"No.\".Caption = '' then Error('caption');"),
+            format!("if {part}.Previous() then Error('moved');"),
+            format!("if not {part}.Visible() then Error('hidden');"),
+            format!("if not {part}.Enabled() then Error('disabled');"),
+            format!("{part}.\"No.\".Editable();"),
+        ] {
+            let step = format!(
+                "{call} if D.Count() <> {stored} then Error('%1 rows', D.Count()); {part}.\"No.\".AssertEquals('H2');"
+            );
+            for before in [row.to_string(), format!("{blank} {row}")] {
+                let (kept, flagged) = plain_create(page, action, &before, &step);
+                assert!(
+                    flagged && matches!(kept, Outcome::Pass),
+                    "{page} {step} after {before}: flagged {flagged}, {kept:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than_before() {
+    // The lines link the value the view gave the new row.
+    assert!(plain_create_flagged("COP Set", "Linked", ""));
+    assert!(plain_create_flagged("COP Set", "Linked", "C.Memo.SetValue('M1');"));
+    assert!(plain_create_flagged("COP Set", "Linked", "C.Sell.SetValue('H1');"));
+    // Every part links the blank value: the open answers as before, a SetValue reads the part again.
+    assert!(!plain_create_flagged("COP Blank", "Unlinked", ""));
+    assert!(plain_create_flagged("COP Blank", "Unlinked", "C.Memo.SetValue('M1');"));
+    // A content part of a key the link reads as blank stores the host at its first call, as any part does; the later calls on
+    // the stored host answer as any other part, so nothing is flagged.
+    let stored = "if C.Lines.\"No.\".Value <> 'K1' then Error('lines'); C.Lines.First(); if C.Lines.\"No.\".Value <> 'K1' then Error('lines');";
+    let (outcome, flagged) = plain_create("COP Keyed", "Keyed", "N.\"No.\" := 'K1'; N.Insert();", stored);
+    assert!(
+        matches!(outcome, Outcome::Pass) && !flagged,
+        "flagged {flagged}, {outcome:?}"
+    );
+    // The rules belong to the row the open started: a stored row the page moved to, and a row New() started, link as before.
+    let moved = "D.\"No.\" := 'A'; D.Insert(); C.GoToRecord(D); C.Memo.SetValue('M1');";
+    assert!(!plain_create_flagged("COP Blank", "Unlinked", moved));
+    assert!(!plain_create_flagged(
+        "COP Blank",
+        "Unlinked",
+        "C.New(); C.Memo.SetValue('M1');"
+    ));
+}
+
+#[test]
+fn a_read_after_activate_inserted_outside_the_view_is_refused() {
+    let why = refusal("C.Sell.Activate();", "C.Sell.AssertEquals('');");
+    assert!(
+        why.contains("after Activate() inserted a new row outside its filters"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
+    // The part's OnValidate save is measured (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL); a save from its
+    // lookup is not, and the write it follows was refused before this rule, so the test keeps that answer.
+    let row = "N.\"No.\" := 'H2'; N.Insert();";
+    let (saved, flagged) = plain_create("COP Saved", "Saved", row, "C.Info.Saves.SetValue('N1'); C.Close();");
+    assert!(
+        flagged && matches!(saved, Outcome::Pass),
+        "flagged {flagged}, {saved:?}"
+    );
+    let step = "C.Info.Saves.SetValue('N1'); C.Info.Looks.SetValue('N2'); C.Info.Looks.Lookup();";
+    let (looked, _) = plain_create("COP Saved", "Saved", row, step);
+    let why = format!("{looked:?}");
+    assert!(
+        why.contains("a part line inserted while its host is a new record"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_field_of_a_factbox_part_with_the_started_values_is_not_editable() {
+    // corpus-pr3192:"RPM Create Part First Call"/FEDB, FEDE, LEDB, LEDE (No) and DEDB, DEDE (Yes).
+    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert();";
+    for (page, action, part, editable) in [
+        ("COP Content", "Both", "Lines", true),
+        ("COP Content", "Both", "Info", false),
+        ("COP List", "Listed", "Lines", false),
+    ] {
+        let step = format!("if C.{part}.\"No.\".Editable() <> {editable} then Error('editable');");
+        let (outcome, flagged) = plain_create(page, action, rows, &step);
+        assert!(
+            flagged && matches!(outcome, Outcome::Pass),
+            "{page} {part}: flagged {flagged}, {outcome:?}"
+        );
+    }
+}
