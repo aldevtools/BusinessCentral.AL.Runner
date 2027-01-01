@@ -849,6 +849,29 @@ fn a_codeunit_that_names_only_its_own_key_hides_no_other_sequence() {
     passes_by_second_run(&o, "Own");
 }
 
+/// A number sequence that only the second OnRun creates is there for the codeunit's own tests and gone for the later
+/// codeunits (probe app C12189S, the 28 series, minor 5: 'OSHELD-' of the codeunits E and F, read by G).
+#[test]
+fn a_sequence_only_the_second_run_creates_is_gone_for_later_codeunits() {
+    let on_run = format!(
+        "{TOGGLE} if Row.Get('R') then NumberSequence.Insert('SECOND') else begin Row.K := 'R'; Row.Insert(); end;"
+    );
+    let objects = "codeunit 50904 \"OS Reads Numbers\" { Subtype = Test;
+        [Test] procedure Gone() begin if NumberSequence.Exists('SECOND') then Error('there'); end; }";
+    for properties in [RUN, ""] {
+        let o = Case {
+            properties,
+            on_run: &on_run,
+            members: &reads("if not NumberSequence.Exists('SECOND') then Error('gone');"),
+            objects,
+            ..Default::default()
+        }
+        .run();
+        passes_by_second_run(&o, "WriterReads");
+        passes_by_second_run(&o, "Gone");
+    }
+}
+
 /// A test read a key of OnRun and left a number sequence: main's answer for the later codeunit (runner issue 12196).
 #[test]
 fn a_sequence_a_test_left_after_reading_a_key_of_on_run_is_not_served() {
