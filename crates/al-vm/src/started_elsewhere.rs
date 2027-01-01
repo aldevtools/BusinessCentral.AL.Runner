@@ -48,6 +48,8 @@ impl Session {
         if self.background_session || !plain_call || !declared {
             return refuse("a session in another company");
         }
+        // A declared company that AL code deleted and inserted again takes the session too: BC was measured on a company
+        // that existed, was deleted and inserted again by AL (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
         assume(Assumption::StartedSessionOtherCompany);
         let left = self.enter_company(&company);
         let started = self.start_background_session(codeunit, None, None);
