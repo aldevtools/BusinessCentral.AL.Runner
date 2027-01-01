@@ -25,9 +25,9 @@ pub(super) fn applies(r: &ast::Routine, ret: Option<&RtType>) -> bool {
     r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean))
 }
 
-/// `body` with the answer that starts as Yes; `ret` is the local of a named return value; `page_extension` for the trigger
-/// of a pageextension.
-pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>, page_extension: bool) -> Vec<S> {
+/// `body` with the answer that starts as Yes; `ret` is the local of a named return value; `extension` for the trigger of a
+/// pageextension or a reportextension.
+pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::Slot>, extension: bool) -> Vec<S> {
     let Some(ret) = ret else {
         body.push(S::Exit(Some(yes())));
         return body;
@@ -35,11 +35,11 @@ pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::S
     let ret = ir::Place::Local(ret);
     let mut by_ref = false;
     types::for_each_expr_post(&body, &mut |e| types::expr_refs(e, &mut |p| by_ref |= *p == ret));
-    if by_ref || page_extension {
+    if by_ref || extension {
         locals.push(ir::Slot::new("__given", RtType::Boolean));
         let given = ir::Place::Local(locals.len() - 1);
         body = mark_references(body, &ret, &given);
-        if page_extension {
+        if extension {
             body = refuse_assigned_false(body, &ret, &given);
         }
     }
@@ -47,9 +47,10 @@ pub(super) fn start(mut body: Vec<S>, ret: Option<usize>, locals: &mut Vec<ir::S
     body
 }
 
-/// A page extension's trigger without any `exit(value)` that ends with `ret` false after a `:=` gave it a value
-/// (`Result := false;`, `Result := true; Clear(Result);`) is refused. The close this answer refuses leaves a card open, and
-/// the runner does not ask the card's trigger again when its TestPage goes out of scope (al-runner issue 11902).
+/// An extension's trigger without any `exit(value)` that ends with `ret` false after a `:=` gave it a value
+/// (`Result := false;`, `Result := true; Clear(Result);`) is refused, under a page's extension and a request page's. The
+/// close this answer refuses leaves a card open, and the runner does not ask the card's trigger again when its TestPage goes
+/// out of scope (al-runner issue 11902).
 fn refuse_assigned_false(body: Vec<S>, ret: &ir::Place, given: &ir::Place) -> Vec<S> {
     let refusal = ir::Expr::Refused(
         "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),

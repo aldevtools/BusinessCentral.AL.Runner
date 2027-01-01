@@ -213,8 +213,49 @@ pageextension 61005 "QPE Base Named Ext" extends "QPE Base Named"
                 Ok := false;
             'varfalse':
                 State.SetFalse(Ok);
+            'clear':
+                begin
+                    Ok := true;
+                    Clear(Ok);
+                end;
+            'clearonly':
+                Clear(Ok);
         end;
     end;
+}
+
+report 61007 "QPE Report False"
+{
+    ProcessingOnly = true;
+
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(ChoiceCtl; Choice) { ApplicationArea = All; }
+            }
+        }
+
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        var
+            State: Codeunit "QPE State";
+        begin
+            State.Log('Q');
+            exit(false);
+        end;
+    }
+
+    trigger OnPreReport()
+    var
+        State: Codeunit "QPE State";
+    begin
+        State.Log('Pre');
+    end;
+
+    var
+        Choice: Text;
 }
 
 report 61006 "QPE Report"

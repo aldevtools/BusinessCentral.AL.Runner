@@ -102,9 +102,24 @@ pageextension 50416 "QCM Assigned Ext" extends "QCM Assigned" {
     begin
         Result := false;
     end; }
+report 50418 "QCM Report" { ProcessingOnly = true; }
+reportextension 50419 "QCM Report Ext" extends "QCM Report" {
+    requestpage {
+        trigger OnQueryClosePage(CloseAction: Action) Result: Boolean
+        begin
+            Result := false;
+        end; } }
 codeunit 50417 "M"
 {
     Subtype = Test;
+    [Test]
+    [HandlerFunctions('OkReport')]
+    procedure ReportExtensionAssignsFalse()
+    begin
+        Report.RunModal(Report::"QCM Report", true);
+    end;
+    [RequestPageHandler]
+    procedure OkReport(var R: TestRequestPage "QCM Report") begin R.OK().Invoke(); end;
     [Test]
     [HandlerFunctions('OkPlain')]
     procedure PlainExitDecides()
@@ -179,7 +194,7 @@ fn a_page_extension_that_ends_with_its_assigned_answer_false_is_refused() {
             name: name.into(),
         })
     };
-    for name in ["ClearedAfterAssignment", "ExtensionAssignsFalse"] {
+    for name in ["ClearedAfterAssignment", "ExtensionAssignsFalse", "ReportExtensionAssignsFalse"] {
         let got = outcome(name);
         assert!(
             matches!(&got, Outcome::NotRun(why) if why.contains("named return value set to false")),

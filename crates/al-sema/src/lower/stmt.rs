@@ -211,8 +211,8 @@ impl Lowerer<'_> {
         }
         locals.append(&mut self.hidden_locals);
         if query_close_answer::applies(r, ret.as_ref()) {
-            let page_extension = self.ws.objects[self.oi].kind == ObjKind::PageExtension;
-            body = query_close_answer::start(body, ret_local, &mut locals, page_extension);
+            let extension = matches!(self.ws.objects[self.oi].kind, ObjKind::PageExtension | ObjKind::ReportExtension);
+            body = query_close_answer::start(body, ret_local, &mut locals, extension);
         }
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.

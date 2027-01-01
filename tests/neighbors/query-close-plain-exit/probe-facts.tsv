@@ -26,4 +26,6 @@ host	request page without a source table	corpus-pr3186:"QCXTests"/Plain_OnlyExit
 page type	Card	corpus-pr3186:"QCXTests"/Card_OnlyExit
 page type	other page types	NOT MEASURED the corpus cells use a Card; the reporter's repro of issue 12341 uses ListPlus
 request page owner	report	corpus-pr3186:"QCXTests"/Plain_OnlyExit
-request page owner	XmlPort	NOT MEASURED the probe has no XmlPort
+request page owner	XmlPort	NOT MEASURED not reachable in a test: the probe could not open the request page of an XmlPort
+report start	Report.RunModal(Id)	corpus-pr3186:"QCXTests"/Plain_ExitFalse
+request page extension	none	corpus-pr3186:"QCXTests"/Plain_ExitFalse

@@ -156,6 +156,36 @@ codeunit 61090 "QPE Tests"
         Check('Q;C;');
     end;
 
+    [Test]
+    procedure ExtensionNamed_ClearedAfterAssignment()
+    begin
+        BaseNamed('clear', 'X;');
+    end;
+
+    [Test]
+    procedure ExtensionNamed_ClearedOnly()
+    begin
+        BaseNamed('clearonly', 'X;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestFalseOK')]
+    procedure RequestPage_False_RunModalId()
+    begin
+        State.Start('', '');
+        Report.RunModal(Report::"QPE Report False");
+        Check('Q;Q;Pre;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestFalseOK')]
+    procedure RequestPage_False_RunModalWindow()
+    begin
+        State.Start('', '');
+        Report.RunModal(Report::"QPE Report False", true);
+        Check('Q;Q;Pre;');
+    end;
+
     local procedure Unnamed(Form: Text; Expected: Text)
     var
         P: TestPage "QPE Unnamed";
@@ -224,5 +254,11 @@ codeunit 61090 "QPE Tests"
     procedure RequestCancel(var R: TestRequestPage "QPE Report")
     begin
         R.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure RequestFalseOK(var R: TestRequestPage "QPE Report False")
+    begin
+        R.OK().Invoke();
     end;
 }
