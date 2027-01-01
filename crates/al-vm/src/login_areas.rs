@@ -36,6 +36,22 @@ impl Session {
         });
     }
 
+    /// Runs `step`, the login code that makes the list. The empty text it reads is no wrong value: no list exists yet.
+    pub fn make_login_areas<T>(&mut self, step: impl FnOnce(&mut Self) -> T) -> T {
+        self.started_open.making_areas = true;
+        let made = step(self);
+        self.started_open.making_areas = false;
+        made
+    }
+
+    /// `ApplicationArea()` would answer the empty text where BC answers the list the login set
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST, issue 12841).
+    pub(crate) fn lacks_login_areas(&self) -> bool {
+        self.application_areas.is_empty()
+            && !self.started_open.making_areas
+            && (self.login_areas.is_none() || self.areas_set_at_open())
+    }
+
     /// A company-open subscriber of this session set the areas ([`Session::set_areas`]). BC gives its value to the tests too
     /// (issue 12938); until that is served the login's list stays out, and OnRun and the tests read what every other run gives.
     pub fn areas_set_at_open(&self) -> bool {

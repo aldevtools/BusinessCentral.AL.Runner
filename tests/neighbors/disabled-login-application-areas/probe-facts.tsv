@@ -23,3 +23,6 @@ areas while the page opens	login list	corpus-pr3225:"LT LAA Page Tests"/LoginLis
 areas while the page opens	same list set by the test	corpus-pr3225:"LT LAA Page Tests"/ListSetByTheTest_PageWithoutArea
 areas while the page opens	empty	corpus-pr3225:"LT LAA Page Tests"/EmptyAreas_PageWithoutArea
 areas while the page opens	#Basic set by the test	corpus-pr3225:"LT LAA Page Tests"/BasicSetByTheTest_PageWithAreaAll
+areas a company-open subscriber set	none	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+areas a company-open subscriber set	#Suite in OnAfterLogin	NOT MEASURED in the corpus, standalone app only (issue 12938); BC gave #Suite in OnRun and in every test
+areas a company-open subscriber set	#Suite in OnCompanyOpenCompleted	NOT MEASURED in the corpus, standalone app only (issue 12938); BC gave #Suite in OnRun and in every test

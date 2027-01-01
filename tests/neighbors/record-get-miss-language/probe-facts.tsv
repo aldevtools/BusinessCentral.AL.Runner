@@ -12,3 +12,4 @@ argument	key value	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 place of GlobalLanguage(n)	running call	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 place of GlobalLanguage(n)	session start	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN
 place of GlobalLanguage(n)	company open	corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_RUN
+language while a subscriber opens the company	1033	corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_LOGIN
