@@ -109,6 +109,9 @@ impl Session {
         with_parameters: bool,
         call: RefCall,
     ) -> Result<Option<Value>, Signal> {
+        if record_ref.is_some() {
+            self.note_run_record(inst, record_ref.filter(|_| call == RefCall::StaticExecute));
+        }
         match record_ref {
             None => Ok(None),
             Some(rr) if with_parameters => self.record_ref_with_parameters(schema, rr, call),

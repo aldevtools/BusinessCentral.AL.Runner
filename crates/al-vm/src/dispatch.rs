@@ -415,7 +415,19 @@ impl Session {
                 .map(|(_, i)| i.clone())
                 .collect()
         };
-        for (s, inst) in targets {
+        // The printer events of a run ask for their subscribers again after each one (`report_placeholder/bound_during.rs`).
+        let mut live = self.live_raise(object, event);
+        let mut waiting = std::collections::VecDeque::from(targets);
+        loop {
+            if let Some(live) = &mut live {
+                self.live_targets(live, &mut waiting, (object, event, element))?;
+            }
+            let Some((s, inst)) = waiting.pop_front() else {
+                break;
+            };
+            if let Some(live) = &mut live {
+                live.note_called((s.clone(), inst.clone()));
+            }
             // A manual instance unbound since the raise began. One that unbound itself in an earlier method of this raise
             // is not called again (events/ProbeEventSubscriberOrder.al:253
             // ManualSubscriber_UnbindsItselfInFirstMethod_SecondMethodInSameRaise); one another subscriber unbound is not pinned.
@@ -642,7 +654,7 @@ impl Session {
     /// The subscribers an event reaches right now, each with the instance it
     /// runs on: static subscribers always, manual ones once per bound instance.
     /// `element` filters field events by field name.
-    fn event_targets(
+    pub(crate) fn event_targets(
         &mut self,
         object: usize,
         event: &str,

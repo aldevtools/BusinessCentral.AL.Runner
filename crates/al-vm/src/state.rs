@@ -1101,6 +1101,8 @@ pub(crate) struct ReportState {
     pub(crate) report_started: Vec<(std::rc::Weak<RefCell<Instance>>, crate::reports::running::Started)>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
+    /// The record of the run about to start, and its report instance (`report_placeholder::RunRecord`).
+    pub(crate) run_record: Option<(std::rc::Weak<RefCell<Instance>>, crate::report_placeholder::RunRecord)>,
     /// Report variables whose `UseRequestPage(false)`, as their first use, ran an OnInitReport that quit: their next Run or
     /// RunModal runs nothing (`reports/quit_in_init.rs`).
     pub(crate) report_quit_deferred: Vec<std::rc::Weak<RefCell<Instance>>>,

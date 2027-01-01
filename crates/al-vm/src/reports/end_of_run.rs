@@ -20,6 +20,9 @@ impl Session {
         self.note_report_management_state(schema)?;
         self.hand_over_document(run, schema, since)?;
         self.note_report_management_state(schema)?;
+        if let Some(empty) = self.empty_run_error(run, schema)? {
+            return Err(empty);
+        }
         // A raise still to come calls whoever is bound then, so it leaves nobody out.
         let late = run.dataset && self.report.dataset.as_ref().is_some_and(Dataset::raises_after_run);
         self.save_items_done(run);

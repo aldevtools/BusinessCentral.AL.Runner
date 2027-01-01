@@ -1,0 +1,48 @@
+# test	entry
+PL Refused Tests::OneListenerWithAParameter_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
+PL Refused Tests::QuitBesideADownloadSubscriber_Refused	REFUSED a run of report "PL Quit In Row" with a subscriber to ondocumentdownload
+PL Tests::AllFour_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL Tests::BoundDuringTheForward	ASSUMED report-run-without-output
+PL Tests::Download_BeforeOnPostReport	ASSUMED report-run-without-output
+PL Tests::Download_WithoutARow_Error	ASSUMED report-run-without-output
+PL Tests::ForwardDownload	ASSUMED report-run-without-output
+PL Tests::Strategy_BeforeOnPreReport	ASSUMED report-run-without-output
+PL Tests::StrategyInARunWithARecord	ASSUMED report-run-without-output
+PL File Tests::FileNameBesideATraySubscriber	ASSUMED report-run-without-output
+PL File Tests::FileNameArguments	ASSUMED report-run-without-output
+PL File Tests::DefaultPage_Run_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL File Tests::DefaultPage_Variable_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL File Tests::DefaultPage_WithoutARow_Error	ASSUMED report-run-without-output
+PL File Tests::DefaultPage_ForwardFileName	ASSUMED report-run-without-output
+PL File Tests::AddedPrinter_RunGoesOn	ASSUMED report-run-without-output
+PL File Tests::Word_Run_SetsUpPrinters	ASSUMED report-run-without-output
+PL File Tests::Word_Execute_SetsUpNoPrinters	ASSUMED report-run-without-output
+PL File Tests::Word_Execute_WithoutARow_Error	ASSUMED report-run-without-output
+PL File Tests::SetupTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PL File Tests::BoundDuringTheFileName	ASSUMED report-run-without-output
+PL File Tests::FileNameBeforeAQuit	ASSUMED report-run-without-output
+PL Refused Tests::FileNamePayloadRead_Refused	REFUSED the ObjectPayload of GetFilename is not pinned
+PL Caption Tests::RunWithARecord_Called	ASSUMED report-run-without-output
+PL Main Tests::FileNameArgumentsOfACaptionedReport	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_WithoutASubscriber_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_WithoutARow_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionMlInALanguageItDoesNotHave_Enu	ASSUMED report-run-without-output
+PL Caption Tests::CaptionMlUnderALanguageTheReportSet_ThatLanguage	ASSUMED report-run-without-output
+PL Caption Tests::RunModalWithARecord_TheRecord	ASSUMED report-run-without-output
+PL Caption Tests::TemporaryRecord_StaysTemporary	ASSUMED report-run-without-output
+PL Caption Tests::ExecuteWithARecordRef_TheRecord	ASSUMED report-run-without-output
+PL Caption Tests::RecordOfAReportWithTwoDataItems_TheRecord	ASSUMED report-run-without-output
+PL Company Tests::DuplicateOfOther_Other	ASSUMED report-run-without-output
+PL Company Tests::ExecuteRecordAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::GetTableAfterChangeCompanyToOwn_Own	ASSUMED report-run-without-output
+PL Company Tests::GetTableAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::OpenOnOther_Other	ASSUMED report-run-without-output
+PL Company Tests::OpenOnOwnName_Own	ASSUMED report-run-without-output
+PL Company Tests::RunAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::RunModalAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::SetTableFromOther_OwnWithTheValues	ASSUMED report-run-without-output
+PL Company Tests::TemporaryAfterChangeCompany_NotCalled	ASSUMED report-run-without-output
+PL Company Tests::VariantOfOther_Other	ASSUMED report-run-without-output
+PL Caption Tests::RecordAfterChangeCompanyToOwn_ReaderBoundDuringTheName_Called	ASSUMED report-run-without-output
+PL Caption Tests::RecordAfterChangeCompanyToOwn_TheRecord	ASSUMED report-run-without-output
