@@ -827,8 +827,10 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
             let shape = format!("{variable} {earlier} [{earlier_onrun}] [{onrun}]: {o:?}");
             assert_ne!(outcome(&o, "StopsEarly"), &Outcome::Pass, "{shape}");
             assert_ne!(outcome(&o, "AsksTheSetup"), &Outcome::Pass, "{shape}");
+            // An asking codeunit that stopped before its tests keeps its full reach, as on main.
+            let counts = known && onrun.is_empty();
             for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
-                assert_eq!(outcome(&o, test) == &Outcome::Pass, known, "{test}: {shape}");
+                assert_eq!(outcome(&o, test) == &Outcome::Pass, counts, "{test}: {shape}");
             }
             // What a codeunit that stopped before its tests can write is in the carry (`not_run_link.rs`), what a partial one
             // can write without naming it is not, nor what a write through a RecordRef can reach (main's answer too).
