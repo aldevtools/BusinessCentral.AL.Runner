@@ -1,0 +1,49 @@
+# axis	value	cell
+result of the TryFunction	used	corpus-pr3226:"TAE Unset Interface Tests"/Returned_IsFalseWithText
+result of the TryFunction	dropped	corpus-pr3226:"TAE Unset Interface Tests"/Statement_Raises
+callee is a TryFunction	yes	corpus-pr3226:"TAE Later Argument Tests"/Later_TryStatement
+callee is a TryFunction	no	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+nested in the arguments of another used TryFunction	no	corpus-pr3226:"TAE Unset Interface Tests"/Returned_IsFalseWithText
+nested in the arguments of another used TryFunction	yes	NOT MEASURED BC on Linux crashes the test
+source of the error in the argument	unset interface	corpus-pr3226:"TAE Unset Interface Tests"/Local_IgnoringBody
+source of the error in the argument	arithmetic written in the argument	corpus-pr3226:"TAE Argument Error Tests"/Argument_DivisionByZero
+source of the error in the argument	builtin or conversion	corpus-pr3226:"TAE Argument Error Tests"/ArrayIndex
+place of the use	argument	corpus-pr3226:"TAE Unset Interface Tests"/Local_IgnoringBody
+place of the use	receiver, a method that returns the codeunit	corpus-pr3226:"TAE Receiver Tests"/Receiver_CallOnUnset
+place of the use	receiver, an array index	corpus-pr3226:"TAE Receiver Tests"/Receiver_IndexFromUnset
+place of the use	receiver, an argument of a procedure	corpus-pr3226:"TAE Receiver Tests"/Receiver_ProcedureTakesUnset
+place of the use	receiver and argument	corpus-pr3226:"TAE Receiver Tests"/Receiver_AndArgumentUnset
+use of the interface	read	corpus-pr3226:"TAE Unset Interface Tests"/Local_IgnoringBody
+use of the interface	call on it	corpus-pr3226:"TAE Unset Interface Tests"/Deeper_CallOnUnset
+use of the interface	List.Contains, unset or assigned	corpus-pr3226:"TAE Receiver Tests"/Search_Contains
+use of the interface	List.IndexOf, unset or assigned	corpus-pr3226:"TAE Receiver Tests"/Search_IndexOf
+use of the interface	List.LastIndexOf, unset or assigned	corpus-pr3226:"TAE Receiver Tests"/Search_LastIndexOf
+use of the interface	List.Remove, unset or assigned	corpus-pr3226:"TAE Receiver Tests"/Search_Remove
+object that holds the TryFunction	codeunit	corpus-pr3226:"TAE Unset Interface Tests"/OtherCodeunit
+object that holds the TryFunction	table	corpus-pr3226:"TAE Object Kind Tests"/Table_Called
+object that holds the TryFunction	page	corpus-pr3226:"TAE Object Kind Tests"/Page_Called
+object that holds the TryFunction	report	corpus-pr3226:"TAE Object Kind Tests"/Report_Called
+object that holds the TryFunction	query	corpus-pr3226:"TAE Object Kind Tests"/Query_Called
+object that holds the TryFunction	xmlport	corpus-pr3226:"TAE Object Kind Tests"/XmlPort_Called
+argument source	variable	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+argument source	array element	corpus-pr3226:"TAE Later Argument Tests"/Later_TryArrayElement
+argument source	procedure result	corpus-pr3226:"TAE Later Argument Tests"/Later_TryFunctionResult
+argument source	result of a method called through an interface	corpus-pr3226:"TAE Object Kind Tests"/Method_ResultUnsetLater
+argument source	dictionary value	NOT MEASURED late read of it
+argument source interface	the parameter's own	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+argument source interface	one that extends it	NOT MEASURED late read of it
+parameter type	interface	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+parameter type	Variant	corpus-pr3226:"TAE Later Argument Tests"/Later_PlainVariant
+parameter passing	by value	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+parameter passing	var	corpus-pr3226:"TAE Unset Interface Tests"/ByVar_UsingBody
+callee object kind	codeunit	corpus-pr3226:"TAE Later Argument Tests"/Later_PlainOtherCodeunit
+callee object kind	table	NOT MEASURED late read of a table procedure
+caller object kind	codeunit	corpus-pr3226:"TAE Later Argument Tests"/Later_Plain
+later argument	raises	corpus-pr3226:"TAE Later Argument Tests"/Later_TryRaises
+later argument	divides by zero	corpus-pr3226:"TAE Later Argument Tests"/Later_TryDividesByZero
+later argument	sets the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TrySetsTheVariable
+later argument	clears the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TryClearsTheVariable
+object that holds the TryFunction	table extension	corpus-pr3226:"TAE Extension Kind Tests"/TableExtension_Called
+object that holds the TryFunction	page extension	corpus-pr3226:"TAE Extension Kind Tests"/PageExtension_Called
+object that holds the TryFunction	report extension	corpus-pr3226:"TAE Extension Kind Tests"/ReportExtension_Called
+use of the interface	search of a codeunit in a List of codeunits	corpus-pr3226:"TAE Codeunit Search Tests"/Remove_Empty_Argument
