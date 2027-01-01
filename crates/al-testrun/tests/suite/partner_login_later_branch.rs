@@ -17,12 +17,18 @@ fn run(login: &str, test: &str) -> CorpusRuntime {
 /// [`run`] with the further test app objects `objects`. Any install codeunit runs the partner's login in its install
 /// session first, which takes the first branch of [`by_flag`] there.
 fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
+    run_apps("", objects, login, test)
+}
+
+/// [`run_with`] with the further partner app objects `more`.
+fn run_apps(more: &str, objects: &str, login: &str, test: &str) -> CorpusRuntime {
     let partner = format!(
-        "table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
+        "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
             [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnProbe', '', false, false)]
             local procedure P(var Hits: Text) begin Hits += 'x'; end; }}
         codeunit 60900 Pub {{ procedure Raise() Hits: Text begin OnProbe(Hits); end;
+            procedure Stage() T: Text begin if IsolatedStorage.Get('Stage', T) then; end;
             [IntegrationEvent(false, false)] local procedure OnProbe(var Hits: Text) begin end; }}
         codeunit 60902 Holder {{ SingleInstance = true; var Sub: Codeunit Sub;
             procedure Bind() begin BindSubscription(Sub); end; }}
@@ -398,22 +404,61 @@ fn a_login_that_meets_an_app_installed_later() {
             &stage("Evaluate(Kind, 'Added')"),
         ),
         (
-            "codeunit 60950 Inst { Subtype = Install;
-                trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'SETUP'; R.Insert(); end; }",
-            &stage("R.Get('SETUP')"),
-        ),
-        (
-            "codeunit 60950 Inst { Subtype = Install;
-                trigger OnInstallAppPerCompany() var Ref: RecordRef; begin Ref.Open(60900); Ref.Field(1).Value('SETUP'); Ref.Insert(); end; }",
-            &stage("R.Get('SETUP')"),
-        ),
-        (
             "table 60950 Late { fields { field(1; K; Code[10]) { } } }",
             &stage("Evaluate(Id, 'Late: A')"),
         ),
     ];
     let ran = that_ran(&shapes);
     assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
+}
+
+// The per-database install code of the app under test runs before any login of its install session, so the test session's
+// login finds the row, and the login at the publish of the partner app did not (review round 7).
+#[test]
+fn a_login_that_finds_what_per_database_install_code_of_a_later_app_writes() {
+    let shared = "table 60956 Shared { DataPerCompany = false; fields { field(1; K; Code[10]) { } } }";
+    let once = "if not IsolatedStorage.Contains('Stage') then if Codeunit.Run(Codeunit::SharedHas) then
+        IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let partner = format!(
+        "{shared} codeunit 60957 SharedHas {{ trigger OnRun() var S: Record Shared; begin S.Get('SETUP'); end; }}"
+    );
+    let late = "codeunit 60950 Inst { Subtype = Install;
+            trigger OnInstallAppPerDatabase() begin Codeunit.Run(Codeunit::Makes); end; }
+        codeunit 60958 Makes { trigger OnRun() var S: Record Shared; begin S.K := 'SETUP'; S.Insert(); end; }";
+    assert_not_run(&run_apps(&partner, late, once, ""));
+}
+
+// A login that stores its answer anew each time: the test session's finds the row of the later app's install code, so what
+// the logins before it stored is gone.
+#[test]
+fn a_login_that_stores_anew_what_install_code_of_a_later_app_writes_runs() {
+    let login =
+        "if R.Get('SETUP') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let test = "T := Pub.Stage(); if T <> 'ready' then Error(T);";
+    for write in [
+        "var R: Record Row; begin R.K := 'SETUP'; R.Insert(); end;",
+        "var Ref: RecordRef; begin Ref.Open(60900); Ref.Field(1).Value('SETUP'); Ref.Insert(); end;",
+    ] {
+        let late = format!("codeunit 60950 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() {write} }}");
+        assert_passes(&run_with(&late, login, test));
+    }
+}
+
+// A filter text names a value of an enum, so a login before the app that adds the value was there finds none (review
+// round 7). A filter on a field of another type cannot tell.
+#[test]
+fn a_login_that_filters_on_an_enum_value_of_a_later_app() {
+    let partner = "table 60956 Kinds { fields { field(1; K; Code[10]) { } field(2; Kind; Enum Kind) { } } }
+        codeunit 60957 HasValue { trigger OnRun() var Kinds: Record Kinds; begin Kinds.SetFilter(Kind, 'Added'); end; }
+        codeunit 60958 HasKey { trigger OnRun() var Kinds: Record Kinds; begin Kinds.SetFilter(K, 'Added'); end; }";
+    let late = "enumextension 60950 Late extends Kind { value(60950; Added) { } }";
+    let login = |asks: &str| {
+        format!(
+            "if Codeunit.Run(Codeunit::{asks}) then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');"
+        )
+    };
+    assert_passes(&run_apps(partner, late, &login("HasKey"), ""));
+    assert_not_run(&run_apps(partner, late, &login("HasValue"), ""));
 }
 
 // What the app under test adds and no login meets changes nothing.

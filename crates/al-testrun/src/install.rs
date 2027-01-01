@@ -85,7 +85,7 @@ impl AppInstall {
     }
 }
 
-pub(crate) fn is_install(o: &al_ir::ObjectHead) -> bool {
+fn is_install(o: &al_ir::ObjectHead) -> bool {
     o.is_kind(al_ir::ObjKind::Codeunit)
         && o.properties
             .iter()
@@ -668,6 +668,7 @@ pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
     order: MethodOrder,
+    at_point: &mut crate::install_orders::AtPoint,
 ) -> Vec<al_vm::SkippedInstall> {
     let engine = session.engine.clone();
     ensure_facts(&engine, lowered, order);
@@ -705,7 +706,7 @@ pub(crate) fn run_apps_under_test(
             .map(|a| a.app as u32)
             .collect(),
     };
-    crate::install_orders::install_partner_apps(session, &group, &mut inst);
+    crate::install_orders::install_partner_apps(session, &group, &mut inst, at_point);
     session.set_install_session_id(None);
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();

@@ -5,10 +5,10 @@
 //!
 //! A login does what its code does with the data it finds and with its own session (id, time, client, Guids). So the data
 //! is settled where a login leaves the same after another login as without it. The logins of two other sessions, [`FIRST`]
-//! and [`SECOND`], and of the test session run aside on the data from before the test session's login ([`Before`]):
-//! - SECOND after FIRST leaves what SECOND leaves alone, and the test session after both leaves what its own login left.
-//! - Then each login takes back what the one before it did, so by induction any number of logins before the test session
-//!   leaves what its own login left. No number is measured or assumed.
+//! and [`SECOND`], and of the test session run aside, on a replay of the install run (`login_points.rs`):
+//! - After each partner app, SECOND after FIRST leaves what SECOND leaves alone. Then each login takes back what the one
+//!   before it did, so by induction any number of logins there leaves that data. No number is measured or assumed.
+//! - The test session's login after all of them leaves what its own login left without them.
 //!
 //! Compared is the whole data ([`Data`]), whoever wrote it: every row of every table with its system fields, the
 //! AutoIncrement counters, the number sequences and isolated storage. The two logins compared are of the same session, so
@@ -30,8 +30,8 @@
 //! tasks, the encryption key, the media store, a DotNet member, ...) is not settled either: that state is neither compared
 //! nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
 //!
-//! Nor is a login that met anything of an app installed after its own, which an earlier login did not find
-//! (`login_later_apps.rs`).
+//! Nor is a login that met an object or a declaration of an app installed after its own, which an earlier login did not
+//! find (`login_later_apps.rs`).
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
 //! here meets; rows that an Extension Triggers subscriber of a later app wrote at its install; code that computes the id of
@@ -52,7 +52,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// A login of another session before the test session's, without a client, as one that installs an app (al-vm
 /// `Session::set_install_without_client`).
-struct OtherLogin {
+pub(super) struct OtherLogin {
     session_id: i32,
     /// How long before the test session, in milliseconds.
     earlier_ms: i64,
@@ -62,12 +62,12 @@ struct OtherLogin {
 /// A day before [`SECOND`], which is of the test session's day: a login may count the logins of one day, or the days. The
 /// ids are far from those of install sessions (al-vm `install_session.rs`) and of the session runner 130450 runs its
 /// codeunits in.
-const FIRST: OtherLogin = OtherLogin {
+pub(super) const FIRST: OtherLogin = OtherLogin {
     session_id: 900_001_000,
     earlier_ms: 86_400_000,
     guid_seed: 900_001,
 };
-const SECOND: OtherLogin = OtherLogin {
+pub(super) const SECOND: OtherLogin = OtherLogin {
     session_id: 900_002_000,
     earlier_ms: 1_000,
     guid_seed: 900_002,
@@ -90,9 +90,19 @@ pub(super) struct LoginAs {
     other: Option<&'static OtherLogin>,
     /// Where the time of the test session stands before its login.
     at: TimeAt,
+    /// The apps not installed yet where the login runs (`login_points.rs`).
+    hidden: Option<std::collections::BTreeSet<u32>>,
 }
 
 impl LoginAs {
+    pub(super) fn new(
+        other: Option<&'static OtherLogin>,
+        at: TimeAt,
+        hidden: Option<std::collections::BTreeSet<u32>>,
+    ) -> Self {
+        LoginAs { other, at, hidden }
+    }
+
     /// `own`, the codeunit's own login session: another session has its own id ([`LoginAs::host`]).
     pub(super) fn own(&self, own: Option<al_vm::OwnLogin>) -> Option<al_vm::OwnLogin> {
         own.filter(|_| self.other.is_none())
@@ -118,6 +128,7 @@ impl LoginAs {
     /// Before the login of `session`, which has its data: the data of a login before it holds later stamps and Guid draws,
     /// which would move the clock and the Guids on.
     pub(super) fn begin(&self, session: &mut Session) {
+        session.set_apps_not_installed(self.hidden.clone());
         session.set_install_without_client(self.other.is_some());
         session.set_time(self.at, self.other.map_or(0, |other| other.earlier_ms));
     }
@@ -141,7 +152,7 @@ pub(super) struct Key {
 }
 
 /// What a login leaves: its session state, and the whole data.
-struct Data {
+pub(super) struct Data {
     /// Also the number sequences and isolated storage.
     stamp: LeftStamp,
     /// Every table that holds a row, by all its fields.
@@ -153,7 +164,7 @@ struct Data {
 
 impl Data {
     /// `None`: a row has no form to compare.
-    fn of(session: &mut Session) -> Option<Data> {
+    pub(super) fn of(session: &mut Session) -> Option<Data> {
         let engine = session.engine.clone();
         let store = session.store_mut();
         Some(Data {
@@ -166,7 +177,7 @@ impl Data {
 
     /// Whether the data is the same as `other`, which the logins `extra` ran before, the session state apart. A key named by
     /// the session id of one of these is no difference (module header).
-    fn same(&self, other: &Data, extra: &[&OtherLogin]) -> bool {
+    pub(super) fn same(&self, other: &Data, extra: &[&OtherLogin]) -> bool {
         let named = |key: &&str| extra.iter().any(|login| holds_number(key, login.session_id));
         let keys = self.stamp.isolated_storage_added(&other.stamp);
         keys.is_some_and(|added| added.iter().all(named))
@@ -184,12 +195,13 @@ fn holds_number(text: &str, number: i32) -> bool {
 }
 
 /// The logins that ran aside.
-struct Others {
-    /// What the test session's leaves after the other two; `None`: the second of these leaves otherwise after the first.
-    last: Option<Data>,
-    hits: HitBits,
+pub(super) struct Others {
+    /// What the test session's leaves after the others; `None`: at a point the second of these leaves otherwise after the
+    /// first.
+    pub(super) last: Option<Data>,
+    pub(super) hits: HitBits,
     /// The resource texts each of these logins read.
-    read: Vec<TextsRead>,
+    pub(super) read: Vec<TextsRead>,
 }
 
 /// What the other logins of a run left, so that the codeunits that start alike run them once. `None`: they did not end,
@@ -228,7 +240,7 @@ pub(super) enum Before {
     /// No partner app subscribes to the login.
     NoPartner,
     /// What the install left: no login of a test session ran on it.
-    Installed(Box<(Baseline, TimeAt, Option<Key>)>),
+    Installed(Box<(TimeAt, Option<Key>)>),
     /// What an earlier codeunit left, its login's writes among it: what was there before that login is not kept.
     AfterACodeunit,
 }
@@ -241,8 +253,7 @@ impl Before {
         } else if session.starts_from_what_a_codeunit_left() || session.login_held().is_some() {
             Before::AfterACodeunit
         } else {
-            let (key, at) = (key(session), session.time_stands_at());
-            Before::Installed(Box::new((session.capture_baseline(), at, key)))
+            Before::Installed(Box::new((session.time_stands_at(), key(session))))
         }
     }
 
@@ -255,6 +266,7 @@ impl Before {
         lowered: &Lowered,
         session: &mut Session,
         kept: &RunLogins,
+        replay: &super::login_points::Replay,
         login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
     ) -> Result<HitBits, NotOpened> {
         if !crate::partner_login::login_storage_unsettled(lowered, session) {
@@ -268,11 +280,11 @@ impl Before {
         let Before::Installed(installed) = self else {
             return Err(not_run());
         };
-        let (installed, at, key) = *installed;
+        let (at, key) = *installed;
         if not_compared(lowered, session) {
             return Err(not_run());
         }
-        let run = || run_others(lowered, &installed, at, &login);
+        let run = || super::login_points::run_others(lowered, at, replay, &login);
         let others = match key {
             Some(key) => kept.get(key, &session.engine.clone(), run),
             None => run().map(|(others, _)| Arc::new(others)),
@@ -302,38 +314,8 @@ impl Before {
 
 /// Whether the login of `session`, which just ran, met what the comparison cannot show: state that is not compared, or an
 /// app installed later.
-fn not_compared(lowered: &Lowered, session: &Session) -> bool {
+pub(super) fn not_compared(lowered: &Lowered, session: &Session) -> bool {
     session.login_touched_other() || super::login_later_apps::meets(lowered, session)
-}
-
-/// Runs [`SECOND`] on `installed` and after [`FIRST`], and the test session's login after both where the two leave the
-/// same; also whether another codeunit may take what they left. `None`: one did not end.
-fn run_others(
-    lowered: &Lowered,
-    installed: &Baseline,
-    at: TimeAt,
-    login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
-) -> Option<(Others, bool)> {
-    let (mut read, mut shared) = (Vec::new(), true);
-    let mut run = |data: &Baseline, other| {
-        let (session, _) = login(data, &LoginAs { other, at })?;
-        if not_compared(lowered, &session) {
-            return None;
-        }
-        read.push(TextsRead::now(session.resource_reads(), &session.engine));
-        shared &= !session.test_object_was_read();
-        Some(session)
-    };
-    let alone = Data::of(&mut run(installed, Some(&SECOND))?)?;
-    let first = run(installed, Some(&FIRST))?.capture_baseline();
-    let mut second = run(&first, Some(&SECOND))?;
-    let last = if alone.same(&Data::of(&mut second)?, &[&FIRST]) {
-        Some(Data::of(&mut run(&second.capture_baseline(), None)?)?)
-    } else {
-        None
-    };
-    let hits = al_builtins::assumptions::hit_bits();
-    Some((Others { last, hits, read }, shared))
 }
 
 #[cfg(test)]

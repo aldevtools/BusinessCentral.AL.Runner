@@ -1432,6 +1432,7 @@ mod login_image_tests;
 mod login_later_apps;
 #[cfg(test)]
 mod login_memo_tests;
+mod login_points;
 #[cfg(test)]
 mod login_reads_tests;
 #[cfg(test)]

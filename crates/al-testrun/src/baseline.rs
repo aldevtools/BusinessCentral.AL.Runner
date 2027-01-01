@@ -240,6 +240,22 @@ pub fn run_traced_halting(
     clock: crate::host::RunClock,
     halt: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> Option<BaselineRun> {
+    run_with_points(engine, lowered, trace, company, perturb, clock, halt, None)
+}
+
+/// [`run_traced_halting`]; with `at_point`, the replay of it aside that has logins after each partner app
+/// (`runtime/login_points.rs`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_with_points(
+    engine: &Arc<Engine>,
+    lowered: &Lowered,
+    trace: bool,
+    company: Option<&CompanyData>,
+    perturb: &crate::stability::Perturb,
+    clock: crate::host::RunClock,
+    halt: Option<Arc<std::sync::atomic::AtomicBool>>,
+    mut at_point: crate::install_orders::AtPoint,
+) -> Option<BaselineRun> {
     let objs = &lowered.program.objects;
     // (object, routine, keep what it wrote when it stops early, no company chosen)
     //
@@ -345,7 +361,7 @@ pub fn run_traced_halting(
     // Where the apps installed after the company is built begin.
     let late_from = late_apps.as_ref().map(|_| roots.len());
     roots.extend(late_roots);
-    if roots.is_empty() && company_missing.is_none() {
+    if roots.is_empty() && company_missing.is_none() && at_point.is_none() {
         return None;
     }
 
@@ -421,8 +437,11 @@ pub fn run_traced_halting(
         install_app: None,
     };
     let mut k = 0;
-    while k < roots.len() {
-        if k == partner_from && partner_from < early_installs {
+    // A replay has points at partner apps without install code too.
+    let mut partner_due = partner_from < early_installs || (at_point.is_some() && !partner_group.is_empty());
+    while k < roots.len() || (partner_due && k == partner_from) {
+        if k == partner_from && partner_due {
+            partner_due = false;
             let group = crate::install_orders::PartnerGroup {
                 view: &view,
                 group: partner_group.clone(),
@@ -434,7 +453,7 @@ pub fn run_traced_halting(
                 from: partner_from,
                 to: early_installs,
             };
-            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst);
+            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst, &mut at_point);
             k = early_installs;
             continue;
         }
@@ -462,6 +481,9 @@ pub fn run_traced_halting(
                 view.apply(&mut session, app, &late_group, &under_test);
             }
             st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
+            if let (Some(at_point), true) = (&mut at_point, is_late_root) {
+                at_point(&mut session);
+            }
             k = end;
             continue;
         }
@@ -488,8 +510,13 @@ pub fn run_traced_halting(
     }
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
-    let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
-    let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
+    let workspace_installs =
+        crate::install::run_apps_under_test(lowered, &mut session, perturb.install_order, &mut at_point);
+    // The engine keeps the first marks it is given: a replay, which nothing of the run may see, gives none.
+    let company_triggers_marks = match at_point {
+        Some(_) => None,
+        None => crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order),
+    };
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
     // apps under test's install code included). Those of an assumed table are on the tables each routine wrote already
     // (`Session::mark_tables_written_by`).

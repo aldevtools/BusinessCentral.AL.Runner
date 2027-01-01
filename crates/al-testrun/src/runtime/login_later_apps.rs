@@ -1,7 +1,7 @@
 //! Whether a login met an app that is installed after the app whose login subscriber it runs (al-runner issue 12677,
 //! assumption `partner-login-isolated-storage`). BC logs in at the publish of that app, before the later apps are there; the
-//! logins that run aside (`login_settled.rs`) find them all, so they agree with each other and not with BC. Such a login is
-//! not settled: the codeunit is not run (main's answer).
+//! logins that run aside (`login_points.rs`) have the program of the whole run, in which the later apps' objects and
+//! declarations are found. Such a login is not settled: the codeunit is not run (main's answer).
 //!
 //! Later is every app but Microsoft's that the login's app does not depend on ([`later_apps`]): of two independent apps the
 //! tool decides which comes first. With login subscribers of several partner apps, each of them counts.
@@ -9,12 +9,12 @@
 //! A login meets a later app by ([`meets`]):
 //! - its code: a subscriber of any event, a trigger of a table extension, an implementer, a codeunit run by number;
 //! - its tables and fields, used or named by a number or a text (al-vm `login_routines.rs`);
-//! - its install codeunits: their code changes a table the login used, or runs an object of the login's app, which could
-//!   write that app's isolated storage;
 //! - its declarations: a value it adds to an enum, a property it changes of a field (caption, relation), where the login
 //!   calls a method that can tell (al-vm `login_touched.rs`, `names_declared`).
+//!
+//! What a later app's install code writes is no matter of this module: `login_points.rs` runs it at its place, so each login
+//! finds what was written before it.
 
-use crate::write_reach::{Bodies, tables_changed_or_loaded};
 use al_ir::ObjKind;
 use al_sema::lower::Lowered;
 use al_vm::Session;
@@ -44,24 +44,9 @@ pub(super) fn meets(lowered: &Lowered, session: &Session) -> bool {
         .map(|(o, _)| objects[o].app)
         .collect();
     let later = later_apps(lowered, session, &login);
-    if !session.login_apps().is_disjoint(&later) {
-        return true;
-    }
-    let of_later = || (objects.heads().iter().enumerate()).filter(|(_, head)| later.contains(&head.app));
-    if session.login_names_declared() && of_later().any(|(o, _)| changes_a_declaration(lowered, o)) {
-        return true;
-    }
-    let installs: Vec<_> = of_later()
-        .filter(|(_, head)| crate::install::is_install(head))
-        .flat_map(|(o, _)| (0..objects[o].routines.len()).map(move |routine| (o, routine)))
-        .collect();
-    let bodies = session.engine.derived(Bodies::default);
-    let runs_login_app = |&(o, routine): &(usize, usize)| {
-        let code = crate::install::closure(lowered, o, routine);
-        code.objects.iter().any(|&o| login.contains(&objects[o].app))
-    };
-    !tables_changed_or_loaded(lowered, &bodies, installs.iter().copied()).is_disjoint(&session.login_tables())
-        || installs.iter().any(runs_login_app)
+    let mut of_later = (objects.heads().iter().enumerate()).filter(|(_, head)| later.contains(&head.app));
+    !session.login_apps().is_disjoint(&later)
+        || (session.login_names_declared() && of_later.any(|(o, _)| changes_a_declaration(lowered, o)))
 }
 
 /// Whether extension `object` adds enum values or changes properties of a field.

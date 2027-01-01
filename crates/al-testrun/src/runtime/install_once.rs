@@ -91,6 +91,8 @@ pub(super) fn installs_for(
 pub(crate) struct RunInstalls {
     /// What the logins of other sessions left on the installed data (`login_settled.rs`).
     pub(super) logins: super::login_settled::RunLogins,
+    /// The company the run builds before its tests (`RunOptions::company_data`), which a replay builds too.
+    company: Option<crate::company_data::CompanyData>,
     /// What the install code left the last time it ran for the run. Held while the install code runs, so that a second
     /// thread waits for it instead of running it too.
     kept: std::sync::Mutex<Option<Installed>>,
@@ -138,6 +140,34 @@ impl Rerun {
 }
 
 impl RunInstalls {
+    pub(super) fn of(company: Option<crate::company_data::CompanyData>) -> RunInstalls {
+        RunInstalls {
+            company,
+            ..Default::default()
+        }
+    }
+
+    /// The install run of the run once more, aside, with `at_point` after each partner app (`login_points.rs`): what it left.
+    pub(super) fn replay(
+        &self,
+        (engine, lowered): (&std::sync::Arc<Engine>, &Lowered),
+        scratch: &Scratch,
+        at_point: &mut dyn FnMut(&mut Session),
+    ) -> Option<al_vm::Baseline> {
+        let (company, perturb) = (self.company.as_ref(), &scratch.perturb);
+        let run = crate::baseline::run_with_points(
+            engine,
+            lowered,
+            false,
+            company,
+            perturb,
+            scratch.clock,
+            None,
+            Some(at_point),
+        )?;
+        Some(run.baseline)
+    }
+
     /// Keeps `why` when it is the first reason noted in the run.
     fn note(&self, why: Rerun) {
         let _ = self.rerun.set(why);

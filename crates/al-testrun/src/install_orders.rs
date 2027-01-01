@@ -92,10 +92,27 @@ pub(crate) struct PartnerGroup<'a> {
     pub apps: Vec<u32>,
 }
 
-/// Installs the apps of `g` with install code once each, in the install order (ADR-082 decisions 1 and 2).
-pub(crate) fn install_partner_apps<I: AppInstalls>(session: &mut Session, g: &PartnerGroup, inst: &mut I) {
-    for app in g.view.in_order(g.apps.iter().copied()) {
+/// Called after each partner app of an install run that is replayed aside (`runtime/login_points.rs`), with what the
+/// session sees at that app's install. `None`: the run's own installs.
+pub(crate) type AtPoint<'p> = Option<&'p mut dyn FnMut(&mut Session)>;
+
+/// Installs the apps of `g` with install code once each, in the install order (ADR-082 decisions 1 and 2). With `at_point`
+/// an app without install code is a point too: BC publishes it.
+pub(crate) fn install_partner_apps<I: AppInstalls>(
+    session: &mut Session,
+    g: &PartnerGroup,
+    inst: &mut I,
+    at_point: &mut AtPoint,
+) {
+    let points = at_point.is_some();
+    let without = g.group.iter().filter(|a| points && !g.apps.contains(a));
+    for app in g.view.in_order(g.apps.iter().chain(without).copied()) {
         g.view.apply(session, app, &g.group, &g.held);
-        inst.install(session, app);
+        if g.apps.contains(&app) {
+            inst.install(session, app);
+        }
+        if let Some(at_point) = at_point {
+            at_point(session);
+        }
     }
 }
