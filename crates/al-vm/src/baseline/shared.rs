@@ -23,6 +23,7 @@ pub struct SharedBaseline {
     company_built: bool,
     held_logins: crate::HeldLogins,
     codeunit_left: bool,
+    wrong_read: Option<&'static str>,
     later_codeunit_sequences: super::LaterCodeunitMarks,
     sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     login_areas: Option<crate::login_areas::LoginAreas>,
@@ -83,6 +84,7 @@ impl Baseline {
             // Not part of the bytes (`Baseline::held_logins`).
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            wrong_read: self.wrong_read,
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.sequences_from_tests.clone(),
             login_areas: self.login_areas.clone(),
@@ -116,6 +118,7 @@ impl SharedBaseline {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            wrong_read: self.wrong_read,
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.sequences_from_tests.clone(),
             login_areas: self.login_areas.clone(),

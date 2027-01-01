@@ -126,25 +126,24 @@ codeunit 50160 "NB ET Tests"
             Error('rows %1', Setup.Count());
     end;
 
-    // The last test: it makes "My Company" again. Table 1222 has rows there before.
+    // The last test: it makes "My Company" again. The sweep does not speak for the new company, so main and head refuse.
     [Test]
-    procedure Table_With_Rows_In_A_Remade_Company()
+    procedure Swept_Empty_Table_In_A_Remade_Company()
     var
         Company: Record Company;
-        Def: Record "Data Exch. Def";
-        Id: Integer;
+        Old: Record "Change Log Setup";
+        Fresh: Record "Change Log Setup";
     begin
+        Old.ChangeCompany(Other());
         Company.Get(Other());
         Company.Delete(true);
         Company.Init();
         Company.Name := Other();
         Company.Insert(true);
         Commit();
-        Def.ChangeCompany(Other());
-        if Def.Count() <> 0 then
-            Error('rows %1', Def.Count());
-        if not StartSession(Id, Codeunit::"NB ET Reads Setup", Other()) then
-            Error('%1', GetLastErrorText());
+        Fresh.ChangeCompany(Other());
+        if Old.Count() + Fresh.Count() <> 0 then
+            Error('rows %1, %2', Old.Count(), Fresh.Count());
     end;
 }
 
@@ -163,6 +162,26 @@ codeunit 50150 "NB ET Deleted Empty Table"
         Setup.ChangeCompany('My Company');
         if Company.Get('My Company') then
             Company.Delete();
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+}
+
+// The key of a text ignores trailing blanks, so this deletes the row "My Company" too.
+codeunit 50153 "NB ET Deleted By Padded Name"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Swept_Empty_Table_After_A_Delete_With_A_Blank()
+    var
+        Company: Record Company;
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany('My Company');
+        Company.Name := 'My Company ';
+        Company.Delete();
         if Setup.Count() <> 0 then
             Error('rows %1', Setup.Count());
     end;

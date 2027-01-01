@@ -287,6 +287,7 @@ impl Session {
         let id = self.next_background_session_id();
         let first = self.first_session_id();
         let starter_step_open = self.sequence_step_open();
+        let in_test_method = self.ui_state.scope.is_some();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_chain = self.started_open.chain;
@@ -305,9 +306,9 @@ impl Session {
         // Any other error is measured for the test's own statement only.
         let form = match (value_used, starter_in_background) {
             (true, _) => StartForm::Function,
-            (false, false) => StartForm::OfTest,
-            (false, true) if from_open => StartForm::OfSubscriber,
-            (false, true) => StartForm::OfCodeunit,
+            (false, false) if in_test_method => StartForm::OfTest,
+            (false, true) if !from_open => StartForm::OfCodeunit,
+            (false, _) => StartForm::ChainEndOnly,
         };
         let opened = self.run_started_open(form);
         self.started_codeunit_language();
@@ -781,7 +782,7 @@ impl Session {
 
     /// Whether a session `StartSession` starts here has host values of its own as the cells measured them
     /// (corpus-pr2924:"LT SHV Tests"): the starting session has a client. Without one, main's answer: `ApplicationArea` is the
-    /// starter's, the other four are refused.
+    /// starter's, the other four are refused. The worker of a page background task in such a session gets the same answers.
     pub(crate) fn started_with_client(&self) -> bool {
         !self.ui_state.clientless
     }

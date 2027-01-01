@@ -9,7 +9,7 @@ DataPerCompany	cells	true
 ObsoleteState	cells	not Removed
 app of the table	cells	an app installed in the corpus CI database
 table type	cells	Normal
-state of the company	cells	as the database has it|deleted and inserted again
+state of the company	cells	as the database has it
 holds rows in the sweep	cells	no
 looked at by the sweep of the version	cells	yes
 reader	no-shape	the rule answers the state of the database and does not read who reads it

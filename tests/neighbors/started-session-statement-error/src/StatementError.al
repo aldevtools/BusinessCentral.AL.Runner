@@ -128,6 +128,36 @@ codeunit 50106 "NB SE Starts"
     end;
 }
 
+// Neighbor: the statement in the OnRun of a test codeunit. Not measured in BC: it raises nothing and the test runs, as on main.
+codeunit 50108 "NB SE OnRun Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    trigger OnRun()
+    var
+        Setup: Record "NB SE Setup";
+        Id: Integer;
+    begin
+        Setup.DeleteAll();
+        Setup.PK := 'A';
+        Setup.Ev := 'OPEN';
+        Setup.How := 'ERR';
+        Setup."Test Session" := SessionId();
+        Setup.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"NB SE Ran");
+        Setup.DeleteAll();
+        Commit();
+    end;
+
+    [Test]
+    procedure Runs_After_Statement_In_OnRun()
+    begin
+    end;
+}
+
 codeunit 50110 "NB SE Tests"
 {
     Subtype = Test;
@@ -418,6 +448,23 @@ codeunit 50110 "NB SE Tests"
         Arm('OPEN', 'NONE');
         StartSession(Id, Codeunit::"NB SE Ran");
         Check(Left(), 'Dialog|earlier error|RUN ');
+    end;
+
+    // Neighbor: the call stack and GetLastErrorText(true) of the caught error are not measured in BC. Both read the error from
+    // before the call, as on main.
+    [Test]
+    procedure Unmeasured_Readers()
+    var
+        Id: Integer;
+        Stack: Text;
+        Same: Boolean;
+    begin
+        Arm('OPEN', 'ERR');
+        Stack := GetLastErrorCallStack() + GetLastErrorText(true);
+        if TryPlain(Id) then;
+        Same := (Stack <> '') and (Stack = GetLastErrorCallStack() + GetLastErrorText(true));
+        if Left() = '' then;
+        Check(Format(Same), 'Yes');
     end;
 
     // Near the end: it fails in BC too, and under Disabled isolation a failed test leaves its rows.

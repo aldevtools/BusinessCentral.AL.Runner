@@ -110,7 +110,17 @@ codeunit 50104 "NB OC Ran"
                 Ok := StartSession(Id, Codeunit::"NB OC Nothing", 'CRONUS International Ltd.');
             'DELHOME':
                 DeleteTestCompany();
+            'DELOWN':
+                DeleteOwnCompanyThroughABlank();
         end;
+    end;
+
+    local procedure DeleteOwnCompanyThroughABlank()
+    var
+        Company: Record Company;
+    begin
+        Company.Name := 'NB Other Co ';
+        Company.Delete();
     end;
 
     local procedure DeleteTestCompany()
@@ -135,6 +145,25 @@ codeunit 50106 "NB OC Ran Rec"
 
     trigger OnRun()
     begin
+    end;
+}
+
+codeunit 50108 "NB OC Values"
+{
+    trigger OnRun()
+    var
+        Row: Record "NB OC Row";
+        Tools: Codeunit "NB OC Tools";
+    begin
+        case Tools.Mode() of
+            'AREA':
+                Tools.Log('area [' + ApplicationArea() + ']');
+            'GERMAN':
+                begin
+                    GlobalLanguage(1031);
+                    asserterror Row.Get(99);
+                end;
+        end;
     end;
 }
 
@@ -379,6 +408,19 @@ codeunit 50100 "NB OC Tests"
         if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
     end;
 
+    // The started session reads ApplicationArea() itself: empty, as in BC (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_RUN).
+    [Test]
+    procedure Area_In_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Prepare('AREA');
+        Expect(StartSession(Id, Codeunit::"NB OC Values", Other()),
+            'true||open NB Other Co 1|area []|CRONUS International Ltd. [home;] other;');
+    end;
+
+    // A known wrong value closes starts in another company for the rest of the test session, so the tests that read one
+    // stand last.
     [Test]
     procedure Dep_Table_In_Codeunit()
     var
@@ -398,6 +440,77 @@ codeunit 50100 "NB OC Tests"
         DepArm.PK := 'A';
         DepArm.Insert();
         Commit();
+        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure Delete_Own_Company_Through_A_Blank()
+    var
+        Id: Integer;
+    begin
+        Prepare('DELOWN');
+        if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
+    end;
+
+    [Test]
+    procedure Delete_Through_A_Blank_Then_Start()
+    var
+        Company: Record Company;
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        Company.Name := Other() + ' ';
+        Company.Delete();
+        Commit();
+        Clear(Company);
+        Company.Name := Other();
+        Company.Insert();
+        Commit();
+        Expect(StartSession(Id, Codeunit::"NB OC Ran", Other()),
+            'true||open NB Other Co 1|run NB Other Co NB Other Co 2 [] settings CRONUS International Ltd.|CRONUS International Ltd. [home;] session;');
+    end;
+
+    // The Microsoft platform tables with media rows hold the company name too, so this rename stops there as on main.
+    [Test]
+    procedure Rename_Through_A_Blank()
+    var
+        Company: Record Company;
+    begin
+        Prepare('PLAIN');
+        Company.Name := Other() + ' ';
+        Company.Rename('NB Renamed');
+    end;
+
+    [Test]
+    procedure German_Record_Error_In_Started_Session()
+    var
+        Id: Integer;
+    begin
+        Prepare('GERMAN');
+        if StartSession(Id, Codeunit::"NB OC Values", Other()) then;
+    end;
+
+    // The next two: values of which BC is known to answer others (issues 12841 and 11772), read before such a session starts.
+    [Test]
+    procedure Area_Read_Before_Start()
+    var
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        if ApplicationArea() = '' then;
+        if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure German_Record_Error_Before_Start()
+    var
+        Row: Record "NB OC Row";
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        GlobalLanguage(1031);
+        asserterror Row.Get(99);
+        GlobalLanguage(1033);
         if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
     end;
 }

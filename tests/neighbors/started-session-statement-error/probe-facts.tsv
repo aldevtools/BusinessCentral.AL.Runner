@@ -29,3 +29,11 @@ company	of the test	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementIn
 company	another	NOT MEASURED keeps main's answer
 caller	the test session	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
 caller	the codeunit of a started session	NOT MEASURED keeps main's answer
+place of the statement	test method	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+place of the statement	OnRun of the test codeunit	NOT MEASURED keeps main's answer
+catcher	isolated event	NOT MEASURED leaves the last error as main does
+reader of the last error	GetLastErrorText	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+reader of the last error	GetLastErrorCode	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+reader of the last error	GetLastErrorCallStack	NOT MEASURED answers the earlier error, as main
+reader of the last error	GetLastErrorText(true)	NOT MEASURED answers the earlier error, as main
+reader of the last error	GetLastErrorObject	NOT MEASURED answers the earlier error, as main

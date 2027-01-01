@@ -41,13 +41,21 @@ impl Session {
             return refuse("a session started from a session in another company");
         }
         let Some(company) = company.filter(|c| c != &*self.cx.company) else {
-            return self.start_background_session(codeunit, record, timeout_ms);
+            let started = self.start_background_session(codeunit, record, timeout_ms);
+            // A company open that is not served swallows the refusal of a read in it.
+            self.no_wrong_read_beside_it()?;
+            return started;
         };
-        let declared = self.companies.contains(&company) && self.find_company(&company)?.is_some();
+        // No cell starts a session in a company that Database.CopyCompany made from the one of the test.
+        let declared = self.companies.contains(&company)
+            && !self.full_copies.contains(&company)
+            && self.find_company(&company)?.is_some();
         let plain_call = record.is_none() && timeout_ms.is_none();
         if self.background_session || !plain_call || !declared {
             return refuse("a session in another company");
         }
+        self.started_open.started_elsewhere = true;
+        self.no_wrong_read_beside_it()?;
         // A declared company that AL code deleted and inserted again takes the session too: BC was measured on a company
         // that existed, was deleted and inserted again by AL (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
         assume(Assumption::StartedSessionOtherCompany);
@@ -64,6 +72,41 @@ impl Session {
     /// Whether the running session is one [`Session::start_session`] started in another company than the test's.
     pub(crate) fn works_elsewhere(&self) -> bool {
         self.started_open.elsewhere
+    }
+
+    /// The running code gets a value (`what`) of which a cell shows that BC answers another one. A test keeps it, whether the test
+    /// itself or a session it started gets it, unless the test also starts a session in another company. A later test method
+    /// can keep using the value, so the test session remembers the read to its end, and so does each later codeunit that
+    /// starts from what this one left (`Baseline::wrong_read`) and each session that takes its login from an image
+    /// (`login_image.rs`).
+    pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
+        if self.background_session || (self.in_test_codeunit && self.hub_disabled) {
+            self.started_open.wrong_read.set(Some(what));
+        }
+        self.no_wrong_read_beside_it()
+    }
+
+    /// This session takes rows or instances of a session that got `left` ([`Session::known_wrong_read`]). They take no value
+    /// away from this session: what it read itself stands.
+    pub(crate) fn take_wrong_read(&self, left: Option<&'static str>) {
+        if left.is_some() {
+            self.started_open.wrong_read.set(left);
+        }
+    }
+
+    /// A test method starts: a session an earlier one started in another company is not its own.
+    pub(crate) fn forget_started_elsewhere(&mut self) {
+        self.started_open.started_elsewhere = false;
+    }
+
+    /// Refuses a test that started a session in another company when it, or the test session before it, got a known wrong value.
+    pub(crate) fn no_wrong_read_beside_it(&self) -> Result<(), Signal> {
+        match self.started_open.wrong_read.get() {
+            Some(what) if self.started_open.started_elsewhere => refuse(&format!(
+                "a session in another company in a test session in which {what}"
+            )),
+            _ => Ok(()),
+        }
     }
 
     fn enter_company(&mut self, company: &str) -> Left {

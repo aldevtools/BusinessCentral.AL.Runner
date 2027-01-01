@@ -62,6 +62,7 @@ fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) ->
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
+    session.begin_ui_scope(Vec::new(), None).expect("a test method");
     session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
     take_hit_bits();
     session
@@ -512,6 +513,63 @@ fn a_subscribers_own_error_is_the_result_of_the_tests_statement() {
         tried.starts_with("DB:Ok|While opening company ") && tried.contains(opening),
         "{tried}"
     );
+}
+
+/// No cell measures the call stack, `GetLastErrorText(true)` and `GetLastErrorObject` of that error, nor an isolated event that
+/// ends it: each of them still reads the error from before the call, as on main, and none is refused.
+#[test]
+fn what_no_cell_reads_of_a_subscribers_own_error_is_the_earlier_error() {
+    let reader = r#"codeunit 50947 Reader {
+        [TryFunction] local procedure Try() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+        procedure Earlier(): Text var Stack: Text; Plain: Text; begin
+            asserterror Error('earlier error');
+            Stack := GetLastErrorCallStack();
+            Plain := GetLastErrorText(true);
+            if Try() then exit('opened');
+            exit(Format(Stack <> '', 0, 9) + Format(Stack = GetLastErrorCallStack(), 0, 9) + Format(Plain = GetLastErrorText(true), 0, 9));
+        end;
+        procedure Twice(): Text var Stack: Text; begin
+            asserterror Error('earlier error');
+            Stack := GetLastErrorCallStack();
+            if Try() then exit('opened');
+            if Try() then exit('opened');
+            exit(Format(Stack = GetLastErrorCallStack(), 0, 9));
+        end;
+        procedure NoneBefore(): Text begin
+            ClearLastError();
+            if Try() then exit('opened');
+            exit('[' + GetLastErrorCallStack() + GetLastErrorText(true) + ']');
+        end;
+        procedure Isolated(): Text begin
+            asserterror Error('earlier error');
+            OnIsolated();
+            exit(GetLastErrorText());
+        end;
+        [IntegrationEvent(false, false, true)] procedure OnIsolated() begin end;
+    }
+    codeunit 50948 IsolatedSub {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::Reader, 'OnIsolated', '', false, false)]
+        local procedure S() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+    }"#;
+    let src = format!(
+        "{BASE} {reader} {}",
+        sub(50920, "OnCompanyOpen", "Error('of the subscriber');")
+    );
+    let answers = ["Earlier", "Twice", "NoneBefore", "Isolated"].map(|procedure| {
+        let mut s = session(&[("A", &[], &src, true)]);
+        call_routine(&mut s, "Reader", procedure).map_or_else(|e| format!("{e:?}"), |v| format!("{v:?}"))
+    });
+    let text = |t: &str| format!("{:?}", Value::Text(t.to_string().into()));
+    assert_eq!(answers, ["truetruetrue", "true", "[]", "earlier error"].map(text));
+}
+
+/// The same statement where no test method runs (the OnRun of the test codeunit) is not measured: it raises nothing, as on main.
+#[test]
+fn a_subscribers_own_error_does_not_reach_a_statement_outside_a_test_method() {
+    let src = format!("{BASE} {}", sub(50920, "OnCompanyOpen", "Error('of the subscriber');"));
+    let mut s = session(&[("A", &[], &src, true)]);
+    s.end_ui_scope();
+    assert!(call_starter(&mut s, "StartStatement").is_ok());
 }
 
 /// A session of the test's own call that did not open leaves its id in the SessionId variable, in the function form and in the

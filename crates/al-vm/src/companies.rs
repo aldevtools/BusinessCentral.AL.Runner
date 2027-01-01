@@ -21,6 +21,7 @@ use al_data::{AccessContext, Store, TableDef};
 use corpus_other_company::CORPUS_OTHER_COMPANY;
 use std::rc::Rc;
 
+mod company_rows;
 mod corpus_other_company;
 
 /// The Company row `Database.CopyCompany` inserts, while it does (`Session::copy_company`): the insert gives the row its Id and
@@ -86,39 +87,6 @@ impl Session {
     /// Whether the table of object index `object` is the Company table.
     pub(crate) fn is_company_object(&self, object: u32) -> bool {
         self.engine.program.objects[object as usize].id == Some(COMPANY_TABLE)
-    }
-
-    /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the
-    /// session company's row in install code.
-    pub(crate) fn refuse_selected_company_rename(
-        &self,
-        temporary: bool,
-        t: &TableDef,
-        old: &[Value],
-        new: &[Value],
-    ) -> Result<(), Signal> {
-        if !temporary
-            && self.is_company_table(t)
-            && let (Some(from), Some(to)) = (
-                old.first().and_then(al_builtins::native::text_of),
-                new.first().and_then(al_builtins::native::text_of),
-            )
-            && from != to
-        {
-            if self.companies.iter().any(|company| company == &from) {
-                return unsupported(format!(
-                    "renaming selected company {from} under --companies is not supported (ADR-046)"
-                ));
-            }
-            // No corpus test pins a rename of the current company; in install code it would leave the copies of the
-            // install baseline reading different rows (issue 9244).
-            if self.install_scope && from == self.host.identity.company_name() {
-                return unsupported(format!(
-                    "renaming the session company {from} in install code is not supported (ADR-046)"
-                ));
-            }
-        }
-        Ok(())
     }
 
     /// The name of the company `name` refers to, as the Company table spells it. The session
@@ -635,24 +603,5 @@ impl Session {
         if self.store.modify(&self.cx, &t, row).is_ok() {
             self.commit_transaction();
         }
-    }
-
-    /// Before a Company row goes: the session company's row stays (not pinned). A company deleted
-    /// with or without triggers takes its data with it and a new company of the name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212 with triggers, :425-461
-    /// DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty without).
-    /// A session in another company does not delete the row of the test's company either: the test goes on in it.
-    pub(crate) fn before_company_row_delete(&mut self, name: &str, _run_trigger: bool) -> Result<(), Signal> {
-        let of_the_test = self.works_elsewhere() && self.companies.first().is_some_and(|c| c == name);
-        if of_the_test || (!self.cx.company.is_empty() && name == &*self.cx.company) {
-            return unsupported("Delete of the session company's row in the Company table (not pinned)");
-        }
-        Ok(())
-    }
-
-    /// After a Company row went: the company's rows are gone.
-    pub(crate) fn after_company_row_delete(&mut self, name: &str) {
-        self.store.drop_company(name);
-        self.full_copies.remove(name);
     }
 }

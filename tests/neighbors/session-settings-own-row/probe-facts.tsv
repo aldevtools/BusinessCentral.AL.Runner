@@ -6,6 +6,7 @@ isolation of the test codeunit	Codeunit	corpus-pr3215:"LT SSI Unit Tests"/Sessio
 isolation of the test codeunit	Function	NOT MEASURED keeps main's answer
 client	with	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
 client	without	NOT MEASURED keeps main's answer
+client	the worker of a page background task	NOT MEASURED keeps main's answer
 state of the own change	uncommitted	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_UncommittedRowNotReadBefore_ReadsTheNewRow
 state of the own change	committed	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
 state of the own change	rolled back	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_ChangeRolledBackByAssertError_ReadsTheOldRow
@@ -23,3 +24,6 @@ GlobalLanguage	as the row	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnR
 GlobalLanguage	other than the row	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_GlobalLanguageOtherThanRow_ReadsTheRow
 change of the starting session	committed	corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN
 change of the starting session	rolled back	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_StarterChangeRolledBack_StartedSessionReadsTheOldRow
+RequestSessionUpdate before	none	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
+RequestSessionUpdate before	in an earlier test	corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage
+RequestSessionUpdate before	in the same test	NOT MEASURED keeps main's answer

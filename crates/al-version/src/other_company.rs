@@ -24,7 +24,7 @@ pub struct OtherCompanyTables {
 
 impl OtherCompanyTables {
     /// Whether the sweep looked at table `id`. A table of another country, or one a later minor adds, is `false`.
-    pub fn looked_at(&self, id: u32) -> bool {
+    fn looked_at(&self, id: u32) -> bool {
         let in_a_sweep = SINGLE.contains(&id) || RANGES.chunks(2).any(|r| (r[0]..=r[1]).contains(&id));
         in_a_sweep && !self.not_there.contains(&id)
     }

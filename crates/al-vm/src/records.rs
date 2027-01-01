@@ -43,6 +43,7 @@ mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
+pub(crate) use filter_error::date_format_reason;
 mod flowfield_key;
 mod flowfield_place;
 mod followed_target;
@@ -618,6 +619,11 @@ impl Session {
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
     /// pinned refuses.
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
+        // The sentence around it is English here and in the session language in BC
+        // (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772).
+        if self.global_language() != 1033 {
+            self.known_wrong_read("a record error was built in English under another language")?;
+        }
         let mut parts = Vec::new();
         for &i in &t.keys[0] {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
@@ -1274,13 +1280,10 @@ impl Session {
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
         let pk = Self::sql_key(rec, t, &row);
-        let company = if self.is_company_table(t) && !rec.borrow().temporary {
-            let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
-            self.before_company_row_delete(&name, run)?;
-            Some(name)
-        } else {
-            None
-        };
+        let of_a_company = self.is_company_row(t, rec.borrow().temporary);
+        if of_a_company {
+            self.before_company_row_delete(&row)?;
+        }
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
         // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
         // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
@@ -1300,8 +1303,8 @@ impl Session {
                     (None, Vec::new()),
                 );
                 self.media_after_delete(&cx, t, held, set_rule)?;
-                if let Some(name) = company {
-                    self.after_company_row_delete(&name);
+                if of_a_company {
+                    self.after_company_row_delete(&row);
                 }
                 // The platform deletes the user's User Property row with the User, after the
                 // OnBeforeDelete subscribers and before the OnAfterDelete ones
@@ -1807,7 +1810,7 @@ impl Session {
             }
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if !Self::mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if !self.mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1831,7 +1834,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if !Self::mark_passes(rec, t, row)? {
+        if !self.mark_passes(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1850,13 +1853,14 @@ impl Session {
 
     /// Whether MarkedOnly lets `rec` see `row`: it is off, or the row is marked. A mark whose key does not compare with
     /// the row's refuses (al-runner issue 7644).
-    pub(crate) fn mark_passes(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn mark_passes(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         if !rec.borrow().marked_only {
             return Ok(true);
         }
         let pk = t.primary_key(row);
         for m in &rec.borrow().marks {
             if ops::compare_keys(m, &pk)? {
+                self.note_renamed_mark(t.object, &pk)?;
                 return Ok(true);
             }
         }

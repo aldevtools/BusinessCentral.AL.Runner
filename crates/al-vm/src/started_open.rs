@@ -55,10 +55,11 @@ pub enum OpenStep {
 pub(crate) enum StartForm {
     /// The return value is used: every error answers false.
     Function,
-    /// A statement of the test session: every error is raised.
+    /// A statement of the test session in a test method: every error is raised.
     OfTest,
-    /// A statement of a company-open subscriber of a started session: the end of a chain is raised.
-    OfSubscriber,
+    /// A statement of a company-open subscriber of a started session, or of the test session outside a test method (the OnRun
+    /// of the test codeunit): the end of a chain is raised, any other error keeps main's answer.
+    ChainEndOnly,
     /// A statement of the codeunit of a started session: nothing is measured.
     OfCodeunit,
 }
@@ -67,7 +68,7 @@ impl StartForm {
     fn answers(self, e: &AlError) -> bool {
         match self {
             Self::Function | Self::OfTest => true,
-            Self::OfSubscriber => e.raised_by.chain_end.is_some(),
+            Self::ChainEndOnly => e.raised_by.chain_end.is_some(),
             Self::OfCodeunit => false,
         }
     }
@@ -111,6 +112,11 @@ pub struct StartedOpen {
     pub(crate) chain: crate::bgsession::Chain,
     /// The running session works in another company than the test's (`started_elsewhere.rs`).
     pub(crate) elsewhere: bool,
+    /// The running test started a session in another company. Together with `wrong_read` the test is not run.
+    pub(crate) started_elsewhere: bool,
+    /// The test session, or a session it started, got a value of which BC is known to answer another one
+    /// (`Session::known_wrong_read`). Kept to the end of the test session and handed on by `Baseline::wrong_read`.
+    pub(crate) wrong_read: std::cell::Cell<Option<&'static str>>,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
@@ -486,13 +492,20 @@ impl Session {
             {
                 true
             }
+            // Caught any other way, a subscriber's own error is not measured: the last error stays, as on main.
+            _ if !of_chain => false,
             _ => return Some(e),
         };
         assume(match of_chain {
             true => Assumption::StartedSessionChain,
             false => Assumption::StartedSessionCompanyOpen,
         });
-        gets_text.then(|| wrapped(e, text))
+        gets_text.then(|| AlError {
+            // What the other readers answer for a subscriber's own error is not measured: main raises none, so they read the
+            // error from before the call.
+            earlier: (!of_chain).then(|| Box::new((*self.last_error).clone().for_unmeasured_reader())),
+            ..wrapped(e, text)
+        })
     }
 
     /// The result of a test: no AL code caught the error of its StartSession statement whose session did not open because of a

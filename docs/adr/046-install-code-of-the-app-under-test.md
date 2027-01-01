@@ -1451,12 +1451,12 @@ data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a 
    (at or below it, or the oldest when it is older than all; 28.4 takes that of 27.5). Such an answer also carries
    `version-inherits-nearest-measured`. The lists are committed as data (`crates/al-version/src/other_company.rs`, source:
    corpus PR 3181). Every corpus bump sweeps the versions it pins.
-3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
-   While the company has no row, or holds a copy of the session company (`Database.CopyCompany`), the sweep answers
-   nothing and the read keeps its refusal.
+3. **Only the company of the database.** After AL code deleted "My Company", the sweep answers nothing and every read of a
+   swept table there keeps its refusal, also when a company takes the name again (an insert, a rename or
+   `Database.CopyCompany`).
 4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
    tables corpus tests pin stay clean answers.
 
-Evidence: corpus PR 3181 (the sweep) and corpus PR 3187 (a session started in "My Company" changes no row count; a company
-made again is empty). The same sweep on a DE database of 28.5 found rows in 197 tables and 22 tables that W1 does not have,
+Evidence: corpus PR 3181 (the sweep) and corpus PR 3187 (a session started in "My Company" changes no row
+count). The same sweep on a DE database of 28.5 found rows in 197 tables and 22 tables that W1 does not have,
 so the W1 answer does not hold for another country.
