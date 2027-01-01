@@ -30,3 +30,4 @@ NB XD Declaration::Version_Other	ASSUMED xml-read-declaration
 NB XD Declaration::WrittenBack_Empty	ASSUMED xml-read-declaration
 NB XD Declaration::WrittenBack_Empty_Utf16	ASSUMED xml-read-declaration
 NB XD Declaration::WrittenBack_Other	ASSUMED xml-read-declaration,xml-write-declared-encoding
+NB XD Declaration::Break_Version_TextBoolean	ASSUMED xml-read-declaration

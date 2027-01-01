@@ -633,11 +633,38 @@ codeunit 54872 "NB XD Declaration"
         RefusedSource('<?xml version=' + Br(4) + '"9.9"?><r />', 'Version number ''9.9'' is invalid.', 1, 17, 1, 1);
     end;
 
+    // The Boolean Text form alone: the line count after a lone CR is the only thing this change answers here.
+    [Test]
+    procedure Break_Version_TextBoolean()
+    var
+        Doc: XmlDocument;
+    begin
+        Old(Doc);
+        if XmlDocument.ReadFrom('<?xml version=' + Br(1) + '"9.9"?><r />', Doc) then
+            Error('read the document');
+        Check(1, Doc, 'Version number ''9.9'' is invalid.', 2, 2);
+    end;
+
     [Test]
     procedure Version_Other()
     begin
         Refused('version="" encoding="utf-8" ', 'Version number '''' is invalid.', 1, 16);
         Refused('version="1.1" encoding="utf-8" standalone=""', 'Version number ''1.1'' is invalid.', 1, 16);
         Refused('version="2.0" standalone="maybe" foo="1"', 'Version number ''2.0'' is invalid.', 1, 16);
+    end;
+
+    // A processing instruction is no declaration, so no declaration check refuses its empty name: main's refusal stays.
+    [Test]
+    procedure Utf16_Stream_Instruction_EmptyEncoding()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Out: OutStream;
+        InS: InStream;
+        Doc: XmlDocument;
+    begin
+        TempBlob.CreateOutStream(Out, TextEncoding::UTF16);
+        Out.WriteText('<?xml-stylesheet encoding=""?><r />');
+        TempBlob.CreateInStream(InS, TextEncoding::UTF16);
+        XmlDocument.ReadFrom(InS, Doc);
     end;
 }

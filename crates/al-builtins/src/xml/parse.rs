@@ -384,7 +384,10 @@ impl<'a> Parser<'a> {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
                     if v != "1.0" {
+                        let pinned_place = self.line_pos(value_at);
                         self.declaration_failed = true;
+                        // A lone CR counts as a line break only by `xml-read-declaration`.
+                        self.declaration_assumed |= self.line_pos(value_at) != pinned_place;
                         return self.fail_at(&format!("Version number '{v}' is invalid."), value_at);
                     }
                     version = v;
