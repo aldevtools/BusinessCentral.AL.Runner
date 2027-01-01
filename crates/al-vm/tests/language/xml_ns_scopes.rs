@@ -99,8 +99,52 @@ codeunit 69799 C
         Clear(M);
         exit(Xmlns(M));
     end;
+
+    procedure OwnXmlnsOtherElement(): Text
+    var A: array[2] of XmlNamespaceManager;
+    begin
+        A[1].AddNamespace('xmlns', 'urn:own');
+        exit(Xmlns(A[2]));
+    end;
+
+    procedure OwnXmlnsElementHandedOn(): Text
+    var A: array[2, 2] of XmlNamespaceManager; M: XmlNamespaceManager; L: List of [XmlNamespaceManager];
+    begin
+        M := A[1, 1];
+        L.Add(A[1, 2]);
+        A[2, 2].AddNamespace('xmlns', 'urn:own');
+        M := A[1, 1];
+        exit(Xmlns(M) + Xmlns(A[2, 1]) + ListedXmlns(L));
+    end;
+
+    local procedure ListedXmlns(L: List of [XmlNamespaceManager]): Text
+    var M: XmlNamespaceManager;
+    begin
+        M := L.Get(1);
+        exit(Xmlns(M));
+    end;
+
+    procedure ElementsOfTwoArrays(): Text
+    var A: array[2] of XmlNamespaceManager; B: array[2] of XmlNamespaceManager;
+    begin
+        A[1].AddNamespace('xmlns', 'urn:own');
+        B[1].AddNamespace('p', 'urn:p');
+        exit(Xmlns(B[2]));
+    end;
 }
 "#;
+
+// BC gives the elements of an array one manager, so a declaration through one element counts for all of them, also for
+// an element that was handed on. An array that never declared `xmlns` keeps the measured answer.
+#[test]
+fn a_declaration_of_xmlns_through_one_array_element_counts_for_all_of_them() {
+    let got = ["OwnXmlnsOtherElement", "OwnXmlnsElementHandedOn", "ElementsOfTwoArrays"]
+        .map(|routine| text(al_testkit::run_in(SRC, "C", routine)));
+    assert_eq!(
+        got,
+        ["No:[];", "No:[];No:[];No:[];", "Yes:[http://www.w3.org/2000/xmlns/];"]
+    );
+}
 
 // A manager that declared `xmlns` itself and lost the declaration is not measured: it keeps answering false, until
 // `Clear` makes it a never-used one.

@@ -440,6 +440,16 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '0[]');
     end;
 
+    // Main's answer, not measured on BC: another element of the same array declared xmlns.
+    [Test]
+    procedure XmlnsPrefixOfAnotherElement()
+    var
+        A: array[2] of XmlNamespaceManager;
+    begin
+        A[1].AddNamespace('xmlns', 'urn:own');
+        Check(Ns(A[2], 'xmlns'), '0[]');
+    end;
+
     // A global manager one test clears and the next one only reads: the reader carries the assumption of the Clear.
     [Test]
     procedure GlobalClearedByOneTest()

@@ -12,6 +12,7 @@ xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScope
 xmlns declaration	declared	NOT MEASURED no cell declares the prefix xmlns itself; the runner keeps main's answer
 xmlns declaration	declared, then dropped by PopScope	NOT MEASURED neighbor row PoppedXmlnsPrefix, main's answer
 xmlns declaration	declared, then lost to a new table	NOT MEASURED neighbor row XmlnsPrefixLostToTable, main's answer
+xmlns declaration	declared through another element of the same array	NOT MEASURED neighbor row XmlnsPrefixOfAnotherElement, main's answer
 xmlns manager state	never used	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns manager state	scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown

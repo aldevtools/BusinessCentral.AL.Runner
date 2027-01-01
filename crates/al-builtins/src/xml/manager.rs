@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
+use std::cell::Cell;
+use std::rc::Rc;
 
 /// One namespace declaration of an `XmlNamespaceManager`: its prefix, its namespace (None once RemoveNamespace dropped it) and
 /// the scope it was made in.
@@ -37,8 +39,8 @@ pub struct NsScopes {
     /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).
     cleared: bool,
     /// Whether `AddNamespace` ever declared the prefix `xmlns` on it. PopScope, RemoveNamespace and a new table keep it;
-    /// only `Clear` gives a manager without it.
-    declared_xmlns: bool,
+    /// only `Clear` gives a manager without it. The elements of an array share it ([`mark_new_elements`]).
+    declared_xmlns: Rc<Cell<bool>>,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -67,7 +69,7 @@ impl NsScopes {
             untouched: false,
             element: false,
             cleared: false,
-            declared_xmlns: false,
+            declared_xmlns: Rc::default(),
         }
     }
 
@@ -95,7 +97,7 @@ impl NsScopes {
     /// given any table, after scopes, removals, other declarations and lost ones (corpus PR 3211, "LT UL Xmlns Prefix").
     /// After `AddNamespace` of it the answer is not measured, also once the declaration is gone.
     fn declares_nothing(&self) -> bool {
-        !self.declared_xmlns
+        !self.declared_xmlns.get()
     }
 
     /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
@@ -231,6 +233,20 @@ pub(super) fn mark_element(v: &Value) {
     }
 }
 
+/// The managers of a new array. BC gives them one manager; each has its own here, but they share whether `xmlns` was
+/// declared, so that a declaration through one element keeps main's answer on all of them.
+pub(super) fn mark_new_elements(cells: &[Value]) {
+    let declared = Rc::<Cell<bool>>::default();
+    for v in cells {
+        mark_element(v);
+        if let Value::Library(_, h) = v
+            && let LibraryValue::XmlNamespaces(m) = &mut *h.borrow_mut()
+        {
+            m.declared_xmlns = Rc::clone(&declared);
+        }
+    }
+}
+
 /// Whether `Clear` of the manager in `h` leaves a never-used one: not for one that is or was an array element.
 pub fn is_clearable(h: &Handle) -> bool {
     !matches!(&*h.borrow(), LibraryValue::XmlNamespaces(m) if m.element)
@@ -293,7 +309,7 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             collected: m.collected,
             element: m.element,
             cleared: m.cleared,
-            declared_xmlns: m.declared_xmlns,
+            declared_xmlns: m.declared_xmlns.clone(),
             ..NsScopes::on(table)
         };
         if m.collected {
@@ -313,7 +329,9 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
         let scope = m.scope;
         m.change();
         add_declared(&m.table, &prefix, &uri)?;
-        m.declared_xmlns |= prefix == "xmlns";
+        if prefix == "xmlns" {
+            m.declared_xmlns.set(true);
+        }
         match m
             .decls
             .iter_mut()
