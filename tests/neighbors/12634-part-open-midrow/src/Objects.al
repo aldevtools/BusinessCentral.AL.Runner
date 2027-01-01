@@ -900,3 +900,10 @@ page 54043 "NB34 Provided Host"
         CurrPage.Q.Page.Fill();
     end;
 }
+
+report 54000 "NB34 Report"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(Head; "NB34 Head") { column(No; "No.") { } } }
+    requestpage { layout { area(Content) { } } }
+}

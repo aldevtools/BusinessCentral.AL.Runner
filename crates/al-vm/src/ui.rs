@@ -155,6 +155,8 @@ pub(crate) struct UiScope {
     handlers: Vec<UiHandler>,
     /// A handler is running: a UI call from inside it is not pinned by the corpus.
     pub(crate) in_handler: bool,
+    /// `UiState::run_depth` when the test method's handlers were bound: the method runs one above.
+    pub(crate) base: usize,
     /// The kind the running handler took, while `in_handler`.
     pub(crate) handling: Option<UiKind>,
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
@@ -377,6 +379,7 @@ impl Session {
             handlers,
             in_handler: false,
             handling: None,
+            base: self.ui_state.run_depth,
             last_unhandled: None,
             shadowed,
         });

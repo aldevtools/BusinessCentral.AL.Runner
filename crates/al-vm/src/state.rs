@@ -659,6 +659,9 @@ pub(crate) struct UiState {
     pub(crate) scope: Option<ui::UiScope>,
     /// Page handler functions running right now (`[PageHandler]`, `[ModalPageHandler]`).
     pub(crate) page_handler_depth: usize,
+    /// Calls the runtime itself starts that are running now (`Session::call_as`): a test method, a handler function, a
+    /// trigger, a subscriber. A new handler path runs through it, which a mark per handler kind would miss.
+    pub(crate) run_depth: usize,
     /// Ids of the notifications a `[SendNotificationHandler]` took in this session.
     pub(crate) sent_notifications: Vec<[u8; 16]>,
     /// `--dev-endpoint-ui` (al-runner issue 3697).

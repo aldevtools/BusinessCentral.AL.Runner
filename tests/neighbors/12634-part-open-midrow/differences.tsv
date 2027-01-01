@@ -25,3 +25,4 @@ NB34 Tests::StoredRowChangedThenClose	ASSUMED part-open-rows-before-first,ran-af
 NB34 Tests::VetoedOkMoveThenOk	REFUSED closing a page whose filled part was read again or closed before
 NB34 Tests::VetoedTestCloseThenClose	ASSUMED part-open-rows-before-first,ran-after-refused-step (corpus PR 3234)
 NB34 Tests::CloseFromStrMenuHandler	REFUSED closing a page whose part was filled before its first read
+NB34 Tests::CloseFromReportHandler	REFUSED closing a page whose part was filled before its first read

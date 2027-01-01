@@ -2332,7 +2332,9 @@ impl Session {
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
         self.effect_log.run_begin(role, object, routine);
+        self.ui_state.run_depth += 1;
         let r = self.call_from_outside(object, routine, instance, args);
+        self.ui_state.run_depth -= 1;
         self.effect_log.run_end(role, || effect_log::ended(&r));
         r
     }

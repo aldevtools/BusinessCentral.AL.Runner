@@ -70,6 +70,7 @@ cursor on the first row at close	false	corpus-pr3146:"PHF Part Open Tests"/Card_
 cursor on the first row at close	true	NOT MEASURED no cell closes a served part with its cursor on the first row
 called inside a handler	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 called inside a handler	true	corpus-pr3234:"PHF Part Open Tests"/CloseInMessageHandler_CloseReadsTheCursorRow
+called inside a handler	true	corpus-pr3234:"PHF Part Open Tests"/CloseInConfirmHandler_CloseReadsTheCursorRow
 part read again	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 part read again	true	NOT MEASURED no cell closes after a second read
 cursor row at close	18	corpus-pr3179:"PHF Part Open Tests"/Card_MovedToRowEighteenOfNineteen_CloseReadsRowEighteen

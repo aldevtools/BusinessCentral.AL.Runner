@@ -28,6 +28,7 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     let UiState {
         scope,
         page_handler_depth,
+        run_depth,
         sent_notifications: _,
         dev_endpoint,
         // Set from the run's session flags before any code runs (`--no-client`), the same in every session of the run.
@@ -38,7 +39,7 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;
-    scope.is_none() && *page_handler_depth == 0 && answered.is_empty()
+    scope.is_none() && *page_handler_depth == 0 && *run_depth == 0 && answered.is_empty()
 }
 
 /// What the TestPage client keeps between calls: install code opened no page whose state lasts. `weaks` counts the

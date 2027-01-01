@@ -527,6 +527,23 @@ codeunit 54040 "NB34 Tests"
         Choice := 1;
     end;
 
+    [Test]
+    [HandlerFunctions('CloseInReport')]
+    procedure CloseFromReportHandler()
+    begin
+        Seed(3, 3, false);
+        ReportCard.OpenView();
+        Commit();
+        Report.Run(Report::"NB34 Report");
+    end;
+
+    [ReportHandler]
+    procedure CloseInReport(var TheReport: Report "NB34 Report")
+    begin
+        ReportCard.Close();
+    end;
+
     var
         GlobalCard: TestPage "NB34 Lines Host";
+        ReportCard: TestPage "NB34 Lines Host";
 }
