@@ -6,11 +6,11 @@
 //! - a zone passed to any member (`StringBuilder.Append(Object)` would call its `ToString` in .NET) is refused;
 //! - `GetUtcOffset` runs only with one `DateTime`, on the zone of the id `UTC` that the in-process stand-in made
 //!   (main's answer 0, ADR-038 amendment 2026-10-27), for a date of the session clock's year, or for a date of the
-//!   years 2026 up to it (`offset_year_served`, issue 12824). The clock's year serves the shapes Microsoft's callers
-//!   use: Base App TypeHelper passes the current UTC time, and Microsoft's "Date and Time" test calls the System App
-//!   "Time Zone" codeunit only with dates of the current year. The fixed first year keeps those dates running after New
-//!   Year. For other years IANA history and the Windows rules differ (Hawaii 1945, Western Europe before 1996). Every
-//!   other shape, the `DateTimeOffset` overload included, is refused.
+//!   years 2026 up to it, at most 2036, on a zone of `SERVED_PAST_ZONES` (`offset_year_served`, issue 12824). The clock's
+//!   year serves the shapes Microsoft's callers use: Base App TypeHelper passes the current UTC time, and Microsoft's
+//!   "Date and Time" test calls the System App "Time Zone" codeunit only with dates of the current year. The measured
+//!   years and zones keep those dates running after New Year. For other years IANA history and the Windows rules differ
+//!   (Hawaii 1945, Western Europe before 1996). Every other shape, the `DateTimeOffset` overload included, is refused.
 //!
 //! On every OS this module also owns the kind of a DateTime a `TimeZoneInfo` member gets (al-runner issue 8587,
 //! `zone_datetime_kind`): `GetUtcOffset` of a zone the host holds reads an AL DateTime as a
@@ -39,10 +39,151 @@ const DATE_TIME: &str = "System.DateTime";
 /// 1601-01-01T00:00:00 in .NET ticks, the start of a Windows file time (133182576000000000 is 2023-01-15T12:00:00Z,
 /// DotNetDateTimeKind.al:367).
 const FILE_TIME_EPOCH_TICKS: i64 = 504_911_232_000_000_000;
-/// The first year whose dates `GetUtcOffset` takes off Windows after that year has ended: 2026, the year in which the
-/// runner first served "the session clock's year". A fixed year, never one computed from the clock. An earlier year needs
-/// offsets read from Windows zone data (assumption `zone-datetime-utc-instant`, al-runner issue 12824).
+/// The years whose dates `GetUtcOffset` takes off Windows after they have ended, for a zone of `SERVED_PAST_ZONES`:
+/// from 2026, the year in which the runner first served "the session clock's year", to 2036, the last year measured
+/// without a difference (in 2037 .NET adds changes at the end of the year that BC has not). Fixed years, never computed
+/// from the clock (assumption `zone-datetime-utc-instant`, al-runner issue 12824).
 const FIRST_OFFSET_YEAR: i32 = 2026;
+const LAST_OFFSET_YEAR: i32 = 2036;
+
+/// The one owner of the zone ids served for those years: the Windows ids whose offsets .NET on the host and BC gave
+/// alike for every year (corpus pull request 3205, `EveryZone2026To2036`). Left out, so that only the clock's year runs:
+/// - measured different: Central Asia, Cuba;
+/// - hosts disagree on the zone behind the id: Mountain Standard Time (Mexico) (al-host `tz::FORWARDED_IDS`);
+/// - Windows may differ, BC was read on Linux only (a yearly decision, or a rule that is no fixed weekday of a month):
+///   Morocco, West Bank, Israel, Egypt, Greenland, Pacific SA, Easter Island;
+/// - every id outside the CLDR list of Windows ids: not read.
+const SERVED_PAST_ZONES: &[&str] = &[
+    "AUS Central Standard Time",
+    "AUS Eastern Standard Time",
+    "Afghanistan Standard Time",
+    "Alaskan Standard Time",
+    "Aleutian Standard Time",
+    "Altai Standard Time",
+    "Arab Standard Time",
+    "Arabian Standard Time",
+    "Arabic Standard Time",
+    "Argentina Standard Time",
+    "Astrakhan Standard Time",
+    "Atlantic Standard Time",
+    "Aus Central W. Standard Time",
+    "Azerbaijan Standard Time",
+    "Azores Standard Time",
+    "Bahia Standard Time",
+    "Bangladesh Standard Time",
+    "Belarus Standard Time",
+    "Bougainville Standard Time",
+    "Canada Central Standard Time",
+    "Cape Verde Standard Time",
+    "Caucasus Standard Time",
+    "Cen. Australia Standard Time",
+    "Central America Standard Time",
+    "Central Brazilian Standard Time",
+    "Central Europe Standard Time",
+    "Central European Standard Time",
+    "Central Pacific Standard Time",
+    "Central Standard Time",
+    "Central Standard Time (Mexico)",
+    "Chatham Islands Standard Time",
+    "China Standard Time",
+    "Dateline Standard Time",
+    "E. Africa Standard Time",
+    "E. Australia Standard Time",
+    "E. Europe Standard Time",
+    "E. South America Standard Time",
+    "Eastern Standard Time",
+    "Eastern Standard Time (Mexico)",
+    "Ekaterinburg Standard Time",
+    "FLE Standard Time",
+    "Fiji Standard Time",
+    "GMT Standard Time",
+    "GTB Standard Time",
+    "Georgian Standard Time",
+    "Greenwich Standard Time",
+    "Haiti Standard Time",
+    "Hawaiian Standard Time",
+    "India Standard Time",
+    "Iran Standard Time",
+    "Jordan Standard Time",
+    "Kaliningrad Standard Time",
+    "Korea Standard Time",
+    "Libya Standard Time",
+    "Line Islands Standard Time",
+    "Lord Howe Standard Time",
+    "Magadan Standard Time",
+    "Magallanes Standard Time",
+    "Marquesas Standard Time",
+    "Mauritius Standard Time",
+    "Middle East Standard Time",
+    "Montevideo Standard Time",
+    "Mountain Standard Time",
+    "Myanmar Standard Time",
+    "N. Central Asia Standard Time",
+    "Namibia Standard Time",
+    "Nepal Standard Time",
+    "New Zealand Standard Time",
+    "Newfoundland Standard Time",
+    "Norfolk Standard Time",
+    "North Asia East Standard Time",
+    "North Asia Standard Time",
+    "North Korea Standard Time",
+    "Omsk Standard Time",
+    "Pacific Standard Time",
+    "Pacific Standard Time (Mexico)",
+    "Pakistan Standard Time",
+    "Paraguay Standard Time",
+    "Qyzylorda Standard Time",
+    "Romance Standard Time",
+    "Russia Time Zone 10",
+    "Russia Time Zone 11",
+    "Russia Time Zone 3",
+    "Russian Standard Time",
+    "SA Eastern Standard Time",
+    "SA Pacific Standard Time",
+    "SA Western Standard Time",
+    "SE Asia Standard Time",
+    "Saint Pierre Standard Time",
+    "Sakhalin Standard Time",
+    "Samoa Standard Time",
+    "Sao Tome Standard Time",
+    "Saratov Standard Time",
+    "Singapore Standard Time",
+    "South Africa Standard Time",
+    "South Sudan Standard Time",
+    "Sri Lanka Standard Time",
+    "Sudan Standard Time",
+    "Syria Standard Time",
+    "Taipei Standard Time",
+    "Tasmania Standard Time",
+    "Tocantins Standard Time",
+    "Tokyo Standard Time",
+    "Tomsk Standard Time",
+    "Tonga Standard Time",
+    "Transbaikal Standard Time",
+    "Turkey Standard Time",
+    "Turks And Caicos Standard Time",
+    "US Eastern Standard Time",
+    "US Mountain Standard Time",
+    "UTC",
+    "UTC+12",
+    "UTC+13",
+    "UTC-02",
+    "UTC-08",
+    "UTC-09",
+    "UTC-11",
+    "Ulaanbaatar Standard Time",
+    "Venezuela Standard Time",
+    "Vladivostok Standard Time",
+    "Volgograd Standard Time",
+    "W. Australia Standard Time",
+    "W. Central Africa Standard Time",
+    "W. Europe Standard Time",
+    "W. Mongolia Standard Time",
+    "West Asia Standard Time",
+    "West Pacific Standard Time",
+    "Yakutsk Standard Time",
+    "Yukon Standard Time",
+];
 
 impl Session {
     /// Whether this call may go to .NET as far as zone data is concerned; `Err` is the refusal reason.
@@ -66,19 +207,18 @@ impl Session {
             return Ok(());
         }
         if let (Target::Host(zone, _), [Value::DateTime(at)]) = (target, values) {
-            let utc_zone = self
-                .dotnet
-                .session
-                .as_ref()
-                .is_some_and(|s| s.is_in_process_utc_zone(*zone));
+            let session = self.dotnet.session.as_ref();
+            let utc_zone = session.is_some_and(|s| s.is_in_process_utc_zone(*zone));
             let year = year_of_day(day_number_of_unix_millis(unix_millis_of_datetime(*at)));
-            if utc_zone || offset_year_served(year, self.clock_year()) {
+            let id = session.and_then(|s| s.zone_id(*zone));
+            if utc_zone || offset_year_served(year, self.clock_year(), id.as_deref()) {
                 return Ok(());
             }
         }
         Err(format!(
             "refused by policy: member '{ZONE}.GetUtcOffset' ({rule}); off Windows it runs only for one DateTime of the \
-             years {FIRST_OFFSET_YEAR} to the session clock's year, or on the zone of the id UTC made in process"
+             session clock's year, or of the years {FIRST_OFFSET_YEAR} up to it and at most {LAST_OFFSET_YEAR} for a \
+             measured Windows time zone id, or on the zone of the id UTC made in process"
         ))
     }
 
@@ -223,13 +363,16 @@ impl Session {
     }
 }
 
-/// Whether `GetUtcOffset` off Windows takes a DateTime of `year` while the session clock is in `clock_year`: the clock's own
-/// year, or a year from `FIRST_OFFSET_YEAR` up to it. A year served once stays served in every later year (issue 12824).
-fn offset_year_served(year: Option<i32>, clock_year: Option<i32>) -> bool {
+/// Whether `GetUtcOffset` off Windows takes a DateTime of `year` on the zone of the id `zone_id` while the session clock
+/// is in `clock_year`: the clock's own year for any zone, or a measured year up to it for a zone of `SERVED_PAST_ZONES`,
+/// so that a date of such a zone still runs after its year has ended (issue 12824).
+fn offset_year_served(year: Option<i32>, clock_year: Option<i32>, zone_id: Option<&str>) -> bool {
     let (Some(year), Some(clock_year)) = (year, clock_year) else {
         return false;
     };
-    year == clock_year || (FIRST_OFFSET_YEAR..=clock_year).contains(&year)
+    year == clock_year
+        || ((FIRST_OFFSET_YEAR..=clock_year.min(LAST_OFFSET_YEAR)).contains(&year)
+            && zone_id.is_some_and(|id| SERVED_PAST_ZONES.contains(&id)))
 }
 
 fn year_of_day(day: i64) -> Option<i32> {
