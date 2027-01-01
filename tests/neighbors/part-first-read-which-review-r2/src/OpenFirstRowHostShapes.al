@@ -1,7 +1,7 @@
 // Which find a part gets at its first fill on a Document, a ListPlus and a Card whose OnAfterGetRecord asks the part's
 // CurrPage.Update(false): per part layout, and with a system part or a control add-in on the host.
 // Each test opens its host, closes it, clears the log and opens it again; it states the part's log of both opens.
-codeunit 80870 "LT PHS Tests"
+codeunit 80943 "LT PHS Tests"
 {
     Subtype = Test;
 

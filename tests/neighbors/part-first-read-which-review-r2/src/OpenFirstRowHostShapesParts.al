@@ -14,7 +14,7 @@ table 80870 "LT PHS Row"
     }
 }
 
-codeunit 80871 "LT PHS Log"
+codeunit 80944 "LT PHS Log"
 {
     SingleInstance = true;
 
@@ -70,7 +70,7 @@ controladdin "LT PHS Addin"
     RequestedHeight = 30;
 }
 
-page 80872 "LT PHS Plain Part"
+page 80922 "LT PHS Plain Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
@@ -122,7 +122,7 @@ page 80872 "LT PHS Plain Part"
         Log: Codeunit "LT PHS Log";
 }
 
-page 80873 "LT PHS NoRepeater Part"
+page 80923 "LT PHS NoRepeater Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
@@ -171,7 +171,7 @@ page 80873 "LT PHS NoRepeater Part"
         Log: Codeunit "LT PHS Log";
 }
 
-page 80874 "LT PHS Hidden Part"
+page 80924 "LT PHS Hidden Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
@@ -223,7 +223,7 @@ page 80874 "LT PHS Hidden Part"
         Log: Codeunit "LT PHS Log";
 }
 
-page 80875 "LT PHS Expr Part"
+page 80925 "LT PHS Expr Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
@@ -275,7 +275,7 @@ page 80875 "LT PHS Expr Part"
         Log: Codeunit "LT PHS Log";
 }
 
-page 80876 "LT PHS Trigger Part"
+page 80926 "LT PHS Trigger Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
@@ -335,7 +335,7 @@ page 80876 "LT PHS Trigger Part"
         Log: Codeunit "LT PHS Log";
 }
 
-page 80877 "LT PHS OpenUpdate Part"
+page 80927 "LT PHS OpenUpdate Part"
 {
     PageType = ListPart;
     SourceTable = "LT PHS Row";
