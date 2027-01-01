@@ -1412,6 +1412,17 @@ impl Session {
                 );
                 Ok(())
             }
+            Verdict::Deny { .. }
+                if (self.stored_filter_reads(id, table, stack)
+                    || self.stored_access_control_reads_user(rec, id, stack))
+                    && (!self.engine.license_caps()
+                        || matches!(self.license_verdict(access, Some(table), true), Verdict::Allow)) =>
+            {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked,
+                );
+                Ok(())
+            }
             Verdict::Deny { by, .. } => {
                 if id >= 2_000_000_000 {
                     // "Published Application"."Tenant Visible" reads "NAV App Extra" in the measured shapes
@@ -1616,6 +1627,12 @@ impl Session {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { by, .. } if let Some(close) = self.extension_page_denial(access, by) => Err(close),
+            Verdict::Deny { .. } if from_al && self.access_control_calc_unchecked(method, rec, args) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked,
+                );
+                Ok(())
+            }
             Verdict::Deny { indirect, by } => {
                 let denied = self.write_denied(method, rec, args, access, indirect, by, caller);
                 self.in_other_company(rec, access, indirect, denied)
@@ -1664,6 +1681,10 @@ impl Session {
         }
         if let Some(answer) = self.system_table_read_answer(method, rec, access, indirect, by, caller) {
             return answer;
+        }
+        if access.op == Op::Read && self.own_user_get(method, access.id, rec, args) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked);
+            return self.read_denied(method, rec, args, access, indirect, by, caller);
         }
         if access.id >= 2_000_000_000 && access.id != TENANT_MEDIA {
             return refuse(

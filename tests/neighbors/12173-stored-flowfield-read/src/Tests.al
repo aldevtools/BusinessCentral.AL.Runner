@@ -1,0 +1,193 @@
+codeunit 95610 "Neighbor SFF Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Assert: Codeunit "Library Assert";
+        Mock: Codeunit "Permissions Mock";
+
+    [Test]
+    procedure StoredCount()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredFindFirst()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Parent.FindFirst();
+        Assert.AreEqual(2, Parent.Id, 'id');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountNoMatch()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>99');
+        Assert.AreEqual(0, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountFromTableProcedure()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Assert.AreEqual(1, Parent.CountHere(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredFindSet()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Parent.FindSet();
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredIsEmpty()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Assert.IsFalse(Parent.IsEmpty(), 'isempty');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredRecordRefCount()
+    var
+        Parent: Record "Neighbor SFF Parent";
+        RecRef: RecordRef;
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        RecRef.GetTable(Parent);
+        Assert.AreEqual(1, RecRef.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCalcFieldsRefused()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.Get(2);
+        asserterror Parent.CalcFields(SumAmount);
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredAccessControlUserName()
+    var
+        Access: Record "Access Control";
+    begin
+        Start();
+        Access."User Security ID" := UserSecurityId();
+        Access.CalcFields("User Name");
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredAccessControlFieldRef()
+    var
+        Access: Record "Access Control";
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        Start();
+        Access."User Security ID" := UserSecurityId();
+        RecRef.GetTable(Access);
+        FldRef := RecRef.Field(Access.FieldNo("User Name"));
+        FldRef.CalcField();
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredPersonalizationUserId()
+    var
+        Personalization: Record "Page Data Personalization";
+    begin
+        Start();
+        Personalization."User SID" := UserSecurityId();
+        asserterror Personalization.CalcFields("User ID");
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure TemporaryAccessControlInsert()
+    var
+        Access: Record "Access Control" temporary;
+    begin
+        Start();
+        Access."User Security ID" := UserSecurityId();
+        Access."Role ID" := 'SFF';
+        asserterror Access.Insert();
+        Assert.ExpectedError('(TableData 2000000120 User Read: Base Application)');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure TemporaryAccessControlInsertOfAnotherUser()
+    var
+        Access: Record "Access Control" temporary;
+    begin
+        Start();
+        Access."User Security ID" := CreateGuid();
+        Access."Role ID" := 'SFF';
+        Access.Insert();
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredUserGetOwnRow()
+    var
+        User: Record User;
+    begin
+        Start();
+        asserterror User.Get(UserSecurityId());
+        Assert.ExpectedError('(TableData 2000000120 User Read: Neighbors 12173 stored FlowField read)');
+        Mock.Stop();
+    end;
+
+    local procedure Start()
+    var
+        Parent: Record "Neighbor SFF Parent";
+        Child: Record "Neighbor SFF Child";
+        Id: Integer;
+    begin
+        Parent.DeleteAll();
+        Child.DeleteAll();
+        for Id := 1 to 2 do begin
+            Parent.Id := Id;
+            Parent.Insert();
+        end;
+        Child.Id := 1;
+        Child.ParentId := 2;
+        Child.Amount := 12;
+        Child.Insert();
+        Mock.Start();
+        Mock.Set('Neighbor SFF R');
+    end;
+}
