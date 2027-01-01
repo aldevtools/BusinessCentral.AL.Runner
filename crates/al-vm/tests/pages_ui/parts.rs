@@ -1316,23 +1316,21 @@ fn an_empty_part_runs_on_after_get_curr_record_after_each_of_its_three_new_recor
     );
 }
 
-// PartLineBeforeHostKey.al:1098 PYB_OpenEdit_ThenHostNew: a host's New() runs none of the part's OnNewRecord; whether the
-// part's OnAfterGetCurrRecord runs then is not pinned, so a part that declares it is refused.
+// A Card opened for edit on a row, then New(): no trigger of its empty part runs, OnAfterGetCurrRecord neither
+// (corpus PR 2952, HostNew_Card_EditRow_NewRunsNoPartTrigger; assumption `host-new-empty-part`).
 #[test]
-fn a_host_new_over_an_empty_part_with_on_after_get_curr_record_is_refused() {
+fn a_host_new_over_an_empty_part_runs_none_of_its_triggers() {
     let r = run(
-        "procedure F(): Text var D: Record \"PT Doc\"; E: TestPage \"PT Doc Card Cur\"; begin
+        "procedure F(): Text var D: Record \"PT Doc\"; E: TestPage \"PT Doc Card Cur\"; G: Codeunit \"PT Log\"; begin
             D.\"No.\" := 'D1'; D.Insert();
             E.OpenEdit();
+            G.Take();
             E.New();
-            exit('ran');
+            exit(G.Take());
         end;",
         "F",
     );
-    match r {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("while its host runs New()"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    assert_eq!(text(r), "");
 }
 
 /// pages/triggers/NewLineStampsFilters.al:534-597 QO_HostB_OpenNew_DelayedPart_NoThenType and

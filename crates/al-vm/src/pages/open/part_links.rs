@@ -37,9 +37,35 @@ impl Session {
     /// CP.OnAfterGetCurrRecord:/0`, three times; :1381 OpenEdit, :1418 after the host key is typed, :1495 host Next; :1439 and
     /// :1455 a part that declares only OnAfterGetCurrRecord runs it three times). A host's New() runs only the host's
     /// OnNewRecord, never the part's (:827 PYB_OpenEdit_HostWithoutLines `host_new`, :879 PYB_OpenEdit_ThenHostNew, :861
-    /// PYB_OpenNew_ThenHostNew); whether its OnAfterGetCurrRecord runs then is not pinned, so a part that can observe it is refused.
+    /// PYB_OpenNew_ThenHostNew); a part that can observe OnAfterGetCurrRecord is refused outside
+    /// [`Self::new_leaves_part_alone`] and the two cells of [`Self::empty_part_at_host_new`].
     pub(super) fn land_on_part_open_line(&mut self, st: &St) -> Result<(), Signal> {
-        self.land_on_part_open_line_runs(st, 3)
+        let runs = self.rounds_of_pass(st)?;
+        self.land_on_part_open_line_runs(st, runs)
+    }
+
+    /// What is known of OnAfterGetCurrRecord of empty part `st` while its host runs `New()` (`from_row`: it left a row), apart
+    /// from `owed_round.rs`.
+    pub(super) fn empty_part_at_host_new(&self, st: &St, from_row: bool) -> EmptyPartAtNew {
+        // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
+        // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
+        // corpus:page:"Document Repro With Part", one field link).
+        let Some((host, _)) = Self::host_control_of(st).filter(|(host, control)| {
+            from_row
+                && self.measured_new_empty_part_shape(st)
+                && self.page_editable(host)
+                && self.unextended_unsubscribed(host)
+                && self.measured_new_part_link(host, *control)
+        }) else {
+            return EmptyPartAtNew::Unmeasured;
+        };
+        if self.host_page_type(&host) == "card" && host.borrow().test_open_edit() {
+            EmptyPartAtNew::Measured
+        } else if self.trapped_card_with_linked_parts(&host) {
+            EmptyPartAtNew::LocalTrapped(host)
+        } else {
+            EmptyPartAtNew::Unmeasured
+        }
     }
 
     /// [`Self::land_on_part_open_line`] with `runs` of the three runs (the first one or two for a part turning visible, see
@@ -71,41 +97,24 @@ impl Session {
             s.typed_before_key = false;
         }
         self.failed_step_arrives_on_new_line(st)?;
-        let object = st.borrow().object as usize;
-        let observes_curr = self.declares(st, "onaftergetcurrrecord")
-            || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");
+        let observes_curr = self.declares_or_subscribed(st, "onaftergetcurrrecord");
         if let Some(from_row) = self.host_new_running {
-            // Whether and how often the part's OnAfterGetCurrRecord runs then is not pinned (the PYB pages declare none).
+            // The parts `new_leaves_part_alone` does not leave alone: how often OnAfterGetCurrRecord runs then is not pinned (the
+            // PYB pages declare none).
             if observes_curr {
-                // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
-                // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
-                // corpus:page:"Document Repro With Part", one field link).
-                let host = st
-                    .borrow()
-                    .host
-                    .clone()
-                    .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
-                let measured_part = from_row
-                    && self.measured_new_empty_part_shape(st)
-                    && host.as_ref().is_some_and(|(host, control)| {
-                        self.page_editable(host)
-                            && self.unextended_unsubscribed(host)
-                            && self.measured_new_part_link(host, *control)
-                    });
-                let measured = measured_part
-                    && host.as_ref().is_some_and(|(host, _)| {
-                        self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
-                            && host.borrow().test_open_edit()
-                    });
-                let local_trapped =
-                    host.filter(|(host, _)| measured_part && !measured && self.trapped_card_with_linked_parts(host));
-                if let Some((host, _)) = local_trapped {
-                    host.borrow_mut().trapped_empty_part_skipped = true;
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart);
-                } else if !measured {
-                    return unsupported(
-                        "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
-                    );
+                match self.empty_part_at_host_new(st, from_row) {
+                    EmptyPartAtNew::Measured => {}
+                    EmptyPartAtNew::LocalTrapped(host) => {
+                        host.borrow_mut().trapped_empty_part_skipped = true;
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::LocalTrappedCardEmptyPart,
+                        );
+                    }
+                    EmptyPartAtNew::Unmeasured => {
+                        return unsupported(
+                            "OnAfterGetCurrRecord of an empty part while its host runs New() (whether and how often BC runs it is not pinned)",
+                        );
+                    }
                 }
             }
             self.set_xrec(st);
@@ -131,7 +140,10 @@ impl Session {
         // Previous (:2499), First (:2530), Last (:2561); a part that held no row before (OpenNew :2591 QN_EmptyPart_HostOpenNew,
         // OpenEdit onto an empty first host :2441) sees a blank xRec all three times. The part's Last() and New() see it again
         // (`PageState::empty_part_xrec`).
-        let held = self.held_row_on_blank_landing(st)?;
+        let held = match self.line_before_new(st) {
+            Some(held) => held,
+            None => self.held_row_on_blank_landing(st)?,
+        };
         st.borrow_mut().empty_part_xrec = Some(held.clone());
         // A value typed on this blank line without New() is stored with the first AutoSplitKey number, 10000
         // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =

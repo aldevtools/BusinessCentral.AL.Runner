@@ -170,6 +170,12 @@ impl Session {
         page_of(&engine, st).triggers.iter().any(|(n, _)| n == name)
     }
 
+    /// Whether the page declares `trigger` or a subscriber runs code on its event; page extensions do not count.
+    pub(in crate::pages) fn declares_or_subscribed(&self, st: &St, trigger: &str) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares(st, trigger) || self.engine.events.is_subscribed(object, &format!("{trigger}event"))
+    }
+
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares
     /// OnFindRecord serves its rows from the trigger, which receives `Which` and answers whether it
     /// found a row (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, corpus:"ALT Page Find Record Tests"/OnFindRecord_LastAndPreviousWalkTheTriggerRowset). The strings the client
@@ -504,22 +510,31 @@ impl Session {
                         .engine()
                         .events
                         .is_subscribed(st.borrow().object as usize, "onnewrecordevent"));
-            if view_part_no_host_row {
+            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
+            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
+            let runs_new = view_part
+                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
+                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View);
+            // On the line that the host's `New()` started, the part runs its round once, as on a host row (`owed_round.rs`).
+            let line_of_new = st.borrow().mode == PageMode::View && self.on_line_of_host_new(st);
+            let runs_new = runs_new || line_of_new;
+            if line_of_new {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
+            } else if view_part_no_host_row {
                 return unsupported(
                     "OnNewRecord of a list part whose host was opened for view on no row (whether BC runs it is not pinned)",
                 );
             }
-            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
-            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
-            // A part whose Provider passes no row runs both there in every mode, a CardPart too.
-            if view_part
-                || (self.has_source(st) && self.link_without_provider_row(st).is_some())
-                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
-            {
+            if runs_new {
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
+                // Since the host's `New()` the round sees a blank xRec on a host opened for view.
+                if st.borrow().owed_round.since_new() {
+                    self.set_xrec(st);
+                }
                 self.stamp_from_filters(st, false)?;
                 self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
                 self.page_event(st, "onnewrecordevent", None, Some(true))?;

@@ -135,6 +135,7 @@ mod header_filter_reads_without_cell;
 mod held_page_part_after_close;
 mod held_row_read_neighbors;
 mod hidden_part_update;
+mod host_new_owed_round;
 mod http_handlers;
 mod http_windows_auth;
 mod inconsistent_at_test_end;

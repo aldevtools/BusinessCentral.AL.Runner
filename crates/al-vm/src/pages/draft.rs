@@ -1078,7 +1078,7 @@ impl Session {
                 .iter()
                 .any(|&p| al_builtins::ops::compare(&r.fields[p], &initial[p]).ok() != Some(std::cmp::Ordering::Equal))
         };
-        if !key_set {
+        if !key_set && !self.parts_quiet_at_view_close(st) {
             return Ok(Vec::new());
         }
         let pinned =
@@ -1122,7 +1122,9 @@ impl Session {
                     .iter()
                     .any(|t| self.engine().events.is_subscribed(object, t));
             if observes && c.borrow().cursor != Cursor::Row && self.has_source(&c) {
-                if !pinned && !worksheet {
+                if !pinned && !worksheet && self.on_line_of_host_new(&c) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostNewEmptyPart);
+                } else if !pinned && !worksheet {
                     return unsupported(
                         "closing a new host row while a part that shows no row declares OnNewRecord or OnAfterGetCurrRecord (BC runs neither, the relink does; not implemented)",
                     );

@@ -656,7 +656,7 @@ impl Session {
             r.probe_calls = progress;
         }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
-        r.tree_call_set.ended(method.method(), no || result.is_err());
+        (r.tree_call_set).ended(method.method(), Rc::ptr_eq(&root, st), no || result.is_err());
         if result.is_err() || no {
             r.tree_calls_eventful = true;
         }

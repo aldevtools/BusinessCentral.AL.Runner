@@ -58,6 +58,10 @@ impl Session {
         if !new_host || !self.has_source(host) {
             return Ok(false);
         }
+        // A part call since `New()` of a host opened for view stores nothing (`open/owed_round.rs`, cells A_ENC_V_PR, A_ENC_V_HA).
+        if host.borrow().mode == PageMode::View && self.on_line_of_host_new(child) {
+            return Ok(false);
+        }
         let shows_rows = host.borrow().new_host_part_rows;
         let o = host.borrow().object as usize;
         let engine = self.engine();
@@ -125,7 +129,7 @@ impl Session {
     /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,
     /// `failure_measured`: for a part without a link, the call is `Visible()` of the part on the row OpenNew opened, where a
     /// failed or vetoed insert is measured. Answers `Ok(true)` (the call was handled).
-    fn insert_new_host_for_part(
+    pub(super) fn insert_new_host_for_part(
         &mut self,
         host: &St,
         m: PageMethod,
@@ -183,6 +187,7 @@ impl Session {
             h.part_insert_swallowed = true;
             return Ok(true);
         }
+        Self::refuse_vetoed_insert_since_new(host)?;
         host.borrow_mut().new_host_part_rows = false;
         // The stored host keeps the key it was stored with: a key typed afterwards is not kept (`host_stored_by_part_access`;
         // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_* for a field-linked part, blank key; for a part without a link, corpus PR

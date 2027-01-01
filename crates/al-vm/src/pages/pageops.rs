@@ -332,6 +332,7 @@ impl Session {
                 self.refuse_held_part_page_method(&st, method)?;
                 self.client_call_after_action(&st, method.method(), None)?;
                 self.factbox_line_call(method, &st, None, args)?;
+                self.pay_owed_rounds(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
                 }
@@ -356,6 +357,7 @@ impl Session {
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
+                let host_key = self.pay_owed_rounds(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;
                 let result = self.code_close_client_call(method, &page, |s| {
@@ -365,6 +367,7 @@ impl Session {
                         })
                     })
                 });
+                let result = result.and_then(|v| self.owed_call_ended(&page, host_key).map(|()| v));
                 self.test_call_ended(method, &page, &result);
                 self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
@@ -723,7 +726,7 @@ impl Session {
                         false
                     }
                     (PageMethod::New, _) => {
-                        self.sync_parts_after_new(st, new_from_row)?;
+                        self.within_host_new(st, |s| s.sync_parts_after_new(st, new_from_row))?;
                         false
                     }
                     _ => {
@@ -1317,7 +1320,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.filter_line_new(st)
+                self.host_new(st, |s| s.filter_line_new(st))
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;

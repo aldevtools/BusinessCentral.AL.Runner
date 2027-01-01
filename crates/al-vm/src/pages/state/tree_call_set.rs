@@ -16,21 +16,44 @@ pub struct TreeCallSet {
     written_between: bool,
     /// The test invoked an action control of the page or of a part.
     control_invoked: bool,
+    /// The test invoked an action control of the page itself.
+    page_action: bool,
+    /// A GoToKey of the page itself found its row.
+    page_went_to_key: bool,
+    /// A GoToKey of the page itself found no row or raised.
+    page_missed_key: bool,
 }
 
 impl TreeCallSet {
     /// `control`: the call was made on a control (an action's `Invoke`; a built-in action is no control).
     pub fn started(&mut self, part: Option<usize>, call: TestCall, control: bool, written_since_last: bool) {
-        self.control_invoked |= call == TestCall::Other(PageMethod::Invoke) && (control || part.is_some());
+        let invoke = call == TestCall::Other(PageMethod::Invoke);
+        self.control_invoked |= invoke && (control || part.is_some());
+        self.page_action |= invoke && control && part.is_none();
         if !self.calls.contains(&(part, call)) {
             self.calls.push((part, call));
         }
         self.written_between |= written_since_last;
     }
 
-    /// A call of `method` ended; `unanswered` when it answered No or raised.
-    pub fn ended(&mut self, method: PageMethod, unanswered: bool) {
+    /// A call of `method` ended, `on_page`: on the page itself; `unanswered` when it answered No or raised.
+    pub fn ended(&mut self, method: PageMethod, on_page: bool, unanswered: bool) {
         self.move_unanswered |= unanswered && matches!(method, PageMethod::Next | PageMethod::GoToKey);
+        let go_to_key = on_page && method == PageMethod::GoToKey;
+        self.page_went_to_key |= go_to_key && !unanswered;
+        self.page_missed_key |= go_to_key && unanswered;
+    }
+
+    pub fn page_missed_key(&self) -> bool {
+        self.page_missed_key
+    }
+
+    pub fn page_action(&self) -> bool {
+        self.page_action
+    }
+
+    pub fn page_went_to_key(&self) -> bool {
+        self.page_went_to_key
     }
 
     pub fn move_unanswered(&self) -> bool {

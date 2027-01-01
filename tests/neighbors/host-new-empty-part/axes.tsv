@@ -1,0 +1,54 @@
+# gate: al-vm/src/pages/open/owed_round.rs, serves_host_new, owed_round_shape, differs_before_new, takes_lines_on_edit_host, pay_owed_rounds; owed_host_insert.rs, store_host_for_part
+host page type	cells	Card|Document|ListPlus|List|Worksheet
+host is a part	cells	false
+open route	rule
+part page type	cells	ListPart
+part link	cells	field|const|filter|two entries
+Provider	cells	none
+part area	cells	Content|FactBoxes
+OnFindRecord on the part	cells	false|true
+AutoSplitKey	rule
+DelayedInsert	rule
+SourceTableTemporary	rule
+part page extension	rule
+subscribers	rule
+host mode at New	rule
+next call after New	cells	key|host action|part action|part read|control read|Close
+failed insert before a part action	cells	false
+part shows a row before New	rule
+Worksheet host opened for view	cells	false
+host action between the open for view and New	cells	false
+const or filter entry on a view host on no row	cells	false
+FactBox or no-line part on an edit host	cells	false
+OnFindRecord part landed on a row by the open	cells	false
+part triggers	cells	OnFindRecord+OnNewRecord|OnFindRecord+OnAfterGetCurrRecord|OnFindRecord+both|OnNewRecord|OnAfterGetCurrRecord|both|OnNewRecord only, page trigger|OnNewRecord by subscriber only
+open mode	rule
+call after New()	rule
+part page Editable	rule
+part page InsertAllowed	rule
+part control Editable	rule
+part control Visible	rule
+link	rule
+host record moved after New()	rule
+before the move	rule
+moved host, part rows	rule
+moved host, open mode	rule
+stored hosts and lines	cells	one host, one line (two hosts in Moved cells)
+part count on host	cells	1
+part AutoSplitKey and DelayedInsert	cells	true (subscriber-only part: neither)
+host and part source tables	cells	normal tables, key Code[20] / Code[20]+Integer
+BC version of the measurement	cells	28.5
+Rec.FindLast() after a host key, hosts with lines	no-shape	MovedLastL HostKey: not measured, the gate does not read it
+OpenNew host	no-shape	calls other than a key typed then a part line value: not measured, the gate does not read it
+moved view host	no-shape	part action or key before; Next with lines; FindLast without lines: not measured, the gate does not read it
+kind of app	no-shape	other than the test app: not measured, the gate does not read it
+page driver	no-shape	client session: not measured, the gate does not read it
+part page extension and subscriber entries	no-shape	present: not measured, the gate does not read it
+test move off the row of New()	no-shape	First|Last|Next|Previous|SetFilter|GoToKey|GoToRecord|Find*Field: keeps main's answer, the gate does not serve it (issue 12803)
+host key typed before a part action	cells	false|true
+OnFindRecord part of a host that went to a key before New()	cells	false
+earlier New() of the same host	cells	false|true
+host DelayedInsert	cells	false
+GoToKey of the host before New() that found no row	cells	false
+New() that stays on a line whose insert failed	cells	false
+pass on the untyped new line of a List before New() again	cells	false

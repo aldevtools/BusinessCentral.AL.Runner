@@ -3715,19 +3715,15 @@ fn trapped_card_new_skips_current_record_callbacks_of_multiple_empty_parts() {
     ));
 }
 
-/// The pin opens the Card host with the test's own OpenEdit (corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace); a host that AL code ran and
-/// the test trapped is not measured and refuses.
+/// The same on a host that AL code ran and the test trapped: BC runs no part trigger at New() there either
+/// (corpus PR 2952, HostNew_Card_RunRow_NewRunsNoPartTrigger).
 #[test]
-fn card_new_empty_part_on_a_trapped_host_refuses() {
+fn card_new_empty_part_on_a_trapped_host_skips_the_part_triggers() {
     let src = include_str!("../fixtures/card-new-empty-part.al").replace(
         "        Document.OpenEdit();",
         "        Document.Trap();\n        Page.Run(Page::\"Document Repro With Part\", Row);",
     );
-    let outcomes = run_with_deps(&[], &src);
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why))] if why.contains("host runs New()")),
-        "{outcomes:?}"
-    );
+    all_pass(run_with_deps(&[], &src));
 }
 
 #[test]

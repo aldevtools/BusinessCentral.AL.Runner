@@ -1,0 +1,157 @@
+# axis	value	cell
+host page type	Card	corpus-pr2952:"HNE Tests"/HostNew_Card_EditEmpty_NewRunsNoPartTrigger
+host page type	Document	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+host page type	ListPlus	corpus-pr2952:"HNE Tests"/HostNew_ListPlus_TypedNew_NewRunsNoPartTrigger
+host page type	List	corpus-pr2952:"HNE Tests"/HostNew_List_TypedNew_NewRunsNoPartTrigger
+host page type	Worksheet	corpus-pr2952:"HNE Tests"/HostNew_Worksheet_EditEmpty_NewRunsNoPartTrigger
+host is a part	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+open route	OpenNew	corpus-pr2952:"HNE Tests"/HostNew_Document_OpenNewNew_NewRunsNoPartTrigger
+open route	OpenEdit	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_NewRunsNoPartTrigger
+open route	OpenView	corpus-pr2952:"HNE Tests"/HostNew_Document_ViewRow_NewRunsNoPartTrigger
+open route	Page.Run	corpus-pr2952:"HNE Tests"/HostNew_Document_RunRow_NewRunsNoPartTrigger
+open route	Page.RunModal	corpus-pr2952:"HNE Tests"/HostNew_Document_ModalRow_NewRunsNoPartTrigger
+open route	View action	corpus-pr2952:"HNE Tests"/HostNew_Card_ViewActRow_NewRunsNoPartTrigger
+open route	Edit action	corpus-pr2952:"HNE Tests"/HostNew_Card_EditActRow_NewRunsNoPartTrigger
+part page type	ListPart	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part link	field	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part link	const	corpus-pr2952:"HNE Tests"/HostNew_DocConst_TypedNew_NewRunsNoPartTrigger
+part link	filter	corpus-pr2952:"HNE Tests"/HostNew_DocFilter_TypedNew_NewRunsNoPartTrigger
+part link	none	corpus-pr2952:"HNE Tests"/HostNew_DocNoLink_TypedNew_NewRunsNoPartTrigger
+part link	two entries	corpus-pr3171:"HNT Tests"/HostNewTiming_TwoLinks_Edit_HostKey
+Provider	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part area	Content	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part area	FactBoxes	corpus-pr2952:"HNE Tests"/HostNew_DocFactBox_TypedNew_NewRunsNoPartTrigger
+OnFindRecord on the part	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+OnFindRecord on the part	true	corpus-pr2952:"HNE Tests"/HostNew_DocFindRec_TypedNew_NewRunsNoPartTrigger
+AutoSplitKey	true	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+DelayedInsert	true	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+SourceTableTemporary	false	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part page extension	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+part page extension	declares a trigger	corpus-pr2952:"HNE Tests"/HostNew_DocPartExt_TypedNew_NewRunsNoPartTrigger
+subscribers	none	corpus-pr2952:"HNE Tests"/HostNew_Document_TypedNew_NewRunsNoPartTrigger
+subscribers	part page	corpus-pr2952:"HNE Tests"/HostNew_DocPartSub_TypedNew_NewRunsNoPartTrigger
+subscribers	part table	corpus-pr2952:"HNE Tests"/HostNew_DocTabSub_TypedNew_NewRunsNoPartTrigger
+subscribers	host page	corpus-pr2952:"HNE Tests"/HostNew_DocHostSub_TypedNew_NewRunsNoPartTrigger
+AutoSplitKey	false	corpus-pr3161:"HNE Tests"/HostNew_PartPropNoSplit_OpenNewNew_Key_KeyRunsPart6Times
+DelayedInsert	false	corpus-pr3161:"HNE Tests"/HostNew_PartPropNoDelay_OpenNewNew_Key_KeyRunsPart6Times
+SourceTableTemporary	true	corpus-pr3161:"HNE Tests"/HostNew_PartPropTemporary_OpenNewNew_Key_KeyRunsPart6Times
+host mode at New	edit	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+host mode at New	view	corpus-pr2952:"HNE Tests"/HostNew_Document_ViewEmpty_Key_KeyRunsPart2Times
+next call after New	key	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+next call after New	host action	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_HostActionTwice_RunsPartOnce
+next call after New	part action	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_PartAction_StoresHost
+next call after New	part read	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_HostActionThenPartRead
+next call after New	control read	corpus-pr3161:"HNE Tests"/HostNew_Call_OpenNewNew_ControlRead_RunsPart3Times
+next call after New	Close	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_CloseOnly_RunsNothing
+failed insert before a part action	true	NOT MEASURED the probe has no failing insert
+failed insert before a part action	false	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_PartAction_StoresHost
+part shows a row before New	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+part shows a row before New	true	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_Key_PartLineValue
+Worksheet host opened for view	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+Worksheet host opened for view	true	corpus-pr2952:"HNE Tests"/HostNew_Worksheet_ViewRow_NewRunsNoPartTrigger
+const or filter entry on a view host on no row	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+const or filter entry on a view host on no row	true	corpus-pr2952:"HNE Tests"/HostNew_DocConst_ViewEmpty_NewRunsNoPartTrigger
+FactBox or no-line part on an edit host	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+FactBox or no-line part on an edit host	true	corpus-pr2952:"HNE Tests"/HostNew_DocFactBox_TypedNew_NewRunsNoPartTrigger
+host action between the open for view and New	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+host action between the open for view and New	true	NOT MEASURED no corpus case; on a probe app on 28.5 the part's Rec holds the link value there (cell NoLine_H0_View)
+OnFindRecord part landed on a row by the open	false	corpus-pr2952:"HNE Tests"/HostNew_Document_EditRow_Key_KeyRunsPart6Times
+OnFindRecord part landed on a row by the open	true	NOT MEASURED no corpus case; on a probe app on 28.5 the open asks OnFindRecord('=') there (cells A_FC_E_CL, A_FNC_V_CL)
+part triggers	OnFindRecord+OnNewRecord	corpus-pr3171:"HNT Tests"/HostNewTiming_FindNew_Edit_HostKey
+part triggers	OnFindRecord+OnAfterGetCurrRecord	corpus-pr3171:"HNT Tests"/HostNewTiming_FindCurr_Edit_HostKey
+part triggers	OnFindRecord+both	corpus-pr3171:"HNT Tests"/HostNewTiming_FindNewCurr_Edit_HostKey
+part triggers	OnNewRecord	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part triggers	OnAfterGetCurrRecord	corpus-pr3171:"HNT Tests"/HostNewTiming_Curr_Edit_HostKey
+part triggers	both	corpus-pr3171:"HNT Tests"/HostNewTiming_NewCurr_Edit_HostKey
+part triggers	OnNewRecord only, page trigger	corpus-pr3171:"HNT Tests"/HostNewTiming_OnNewRecordOnly_View_HostKey
+part triggers	OnNewRecord by subscriber only	corpus-pr3171:"HNT Tests"/HostNewTiming_SubscriberOnly_Edit_HostKey
+open mode	Edit	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+open mode	View	corpus-pr3171:"HNT Tests"/HostNewTiming_New_View_HostKey
+open mode	OpenNew	corpus-pr3171:"HNT Tests"/HostNewTiming_New_OpenNew_NewHostKeyPartLine
+call after New()	host key typed	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+call after New()	host field typed	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostField
+call after New()	host action	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostAction
+call after New()	part action	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartAction
+call after New()	part read	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartRead
+call after New()	part New()	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartNew
+call after New()	close	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_Close
+call after New()	key typed then part line value	corpus-pr3171:"HNT Tests"/HostNewTiming_New_OpenNew_NewHostKeyPartLine
+call after New()	ShowAct then part action	corpus-pr3171:"HNT Tests"/HostNewTiming_VisibleVar_Edit_ShowPartAction
+call after New()	host key, ShowAct, part read	corpus-pr3171:"HNT Tests"/HostNewTiming_VisibleVar_Edit_HostKeyShowPartRead
+call after New()	host action, ShowAct, part action	corpus-pr3171:"HNT Tests"/HostNewTiming_VisibleVar_Edit_HostActionShowPartAction
+part page Editable	true	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part page Editable	false	corpus-pr3171:"HNT Tests"/HostNewTiming_PartPageNotEditable_View_HostKey
+part page InsertAllowed	true	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartNew
+part page InsertAllowed	false	corpus-pr3171:"HNT Tests"/HostNewTiming_PartInsertNotAllowed_View_HostKey
+part control Editable	default	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part control Editable	constant false	corpus-pr3171:"HNT Tests"/HostNewTiming_ControlNotEditable_View_HostKey
+part control Editable	variable false	corpus-pr3171:"HNT Tests"/HostNewTiming_EditableVarFalse_Edit_HostKey
+part control Editable	variable true	corpus-pr3171:"HNT Tests"/HostNewTiming_EditableVarTrue_Edit_HostKey
+part control Editable	group Editable false	corpus-pr3171:"HNT Tests"/HostNewTiming_GroupNotEditable_Edit_HostKey
+part control Visible	default	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part control Visible	constant false	corpus-pr3171:"HNT Tests"/HostNewTiming_Hidden_Edit_HostField
+part control Visible	variable	corpus-pr3171:"HNT Tests"/HostNewTiming_VisibleVar_Edit_HostKey
+host page type	FactBox area part	corpus-pr3171:"HNT Tests"/HostNewTiming_FactBox_View_HostKey
+link	one field	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+link	const only	corpus-pr3171:"HNT Tests"/HostNewTiming_ConstLink_Edit_PartRead
+link	filter only	corpus-pr3171:"HNT Tests"/HostNewTiming_FilterLink_Edit_PartRead
+link	two fields	corpus-pr3171:"HNT Tests"/HostNewTiming_TwoLinks_Edit_HostKey
+link	const and field	corpus-pr3171:"HNT Tests"/HostNewTiming_ConstAndFieldLink_Edit_HostKey
+link	three lines	corpus-pr3171:"HNT Tests"/HostNewTiming_ThreeLinks_Edit_HostKey
+host record moved after New()	no	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostAction
+host record moved after New()	Rec.Next()	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextL_Edit_Dump
+host record moved after New()	Rec.FindLast()	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedLastL_Edit_Dump
+before the move	nothing	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextL_Edit_Dump
+before the move	part action	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextL_Edit_PartAction
+before the move	host key typed	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextL_Edit_HostKey
+moved host, part rows	one line each	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextL_Edit_Dump
+moved host, part rows	none	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextN_Edit_Dump
+moved host, open mode	Edit	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextN_Edit_Dump
+moved host, open mode	View	corpus-pr3171:"HNT Tests"/HostNewTiming_MovedNextN_View_Dump
+stored hosts and lines	one host, one line (two hosts in Moved cells)	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part count on host	1	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+part AutoSplitKey and DelayedInsert	true (subscriber-only part: neither)	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+host and part source tables	normal tables, key Code[20] / Code[20]+Integer	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+BC version of the measurement	28.5	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+Rec.FindLast() after a host key, hosts with lines	MovedLastL HostKey	NOT MEASURED no probe cell
+OpenNew host	calls other than a key typed then a part line value	NOT MEASURED no probe cell
+moved view host	part action or key before; Next with lines; FindLast without lines	NOT MEASURED no probe cell
+kind of app	other than the test app	NOT MEASURED no probe cell
+page driver	client session	NOT MEASURED the probe uses TestPage only
+part page extension and subscriber entries	present	NOT MEASURED left to corpus pull request 2952
+host page type	Document	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_PartRead
+host page type	ListPlus	corpus-pr3171:"HNT Tests"/HostNewTiming_ListPlus_Edit_PartRead
+host page type	Worksheet	corpus-pr3171:"HNT Tests"/HostNewTiming_Worksheet_Edit_PartRead
+host page type	List	corpus-pr3171:"HNT Tests"/HostNewTiming_List_Edit_PartRead
+part triggers	OnFindRecord only	corpus-pr3175:"HM Tests"/DocF_NX_T
+test move off the row of New()	First	corpus-pr3175:"HM Tests"/Doc_FI_T_PA
+test move off the row of New()	Last	corpus-pr3175:"HM Tests"/Doc_LA_T_PA
+test move off the row of New()	Next	corpus-pr3175:"HM Tests"/Doc_NX_T_PA
+test move off the row of New()	Previous	corpus-pr3175:"HM Tests"/Doc_PV_T_PA
+test move off the row of New()	SetFilter	corpus-pr3175:"HM Tests"/Doc_FL_T_PA
+test move off the row of New()	GoToKey	corpus-pr3175:"HM Tests"/Doc_GK_T_PA
+test move off the row of New()	GoToRecord	NOT MEASURED no probe cell
+host page type	List	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+host page type	Worksheet	corpus-pr3190:"HNPA Tests"/Sheet_T_PA_E
+next call after New	part action	corpus-pr3190:"HNPA Tests"/List_GF_PA_E
+part triggers	both	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+part control Editable	group Editable false	corpus-pr3190:"HNPA Tests"/Sheet_GF_PA_E
+part control Editable	variable false	corpus-pr3190:"HNPA Tests"/Sheet_GV_PA_E
+part control Editable	constant false	corpus-pr3190:"HNPA Tests"/Sheet_PE_PA_E
+part control Editable	group Editable variable true	corpus-pr3190:"HNPA Tests"/Sheet_GT_PA_E
+part shows a row before New	false	corpus-pr3190:"HNPA Tests"/List_GF_KPA_E
+part shows a row before New	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
+host key typed before a part action	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
+host key typed before a part action	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
+OnFindRecord part of a host that went to a key before New()	false	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+OnFindRecord part of a host that went to a key before New()	true	NOT MEASURED no corpus case; the runner differs from a probe app there (cells DO_FC_empty, DO_FC_twice)
+earlier New() of the same host	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
+earlier New() of the same host	true	corpus-pr3161:"HNE Tests"/HostNew_Call_EditRow_HostActionNewKey
+host DelayedInsert	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+host DelayedInsert	true	NOT MEASURED no corpus case; a probe app has it (cells DO_CU_ok0, DO_CU_dup0), not implemented
+GoToKey of the host before New() that found no row	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+GoToKey of the host before New() that found no row	true	NOT MEASURED no corpus case; a probe app has it (cell DO_CU_miss0), not implemented
+New() that stays on a line whose insert failed	false	corpus-pr3171:"HNT Tests"/HostNewTiming_New_Edit_HostKey
+New() that stays on a line whose insert failed	true	NOT MEASURED no corpus case; a probe app has it (cells DO_CU_dup0, DO_CU_dupHA0), not implemented
+pass on the untyped new line of a List before New() again	false	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+pass on the untyped new line of a List before New() again	true	NOT MEASURED no corpus case; a probe app has it (cell LI_CU_afterHA0), not implemented

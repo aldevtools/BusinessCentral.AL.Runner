@@ -232,7 +232,7 @@ impl Session {
     }
 
     /// The control of host `host` bound to the key field of its table, when there is exactly one.
-    fn only_key_control(&self, host: &St) -> Result<Option<usize>, Signal> {
+    pub(super) fn only_key_control(&self, host: &St) -> Result<Option<usize>, Signal> {
         let key = self.table(&self.page_rec(host))?.keys[0].clone();
         let engine = self.engine();
         let mut found = page_of(&engine, host)
@@ -410,7 +410,7 @@ impl Session {
 
     /// Whether `method` with `args` on a host or one of its controls only reads (`method_only_reads`; `Value()` without an
     /// argument). Such a call reads nothing of a part.
-    fn host_read_call(method: PageOp, args: &[Value]) -> bool {
+    pub(super) fn host_read_call(method: PageOp, args: &[Value]) -> bool {
         match method.method() {
             PageMethod::Value => args.is_empty(),
             m => Self::method_only_reads(m),
