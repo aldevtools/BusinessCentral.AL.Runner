@@ -202,7 +202,8 @@ codeunit 78769 "HI Own"
     end;
 }
 
-// Only the codeunit itself writes the single instance it reads: both runs find it empty, in either order.
+// Only the codeunit itself writes the single instance it reads. Main's answer in this app, also on head (a
+// codeunit before it leaves a manual binding). The served form is a Rust test in onrun_second_run.rs.
 codeunit 78770 "HI Sole Writer"
 {
     Subtype = Test;
