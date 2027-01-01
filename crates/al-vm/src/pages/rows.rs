@@ -1096,6 +1096,7 @@ impl Session {
             update_asked: false,
             block_read: false,
         });
+        s.refilled_by_validate = false;
         s.refill_read_back_to_first = (refill && !full && !stopped)
             .then(|| before.first().map(|w| (before.len(), w.key.clone())))
             .flatten();

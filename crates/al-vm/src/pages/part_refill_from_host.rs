@@ -873,6 +873,7 @@ impl Session {
         let mut p = part.borrow_mut();
         p.landing_first = false;
         p.window.from_start = true;
+        p.refilled_by_validate = r.is_ok() && from == RefillFrom::Validate;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
         p.host_refill = if r.is_ok() {
             HostRefill::Done(from, AsksInHostCall::default())

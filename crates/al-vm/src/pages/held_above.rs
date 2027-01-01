@@ -21,7 +21,6 @@
 //! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
 //! again first.
 
-use super::pinned_shape::TestCall;
 use super::*;
 use crate::pages::part_refill_from_host::{HostRefill, RefillFrom};
 use crate::pages::state::PreviousOnTopRow;
@@ -139,34 +138,20 @@ impl Session {
         let page = page_of(&engine, st);
         let s = st.borrow();
         let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
-        let route = host.is_some_and(|host| {
-            let extended = !page_of(&engine, &host).extensions.is_empty();
+        let route = host.as_ref().is_some_and(|host| {
+            let extended = !page_of(&engine, host).extensions.is_empty();
             let h = host.borrow();
             let list_plus = engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::ListPlus);
-            let opened = h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit());
-            // A host move or GoTo refills the part by another path than the control's OnValidate, which no cell walks after.
-            opened
+            // A host move refills the part by another path than the control's OnValidate, which no cell walks after.
+            h.still_as_opened()
+                && (h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit()))
+                && !h.host_moved
                 && list_plus
                 && !extended
-                && !h.tree_calls.iter().any(|c| {
-                    c.part.is_none()
-                        && matches!(
-                            c.call,
-                            TestCall::Page(
-                                PageMethod::First
-                                    | PageMethod::Last
-                                    | PageMethod::Next
-                                    | PageMethod::Previous
-                                    | PageMethod::GoToRecord
-                                    | PageMethod::GoToKey
-                            )
-                        )
-                })
         });
-        route
-            && page.extensions.is_empty()
-            && page.ext_triggers.is_empty()
-            && matches!(s.host_refill, HostRefill::Done(RefillFrom::Validate, _))
+        // No cell has close code, and the close handling of a step-up does not run after a window read.
+        let quiet = !self.has_close_triggers(st) && host.is_some_and(|host| !self.has_close_triggers(&host));
+        route && quiet && page.extensions.is_empty() && page.ext_triggers.is_empty() && s.refilled_by_validate
     }
 
     /// Previous on the top row a refilled part holds, with a window of rows above it: the part reads that window

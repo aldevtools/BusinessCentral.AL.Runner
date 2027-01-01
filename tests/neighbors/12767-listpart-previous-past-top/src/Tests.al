@@ -33,6 +33,10 @@ codeunit 60010 "NB RFW Walk Tests"
     begin
         foreach Op in Script.Split(',') do
             case CopyStr(Op, 1, 1) of
+                'H':
+                    Note('H=' + Format(P.Next()) + ':' + P.Lines."Day No.".Value());
+                'D':
+                    P.Edit().Invoke();
                 'L':
                     P.PeriodLen.SetValue(CopyStr(Op, 2));
                 'A':
@@ -231,6 +235,91 @@ codeunit 60010 "NB RFW Walk Tests"
         Note('open:' + P.Lines."Day No.".Value());
         DriveCard(P);
         P.OK().Invoke();
+    end;
+
+    local procedure DriveClose(var P: TestPage "NB RFW Close Host")
+    var
+        Op: Text;
+        Count: Integer;
+        i: Integer;
+        Result: Boolean;
+    begin
+        foreach Op in Script.Split(',') do
+            case CopyStr(Op, 1, 1) of
+                'L':
+                    P.PeriodLen.SetValue(CopyStr(Op, 2));
+                'A':
+                    P.Again.SetValue(true);
+                'C':
+                    P.AskUpdateAction.Invoke();
+                'P', 'N':
+                    begin
+                        Evaluate(Count, CopyStr(Op, 2));
+                        for i := 1 to Count do begin
+                            if CopyStr(Op, 1, 1) = 'P' then
+                                Result := P.Lines.Previous()
+                            else
+                                Result := P.Lines.Next();
+                        end;
+                        Note(Op + '=' + Format(Result) + ':' + P.Lines."Day No.".Value());
+                    end;
+                'F':
+                    Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
+                'E':
+                    Note('E=' + Format(P.Lines.Last()) + ':' + P.Lines."Day No.".Value());
+            end;
+    end;
+
+    local procedure RunClose(Filtered: Boolean)
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        HostRow.Get('A');
+        if Filtered then
+            HostRow.SetRange(Code, 'A');
+        Page.RunModal(Page::"NB RFW Close Host", HostRow);
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerClose(var P: TestPage "NB RFW Close Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DriveClose(P);
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerClose')]
+    procedure Walk_CloseTriggerHost()
+    begin
+        Initialize('A,P39,N1', 200, 100, 1);
+        RunClose(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_AfterLateHostMove()
+    begin
+        Initialize('A,P33,H,A,P39,N1', 200, 100, 2);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    procedure FewRows_ViewThenEdit()
+    var
+        P: TestPage "NB RFW Host";
+    begin
+        Initialize('D,L50,P4', 200, 100, 1);
+        P.OpenView();
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        P.Close();
+        Note('closed');
+        Error(Out);
     end;
 
     [Test]

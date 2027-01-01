@@ -104,7 +104,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
     }
 
-    fn has_close_triggers(&self, st: &St) -> bool {
+    pub(super) fn has_close_triggers(&self, st: &St) -> bool {
         self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage")
     }
 

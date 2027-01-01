@@ -602,3 +602,82 @@ page 60006 "NB RFW Card Host"
         Again: Boolean;
 }
 
+page 60007 "NB RFW Close Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB RFW Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(PeriodLen; PeriodLen)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLength('V', PeriodLen);
+                    end;
+                }
+                field(Again; Again)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.AskUpdate('V');
+                    end;
+                }
+            }
+            part(Lines; "NB RFW Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(AskUpdateAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.AskUpdate('C');
+                end;
+            }
+            action(RefillAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.SetLength('C', 2);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.SetLength('G', PeriodLen);
+    end;
+
+    var
+        PeriodLen: Integer;
+        Again: Boolean;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(true);
+    end;
+}
