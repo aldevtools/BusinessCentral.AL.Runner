@@ -171,10 +171,16 @@ fn pinned_day(s: &Shape) -> bool {
 }
 
 /// Whether the readers of `evaluate.rs` give BC's answer for the rejected text of `cell` by themselves, with no assumption:
-/// false with the result used, else the same error. Only the last error a used result leaves is then the entry's. ` 12:00 PM`
-/// after a date that names no day, with a day from 01 to 31, is not among them: the entry has always marked that result.
-fn readers_answer(is_datetime: bool, s: &Shape, cell: &Cell, text: &str) -> bool {
-    if s.bad && s.tail == Tail::Pm1200 && pinned_day(s) {
+/// false with the result used, else the same error. Only the last error a used result leaves is then the entry's. Two kinds of
+/// text whose date names no day are not among them, because nothing pinned gives their answer: ` 12:00 PM` with a day from 01 to
+/// 31, and the statement form of ` 13:00 PM` into a DateTime with another day.
+fn readers_answer(is_datetime: bool, ret_used: bool, s: &Shape, cell: &Cell, text: &str) -> bool {
+    let marked = match s.tail {
+        Tail::Pm1200 => pinned_day(s),
+        Tail::Pm1300 => is_datetime && !ret_used && !pinned_day(s),
+        _ => false,
+    };
+    if s.bad && marked {
         return false;
     }
     let (read, marks) = with_marks_apart(|| match is_datetime {
@@ -210,7 +216,7 @@ fn pinned(datetime: bool, ret_used: bool, s: &Shape) -> bool {
 fn measured_cell(datetime: bool, ret_used: bool, text: &str) -> Option<(Shape<'_>, Cell)> {
     let s = shape(text)?;
     let c = cell(datetime, ret_used, &s)?;
-    if !ret_used && !pinned(datetime, ret_used, &s) && readers_answer(datetime, &s, &c, text) {
+    if !ret_used && !pinned(datetime, ret_used, &s) && readers_answer(datetime, ret_used, &s, &c, text) {
         return None;
     }
     Some((s, c))
@@ -239,7 +245,7 @@ pub(super) fn read(c: &mut dyn Ctx, number: Option<&Value>, datetime: bool, text
         return unsupported(format!("Evaluate of `{text}` outside the shapes of EvalShortUsDate.al"));
     };
     let pinned = pinned(datetime, ret_used, &s);
-    let readers_answer = readers_answer(datetime, &s, &cell, text);
+    let readers_answer = readers_answer(datetime, ret_used, &s, &cell, text);
     let mut entries = HitBits::EMPTY.with(Assumption::EvaluateDateVariableTimeDropped);
     let one_or_two = matches!(number, Some(Value::Integer(1 | 2)));
     if one_or_two {
@@ -371,6 +377,8 @@ mod tests {
             (true, false, "1/4/25 13:00 PM", true),
             (true, false, "01/32/25 25:00", false),
             (true, false, "01/00/25 13:00 PM", false),
+            (true, true, "01/00/25 13:00 PM", true),
+            (true, true, "01/32/25 13:00 PM", true),
             (true, false, "01/32/25T12:00", true),
             (true, true, "1/4/25 13:00 PM", true),
             (true, true, "13/04/25 12:00 PM", false),
@@ -400,7 +408,6 @@ mod tests {
             (true, "13/04/25 1:20 AM"),
             (true, "13/04/25 25:00"),
             (true, "01/32/25 25:00"),
-            (true, "01/00/25 13:00 PM"),
             (true, "1/4/25 25:00"),
             (true, "01/04/2025 25:00"),
         ] {

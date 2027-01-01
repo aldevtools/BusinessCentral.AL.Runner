@@ -651,4 +651,14 @@ codeunit 50107 "NBR Date Rejected"
         if Evaluate(D, '13/04/25 25:00', 1) then
             Error('evaluated');
     end;
+
+    [Test]
+    procedure DateTime_Statement_Day32_Pm1300()
+    var
+        D: DateTime;
+    begin
+        asserterror Evaluate(D, '01/32/25 13:00 PM');
+        if StrPos(GetLastErrorText(), 'The value "') <> 1 then
+            Error('got [%1]', GetLastErrorText());
+    end;
 }
