@@ -322,7 +322,7 @@ pub(super) fn format_auto_format_field(
             && ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
         let places = match ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
             true => ctx.auto_format_field_places(&record, pos as usize),
-            false => Err(Signal::unsupported("the places under a format string before BC 28")),
+            false => Err(Signal::unsupported("the places under a format string before the 28 series")),
         };
         return match places {
             Ok(places) => {
