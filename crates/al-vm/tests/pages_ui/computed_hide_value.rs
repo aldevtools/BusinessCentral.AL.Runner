@@ -88,6 +88,8 @@ page 69961 "HC Literal Sibling List"
 }
 codeunit 69953 C
 {
+    procedure BackFromNewLine() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.Next(); P.First(); if P.Served.HideValue() then; end;
+    procedure ViewKey() var P: TestPage "HC List"; begin Row(); P.OpenView(); P.GoToKey(1); if P.Served.HideValue() then; end;
     procedure IndexTrigger() var P: TestPage "HC Index Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure IndexSibling() var P: TestPage "HC Index Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure Arithmetic() var P: TestPage "HC Arithmetic Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
@@ -124,6 +126,8 @@ codeunit 69953 C
         "Arithmetic",
         "Literal",
         "OpenNewFirst",
+        "BackFromNewLine",
+        "ViewKey",
     ] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(message.contains("HideValue"), "{procedure}: {message}");

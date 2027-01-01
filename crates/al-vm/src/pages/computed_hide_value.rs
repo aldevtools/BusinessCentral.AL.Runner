@@ -115,21 +115,22 @@ impl Session {
     /// The opens, value reads and moves the cells make. A write by the test, or a move that answered No, has no cell.
     fn calls_of_the_hide_value_cells(st: &St) -> bool {
         let s = st.borrow();
+        // Without a write, the cells make Next only after OpenView and GoToKey only after OpenEdit. In view mode a Next
+        // cannot reach the new line, which no cell leaves again.
+        let opened = s.opened_in();
         !s.tree_call_set.written_between()
             && !s.tree_call_set.move_unanswered()
             && s.tree_call_set.all(|part, call| {
                 part.is_none()
                     && match call {
                         TestCall::Read | TestCall::Other(PageMethod::HideValue) => true,
-                        TestCall::Page(m) => matches!(
-                            m,
-                            PageMethod::OpenView
-                                | PageMethod::OpenEdit
-                                | PageMethod::First
-                                | PageMethod::Next
-                                | PageMethod::Last
-                                | PageMethod::GoToKey
-                        ),
+                        TestCall::Page(m) => match m {
+                            PageMethod::OpenView | PageMethod::OpenEdit => true,
+                            PageMethod::First | PageMethod::Last => true,
+                            PageMethod::Next => opened == PageMode::View,
+                            PageMethod::GoToKey => opened == PageMode::Edit,
+                            _ => false,
+                        },
                         TestCall::Write(_) | TestCall::Other(_) => false,
                     }
             })

@@ -53,6 +53,19 @@ codeunit 79811 "NB HV Unmeasured"
     Subtype = Test;
 
     [Test]
+    procedure BackFromNewLine()
+    var
+        P: TestPage "NB HV Plain List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        P.First();
+        Check(P.Quantity.HideValue(), 'BackFromNewLine');
+    end;
+
+    [Test]
     procedure OpenNewThenFirst()
     var
         P: TestPage "NB HV Plain List";
