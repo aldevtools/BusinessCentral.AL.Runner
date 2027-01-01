@@ -584,7 +584,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
 }
 
 /// `text` as the Format of `what`, where no cited line measures a length (owner: `format::length::none_measured`).
-fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal> {
+pub(super) fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal> {
     crate::format::length::none_measured(what, text, len)
         .map(|s| Value::Text(s.into()))
         .map_err(format_fail)
