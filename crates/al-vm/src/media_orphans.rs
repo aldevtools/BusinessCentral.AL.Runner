@@ -8,9 +8,54 @@ use al_builtins::media_orphans::MediaHolders;
 use al_builtins::native::Signal;
 use al_builtins::value::{RtType, Value};
 use al_data::AccessContext;
+use std::sync::Arc;
 
 /// A table that can hold Media, with its (field position, is a MediaSet) pairs.
-type HolderTable = (std::sync::Arc<al_data::TableDef>, Vec<(usize, bool)>);
+type HolderTable = (Arc<al_data::TableDef>, Vec<(usize, bool)>);
+
+/// The answers of [`Session::holder_tables`].
+struct HolderTables {
+    all: Arc<[HolderTable]>,
+    /// The tables with a MediaSet field, with those fields alone.
+    sets: Arc<[HolderTable]>,
+}
+
+impl HolderTables {
+    fn of(engine: &crate::Engine) -> Self {
+        let mut all = Vec::new();
+        for t in engine.tables.iter().flatten() {
+            let fields: Vec<(usize, bool)> = t
+                .fields
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| match f.ty {
+                    RtType::Library(LibraryKind::Media) => Some((i, false)),
+                    RtType::Library(LibraryKind::MediaSet) => Some((i, true)),
+                    _ => None,
+                })
+                .collect();
+            if fields.is_empty() {
+                continue;
+            }
+            let o = &engine.program.objects[t.object as usize];
+            let provider = o.id.and_then(al_builtins::platform::provider);
+            let unprovided = provider.is_none()
+                && engine.program.apps.get(o.app as usize).is_some_and(|a| {
+                    a.id.eq_ignore_ascii_case(crate::platform::objects::al_sema_platform_app_id())
+                });
+            let virtual_rows = matches!(provider, Some(al_builtins::platform::Provider::Virtual(_)));
+            if !(unprovided || virtual_rows) {
+                all.push((t.clone(), fields));
+            }
+        }
+        let sets = all.iter().filter_map(|(t, fields)| {
+            let sets: Vec<_> = fields.iter().copied().filter(|&(_, set)| set).collect();
+            (!sets.is_empty()).then(|| (t.clone(), sets))
+        });
+        let sets = sets.collect();
+        HolderTables { all: all.into(), sets }
+    }
+}
 
 impl Session {
     pub(crate) fn media_holders_impl(&mut self) -> Result<MediaHolders, Signal> {
@@ -23,8 +68,8 @@ impl Session {
     pub(crate) fn media_holders(&mut self, all_companies: bool, sets_only: bool) -> Result<MediaHolders, Signal> {
         let companies = self.company_names(all_companies)?;
         let mut held = MediaHolders::default();
-        for (t, fields) in self.holder_tables(sets_only) {
-            if let Some(refusal) = self.holders_refusal(&t) {
+        for (t, fields) in self.holder_tables(sets_only).iter() {
+            if let Some(refusal) = self.holders_refusal(t) {
                 return Err(refusal);
             }
             let scan_in: Vec<&String> = if t.per_company {
@@ -37,8 +82,8 @@ impl Session {
                     company: company.as_str().into(),
                     user: self.cx.user.clone(),
                 };
-                for row in self.all_rows(&cx, &t)? {
-                    for &(i, set) in &fields {
+                for row in self.all_rows(&cx, t)? {
+                    for &(i, set) in fields {
                         if let Some(Value::Guid(g)) = row.get(i)
                             && *g != [0; 16]
                         {
@@ -72,32 +117,11 @@ impl Session {
 
     /// Every table whose stored rows can hold Media or a MediaSet, with its (field position, is a MediaSet) pairs. A platform
     /// table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a virtual one are
-    /// the platform's lists (a report layout's media is no Tenant Media row).
-    pub(crate) fn holder_tables(&self, sets_only: bool) -> Vec<HolderTable> {
-        let mut out = Vec::new();
-        for t in self.engine.tables.iter().flatten() {
-            let fields: Vec<(usize, bool)> = t
-                .fields
-                .iter()
-                .enumerate()
-                .filter_map(|(i, f)| match f.ty {
-                    RtType::Library(LibraryKind::Media) if !sets_only => Some((i, false)),
-                    RtType::Library(LibraryKind::MediaSet) => Some((i, true)),
-                    _ => None,
-                })
-                .collect();
-            let o = &self.engine.program.objects[t.object as usize];
-            let provider = o.id.and_then(al_builtins::platform::provider);
-            let unprovided = provider.is_none()
-                && self.engine.program.apps.get(o.app as usize).is_some_and(|a| {
-                    a.id.eq_ignore_ascii_case(crate::platform::objects::al_sema_platform_app_id())
-                });
-            let virtual_rows = matches!(provider, Some(al_builtins::platform::Provider::Virtual(_)));
-            if !(fields.is_empty() || unprovided || virtual_rows) {
-                out.push((t.clone(), fields));
-            }
-        }
-        out
+    /// the platform's lists (a report layout's media is no Tenant Media row). The list depends on the program only, so it is
+    /// made once per engine: a write that lets go of a media asks for it once per row.
+    pub(crate) fn holder_tables(&self, sets_only: bool) -> Arc<[HolderTable]> {
+        let made = self.engine.derived(|| HolderTables::of(&self.engine));
+        if sets_only { made.sets.clone() } else { made.all.clone() }
     }
 
     /// The refusal of a scan of the rows of `t`: they are not known (install) or could not be created.

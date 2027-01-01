@@ -159,25 +159,27 @@ impl Session {
         if self.media.sets.borrow().iter().any(listed) {
             return Ok(true);
         }
-        let companies = self.company_names(true)?;
-        for (other, fields) in self.holder_tables(false) {
-            for company in &companies {
-                let there = al_data::AccessContext {
-                    company: company.as_str().into(),
-                    user: cx.user.clone(),
-                };
-                for &(field, _) in &fields {
-                    let here = other.object == t.object && field == pos && there.company == cx.company;
-                    if !here && self.row_holds_guid(&there, &other, field, id)? {
-                        return Ok(true);
+        let companies = self.company_names(true)?.into_iter().map(|c| al_data::AccessContext {
+            company: c.as_str().into(),
+            user: cx.user.clone(),
+        });
+        let companies: Vec<_> = companies.collect();
+        let holders = self.holder_tables(false);
+        // BC reads none of these tables for the write, so no watch and no count of the store sees it.
+        let held = self.store.read_silently(|store| {
+            for (other, fields) in holders.iter() {
+                for there in companies.iter().take(if other.per_company { usize::MAX } else { 1 }) {
+                    for &(field, _) in fields {
+                        let here = other.object == t.object && field == pos && there.company == cx.company;
+                        if !here && store.any_row_holds_guid(there, other, field, id)? {
+                            return Ok(true);
+                        }
                     }
                 }
-                if !other.per_company {
-                    break;
-                }
             }
-        }
-        Ok(false)
+            Ok(false)
+        });
+        held.map_err(|e: al_data::StoreError| Signal::unsupported(format!("{e}")))
     }
 
     /// Notes what one written row of `statement` held and holds no more, for the end of the statement.
@@ -423,7 +425,9 @@ impl Session {
     /// The rule served a Delete of a row that shared `set`, which is refused without it.
     fn delete_was_refused(&self, set: [u8; 16]) -> bool {
         let marks = self.media.before_rule.borrow();
-        self.set_items(set).iter().any(|i| marks.get(i).is_some_and(|m| m.refused))
+        self.set_items(set)
+            .iter()
+            .any(|i| marks.get(i).is_some_and(|m| m.refused))
     }
 
     /// Changes the mark of the media `id`, a new one when it has none. A media that is not stored gets none.

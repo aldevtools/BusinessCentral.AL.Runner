@@ -1033,24 +1033,9 @@ impl Session {
         pos: usize,
         id: [u8; 16],
     ) -> Result<bool, Signal> {
-        let filters = [FieldFilter {
-            equal_ends: None,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(id)),
-            group: 0,
-        }];
-        let scan = Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        Ok(self
-            .store
-            .next(cx, t, &scan)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some())
+        self.store
+            .any_row_holds_guid(cx, t, pos, id)
+            .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
     /// Takes the Tenant Media rows `ids` out (undone by a rollback).

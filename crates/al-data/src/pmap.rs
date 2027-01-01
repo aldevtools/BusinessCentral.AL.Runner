@@ -94,6 +94,38 @@ impl<K, V> PMap<K, V> {
     }
 }
 
+/// What differs between two lists of shared parts: both without the parts they have in common at the start and the end.
+fn unshared<'a, T>(a: &'a [Arc<T>], b: &'a [Arc<T>]) -> (&'a [Arc<T>], &'a [Arc<T>]) {
+    let front = a.iter().zip(b).take_while(|(x, y)| Arc::ptr_eq(x, y)).count();
+    let (a, b) = (&a[front..], &b[front..]);
+    let shared = |(x, y): &(&Arc<T>, &Arc<T>)| Arc::ptr_eq(x, y);
+    let back = a.iter().rev().zip(b.iter().rev()).take_while(shared).count();
+    (&a[..a.len() - back], &b[..b.len() - back])
+}
+
+/// The parts of `a` that are none of the parts of `b`.
+fn not_in<'a, T>(a: &[&'a Arc<T>], b: &[&'a Arc<T>]) -> Vec<&'a Arc<T>> {
+    let there: std::collections::HashSet<*const T> = b.iter().map(|p| Arc::as_ptr(p)).collect();
+    a.iter().copied().filter(|p| !there.contains(&Arc::as_ptr(p))).collect()
+}
+
+impl<K, V> PMap<K, V> {
+    /// The entries of `old` that this map does not share, and the entries of this map that `old` does not share. An entry
+    /// that was written again with the same value is in both. It compares pointers only, and reads no part both maps
+    /// share but the list of chunks: after a few writes to a clone it costs a few chunks, not the map.
+    pub fn changes_since<'a>(&'a self, old: &'a Self) -> (Vec<&'a (K, V)>, Vec<&'a (K, V)>) {
+        if self.ptr_eq(old) {
+            return (Vec::new(), Vec::new());
+        }
+        let (gone, new) = unshared(&old.spine, &self.spine);
+        let (gone, new): (Vec<_>, Vec<_>) = (gone.iter().collect(), new.iter().collect());
+        let entries = |chunks: Vec<&'a Arc<Chunk<K, V>>>| chunks.into_iter().flat_map(|c| c.iter()).collect::<Vec<_>>();
+        let (gone, new) = (entries(not_in(&gone, &new)), entries(not_in(&new, &gone)));
+        let plain = |parts: Vec<&'a Arc<(K, V)>>| parts.into_iter().map(|e| &**e).collect();
+        (plain(not_in(&gone, &new)), plain(not_in(&new, &gone)))
+    }
+}
+
 impl<K: Ord, V> PMap<K, V> {
     /// The index of the chunk that holds `k` or would hold it.
     fn chunk_of(&self, k: &K) -> usize {
