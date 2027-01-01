@@ -5,3 +5,4 @@ row state	cells	stored
 open	cells	OpenView|OpenEdit
 move	cells	First|Next|Last|GoToKey
 page triggers	cells	none|assign page variables
+other controls	cells	fields in the repeater

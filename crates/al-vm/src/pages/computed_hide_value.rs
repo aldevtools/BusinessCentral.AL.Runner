@@ -32,16 +32,9 @@ impl Session {
             && Rc::ptr_eq(&Self::tree_root(st).0, st)
             && engine.object_facts[object].page_type == Some(al_ir::PageType::List)
             && self.hide_value_page_measured(object, page)
+            && Self::hide_value_siblings_measured(&engine.program.objects[object], page)
             && c.client_xor.is_empty()
-            && c.owner.is_none()
-            && c.ext_modifies.is_empty()
             && !c.factbox
-            && c.triggers.is_empty()
-            && c.props.iter().all(|(n, _)| n == "applicationarea" || n == "hidevalue")
-            && matches!(c.binding, ir::Binding::Field(_))
-            && c.parent
-                .and_then(|p| page.controls.get(p))
-                .is_some_and(|g| g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty())
             && self.page_source_table(st).is_some()
             && !self.page_rec(st).borrow().temporary
             && self.hide_value_reads_boolean_field(st, idx)
@@ -55,12 +48,12 @@ impl Session {
         let o = &engine.program.objects[object];
         let assigns_variables = |r: usize| {
             o.routines.get(r).is_some_and(|r| {
-                r.body.stmts().iter().all(|s| {
-                    matches!(
-                        s,
-                        ir::Stmt::Pos(_)
-                            | ir::Stmt::Assign(ir::Place::Global(_), ir::Expr::Const(_) | ir::Expr::Load(_))
-                    )
+                r.body.stmts().iter().all(|s| match s {
+                    ir::Stmt::Pos(_) => true,
+                    ir::Stmt::Assign(ir::Place::Global(g), ir::Expr::Const(_) | ir::Expr::Load(_)) => {
+                        Some(*g) != o.rec_slot && Some(*g) != o.xrec_slot
+                    }
+                    _ => false,
                 })
             })
         };
@@ -78,6 +71,37 @@ impl Session {
                     "onopenpage" | "onaftergetrecord" | "onaftergetcurrrecord"
                 ) && assigns_variables(*r)
             })
+    }
+
+    /// The page holds one repeater and field controls in it, each bound to a table field, with no trigger and no property
+    /// but `ApplicationArea` and a `HideValue` that calls nothing: code of another control could change the row.
+    fn hide_value_siblings_measured(o: &ir::Object, page: &ir::Page) -> bool {
+        fn calls_nothing(e: &ir::Expr) -> bool {
+            match e {
+                ir::Expr::Load(_) | ir::Expr::Const(_) => true,
+                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => calls_nothing(a),
+                ir::Expr::Binary(_, a, b) => calls_nothing(a) && calls_nothing(b),
+                _ => false,
+            }
+        }
+        let plain = |c: &ir::Control| {
+            c.kind == ir::ControlKind::Field
+                && c.parent == Some(0)
+                && matches!(c.binding, ir::Binding::Field(_))
+                && c.triggers.is_empty()
+                && c.owner.is_none()
+                && c.ext_modifies.is_empty()
+                && c.props.iter().all(|(n, v)| match v {
+                    _ if n == "applicationarea" => true,
+                    ir::PropVal::Routine(r) if n == "hidevalue" => o.routines.get(*r).is_some_and(
+                        |r| matches!(r.body.stmts().as_slice(), [ir::Stmt::Exit(Some(e))] if calls_nothing(e)),
+                    ),
+                    ir::PropVal::Lit(_) => n == "hidevalue",
+                    _ => false,
+                })
+        };
+        matches!(page.controls.split_first(), Some((g, rest))
+            if g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty() && rest.iter().all(plain))
     }
 
     /// The opens, value reads and moves the cells make. A write by the test, or a move that answered No, has no cell.

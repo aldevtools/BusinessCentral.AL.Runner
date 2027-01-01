@@ -5,7 +5,7 @@ codeunit 79810 "NB HV Tests"
     [Test]
     procedure ListServed()
     var
-        P: TestPage "NB HV List";
+        P: TestPage "NB HV Plain List";
     begin
         Seed();
         P.OpenView();
@@ -17,7 +17,7 @@ codeunit 79810 "NB HV Tests"
     [Test]
     procedure ListServedAfterLast()
     var
-        P: TestPage "NB HV List";
+        P: TestPage "NB HV Plain List";
     begin
         Seed();
         P.OpenEdit();

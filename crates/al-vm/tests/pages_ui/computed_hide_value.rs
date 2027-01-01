@@ -28,8 +28,34 @@ page 69954 "HC Trigger List"
     layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
     trigger OnAfterGetRecord() begin Rec.Qty := 1; end;
 }
+page 69955 "HC Sibling List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(Served; Rec.Qty) { HideValue = Rec.Flag; }
+        field(Calc; Mark()) { }
+    } } }
+    local procedure Mark(): Integer begin exit(1); end;
+}
+page 69956 "HC Action List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin end; } } }
+}
+page 69957 "HC Variable List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
+    var Shade: Boolean;
+    trigger OnOpenPage() begin Shade := true; end;
+    trigger OnAfterGetCurrRecord() begin Shade := Rec.Flag; end;
+}
 codeunit 69953 C
 {
+    procedure Sibling() var P: TestPage "HC Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure WithAction() var P: TestPage "HC Action List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure Keyed(): Boolean var P: TestPage "HC Variable List"; begin Row(); P.OpenEdit(); P.GoToKey(1); exit(P.Served.HideValue()); end;
     procedure NotFlag() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.NotFlag.HideValue() then; end;
     procedure Zero() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.Zero.HideValue() then; end;
     procedure PageVar() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.VarCtl.HideValue() then; end;
@@ -51,12 +77,17 @@ codeunit 69953 C
         "Empty",
         "Card",
         "WritingTrigger",
+        "Sibling",
+        "WithAction",
     ] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(message.contains("HideValue"), "{procedure}: {message}");
     }
-    assert!(matches!(
-        al_testkit::run_in(src, "C", "Served"),
-        Ok(al_builtins::value::Value::Boolean(true))
-    ));
+    for procedure in ["Served", "Keyed"] {
+        let value = al_testkit::run_in(src, "C", procedure);
+        assert!(
+            matches!(value, Ok(al_builtins::value::Value::Boolean(true))),
+            "{procedure}: {value:?}"
+        );
+    }
 }

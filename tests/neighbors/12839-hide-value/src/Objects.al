@@ -10,6 +10,23 @@ table 79800 "NB HV Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
+page 79805 "NB HV Plain List"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(Quantity; Rec.Quantity) { HideValue = Rec.Flag; }
+            }
+        }
+    }
+}
+
 page 79801 "NB HV List"
 {
     PageType = List;
