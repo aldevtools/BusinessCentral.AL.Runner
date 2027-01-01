@@ -308,6 +308,40 @@ codeunit 77233 "NB TA Tests"
     end;
 
     [Test]
+    procedure Nested_InPlain()
+    var
+        Shape: Interface "IShape Try";
+    begin
+        Start();
+        asserterror Finish(PlainBoolean(TryIgnore(Shape)));
+        Check('No|No|b No;|Interface not initialized|InvalidOperation');
+    end;
+
+    [Test]
+    procedure Nested_ThroughProcedure()
+    var
+        Shape: Interface "IShape Try";
+    begin
+        Start();
+        asserterror Finish(TryBoolean(ExitsTry(Shape)));
+        Check('Yes|Yes|x;b No;|Interface not initialized|InvalidOperation');
+    end;
+
+    [Test]
+    procedure Nested_Statement()
+    var
+        Shape: Interface "IShape Try";
+    begin
+        Start();
+        asserterror
+        begin
+            TryBoolean(TryIgnore(Shape));
+            Finish(true);
+        end;
+        Check('Yes|Yes|b No;|Interface not initialized|InvalidOperation');
+    end;
+
+    [Test]
     procedure InsideTryFunctionBody()
     begin
         Start();
@@ -591,6 +625,12 @@ codeunit 77233 "NB TA Tests"
     begin
         Ok := TryIgnore(Shape);
         Trace += 'o ' + YesNo(Ok) + ';';
+    end;
+
+    local procedure PlainBoolean(B: Boolean): Boolean
+    begin
+        Trace += 'b ' + YesNo(B) + ';';
+        exit(B);
     end;
 
     local procedure ExitsTry(var Shape: Interface "IShape Try"): Boolean

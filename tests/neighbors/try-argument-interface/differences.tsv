@@ -39,3 +39,6 @@ NB TA Tests::TableProcedure	ASSUMED unassigned-interface-read
 NB TA Tests::VariantParameter	ASSUMED unassigned-interface-read
 Try Argument Repro::UnsetInterface_IsTrapped	ASSUMED unassigned-interface-read
 Try Argument Repro::UnsetInterface_IsTrapped_InIf	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_InPlain	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_Statement	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_ThroughProcedure	ASSUMED unassigned-interface-read

@@ -31,8 +31,8 @@ fn interface_source(a: &ir::Arg) -> Option<(&ir::Expr, &RtType)> {
     }
 }
 
-/// The argument a site keeps for a value in a register (as `Compiler::arg_reg` has it).
-fn blank() -> ir::Arg {
+/// The argument a site keeps for a value in a register.
+pub(super) fn blank() -> ir::Arg {
     ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)))
 }
 

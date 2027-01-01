@@ -1065,7 +1065,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn arg_reg(&mut self, a: &'a ir::Arg, rest_pure: bool) -> R<(u16, ir::Arg)> {
-        let blank = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
+        let blank = late_interface_args::blank();
         match a {
             ir::Arg::Value(e) => {
                 if rest_pure {
