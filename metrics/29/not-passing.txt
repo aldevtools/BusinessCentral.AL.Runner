@@ -720,7 +720,6 @@
 67057 TableConnection_ScopedDefault
 67057 TableConnection_UnregisteredName
 67066 ExecutionMode_CurrentAndMemberList
-67067 SessionSettings_Init_FollowsGlobalLanguage
 67067 SessionSettings_Update_SaveTrue_WithHandler
 67093 FilterView_FourHosts_OpenAndMoves
 67093 FilterView_OneHost_OpenAndMoves
