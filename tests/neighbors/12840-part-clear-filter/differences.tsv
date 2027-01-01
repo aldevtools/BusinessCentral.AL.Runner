@@ -6,3 +6,4 @@ NB Tests::ServedFieldReadBetween	ASSUMED testfilter-card-part-lands-at-start cor
 NB Tests::ServedMoveBetween	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216
 NB Tests::ChangedFilterOnPartWithoutView	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216
 NB Tests::ViewSecondFieldFilter	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216
+NB Tests::ViewChangedFilterKeepsRow	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216

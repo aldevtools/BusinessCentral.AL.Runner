@@ -229,9 +229,11 @@ impl Session {
                 if text.trim().is_empty() {
                     let before = test_group_filters(&rec);
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
+                    // A call that takes no filter off changes nothing the probe measured.
+                    let removed = test_group_filters(&rec) < before;
                     st.borrow_mut().note_test_filter(pos, None);
                     self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
-                    self.filter_changed(st, true, Some(before))?;
+                    self.filter_changed(st, true, removed.then_some(before))?;
                     return Ok(Value::Null);
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier

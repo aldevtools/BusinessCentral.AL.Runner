@@ -189,8 +189,9 @@ impl Session {
     /// - the first call on the part sets its only filter, which drops the row (the `filtered` observation of every test,
     ///   Find_ClearedFilter_ReadShowsFirstRow), or, on the part of `card_keeping_row_part`, keeps the row as the first of
     ///   the new view (Find_FilteredToFirstRow_ClearedFilter_ReadsFromStart);
-    /// - after that one (and a `First()` or a `SetValue`), the only filter is taken off, every part
-    ///   (Find_ClearedFilter_FirstIsFirstRow and its siblings);
+    /// - after that one, served, and a `First()`, the only filter is taken off, every part
+    ///   (Find_ClearedFilter_FirstIsFirstRow and its siblings); on the part of `card_keeping_row_part` also without the
+    ///   `First()`, or with a `SetValue` after it (Find_SetValueUnderFilter_ClearedFilter_FirstIsFirstRow);
     /// - after that one, the filter changes and keeps or drops the row, only on the part of `card_keeping_row_part`
     ///   (Find_FilterChangedKeepingRow_ReadShowsFirstRow, Find_FilterChangedDroppingRow_ReadShowsFirstRow).
     ///
@@ -212,14 +213,14 @@ impl Session {
             return Ok(false);
         };
         let first_filter = matches!(&steps[..], [FILTER]);
-        let second_filter = matches!(
-            &steps[..],
-            [FILTER, FILTER]
-                | [FILTER, FIRST, FILTER]
-                | [FILTER, Own(Write(_)), FILTER]
-                | [FILTER, FIRST, Own(Write(_)), FILTER]
-        );
-        if !(first_filter || second_filter) || !self.card_find_part(st)? {
+        // `[FILTER, FIRST, FILTER]` is measured on every part; the other two histories only on the Find part's shape.
+        let every_part = matches!(&steps[..], [FILTER, FIRST, FILTER]);
+        let find_part_only = matches!(&steps[..], [FILTER, FILTER] | [FILTER, FIRST, Own(Write(_)), FILTER]);
+        if !(first_filter || every_part || find_part_only) || !self.card_find_part(st)? {
+            return Ok(false);
+        }
+        // A later filter is measured only after a first one that this rule served.
+        if !first_filter && (!st.borrow().card_filter_landing || (find_part_only && !self.card_keeping_row_part(st))) {
             return Ok(false);
         }
         let Some(first_row) = self.first_view_row_key(st)? else {

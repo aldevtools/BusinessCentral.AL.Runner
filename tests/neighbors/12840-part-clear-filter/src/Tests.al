@@ -12,6 +12,8 @@ codeunit 50101 "NB Tests"
         Host.OpenEdit();
         Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
         Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
         Host.Lines.Filter.SetFilter("Component No.", '');
         Seen += ' first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
         Error(Seen);
@@ -27,6 +29,8 @@ codeunit 50101 "NB Tests"
         Host.OpenEdit();
         Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
         Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
         Host.Lines.Filter.SetFilter("Component No.", '');
         Seen += ' first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
         Error(Seen);
@@ -42,6 +46,8 @@ codeunit 50101 "NB Tests"
         Host.OpenEdit();
         Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
         Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
         Host.Lines.Filter.SetFilter("Component No.", '');
         Seen += ' read ' + Host.Lines."Component No.".Value();
         Seen += ' first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
@@ -58,6 +64,8 @@ codeunit 50101 "NB Tests"
         Host.OpenEdit();
         Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
         Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
         Host.Lines.Filter.SetFilter("Component No.", '');
         Host.Lines.Next();
         Seen += ' first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
@@ -390,6 +398,39 @@ codeunit 50101 "NB Tests"
         Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
         Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
         Seen += ' changed ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ViewChangedFilterKeepsRow()
+    var
+        Host: TestPage "NB View Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Host.Lines.First();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
+        Seen += ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ViewClearAfterUnservedFilter()
+    var
+        Host: TestPage "NB View Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
+        Host.Lines.First();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
         Error(Seen);
     end;
 

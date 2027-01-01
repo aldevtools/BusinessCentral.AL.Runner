@@ -10,7 +10,7 @@ row triggers	cells	none|AGR+AGCR
 part SourceTableView	cells	where|none
 table storage	cells	temporary|stored
 key order	cells	primary ascending
-calls before the clear	cells	filter|filter+First|filter+SetValue
+calls before the clear	cells	filter+First
 first filter	cells	drops the row
 new view	cells	holds a row
 # gate: al-vm/src/pages/part_filter_find.rs, card_keeping_row_part (a filter that changes)
@@ -20,3 +20,4 @@ changed: part SourceTableView	cells	where
 changed: table storage	cells	temporary
 changed: changed filter	cells	keeps the row|drops the row
 changed: first filter	cells	keeps the row as the first row
+changed: calls before the clear	cells	filter|filter+First+SetValue
