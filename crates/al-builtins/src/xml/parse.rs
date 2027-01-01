@@ -312,6 +312,8 @@ impl<'a> Parser<'a> {
                 n if n > 0 && self.walk_fault => rest[..n].to_string(),
                 _ => q.to_string(),
             };
+            // Main quotes the one character, so a longer word is this rule's own answer, whatever reached it.
+            self.declaration_assumed |= token != q.to_string();
             return self.fail_at(
                 &format!("'{token}' is an unexpected token. The expected token is '\"' or '''."),
                 self.i,
