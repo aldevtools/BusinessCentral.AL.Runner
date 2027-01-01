@@ -18,7 +18,7 @@ pub(in crate::pages) enum Landing {
 /// A page before its landing on a new line (`Session::undo_landing`).
 pub(in crate::pages) struct BeforeLanding {
     /// The variables of the page and of its extensions; Rec and xRec are among the page's.
-    globals: Vec<(Rc<RefCell<Instance>>, Vec<Value>)>,
+    globals: Vec<(Rc<RefCell<al_builtins::value::Instance>>, Vec<Value>)>,
     line: (Cursor, bool, bool, NewLineEntry),
     lower_key: Option<Vec<Value>>,
     writes: (i64, u64),
@@ -27,7 +27,7 @@ pub(in crate::pages) struct BeforeLanding {
 /// `v`, a record as a copy of its own.
 fn record_copied(v: &Value) -> Value {
     match v {
-        Value::Record(r) => Value::Record(Rc::new(RefCell::new(r.borrow().clone()))),
+        Value::Record(r) => Value::Record(Rc::new(RefCell::new(r.borrow().working_copy()))),
         v => v.clone(),
     }
 }
@@ -664,7 +664,7 @@ impl Session {
                 match (&*now, was) {
                     // In place: a caller can hold the same record.
                     (Value::Record(now), Value::Record(was)) => {
-                        *now.borrow_mut() = was.borrow().clone();
+                        *now.borrow_mut() = was.borrow().working_copy();
                     }
                     (_, was) => *now = was,
                 }
