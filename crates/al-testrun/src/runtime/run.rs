@@ -1754,8 +1754,9 @@ fn carry_disabled(
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
     let partial = unfinished.is_some() || after_refused.is_some();
     // BC's run may have kept what a company open changed and this one did not: behind a test that was not run or ran after a
-    // refused step, or behind an open that was undone here (BC 28.5, tests/neighbors/bump-partial-bound-undone). What those
-    // opens can change counts with another link of the chain (`Carried::guard`).
+    // refused step, or behind an open that was undone here (measured on the 28 series,
+    // tests/neighbors/bump-partial-bound-undone). What those opens can change counts with another link of the chain
+    // (`Carried::guard`).
     let missed_open = session.undid_started_open()
         || after_refused.is_some()
         || (out.iter()).any(|(_, o)| !matches!(o, Outcome::Pass | Outcome::Fail(_)));

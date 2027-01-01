@@ -420,7 +420,7 @@ codeunit {id} "Opened Namer"
 
 /// After a codeunit that stopped, what its sessions' company opens can change refuses the later readers where the other
 /// codeunits of the chain refused them before the reach of a partial one was bounded: the tables a partial one names, in
-/// either order, and the stores once one changed. Also what this run undid: BC's run of the open left it (BC 28.5,
+/// either order, and the stores once one changed. Also what this run undid: BC's run of the open left it (the 28 series,
 /// tests/neighbors/bump-partial-bound-stopped).
 #[test]
 fn what_the_open_of_a_stopped_codeunit_can_change_refuses_the_readers_a_partial_one_refused() {
@@ -443,7 +443,7 @@ fn what_the_open_of_a_stopped_codeunit_can_change_refuses_the_readers_a_partial_
 }
 
 /// The same after a codeunit that ran, whole or in part, and whose started session's open was undone here: BC's run of that
-/// open wrote the row and set the key (BC 28.5, tests/neighbors/bump-partial-bound-undone).
+/// open wrote the row and set the key (the 28 series, tests/neighbors/bump-partial-bound-undone).
 #[test]
 fn what_an_undone_open_can_change_refuses_the_readers_a_partial_one_refused() {
     const WHOLE_STARTER: &str = r#"
@@ -473,7 +473,7 @@ fn what_an_undone_open_changed_through_an_inner_session_refuses_no_later_reader(
     for test in ["ReadsTheOpenedRow", "ReadsTheNamedRow"] {
         assert_eq!(outcome(&undone, test), &Outcome::Pass, "{test}: {undone:?}");
     }
-    // BC keeps the stores of the undone open (BC 28.5, tests/neighbors/bump-partial-bound-undone): held back, as on main.
+    // BC keeps the stores of the undone open (the 28 series, tests/neighbors/bump-partial-bound-undone): held back, as on main.
     for test in (CHANGED_READERS.into_iter().chain(NAMED_READERS)).filter(|t| !t.ends_with("Row")) {
         not_run(&undone, test);
     }
@@ -502,7 +502,7 @@ fn what_an_earlier_open_changed_counts_after_the_undo_of_a_later_one() {
     for test in NAMED_READERS {
         not_run(&o, test);
     }
-    // BC keeps the stores of the undone open (BC 28.5, tests/neighbors/bump-partial-bound-undone): held back, as on main.
+    // BC keeps the stores of the undone open (the 28 series, tests/neighbors/bump-partial-bound-undone): held back, as on main.
     assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
     not_run(&o, "ReadsTheOpenedSequence");
     not_run(&o, "ReadsTheOpenedKey");
