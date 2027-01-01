@@ -92,8 +92,10 @@ impl Session {
     }
 
     /// Whether the table of `child` holds rows for the link of part `control` with the values the new row of `host` holds
-    /// (`started`), or with the blank ones. A link that also has a `const`, `filter` or `field(filter())` entry answers false
-    /// for the values the row holds: this probe does not build those filters.
+    /// (`started`), or with the blank ones. The values the row holds are narrowed by a `const` (or `filter`) entry of one
+    /// value; the blank probe is not (`C_*` of standalone app Obs12807R14 on a local BC: rows the const leaves out count
+    /// as none, blank rows it leaves out count). Any other entry answers false for the values the row holds, which keeps
+    /// the answer of any other new host.
     fn part_table_has_rows(&mut self, host: &St, control: usize, child: &St, started: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
@@ -104,9 +106,19 @@ impl Session {
         let table = self.table(&rec)?;
         for entry in &link.entries {
             let ir::LinkEntry::Field(field, host_field) = entry else {
-                if started {
+                if !started {
+                    continue;
+                }
+                let ir::LinkEntry::Filter(field, text) = entry else {
+                    return Ok(false);
+                };
+                let filter = self.link_term_filter(*field, text, &table.fields[*field].ty)?;
+                if !matches!(&filter.expr, FilterExpr::Range(Some(from), Some(to))
+                    if Self::same_values(std::slice::from_ref(from), std::slice::from_ref(to)))
+                {
                     return Ok(false);
                 }
+                probe.filters.push(filter);
                 continue;
             };
             let ty = &table.fields[*field].ty;
@@ -170,22 +182,16 @@ impl Session {
     }
 
     /// The test moves `st`. BC answers No and stays on the new row for GoToKey and GoToRecord on a List, which refuse, and for
-    /// Last on a Document or Card. There the runner moves to the last row, as on any new host, and every later call is
-    /// guarded as on a host whose part shows the rows of the blank key (`guard_blank_part_host_control`).
-    pub(super) fn blank_key_host_move(&self, st: &St, m: PageMethod) -> Result<(), Signal> {
+    /// Last on a Document or Card (measured on a local BC, standalone app Obs12807R14, `K_*`), which answers so:
+    /// true, and the caller does not move.
+    pub(super) fn blank_key_host_move(&self, st: &St, m: PageMethod) -> Result<bool, Signal> {
         let on_new_row = super::new_row_links::unsaved_host(&st.borrow());
         if st.borrow().blank_key_rows == BlankKeyRows::None || !on_new_row {
-            return Ok(());
+            return Ok(false);
         }
         match (self.is_list_page(st), m) {
-            (true, PageMethod::GoToKey | PageMethod::GoToRecord) => blank_part_host_refusal(m),
-            (false, PageMethod::Last) => {
-                let mut s = st.borrow_mut();
-                s.blank_key_rows = BlankKeyRows::None;
-                s.new_host_part_rows = true;
-                Ok(())
-            }
-            _ => Ok(()),
+            (true, PageMethod::GoToKey | PageMethod::GoToRecord) => blank_part_host_refusal(m).map(|()| false),
+            (is_list, m) => Ok(!is_list && m == PageMethod::Last),
         }
     }
 

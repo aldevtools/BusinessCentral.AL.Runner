@@ -168,14 +168,10 @@ fn a_filter_set_by_the_validation_code_decides_whether_the_inserted_row_is_outsi
         let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
     }
-    for control in ["ExtClears", "ExtResets", "ExtFiltersHeld"] {
+    // A filter set before the value is validated counts too, and so does one beside a written row.
+    for control in ["ExtClears", "ExtResets", "ExtFiltersHeld", "ExtResetsBefore", "ExtResetsAndWrites"] {
         let served = format!("{:?}", outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();"));
         assert!(served.contains("nothing raised"), "{control}: {served}");
-    }
-    // Not measured, so the error stays: the filter goes before the value is validated, or the code also writes a row.
-    for control in ["ExtResetsBefore", "ExtResetsAndWrites"] {
-        let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
-        assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
     }
 }
 
@@ -183,12 +179,12 @@ fn a_filter_set_by_the_validation_code_decides_whether_the_inserted_row_is_outsi
 fn a_set_value_on_a_modal_page_of_the_validation_does_not_take_the_view_error_of_the_create_page() {
     // The handler goes on after its SetValue; the view error belongs to the SetValue on the Create page.
     let handler = "Reached: Boolean;
-        [ModalPageHandler] procedure Typing(var W: TestPage \"COV Wide Card\") begin W.Low.SetValue('W'); Reached := true; end;";
+        [ModalPageHandler] procedure Typing(var W: TestPage \"COV Wide Card\") begin W.New(); W.Low.SetValue('W'); Reached := true; end;";
     let outcome = outcome_with_handler(
         "[HandlerFunctions('Typing')]",
         handler,
         "C.ExtOpens.SetValue('M1');",
-        "if not Reached then Error('handler stopped');",
+        "if not Reached then Error('handler stopped: %1', GetLastErrorText());",
     );
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
 }

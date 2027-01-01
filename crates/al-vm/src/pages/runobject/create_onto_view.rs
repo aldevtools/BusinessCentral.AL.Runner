@@ -102,18 +102,11 @@ impl Session {
         }
     }
 
-    /// Takes the filters OnBeforeValidate code left into that note, on a control without an OnValidate of its own: no cell
-    /// has such code change a filter, so it does not count as a change.
-    pub(in crate::pages) fn note_create_validate_filters(&mut self, st: &St) {
-        if self.pages.create_validate.as_ref().is_some_and(|before| !before.own) {
-            let filters = self.page_rec(st).borrow().filters.to_vec();
-            self.pages.create_validate.as_mut().expect("just checked").filters = filters;
-        }
-    }
-
-    /// The end of such a SetValue. OnAfterValidate code of a page extension or a subscriber may change the filters: the view
-    /// error is raised when the row as it was inserted, without the typed value, is outside the filters of that moment, and
-    /// not otherwise (corpus-pr3246:"RPM Create Validate Filter"/X_Sell_FL, X_Sell_FC, X_Memo_FM and the same with S_). Code of a page extension or a subscriber
+    /// The end of such a SetValue. OnBeforeValidate or OnAfterValidate code of a page extension or a subscriber may change the
+    /// filters: the view error is raised when the row as it was inserted, without the typed value, is outside the filters of
+    /// that moment, and not otherwise (corpus-pr3246:"RPM Create Validate Filter"/X_Sell_FL, X_Sell_FC, X_Memo_FM and the same
+    /// with S_). A FlowFilter that code sets does not count. A write, a changed field or a raise beside the filter change does
+    /// not change this (all measured on a local BC, standalone app Obs12807R14). Code of a page extension or a subscriber
     /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
     /// X_C, S_W, S_C); an error of that code comes out as the validation error of the field instead of the view error
     /// (X_E, S_E). An OnValidate of the control itself is measured without any of these (O_Q). Any other outcome is refused,
@@ -133,14 +126,12 @@ impl Session {
         let same_filters = crate::records::same_filters(&rec.filters, &before.filters);
         if !before.own {
             let facts = &self.engine.field_facts[rec.table as usize];
-            let normal = |f: &al_builtins::filter::FieldFilter| facts[f.field].class == ir::FieldClass::Normal;
-            // Code that also raised or wrote a row is not measured with a changed filter: the error stays.
-            if !same_filters
-                && !raised
-                && !wrote
-                && rec.filters.iter().all(normal)
-                && al_builtins::filter::all_match(&rec.filters, &before.inserted)?
-            {
+            let class = |f: &al_builtins::filter::FieldFilter| facts[f.field].class;
+            let normal = |f: &&al_builtins::filter::FieldFilter| class(f) == ir::FieldClass::Normal;
+            // A filter on a FlowField is not measured: the error stays.
+            let measured = rec.filters.iter().all(|f| class(f) != ir::FieldClass::FlowField);
+            let rows: Vec<_> = rec.filters.iter().filter(normal).cloned().collect();
+            if !same_filters && measured && al_builtins::filter::all_match(&rows, &before.inserted)? {
                 self.pages.set_value_insert_error = None;
             }
             return set;

@@ -96,8 +96,7 @@ impl Session {
     /// and so does a page or an extension with OnModifyRecord, which runs before the store and, where it answers false, stops
     /// it (corpus-pr3214:"RPM Create Part Typed Later"/R_Mod, T_Mod, C_Mod, R_ModF, T_ModF, C_ModF, R_Ext, R_ExtF, T_TModF).
     /// A row that left the filters of the Create action goes the earlier way (`create_blank_key_rows.rs`), and so does a typed
-    /// value the stored row already holds (neighbor cell `sell_then_ship_twice`), which is refused on a host that had rows of
-    /// the blank key.
+    /// value the stored row already holds after Page.Run. Such a value is refused on a host that had rows of the blank key.
     fn caught_document_saves_first(&mut self, st: &St) -> Result<bool, Signal> {
         let caught = {
             let s = st.borrow();
@@ -122,7 +121,10 @@ impl Session {
             return Ok(true);
         }
         self.refuse_blank_key_host_retyped(st)?;
-        Ok(false)
+        // A retyped value on a page a Create action opened: BC runs no OnAfterGetCurrRecord before the action either, so the
+        // client saves first here too, which writes nothing (neighbor cells `sell_then_ship_twice` and
+        // `BlankHost_SameValueAfterPartRead`, measured on a local BC). With Page.Run it is not measured.
+        Ok(st.borrow().create_action_filters.is_some())
     }
 
     /// Whether the client saves the row after the action. `stored`: the row with Rec's key after the action. `deleted`: the
