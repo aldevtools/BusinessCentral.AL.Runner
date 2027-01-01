@@ -13,12 +13,14 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The facts the measured cells have (corpus PR 2319 `handler-error-query-close/LTQCPReports.Report.al` and the neighbor
-    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality; how the report was started is
-    /// `started_by_run` and `started_by_run_modal`): a processing-only report, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
+    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality): a processing-only report, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
     /// data items (a dataset of one Integer data item), at least one field, no extension of it but the ones
-    /// `request_ext_triggers` marks or `ext_query_close_only` names, and no SaveValues, on a report no event subscriber listens to; the page is not
-    /// the one of a RunRequestPage; the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
+    /// `request_ext_triggers` marks or `ext_query_close_only` names, and no SaveValues, on a report no event subscriber listens to;
+    /// the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
     /// the handler wrote nothing to the store (its own table write raises `DB:BWTMissing`, `reports/request_handler.rs`).
+    /// How the report was started is no fact: Run and RunModal, static and on a variable, with the window flag or a record,
+    /// and RunRequestPage close the page alike (corpus-pr3194:"QCL Ext Tests"/VariableRun_OK, corpus-pr3194:"QCL Ext Tests"/RecordRun_Leave,
+    /// corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Ext Tests"/Error_Variable, corpus-pr3194:"QCL Ext Tests"/Error_Params).
     fn request_veto_measured(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -27,8 +29,6 @@ impl Session {
             return false;
         };
         report.processing_only
-            && !self.report.run_by_variable
-            && !st.borrow().parameters_wanted
             && !self.save_values(st)
             && (page.extensions.is_empty() || self.request_ext_triggers(object) || self.ext_query_close_only(st))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
@@ -36,21 +36,6 @@ impl Session {
             && !engine.events.any_subscriber_of(object)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
-    }
-
-    /// The report was started by the static `Report.Run(Id)`.
-    fn started_by_run(&self) -> bool {
-        self.report.run_bare && !self.report.run_modal
-    }
-
-    /// The report was started by the static `Report.RunModal(Id)` (corpus-pr3186:"QCXTests"/Plain_ExitFalse, Plain_IfExit_ExitFalse,
-    /// Plain_NamedFalse_PlainExit, Plain_NamedFalse_Fall) or `Report.RunModal(Id, true)`
-    /// (corpus-pr3194:"QCL Tests"/Report_Clear_OK), its request page without an extension or with the ones of
-    /// `ext_query_close_only` (corpus-pr3194:"QCL Ext Tests"/OneModal_OK, corpus-pr3194:"QCL Ext Tests"/OneWindow_Leave).
-    fn started_by_run_modal(&self, st: &St) -> bool {
-        self.report.run_modal
-            && (self.report.run_bare || self.report.run_id_and_window)
-            && (page_of(&self.engine(), st).extensions.is_empty() || self.ext_query_close_only(st))
     }
 
     /// The triggers the reportextensions declare on the request page are OnQueryClosePage alone, one or more, on a page
@@ -66,15 +51,12 @@ impl Session {
             && triggers.iter().all(|(name, _, _)| name == "onqueryclosepage")
     }
 
-    /// Whether the platform's close of a page the handler left open, or closed with an OK or Cancel that was vetoed, may run
-    /// the triggers `ext_query_close_only` names: every other fact as on a page without extensions. Also where all of them
-    /// answer Yes: the page left open closes and the report does not run (corpus-pr3194:"QCL Ext Tests"/YesModal_Leave,
-    /// corpus-pr3194:"QCL Ext Tests"/Plain_Leave).
+    /// Whether the platform's close of a page the handler left open, closed with an OK or Cancel that was vetoed, or left by an
+    /// error (corpus-pr3194:"QCL Ext Tests"/ErrorExt_Run), may run the triggers `ext_query_close_only` names: every other fact
+    /// as on a page without extensions. Also where all of them answer Yes: the page left open closes and the report does not
+    /// run (corpus-pr3194:"QCL Ext Tests"/YesModal_Leave, corpus-pr3194:"QCL Ext Tests"/Plain_Leave).
     pub(super) fn ext_query_close_served(&self, st: &St) -> bool {
-        let served = self.ext_query_close_only(st)
-            && (self.started_by_run() || self.started_by_run_modal(st))
-            && self.handler_calls_measured(st)
-            && self.request_veto_measured(st);
+        let served = self.ext_query_close_only(st) && self.handler_calls_measured(st) && self.request_veto_measured(st);
         if served {
             assume(Assumption::RequestPageQueryCloseFalseHandler);
         }
@@ -142,7 +124,6 @@ impl Session {
     /// write of the handler: corpus PR 2494, ReportRequestHandlerWrites.al, Handler_Insert_None_VetoOnce_*). `false`: not measured.
     pub(super) fn handler_error_veto(&self, st: &St, err: &AlError) -> bool {
         if !(matches!(err.code.as_str(), "TestValidation" | "Dialog" | "DB:BWTMissing")
-            && self.started_by_run()
             && self.handler_calls_measured(st)
             && self.request_veto_measured(st))
         {
@@ -156,14 +137,13 @@ impl Session {
     /// the platform's own close with Cancel is vetoed again: the page closes without OnClosePage, the report runs as after
     /// OK, and the last error is the veto's (neighbor cells `Served_Ok`, `Served_Cancel`, `Served_CaughtThenOk`,
     /// `OkWithoutSetValue`, `OkTwice`, `OkThenSetValue`, `LeaveOpen`: `... > OnQueryClosePage:Cancel > OnPreReport >
-    /// OnPostReport`, code FormCloseNotAllowed). `false`: not measured.
+    /// OnPostReport`, code FormCloseNotAllowed). Under RunRequestPage that close is `RequestClosed::Vetoed`. `false`: not measured.
     pub(super) fn left_open_veto(&mut self, st: &St) -> bool {
         let vetoed_again = {
             let s = st.borrow();
             s.open && s.close.vetoed() && !s.close.error()
         };
-        let started = self.started_by_run() || self.started_by_run_modal(st);
-        if !(vetoed_again && started && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+        if !(vetoed_again && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
             return false;
         }
         assume(Assumption::RequestPageQueryCloseFalseHandler);

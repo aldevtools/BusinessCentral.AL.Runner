@@ -1139,9 +1139,6 @@ pub(crate) struct ReportState {
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
     /// (`run_started_as`).
     pub(crate) run_by_variable: bool,
-    /// The report running now was started by the static form with the report id and RequestWindow `true` alone, not swapped by
-    /// SubstituteReport (`RunStart::of_static`).
-    pub(crate) run_id_and_window: bool,
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
@@ -1163,19 +1160,6 @@ pub(crate) struct RunStart {
     pub(crate) modal: bool,
     pub(crate) bare: bool,
     pub(crate) by_variable: bool,
-    pub(crate) id_and_window: bool,
-}
-
-impl RunStart {
-    /// The static `Report.Run` or `Report.RunModal` with `args`; `swapped` by SubstituteReport.
-    pub(crate) fn of_static(modal: bool, args: &[Value], swapped: bool) -> Self {
-        RunStart {
-            modal,
-            bare: args.len() == 1 && !swapped,
-            by_variable: false,
-            id_and_window: matches!(args, [_, Value::Boolean(true)]) && !swapped,
-        }
-    }
 }
 
 impl ReportState {
@@ -1190,7 +1174,6 @@ impl ReportState {
             modal,
             bare: false,
             by_variable: true,
-            id_and_window: false,
         })
     }
 
@@ -1199,19 +1182,17 @@ impl ReportState {
         self.set_start(outer);
     }
 
-    /// Sets `run_modal`, `run_bare`, `run_by_variable` and `run_id_and_window` from `start` and answers their values before.
+    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
     fn set_start(&mut self, start: RunStart) -> RunStart {
         let before = RunStart {
             modal: self.run_modal,
             bare: self.run_bare,
             by_variable: self.run_by_variable,
-            id_and_window: self.run_id_and_window,
         };
         RunStart {
             modal: self.run_modal,
             bare: self.run_bare,
             by_variable: self.run_by_variable,
-            id_and_window: self.run_id_and_window,
         } = start;
         before
     }
