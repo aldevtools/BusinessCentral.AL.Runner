@@ -30,7 +30,9 @@ codeunit 61218 "CXM Number Session"
             Take(CopyStr(Mode.Mode, Step, 1));
         if Mode.Mode[1] = 'X' then
             Declare.Declare();
-        Error('stop');
+        // 'O': the session's code ends with no error; only its own commit can still fail.
+        if Mode.Mode[1] <> 'O' then
+            Error('stop');
     end;
 
     local procedure Take(Step: Text)
@@ -60,7 +62,29 @@ codeunit 61218 "CXM Number Session"
                 Commit();
             'W':
                 Add('W');
+            'K':
+                AddKey('A');
+            'B':
+                AddBlob('A');
+            'H':
+                if Codeunit.Run(Codeunit::"CXM Number Duplicate") then;
         end;
+    end;
+
+    procedure AddKey(Mark: Code[10])
+    var
+        KeyRow: Record "CXM Key Row";
+    begin
+        KeyRow.Key := Mark;
+        KeyRow.Insert();
+    end;
+
+    local procedure AddBlob(Mark: Code[10])
+    var
+        BlobRow: Record "CXM Blob Row";
+    begin
+        BlobRow.Key := Mark;
+        BlobRow.Insert();
     end;
 
     procedure Add(Mark: Code[10])
@@ -90,6 +114,44 @@ codeunit 61220 "CXM Number Declares"
         Declare: Codeunit "CXM Declare";
     begin
         Declare.Declare();
+    end;
+}
+
+table 61223 "CXM Key Row"
+{
+    fields
+    {
+        field(1; "Key"; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "Key") { Clustered = true; }
+    }
+}
+
+table 61224 "CXM Blob Row"
+{
+    fields
+    {
+        field(1; "Key"; Code[10]) { }
+        field(2; "Data"; Blob) { }
+    }
+    keys
+    {
+        key(PK; "Key") { Clustered = true; }
+    }
+}
+
+codeunit 61223 "CXM Number Duplicate"
+{
+    trigger OnRun()
+    var
+        Session: Codeunit "CXM Number Session";
+        Number: BigInteger;
+    begin
+        Number := NumberSequence.Next('CXM-N');
+        Session.AddKey('B');
+        Session.AddKey('B');
     end;
 }
 
@@ -194,6 +256,60 @@ codeunit 61217 "CXM Number Tests"
     procedure NextInAGuardedRunThatFails()
     begin
         All('FW', 'Yes N2 M1 S1 rows0');
+    end;
+
+    // A duplicate Insert into a table with no Blob field fails at the commit of the session's own run, one with a Blob field at
+    // the Insert. BC: the drawn number stays, with no Record and with one.
+    local procedure Duplicate(ModeCode: Code[20]; WithRecord: Boolean; Expected: Text)
+    var
+        KeyRow: Record "CXM Key Row";
+        BlobRow: Record "CXM Blob Row";
+    begin
+        KeyRow.DeleteAll();
+        BlobRow.DeleteAll();
+        One(ModeCode, WithRecord, Expected);
+    end;
+
+    [Test]
+    procedure NextThenTheCommitFails()
+    begin
+        Duplicate('OKNK', true, 'Yes N2 M1 S1 rows0');
+        Duplicate('OKKN', true, 'Yes N2 M1 S1 rows0');
+    end;
+
+    // Main refused these: no write before the call, or a Commit between.
+    [Test]
+    procedure NextWithoutAnEarlierWriteThenTheCommitFails()
+    begin
+        Duplicate('ONKK', true, 'Yes N2 M1 S1 rows0');
+        Duplicate('OKCNK', true, 'Yes N2 M1 S1 rows0');
+    end;
+
+    // With no Record the error of a duplicate Insert is not served, as on main.
+    [Test]
+    procedure NextThenTheCommitFailsWithNoRecord()
+    begin
+        Duplicate('OKNK', false, 'Yes N2 M1 S1 rows0');
+    end;
+
+    [Test]
+    procedure NextThenADuplicateOnATableWithABlob()
+    begin
+        Duplicate('OBNB', true, 'Yes N2 M1 S1 rows0');
+    end;
+
+    [Test]
+    procedure NextInAGuardedRunWhoseCommitFails()
+    begin
+        Duplicate('OH', false, 'Yes N2 M1 S1 rows0');
+        Duplicate('OH', true, 'Yes N2 M1 S1 rows0');
+    end;
+
+    // Not served: a guarded run's failed commit and then the session's Error. Main refused this too.
+    [Test]
+    procedure NextThenAGuardedRunWhoseCommitFailsThenError()
+    begin
+        Duplicate('QNH', true, 'Yes N3 M1 S1 rows0');
     end;
 
     // No cell of its own: a guarded run and asserterror let the xmlns error out (the boundary cells), and it ends the session.

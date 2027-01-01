@@ -24,6 +24,7 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
+use crate::sequence_start::RollbackBy;
 use crate::started_open::Opened;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
@@ -168,8 +169,10 @@ pub(crate) struct BgNotes {
     taken: std::collections::BTreeSet<(String, String)>,
     /// [`Session::bg_other_rollbacks`] when the session took the first of them.
     taken_at: Option<u64>,
-    /// The rollbacks of failed guarded `Codeunit.Run` calls: a number taken before or in one stays taken.
-    guarded_rollbacks: u64,
+    /// The rollbacks a taken number stays over: of failed guarded `Codeunit.Run` calls, and of the session's own run.
+    stays_rollbacks: u64,
+    /// The last rollback was of a run that failed at its own commit (a deferred duplicate Insert).
+    last_rollback_of_commit: bool,
     /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
     /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     stopped_by_guarded_run: std::cell::Cell<bool>,
@@ -334,6 +337,10 @@ impl Session {
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
         if failed {
+            // An uncatchable end rolls nothing back inside the run, so the last rollback there is an earlier one.
+            if matches!(ran, Ok(Value::Boolean(false))) {
+                self.bg_own_run_returned_false();
+            }
             // Before the rollback below, which is the session's own and not one it went on after.
             let numbers_stay = self.bg_numbers_stay();
             self.background_notes.unmeasured |= !numbers_stay;
@@ -621,20 +628,32 @@ impl Session {
         current
     }
 
-    /// The rollbacks so far that were not a failed guarded `Codeunit.Run`'s.
+    /// The rollbacks so far that a taken number is not known to stay over.
     fn bg_other_rollbacks(&self) -> u64 {
-        self.rollbacks_made() - self.background_notes.guarded_rollbacks
+        self.rollbacks_made() - self.background_notes.stays_rollbacks
     }
 
-    /// A failed guarded `Codeunit.Run` rolled back ([`BgNotes::guarded_rollbacks`]).
-    pub(crate) fn bg_guarded_run_rolled_back(&mut self) {
-        if self.background_session {
-            self.background_notes.guarded_rollbacks += 1;
+    /// A rollback ran, by `by`.
+    pub(crate) fn bg_rolled_back(&mut self, by: Option<RollbackBy>) {
+        if !self.background_session {
+            return;
+        }
+        self.background_notes.last_rollback_of_commit = by == Some(RollbackBy::FailedCommit);
+        if by == Some(RollbackBy::GuardedRun) {
+            self.background_notes.stays_rollbacks += 1;
         }
     }
 
-    /// Whether the numbers the session took so far stay taken by a cell: since the first, only failed guarded runs rolled back.
-    /// An `Error` that ends the session is one of those (the session's own guarded run).
+    /// The session's own run returned false. Where its commit failed, that rollback counts as its other ends do. The failed
+    /// commit of a run inside the session does not.
+    fn bg_own_run_returned_false(&mut self) {
+        if std::mem::take(&mut self.background_notes.last_rollback_of_commit) {
+            self.background_notes.stays_rollbacks += 1;
+        }
+    }
+
+    /// Whether the numbers the session took so far stay taken by a cell: since the first, only failed guarded runs and the
+    /// session's own end rolled back.
     fn bg_numbers_stay(&self) -> bool {
         let taken_at = self.background_notes.taken_at;
         taken_at.is_none_or(|t| t == self.bg_other_rollbacks())
