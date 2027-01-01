@@ -34,7 +34,7 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L()
             var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal; Fields: Record Field; Ref: RecordRef;
-                Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text];
+                Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text]; Pub: Codeunit Pub; Version: BigInteger;
             begin {login} end; }}"
     );
     let src = format!(
@@ -324,6 +324,123 @@ fn a_login_that_uses_state_outside_the_data() {
             ran.push(format!("{login}\n  {outcome:?}"));
         }
     }
+    assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
+}
+
+/// The shapes of `shapes` (objects of the app under test, login) whose codeunit ran.
+fn that_ran(shapes: &[(&str, &str)]) -> Vec<String> {
+    let mut ran = Vec::new();
+    for (objects, login) in shapes {
+        let rt = run_with(objects, login, "");
+        let outcome = rt.results().first().map(|result| result.outcome.clone());
+        if !matches!(&outcome, Some(Outcome::NotRun(why)) if why.contains("changed isolated storage, which this test codeunit can read"))
+        {
+            ran.push(format!("{objects}\n{login}\n  {outcome:?}"));
+        }
+    }
+    ran
+}
+
+// The app under test is installed after the partner app, so a login at the publish of the partner app ran without its
+// code, objects, declarations and install code (review round 6).
+#[test]
+fn a_login_that_meets_an_app_installed_later() {
+    let once = |value: &str| {
+        format!("if not IsolatedStorage.Contains('K') then begin T := {value}; IsolatedStorage.Set('K', T); end;")
+    };
+    let stage = |ready: &str| {
+        format!("if {ready} then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');")
+    };
+    let raised = once("'v' + Pub.Raise()");
+    let inserted = format!(
+        "if not IsolatedStorage.Contains('K') then begin R.K := 'E'; R.Insert(true); R.Delete(); end; {}",
+        once("Format(R.V)")
+    );
+    let shapes = [
+        (
+            "codeunit 60950 Late { [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnProbe', '', false, false)]
+                local procedure P(var Hits: Text) begin Hits := 'test'; end; }",
+            raised.as_str(),
+        ),
+        (
+            "codeunit 60950 Late { [EventSubscriber(ObjectType::Table, Database::Row, 'OnBeforeInsertEvent', '', false, false)]
+                local procedure P(var Rec: Record Row) begin Rec.V := 5; end; }",
+            inserted.as_str(),
+        ),
+        (
+            "tableextension 60950 Late extends Row { trigger OnBeforeInsert() begin Rec.V := 5; end; }",
+            inserted.as_str(),
+        ),
+        (
+            "codeunit 60950 Late { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+                local procedure P() begin end; }",
+            "IsolatedStorage.Set('K', 'v');",
+        ),
+        (
+            "codeunit 60950 Late { trigger OnRun() begin end; }",
+            &stage("Codeunit.Run(60950)"),
+        ),
+        ("codeunit 60950 Late { }", &stage("Codeunit.Run(60950)")),
+        (
+            "table 60950 Late { fields { field(1; K; Code[10]) { } } }",
+            "Ref.Open(60950); IsolatedStorage.Set('K', Ref.Name());",
+        ),
+        (
+            "tableextension 60950 Late extends Row { fields { field(60950; Added; Integer) { } } }",
+            "Ref.Open(Database::Row); IsolatedStorage.Set('K', Format(Ref.Field(60950).Number()));",
+        ),
+        (
+            "tableextension 60950 Late extends Row { fields { modify(V) { Caption = 'Later'; } } }",
+            "IsolatedStorage.Set('K', R.FieldCaption(V));",
+        ),
+        (
+            "enumextension 60950 Late extends Kind { value(60950; Added) { } }",
+            &stage("Evaluate(Kind, 'Added')"),
+        ),
+        (
+            "codeunit 60950 Inst { Subtype = Install;
+                trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'SETUP'; R.Insert(); end; }",
+            &stage("R.Get('SETUP')"),
+        ),
+    ];
+    let ran = that_ran(&shapes);
+    assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
+}
+
+// What the app under test adds and no login meets changes nothing.
+#[test]
+fn a_login_that_meets_nothing_of_an_app_installed_later_runs() {
+    let objects = "codeunit 60950 Inst { Subtype = Install;
+            trigger OnInstallAppPerCompany() var Own: Record Own; begin Own.K := 'O'; Own.Insert(); end; }
+        table 60952 Own { fields { field(1; K; Code[10]) { } } }
+        enumextension 60953 KindLate extends Kind { value(60953; Added) { } }
+        tableextension 60954 RowLate extends Row { fields { field(60954; Added; Integer) { } } }
+        codeunit 60955 Late { [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnProbe', '', false, false)]
+            local procedure P(var Hits: Text) begin Hits := 'test'; end; }";
+    let login = "R.K := 'E'; if R.Insert(true) then; Ref.Open(Database::Row); Ref.Field(2).Value(1); Kind := Enum::Kind::One;
+        IsolatedStorage.Set('K', Format(Ref.Field(2).Value()) + Format(Kind));";
+    assert_passes(&run_with(objects, login, ""));
+}
+
+// BC moves the counter behind SystemRowVersion at other work too, so a login there may find another value than any login
+// here (review round 6).
+#[test]
+fn a_login_that_reads_a_row_version() {
+    let stage = |ready: &str| {
+        format!(
+            "R.K := 'V'; R.Insert(); {ready} then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new'); R.Delete();"
+        )
+    };
+    let shapes = [
+        stage("Version := R.SystemRowVersion; if Version > 1000000000"),
+        stage("if R.SystemRowVersion > 1000000000"),
+        stage("Ref.GetTable(R); Version := Ref.Field(0).Value(); if Version > 1000000000"),
+        stage("Ref.GetTable(R); Version := Ref.Field(R.FieldNo(SystemRowVersion)).Value(); if Version > 1000000000"),
+        stage("R.SetFilter(SystemRowVersion, '>%1', 1000000000); if not R.IsEmpty()"),
+        stage("R.SetRange(SystemRowVersion, 1000000000, 2000000000); if R.FindFirst()"),
+    ];
+    let shapes: Vec<(&str, &str)> = shapes.iter().map(|login| ("", login.as_str())).collect();
+    let ran = that_ran(&shapes);
     assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
 }
 
