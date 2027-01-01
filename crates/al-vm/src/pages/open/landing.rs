@@ -22,6 +22,8 @@ pub(in crate::pages) enum StampXRec<'a> {
     OfPage,
     /// A blank record, the values in primary key order: a top-level page, only the cells of `empty_view_open.rs`.
     EmptyViewCell,
+    /// A blank record, the values of `blank_record_stamps` in primary key order (`blank_record_filters.rs`).
+    BlankRecord,
     /// The row a part on its untouched blank line holds (`part_held_row.rs` `stamp_links_on_blank_line`).
     Held(&'a HeldXRec),
 }
@@ -635,9 +637,13 @@ impl Session {
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
         let stamped = match seen {
             StampXRec::Held(held) => self.stamp_links_on_blank_line(st, Some(held)),
-            StampXRec::EmptyViewCell => {
+            StampXRec::EmptyViewCell | StampXRec::BlankRecord => {
+                let order = match seen {
+                    StampXRec::BlankRecord => super::part_links::StampOrder::BlankRecord,
+                    _ => super::part_links::StampOrder::PrimaryKey,
+                };
                 let blank = self.initial_fields(table).into_vec();
-                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey, false)
+                self.stamp_from_filters_seen_as_in(st, blank, order, false)
             }
             StampXRec::OfPage => {
                 let held = st.borrow().host.is_some().then(|| self.held_in_xrec(st));

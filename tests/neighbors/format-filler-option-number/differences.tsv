@@ -1,0 +1,21 @@
+# key	entry
+NF Filler Tests::BigInteger_Value	ASSUMED format-filler-element
+NF Filler Tests::Date_Elements	ASSUMED format-filler-element
+NF Filler Tests::Decimal_Negative	ASSUMED format-filler-element
+NF Filler Tests::Decimal_Positive	ASSUMED format-filler-element
+NF Filler Tests::Decimal_Positive_Rows	ASSUMED format-filler-element
+NF Filler Tests::Decimal_WholeAndTooLong	ASSUMED format-filler-element
+NF Filler Tests::Integer_Value	ASSUMED format-filler-element
+NF Filler Tests::Integer_Zero	ASSUMED format-filler-element
+NF Filler Tests::Time_Elements	ASSUMED format-filler-element
+NF Option Tests::PlatformColumnInVariant_Shows	PINNED corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable
+NF Option Tests::UserField_IsTheNumber	PINNED corpus:"LT ForOpt Option"/For_OptionField_AtoC
+NF Option Tests::UserLocalVariantFieldRef_IsTheNumber	PINNED corpus:"LT ForOpt Option"/For_OptionVariable_AtoC
+NF Filler Tests::CommaString_Integer_IsInvalid	ASSUMED format-filler-element
+NF Filler Tests::CommaString_Decimal	ASSUMED format-filler-element
+NF Filler Tests::Moment_MoreElements	ASSUMED format-filler-element
+NF Option Tests::FillerAlone_OnFieldClass_IsEmpty	ASSUMED format-filler-element
+NF Option Tests::FillerAlone_OnUserOption_IsEmpty	ASSUMED format-filler-element
+NF Option Tests::PlatformElementCodes_Raise	ASSUMED format-field-class-element
+NF Option Tests::PlatformInXmlElement_IsTheName	ASSUMED xml-content-of-values
+NF Option Tests::PlatformNumberInALength_Raises	ASSUMED format-field-class-element
