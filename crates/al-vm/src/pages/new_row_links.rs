@@ -188,7 +188,8 @@ impl Session {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
-        if !on_row {
+        // A page without a source table has no Rec to compare; the save does nothing there.
+        if !on_row || !self.has_source(st) {
             return Ok(SaveStep::Other);
         }
         let now = self.page_rec(st).borrow().fields.to_vec();
