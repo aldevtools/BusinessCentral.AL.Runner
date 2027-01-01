@@ -286,7 +286,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `rename.rs`: Rename of related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: Rename with a blank key field.
 - `row_writes.rs`: Rows written since a mark. Entry: `row_written_at`.
-- `none_test_before.rs`: A stale write right after a None test. Entry: `stale_write_accepted_after_none_test`.
+- `records/none_test_before.rs`: A stale write right after a None test. Entry: `stale_write_accepted_after_none_test`.
 - `stale_rename.rs`: Stale Rename.
 - `stale_own_modify.rs`: Stale Modify; Modify after failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: Buffer row version source. Entry: `version_after_table_write`.
