@@ -309,6 +309,7 @@ impl Session {
             (false, true) => StartForm::OfCodeunit,
         };
         let opened = self.run_started_open(form);
+        self.started_codeunit_language();
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
         let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
