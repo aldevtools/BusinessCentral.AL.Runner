@@ -111,14 +111,14 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
             }
+            if !src_blank && self.hands_back_unopened_rec(st) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
-                    if self.hands_back_unopened_rec(st) {
-                        assume(Assumption::PageVarSetRecordAfterTableview);
-                        self.replace_page_record(dst, &src);
-                        return Ok(Value::Null);
-                    }
                     return unsupported(
                         "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
                     );

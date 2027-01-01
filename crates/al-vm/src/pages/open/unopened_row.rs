@@ -105,6 +105,22 @@ impl Session {
         self.never_ran_page_var(st)
             && !st.borrow().cleared_by_error
             && self.unopened_row_measured(st)
+            && !self.refused_for_missing_fields(st)
+    }
+
+    /// Rec holds a record of another table that gave some field no value, and its table has a Blob. BC raises a conversion or
+    /// index exception when most of those fields are read, so GetRecord stays refused there, as it was. Over a table without a
+    /// Blob it always answered, and now answers with the fields the record did give.
+    fn refused_for_missing_fields(&self, st: &St) -> bool {
+        self.unopened_rec_and_given(st).is_some_and(|(rec, given)| {
+            let (own, other) = (rec.borrow().table as usize, given.borrow().table as usize);
+            let Some(table) = self.engine.tables[own].as_ref().filter(|_| own != other) else {
+                return false;
+            };
+            let fields = || table.fields.iter().filter(|f| f.id < 2_000_000_000);
+            let blob = rec.borrow().fields.iter().any(|v| matches!(v, Value::Blob(_)));
+            blob && self.fields_by_position(own, other).len() < fields().count()
+        })
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.
