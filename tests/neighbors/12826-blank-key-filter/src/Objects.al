@@ -79,8 +79,153 @@ codeunit 50100 "NB Log"
                 Error('NB boom');
             2:
                 Line.TestField(Flag);
+            3:
+                InsertTwice();
+            4:
+                Codeunit.Run(50199);
         end;
     end;
+
+    local procedure InsertTwice()
+    var
+        Row: Record "NB Line";
+    begin
+        Row."Doc No." := 'Z';
+        Row.Insert();
+        Row.Insert();
+    end;
+}
+
+table 50104 "NB Three"
+{
+    fields
+    {
+        field(1; "Group"; Code[10]) { }
+        field(2; Code; Code[10]) { }
+        field(3; Sub; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "Group", Code, Sub) { Clustered = true; }
+    }
+}
+
+table 50105 "NB Arm"
+{
+    fields
+    {
+        field(1; "Rel Code"; Code[10])
+        {
+            TableRelation = if (Kind = const(1)) "NB Rel" else "NB Three".Code where("Group" = const('X'));
+        }
+        field(2; Kind; Integer) { }
+    }
+    keys
+    {
+        key(PK; "Rel Code") { Clustered = true; }
+    }
+}
+
+table 50106 "NB Pair"
+{
+    fields
+    {
+        field(1; "Field One"; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NB Log";
+            begin
+                Log.Add('one');
+            end;
+        }
+        field(2; "Field Two"; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NB Log";
+            begin
+                Log.Add('two');
+            end;
+        }
+    }
+    keys
+    {
+        key(PK; "Field Two", "Field One") { Clustered = true; }
+    }
+}
+
+table 50107 "NB Num"
+{
+    fields
+    {
+        field(1; No; Integer)
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NB Log";
+            begin
+                Log.Add('val=' + Format(No));
+            end;
+        }
+    }
+    keys
+    {
+        key(PK; No) { Clustered = true; }
+    }
+}
+
+page 50106 "NB Arm List"
+{
+    PageType = List;
+    SourceTable = "NB Arm";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field("Rel Code"; Rec."Rel Code") { ApplicationArea = All; } } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('qc=' + Rec."Rel Code");
+        exit(true);
+    end;
+}
+
+page 50107 "NB Pair List"
+{
+    PageType = List;
+    SourceTable = "NB Pair";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field("Field One"; Rec."Field One") { ApplicationArea = All; } } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('qc=' + Rec."Field One" + ',' + Rec."Field Two");
+        exit(true);
+    end;
+}
+
+page 50108 "NB Num List"
+{
+    PageType = List;
+    SourceTable = "NB Num";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec.No) { ApplicationArea = All; } } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('qc=' + Format(Rec.No));
+        exit(true);
+    end;
+}
+
+page 50109 "NB Bare"
+{
+    PageType = List;
+    SourceTable = "NB Line";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(Flag; Rec.Flag) { ApplicationArea = All; } } } }
 }
 
 page 50100 "NB List"

@@ -47,13 +47,15 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
-    [HandlerFunctions('ListRunH')]
-    procedure UnmeasuredErrorRoute_TestFieldUnderPageRun()
+    procedure Served_TestFieldUnderPageRun()
     begin
         Init(2);
         L.SetRange("Doc No.", 'D');
-        Page.Run(Page::"NB List", L);
-        Expect('qc=;');
+        asserterror Page.Run(Page::"NB List", L);
+        if GetLastErrorCode() <> 'FormAbort:TestField' then
+            Error('code "%1"', GetLastErrorCode());
+        if GetLastErrorText() <> 'Page NB List has to close.' then
+            Error('text "%1"', GetLastErrorText());
     end;
 
     [Test]
@@ -83,7 +85,7 @@ codeunit 50101 "NB Tests"
     begin
         Init(0);
         Page.RunModal(Page::"NB List", L);
-        Expect('qc=;');
+        Expect('qc=D;');
     end;
 
     [Test]
@@ -110,14 +112,122 @@ codeunit 50101 "NB Tests"
 
     [Test]
     [HandlerFunctions('ChildH')]
-    procedure Unchanged_RelatedRowMissing()
+    procedure Served_RelatedRowMissing()
     var
         C: Record "NB Child";
     begin
         Init(0);
         C.SetRange("Rel Code", 'NOPE');
         Page.RunModal(Page::"NB Child List", C);
+        Expect('qc=NOPE;');
+    end;
+
+    // Unmeasured relation shape (the else arm): main's answer, the page opens and no error is seen.
+    [Test]
+    [HandlerFunctions('ArmH')]
+    procedure Unchanged_ElseArmRelationMissing()
+    var
+        A: Record "NB Arm";
+    begin
+        Init(0);
+        A.SetRange("Rel Code", 'NOPE');
+        Page.RunModal(Page::"NB Arm List", A);
         Expect('qc=;');
+    end;
+
+    // A missing object under RunModal: BC's text is not pinned, so main's answer stays.
+    [Test]
+    [HandlerFunctions('ListH')]
+    procedure Unchanged_MissingObjectUnderRunModal()
+    begin
+        Init(4);
+        L.SetRange("Doc No.", 'D');
+        Page.RunModal(Page::"NB List", L);
+        Expect('qc=;');
+    end;
+
+    [Test]
+    procedure Served_DuplicateInsertIsRaisedByTheOpen()
+    begin
+        Init(3);
+        L.SetRange("Doc No.", 'D');
+        asserterror Page.RunModal(Page::"NB List", L);
+        if GetLastErrorCode() <> 'DB:RecordExists' then
+            Error('code "%1"', GetLastErrorCode());
+    end;
+
+    [Test]
+    [HandlerFunctions('ListH')]
+    procedure Served_OrGroupFilterStaysBlank()
+    begin
+        Init(0);
+        L.FilterGroup(-1);
+        L.SetRange("Doc No.", 'D');
+        L.FilterGroup(0);
+        Page.RunModal(Page::"NB List", L);
+        Expect('qc=;');
+    end;
+
+    [Test]
+    [HandlerFunctions('PairH')]
+    procedure Served_KeyOrderDiffersFromFieldOrder()
+    var
+        P: Record "NB Pair";
+    begin
+        Init(0);
+        P.SetRange("Field One", 'A');
+        P.SetRange("Field Two", 'B');
+        Page.RunModal(Page::"NB Pair List", P);
+        Expect('two;one;qc=A,B;');
+    end;
+
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Served_IntegerKeyWithOnValidate()
+    var
+        N: Record "NB Num";
+    begin
+        Init(0);
+        N.SetRange(No, 7);
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=7;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BareGoToKeyH')]
+    procedure Served_GoToKeyAfterLaterRow()
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        Page.RunModal(Page::"NB Bare", L);
+        Expect('No;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BareFirstH')]
+    procedure Served_FirstAfterLaterRow()
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        Page.RunModal(Page::"NB Bare", L);
+        Expect('No;');
+    end;
+
+    // A page without code stays clean until its variable's GetRecord reads the filled record.
+    [Test]
+    [HandlerFunctions('BareH')]
+    procedure Served_GetRecordOfPageWithoutCode()
+    var
+        P: Page "NB Bare";
+        R: Record "NB Line";
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        P.SetTableView(L);
+        P.RunModal();
+        P.GetRecord(R);
+        if R."Doc No." <> 'D' then
+            Error('read "%1"', R."Doc No.");
     end;
 
     [Test]
@@ -188,6 +298,52 @@ codeunit 50101 "NB Tests"
     [ModalPageHandler]
     procedure LookupH(var P: TestPage "NB List")
     begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure ArmH(var P: TestPage "NB Arm List")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PairH(var P: TestPage "NB Pair List")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure NumH(var P: TestPage "NB Num List")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure BareH(var P: TestPage "NB Bare")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure BareGoToKeyH(var P: TestPage "NB Bare")
+    var
+        R: Record "NB Line";
+    begin
+        R."Doc No." := 'D';
+        R.Insert();
+        Log.Add(Format(P.GoToKey('D')));
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure BareFirstH(var P: TestPage "NB Bare")
+    var
+        R: Record "NB Line";
+    begin
+        R."Doc No." := 'D';
+        R.Insert();
+        Log.Add(Format(P.First()));
         P.OK().Invoke();
     end;
 }
