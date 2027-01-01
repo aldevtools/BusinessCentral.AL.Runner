@@ -47,16 +47,16 @@ impl Session {
                 && (self.innermost_trigger_is(st, TriggerKind::OpenPage)
                     || (on_stored_row && self.innermost_trigger_is(st, TriggerKind::Action)))
         };
+        if !self.has_source(st) {
+            return Ok(());
+        }
         let under = if measured {
             Assumption::OwnProcedureBesidePageMethod
-        } else if self.is_measured_unopened_var(st) {
+        } else if self.unopened_view_raises(st, r) {
             Assumption::PageVarSetRecordAfterTableview
         } else {
             return Ok(());
         };
-        if !self.has_source(st) {
-            return Ok(());
-        }
         let rec = self.page_rec(st);
         if rec.borrow().table == r.borrow().table {
             return Ok(());
@@ -84,7 +84,7 @@ impl Session {
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825).
-        if self.never_ran_page_var(st) {
+        if self.is_unopened_card(st) {
             self.construct_page(st)
                 .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
         }

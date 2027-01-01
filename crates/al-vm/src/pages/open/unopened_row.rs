@@ -19,7 +19,8 @@ pub(in crate::pages) enum UnopenedFill {
     OwnTable,
     /// A record of another table, whose values Rec took.
     OtherTable,
-    /// A record of another table, which Rec did not take since two fields at one place differ in type: Rec is not BC's.
+    /// A record of another table, which Rec did not take (`slots_measured`, or two fields at one place differ in type): Rec is
+    /// not BC's.
     NotTaken,
 }
 
@@ -71,7 +72,7 @@ impl Session {
         let one_type = copied
             .iter()
             .all(|&(t, f)| self.slots_of_one_type((table, t), (other, f)));
-        if !one_type {
+        if !(one_type && self.slots_measured(table, given)) {
             st.borrow_mut().unopened_fill = UnopenedFill::NotTaken;
             return;
         }
@@ -98,6 +99,25 @@ impl Session {
         rec.row_id = None;
         rec.value_marks = Default::default();
         BufferAssumption::set_past_end(&mut rec.buffer_assumption, UNDER, FieldSet::Of(past_end));
+    }
+
+    /// Whether the cells measured the slots of `given` and of the page's table: neither table has FlowFields and FlowFilters
+    /// together, whose order among the slots is unknown, and no FlowFilter of `given` holds a filter.
+    fn slots_measured(&self, table: usize, given: &Rec) -> bool {
+        let given = given.borrow();
+        let fields = |table: usize| {
+            let declared = self.engine.program.objects[table].table.as_ref();
+            declared.expect("table").fields.as_slice()
+        };
+        let one_kind = |table: usize| {
+            let stored = self.engine.tables[table].as_ref().expect("table");
+            let flow_filter = fields(table).iter().any(|f| f.flow_filter);
+            let pairs = stored.fields.iter().zip(fields(table));
+            !(flow_filter && pairs.into_iter().any(|(s, f)| !s.stored && !f.flow_filter))
+        };
+        let other = given.table as usize;
+        let filtered = (given.filters.iter()).any(|f| fields(other).get(f.field).is_some_and(|f| f.flow_filter));
+        one_kind(table) && one_kind(other) && !filtered
     }
 
     /// Whether code gave `rec` a value: a field written, a row inserted or read, or another record copied in. A value that
@@ -234,14 +254,24 @@ impl Session {
     /// `GetRecord` of a Page variable that never ran hands back Rec as it stands, also without `SetRecord` or `SetTableView`
     /// before it (al-runner issue 12825). Not where an error cleared the variable, which no cell measures.
     pub(in crate::pages) fn hands_back_unopened_rec(&self, st: &St) -> bool {
-        self.is_measured_unopened_var(st)
+        self.never_ran_page_var(st)
+            && self.unopened_row_measured(st)
             && !st.borrow().cleared_by_error
             && st.borrow().unopened_fill != UnopenedFill::NotTaken
     }
 
-    /// A Page variable that never ran, of a page type the probe measured.
-    pub(in crate::pages) fn is_measured_unopened_var(&self, st: &St) -> bool {
-        self.never_ran_page_var(st) && self.unopened_row_measured(st)
+    /// A Page variable that never ran, of a Card: the only page type of the cells for an OnInit that `SetTableView` runs, an
+    /// OnInit that raises, and `SetTableView` with a record of another table (corpus-pr3256:"LT NVV Tests"/OnInit_AtSetTableView).
+    pub(in crate::pages) fn is_unopened_card(&self, st: &St) -> bool {
+        self.never_ran_page_var(st) && matches!(self.page_type(st), None | Some(PageType::Card))
+    }
+
+    /// Whether `SetTableView` with a record of table `other` raises on a Page variable that never ran. The error names both
+    /// tables, and no cell has one with a Caption (corpus-pr3256:"LT NVV Tests"/OtherTableView_TheCall).
+    pub(in crate::pages) fn unopened_view_raises(&self, st: &St, other: &Rec) -> bool {
+        self.is_unopened_card(st)
+            && !self.has_caption(self.page_rec(st).borrow().table as usize)
+            && !self.has_caption(other.borrow().table as usize)
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.

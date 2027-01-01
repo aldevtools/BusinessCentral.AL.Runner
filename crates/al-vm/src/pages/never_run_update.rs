@@ -8,6 +8,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageOp;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RecordState;
 
 impl Session {
     /// Never ran, `Update(true)` or `Update()` after the page's code set fields of a new record of its source table: BC inserts
@@ -27,7 +28,11 @@ impl Session {
                 return Ok(Value::Null);
             }
             let other_table = st.borrow().unopened_fill != UnopenedFill::OwnTable;
-            if other_table || !self.saving_update_measured(st, &rec) {
+            let measured = !other_table
+                && self.saving_update_measured(st, &rec)
+                && Self::same_values(&self.page_xrec_fields(st), &fresh)
+                && !self.first_number_taken(st, &rec)?;
+            if !measured {
                 if self.saves_line_page_code_wrote(st, &rec, &fresh)? {
                     if other_table {
                         assume(Assumption::PageVarSetRecordAfterTableview);
@@ -41,7 +46,7 @@ impl Session {
             let definition = self.table(&rec)?;
             let read = crate::version_entry::held_row(&definition, &rec.borrow().fields).is_some();
             match self.stored_row(&rec)?.filter(|_| read) {
-                Some(stored) => self.never_run_modify(st, &rec, &stored)?,
+                Some(stored) => self.never_run_modify(st, &rec, &stored, &fresh)?,
                 None => self.never_run_insert(st, &rec, &fresh, true)?,
             }
         }
@@ -69,10 +74,46 @@ impl Session {
             && super::read_only_host_part::page_props_measured(&self.engine, s.object as usize, PROPS)
     }
 
+    /// Whether a line without a number on a page with AutoSplitKey has a row at or after number 10000 beside it, which no cell
+    /// measures. The cell has a row before it (corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero).
+    fn first_number_taken(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let t = self.table(rec)?;
+        let Some((&last, lead)) = t.keys[0].split_last() else {
+            return Ok(false);
+        };
+        let numbers_it = self.declares_auto_split_key(st) && matches!(rec.borrow().fields[last], Value::Integer(0));
+        Ok(numbers_it && self.line_follows(rec, lead, last, 9999)?)
+    }
+
+    /// A page trigger answered false to the save, which no cell measures: Rec is as before the trigger, and what the page's own
+    /// code wrote decides, as without the assumption. Where that inserts, its trigger's false is refused.
+    fn save_answered_false(&mut self, st: &St, rec: &Rec, fresh: &[Value], before: RecordState) -> Result<(), Signal> {
+        {
+            let mut rec = rec.borrow_mut();
+            rec.fields = before.fields;
+            rec.buffer_assumption = before.buffer_assumption;
+        }
+        if self.saves_line_page_code_wrote(st, rec, fresh)? {
+            return unsupported(
+                "OnInsertRecord answered false for the insert of CurrPage.Update of a page variable that never ran (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
+    /// The state of Rec before a page trigger that may answer false, with its mark.
+    fn before_trigger(rec: &Rec) -> RecordState {
+        let rec = rec.borrow();
+        let mut before = rec.working_copy();
+        before.buffer_assumption = rec.buffer_assumption.clone();
+        before
+    }
+
     /// Whether `never_run_update` inserts Rec where what the page's own code wrote decides, as if SetRecord had left Rec alone: on
-    /// a page no cell measures, and after SetRecord of another table's record, which BC saves in that other table (not served,
-    /// al-runner issue 12940). Nothing written, or a row with that key: no save. A page with AutoSplitKey and a line without a
-    /// number: the insert, into the page's table. Anything else is refused.
+    /// a page or for a save no cell measures (a save after an inserted line, a first line beside one at or after 10000), and
+    /// after SetRecord of another table's record, which BC saves in that other table (not served, al-runner issue 12940).
+    /// Nothing written, or a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into
+    /// the page's table. Anything else is refused.
     fn saves_line_page_code_wrote(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
         let saved_before = !Self::same_values(&self.page_xrec_fields(st), fresh);
         if saved_before && self.row_exists(rec)? {
@@ -114,27 +155,28 @@ impl Session {
     /// The modify of `never_run_update`, of a record read from the database: OnModifyRecord, then the table's OnModify, also with
     /// nothing changed (al-runner issue 12825). Without a change and without either trigger nothing shows that it ran, as in
     /// corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerReads (`update-true` = `start end`).
-    fn never_run_modify(&mut self, st: &St, rec: &Rec, stored: &[Value]) -> Result<(), Signal> {
+    fn never_run_modify(&mut self, st: &St, rec: &Rec, stored: &[Value], fresh: &[Value]) -> Result<(), Signal> {
         let silent =
             !self.declares_or_ext_declares(st, "onmodifyrecord") && !self.declares_record_trigger(st, &["onmodify"]);
         if silent && Self::same_values(&rec.borrow().fields, stored) {
             return Ok(());
         }
         assume(Assumption::PageVarSetRecordAfterTableview);
-        // OnModifyRecord that answers false keeps the row as it is.
-        if self.page_trigger_answer(st, "onmodifyrecord", vec![])? != Some(false) {
-            self.ret_used = false;
-            self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)])?;
+        let before = Self::before_trigger(rec);
+        if self.page_trigger_answer(st, "onmodifyrecord", vec![])? == Some(false) {
+            return self.save_answered_false(st, rec, fresh, before);
         }
+        self.ret_used = false;
+        self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)])?;
         Ok(())
     }
 
     /// The insert of `never_run_update`, through OnInsertRecord and the table's OnInsert. With AutoSplitKey a line without a
     /// number is 10000 as the first one, whatever rows the table has, and else the line inserted before it + 10000 (BelowxRec
     /// Yes): TableFilterEnumForms.al:424-426 `[P.OnInsertRecord:10000/1 below=No | T.OnInsert:10000/1]`,
-    /// `[P.OnInsertRecord:20000/4 below=Yes | T.OnInsert:20000/4]`. Any other first record keeps its key. After an inserted
-    /// line only that pinned shape runs, with no row after the two. On a page or record the cells do not measure (`measured`
-    /// false, [`Self::saving_update_measured`]) nothing else runs than the pinned shape, as before.
+    /// `[P.OnInsertRecord:20000/4 below=Yes | T.OnInsert:20000/4]`. Any other first record keeps its key. Where the cells do not
+    /// measure the save (`measured` false, see [`Self::never_run_update`]), so after an inserted line too, nothing else runs
+    /// than the pinned shape, with no row after the two, as before.
     fn never_run_insert(&mut self, st: &St, rec: &Rec, fresh: &[Value], measured: bool) -> Result<(), Signal> {
         let refused = || {
             unsupported(
@@ -164,19 +206,18 @@ impl Session {
         // The pin has no row at all beside the first line, and none after the line a later one follows.
         let floor = if below { after } else { i32::MIN };
         let pinned = numbered_here && !self.line_follows(rec, lead, last, floor)?;
-        if (below || !measured) && !pinned {
+        if !measured && !pinned {
             return refused();
         }
         if !pinned {
             assume(Assumption::PageVarSetRecordAfterTableview);
         }
+        let before = Self::before_trigger(rec);
         if numbered_here {
             rec.borrow_mut().fields[last] = Value::Integer(after + 10000);
         }
         if self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(below)])? == Some(false) {
-            return unsupported(
-                "OnInsertRecord answered false for the insert of CurrPage.Update of a page variable that never ran (not pinned)",
-            );
+            return self.save_answered_false(st, rec, fresh, before);
         }
         self.ret_used = false;
         self.record_op(RecordOp::Insert, rec, &mut [Value::Boolean(true)])?;

@@ -39,8 +39,13 @@ impl Session {
         let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
         if built_here {
             // An OnInit that raises fails the test here, so the error is the assumption's too.
-            self.construct_page(st)
-                .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
+            if let Err(raised) = self.construct_page(st) {
+                if !self.is_unopened_card(st) && matches!(raised, Signal::Error(_)) {
+                    return unsupported("Page.GetRecord of a page that never ran (not pinned)");
+                }
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                return Err(raised);
+            }
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
