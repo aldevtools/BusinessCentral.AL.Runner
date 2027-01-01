@@ -81,40 +81,6 @@ pub(super) fn field_over_plain(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<
     field_over(ctx, format_plain, args)
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::native::tests::{TestCtx, t};
-    use crate::value::Value;
-    use rust_decimal::Decimal;
-
-    /// `DecimalPlaces = a :` is measured from the 28 series; on the 27 series main's answer stays, and a StrSubstNo of it
-    /// stays refused.
-    #[test]
-    fn a_minimum_only_field_keeps_the_plain_decimal_before_the_28_series() {
-        let format = |bc: &str, mode: i64| {
-            let mut ctx = TestCtx::default();
-            let version = al_version::BcVersion::parse(bc).unwrap();
-            ctx.target = Some(al_version::Target::for_bc(version));
-            let mut args = vec![
-                Value::Decimal(Decimal::new(12345, 1)),
-                Value::Integer(0),
-                Value::Integer(0),
-                t("3:"),
-                Value::Integer(i32::try_from(mode).expect("a mode")),
-            ];
-            crate::native::lookup("System.FormatDecimalField#1").expect("registered")(&mut ctx, None, &mut args)
-        };
-        let text = |r| match r {
-            Ok(Value::Text(s)) => s.to_string(),
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(text(format("27.5", 0)), "1,234.5");
-        assert_eq!(text(format("28.0", 0)), "1,234.500");
-        assert!(format("27.5", super::SUBSTITUTED_MINIMUM).is_err());
-        assert_eq!(text(format("28.0", super::SUBSTITUTED_MINIMUM)), "1,234.500");
-    }
-}
-
 /// The text by the field's places under the assumption. The answer of `former`, without this mark, stays where both are the
 /// same and where the field's rule has no measured answer (a length, a format region, a string without a code).
 fn field_over(
@@ -155,4 +121,38 @@ pub(super) fn field_text_in_length(text: String, len: i32, std: i32) -> Result<V
     };
     assume(Assumption::DecimalFieldPlacesSource);
     Ok(Value::Text(answer.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::native::tests::{TestCtx, t};
+    use crate::value::Value;
+    use rust_decimal::Decimal;
+
+    /// `DecimalPlaces = a :` is measured from the 28 series; on the 27 series main's answer stays, and a StrSubstNo of it
+    /// stays refused.
+    #[test]
+    fn a_minimum_only_field_keeps_the_plain_decimal_before_the_28_series() {
+        let format = |bc: &str, mode: i64| {
+            let mut ctx = TestCtx::default();
+            let version = al_version::BcVersion::parse(bc).unwrap();
+            ctx.target = Some(al_version::Target::for_bc(version));
+            let mut args = vec![
+                Value::Decimal(Decimal::new(12345, 1)),
+                Value::Integer(0),
+                Value::Integer(0),
+                t("3:"),
+                Value::Integer(i32::try_from(mode).expect("a mode")),
+            ];
+            crate::native::lookup("System.FormatDecimalField#1").expect("registered")(&mut ctx, None, &mut args)
+        };
+        let text = |r| match r {
+            Ok(Value::Text(s)) => s.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(format("27.5", 0)), "1,234.5");
+        assert_eq!(text(format("28.0", 0)), "1,234.500");
+        assert!(format("27.5", super::SUBSTITUTED_MINIMUM).is_err());
+        assert_eq!(text(format("28.0", super::SUBSTITUTED_MINIMUM)), "1,234.500");
+    }
 }
