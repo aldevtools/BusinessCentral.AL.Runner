@@ -638,19 +638,22 @@ fn eq(a: &Value, b: &Value) -> Result<bool, Signal> {
     }
 }
 
-/// The error of a search in a List of interfaces (also raised at the search value, `Interface.Searched#1`).
-pub(crate) fn list_search_not_supported<T>() -> Result<T, Signal> {
-    error_code(
-        "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle'.",
+/// The error of a search in a List of interfaces or codeunits, naming the `handle` type of its elements (also raised at
+/// the search value, `Interface.Searched#1`, `Interface.Removed#1` and `Codeunit.Searched#1`).
+pub(crate) fn list_search_not_supported<T>(handle: &str) -> Result<T, Signal> {
+    crate::native::interface_use(error_code(
+        &format!("The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.{handle}'."),
         "NotSupportedOperation",
-    )
+    ))
 }
 
 /// `Contains` and `IndexOf`: a list of interfaces does not support them, and two lists are the same list or cannot be compared
 /// (corpus:"LT ClT List Complex"/Interface_List `af33`, `af35`, Nested_ListOfList, Nested_ListOfListEquality).
 fn position_checked(l: &[Value], v: &Value, member: &str) -> Result<Option<usize>, Signal> {
     if matches!(v, Value::Codeunit(_)) {
-        return list_search_not_supported();
+        // A codeunit variable searched in a List of interfaces; a List of codeunits raises at the search value
+        // (corpus-pr3226:"TAE Codeunit Search Tests"/Interfaces_Contains_Alone).
+        return list_search_not_supported("NavInterfaceHandle");
     }
     if let Value::List(want) = v {
         for (i, x) in l.iter().enumerate() {
