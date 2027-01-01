@@ -54,7 +54,7 @@ impl Session {
     }
 
     /// Whether a Cancel of the handler runs no OnAfterGetCurrRecord, because the request page `st` with a source table opened on
-    /// no row and still has none (report `NB AT` over a temporary and `NB AS` over a stored table, cells `f1 n0 e2`). A page
+    /// no row and still has none (corpus PR 3247, `TempCurrRecRows0_Run_Cancel` and `StoredCurrRecRows0_Run_Cancel`). A page
     /// with an extension or with SaveValues is not measured: main's answer.
     pub(super) fn no_row_cancel_skips_curr_record(&self, st: &St) -> bool {
         let skips = {
@@ -185,7 +185,8 @@ impl Session {
     }
 
     /// Whether the close of the page `st` is measured after the error `err` left the handler: the handler set a field of Rec on
-    /// a page that opened on no row (`TestRowNotFound`), and no close failed before (cells `n0` with `s2` or `s3`).
+    /// a page that opened on no row (`TestRowNotFound`), and no close failed before (corpus PR 3247,
+    /// `TempRows0_Run_SetDescr_OK` and `TempRows0_Run_SetKey_OK`).
     /// OnQueryClosePage(Cancel) runs, its error is shown as a message, a false answer or that error skips OnClosePage, the
     /// report does not run and the handler's error is the one raised.
     pub(super) fn source_page_row_error_measured(&self, st: &St, err: &al_builtins::native::AlError) -> bool {
@@ -201,7 +202,7 @@ impl Session {
 
     /// Whether the report runs after OnQueryClosePage answered false to that Cancel in a measured shape (corpus PR 2892,
     /// `RequestPageLeftOpen_*_QueryCloseFalse_*`; corpus PR 3186, `Src_*` with a false answer), asked of a page
-    /// `source_page_left_open_measured` holds: every control a data item (reports `NB DQ`, `NB DN`) or a field over a Text, Code
+    /// `source_page_left_open_measured` holds: every control a data item (corpus PR 3247, `DataitemRows1_Run_OK`) or a field over a Text, Code
     /// or Integer field of Rec or a variable of a measured type; no event subscriber; the session language 1033 (the text of the last error); and no write, of a stored
     /// or a temporary row, since the handler took over the page (`source_page_reaches_handler`). That leaves out measured cells
     /// whose handler or close triggers write a row (`DbTableCode_QueryCloseFalse_Field`): not implemented.
