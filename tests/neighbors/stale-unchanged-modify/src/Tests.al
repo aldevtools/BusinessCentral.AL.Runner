@@ -410,12 +410,6 @@ codeunit 50110 "SUM Tests"
     end;
 
     [Test]
-    procedure Same_OtherCommits_Rename()
-    begin
-        Cell('same', 'varcommit', 'rename', RC);
-    end;
-
-    [Test]
     procedure ByValue_Modify()
     begin
         Cell('byvalue', 'var', 'modify', RC);

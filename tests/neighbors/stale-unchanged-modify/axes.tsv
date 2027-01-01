@@ -1,4 +1,4 @@
-# gate: al-vm/src/records/stale_rule.rs, note_rewritten and accepts_as_rewritten (the free read itself: tests/neighbors/stale-write-committed-row)
+# gate: al-vm/src/records/stale_rule.rs, note_rewritten and accepts_as_rewritten (the free read itself: stale-write-committed-row of runner PR 12820)
 step between the read of B and the other write	rule
 buffer that ran the unchanged Modify	rule
 Commit	rule
