@@ -1014,6 +1014,9 @@ impl Session {
         super::pinned_shape::tree_calls_known_past_deletes(&h)
             && super::pinned_shape::tree_calls_all_kept(&h)
             && moves == 2
+            && h.tree_calls.iter().any(|c| {
+                c.part.is_none() && matches!(c.call, TestCall::Page(PageMethod::OK) | TestCall::Other(PageMethod::OK))
+            })
             && h.tree_calls.iter().all(|c| {
                 !c.no
                     && !c.failed

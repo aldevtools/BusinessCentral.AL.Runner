@@ -48,10 +48,10 @@ pub(super) enum OpenRead {
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
-    /// `Page.RunModal(Id, Rec)`: the part reads once, and its host's close then reads the row it stands on after the part's
-    /// moves (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious` `04_closed` `R98;`).
     /// The part reads a second time, and nothing after the open changes for it.
     SecondOnly,
+    /// `Page.RunModal(Id, Rec)`: the part reads once, and its host's close then reads the row it stands on after the part's
+    /// moves (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious` `04_closed` `R98;`).
     ReadsOnce,
 }
 
@@ -289,8 +289,6 @@ const CELLS: &[Cell] = &[
 ];
 
 impl Cell {
-    /// The one cell that measured a part whose OnOpenPage asked its own `Update(false)`, by OpenView with one host row
-    /// alone (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
     fn row_table(&self) -> &'static [&'static str] {
         if self.part == moves::PART {
             moves::ROW_TABLE
@@ -299,6 +297,8 @@ impl Cell {
         }
     }
 
+    /// The one cell that measured a part whose OnOpenPage asked its own `Update(false)`, by OpenView with one host row
+    /// alone (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
     fn measured_own_update(&self) -> bool {
         self.host == CARD_HOST && self.part == FIND_PART && self.callees == EMPTY_CALLEES
     }

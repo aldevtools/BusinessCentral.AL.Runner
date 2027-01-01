@@ -13,3 +13,5 @@ second read: part moves before close under RunModal	two Previous	corpus-pr2926:"
 second read: host	XA RFW Host	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_NoUpdate_ThenPrevious
 firstrow: refilled rows	4	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_RefillFewerRows_ThenPrevious
 walk: host moves and host extensions	none	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_UpdateOnly_WalkPastTopRow
+walk: host page type	ListPlus	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_UpdateOnly_WalkPastTopRow
+walk: moves since the refill	no read-on	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_UpdateOnly_WalkPastTopRow

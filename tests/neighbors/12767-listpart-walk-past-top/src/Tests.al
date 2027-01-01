@@ -182,6 +182,77 @@ codeunit 60010 "NB RFW Walk Tests"
         P.OK().Invoke();
     end;
 
+    local procedure DriveCard(var P: TestPage "NB RFW Card Host")
+    var
+        Op: Text;
+        Count: Integer;
+        i: Integer;
+        Result: Boolean;
+    begin
+        foreach Op in Script.Split(',') do
+            case CopyStr(Op, 1, 1) of
+                'L':
+                    P.PeriodLen.SetValue(CopyStr(Op, 2));
+                'A':
+                    P.Again.SetValue(true);
+                'C':
+                    P.AskUpdateAction.Invoke();
+                'P', 'N':
+                    begin
+                        Evaluate(Count, CopyStr(Op, 2));
+                        for i := 1 to Count do begin
+                            if CopyStr(Op, 1, 1) = 'P' then
+                                Result := P.Lines.Previous()
+                            else
+                                Result := P.Lines.Next();
+                        end;
+                        Note(Op + '=' + Format(Result) + ':' + P.Lines."Day No.".Value());
+                    end;
+                'F':
+                    Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
+                'E':
+                    Note('E=' + Format(P.Lines.Last()) + ':' + P.Lines."Day No.".Value());
+            end;
+    end;
+
+    local procedure RunCard(Filtered: Boolean)
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        HostRow.Get('A');
+        if Filtered then
+            HostRow.SetRange(Code, 'A');
+        Page.RunModal(Page::"NB RFW Card Host", HostRow);
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerCard(var P: TestPage "NB RFW Card Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DriveCard(P);
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerCard')]
+    procedure Walk_CardHost()
+    begin
+        Initialize('A,P39,N1', 200, 100, 1);
+        RunCard(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_AfterReadOn()
+    begin
+        Initialize('A,N25,P45', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
     [Test]
     [HandlerFunctions('HandlerPlain')]
     procedure Walk_StopOnTopHeld()

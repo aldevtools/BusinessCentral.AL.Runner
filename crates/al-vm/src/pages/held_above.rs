@@ -102,7 +102,8 @@ impl Session {
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.close_code_around_previous_on_top_row(st)?;
-        let one_window = self.measured_refilled_part(st, false);
+        // A read-on since the refill (`top_read_last` false) is not in a walk cell.
+        let one_window = held.top_read_last && self.measured_refilled_part(st, false);
         let mut new_rows = self.step_up_from_the_rows_held(st, 0, held, one_window)?;
         if one_window && is_a_load(new_rows.len()) {
             return self.move_into_the_window_above(st, new_rows, held).map(|()| true);
@@ -141,10 +142,13 @@ impl Session {
         let route = host.is_some_and(|host| {
             let extended = !page_of(&engine, &host).extensions.is_empty();
             let h = host.borrow();
+            let list_plus = engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::ListPlus);
             let opened = h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit());
             // A host move or GoTo refills the part by another path than the control's OnValidate, which no cell walks after.
             opened
+                && list_plus
                 && !extended
+                && super::pinned_shape::tree_calls_all_kept(&h)
                 && !h.tree_calls.iter().any(|c| {
                     c.part.is_none()
                         && matches!(
