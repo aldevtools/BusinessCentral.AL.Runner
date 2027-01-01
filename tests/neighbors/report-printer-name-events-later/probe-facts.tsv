@@ -344,3 +344,4 @@ record.company	GetTableChgOwn	corpus-pr3196:"Test PNC Cells"::E_GetTableChgOwn
 record.company	SetTableOther	corpus-pr3196:"Test PNC Cells"::R_SetTableOther
 record.temporaryaftercompany	called	NOT MEASURED
 caption.language	other than 1033 1031 1036	NOT MEASURED
+run.variableexecute	raised	NOT MEASURED

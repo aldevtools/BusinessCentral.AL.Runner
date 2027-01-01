@@ -1528,6 +1528,7 @@ impl Session {
             self.report.report_preview_pinned.last(),
             Some(crate::state::ReportStart::Execute)
         );
+        run.facts.variable_execute = run.facts.executed && start == UnshownStart::Stored;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/

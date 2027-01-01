@@ -71,6 +71,8 @@ pub(crate) struct RunFacts {
     pub(crate) record: super::later_events::RunRecord,
     /// Started by Execute.
     pub(crate) executed: bool,
+    /// An Execute of a report variable: no cell has one, so the run keeps main's answer.
+    pub(crate) variable_execute: bool,
     /// The bindings after the measured events; `None` while the run raised none.
     raised_at: Cell<Option<BoundAt>>,
     /// The subscriber to one of [`RAISED`] or to a later event the test could see when the run raised them, as text for a
@@ -104,9 +106,10 @@ impl Session {
     /// Whether BC's GetPrinterName and GetPaperTrayForReport are measured for the run: an RDLC or Word default layout, no
     /// request page shown (BC raises GetPrinterName before the page, corpus-pr3144:"Test Report Events"), Base Application's
     /// ReportManagement there, and no layout selected by "Report Layout Selection", "Custom Report Layout" or a held
-    /// design-time selection. A Tenant Report Layout Selection row changes neither event, nor does a Printer Selection row.
+    /// design-time selection, and no Execute of a report variable. A Tenant Report Layout Selection row changes neither event, nor does a Printer Selection row.
     pub(super) fn printer_events_measured(&self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         Ok(!run.facts.page_shown
+            && !run.facts.variable_execute
             && matches!(schema.report().default_layout_kind.as_str(), "rdlc" | "word")
             && self.report_management_object().is_some()
             && self.design_time_selection().is_none()

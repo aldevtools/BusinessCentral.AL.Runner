@@ -295,6 +295,31 @@ codeunit 50480 "PL Caption Tests"
         MustNotBeCalled();
     end;
 
+    // An Execute of a report variable is not measured: it keeps main's answer.
+    [Test]
+    procedure VariableExecute_ListenerNotCalled()
+    var
+        Row: Record "PN Row";
+        FileName: Codeunit "PL File Name Args";
+        TwoItems: Report "PL Two Items";
+    begin
+        Seed(Row);
+        BindSubscription(FileName);
+        TwoItems.Execute('');
+        MustNotBeCalled();
+    end;
+
+    [Test]
+    procedure VariableExecuteWithoutARow_NoError()
+    var
+        Row: Record "PN Row";
+        TwoItems: Report "PL Two Items";
+    begin
+        Seed(Row);
+        Row.DeleteAll();
+        TwoItems.Execute('');
+    end;
+
     // The entry of "PL Record Reader" without the lines the report itself logs.
     local procedure RecordPart(): Text
     var
