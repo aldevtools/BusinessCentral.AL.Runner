@@ -1565,9 +1565,11 @@ impl CorpusRuntime {
             // order (RequiredTestIsolation = Disabled, the file header of corpus:"LT QU Codeunit A") is BC's and stays.
             let arranging = opts.perturb.codeunit_order;
             let runner_picks = opts.isolation == Some(TestIsolation::Disabled);
-            let arranged = (runner_picks && arranging != crate::stability::MethodOrder::Declared)
-                .then(|| arranging.places(chain.iter().map(|c| (c.0, c.2))))
-                .unwrap_or_default();
+            let arranged = if runner_picks && arranging != crate::stability::MethodOrder::Declared {
+                arranging.places(chain.iter().map(|c| (c.0, c.2)))
+            } else {
+                Default::default()
+            };
             let place = |si: usize, id: u32| arranged.get(&(si, id)).copied().unwrap_or(id);
             chain.sort_by_key(|(si, leg, id, _)| (*si, *leg, place(*si, *id)));
             // Whether a codeunit sees what a chain member (suite, id, leg) left: a later id, and for an OnRun carry one that
