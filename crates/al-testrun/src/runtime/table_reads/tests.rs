@@ -245,10 +245,9 @@ fn kept_co(objects: &str, codeunit: &str) -> Option<bool> {
     }
 }
 
-// Review of PR 8275 (HIGH 1), one fact at a time: a routine that only reads Co keeps nothing; a write, a RecordRef
-// opened on Co (also without a write) and a record of Co that leaves the routine keep Co; a run by id, a RecordRef
-// opened on a table known only at run time, a RecordRef or FieldRef from outside and a record call on a returned
-// record keep every table.
+// Review of PR 8275 (HIGH 1), one fact at a time: a routine that only reads Co (through records or RecordRefs) keeps
+// nothing; a write and a record of Co that leaves the routine keep Co; a run by id, a RecordRef or FieldRef from outside
+// and a record call on a returned record keep every table.
 #[test]
 fn what_a_routine_keeps_of_the_tables_it_reaches() {
     assert_eq!(
@@ -264,7 +263,8 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; begin RecRef.Open(Database::Co); end;"
         ),
-        Some(true)
+        // corpus-pr2956:"LT TI Read Events" RecordRefOpenConstant_OneRow_ReadsRaiseNoTableEvent
+        Some(false)
     );
     assert_eq!(
         kept_co("", "procedure P() R: Record Co; begin if R.Get('A') then; end;"),
@@ -281,7 +281,8 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
             "",
             "procedure P() var RecRef: RecordRef; Id: Integer; begin RecRef.Open(Id); end;"
         ),
-        None
+        // corpus-pr2956:"LT TI Read Events" RecordRefOpenVariable_OneRow_ReadsRaiseNoTableEvent
+        Some(false)
     );
     assert_eq!(kept_co("", "procedure P(RecRef: RecordRef) begin end;"), None);
     assert_eq!(kept_co("", "procedure P(var FldRef: FieldRef) begin end;"), None);
@@ -296,7 +297,7 @@ fn what_a_routine_keeps_of_the_tables_it_reaches() {
 }
 
 // The walk decides per table over every routine it visits: a routine visited after one that only reads Co and keeps
-// Co (here a callee that opens a RecordRef on Co) brings Co's delete subscriber back into the reach.
+// Co (here a callee that deletes through a RecordRef on Co) brings Co's delete subscriber back into the reach.
 #[test]
 fn a_later_routine_that_keeps_the_table_brings_its_subscribers_back() {
     let l = lowered(&format!(
@@ -304,7 +305,7 @@ fn a_later_routine_that_keeps_the_table_brings_its_subscribers_back() {
             [EventSubscriber(ObjectType::Table, Database::Co, 'OnAfterDeleteEvent', '', false, false)]
             local procedure Deleted(var Rec: Record Co) begin end; }}
         codeunit 50304 C {{ procedure Reads() var R: Record Co; begin if R.IsEmpty() then; Opens(); end;
-            local procedure Opens() var RecRef: RecordRef; begin RecRef.Open(Database::Co); end; }}"
+            local procedure Opens() var RecRef: RecordRef; begin RecRef.Open(Database::Co); RecRef.Delete(); end; }}"
     ));
     let engine = al_vm::Engine::new(l.program.clone(), Vec::new());
     let objs = &l.program.objects;
@@ -333,4 +334,99 @@ fn the_platform_s_system_flowfields_keep_a_table_measured() {
     user_name.properties.push(("FieldClass".into(), "FlowField".into()));
     table.fields.push(user_name);
     assert!(measured_reads(&l, t).is_some());
+}
+
+// al-runner corpus bump, codeunit 75438 "LT NCI Subs" (TryRef, TryMs): a RecordRef the routine only reads raises no
+// table event, whether its table number is known statically or only at run time. One write, one Validate, one unlisted
+// call or one RecordRef handed on keeps what main keeps: every table for a number known at run time.
+#[test]
+fn a_recordref_the_routine_only_reads_keeps_no_table() {
+    let reads = "procedure P() var Ref: RecordRef; Copy: RecordRef; F: FieldRef; Id: RecordId; No: Integer; V: Text; \
+        begin Ref.Open(No); Ref.Open(No, false, 'X'); Ref.ChangeCompany('X'); F := Ref.Field(1); F.Value := 'A'; \
+        V := F.Value; F.SetFilter('<>%1', 'A'); F.SetRange('A'); if Ref.IsEmpty() then; No := Ref.Count(); \
+        if Ref.FindFirst() then; if Ref.FindLast() then; if Ref.Find('=') then; Id := Ref.RecordId(); \
+        if Ref.Get(Id) then; if Ref.FindSet() then repeat until Ref.Next() = 0; Copy := Ref.Duplicate(); \
+        V := Ref.Field(2).Value; Clear(F); Ref.Close(); end;";
+    assert_eq!(kept_co("", reads), Some(false));
+    assert_eq!(
+        kept_co(
+            "",
+            "procedure P() var Ref: RecordRef; begin Ref.Open(Database::Co); if Ref.IsEmpty() then; end;"
+        ),
+        Some(false)
+    );
+    for more in [
+        "Ref.Insert();",
+        "Ref.Modify();",
+        "Ref.Delete();",
+        "Ref.Field(1).Validate('A');",
+        "F := Ref.Field(1); F.Validate();",
+        "Q(Ref);",
+        "Q2(Ref.Field(1));",
+        "V := Ref;",
+        "Ref := V;",
+        "Ref.Rename('B');",
+        "Ref.DeleteAll();",
+        "if Ref.IsTemporary() then;",
+    ] {
+        let body = format!(
+            "procedure P() var Ref: RecordRef; F: FieldRef; V: Variant; No: Integer; begin Ref.Open(No); {more} end; \
+             procedure Q(var R: RecordRef) begin end; procedure Q2(F: FieldRef) begin end;"
+        );
+        assert_eq!(kept_co("", &body), None, "{more}");
+    }
+}
+
+// Review round 2 of PR 12205 (HIGH 1): only a table of a kind measured through a RecordRef (corpus PR 2956) leaves what
+// a read-only RecordRef opens. A table of another kind stays kept, by a constant number and by a number known only at
+// run time.
+#[test]
+fn a_recordref_read_keeps_the_tables_of_unmeasured_kinds() {
+    let measured = [
+        (50310, "Plain", ""),
+        (50311, "Stated", "TableType = Normal;"),
+        (50312, "Temp", "TableType = Temporary;"),
+        (50313, "Crm", "TableType = CRM;"),
+        (50314, "Cds", "TableType = CDS;"),
+        (2_000_000_006, "Company", ""),
+        (2_000_000_038, "AllObj", ""),
+        (2_000_000_110, "Active Session", ""),
+        (2_000_000_120, "User", ""),
+    ];
+    let unmeasured = [
+        (50320, "Sql", "TableType = ExternalSQL;"),
+        (50321, "Exch", "TableType = Exchange;"),
+        (50322, "Graph", "TableType = MicrosoftGraph;"),
+        (2_000_000_026, "Integer", ""),
+        (2_000_000_071, "Object Metadata", ""),
+    ];
+    let all: Vec<_> = measured.iter().chain(&unmeasured).collect();
+    let tables: String = all
+        .iter()
+        .map(|(id, name, kind)| {
+            format!("table {id} \"{name}\" {{ {kind} fields {{ field(1; Code; Code[20]) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}\n")
+        })
+        .collect();
+    let constant: String = (all.iter())
+        .map(|(_, name, _)| format!("Ref.Open(Database::\"{name}\"); "))
+        .collect();
+    for open in [constant.as_str(), "Ref.Open(No); "] {
+        let l = lowered(&format!(
+            "{tables}codeunit 50301 C {{ procedure P() var Ref: RecordRef; No: Integer; begin {open}if Ref.IsEmpty() then; end; }}"
+        ));
+        let engine = al_vm::Engine::new(l.program.clone(), Vec::new());
+        let objs = &l.program.objects;
+        let o = objs.heads().iter().position(|o| o.name == "C").unwrap();
+        let r = objs[o].routines.iter().position(|r| r.name == "P").unwrap();
+        let Kept::Tables(k) = kept(&engine, &l, o, r) else {
+            panic!("{open}: every table kept");
+        };
+        let at = |name: &str| objs.heads().iter().position(|o| o.name == name).unwrap();
+        for (_, name, _) in &measured {
+            assert!(!k.contains(&at(name)), "{open}: {name}");
+        }
+        for (_, name, _) in &unmeasured {
+            assert!(k.contains(&at(name)), "{open}: {name}");
+        }
+    }
 }

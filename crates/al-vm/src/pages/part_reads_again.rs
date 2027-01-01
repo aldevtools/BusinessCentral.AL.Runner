@@ -61,6 +61,8 @@ pub(super) struct ValidateStart {
     hidden: Vec<(usize, St, KeptPartView)>,
     /// The open parts in the shape `reads_whole_view` admits, each with the row it stands on.
     rows: Vec<(St, Vec<Value>)>,
+    /// The parts over a temporary table that may read again after the trigger (`temporary_parts_before`).
+    pub(super) temporary_parts: Vec<super::part_reread_after_host_rebuild::PartBefore>,
     /// The parts that read their rows again for this validate.
     read_again: Vec<St>,
     /// A part that stands on its new row (`part_new_row_update.rs`).
@@ -273,6 +275,7 @@ impl Session {
             }
         }
         Ok(ValidateStart {
+            temporary_parts: self.temporary_parts_before(st)?,
             mark: self.tx.write_log_mark(),
             host_row,
             hidden,

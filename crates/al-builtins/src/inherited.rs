@@ -30,6 +30,16 @@ pub fn inherited_noted(target: Option<&al_version::Target>, source: al_version::
     true
 }
 
+/// [`inherited_in`] for a fact of one artifact build, the .NET version of its service tier: the run's build `run` took the
+/// value of the build `from` (al-version `nearest_service_runtime`). Call it at each use.
+pub fn inherited_build(run: &str, from: &str) {
+    INHERITED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((run.to_string(), from.to_string()));
+    assume(Assumption::VersionInheritsNearestMeasured);
+}
+
 /// Whether a probe measured on some versions alone answers for the run of `target` (an `al-version` `*_measured` table):
 /// `false` with no target; else `true`, and a version that inherits the answer marks the read as [`inherited_in`] does. Call
 /// it where its answer is read, after the other facts of the shape.

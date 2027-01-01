@@ -196,33 +196,67 @@ impl Session {
         Ok((kept.into(), dropped))
     }
 
-    /// Whether `rec`, handed by value now, is the record of a data item of the innermost running report, handed from that
-    /// item's own `OnAfterGetRecord`, and holds in filter group [`ITEM_VIEW_GROUP`] exactly the filters the run's
-    /// `DataItemTableView` gave it. The cells hand it from there (record/filters/ByValueRecordView.al:1675 and :1690 of corpus
-    /// PR 1450, record/filters/ByValueDataItemView.al:220, :234, :248, :476, :490 and :504 of corpus PR 1544).
-    pub(crate) fn own_item_view_handed(&self, rec: &Rec) -> bool {
-        let Some(v) = self
-            .report
-            .item_views
-            .iter()
-            .find(|v| std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(rec)))
-        else {
-            return false;
-        };
+    /// The view the innermost running report gave `rec`, the record of a data item of its own, while `rec` still holds in
+    /// filter group [`ITEM_VIEW_GROUP`] exactly the filters of that view; `None` for any other record or filters.
+    fn held_item_view(&self, rec: &Rec) -> Option<&ItemView> {
+        let v = self.kept_item_view(rec)?;
         let innermost = self
             .report
             .report_running
             .last()
-            .is_some_and(|run| std::ptr::eq(run.inst.as_ptr(), v.report.as_ptr()) && v.report.strong_count() > 0);
-        let from_trigger = self.frames.last() == Some(&v.object)
-            && v.on_after_get.is_some()
-            && self.call_stack.last().map(|f| f.routine) == v.on_after_get;
-        innermost
-            && from_trigger
-            && same_filters(
-                rec.borrow().filters.iter().filter(|f| f.group == ITEM_VIEW_GROUP),
-                &v.filters,
-            )
+            .is_some_and(|run| std::ptr::eq(run.inst.as_ptr(), v.report.as_ptr()));
+        innermost.then_some(v)
+    }
+
+    /// The view a run of a report that still lives gave `rec`, while `rec` holds exactly its filters.
+    fn kept_item_view(&self, rec: &Rec) -> Option<&ItemView> {
+        let v = (self.report.item_views.iter()).find(|v| std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(rec)))?;
+        let held = same_filters(
+            rec.borrow().filters.iter().filter(|f| f.group == ITEM_VIEW_GROUP),
+            &v.filters,
+        );
+        (v.report.strong_count() > 0 && held).then_some(v)
+    }
+
+    /// Whether `rec` holds its data item's view in the innermost report that Run, RunModal or Execute started
+    /// (`ReportState::report_running`; a SaveAs is not one of them).
+    pub(crate) fn item_view_of_running_report(&self, rec: &Rec) -> bool {
+        self.held_item_view(rec).is_some()
+    }
+
+    /// Whether `rec` is a data item's record that holds the filters of its `where()` as the run set them
+    /// ([`Session::held_item_view`]), in any trigger: a `Validate` on it hands on a copy without them (corpus PR 2962,
+    /// ByValueValidateReportDataItems.al `BVX_DataItemTableView_Where` :586, `BVX_Linked_UpperPostDataItem` :476).
+    pub(crate) fn holds_item_view_filters(&self, rec: &Rec) -> bool {
+        self.held_item_view(rec).is_some_and(|v| !v.filters.is_empty())
+    }
+
+    /// Whether `rec`, handed by value now, holds its data item's view ([`Session::kept_item_view`]) and is handed from that
+    /// item's own `OnAfterGetRecord` on the report instance of the run, however the run started: a SaveAs run is not in
+    /// `report_running` (al-runner issue 12371). The cells hand it from there (record/filters/ByValueRecordView.al:1675 and
+    /// :1690 of corpus PR 1450, record/filters/ByValueDataItemView.al:220, :234, :248, :476, :490 and :504 of corpus
+    /// PR 1544; SaveAs: record/filters/ByValueRefSetTable.al of corpus PR 3021, open).
+    pub(crate) fn own_item_view_handed(&self, rec: &Rec) -> bool {
+        self.kept_item_view(rec).is_some_and(|v| {
+            self.frames.last() == Some(&v.object)
+                && v.on_after_get.is_some()
+                && self
+                    .call_stack
+                    .last()
+                    .is_some_and(|f| Some(f.routine) == v.on_after_get && std::ptr::eq(f.instance, v.report.as_ptr()))
+        })
+    }
+
+    /// Whether `rec` holds its data item's view and is handed by the report instance of the run while that item's
+    /// `OnAfterGetRecord` is on the call stack: from the trigger itself, or from a procedure it called (cells
+    /// `DataItem_NestedView` and `View_NestedView`, record/filters/ByValueRefSetTable.al of corpus PR 3021, open).
+    pub(crate) fn item_view_handed_below(&self, rec: &Rec) -> bool {
+        self.kept_item_view(rec).is_some_and(|v| {
+            let of_run = |f: &crate::CallFrame| std::ptr::eq(f.instance, v.report.as_ptr());
+            self.call_stack.last().is_some_and(of_run)
+                && (self.call_stack.iter().zip(&self.frames))
+                    .any(|(f, &o)| o == v.object && of_run(f) && Some(f.routine) == v.on_after_get)
+        })
     }
 
     /// The key the record `rec` of a data item of the report's own held when the run put its `DataItemTableView` in force

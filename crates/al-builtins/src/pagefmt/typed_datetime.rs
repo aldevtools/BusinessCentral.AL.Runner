@@ -7,7 +7,7 @@
 
 use super::ControlFormat;
 use crate::assumptions::{Assumption, assume};
-use crate::format::day_from_civil;
+use crate::format::{civil_from_day, day_from_civil};
 
 /// What a typed text is to a DateTime control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +143,10 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (Some((day, year_as_shown)), Some((clock, clock_as_shown))) = (day(date, f), clock) else {
         return match shown_form_with_other_blanks(date, rest, f) {
             Some(v) => (Typed::Value(v), true),
-            None => (super::other_datetime::outcome(t, f), false),
+            None => (
+                with_evaluate_clock(t, date, rest, f, super::other_datetime::outcome(t, f)),
+                false,
+            ),
         };
     };
     let typed = match (day, clock) {
@@ -157,6 +160,255 @@ fn classify_measured(t: &str, f: &ControlFormat) -> (Typed, bool) {
         (Day::Is(day), Clock::Is(ms)) => Typed::Value(moment(day, ms)),
     };
     (typed, year_as_shown && clock_as_shown && rest.len() == time.len())
+}
+
+/// `outcome`, or what corpus-pr3118:"CTX Clock Route Tests" measures for an en-US text the other readers leave open:
+/// a date the control reads alone, blanks and a text the Time control reads or refuses
+/// (PageVariable_DateAndClock_AnyBlankCountAndDateForm, PageVariable_TimeBoundsAfterDate), a tab alone or no blank
+/// between them, or a text without a date. `rest` is the text after the first blank of `t`.
+///
+/// Before the clock stand blanks, or one blank and one tab (PageVariable_DateAndClock_AnyBlankCountAndDateForm); every
+/// other mix keeps `outcome`. The other date forms are measured with one blank and the clock `12.34`.
+fn with_evaluate_clock(t: &str, date: &str, rest: &str, f: &ControlFormat, outcome: Typed) -> Typed {
+    if !matches!(f.language, None | Some(1033)) {
+        return outcome;
+    }
+    let time = match rest.strip_prefix('\t') {
+        Some(after_tab) => after_tab,
+        None => rest.trim_start_matches(' '),
+    };
+    if time.starts_with([' ', '\t']) {
+        return outcome;
+    }
+    let measured = full_date(date) || short_date_before_clock(date) && rest == "12.34";
+    let after_date = (measured && !time.is_empty()).then(|| date_day(date, f)).flatten();
+    let read = match after_date {
+        // The refusal wins over the outcome `not valid` that a longer spelling has. With four decimals it is that one.
+        // Before `A` the refusal is another reader's (`02/04/27 13:00 A`).
+        Some(_)
+            if self::day(date, f).is_some()
+                && refused_time_text(time)
+                && shape(time) != "99:99:99.9999"
+                && !time.ends_with(" A") =>
+        {
+            Some(Typed::NotEvaluated)
+        }
+        // Another reader's cell keeps its answer; the plain refusal is no cell.
+        _ if !matches!(outcome, Typed::NotModelled | Typed::Other | Typed::NoCell) => None,
+        Some(_) if shape(time) == "99:99:99.9999" => Some(Typed::NotValid),
+        // The first moment of the calendar is the undefined DateTime (`1/1/0001 0`).
+        Some(day) => {
+            super::control_time(time, f).map(|c| Typed::Value(if (day, c) == (1, 1) { 0 } else { moment(day, c - 1) }))
+        }
+        // PageVariable_DateAndClock_NoBlankAndNoSuchDate.
+        None if measured && matches!(self::day(date, f), Some((Day::DoesNotExist, _))) && !time.is_empty() => {
+            Some(Typed::NotEvaluated)
+        }
+        None => tab_alone(t, f).or_else(|| glued(t, f)).or_else(|| without_date(t, f)),
+    };
+    // The plain refusal has the text of `not valid`: it stays, without the assumption.
+    let Some(read) = read.filter(|r| (*r, outcome) != (Typed::NotValid, Typed::Other)) else {
+        return outcome;
+    };
+    assume(Assumption::TestPageTypedClockText);
+    read
+}
+
+/// The day of a date text the control reads alone.
+fn date_day(date: &str, f: &ControlFormat) -> Option<i32> {
+    match day(date, f) {
+        Some((Day::Is(day), _)) => Some(day),
+        Some(_) => None,
+        None => short_date(date, f).flatten(),
+    }
+}
+
+/// `m/d` (this year), `mmddyy` and `mmddyyyy` (PageVariable_DateAndClock_AnyBlankCountAndDateForm's header). `None`:
+/// another form; `Some(None)`: no such date.
+fn short_date(date: &str, f: &ControlFormat) -> Option<Option<i32>> {
+    let parts = match shape(date).as_str() {
+        "999999" | "99999999" => vec![&date[..2], &date[2..4], &date[4..]],
+        "9/9" | "9/99" | "99/9" | "99/99" => date.split('/').collect(),
+        _ => return None,
+    };
+    Some(month_day(&parts, f))
+}
+
+/// The day of month, day and, when given, year.
+fn month_day(parts: &[&str], f: &ControlFormat) -> Option<i32> {
+    let (m, d): (u32, u32) = (parts.first()?.parse().ok()?, parts.get(1)?.parse().ok()?);
+    let year = match parts.get(2) {
+        Some(y) => year_of(y)?,
+        None => civil_from_day(f.today?).0,
+    };
+    let exists = (1..=12).contains(&m) && (1..=crate::iso::days_in_month(year, m)).contains(&d);
+    exists.then(|| day_from_civil(year, m, d))
+}
+
+/// Month, day and a year of two or four digits between slashes, or an ISO date: the forms measured with every clock
+/// text (PageVariable_DateAndClock_AnyBlankCountAndDateForm, PageVariable_DateAndClock_TabAlone).
+fn full_date(date: &str) -> bool {
+    shape(date) == "9999-99-99" || matches!(year_digits(date, '/'), Some(2 | 4))
+}
+
+/// The other date forms measured before a clock text: `m/d`, `mmddyy`, `mmddyyyy`, `t`, `w` and dash or dot dates
+/// with a two-digit year (PageVariable_DateAndClock_AnyBlankCountAndDateForm's header).
+fn short_date_before_clock(date: &str) -> bool {
+    date.eq_ignore_ascii_case("t")
+        || date.eq_ignore_ascii_case("w")
+        || matches!(
+            shape(date).as_str(),
+            "999999" | "99999999" | "9/9" | "9/99" | "99/9" | "99/99"
+        )
+        || ['-', '.'].iter().any(|&sep| year_digits(date, sep) == Some(2))
+}
+
+/// The length of the year of month, day and year with `sep` between them.
+fn year_digits(date: &str, sep: char) -> Option<usize> {
+    match date.split(sep).collect::<Vec<_>>().as_slice() {
+        [m, d, y] if digits(m, 1..=2) && digits(d, 1..=2) && digits(y, 1..=4) => Some(y.len()),
+        _ => None,
+    }
+}
+
+/// A date and a clock text with a tab alone between them (PageVariable_DateAndClock_TabAlone): a slash date keeps the
+/// day and drops the clock text; after an ISO date nothing is read.
+fn tab_alone(t: &str, f: &ControlFormat) -> Option<Typed> {
+    let (date, time) = t.split_once('\t')?;
+    let Some((Day::Is(day), _)) = full_date(date).then(|| self::day(date, f)).flatten() else {
+        return None;
+    };
+    Some(match (date.contains('/'), shape(time).as_str()) {
+        (true, "99.99" | "99.99." | "9999" | "99:99" | "99:99:99.999") => Typed::Value(moment(day, 0)),
+        (false, "99:99" | "99:99:99.999") => Typed::NotValid,
+        (true, "9:99 A") | (false, "99.99" | "99.99." | "9999" | "9:99 A") => Typed::NotEvaluated,
+        _ => return None,
+    })
+}
+
+/// A clock text that follows the year of a date with no blank (PageVariable_DateAndClock_NoBlankAndNoSuchDate and its
+/// header): after a two-digit year the four digits are the year and the rest is dropped. After an ISO date or a
+/// four-digit year the text is refused.
+fn glued(t: &str, f: &ControlFormat) -> Option<Typed> {
+    let form = shape(t);
+    if form.starts_with("9999-99-99") && form[10..].starts_with('9') {
+        return Some(Typed::NotEvaluated);
+    }
+    let (month_day, tail) = t.rsplit_once('/')?;
+    match shape(tail).as_str() {
+        "9999.99" | "9999.99." | "9999:99" | "9999:99:99.999" => {
+            match self::day(&format!("{month_day}/{}", &tail[..4]), f)? {
+                (Day::Is(day), _) => Some(Typed::Value(moment(day, 0))),
+                _ => None,
+            }
+        }
+        "999999.99" | "999999.99." | "999999:99" | "999999:99:99.999" | "999:99 A" | "99999:99 A" => {
+            Some(Typed::NotEvaluated)
+        }
+        _ => None,
+    }
+}
+
+/// The texts measured without a date (PageVariable_TimeBoundsWithoutDate and its header): the control reads a date,
+/// and one or two digits are that day of the work date's month.
+fn without_date(t: &str, f: &ControlFormat) -> Option<Typed> {
+    if t.contains(':') {
+        return colon_without_date(t, f);
+    }
+    Some(match shape(t).as_str() {
+        "9" | "99" => {
+            let (y, m, _) = civil_from_day(f.work_date?);
+            match t
+                .parse()
+                .ok()
+                .filter(|d| (1..=crate::iso::days_in_month(y, m)).contains(d))
+            {
+                Some(d) => Typed::Value(moment(day_from_civil(y, m, d), 0)),
+                None => Typed::NotEvaluated,
+            }
+        }
+        "99.99" | "99.99." => Typed::NotEvaluated,
+        // Digits that are a date are not evaluated here.
+        "9999" if month_day(&[&t[..2], &t[2..]], f).is_none() => Typed::NotEvaluated,
+        "999999" if matches!(short_date(t, f), Some(None)) => Typed::NotEvaluated,
+        _ => return None,
+    })
+}
+
+/// A text with `:` and no date: out of the Time bounds it is not evaluated; else `:` separates the parts of a date, and
+/// a text that is no date is not valid. With AM or PM a date is not evaluated. Zero parts beside others: not measured.
+fn colon_without_date(t: &str, f: &ControlFormat) -> Option<Typed> {
+    let (body, suffix) = match t.split_once(' ') {
+        Some((body, x @ ("A" | "P" | "AM" | "PM"))) => (body, Some(x)),
+        Some(_) => return None,
+        None => (t, None),
+    };
+    if matches!(shape(body).as_str(), "99:99:99.999" | "99:99:99.9999") {
+        return Some(Typed::NotValid);
+    }
+    let parts: Vec<&str> = body.split(':').collect();
+    if !(2..=3).contains(&parts.len()) || !parts.iter().all(|p| digits(p, 1..=2)) {
+        return None;
+    }
+    if refused_time_text(body) {
+        return Some(Typed::NotEvaluated);
+    }
+    let zeros = parts.iter().filter(|p| p.bytes().all(|b| b == b'0')).count();
+    let date = if zeros == 0 {
+        month_day(&parts, f).map(|day| moment(day, 0))
+    } else {
+        None
+    };
+    Some(match (suffix, date) {
+        (Some(_), _) if parts.len() != 2 => return None,
+        // `AM` and `PM` spelled out are not valid; the one letter after a date is not evaluated.
+        (Some("AM" | "PM"), _) => Typed::NotValid,
+        (Some(_), Some(_)) => Typed::NotEvaluated,
+        (Some(_), None) => Typed::NotValid,
+        (None, Some(v)) => Typed::Value(v),
+        (None, None) if zeros == 0 => Typed::NotValid,
+        // `0:00`, `00:00`: today.
+        (None, None) if zeros == 2 && parts.len() == 2 => Typed::Value(moment(f.today?, 0)),
+        (None, None) => return None,
+    })
+}
+
+/// `t` with every digit written `9`.
+fn shape(t: &str) -> String {
+    t.chars().map(|c| if c.is_ascii_digit() { '9' } else { c }).collect()
+}
+
+/// A clock text the Time control refuses with a measured message: an hour from 24 (from 13 before `A` or `P`), a minute
+/// or second from 60, four decimals, or two dot groups closed by a dot (corpus-pr3118:"CTX Clock Route Tests",
+/// TimeBounds). One or two digits are an hour; three, four or six digits are hour, minute and second.
+pub(super) fn refused_time_text(time: &str) -> bool {
+    let (body, last_hour) = match time.strip_suffix(" A").or_else(|| time.strip_suffix(" P")) {
+        Some(body) => (body, 12),
+        None => (time, 23),
+    };
+    if shape(body) == "99.99." {
+        return true;
+    }
+    let (clock, decimals) = match body.rsplit_once('.') {
+        Some((clock, decimals)) if clock.contains(':') => (clock, decimals),
+        _ => (body, ""),
+    };
+    let parts: Vec<&str> = if clock.contains(':') {
+        clock.split(':').collect()
+    } else if let Some((h, m)) = clock.split_once('.') {
+        vec![h, m]
+    } else if digits(clock, 3..=4) {
+        vec![&clock[..2], &clock[2..]]
+    } else if digits(clock, 6..=6) {
+        vec![&clock[..2], &clock[2..4], &clock[4..]]
+    } else {
+        vec![clock]
+    };
+    if parts.len() > 3 || !parts.iter().all(|p| digits(p, 1..=2)) {
+        return false;
+    }
+    let over = |i: usize, p: &&str| p.parse::<u32>().is_ok_and(|n| n > if i == 0 { last_hour } else { 59 });
+    decimals.len() > 3 || parts.iter().enumerate().any(|(i, p)| over(i, p))
 }
 
 /// `Value::DateTime` of `ms` milliseconds after the midnight of `day`.
@@ -340,22 +592,16 @@ mod tests {
                 Typed::NotModelled,
                 &[
                     "02/004/27 05:06 PM",
-                    "02/04/27 5",
-                    "02/04/27 5:06 P",
                     "02/04/27T17:06",
                     "02/04/27x",
-                    "5",
-                    "5:06",
                     "5P",
                     "2/4",
                     "2/2027",
-                    "0204",
-                    "020427 1706",
                     "02/04-27 05:06 PM",
                     "tod",
                     "mon 17:06",
+                    "020427 1706",
                     "workdate 5 PM",
-                    "2/4/27   5:06 PM",
                 ][..],
             ),
             (
@@ -419,6 +665,8 @@ mod tests {
                 assert_eq!(read(text, &f()), want, "{text}");
             }
         }
+        // corpus-pr3118:"CTX TestPage Clock Text Tests", DateTimeTexts: `03/05/25 9` is 9 o'clock of the date.
+        assert_eq!(stored("02/04/27 5"), "2027-02-04 05:00:00.000");
         let german = ControlFormat {
             language: Some(1031),
             ..f()
@@ -602,5 +850,129 @@ mod tests {
         assert_eq!(shortened("02/30/27 05:06 PM", &f()), None);
         assert_eq!(shortened("a text that is no date ", &f()), None);
         assert_eq!(shortened("   02/30/2027 05:06:07 PM   ", &f()), None);
+    }
+
+    /// The cells of corpus-pr3118:"CTX Clock Route Tests" for dates before a clock, tabs, no blank, bare texts and the
+    /// bounds of the Time control.
+    #[test]
+    fn clock_texts_have_the_outcome_of_the_probe() {
+        let at = |t: &str| stored(t);
+        for date in ["03/05/25", "3/5/25", "03/05/2025", "2025-03-05"] {
+            for blanks in [" ", "  ", "    ", "          ", " \t"] {
+                assert_eq!(
+                    at(&format!("{date}{blanks}12.34")),
+                    "2025-03-05 12:34:00.000",
+                    "{date}{blanks:?}"
+                );
+                assert_eq!(at(&format!("{date}{blanks}25:00")), "NotEvaluated", "{date}{blanks:?}");
+                assert_eq!(at(&format!("{date}{blanks}12.34.")), "NotEvaluated", "{date}{blanks:?}");
+            }
+        }
+        // Unmeasured separators and date forms keep the plain refusal.
+        for text in [
+            "03/05/25 \t\t12.34",
+            "03/05/25 \t \t12.34",
+            "03/05/25 \t 12.34",
+            "03/05/25  \t12.34",
+            "03/05/25\t 12.34",
+            "03/05/25\t\t12.34",
+            "3-5-25  12.34",
+            "3-5-25 \t12.34",
+            "t \t12.34",
+            "today 12.34",
+            "3-5-25\t12.34",
+            "3.5.25\t12.34",
+            "t\t1234",
+            "w\t12.34",
+            "03052025\t12.34",
+        ] {
+            assert!(
+                matches!(at(text).as_str(), "Other" | "NotModelled" | "NoCell"),
+                "{text:?} {}",
+                at(text)
+            );
+        }
+        for (want, texts) in [
+            (
+                "2025-03-05 00:00:00.000",
+                &["03/05/25\t12.34", "03/05/25\t25:00", "03/05/2025\t12:34"][..],
+            ),
+            ("2512-03-05 00:00:00.000", &["03/05/2512.34", "03/05/2512:34"]),
+            ("2525-03-05 00:00:00.000", &["03/05/2525:00"]),
+            (
+                "NotEvaluated",
+                &[
+                    "03/05/251234",
+                    "03/05/255:06 P",
+                    "03/05/202512:34",
+                    "2025-03-0512.34",
+                    "02/30/25 12.34",
+                    "2025-02-30 12:34",
+                    "03/05/25\t5:06 P",
+                    "2025-03-05\t1234",
+                    "03/05/25 24:00",
+                    "03/05/25 12:60",
+                    "24:00",
+                    "12:60",
+                    "13:75",
+                    "2359",
+                    "2400",
+                    "235959",
+                    "000000",
+                    "5:06 P",
+                ],
+            ),
+            // The plain refusal: `The date is not valid.`
+            (
+                "Other",
+                &[
+                    "12:59",
+                    "23:59",
+                    "12:34:59",
+                    "0:30 A",
+                    "12:00 AM",
+                    "12:00 PM",
+                    "23:59:59.999",
+                ],
+            ),
+            ("2026-12-24 00:00:00.000", &["0:00", "00:00"]),
+            ("2026-09-05 00:00:00.000", &["9:05"]),
+            ("2026-01-02 00:00:00.000", &["1:2"]),
+            ("2003-01-02 00:00:00.000", &["1:2:3"]),
+            ("2027-01-09 00:00:00.000", &["9"]),
+            ("2027-01-25 00:00:00.000", &["25"]),
+            ("2026-05-06 00:00:00.000", &["5:06"]),
+            (
+                "2025-03-05 12:34:00.000",
+                &["030525 12.34", "3-5-25 12.34", "3.5.25 12.34"],
+            ),
+            ("2026-03-05 12:34:00.000", &["3/5 12.34"]),
+            ("2026-12-24 12:34:00.000", &["t 12.34"]),
+            ("2027-01-28 12:34:00.000", &["w 12.34"]),
+        ] {
+            for text in texts {
+                assert_eq!(at(text), want, "{text:?}");
+            }
+        }
+        for text in [
+            "0:00",
+            "9:05",
+            "1:2:3",
+            "123",
+            "0030",
+            "23:59:59.999",
+            "12:00 AM",
+            "0:30 A",
+        ] {
+            assert!(!refused_time_text(text), "{text}");
+        }
+        for text in
+            "24:00 24:01 25:00 99:99 12:60 13:75 23:60 12:34:60 24:00:00 2400 2360 1260 9999 24 25 59 60 240000 961 \
+             24.00 12.60 13.75 99.99 23:59:59.9999"
+                .split(' ')
+                .chain(["13:00 P", "24 P", "12.34."])
+        {
+            assert!(refused_time_text(text), "{text}");
+        }
     }
 }

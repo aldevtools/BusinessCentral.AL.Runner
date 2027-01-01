@@ -28,6 +28,13 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
 }
 
+/// Whether the row of an API page or API query with ObsoleteState = Pending in Api Web Service is measured (al-vm
+/// `platform/api_web_service.rs`, assumption `api-web-service-rows`, corpus PR 3006, open): on the 28 series alone, by a
+/// local run. Every other version, and no target, refuse it (owner decision for al-runner pull request 12288).
+pub fn api_obsolete_pending_measured(target: Option<&Target>) -> bool {
+    target.is_some_and(|t| t.bc.major == 28)
+}
+
 /// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
 /// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
 /// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
@@ -73,11 +80,36 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `NavUserAccountHelper.GetPermissionSetRelations` ignores an App ID argument that is not the app of a Metadata
+/// permission set and answers its relations (the root items echo the argument): `true` on 27 and 28, `false` on 29, which
+/// answers none. Open corpus PR 2029, permission-set-relations/LtPsPermSetRelations.al M_AppMismatch (27.5, 28.5, 29.0);
+/// assumption `permission-set-relations`, al-vm `dotnet/permission_set_relations.rs`.
+pub fn permission_set_relations_ignore_app_id(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
 /// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
 /// format-evaluate/OptionEnumTextConversion.al:563-860, the `#if BC28PLUS` guards (al-vm `fieldref_option_text`).
 pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// Whether the OnAfterGetCurrRecord a reportextension declares on its request page runs, on a report whose request page has no
+/// source table and does not declare it: `true` on 28 and 29, `false` on 27. Corpus PR 2391 (merged, not pinned yet),
+/// reports/extensions/ErqRequestPageMatrix.al, the `#if BC28PLUS` guards (al-vm `pages/request_ext_triggers.rs`).
+pub fn request_page_extension_current_record(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), true),
@@ -292,6 +324,19 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
         Some(m) => resolve(TABLE, Key::new(m, 0, 0)),
         None => resolve_for(TABLE, None, 0),
     }
+}
+
+/// Whether `Next` on a list with a header filter reads the row after the current one and stays when `CurrPage.SaveRecord`
+/// stored the line and a filter change then took that row, the last one the page holds, out of the view: `true` on 28, `false`
+/// on 27 and 29, where the page goes to the new line (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).
+/// Another major inherits the nearest measured one ([`resolve_for`]); no target is the newest.
+pub fn list_new_line_next_stays_on_left_row(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
@@ -580,6 +625,13 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_current_record_trigger_of_a_request_page_extension_runs_from_28() {
+        let at = |v: &str| request_page_extension_current_record(Some(&target(v))).value;
+        assert_eq!((at("27.5"), at("28.5"), at("29.0")), (false, true, true));
+        assert!(request_page_extension_current_record(None).value);
     }
 
     #[test]

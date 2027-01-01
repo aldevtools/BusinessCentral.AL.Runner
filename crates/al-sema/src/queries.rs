@@ -72,17 +72,7 @@ fn property_names(sec: &ast::Section) -> Vec<String> {
     sec.properties().map(|p| p.name().to_ascii_lowercase()).collect()
 }
 
-/// The text inside `raw` when `raw` is exactly one single-quoted AL string.
-pub(crate) fn whole_literal(raw: &str) -> Option<String> {
-    let t = raw.trim();
-    let inner = t.strip_prefix('\'')?.strip_suffix('\'')?;
-    // A quote inside must be doubled, or the literal ended early.
-    let mut rest = inner;
-    while let Some(i) = rest.find('\'') {
-        rest = rest[i + 1..].strip_prefix('\'')?;
-    }
-    Some(inner.replace("''", "'"))
-}
+pub(crate) use crate::quoted_filter::whole_literal;
 
 pub fn layout(ws: &Workspace, members: &MemberTable<'_>, oi: usize) -> QueryLayout {
     let obj = ws.object_ast(oi);
@@ -549,6 +539,7 @@ impl Builder<'_> {
             ty: rt,
             static_filter,
             flow_below_join: false,
+            flow_table_filtered: false,
             properties: property_names(sec),
         });
         self.tys.push(ty);
@@ -694,6 +685,23 @@ impl Builder<'_> {
                 .all(|o| o.method.is_none() && o.static_filter.is_none() && !o.reverse_sign)
     }
 
+    /// A plain column of the deepest dataitem of a default-join chain, filtered by that dataitem's DataItemTableFilter (which
+    /// makes it an inner join, below), in a query whose only other method is `Count` and that filters no column itself
+    /// (assumption `query-flowfield-of-table-filtered-item`, corpus PR 3034).
+    fn table_filtered_flow_shape(&self, c: &ir::QueryColumn) -> bool {
+        let item = &self.items[c.item];
+        !item.table_filter.is_empty()
+            && !item.properties.iter().any(|p| p == "sqljointype")
+            && !self.items.iter().any(|i| i.right_outer || i.parent == Some(c.item))
+            && c.method.is_none()
+            && !c.filter_element
+            && !c.reverse_sign
+            && self
+                .columns
+                .iter()
+                .all(|o| o.static_filter.is_none() && matches!(o.method, None | Some(ir::QueryMethod::Count)))
+    }
+
     /// Combinations whose result the corpus does not pin.
     fn validate(&mut self, order_by: &[(usize, bool)], top: i32) {
         // Aggregates over a left outer join skip the missing side: sum 0 and count 0 for a parent
@@ -709,6 +717,7 @@ impl Builder<'_> {
         let any_right = self.items.iter().any(|i| i.right_outer);
         let grouped = self.columns.iter().any(|c| c.method.is_some());
         let mut below_join = Vec::new();
+        let mut table_filtered = Vec::new();
         for (ci, c) in self.columns.iter().enumerate() {
             let item = &self.items[c.item];
             let Some(field) = c.field else { continue };
@@ -764,7 +773,17 @@ impl Builder<'_> {
                     && (!c.filter_element || filter_pinned)
                     && !c.reverse_sign
                     && c.static_filter.is_none();
-                if f.class != FieldClass::Normal && !pinned {
+                if f.class == FieldClass::Normal || pinned {
+                    continue;
+                }
+                if f.class == FieldClass::FlowField
+                    && matches!(kind, Some("min" | "count" | "exist"))
+                    && top <= 0
+                    && !order_by.iter().any(|&(o, _)| o == ci)
+                    && self.table_filtered_flow_shape(c)
+                {
+                    table_filtered.push(ci);
+                } else {
                     let r = format!(
                         "column {} reads a FlowField of an outer-joined dataitem (not pinned)",
                         c.name
@@ -776,8 +795,13 @@ impl Builder<'_> {
         for ci in below_join {
             self.columns[ci].flow_below_join = true;
         }
-        // A static filter or table filter on the optional side of an outer join acts after the join: a parent row
-        // whose joined row is missing or fails the filter is gone, so the join is an inner join in effect
+        for ci in table_filtered {
+            self.columns[ci].flow_table_filtered = true;
+        }
+        // A table filter on the optional side of an outer join acts after the join: a parent row
+        // whose joined row is missing or fails the filter is gone, so the join is an inner join. A static ColumnFilter is
+        // lowered the same way and flagged `inner_by_column_filter`: the VM reopens the outer join where that is measured
+        // (al-vm `query_join`); elsewhere the join stays inner
         // (corpus:"LT P71 Join Static": Join_Left_StaticActive gives 2 of 3 items,
         // Join_Left_StaticZoneBlank gives none; corpus:"LT P71 Filter Combined" for a run time filter on top).
         // A ColumnFilter on a Count column is a filter on the groups (HAVING), not on the joined rows: the join
@@ -1030,7 +1054,7 @@ table 50001 "U" { fields { field(1; "No."; Code[20]) { } field(2; Amount; Decima
         assert!(l.query.items[1].left_outer);
     }
 
-    /// A static filter on the optional side of an outer join acts after the join, so the join is an inner join in effect
+    /// A table filter on the optional side of an outer join acts after the join, so the join is an inner join
     /// (corpus:"LT P71 Join Static").
     #[test]
     fn a_static_filter_on_the_optional_side_makes_the_join_inner() {

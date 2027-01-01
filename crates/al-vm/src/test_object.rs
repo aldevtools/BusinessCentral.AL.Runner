@@ -5,7 +5,7 @@
 //!
 //! The read sources the runtime has today (all call [`Session::test_object`]): the AutoFormat writer check
 //! (`auto_format_writer.rs`), the check for a subscriber to an event the runtime does not raise (`dispatch.rs`
-//! `unraised_subscriber_where`, asked by the page caption class, the UI caption translation and the report placeholder and
+//! `Session::unraised_seen`, asked by the page caption class, the UI caption translation and the report placeholder and
 //! report save checks), the permission probe (`permissions/permission_probed/runner_sets_insert.rs`) and the partner
 //! login's "what a test can see" check (al-testrun `partner_login.rs` `seen_by_test`). AL code names no test codeunit
 //! itself. A read added later goes through the same accessor, so it is a read without a list to keep.

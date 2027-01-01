@@ -36,7 +36,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let rows = matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -107,13 +107,13 @@ impl Session {
         }
         let rec = self.page_rec(st);
         for which in [">", "<"] {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if matches!(
                 self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?,
                 Value::Boolean(true)
             ) {
-                let found = probe.borrow().clone();
+                let found = probe.borrow().working_copy();
                 *rec.borrow_mut() = found;
                 st.borrow_mut().gone_closed_on_row = true;
                 return self.populate_current(st);
