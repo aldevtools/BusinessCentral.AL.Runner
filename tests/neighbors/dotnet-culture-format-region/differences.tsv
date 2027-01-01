@@ -40,7 +40,7 @@ Nb Rc Rules::SetterDe_Row_Time	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_Report
 Nb Rc Rules::SetterEnGb_Pre_Long	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
 Nb Rc Rules::SetterEnGb_Pre_Parse	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
 Nb Rc Rules::SetterEnGb_Property_Row_Format	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
-Nb Rc Rules::SetterEnGb_ThenDe	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' with another region set first
+Nb Rc Rules::SetterEnGb_ThenDe	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Tests::NoProperty_SetterDeDe	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Tests::Property_ChangedDatePattern	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
 Nb Rc Tests::Property_CodeunitRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)

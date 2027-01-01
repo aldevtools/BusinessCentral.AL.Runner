@@ -26,6 +26,8 @@ pub(crate) struct RegionRun {
     property: Culture,
     /// The region AL's own texts have now: the property's, or the one a trigger set last.
     texts: Culture,
+    /// How often code set a region.
+    setters: u32,
     /// The frames that changed the culture, by call depth. It counts in the frames they call, and ends with them
     /// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_ScopeOfFormat).
     frames: Vec<(usize, Culture)>,
@@ -97,6 +99,7 @@ impl Session {
         measured.then(|| RegionRun {
             property,
             texts: property,
+            setters: 0,
             frames: Vec::new(),
             static_run: matches!(r.report_preview_pinned[..], [ReportStart::Run])
                 && !(r.run_modal || r.run_by_variable)
@@ -141,6 +144,7 @@ impl Session {
             let depth = self.depth;
             if let Some(run) = &mut self.report.dotnet_region_run {
                 run.texts = set;
+                run.setters += 1;
                 run.change(depth, set);
             }
             return;
@@ -219,17 +223,16 @@ impl Session {
             .dotnet_region_run
             .as_ref()
             .filter(|r| r.any_region() && self.in_region_run())?;
-        let here = run.culture();
+        let setter = run.setters == 1
+            && matches!(
+                (run.property, run.texts),
+                (None, Some("de-DE")) | (Some("de-DE"), Some("en-GB"))
+            );
         Some(
             run.static_run
                 && match self.report.report_trigger.map(|(_, kind)| kind) {
-                    Some(TrigKind::Pre) => here != Some("en-GB") || run.property.is_some(),
-                    Some(TrigKind::Row) => {
-                        let (set, property) = (run.texts, run.property);
-                        run.frames.is_empty()
-                            && (set == property
-                                || matches!((property, set), (None, Some("de-DE")) | (Some("de-DE"), Some("en-GB"))))
-                    }
+                    Some(TrigKind::Pre) => run.setters == 0 || (setter && !run.frames.is_empty()),
+                    Some(TrigKind::Row) => (run.setters == 0 || setter) && run.frames.is_empty(),
                     _ => false,
                 },
         )
@@ -272,6 +275,7 @@ mod tests {
         let mut run = RegionRun {
             property: None,
             texts: Some("de-DE"),
+            setters: 1,
             frames: Vec::new(),
             static_run: true,
         };
