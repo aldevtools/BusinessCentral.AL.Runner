@@ -38,8 +38,9 @@ pub struct AlError {
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
-    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
-    /// `commit_builtin`, assumption `autorollback-commit-error-code`).
+    /// readers of the text do not. Set for example for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// `commit_builtin`, assumption `autorollback-commit-error-code`). With `relation-where-self-code` the reader also answers
+    /// another code than `code` (`error_fns.rs` `get_last_error_code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
     /// The assumption whose answer is the text `GetLastErrorText(true)` gives for this error, where the message is not empty:
     /// only that reader marks it (`GetLastErrorText(false)` and `GetLastErrorCode` keep main's answer, and so does the true
@@ -141,7 +142,7 @@ pub struct RaisedOnRecord {
 }
 
 /// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
-/// condition unless `Other`.
+/// condition unless `KeyPartlyNamedByConst` or `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationShape {
     /// No where(): the related field is the related table's one-field primary key.
@@ -150,6 +151,9 @@ pub enum RelationShape {
     ToFieldTableByOneConst,
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
+    /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
+    /// related field is another field of that key, and at least one key field has neither.
+    KeyPartlyNamedByConst,
     Other,
 }
 

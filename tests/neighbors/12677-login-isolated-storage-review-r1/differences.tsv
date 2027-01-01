@@ -1,0 +1,11 @@
+# key	entry
+LIR Task Same Value::Test_Same1_Set	PINNED corpus:"LT EnT Isolated Storage"/SetGet_DefaultScope a Set over the login's key, nothing read
+LIR Task Other Value::Test_Other1_Set	PINNED corpus:"LT EnT Isolated Storage"/SetGet_DefaultScope a Set over the login's key, nothing read
+LIR Task Function Same::Test_FunctionSame1_Set	PINNED corpus:"LT EnT Isolated Storage"/SetGet_DefaultScope a Set over the login's key, nothing read
+LIR Task Function Other::Test_FunctionOther1_Set	PINNED corpus:"LT EnT Isolated Storage"/SetGet_DefaultScope a Set over the login's key, nothing read
+LIR Task Same Value::Test_Same2_TaskIsLocked	ASSUMED partner-login-isolated-storage
+LIR Task Other Value::Test_Other2_TaskIsLocked	ASSUMED partner-login-isolated-storage
+LIR Task Function Same::Test_FunctionSame2_TaskReadsLogin	ASSUMED partner-login-isolated-storage
+LIR Task Function Other::Test_FunctionOther2_TaskReadsLogin	ASSUMED partner-login-isolated-storage
+LIR Scopes::Test_Scopes1_DeleteEach	ASSUMED partner-login-isolated-storage
+LIR Scopes::Test_Scopes2_SetEach	ASSUMED partner-login-isolated-storage

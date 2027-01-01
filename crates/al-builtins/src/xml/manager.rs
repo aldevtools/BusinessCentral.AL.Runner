@@ -32,7 +32,7 @@ pub struct NsScopes {
     /// Whether it is a variable that was only handed over so far: never assigned, and no method ran on it.
     untouched: bool,
     /// Whether it is or was an element of an array. BC gives the elements of an array one manager and `Clear` of an element
-    /// or of the array keeps it, which the elements here do not model, so `Clear` of such a manager is refused
+    /// or of the array keeps it (`shared_elements`), so `Clear` does not make such a manager a never-used one here
     /// ([`is_clearable`]).
     element: bool,
     /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).

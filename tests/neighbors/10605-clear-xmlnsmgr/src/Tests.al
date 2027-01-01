@@ -301,7 +301,7 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'a') + Ns(Back, 'a'), '0[]1[urn:a]');
     end;
 
-    // Not measured on BC: an array element that was assigned a manager keeps main's refusal.
+    // Not measured on BC: an array element that was assigned a manager keeps main's answer.
     [Test]
     procedure ClearAssignedElement()
     var
