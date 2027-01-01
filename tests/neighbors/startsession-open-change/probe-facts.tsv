@@ -61,5 +61,6 @@ record that holds the FlowField	temporary	corpus-pr3267:"LT SOC Tests"/FlowField
 record that holds the FlowField	a filter	corpus-pr3267:"LT SOC Tests"/FlowField_OfAFilteredRecord
 company open of the session	opens	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
 company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/OpenFails_Function_Commit
+company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/InitFails_Modify_Commit
 company open of the session	a subscriber reads the changed row	corpus-pr3267:"LT SOC Tests"/OpenFails_ReadsTheChangedRow
 end of the session	Error with a literal before a Commit	corpus-pr3267:"LT SOC Tests"/SessionFailsBeforeACommit_Function_Commit

@@ -1,0 +1,8 @@
+# key	entry
+NB SOI Tests::InitFails_AfterACommit	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_AfterAWrite	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_Delete_Commit	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_Modify_Commit	ASSUMED started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_Modify_Rollback	ASSUMED started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_Statement_Asserterror	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOI Tests::InitFails_Statement_TryFunction_Commit	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
