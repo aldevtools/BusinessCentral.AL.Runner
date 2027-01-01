@@ -16,7 +16,7 @@ NB RS Tests::SectionVariableWithoutRow	ASSUMED request-page-control-binding,requ
 NB RS Tests::DataItemControlVetoed	ASSUMED request-page-source-table (a data item control, corpus PR 3247)
 NB RS Tests::WriteAtQueryCloseVetoed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
 NB RS Key Tests::FreeKeyWithModifyTrigger	ASSUMED request-page-source-table (OnModifyRecord does not run at a typed key)
-NB RS Key Tests::OtherPageWithoutRow	ASSUMED request-page-source-table (TestRowNotFound of another page)
+NB RS Key Tests::OtherPageWithoutRow	ASSUMED ran-after-refused-step,request-page-source-table (TestRowNotFound of another page; the first flag comes from a refused test above it)
 NB RS Key Tests::TakenKeyOk	ASSUMED request-page-source-table (taken key at OK)
 NB RS Key Tests::TakenKeyCancel	ASSUMED request-page-source-table (taken key at Cancel)
 NB RS Key Tests::TakenKeyStoredOk	ASSUMED request-page-source-table (taken key, stored source)
