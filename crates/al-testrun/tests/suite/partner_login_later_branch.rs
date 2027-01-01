@@ -5,6 +5,9 @@ use crate::partner_login_strict::{SYS, app, manifest};
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
+/// The partner app's id, a Guid so that `NavApp.GetCurrentModuleInfo` answers.
+const PARTNER_ID: &str = "0c8b7e52-3f0a-4d3e-9a54-6f1d2b7c1267";
+
 /// Runs `test`, one test of one codeunit that reads isolated storage, beside a partner app whose login subscriber runs
 /// `login`.
 fn run(login: &str, test: &str) -> CorpusRuntime {
@@ -24,13 +27,13 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
         codeunit 60902 Holder {{ SingleInstance = true; var Sub: Codeunit Sub;
             procedure Bind() begin BindSubscription(Sub); end; }}
         codeunit 60904 Fails {{ trigger OnRun() begin Error('later'); end; }}
-        table 2000000038 AllObj {{ DataPerCompany = false; fields {{ field(1; \"Object Type\"; Option) {{ OptionMembers = TableData,Table; }}
-            field(3; \"Object ID\"; Integer) {{ }} }} keys {{ key(PK; \"Object Type\", \"Object ID\") {{ }} }} }}
+        table 2000000041 Field {{ DataPerCompany = false; fields {{ field(1; TableNo; Integer) {{ }} field(2; \"No.\"; Integer) {{ }} }}
+            keys {{ key(PK; TableNo, \"No.\") {{ }} }} }}
         enum 60905 Kind {{ Extensible = true; value(0; None) {{ }} value(1; One) {{ }} }}
         codeunit 60903 DepLogin {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L()
-            var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal; Obj: Record AllObj; Ref: RecordRef;
+            var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal; Fields: Record Field; Ref: RecordRef;
                 Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text];
             begin {login} end; }}"
     );
@@ -41,8 +44,8 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
     );
     CorpusRuntime::try_run_suites_with(
         vec![
-            app("main", &["dep2"], &src),
-            app("dep2", &["dep"], &partner),
+            app("main", &[PARTNER_ID], &src),
+            app(PARTNER_ID, &["dep"], &partner),
             app("dep", &[], SYS),
         ],
         vec![
@@ -289,7 +292,10 @@ fn a_login_that_uses_state_outside_the_data() {
             "NavApp.GetCurrentModuleInfo(Info); {}",
             stage("Info.DataVersion().Major() > 0")
         ),
-        stage("not Obj.IsEmpty()"),
+        format!(
+            "Fields.SetRange(TableNo, Database::Row); {}",
+            stage("Fields.Count() > 2")
+        ),
         stage("Session.GetExecutionContext() = ExecutionContext::Normal"),
         stage("Kind.Names().Count() > 2"),
         of_row("Ref.FieldCount() > 2"),
