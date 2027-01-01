@@ -1,4 +1,5 @@
 # key	entry
+LRU Again Tests::EditedRow_OtherKey_FirstRow_Previous_StaysFirst	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Card_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_DelayedInsert_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Descending_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
@@ -9,6 +10,8 @@ LRU Again Tests::SavedRow_FindNext_60Rows_OpenedInTheMiddle_NextOntoTheLastRowHe
 LRU Again Tests::SavedRow_FindNext_60Rows_OpenedInTheMiddle_PreviousOntoTheTopRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_FindNext_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Find_ChangedByTestCode_Action_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_FirstRow_SecondEdit_Previous_SavesNothing	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_GoToKeyOntoItself_Action_FlowFieldCalculated	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_ListPlus_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_45Rows_OpenedOnTheFirst_First	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_45Rows_OpenedOnTheFirst_NextOntoTheLastRowHeld	ASSUMED list-row-saved-on-leave-shown
@@ -24,6 +27,8 @@ LRU Again Tests::SavedRow_List_GoToKey_ShowsTheStoredRow	ASSUMED list-row-saved-
 LRU Again Tests::SavedRow_List_SecondEdit_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_ModifiesItself_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_NoInsert_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_45Rows_FirstRow_LastPrevious_TakesItsNewPlace	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_FirstRow_Action_TakesItsNewPlace	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_OtherKey_FirstRow_StaysFirst	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_PageExtension_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_ActionOnAnotherRow_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown

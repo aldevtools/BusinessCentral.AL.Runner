@@ -837,6 +837,7 @@ impl Session {
         let was_running = st.borrow_mut().running_action.replace(idx);
         self.hidden_ask_action_starts(st);
         let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
+        let reordered = self.save_may_have_moved_a_row(st);
         let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().log_before_action = outer_log;
         st.borrow_mut().view_before_action = outer_view;
@@ -844,6 +845,11 @@ impl Session {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
             Ok(v) if std::mem::take(&mut st.borrow_mut().empty_tree_part_landed) => Ok(v),
             Ok(_) if empty_tree_part_in_key && self.view_row_count(st)? > 0 => self.refuse_empty_tree_part_action(),
+            Ok(v) if reordered && st.borrow().window.saved_rows().is_empty() => {
+                // The action's refresh read the row in its new place.
+                st.borrow_mut().window.from_start = false;
+                self.drop_window_of_the_old_view(st, view_before).map(|()| v)
+            }
             Ok(v) => (self.settle_rows_after_action(st, view_before))
                 .and_then(|()| self.saved_rows_after_action(st))
                 .map(|()| v),

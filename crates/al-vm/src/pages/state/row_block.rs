@@ -9,6 +9,7 @@
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
 use super::{Window, WindowRow, same_key};
+use al_builtins::page_op::PageMethod;
 use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
@@ -93,6 +94,9 @@ pub struct RowBlock {
     /// The rows a move saved, held as the save stored them (`saved_row_shown.rs`). Every new set of rows clears it, and so
     /// does a read of the row (`row_read`).
     saved_on_leave: Vec<SavedRow>,
+    /// The client has read the rows again since the block was loaded (a page action, or `Last`), so a row whose save moved
+    /// it in the view no longer has the place it has in the block. Every new set of rows clears it.
+    pub order_read_again: bool,
 }
 
 /// A row held as a move saved it.
@@ -123,14 +127,17 @@ impl RowBlock {
         self.dropped = 0;
         self.above_unread = false;
         self.saved_on_leave.clear();
+        self.order_read_again = false;
     }
 
     /// Puts rows a read brought above the rows held, which stay as they are.
     pub fn put_above(&mut self, mut rows: Vec<WindowRow>) {
         let saved = std::mem::take(&mut self.saved_on_leave);
+        let order_read_again = self.order_read_again;
         rows.append(&mut self.rows.take());
         self.set_rows(rows);
         self.saved_on_leave = saved;
+        self.order_read_again = order_read_again;
     }
 
     /// A move saved the row at `at`: the block holds it as `stored`, showing `shown`.
@@ -142,6 +149,11 @@ impl RowBlock {
         if self.saved_at(at).is_none() {
             self.saved_on_leave.push(SavedRow { key, as_read });
         }
+    }
+
+    /// A move by `how` starts: `Last` on a view that fills a load reads rows again.
+    pub fn last_reads_again(&mut self, how: PageMethod) {
+        self.order_read_again |= how == PageMethod::Last && fills_a_load(self.rows.len());
     }
 
     /// The row at `at`, when the block holds it as a move saved it.
@@ -171,6 +183,7 @@ impl RowBlock {
         self.rows.clear();
         self.above_unread = false;
         self.saved_on_leave.clear();
+        self.order_read_again = false;
     }
 
     /// Whether no row is held and no read showed anything about the view.

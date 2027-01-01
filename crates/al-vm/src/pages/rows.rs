@@ -1320,6 +1320,9 @@ impl Session {
                 return Ok(Value::Boolean(r));
             }
         }
+        if how == PageMethod::Previous && self.previous_keeps_second_edit(st)? {
+            return Ok(Value::Boolean(false));
+        }
         // Leaving a row saves it.
         let saves_row = self.leaves_edited_row(st);
         let holds_row = saves_row && !Self::on_line_new_started(st);
@@ -1960,6 +1963,7 @@ impl Session {
         if how == PageMethod::Previous && self.previous_on_saved_first_row(st)? {
             return Ok(false);
         }
+        st.borrow_mut().window.last_reads_again(how);
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }

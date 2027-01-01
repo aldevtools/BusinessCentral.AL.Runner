@@ -79,6 +79,11 @@ impl Session {
             return false;
         };
         let rec = self.page_rec(st);
+        // In another key the client has read the row again in its new place: it shows the row just read, as before.
+        if st.borrow().window.order_read_again && rec.borrow().key != 0 {
+            self.set_xrec(st);
+            return true;
+        }
         let passed = (st.borrow().go_to_want.as_ref()).is_some_and(|want| !Self::same_key(want, key));
         if !passed && !Self::same_values(&held, &rec.borrow().fields) {
             assume(Assumption::ListRowSavedOnLeaveShown);
@@ -88,15 +93,43 @@ impl Session {
         true
     }
 
-    /// Whether Previous starts on the first row of a view in another key than the primary key, and a move saved that row. The
-    /// client holds the rows in the order it read them, so no row is above it, also when the save gave the row a later place.
-    pub(super) fn previous_on_saved_first_row(&self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+    /// Whether the cursor stands on the first row of the rows the client holds, and a move saved that row.
+    fn on_saved_first_row(&self, st: &St) -> Result<bool, Signal> {
         let s = st.borrow();
-        if s.cursor != Cursor::Row || !s.window.from_start || s.window.saved_at(0).is_none() || rec.borrow().key == 0 {
+        if s.cursor != Cursor::Row || s.draft || !s.window.from_start || s.window.saved_at(0).is_none() {
             return Ok(false);
         }
-        Ok(Self::same_key(&s.window[0].key, &self.row_key(&rec)?))
+        Ok(Self::same_key(&s.window[0].key, &self.row_key(&self.page_rec(st))?))
+    }
+
+    /// Previous on the first row of a view in another key than the primary key, which a move saved: the client holds the rows
+    /// in the order it read them, so no row is above it, also when the save gave the row a later place, until the client
+    /// reads the rows again (corpus-pr3294:"SRS Again Tests"/SavedRow_OtherKey_FirstRow_StaysFirst,
+    /// /SavedRow_OtherKey_FirstRow_Action_TakesItsNewPlace, /EditedRow_OtherKey_FirstRow_Previous_StaysFirst).
+    pub(super) fn previous_on_saved_first_row(&self, st: &St) -> Result<bool, Signal> {
+        if self.page_rec(st).borrow().key == 0 || st.borrow().window.order_read_again || !self.on_saved_first_row(st)? {
+            return Ok(false);
+        }
+        assume(Assumption::ListRowSavedOnLeaveShown);
+        Ok(true)
+    }
+
+    /// Previous on a first row that a move saved and the test edited again: the cursor does not leave the row, and BC saves
+    /// nothing (corpus-pr3294:"SRS Again Tests"/SavedRow_FirstRow_SecondEdit_Previous_SavesNothing).
+    pub(super) fn previous_keeps_second_edit(&self, st: &St) -> Result<bool, Signal> {
+        let stays =
+            self.leaves_edited_row(st) && !st.borrow().window.order_read_again && self.on_saved_first_row(st)?;
+        if stays {
+            assume(Assumption::ListRowSavedOnLeaveShown);
+        }
+        Ok(stays)
+    }
+
+    /// Whether the client holds a row that a move saved in a view in another key than the primary key: the save may have given
+    /// the row another place in the view. The rows around it after a page action are read by the next move
+    /// (corpus-pr3294:"SRS Again Tests"/SavedRow_OtherKey_FirstRow_Action_TakesItsNewPlace `above`).
+    pub(super) fn save_may_have_moved_a_row(&self, st: &St) -> bool {
+        self.has_source(st) && self.page_rec(st).borrow().key != 0 && !st.borrow().window.saved_rows().is_empty()
     }
 
     /// A page action ran, after which BC reads the rows again: a row a move saved and other code changed since shows the
@@ -104,6 +137,7 @@ impl Session {
     /// are calculated. Another row of a
     /// page with OnAfterGetRecord goes back to what the client held before the save: its read is not served.
     pub(super) fn saved_rows_after_action(&mut self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().window.order_read_again = true;
         let rows = st.borrow().window.saved_rows();
         if rows.is_empty() || !st.borrow().open {
             return Ok(());
@@ -147,10 +181,14 @@ impl Session {
     }
 
     /// Calculates the FlowFields of Rec, which the refresh after an action leaves at 0 for a row that changed since the client
-    /// read it (corpus-prXXXX:"SRS Again Tests"/SavedRow_List_Action_RecAndXRec `after the action`).
+    /// read it (corpus-pr3294:"SRS Again Tests"/SavedRow_List_Action_RecAndXRec `after the action`).
     fn calc_current_flowfields(&mut self, st: &St) -> Result<(), Signal> {
         let unedited = Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        let before = self.page_rec(st).borrow().fields.to_vec();
         self.calc_row_flowfields(st)?;
+        if !Self::same_values(&before, &self.page_rec(st).borrow().fields) {
+            assume(Assumption::ListRowSavedOnLeaveShown);
+        }
         if unedited {
             self.set_xrec(st);
         }
