@@ -1127,6 +1127,13 @@ impl Registry {
         self.is_heard(object, event, |_| true)
     }
 
+    /// A subscriber of `event` of `object` that would run has no compiled code, so raising the event refuses: one of an app that
+    /// was not compiled, or one whose body the lowering refused (`refused`).
+    pub fn lacks_code(&self, object: usize, event: &str, runs_refused: impl Fn(&Subscriber) -> bool) -> bool {
+        let key = (object, event.to_string());
+        self.missing.contains_key(&key) || self.subscribers.get(&key).is_some_and(|v| v.iter().any(runs_refused))
+    }
+
     /// [`Registry::is_subscribed`], counting a `Manual` subscriber only while `bound` says an instance of its codeunit is.
     pub fn is_heard(&self, object: usize, event: &str, bound: impl Fn(usize) -> bool) -> bool {
         self.note_assumed_event(object, event);

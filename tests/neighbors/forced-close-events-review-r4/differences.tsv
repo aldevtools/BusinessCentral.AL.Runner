@@ -1,0 +1,10 @@
+# key	entry
+GR Open::PageVariableSetTableView	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RelationLookup	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RelationLookupVetoThenCloseNoRow	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RelationLookupVetoThenCloseRowLeft	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RunModalAnswerAndGetRecord	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3152)
+GR Open::RunModalRecordVariant	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RunObjectOfListRow	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::RunObjectPageView	ASSUMED forced-close-events (corpus PR 3152)
+GR Open::TrappedRunFilteredView	ASSUMED forced-close-events (corpus PR 3152)

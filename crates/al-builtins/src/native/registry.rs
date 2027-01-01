@@ -619,7 +619,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Interface.Read#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
-            raise("Interface not initialized", "InvalidOperation")
+            super::error::interface_use(raise("Interface not initialized", "InvalidOperation"))
         }
         Some(v) => Ok(v.clone()),
     }),
@@ -628,9 +628,15 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Interface.Searched#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
-            list_search_not_supported()
+            list_search_not_supported("NavInterfaceHandle")
         }
         Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a List of codeunits: not supported,
+    // whatever the list holds (corpus-pr3226:"TAE Codeunit Search Tests"/Remove_Empty_Alone).
+    ("Codeunit.Searched#1", |_, _, _| {
+        crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+        list_search_not_supported("NavCodeunitHandle")
     }),
     // The search value of `Remove` and `LastIndexOf` on a List of interfaces, assigned or not
     // (corpus-pr3163:"LT UNI Uses Tests").
@@ -639,7 +645,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
             _ => crate::assumptions::Assumption::AssignedInterfaceValue,
         });
-        list_search_not_supported()
+        list_search_not_supported("NavInterfaceHandle")
     }),
     // `I in [J, ...]` of assigned interfaces, `J` the first element; an unset one raised at its read. The third argument
     // says that `J` was converted to the interface of `I`: BC then names its handle type (corpus-pr3163:"LT UNI Uses Tests").
@@ -843,6 +849,7 @@ pub const INVENTED_IDS: &[&str] = &[
     "List.AddRangeInterfaces#1",
     "Interface.Searched#1",
     "Interface.Removed#1",
+    "Codeunit.Searched#1",
     "Interface.Compare#2",
     "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",

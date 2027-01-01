@@ -57,6 +57,10 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
         names(publish_dirs(d.path(), &cfg, main_pass, &cfg.main_apps()[0]).unwrap()),
         ["support"]
     );
+    // What reads the corpus outside a run (golden files, coverage maps, budgets) takes the same apps: two suite apps
+    // may declare the same object name, and a workspace with both of them, or with one and the main app, is an error.
+    let main = MainApps::of(d.path(), &cfg);
+    assert_eq!(names(main.compile_dirs().unwrap()), ["support", "main"]);
 }
 
 // The corpus jobs list their own extra apps after the shared ones in `app_dirs` (corpus `.github/workflows/ci.yml`, jobs
