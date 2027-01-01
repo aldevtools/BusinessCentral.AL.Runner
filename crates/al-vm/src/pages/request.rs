@@ -1449,7 +1449,8 @@ impl Session {
     /// in filter group 0 are written: those of the item's DataItemTableView are not
     /// (corpus:"W3 SaveRun Probe"/SaveAs_ParametersFromRequestPage_AgainstTheTableView). The leading `VERSION(1)` and the key clause are docs/probes-needed.md.
     /// Not pinned, and refused: a filter in another group, a Boolean filter on No, a direction per key field. `after_run`: the
-    /// report ran first, and a filter its triggers left in group 2 is not written (corpus-pr3194:"QCL Run Tests").
+    /// report ran first, and a filter its triggers left in group 2 is not written
+    /// (corpus-pr3194:"QCL Run Tests"/View_Group2_PreDataItem, corpus-pr3194:"QCL Run Tests"/View_Group2_PostReport).
     pub(crate) fn parameter_view(&mut self, rec: &Rec, after_run: bool) -> Result<String, Signal> {
         let t = self.table(rec)?;
         let (key, ascending, field_descending, mut filters) = {

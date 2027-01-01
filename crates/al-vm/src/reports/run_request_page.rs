@@ -156,9 +156,18 @@ impl Session {
 
 impl Session {
     /// The request page refused to close: the report runs inside RunRequestPage as one Run of the instance
-    /// (corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Run Tests"). The parameters are the views its data items
-    /// have after that run; CurrReport.Quit leaves none. Unlike after a Run, a report variable is not cleared.
+    /// (corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Run Tests"/Base_Params_Leave). The parameters are the
+    /// views its data items have after that run (corpus-pr3194:"QCL Run Tests"/View_Group0_PostReport); CurrReport.Quit leaves
+    /// none (corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave, corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave). Unlike after
+    /// a Run, a report variable is not cleared (corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave).
     fn report_run_vetoed(&mut self, run: &Run, schema: &Schema, enters: bool) -> Result<String, Signal> {
+        let nested = run.report().items.iter().any(|item| item.parent.is_some());
+        let added = (0..run.exts.len()).any(|k| run.ext_ir(k).is_some_and(|x| !x.added.is_empty()));
+        if nested || added {
+            return unsupported(
+                "RunRequestPage of a report with a nested data item or one of a reportextension, whose OnQueryClosePage answers false (not pinned)",
+            );
+        }
         let ran = self.report_in_setup(&run.base, schema, Entry::Vetoed, true, enters, |s, _| {
             s.report_after_page(run, schema)
         })?;

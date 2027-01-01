@@ -68,7 +68,8 @@ impl Session {
     }
 
     /// Whether the innermost run is the one inside a `RunRequestPage` whose close was refused: what its OnPreReport does to the
-    /// view of a data item, the key included, is gone at OnPreDataItem (corpus-pr3194:"QCL Run Tests").
+    /// view of a data item, the key included, is gone at OnPreDataItem (corpus-pr3194:"QCL Run Tests"/View_Key_PreReport,
+    /// corpus-pr3194:"QCL Run Tests"/View_Group0_PreReport).
     pub(crate) fn runs_after_veto(&self) -> bool {
         self.report.report_running.last().is_some_and(|r| r.after_veto)
     }
