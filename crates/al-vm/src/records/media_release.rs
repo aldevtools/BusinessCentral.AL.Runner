@@ -118,22 +118,25 @@ impl Session {
         t: &TableDef,
         held: MediaHeld,
     ) -> Result<(MediaHeld, MediaHeld), Signal> {
-        let (mut measured, mut elsewhere) = (MediaHeld::default(), MediaHeld::default());
-        for (pos, id) in held.media {
-            let into = match self.held_elsewhere(cx, t, pos, id)? {
-                true => &mut elsewhere,
-                false => &mut measured,
-            };
-            into.media.push((pos, id));
+        self.split_held(held, |s, pos, id| s.held_elsewhere(cx, t, pos, id))
+    }
+
+    /// Splits `held` into the values `test` says no to and those it says yes to, each in their order.
+    fn split_held(
+        &mut self,
+        held: MediaHeld,
+        mut test: impl FnMut(&mut Self, usize, [u8; 16]) -> Result<bool, Signal>,
+    ) -> Result<(MediaHeld, MediaHeld), Signal> {
+        let (mut no, mut yes) = (MediaHeld::default(), MediaHeld::default());
+        for (from, no, yes) in [
+            (held.media, &mut no.media, &mut yes.media),
+            (held.sets, &mut no.sets, &mut yes.sets),
+        ] {
+            for (pos, id) in from {
+                if test(self, pos, id)? { &mut *yes } else { &mut *no }.push((pos, id));
+            }
         }
-        for (pos, set) in held.sets {
-            let into = match self.held_elsewhere(cx, t, pos, set)? {
-                true => &mut elsewhere,
-                false => &mut measured,
-            };
-            into.sets.push((pos, set));
-        }
-        Ok((measured, elsewhere))
+        Ok((no, yes))
     }
 
     /// A row of another table, company or field than field `pos` of `t` holds `id`, or another MediaSet lists it or one of
@@ -394,15 +397,7 @@ impl Session {
         t: &TableDef,
         held: MediaHeld,
     ) -> Result<MediaHeld, Signal> {
-        let mut free = MediaHeld::default();
-        for (from, to) in [(held.media, &mut free.media), (held.sets, &mut free.sets)] {
-            for (pos, id) in from {
-                if !self.row_holds_guid(cx, t, pos, id)? {
-                    to.push((pos, id));
-                }
-            }
-        }
-        Ok(free)
+        Ok(self.split_held(held, |s, pos, id| s.row_holds_guid(cx, t, pos, id))?.0)
     }
 
     /// A Modify the rule does not serve dropped `held`, and the items stay: a later write lets go of them without the rule
