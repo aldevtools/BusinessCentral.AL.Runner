@@ -283,7 +283,7 @@ codeunit 50100 "POM Tests"
         L.Vw.Invoke();
     end;
 
-    // These three run first: main refuses a later test and then marks every test after it.
+    // The three tests that keep main's answer run first: main refuses PT_Same and marks every test after it.
     [Test]
     procedure EmptyDialog_NoBody_Value()
     var
@@ -308,13 +308,15 @@ codeunit 50100 "POM Tests"
     end;
 
     [Test]
-    procedure XmlUnfinishedRootTag()
+    [HandlerFunctions('HP')]
+    procedure PT_QueryClose()
     var
-        XD: XmlDocument;
+        H: TestPage "POM Host Close";
     begin
-        Start('', false);
-        asserterror XmlDocument.ReadFrom('<a', XD);
-        Error('OBS code=%1;text=%2', GetLastErrorCode(), GetLastErrorText());
+        Start('Tf', false);
+        H.OpenEdit();
+        asserterror H.Close();
+        Finish();
     end;
 
     [Test]
@@ -465,18 +467,6 @@ codeunit 50100 "POM Tests"
 
     [Test]
     [HandlerFunctions('HP')]
-    procedure PT_QueryClose()
-    var
-        H: TestPage "POM Host Close";
-    begin
-        Start('Tf', false);
-        H.OpenEdit();
-        asserterror H.Close();
-        Finish();
-    end;
-
-    [Test]
-    [HandlerFunctions('HP')]
     procedure PT_AfterGet()
     var
         H: TestPage "POM Host Rec";
@@ -484,5 +474,16 @@ codeunit 50100 "POM Tests"
         Start('Tf', false);
         asserterror H.OpenView();
         Finish();
+    end;
+
+    // Last: main refuses this one and marks every test that runs after it.
+    [Test]
+    procedure XmlUnfinishedRootTag()
+    var
+        XD: XmlDocument;
+    begin
+        Start('', false);
+        asserterror XmlDocument.ReadFrom('<a', XD);
+        Error('OBS code=%1;text=%2', GetLastErrorCode(), GetLastErrorText());
     end;
 }
