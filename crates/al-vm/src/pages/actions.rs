@@ -912,9 +912,6 @@ impl Session {
         st.borrow_mut().saving_before_action = runs_trigger;
         let r = self.run_refresh(st);
         st.borrow_mut().saving_before_action = false;
-        if r.is_err() {
-            Self::action_save_failed(st);
-        }
         if doc {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
         }

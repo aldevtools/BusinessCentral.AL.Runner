@@ -39,7 +39,10 @@ impl Session {
                 c.last_row_read = LastRowRead::PassedBy;
             }
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && failed;
-            Self::forget_saved_link(&mut c);
+            // Main's next move of the host: from the first line, not from the line shown.
+            if let Some(LinkSaved::LoadedBySave) = c.link_saved_before_action.take() {
+                c.last_row_read = LastRowRead::PassedBy;
+            }
             // A part that nothing loaded since shows that the save did not.
             if c.load_skipped_over_save.take().is_some_and(|skipped| !skipped.made) {
                 assume(Assumption::SubformKeepsShownLine);
@@ -49,23 +52,6 @@ impl Session {
             return unsupported(UPDATE_IN_ACTION);
         }
         r
-    }
-
-    /// What the save before an action did to a part's link counts for that action alone. After a save that loaded the part the
-    /// next move of the host finds from the first line, as on main, not from the line shown.
-    fn forget_saved_link(child: &mut PageState) {
-        if let Some(LinkSaved::LoadedBySave) = child.link_saved_before_action.take() {
-            child.last_row_read = LastRowRead::PassedBy;
-        }
-    }
-
-    /// The save before an action of `host` ended in an error, so the action does not run and [`Session::host_action_ended`]
-    /// does not come.
-    pub(super) fn action_save_failed(host: &St) {
-        let s = host.borrow();
-        for (_, child) in s.parts.iter().chain(&s.closed_parts) {
-            Self::forget_saved_link(&mut child.borrow_mut());
-        }
     }
 
     /// The line `child` lands from in this reload.
