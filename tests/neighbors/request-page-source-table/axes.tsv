@@ -19,3 +19,13 @@ OnQueryClosePage form	no-shape	the gate reads the answer, not the form (corpus P
 group around a control	no-shape	the gate skips group controls, a group holds no value
 app of the report	no-shape	BC does not tell the app of a report apart (CLAUDE.md rule 3)
 filter or mark on Rec	cells	none|set
+typed key	free	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+typed key	taken	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	none	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	answers true	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	answers false	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	raises	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_RaisingModifyTriggerNotRun
+TestRowNotFound raised by	SetValue	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
+TestRowNotFound raised by	GoToKey	corpus-pr3263:"LT RpKey Tests"/NoRow_GoToKey_ClosesWithCancel
+TestRowNotFound raised by	another page	corpus-pr3263:"LT RpKey Tests"/NoRow_OtherPageGoToKey_ClosesWithCancel
+TestRowNotFound raised by	after a caught one	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel

@@ -15,3 +15,12 @@ NB RS Tests::CancelWithoutRowReadsBlank	ASSUMED request-page-source-table (corpu
 NB RS Tests::SectionVariableWithoutRow	ASSUMED request-page-control-binding,request-page-source-table (corpus PR 2680 Empty cells)
 NB RS Tests::DataItemControlVetoed	ASSUMED request-page-source-table (a data item control, corpus PR 3247)
 NB RS Tests::WriteAtQueryCloseVetoed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
+NB RS Key Tests::FreeKeyWithModifyTrigger	ASSUMED request-page-source-table (OnModifyRecord does not run at a typed key)
+NB RS Key Tests::OtherPageWithoutRow	ASSUMED request-page-source-table (TestRowNotFound of another page)
+NB RS Key Tests::TakenKeyOk	ASSUMED request-page-source-table (taken key at OK)
+NB RS Key Tests::TakenKeyCancel	ASSUMED request-page-source-table (taken key at Cancel)
+NB RS Key Tests::TakenKeyStoredOk	ASSUMED request-page-source-table (taken key, stored source)
+NB RS Key Tests::TakenKeyTryFunction	ASSUMED request-page-source-table (taken key inside a TryFunction)
+NB RS Key Tests::TakenKeyRefusedOkThenOk	ASSUMED request-page-source-table (second OK after a refused OK)
+NB RS Key Tests::SetValueAfterRefusedOk	REFUSED a call on a request page after an OK that could not save the typed key
+NB RS Key Tests::TakenKeySecondCloseWithOnAfterGetRecord	REFUSED a second close of a request page with OnAfterGetRecord whose typed key another row has

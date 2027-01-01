@@ -80,7 +80,7 @@ impl Session {
     /// Whether OK or Cancel renames the row of the request page `st`, whose key the handler typed over (`held`: the row as the
     /// page read it), or tries to (`typed_key_taken`): nothing but the key changed, no table code, event or global trigger runs
     /// at a rename, and the page has no extension. An OnModifyRecord of the page is no fact: it does not run at a typed key,
-    /// whatever it would answer or raise (corpus branch probe-request-page-typed-key).
+    /// whatever it would answer or raise (corpus PR 3263, test codeunit `LT RpKey Tests`).
     pub(super) fn request_page_renames_row(
         &mut self,
         st: &St,
@@ -111,7 +111,7 @@ impl Session {
 
     /// The rename `request_page_renames_row` allowed failed with `e`, because another row has the typed key. Nothing raises: `e`
     /// is the last error and the close goes on. At OK Rec keeps the `typed` row, at Cancel it is the stored row `held` again
-    /// (corpus branch probe-request-page-typed-key). Another error is not measured.
+    /// (corpus PR 3263, `TakenKey_Temp_OK` and `TakenKey_Temp_Cancel`). Another error is not measured.
     pub(super) fn typed_key_taken(
         &mut self,
         st: &St,

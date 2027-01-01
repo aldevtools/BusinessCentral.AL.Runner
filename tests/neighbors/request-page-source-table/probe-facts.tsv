@@ -60,3 +60,6 @@ session language	1033	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_
 session language	other	NOT MEASURED
 filter or mark on Rec	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
 filter or mark on Rec	set	corpus-pr3247:"RQS Matrix Tests"/TempRows3_Run_Marked_OK
+typed key	cells	free|taken
+OnModifyRecord with a typed key	cells	none|answers true|answers false|raises
+TestRowNotFound raised by	cells	SetValue|GoToKey|another page|after a caught one

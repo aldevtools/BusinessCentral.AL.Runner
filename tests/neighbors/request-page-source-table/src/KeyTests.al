@@ -84,16 +84,6 @@ codeunit 77196 "NB RS Key Tests"
     end;
 
     [Test]
-    [HandlerFunctions('GoToKeyNoRow')]
-    procedure GoToKeyWithoutRow()
-    begin
-        Log.Start(1);
-        asserterror Report.Run(Report::"NB RS Rows");
-        if GetLastErrorCode() <> 'TestRowNotFound' then
-            Error('got code <%1>', GetLastErrorCode());
-    end;
-
-    [Test]
     [HandlerFunctions('OtherPageNoRow')]
     procedure OtherPageWithoutRow()
     var
@@ -176,12 +166,6 @@ codeunit 77196 "NB RS Key Tests"
         P.OK().Invoke();
         P.CodeCtl.SetValue('Z');
         P.OK().Invoke();
-    end;
-
-    [RequestPageHandler]
-    procedure GoToKeyNoRow(var P: TestRequestPage "NB RS Rows")
-    begin
-        P.GoToKey('ZZ');
     end;
 
     [RequestPageHandler]
