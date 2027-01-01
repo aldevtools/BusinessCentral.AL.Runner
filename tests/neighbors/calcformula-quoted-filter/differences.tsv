@@ -35,6 +35,6 @@ NQV Tests::EmptyOnOptionWithBlankWritesIt	ASSUMED calc-formula-quoted-filter-tex
 NQV Tests::TextExclamationIsText	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
 NQV Tests::TextExcludedLowerBoundGivesTheUpper	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
 NQV Tests::TextExclusionRaises	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
-NQV Tests::TextUnionFollowsTheKeyOrder	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextUnionFollowsTheKeyOrder	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 3191)
 NQV Tests::TextUnionGivesTheLowest	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
-NQV Tests::TextValueLeftOutBelowTheRange	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules (corpus PR 3191)
+NQV Tests::TextValueLeftOutBelowTheRange	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 3191)
