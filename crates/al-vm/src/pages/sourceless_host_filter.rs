@@ -281,7 +281,7 @@ impl Session {
     }
 
     fn unfiltered_rows(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
-        let mut all = self.page_rec(st).borrow().clone();
+        let mut all = self.page_rec(st).borrow().working_copy();
         all.filters.clear();
         let used = self.ret_used;
         let rows = self.view_rows(&Rc::new(RefCell::new(all)), usize::MAX);
@@ -513,7 +513,7 @@ impl Session {
             // The cell with the empty part filters to a value there, it clears none.
             return Ok(host.borrow().probe_calls != ProbeCalls::Refilled);
         }
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         all.borrow_mut().filters.clear();
         let used = self.ret_used;
         let rows = self.view_rows(&all, 1);
