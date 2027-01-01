@@ -979,8 +979,9 @@ fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {
 fn the_default_order_keeps_mains_answer_when_a_run_read_a_single_instance_an_earlier_codeunit_writes() {
     for (earlier, view, served) in [
         ("S.Add('A');", "AO", false),
-        ("if S.View() = '' then;", "O", true),
+        ("if S.Text() = '' then;", "O", true),
         ("S.Bind();", "O", false),
+        ("S.Keep();", "O", false),
     ] {
         let objects = format!(
             r#"
@@ -994,10 +995,14 @@ codeunit 50904 "OS State"
     SingleInstance = true;
     var Seen: Text;
     procedure Add(T: Text) begin Seen += T; end;
-    procedure View(): Text begin exit(Seen); end;
+    procedure View(): Text begin if Kept.IsEmpty() then exit(Seen); exit(Seen + 'K'); end;
     procedure Bind() begin BindSubscription(Listener); end;
+    procedure Keep() begin Kept.Insert(); end;
+    procedure Text(): Text begin exit(Seen); end;
     var Listener: Codeunit "OS Listener";
+    var Kept: Record "OS Kept" temporary;
 }}
+table 50907 "OS Kept" {{ fields {{ field(1; K; Integer) {{ }} }} }}
 codeunit 50906 "OS Listener" {{ EventSubscriberInstance = Manual; }}
 codeunit 50905 "OS Notes" {{ trigger OnRun() var S: Codeunit "OS State"; begin S.Add('O'); end; }}"#
         );
