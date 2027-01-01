@@ -681,7 +681,8 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
         );
         true_lost.iter().for_each(|l| println!("- {l}"));
     }
-    // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
+    // ADR-065 amendment 1, item 2, and ADR-081 amendment 2, point 2: a passing case that no run at head can pass (it is
+    // gone, or real BC skips or fails it now: `rename_map::Cause`) makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
         .iter()
@@ -694,7 +695,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
         .collect();
     if !lost.is_empty() {
         println!(
-            "\n### Passing cases the rename map sends to no oracle ({})\n",
+            "\n### Passing cases that no oracle of the new pin passes ({})\n",
             lost.len()
         );
         lost.iter().for_each(|l| println!("- {l}"));
@@ -2868,16 +2869,16 @@ mod tests {
             list: Default::default(),
         }];
         let head = [
-            HeadOracle {
-                suite: None,
-                app: "main".into(),
-                cases: Default::default(),
-            },
-            HeadOracle {
-                suite: Some("iso".into()),
-                app: "iso".into(),
-                cases: [id("Other")].into(),
-            },
+            HeadOracle::new(None, "main", &[]),
+            HeadOracle::new(
+                Some("iso"),
+                "iso",
+                &[oracle::OracleCase {
+                    id: id("Other"),
+                    bc_failed: false,
+                    bc_skipped: false,
+                }],
+            ),
         ];
         let carry = rename_map::carry(&map, &base, &head).unwrap();
         let d = tempfile::tempdir().unwrap();
