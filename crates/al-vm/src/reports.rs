@@ -23,6 +23,7 @@ use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
 use column_source_error::SourceError;
+use item_restart::ItemStart;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -1375,13 +1376,12 @@ impl Session {
     /// force. The views are in force before the request page opens (corpus:"Rpt Multi-Line DataItem View": "the request
     /// page applies those views to the data items before the handler runs") and before OnPreReport, which may refine them
     /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
-    /// `given`: the start applies parameters.
     fn report_prepare(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         zero_date_pinned: bool,
-        given: bool,
+        how: ItemStart,
     ) -> Result<Run, Signal> {
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
@@ -1412,7 +1412,7 @@ impl Session {
             past_pre_report: Default::default(),
             start_views: Default::default(),
         };
-        let taken = self.start_from_given_views(inst, given)?;
+        let taken = self.start_from_given_views(inst, how)?;
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
         }
@@ -1471,7 +1471,11 @@ impl Session {
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         // Without the page the run starts on what the variable took at its first use.
         self.taken_starts(inst, shows_page);
-        let mut run = self.report_prepare(inst, schema, !shows_page, given)?;
+        let how = match save_as {
+            None if !given => ItemStart::Run,
+            _ => ItemStart::unpinned(given),
+        };
+        let mut run = self.report_prepare(inst, schema, !shows_page, how)?;
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;

@@ -23,18 +23,41 @@ pub(super) struct LeftView {
     start: View,
 }
 
+/// How a report starts, for what its own code set on the data items before the start.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ItemStart {
+    /// Run, RunModal or an Execute without parameters: the loss of the filters is pinned
+    /// (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*).
+    Run,
+    /// SaveAs or RunRequestPage without parameters.
+    Unpinned,
+    /// A start with parameters, which put views of their own on the items.
+    Parameters,
+}
+
+impl ItemStart {
+    /// The start of a SaveAs or RunRequestPage, which gets parameters or not.
+    pub(super) fn unpinned(parameters: bool) -> Self {
+        if parameters { Self::Parameters } else { Self::Unpinned }
+    }
+}
+
 impl Session {
     /// Gives each own data item of report `inst`, which starts now, the view its SetTableView gave it, or none: what OnInitReport or a
     /// procedure of the report set on it is gone, for Run, RunModal, Execute, SaveAs and RunRequestPage
     /// (corpus-pr3194:"QCL Item View Tests"/Plain_Caller, corpus-pr3194:"QCL Item View Tests"/Caller_Execute,
     /// corpus-pr3194:"QCL Item View Tests"/SaveAs_CallerKey, corpus-pr3194:"QCL Item View Tests"/Caller_ParametersOk,
     /// corpus-pr3194:"QCL Start View Tests"/ViewReset_Plain, corpus-pr3194:"QCL Start View Tests"/InitKey_Plain). Not measured,
-    /// and so as they are: the items of an extension and a start with parameters (`given`), which put views of their own on the
-    /// items. A SaveValues report has an owner of its own (`start_item_views`). Returns what it took, for `code_views_showed`.
-    pub(super) fn start_from_given_views(&mut self, inst: &Inst, given: bool) -> Result<Vec<(Rec, LeftView)>, Signal> {
+    /// and so as they are: the items of an extension and a start with parameters. A SaveValues report has an owner of its own
+    /// (`start_item_views`). Returns what it took and no pin covers, for `code_views_showed`.
+    pub(super) fn start_from_given_views(
+        &mut self,
+        inst: &Inst,
+        how: ItemStart,
+    ) -> Result<Vec<(Rec, LeftView)>, Signal> {
         let object = inst.borrow().object as usize;
         let mut taken = Vec::new();
-        if given || self.object_saves_values(object) {
+        if how == ItemStart::Parameters || self.object_saves_values(object) {
             return Ok(taken);
         }
         for (slot, rec) in self.own_item_records(inst) {
@@ -45,6 +68,9 @@ impl Session {
                 continue;
             }
             start.clone().put(&mut rec.borrow_mut());
+            if how == ItemStart::Run {
+                left.filters.retain(|f| f.group != 0 || has_filter(&start.filters, f));
+            }
             // A DataItemTableView that sorts goes over the order, whoever set it.
             if self.item_view_sorts(object, slot) {
                 (left.key, left.adhoc) = (start.key, start.adhoc.clone());
