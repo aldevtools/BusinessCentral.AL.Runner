@@ -79,14 +79,39 @@ impl InState {
         self.with_data(|d| !d[self.pos.get().min(d.len())..].contains(&0))
     }
 
+    /// The other Unicode decoder, when the variable keeps one and the stream's encoding is UTF-8 or UTF-16.
+    fn switched_from(&self) -> Option<Encoding> {
+        match self.reader {
+            TextReader::Of(kept) if unicode(self.enc) && kept != self.enc => Some(kept),
+            _ => None,
+        }
+    }
+
+    /// One ASCII character as UTF-16 is the same text with both decoders.
+    fn same_text(&self) -> bool {
+        self.with_data(|d| matches!(d.get(self.pos.get()..), Some([1..=0x7F, 0])))
+    }
+
+    /// Where no decoder is kept for a `ReadText` after a switch and both give the same answer (the end of data, or one ASCII
+    /// character as UTF-16), the switch refusal is lifted: the measured chains hold such reads. Only a read that would be
+    /// refused is marked.
+    pub(crate) fn lift_switch_refusal(&self, refusal: Signal) -> Result<(), Signal> {
+        let pos = self.pos.get();
+        let same_answer = self.switched_from().is_some()
+            && self.on_blob_field
+            && !self.shared_by_assign
+            && !self.moved_by_call
+            && (self.same_text() || (pos > 0 && self.with_data(|d| pos == d.len())));
+        if !same_answer {
+            return Err(refusal);
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::InstreamUnicodeReaderKept);
+        Ok(())
+    }
+
     /// The decoder of an earlier read that a text read takes instead of the stream's own encoding.
     fn kept_decoder(&self) -> Option<Encoding> {
-        let TextReader::Of(kept) = self.reader else {
-            return None;
-        };
-        // One ASCII character as UTF-16 is the same text with both decoders.
-        let same_text = || self.with_data(|d| matches!(d.get(self.pos.get()..), Some([1..=0x7F, 0])));
-        (unicode(self.enc) && kept != self.enc && self.measured(kept) && !same_text()).then_some(kept)
+        self.switched_from().filter(|&kept| self.measured(kept) && !self.same_text())
     }
 
     /// Runs the text read `read` with the decoder the variable keeps, and remembers the decoder of a first read. `call_measured`

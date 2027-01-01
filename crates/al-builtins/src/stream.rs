@@ -2036,8 +2036,8 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     let mut enc_used = Encoding::Windows;
     crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
     let read = |s: &mut InState, kept: bool| {
-        if !kept {
-            s.refuse_unicode_switch()?;
+        if !kept && let Err(refusal) = s.refuse_unicode_switch() {
+            s.lift_switch_refusal(refusal)?;
         }
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
         // corpus:"Probe Report SaveAs Dataset"/DatasetLines); a stream with the default encoding reads it as the three

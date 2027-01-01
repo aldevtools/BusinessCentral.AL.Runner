@@ -106,6 +106,23 @@ fn a_read_the_kept_decoder_refuses_keeps_the_answer_of_the_stream() {
 }
 
 #[test]
+fn a_switch_is_lifted_where_both_decoders_answer_the_same() {
+    let lifted = |bytes: &[u8], pos: usize, enc: Encoding, reader: TextReader| {
+        let mut s = on_blob(bytes, enc, reader);
+        s.pos.set(pos);
+        clear_hits();
+        (s.lift_switch_refusal(Signal::Unsupported("switch".into())).is_ok(), mark())
+    };
+    let kept = TextReader::Of(Encoding::Utf8);
+    assert_eq!(lifted(b"ab", 2, Encoding::Utf16, kept), (true, true));
+    assert_eq!(lifted(b"a\0", 0, Encoding::Utf16, kept), (true, true));
+    assert_eq!(lifted(b"ab", 1, Encoding::Utf16, kept), (false, false));
+    assert_eq!(lifted(b"ab", 0, Encoding::Utf16, kept), (false, false));
+    assert_eq!(lifted(b"ab", 2, Encoding::Utf8, kept), (false, false));
+    assert_eq!(lifted(b"ab", 2, Encoding::Utf16, TextReader::Unknown), (false, false));
+}
+
+#[test]
 fn a_read_that_raises_moves_past_the_byte_that_stopped_the_decoder() {
     // `E9 00 68 00`: the next read answers `h`; `FF FE 61`: one error per byte (LinesAndMarks).
     assert_eq!(past_invalid_utf8(b"\xE9\0h\0"), 2);
