@@ -86,8 +86,15 @@ fn a_row_only_a_later_login_modifies() {
     // the login found no row and did nothing.
     let row = "codeunit 60950 Inst { Subtype = Install;
         trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'OLD'; R.Insert(); end; }";
-    let login = format!("if R.Get('OLD') then begin {} end;", by_flag("", "R.V := 1; R.Modify();"));
-    assert_not_run(&run_with(row, &login, "R.Get('OLD'); if R.V <> 1 then Error('V %1', R.V);"));
+    let login = format!(
+        "if R.Get('OLD') then begin {} end;",
+        by_flag("", "R.V := 1; R.Modify();")
+    );
+    assert_not_run(&run_with(
+        row,
+        &login,
+        "R.Get('OLD'); if R.V <> 1 then Error('V %1', R.V);",
+    ));
 }
 
 #[test]
