@@ -10,6 +10,14 @@ table 77321 "NB RC Pair"
     keys { key(PK; "Code", Loc) { } }
 }
 
+table 77324 "NB RC Temp Target"
+{
+    TableType = Temporary;
+
+    fields { field(1; "Code"; Code[20]) { } }
+    keys { key(PK; "Code") { } }
+}
+
 table 77322 "NB RC Source"
 {
     fields
@@ -23,6 +31,8 @@ table 77322 "NB RC Source"
         field(6; ElseFilter; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target".Code else "NB RC Target".Code where(Code = filter('ZZZ')); }
         field(7; Compound; Code[20]) { TableRelation = "NB RC Target".Code where(Code = filter('ZZZ|YYY')); }
         field(8; BlankConst; Code[20]) { TableRelation = "NB RC Target".Code where(Code = const('')); }
+        field(10; ThreeArms; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target".Code else if (Kind = const('B')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
+        field(11; TempTarget; Code[20]) { TableRelation = "NB RC Temp Target".Code where(Code = const('ZZZ')); }
         field(9; TwoKey; Code[20]) { TableRelation = "NB RC Pair".Code where(Code = const('ZZZ'), Loc = const('L')); }
     }
     keys { key(PK; PK) { } }
@@ -48,6 +58,33 @@ codeunit 77323 "NB RC Tests"
     begin
         asserterror Source.Validate(PlainFilter, 'NOPE');
         Expect('DB:PrimRecordNotFound');
+    end;
+
+    [Test]
+    procedure TemporaryRecord_Code()
+    var
+        Source: Record "NB RC Source" temporary;
+    begin
+        asserterror Source.Validate(PlainConst, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure ThreeArms_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(ThreeArms, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure TemporaryTarget_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(TempTarget, 'NOPE');
+        Expect('DB:RecordNotFound');
     end;
 
     [Test]

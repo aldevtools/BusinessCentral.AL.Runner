@@ -570,17 +570,12 @@ impl Session {
         // A related table the baseline could not fill may hold the row in BC.
         self.unseeded_read(&related, false, "the TableRelation check")?;
         let shape = self.relation_shape(t, pos, &related, rel_pos, wheres);
-        let (code, code_read_hit) = if used_source_flowfilter {
-            (al_builtins::native::UNPINNED_ERROR.into(), None)
-        } else if given
+        // The code stays DB:RecordNotFound for every internal reader; `GetLastErrorCode` answers for the assumption.
+        let code_read_hit = (given
             && site == Some(ValidateSite::AlRecordValidate)
-            && self.where_names_related_code(t, pos, &arm, &related, rel_pos)
-        {
-            let hit = al_builtins::assumptions::Assumption::RelationWhereSelfCode;
-            ("DB:PrimRecordNotFound".into(), Some(hit))
-        } else {
-            (self.relation_error_code(t, pos, &related, rel_pos, wheres), None)
-        };
+            && !rec.borrow().temporary
+            && self.where_self_code_shape(t, pos, &arm, &related, rel_pos))
+        .then_some(al_builtins::assumptions::Assumption::RelationWhereSelfCode);
         Err(Signal::Error(Box::new(AlError {
             message: format!(
                 "The field {} of table {} contains a value ({}) that cannot be found in the related table ({}).",
@@ -589,7 +584,11 @@ impl Session {
                 self.message_value(&value)?,
                 self.relation_error_caption(&related)
             ),
-            code,
+            code: if used_source_flowfilter {
+                al_builtins::native::UNPINNED_ERROR.into()
+            } else {
+                self.relation_error_code(t, pos, &related, rel_pos, wheres)
+            },
             code_read_hit,
             call_stack: String::new(),
             raised_by: RaisedBy {
@@ -800,10 +799,11 @@ impl Session {
     }
 
     /// Whether the one where() condition of `arm` is a plain constant on the related field itself, that field being the whole
-    /// primary key of `related`, in a measured arm (assumption relation-where-self-code): the arm of a relation without
-    /// conditions, as const() or filter(), or an else arm, as const(). There the code is DB:PrimRecordNotFound, not the
-    /// DB:RecordNotFound of conditions on other key fields ([`Session::relation_error_code`]).
-    fn where_names_related_code(
+    /// primary key of the normal table `related`, in a measured arm (assumption relation-where-self-code): the one arm of a
+    /// relation without conditions, as const() or filter(), or the else arm after one arm with one condition and no where() to
+    /// the same table, as const(). There `GetLastErrorCode` answers DB:PrimRecordNotFound, not the DB:RecordNotFound of
+    /// conditions on other key fields ([`Session::relation_error_code`]).
+    fn where_self_code_shape(
         &self,
         t: &TableDef,
         pos: usize,
@@ -823,13 +823,31 @@ impl Session {
         else {
             return false;
         };
-        let mixed = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .is_none_or(|s| !s.fields[pos].relation_mixed.is_empty());
-        let measured_arm = !self.relation_is_conditional(t, pos) || (arm.conditions.is_empty() && !filter);
-        !mixed
-            && measured_arm
+        let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {
+            return false;
+        };
+        let field = &schema.fields[pos];
+        // The arms of a relation with filter conditions are in `relation_runtime`, of any other one in `relation_arms`.
+        let arms: Vec<&ir::RelationArm> = field.relation_arms.iter().chain(&field.relation_runtime).collect();
+        let measured_arm = match arms[..] {
+            [_] => !self.relation_is_conditional(t, pos),
+            [first, other] => {
+                arm.conditions.is_empty()
+                    && !filter
+                    && other.conditions.is_empty()
+                    && first.conditions.len() == 1
+                    && first.wheres.as_ref().is_some_and(Vec::is_empty)
+                    && first.table == other.table
+            }
+            _ => false,
+        };
+        let target = &self.engine.program.objects[related.object as usize];
+        let normal_target =
+            ir::ObjectFacts::of(target).has_system_id_key() && target.id.is_some_and(|id| id < 2_000_000_000);
+        measured_arm
+            && normal(field)
+            && field.relation_mixed.is_empty()
+            && normal_target
             && *named == rel_pos
             && related.keys[0] == [rel_pos]
             && matches!(t.fields[pos].ty, RtType::Code(_))

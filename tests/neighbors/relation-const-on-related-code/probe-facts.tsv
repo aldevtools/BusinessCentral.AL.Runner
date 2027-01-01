@@ -14,3 +14,6 @@ target row of the constant	absent	corpus-pr3249:"LT Relation Where Self Const"/R
 value	with a target row	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
 value	without a target row	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
 value	the constant	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+source record	not temporary	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+source field class	Normal	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+related table	normal	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound

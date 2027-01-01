@@ -1,4 +1,4 @@
-# gate: al-vm/src/relations.rs, where_names_related_code
+# gate: al-vm/src/relations.rs, where_self_code_shape
 arm and form	cells	plain const|plain filter|else const
 route	cells	Record.Validate
 value handed over	cells	yes
@@ -7,5 +7,8 @@ related primary key	cells	the related field alone
 where conditions	cells	one
 constant	cells	one plain value
 relation mixed by table extensions	cells	no
+source record	cells	not temporary
+source field class	cells	Normal
+related table	cells	normal
 target row of the constant	rule
 value	rule

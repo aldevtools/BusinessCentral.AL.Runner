@@ -1,11 +1,11 @@
 RelationWhereSelfCode => {
     id: "relation-where-self-code",
-    assumed: "A failed Record.Validate(Field, Value) of a Code field gives the error code DB:PrimRecordNotFound where the one where() condition of the arm is a plain constant on the related field itself, that field being the whole primary key: `where(Code = const('ZZZ'))` in a relation without conditions or in an else arm, and `where(Code = filter('ZZZ'))` in a relation without conditions (al-vm relations.rs `where_names_related_code`). Flagged only where the code is read. Another route, an if arm, several conditions, a filter() in an else arm, a blank or compound constant and a relation that table extensions mix keep DB:RecordNotFound.",
+    assumed: "GetLastErrorCode after a failed Record.Validate(Field, Value) of a Normal Code field of a record that is not temporary answers DB:PrimRecordNotFound where the one where() condition of the arm is a non-empty alphanumeric constant on the related field itself (measured: ZZZ; the text of the constant is taken not to matter), that field being the whole Code primary key of a normal table: `where(Code = const('ZZZ'))` in a relation without conditions or in the else arm after one arm with one condition and no where() to the same table, and `where(Code = filter('ZZZ'))` in a relation without conditions (al-vm relations.rs `where_self_code_shape`). Every other reader of the error keeps DB:RecordNotFound. Another route, an if arm, more arms, several conditions, a filter() in an else arm, a blank or compound constant, a temporary record or target and a relation that table extensions mix keep DB:RecordNotFound.",
     tests: "No Microsoft test. al-runner issue 12766.",
     probe: "Corpus PR 3249 (merged as 6249ac2, not in the corpus pin; BC 27.5, 28.5 and 29.0), tests/al-language/objects/table/properties/tablerelation/LTRelationWhereSelfConst.Codeunit.al: the three shapes with and without a target row of the constant. Corpus PR 3009 (merged, not in the corpus pin): the else arm of QC_OwnField_TwoArms_ValidateTestsTheNewValue.",
     awaiting: Awaiting {
         issues: &[12766],
-        cases: &[r#"corpus-pr3249:"LT Relation Where Self Const""#, r#"corpus-pr3009:"LT Table Relation Quotes""#],
+        cases: &[r#"corpus-pr3249:"LT Relation Where Self Const""#, r#"corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue"#],
         since: "2027-01-01",
     },
 }
