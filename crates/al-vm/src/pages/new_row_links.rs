@@ -15,7 +15,7 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
-use super::{Cursor, PageState, St, page_of};
+use super::{Cursor, PageState, St, page_of, unsupported};
 use crate::records::same_key;
 use crate::{Session, Signal};
 
@@ -128,11 +128,29 @@ impl Session {
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {
+            if writes && self.links_text_key(host, control, child)? {
+                child.borrow_mut().write_into_blank_link = true;
+            }
             return self.insert_new_host_for_part(host, m, true, false);
         }
         // The host stays unsaved and takes its key next, also while another part shows rows of the blank key.
         host.borrow_mut().new_host_part_rows = false;
         Ok(true)
+    }
+
+    /// Whether the link of the part `control` sets a Code or Text field of the primary key of `child`'s table from a host field:
+    /// a new host links it blank, so a write that inserts a line is refused (`draft.rs` `insert_draft_row`).
+    fn links_text_key(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let rec = self.page_rec(child);
+        let table = self.table(&rec)?;
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        Ok(link.is_some_and(|l| {
+            l.entries.iter().any(|e| {
+                matches!(e, ir::LinkEntry::Field(f, _) if table.keys[0].contains(f)
+                    && matches!(table.fields[*f].ty, RtType::Code(_) | RtType::Text(_)))
+            })
+        }))
     }
 
     fn part_call_stores_host(&self, host: &St, control: usize, write_or_action: bool) -> bool {
@@ -161,28 +179,34 @@ impl Session {
     /// row the running SetValue found (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL, C_Save_NX, C_UpdT_CL, C_UpdT_NX,
     /// C_Upd_CL, C_N_ExtraSave, C_N_VarSave, C_N_VarUpdT). Called by the OnValidate of a host control they store nothing
     /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT).
-    pub(super) fn explicit_save_step(&mut self, st: &St) -> SaveStep {
+    ///
+    /// A save from other code of the part (lookup, drilldown, action) is measured by no cell. It stores as it did before this
+    /// rule, but not after a test write into a blank key link (`write_into_blank_link`): the test was refused at that write
+    /// before, so it keeps that refusal.
+    pub(super) fn explicit_save_step(&mut self, st: &St) -> Result<SaveStep, Signal> {
         let on_row = {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
         if !on_row {
-            return SaveStep::Other;
+            return Ok(SaveStep::Other);
         }
         let now = self.page_rec(st).borrow().fields.to_vec();
         if Self::same_values(&now, &self.page_xrec_fields(st)) || !self.started_factbox(st) {
-            return SaveStep::Other;
+            return Ok(SaveStep::Other);
         }
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let by_host = host.is_some_and(|h| h.borrow().control_onvalidate.is_some());
         let own = st.borrow().control_onvalidate.is_some();
         if by_host && !own {
-            return SaveStep::Other;
+            return Ok(SaveStep::Other);
         }
         if own {
             self.set_xrec_fields(st, Self::validate_step_before(st).unwrap_or(now));
+        } else if st.borrow().write_into_blank_link {
+            return unsupported(super::draft::BLANK_LINK_PART_LINE);
         }
-        SaveStep::KeptEdit
+        Ok(SaveStep::KeptEdit)
     }
 
     /// Where part `child` stands on its host, when `call_on_started_part` answers for it.

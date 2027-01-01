@@ -23,7 +23,8 @@ pub(super) struct PageModify {
     pub changes_before: u64,
 }
 
-const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
+pub(super) const BLANK_LINK_PART_LINE: &str = "a part line inserted while its host is a new record whose link key is still blank (BC saves the host first; the order is not pinned)";
+const ROW_CHANGED_UNDER_PAGE:&str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
 
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
@@ -1208,9 +1209,7 @@ impl Session {
                     }
             });
             if blank_link {
-                return unsupported(
-                    "a part line inserted while its host is a new record whose link key is still blank (BC saves the host first; the order is not pinned)",
-                );
+                return unsupported(BLANK_LINK_PART_LINE);
             }
         }
         // BelowxRec is Yes for a row added with New() at the end, as it is for OnNewRecord (corpus

@@ -106,7 +106,31 @@ fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_inse
 }
 
 const PLAIN_CREATE: &str = r#"
-table 61210 "COP Row" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
+table 61210 "COP Row" { fields { field(1; "No."; Code[10]) { } field(2; Name; Code[10]) { } } keys { key(PK; "No.") { } } }
+page 61219 "COP Saving"
+{
+    PageType = CardPart;
+    SourceTable = "COP Row";
+    layout
+    {
+        area(Content)
+        {
+            field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
+            field(Looks; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); end; }
+        }
+    }
+}
+page 61220 "COP Saved"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } }
+        area(FactBoxes) { part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); } }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
 table 61211 "COP Doc"
 {
     fields
@@ -135,6 +159,7 @@ page 61212 "COP Host"
             action(Both) { RunObject = page "COP Content"; RunPageMode = Create; }
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
+            action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
         }
     }
 }
@@ -318,6 +343,19 @@ fn a_read_after_activate_inserted_outside_the_view_is_refused() {
         why.contains("after Activate() inserted a new row outside its filters"),
         "{why}"
     );
+}
+
+#[test]
+fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
+    // The part's OnValidate save is measured (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL); a save from its
+    // lookup is not, and the write it follows was refused before this rule, so the test keeps that answer.
+    let row = "N.\"No.\" := 'H2'; N.Insert();";
+    let (saved, flagged) = plain_create("COP Saved", "Saved", row, "C.Info.Saves.SetValue('N1'); C.Close();");
+    assert!(flagged && matches!(saved, Outcome::Pass), "flagged {flagged}, {saved:?}");
+    let step = "C.Info.Saves.SetValue('N1'); C.Info.Looks.SetValue('N2'); C.Info.Looks.Lookup();";
+    let (looked, _) = plain_create("COP Saved", "Saved", row, step);
+    let why = format!("{looked:?}");
+    assert!(why.contains("a part line inserted while its host is a new record"), "{why}");
 }
 
 #[test]
