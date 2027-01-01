@@ -209,18 +209,18 @@ impl Rerun<'_> {
     }
 }
 
-/// Puts the number sequences that the second run of a codeunit left (`second`) into what the codeunit leaves (`left`): a
+/// Puts the number sequences that the second run of a codeunit left into what the codeunit leaves (`left`): a
 /// number is not given back, so a later codeunit counts both runs of OnRun and the tests
 /// (corpus:"LT DO Reader"/R1_ReadsWhatIsLeft, 'b_seqcur' 2; assumption `test-codeunit-onrun-second-run`). Tables and
-/// isolated storage stay those of the first run.
-pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<run::Carried>) {
-    let (Some(left), Some(second)) = (left, second) else {
+/// isolated storage stay those of the first run. `second`: [`Served::second`].
+pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<(run::Carried, al_vm::Baseline)>) {
+    let (Some(left), Some((second, start))) = (left, second) else {
         return;
     };
     let (Some(ours), Some(theirs)) = (left.baseline.as_mut(), &second.baseline) else {
         return;
     };
-    let differ = ours.take_sequences(theirs);
+    let differ = ours.take_sequences(theirs, &start);
     let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
     let named = |names| al_vm::StorageSet::new(sequences, al_vm::SeqScope::Keys(names), Default::default());
     if !differ.is_empty() {
@@ -245,8 +245,8 @@ pub(super) struct Served<'a> {
     /// What BC's run of it did is known: one run of OnRun answers for every test (`After::one_run`), or a second one ran to
     /// its end and neither named isolated storage an earlier codeunit changed (`After::named_changed`).
     pub run_known: bool,
-    /// What the second run left ([`count_second`]).
-    pub second: Option<run::Carried>,
+    /// What the second run left, and the state it began from ([`count_second`]).
+    pub second: Option<(run::Carried, al_vm::Baseline)>,
     /// What its OnRun did to isolated storage is known for later codeunits (`After::onrun_known`). Not when a second run
     /// is needed and did not run to its end.
     pub onrun_known: bool,
@@ -313,7 +313,7 @@ pub(super) fn serve<'a>(
         refused,
         // `r` holds the calls of both runs now.
         run_known: !after.named_changed(r),
-        second: second_left,
+        second: second_left.map(|second| (second, left)),
         onrun_known: known,
     }
 }

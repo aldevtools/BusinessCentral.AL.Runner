@@ -858,7 +858,7 @@ fn a_sequence_only_the_second_run_creates_is_gone_for_later_codeunits() {
     );
     let objects = "codeunit 50904 \"OS Reads Numbers\" { Subtype = Test;
         [Test] procedure Gone() begin if NumberSequence.Exists('SECOND') then Error('there'); end; }";
-    for properties in [RUN, ""] {
+    for properties in ["", RUN] {
         let o = Case {
             properties,
             on_run: &on_run,
@@ -868,7 +868,12 @@ fn a_sequence_only_the_second_run_creates_is_gone_for_later_codeunits() {
         }
         .run();
         passes_by_second_run(&o, "WriterReads");
-        passes_by_second_run(&o, "Gone");
+        // After a codeunit that declares Disabled the change is not followed: main's answer.
+        if properties == RUN {
+            assert!(matches!(outcome(&o, "Gone"), Outcome::NotRun(_)), "{o:?}");
+        } else {
+            passes_by_second_run(&o, "Gone");
+        }
     }
 }
 
