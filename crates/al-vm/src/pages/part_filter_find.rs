@@ -191,8 +191,18 @@ impl Session {
     /// (`TP PCF Part Clear Filter Tests`, `CARD_FIND_PAGES`). Any other page keeps main's path, a part with neither of the
     /// two triggers too.
     pub(super) fn card_find_part(&self, st: &St) -> Result<bool, Signal> {
+        let [find, next, agr, agcr] = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .map(|t| self.declares(st, t));
+        // The row triggers were measured as a pair, beside OnFindRecord and OnNextRecord.
         if Self::part_host_opened(st) != Some((true, PageMode::Edit, false, false))
-            || !(self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord"))
+            || !(find || next)
+            || agr != agcr
+            || (agr && !(find && next))
         {
             return Ok(false);
         }
