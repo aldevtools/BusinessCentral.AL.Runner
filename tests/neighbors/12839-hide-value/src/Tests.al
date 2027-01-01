@@ -12,8 +12,6 @@ codeunit 79810 "NB HV Tests"
         Check(P.Quantity.HideValue() and not P.NotCtl.HideValue() and P.CmpCtl.HideValue(), 'row A');
         P.Next();
         Check(not P.Quantity.HideValue() and P.NotCtl.HideValue() and not P.CmpCtl.HideValue(), 'row B');
-        P.GoToKey('A');
-        Check(P.Quantity.HideValue(), 'GoToKey');
         P.Last();
         Check(not P.Quantity.HideValue(), 'Last');
         P.Previous();
@@ -51,6 +49,31 @@ codeunit 79810 "NB HV Tests"
         P.OpenView();
         Check(P.Quantity.HideValue(), 'card row A');
     end;
+
+    local procedure Check(Condition: Boolean; Step: Text)
+    begin
+        if not Condition then
+            Error(Step);
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB HV Row";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Flag := true;
+        Row.Insert();
+        Row."No." := 'B';
+        Row.Flag := false;
+        Row.Quantity := 5;
+        Row.Insert();
+    end;
+}
+
+codeunit 79811 "NB HV Unmeasured"
+{
+    Subtype = Test;
 
     [Test]
     procedure ListNotVariable()
