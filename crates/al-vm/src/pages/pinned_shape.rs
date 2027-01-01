@@ -752,6 +752,13 @@ impl Session {
             })
     }
 
+    /// Whether page `p` declares a SourceTableView with a `where`.
+    pub(super) fn view_filters_rows(&self, p: &St) -> bool {
+        let object = p.borrow().object as usize;
+        self.object_property(object, "SourceTableView")
+            .is_some_and(|v| v.to_ascii_lowercase().contains("where"))
+    }
+
     /// Whether `part` and its host are pages as `pin` lists them, every fact required:
     /// - the host: a top-level page of `pin.host_type` that declares no property but the plain ones and no trigger outside
     ///   `pin.host_triggers`; its controls are fields of Rec without a trigger, groups and this one part (other parts with
@@ -873,7 +880,7 @@ impl Session {
                     // The group the part's own SourceTableView filters in.
                     || (pin.source_view_filter
                         && f.group == super::filter_enum::VIEW_GROUP
-                        && self.object_property(object_of(part), "SourceTableView").is_some())
+                        && self.view_filters_rows(part))
             });
         Ok(table_ok && link_ok && rec_ok)
     }
