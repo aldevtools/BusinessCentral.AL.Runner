@@ -515,6 +515,7 @@ impl Session {
         st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
         st.borrow_mut().moved_rec_write = None;
+        self.note_row_write_error(st, call, result.as_ref().err());
         self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());

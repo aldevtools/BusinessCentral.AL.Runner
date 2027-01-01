@@ -85,6 +85,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        // Names a page that is gone once its error has left the handler; compared only with an open page.
+        row_write_error: _,
         // Reset before each use, so what a run leaves here is never read.
         trigger_inserted_row: _,
         parts_read_past_insert,

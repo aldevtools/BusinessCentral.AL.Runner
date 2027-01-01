@@ -777,6 +777,8 @@ pub(crate) struct PageClients {
     pub(crate) early_stored_hosts: Vec<crate::pages::EarlyStoredHost>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
+    /// The page whose write on a field of Rec raised the TestRowNotFound now in flight (`pages/request_source_table.rs`).
+    pub(crate) row_write_error: Option<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// How many page opens have started: an open that sees it move during its first-row load opened another page there
     /// (`pages/open/read_denial.rs`).
     pub(crate) opens_started: u64,

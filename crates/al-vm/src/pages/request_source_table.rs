@@ -78,7 +78,8 @@ impl Session {
     }
 
     /// Whether OK or Cancel renames the row of the request page `st`, whose key the handler typed over (`held`: the row as the
-    /// page read it): nothing but the key changed, and no table code, event or global trigger runs at a rename.
+    /// page read it): nothing but the key changed, no other row has the typed key, no table code, event or global trigger runs
+    /// at a rename, and the page has no OnModifyRecord and no extension.
     pub(super) fn request_page_renames_row(
         &mut self,
         st: &St,
@@ -100,7 +101,9 @@ impl Session {
         for event in ["onbeforerenameevent", "onafterrenameevent"] {
             code |= self.listened(table, event, None)?;
         }
-        if !only_key || code {
+        // OnModifyRecord of the page, or an extension that may declare it.
+        code |= self.declares(st, "onmodifyrecord") || !page_of(&self.engine(), st).extensions.is_empty();
+        if !only_key || code || self.stored_row(&rec)?.is_some() {
             return Ok(false);
         }
         assume(Assumption::RequestPageSourceTable);
@@ -184,6 +187,18 @@ impl Session {
         measured
     }
 
+    /// The test client's `call` on the page `st` ended with `err`: a write on a field of Rec that found no row is noted until AL
+    /// code catches it (`catch_error`), so `source_page_row_error_measured` tells it from a TestRowNotFound of another call.
+    pub(super) fn note_row_write_error(&mut self, st: &St, call: Option<TestCall>, err: Option<&Signal>) {
+        let (Some(TestCall::Write(idx)), Some(Signal::Error(e))) = (call, err) else {
+            return;
+        };
+        let over_field = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
+        if over_field && e.code == "TestRowNotFound" {
+            self.pages.row_write_error = Some(Rc::downgrade(st));
+        }
+    }
+
     /// Whether the close of the page `st` is measured after the error `err` left the handler: the handler set a field of Rec on
     /// a page that opened on no row (`TestRowNotFound`), and no close failed before (corpus PR 3247,
     /// `TempRows0_Run_SetDescr_OK` and `TempRows0_Run_SetKey_OK`).
@@ -194,7 +209,13 @@ impl Session {
             let s = st.borrow();
             s.opened_on_no_row && s.cursor == Cursor::None && !s.close.error()
         };
+        let own_write = self
+            .pages
+            .row_write_error
+            .as_ref()
+            .is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(st)));
         no_row
+            && own_write
             && err.code == "TestRowNotFound"
             && self.source_page_left_open_measured(st)
             && self.source_page_veto_measured(st)
