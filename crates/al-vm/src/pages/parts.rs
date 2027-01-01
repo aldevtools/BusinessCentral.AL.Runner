@@ -2144,7 +2144,10 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            if pending && !Self::held_until_close(&child) {
+            // A stored row of a FactBox on a Create host stays unsaved and is not read again (`save_row_by`;
+            // corpus-pr3192:"RPM Create Part Typed Later"/X_F_HM, X_F_HMAC).
+            let left_unsaved = !child.borrow().draft && self.started_factbox(&child);
+            if pending && !left_unsaved && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"

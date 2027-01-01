@@ -41,13 +41,13 @@ impl Session {
                 let saved = self.save_row(&host);
                 self.hold_failed_save(&host, depth, saved)?;
             }
-            return self.save_row(st);
+            return self.save_row_for_action(st);
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for part in parts {
             if part.borrow().open && part.borrow().dirty {
                 let new_line = part.borrow().draft;
-                self.save_row(&part)?;
+                self.save_row_for_action(&part)?;
                 let inserted = new_line && !part.borrow().draft && part.borrow().cursor == Cursor::Row;
                 part.borrow_mut().inserted_before_host_action = inserted;
             }

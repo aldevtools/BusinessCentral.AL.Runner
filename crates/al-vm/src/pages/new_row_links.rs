@@ -3,7 +3,8 @@
 //! `RunPageMode = Create` opened the page
 //! (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart `lines:OnAfterGetCurrRecord [Order,]`,
 //! corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether `info:OnAfterGetCurrRecord [H2]`), and which calls on
-//! such a part store the host first (`Session::call_on_started_part`).
+//! such a part store the host first (`Session::call_on_started_part`) and how a move of such a part lands
+//! (`Session::started_part_move`).
 //! Every other new row links the blank value (`Session::link_filters`). On such a page a
 //! SetValue also makes a part read again whose link holds a blank value, though the field it set is not in the link
 //! (`Session::set_value_rereads_blank_link`). Both rules apply to every measured Create action, the plain one too; a run is
@@ -152,6 +153,8 @@ impl Session {
     ///   OnAfterGetCurrRecord (corpus-pr3192:"RPM Create Part Typed Later"/H_D_NW, S_F_NW, S_F_GK).
     /// - Last on a part in the FactBoxes does the same: it is not editable, so it has no blank line to pass
     ///   (corpus-pr3192:"RPM Create Part Typed Later"/S_F_LA, S_L_LA). A content part passes it (`part_last_first`).
+    /// - Next on the last row of a FactBox answers No and reads nothing (corpus-pr3192:"RPM Create Part Typed Later"/X_F_NN,
+    ///   X_L_NN, X_F_UN, U_F_NX).
     pub(super) fn started_part_move(
         &mut self,
         st: &St,
@@ -176,6 +179,9 @@ impl Session {
         let target = match how {
             PageMethod::First if held > 0 => 0,
             PageMethod::Last if part == StartedPart::FactBox && held > 0 => held - 1,
+            PageMethod::Next if part == StartedPart::FactBox && held > 0 && on_row == Some(held - 1) => {
+                return Ok(flag(true).then_some(false));
+            }
             PageMethod::GoToKey => match target {
                 Some(target) => target,
                 None => return Ok(None),
@@ -183,9 +189,10 @@ impl Session {
             _ => return Ok(None),
         };
         if on_row == Some(target) {
-            return Ok((how == PageMethod::First && flag(true)).then_some(true));
+            // A clean row goes the way of any other part, which reads nothing either and is not flagged.
+            return Ok((how == PageMethod::First && dirty && flag(true)).then_some(true));
         }
-        if dirty || (on_row.is_none() && !off_new_line) {
+        if (dirty && part == StartedPart::Content) || (on_row.is_none() && !off_new_line) {
             return Ok(None);
         }
         flag(true);
@@ -195,6 +202,8 @@ impl Session {
             s.take_after_new();
             s.cursor = Cursor::Row;
             s.draft = false;
+            // The move drops what a SetValue left unsaved on the row it leaves.
+            s.dirty = false;
         }
         self.read_client_row_from(st, target, false, before)?;
         Ok(Some(true))
