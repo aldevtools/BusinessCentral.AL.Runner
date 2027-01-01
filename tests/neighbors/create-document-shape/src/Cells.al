@@ -100,6 +100,20 @@ page 54790 "N12785 Cell VCard"
         }
     }
 
+    // The triggers of the measured page (corpus PR 3246, "RPM VF Ext Card").
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        exit(true);
+    end;
+
     trigger OnModifyRecord(): Boolean
     var
         Log: Codeunit "N12785 Cell Log";

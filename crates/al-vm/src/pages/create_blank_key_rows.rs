@@ -127,7 +127,9 @@ impl Session {
         let first_read = !writes
             && (Self::field_read(m) || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable));
         if first_read && host.borrow().blank_key_rows == BlankKeyRows::Unreached && !self.is_list_page(host) {
-            host.borrow_mut().blank_key_rows = if stores {
+            let mut s = host.borrow_mut();
+            s.blank_rows_noted = false;
+            s.blank_key_rows = if stores {
                 BlankKeyRows::None
             } else {
                 BlankKeyRows::Reached
