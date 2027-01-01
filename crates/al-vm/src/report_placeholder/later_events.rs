@@ -11,9 +11,9 @@ use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
 use al_builtins::builtin_id::ids;
-use al_ir::BuiltinId;
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
+use al_ir::BuiltinId;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -246,7 +246,10 @@ impl Session {
         }
         // No listener is called for an event BC does not raise in the run, so it refuses nothing.
         let none = |e: &RunEvent| e.platform == SETUP.platform && !Self::sets_up_printers(run, schema);
-        let served: Vec<&RunEvent> = LATER.iter().filter(|e| none(e) || self.serves(e, run, schema)).collect();
+        let served: Vec<&RunEvent> = LATER
+            .iter()
+            .filter(|e| none(e) || self.serves(e, run, schema))
+            .collect();
         if served.is_empty() || !self.printer_events_measured(run, schema)? {
             return Ok(Vec::new());
         }
