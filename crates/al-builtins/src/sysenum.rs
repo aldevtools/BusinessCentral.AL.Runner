@@ -288,10 +288,22 @@ fn field_class_list() -> &'static std::sync::Arc<[String]> {
     shared_list(&LIST, "fieldclass")
 }
 
-/// Whether `members` is the `FieldClass` option (also the members of the Field table's Class column).
-pub fn is_field_class(members: &[String]) -> bool {
-    let known = members_static("fieldclass");
-    members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b)
+/// Whether `code` of a `Format` string raises the invalid-format error on a value declared FieldClass, told by identity
+/// ([`field_class_members`]): an Option with the same members, and the Field table's Class column, are not. `<Text>` is
+/// pinned (format-evaluate/SoEvaluateSystemOptions.al:3793 FormatOfVariable_Default `default text error`); the other
+/// codes are assumption `format-field-class-element`. Any other code is not measured on it.
+pub fn field_class_rejects(members: &std::sync::Arc<[String]>, code: &str) -> bool {
+    if !std::sync::Arc::ptr_eq(members, field_class_list()) {
+        return false;
+    }
+    if code == "Text" {
+        return true;
+    }
+    let element = matches!(code.split(',').next(), Some("Text" | "Number")) || matches!(code, "Integer" | "Sign" | "Decimals");
+    if element {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatFieldClassElement);
+    }
+    element
 }
 
 /// Whether `members` is the `PageBackgroundTaskErrorLevel` option.

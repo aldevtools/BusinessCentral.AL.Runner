@@ -330,9 +330,10 @@ fn format_pieces(
     {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
-    // `<Text>` on a FieldClass value is the invalid-format error (format-evaluate/SoEvaluateSystemOptions.al:3793
-    // FormatOfVariable_Default `default text error`). Other codes on it, and `<Text>` on other options, are not pinned.
-    if matches!(v, Value::Option(_, m) if crate::sysenum::is_field_class(m)) && template == "<Text>" {
+    // The element codes a FieldClass value does not take (`sysenum::field_class_rejects`).
+    if let Value::Option(_, m) = v
+        && pieces.iter().any(|(c, t)| *c && crate::sysenum::field_class_rejects(m, t))
+    {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
     // A filler after the `<Text,N>` on a Text stays with `text_template` (corpus:"LT AX Filler Builder AutoFmt"/FillerChar_Text, corpus:"LT AX Filler Builder AutoFmt"/FillerChar_DirectFormatCalls).
