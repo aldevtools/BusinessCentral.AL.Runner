@@ -58,7 +58,8 @@ enum Fate {
 }
 
 /// The class of a method that finds no row: Get, FindFirst, FindSet, FindLast, Modify, Delete and Rename (cells *_A, *_AFF,
-/// *_AFS, *_AFL, *_AMod, *_ADel, *_ARen); every other class is its error's code.
+/// *_AFS, *_AFL, *_AMod, *_ADel, *_ARen), a find on an empty table included (local BC run for runner PR 10778, cells
+/// Find_*, SetE_* and LastE_* by route and opener); every other class is its error's code.
 const NO_ROW: &str = "NoRow";
 
 /// The classes of a failed TableRelation check, by the code it raises; measured at a TestPage open and a create action only.
@@ -99,7 +100,7 @@ fn error_class(e: &AlError) -> &str {
     // the key (local BC run for runner PR 10778, cells Alt_*, Where_* and Cover_*); another relation shape, also several
     // where() or an if(), has no class.
     match (e.code.as_str(), e.raised_by.relation) {
-        ("DB:RecordNotFound" | "DB:NothingInsideFilter", None) => NO_ROW,
+        ("DB:RecordNotFound" | "DB:NothingInsideFilter" | "DB:TableIsEmpty", None) => NO_ROW,
         ("DB:NothingInsideFilter", Some(RelationShape::ByFieldOutsideKey)) => RELATION_BY_FILTER,
         ("DB:RecordNotFound", Some(RelationShape::OverWholeKey)) => RELATION_OVER_KEY,
         ("DB:RecordNotFound" | "DB:NothingInsideFilter", Some(_)) => "",
@@ -155,7 +156,7 @@ fn is_on_run(object: &al_ir::Object, routine: &ir::Routine) -> bool {
 }
 
 /// The triggers a held error was measured to leave, besides a codeunit's OnRun, when they open the dialog with `Page.Run`
-/// and a PageHandler answers (local BC run for runner PR 10778, cells Err_* and Find_*): `MEASURED_OPENERS`, a page's
+/// and a PageHandler answers (local BC run for runner PR 10778, cells Err_*, Get_*, Filt_* and Find_*): `MEASURED_OPENERS`, a page's
 /// OnValidate with or without a source table, a report's OnPreReport and a table's OnInsert.
 fn holds_through(object: &al_ir::Object, routine: &ir::Routine) -> bool {
     let named = |n: &str| routine.name.eq_ignore_ascii_case(n);

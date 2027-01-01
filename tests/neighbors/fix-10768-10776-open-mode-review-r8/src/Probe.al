@@ -105,6 +105,17 @@ codeunit 50101 "POM State"
                 Error('boom');
             'Find':
                 Aux.FindFirst();
+            'Get':
+                Aux.Get('MISSING');
+            'SetE':
+                Aux.FindSet();
+            'LastE':
+                Aux.FindLast();
+            'Filt':
+                begin
+                    Aux.SetRange("No.", 'NONE');
+                    Aux.FindFirst();
+                end;
             'Alt':
                 Rec.Validate(ByAlt, 'NOPE');
             'Where':
@@ -168,6 +179,7 @@ page 50101 "POM Launch"
         {
             action(Cr) { ApplicationArea = All; RunObject = page "POM Dlg"; RunPageMode = Create; }
             action(CrList) { ApplicationArea = All; RunObject = page "POM Dlg List"; RunPageMode = Create; }
+            action(Ed) { ApplicationArea = All; RunObject = page "POM Dlg"; RunPageMode = Edit; }
         }
     }
     var
@@ -332,6 +344,10 @@ codeunit 50100 "POM Dlg Tests"
         H.Insert();
         T."No." := 'OFF';
         T.Insert();
+        if Cls = 'Filt' then begin
+            Aux."No." := 'THERE';
+            Aux.Insert();
+        end;
         Commit();
         ClearLastError();
         State.Init(Cls);
@@ -762,6 +778,76 @@ codeunit 50100 "POM Dlg Tests"
         H.OpenEdit();
         Finish();
     end;
+
+    // A method that finds no row from each opener: Get of a missing row, FindFirst with a filter on a table with a row.
+    [Test] [HandlerFunctions('HP')] procedure Get_Action() var H: TestPage "POM Host"; begin Start('Get'); H.OpenEdit(); H.Plain.Invoke(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Action() var H: TestPage "POM Host"; begin Start('Filt'); H.OpenEdit(); H.Plain.Invoke(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Validate() var H: TestPage "POM Host Val"; begin Start('Get'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Validate() var H: TestPage "POM Host Val"; begin Start('Filt'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Err_Val0() var H: TestPage "POM Host Val0"; begin Start('Err'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Val0() var H: TestPage "POM Host Val0"; begin Start('Get'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Val0() var H: TestPage "POM Host Val0"; begin Start('Filt'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Find_Val0() var H: TestPage "POM Host Val0"; begin Start('Find'); H.OpenEdit(); H.Val.SetValue(1); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Report() begin Start('Get'); Report.Run(Report::"POM Rep", false); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Report() begin Start('Filt'); Report.Run(Report::"POM Rep", false); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Table() var Tr: Record "POM Trig"; begin Start('Get'); Tr."No." := 'A'; Tr.Insert(true); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Table() var Tr: Record "POM Trig"; begin Start('Filt'); Tr."No." := 'A'; Tr.Insert(true); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_OnOpen() var H: TestPage "POM Host Open"; begin Start('Get'); H.OpenEdit(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_OnOpen() var H: TestPage "POM Host Open"; begin Start('Filt'); H.OpenEdit(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Drill() var H: TestPage "POM Host"; begin Start('Get'); H.OpenEdit(); H.Drill.Drilldown(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Drill() var H: TestPage "POM Host"; begin Start('Filt'); H.OpenEdit(); H.Drill.Drilldown(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Lookup() var H: TestPage "POM Host"; begin Start('Get'); H.OpenEdit(); H.Look.Lookup(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Lookup() var H: TestPage "POM Host"; begin Start('Filt'); H.OpenEdit(); H.Look.Lookup(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Assist() var H: TestPage "POM Host"; begin Start('Get'); H.OpenEdit(); H.Assist.AssistEdit(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_Assist() var H: TestPage "POM Host"; begin Start('Filt'); H.OpenEdit(); H.Assist.AssistEdit(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_AfterGet() var H: TestPage "POM Host Rec"; begin Start('Get'); H.OpenEdit(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Filt_AfterGet() var H: TestPage "POM Host Rec"; begin Start('Filt'); H.OpenEdit(); Finish(); end;
+
+    // A find on an empty table by route of the open.
+    [Test] procedure Find_Open() begin Start('Find'); OpenOne(); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Find_Create() begin Start('Find'); Create(false); Finish(); end;
+    [Test] [HandlerFunctions('HML')] procedure Find_CreateList() begin Start('Find'); Create(true); Finish(); end;
+    [Test] procedure SetE_Open() begin Start('SetE'); OpenOne(); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure SetE_Create() begin Start('SetE'); Create(false); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure SetE_Action() var H: TestPage "POM Host"; begin Start('SetE'); H.OpenEdit(); H.Plain.Invoke(); Finish(); end;
+    [Test] procedure LastE_Open() begin Start('LastE'); OpenOne(); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure LastE_Create() begin Start('LastE'); Create(false); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure LastE_Action() var H: TestPage "POM Host"; begin Start('LastE'); H.OpenEdit(); H.Plain.Invoke(); Finish(); end;
+    [Test] procedure Get_Open() begin Start('Get'); OpenOne(); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Get_Create() begin Start('Get'); Create(false); Finish(); end;
+    [Test] [HandlerFunctions('HML')] procedure Get_CreateList() begin Start('Get'); Create(true); Finish(); end;
+    [Test] procedure Get_Trap() var P: TestPage "POM Dlg"; begin Start('Get'); P.Trap(); Page.Run(Page::"POM Dlg"); State.S('after', 'Ran'); State.S('name', P.NameF.Value()); P.Close(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Get_Run() begin Start('Get'); Page.Run(Page::"POM Dlg"); State.S('after', 'Ran'); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Get_Modal() begin Start('Get'); Page.RunModal(Page::"POM Dlg"); State.S('after', 'Ran'); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Get_Edit() var L: TestPage "POM Launch"; begin Start('Get'); L.OpenEdit(); L.Ed.Invoke(); Finish(); end;
+    [Test] procedure Find_Trap() var P: TestPage "POM Dlg"; begin Start('Find'); P.Trap(); Page.Run(Page::"POM Dlg"); State.S('after', 'Ran'); State.S('name', P.NameF.Value()); P.Close(); Finish(); end;
+    [Test] [HandlerFunctions('HP')] procedure Find_Run() begin Start('Find'); Page.Run(Page::"POM Dlg"); State.S('after', 'Ran'); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Find_Modal() begin Start('Find'); Page.RunModal(Page::"POM Dlg"); State.S('after', 'Ran'); Finish(); end;
+    [Test] [HandlerFunctions('HM')] procedure Find_Edit() var L: TestPage "POM Launch"; begin Start('Find'); L.OpenEdit(); L.Ed.Invoke(); Finish(); end;
+}
+page 50108 "POM Host Val0"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field(Val; X)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                var
+                    State: Codeunit "POM State";
+                begin
+                    Page.Run(Page::"POM Dlg");
+                    State.S('after', 'Ran');
+                end;
+            }
+        }
+    }
+    var
+        X: Integer;
 }
 codeunit 50102 "POM Xml Tests"
 {
