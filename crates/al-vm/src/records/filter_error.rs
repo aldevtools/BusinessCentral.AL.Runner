@@ -129,6 +129,7 @@ impl Session {
     /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), a text with `(` on an Enum or Option field
     /// (`filter_member_text::member_text_error`; Record.SetFilter without placeholder arguments only), and a lone range
     /// (`lone_range_filter.rs`; `args` there) on `rec`. `from`: the call is Record.SetFilter, it is FieldRef.SetFilter.
+    /// A login's SetFilter is noted here: the text can name an enum value (`login_routines.rs`).
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
@@ -139,6 +140,7 @@ impl Session {
         args: &[Value],
     ) -> Result<(), Signal> {
         use al_builtins::filter::{FILTER_SYNTAX, set_filter_text_error};
+        self.note_login_field(t, pos);
         let (record, fieldref) = from;
         let ty = &t.fields[pos].ty;
         let english = self.global_language() == 1033;

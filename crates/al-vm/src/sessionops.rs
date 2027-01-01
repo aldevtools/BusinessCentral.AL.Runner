@@ -636,6 +636,7 @@ impl Session {
         self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
+        self.note_login_storage_read(&slot, method);
         let changes = matches!(method, "Set" | "SetEncrypted" | "Delete");
         self.use_kept_state(al_data::memory::KeptState::IsolatedStorage, changes);
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
@@ -722,8 +723,9 @@ impl Session {
                 self.tx.write_counts.note_unmeasured();
                 self.isolated_set_in_test.insert(slot.clone());
                 self.isolated_written_in_codeunit.insert(slot.clone());
-                self.isolated_storage
-                    .insert(slot, (value, method == "SetEncrypted", secret));
+                let stored = (value, method == "SetEncrypted", secret);
+                self.note_login_storage_write(&slot, Some(&stored));
+                self.isolated_storage.insert(slot, stored);
                 Ok(Value::Boolean(true))
             }
             "Contains" => {
@@ -759,6 +761,7 @@ impl Session {
                     }
                     return Err(self.bg_read_only_error(2000000107, "Isolated Storage", self.calling_app(), "Delete"));
                 }
+                self.note_login_storage_write(&slot, None);
                 match self.isolated_storage.remove(&slot) {
                     Some(_) => {
                         // A Delete opens the write transaction (corpus:"LT CN Iso WriteTx"/IsoSet_OpensWriteTransaction).
