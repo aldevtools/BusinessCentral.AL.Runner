@@ -345,7 +345,7 @@ codeunit 54781 "N12785 Saved By Code"
     [Test] procedure C_Ext_B_NBF() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.P_NBF.SetValue('X1'); Cl(P); end;
     [Test] procedure C_Ext_H_NAS() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.H_NAS.SetValue('S1'); Cl(P); end;
     [Test] procedure C_Ext_H_OBT() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.H_OBT.SetValue('S1'); Cl(P); end;
-    [Test] procedure C_Ext_Var() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.PageVar.SetValue('X1'); Cl(P); end;
+    [Test] procedure C_Ext_Var() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.PageVarExt.SetValue('X1'); Cl(P); end;
 
     [Test] procedure T_Plain() var P: TestPage "N12785 CPlain"; begin Start(false); P.Trap(); Page.Run(Page::"N12785 CPlain", Temp); P.Ship.SetValue('S1'); Log.Doc('sv'); P.HostAct.Invoke(); P.Close(); Done(); end;
     [Test] procedure T_TPlain() var P: TestPage "N12785 CTPlain"; begin Start(false); P.Trap(); Page.Run(Page::"N12785 CTPlain", Temp); P.Ship.SetValue('S1'); Log.Doc('sv'); P.HostAct.Invoke(); P.Close(); Done(); end;
