@@ -29,7 +29,7 @@ pub(crate) fn set_up(lowered: &Lowered, session: &mut Session) {
     };
     let before = al_builtins::assumptions::take_hit_bits();
     let instance = session.codeunit_instance(object);
-    let called = session.make_login_areas(|s| s.call(object, routine, instance, Vec::new()));
+    let called = session.call(object, routine, instance, Vec::new());
     // Only a reader of the areas relies on what this code relied on.
     let marks = al_builtins::assumptions::take_hit_bits();
     al_builtins::assumptions::add_hit_bits(before);

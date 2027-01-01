@@ -117,8 +117,6 @@ pub struct StartedOpen {
     /// The test session, or a session it started, got a value of which BC is known to answer another one
     /// (`Session::known_wrong_read`). Kept to the end of the test session and handed on by `Baseline::wrong_read`.
     pub(crate) wrong_read: std::cell::Cell<Option<&'static str>>,
-    /// The login's own step that makes the list of application areas runs (`Session::make_login_areas`).
-    pub(crate) making_areas: bool,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,

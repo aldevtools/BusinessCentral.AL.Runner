@@ -48,19 +48,6 @@ fn an_empty_text_the_code_set_is_no_wrong_read() {
     }
 }
 
-/// The login code that makes the list reads the areas before it sets them. After it, a session without a list reads a known
-/// wrong value again.
-#[test]
-fn the_empty_text_the_login_step_reads_is_no_wrong_read() {
-    let engine = engine();
-    let mut s = session(&engine, true);
-    s.in_test_codeunit = true;
-    s.make_login_areas(|s| s.application_area(None)).unwrap();
-    assert!(s.started_open.wrong_read.get().is_none());
-    s.application_area(None).unwrap();
-    assert!(s.started_open.wrong_read.get().is_some());
-}
-
 #[test]
 fn without_a_login_every_test_starts_with_no_area() {
     let engine = engine();
