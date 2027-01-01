@@ -3458,6 +3458,12 @@ impl Session {
                     None => n.to_string(),
                 }
             }
+            // An enum value of a column of the report itself whose source is no field of its own data item is written as
+            // its member name, the ordinal where no member has it (measured on a local BC, issue 12813; NOT YET an assumption
+            // entry or a corpus pin: add one before this is pushed).
+            Value::Enum(id, n) if own && c.writes_member_name => {
+                Dataset::escape_caption(self.report.dataset.as_ref(), &self.enum_member_name(*id, *n))?
+            }
             Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
                 let shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
                 Dataset::escape_caption(self.report.dataset.as_ref(), &shown)?
