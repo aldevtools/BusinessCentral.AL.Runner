@@ -44,7 +44,7 @@
 
 use crate::install::{CompanyOpenWrites, NotOpened};
 use crate::login_replay::{LinesDigest, store_table_digests};
-use al_builtins::assumptions::HitBits;
+use al_builtins::assumptions::{Assumption, HitBits};
 use al_sema::lower::Lowered;
 use al_vm::{AutoIncrementCounters, Baseline, COUNTS_LOGINS, Engine, LeftStamp, Session, TextsRead, TimeAt};
 use std::collections::BTreeMap;
@@ -308,7 +308,11 @@ impl Before {
             }
         }
         session.login_storage_is_settled();
-        Ok(others.hits)
+        // The replay logged in at the places of the run's install order, which is one of several BC may take.
+        Ok(match crate::install_orders::has_independent_partner_apps(lowered) {
+            true => others.hits.with(Assumption::PartnerLoginIsolatedStorage),
+            false => others.hits,
+        })
     }
 }
 

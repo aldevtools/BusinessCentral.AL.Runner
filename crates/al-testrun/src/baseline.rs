@@ -402,6 +402,10 @@ pub(crate) fn run_with_points(
     // The company is built on the server kind its recipe names; the apps under test install, and the tests run, on the
     // run's own.
     if let Some(e) = company.and_then(|c| c.environment) {
+        // The logins of a replay have the run's kind only: it does not stand for a company built on another.
+        if at_point.is_some() && e != run_environment {
+            return None;
+        }
         session.set_environment(e);
     }
     // The apps under test install after the company exists: while the dependency apps install, Company-Initialize and the

@@ -42,6 +42,19 @@ pub(crate) fn of_tested_or_partner_app(lowered: &Lowered, object: usize) -> bool
     !lowered.dependency[object] || is_partner(lowered, lowered.program.objects[object].app)
 }
 
+/// Whether two partner apps have no dependency path between them: BC keeps no order for their installs (ADR-082), so the
+/// run's order is one of several.
+pub(crate) fn has_independent_partner_apps(lowered: &Lowered) -> bool {
+    let view = InstallView::new(lowered, Default::default());
+    let partner: Vec<u32> = (0..lowered.program.apps.len() as u32)
+        .filter(|&a| is_partner(lowered, a))
+        .collect();
+    partner
+        .iter()
+        .enumerate()
+        .any(|(i, &a)| partner[i + 1..].iter().any(|&b| !view.needs(a, b) && !view.needs(b, a)))
+}
+
 /// Splits `group` into (Microsoft's side, partner side). An app is on the partner side when its publisher is known and not
 /// Microsoft and no Microsoft app of `group` depends on it (a dependency of a Microsoft app installs before it).
 pub(crate) fn split_microsoft(
