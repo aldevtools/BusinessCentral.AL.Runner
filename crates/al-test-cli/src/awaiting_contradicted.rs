@@ -32,7 +32,7 @@ pub const HEADER: &str = "# contradicted (ADR-081 amendment 2, point 3): landed 
 /// One oracle case of a test app (`suite`, empty for the main app) on one BC major.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Case {
-    pub major: u32,
+    pub major: u16,
     pub suite: String,
     pub codeunit: u32,
     pub test: String,
@@ -220,7 +220,7 @@ mod tests {
         v.iter().map(|s| s.to_string()).collect()
     }
 
-    fn case(major: u32, suite: &str, test: &str) -> Case {
+    fn case(major: u16, suite: &str, test: &str) -> Case {
         Case {
             major,
             suite: suite.to_string(),

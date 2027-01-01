@@ -122,7 +122,7 @@ fn only_a_new_pin_records_a_contradicted_assumption() {
     std::fs::write(&file, &same_pin).unwrap();
     let (code, out) = awaiting(&fx, &["--update-awaiting-pending"], &file);
     assert_ne!(code, 0, "{out}");
-    assert!(out.contains("no contradicted assumption may be added"), "{out}");
+    assert!(out.contains("no contradicted assumption or case may be added"), "{out}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), same_pin);
     std::fs::write(&file, "corpus 0000000\n").unwrap();
     awaiting(&fx, &["--update-awaiting-pending"], &file);

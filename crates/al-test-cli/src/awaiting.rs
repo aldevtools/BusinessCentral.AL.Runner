@@ -313,7 +313,7 @@ pub fn keys(pin: &Pin, w: &Awaiting) -> Result<Vec<Landed>, String> {
 pub struct AwaitedCase {
     /// The BC version whose oracle has the case, and its major.
     pub bc_version: String,
-    pub major: u32,
+    pub major: u16,
     /// The suite whose oracle has the case; empty for the main app.
     pub suite: String,
     pub codeunit: u32,
