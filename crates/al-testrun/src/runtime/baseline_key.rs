@@ -187,6 +187,9 @@ pub(super) fn baseline_key(
     };
     // `--tdd` lowers a call of a procedure that does not exist to a stub, in install code as in tests (ADR-051).
     key.text("tdd", if opts.tdd { "yes" } else { "no" });
+    // Install code that reads a table of "My Company" gets another answer on a W1 database (ADR-046 amendment 13). The
+    // same packages can come from the artifact or from a folder, so no other part of the key tells the two apart.
+    key.text("w1_database", if opts.w1_database { "yes" } else { "no" });
     // A lookup by id of an object no loaded app declares is refused when a skipped app may declare it, and raises
     // the missing-object error otherwise (`al_vm::Engine::skipped_apps`): install code that makes one depends on it.
     key.text("skipped_dependencies", &opts.skipped_dependencies.join("\n"));

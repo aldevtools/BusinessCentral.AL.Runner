@@ -544,7 +544,7 @@ impl Session {
     /// That row is the first of the opening view. From a later one BC runs the row triggers in another order (corpus PR
     /// 3099, "LT ORF Tests": `SheetOpen03_Next`; al-runner issue 12563).
     fn opened_on_first_row(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
-        let mut view = self.page_rec(st).borrow().clone();
+        let mut view = self.page_rec(st).borrow().working_copy();
         view.filters = start.filters.clone().into();
         let first = self.view_rows(&Rc::new(RefCell::new(view)), 1)?;
         let table = self.table(&self.page_rec(st))?;
@@ -607,7 +607,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let mut table = self.page_rec(st).borrow().clone();
+        let mut table = self.page_rec(st).borrow().working_copy();
         table.filters = Vec::new().into();
         Ok(self.view_rows(&Rc::new(RefCell::new(table)), 1)?.is_empty())
     }

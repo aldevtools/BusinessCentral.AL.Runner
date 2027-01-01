@@ -26,3 +26,5 @@ NB OC Tests::Dep_Table_In_Codeunit	REFUSED NB OC Dep Row in company NB Other Co	
 NB OC Tests::Dep_Table_In_Codeunit	REFUSED NB OC Dep Row in company NB Other Co	29
 NB OC Tests::Dep_Table_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session in another company whose company open is not served	28
 NB OC Tests::Dep_Table_In_Subscriber	REFUSED StartSession under Disabled test isolation: a session in another company whose company open is not served	29
+NB OC Tests::Delete_Test_Company_Row	REFUSED Delete of the session company's row in the Company table	28
+NB OC Tests::Delete_Test_Company_Row	REFUSED Delete of the session company's row in the Company table	29

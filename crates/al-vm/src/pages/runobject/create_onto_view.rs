@@ -41,7 +41,7 @@ impl Session {
         if st.borrow().unpinned_state.as_deref() != Some(OUTSIDE_VIEW_OF_CREATE) {
             return Ok(());
         }
-        let mut row = self.page_rec(st).borrow().clone();
+        let mut row = self.page_rec(st).borrow().working_copy();
         row.filters.clear();
         self.ret_used = true;
         let found = self.record_op(

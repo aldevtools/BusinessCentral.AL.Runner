@@ -22,7 +22,7 @@ impl Session {
         before: &[FieldFilter],
         view: &ClientView,
     ) -> Result<Option<Reads>, Signal> {
-        let mut left = self.page_rec(st).borrow().clone();
+        let mut left = self.page_rec(st).borrow().working_copy();
         left.filters = before.to_vec().into();
         let left = Rc::new(RefCell::new(left));
         // A view that was left empty held no row to count from. No cell then for more than one load from the row on; up to
@@ -46,7 +46,7 @@ impl Session {
         let Some(last) = last else {
             return Ok(st.borrow().window.end_was_shown());
         };
-        let probe = Rc::new(RefCell::new(left.borrow().clone()));
+        let probe = Rc::new(RefCell::new(left.borrow().working_copy()));
         probe.borrow_mut().fields = last.into();
         Ok(self.rows_from(&probe, 1, 2)?.len() == 1)
     }

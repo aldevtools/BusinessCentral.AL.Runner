@@ -108,7 +108,17 @@ codeunit 50104 "NB OC Ran"
                 Ok := StartSession(Id, Codeunit::"NB OC Nothing");
             'NESTHOME':
                 Ok := StartSession(Id, Codeunit::"NB OC Nothing", 'CRONUS International Ltd.');
+            'DELHOME':
+                DeleteTestCompany();
         end;
+    end;
+
+    local procedure DeleteTestCompany()
+    var
+        Company: Record Company;
+    begin
+        Company.Get('CRONUS International Ltd.');
+        Company.Delete();
     end;
 }
 
@@ -348,6 +358,15 @@ codeunit 50100 "NB OC Tests"
         Id: Integer;
     begin
         Prepare('NEST');
+        if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
+    end;
+
+    [Test]
+    procedure Delete_Test_Company_Row()
+    var
+        Id: Integer;
+    begin
+        Prepare('DELHOME');
         if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
     end;
 
