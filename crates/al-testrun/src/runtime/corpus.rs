@@ -6,6 +6,7 @@
 use super::carry_after::After;
 use super::narrowing::{Met, Narrowing};
 use super::onrun_held::Earlier;
+use super::single_lane::Lane;
 use super::*;
 use crate::events::Phase;
 
@@ -1597,7 +1598,7 @@ impl CorpusRuntime {
             // and the lane's analysis to do. By default the walk takes the carry chain only, each member with fresh single
             // instances.
             #[rustfmt::skip]
-            let carried = { let lane = super::single_lane::Lane { lowered, units: &units, place: &place, suites: opts.test_suites.as_deref() }; let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None, lane: (!opts.strict_order).then_some((&lane, &refused_disabled)) }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
+            let carried = { let lane = Lane::new(lowered, &units, &place, opts.test_suites.as_deref()); let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None, lane: (!opts.strict_order).then_some((&lane, &refused_disabled)) }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
             // The other codeunits run as before; one that comes after a Disabled codeunit notes whether it reads a table that
             // codeunit left rows in, and then runs again below, from what it left.
             note_leaks(&mut units, &carried, &sees);
@@ -1626,12 +1627,7 @@ impl CorpusRuntime {
                     |b: Option<&al_vm::Baseline>, k: usize| run_unit(&engine, lowered, b, &units[rest[k]], None, limit);
                 super::threads::run_parallel(memory.pool(), rest.len(), baseline.as_ref(), &own, &run)
             };
-            let lane = super::single_lane::Lane {
-                lowered,
-                units: &units,
-                place: &place,
-                suites: opts.test_suites.as_deref(),
-            };
+            let lane = Lane::new(lowered, &units, &place, opts.test_suites.as_deref());
             for (k, mut r) in rest.into_iter().zip(results) {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
                 let after = (at.map(|i| &carried[i]))
