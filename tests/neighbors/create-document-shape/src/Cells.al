@@ -235,9 +235,8 @@ codeunit 54791 "N12785 Cells"
 
     var
         Log: Codeunit "N12785 Cell Log";
-        L: TestPage "N12785 Cell Launch";
 
-    local procedure Seed(Outcome: Text; BlankRow: Boolean)
+    local procedure Seed(var L: TestPage "N12785 Cell Launch"; Outcome: Text; BlankRow: Boolean)
     var
         Host: Record "N12785 Cell Host";
         Doc: Record "N12785 Cell MDoc";
@@ -265,8 +264,9 @@ codeunit 54791 "N12785 Cells"
     local procedure Filtered(Outcome: Text; OnMemo: Boolean; Expected: Text)
     var
         P: TestPage "N12785 Cell VCard";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed(Outcome, false);
+        Seed(L, Outcome, false);
         P.Trap();
         L.VCard.Invoke();
         if OnMemo then begin
@@ -291,8 +291,9 @@ codeunit 54791 "N12785 Cells"
     procedure Validate_FilterToBlankOnMemo()
     var
         P: TestPage "N12785 Cell VCard";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed('FM', false);
+        Seed(L, 'FM', false);
         P.Trap();
         L.VCard.Invoke();
         P.Memo.SetValue('M1');
@@ -303,8 +304,9 @@ codeunit 54791 "N12785 Cells"
     local procedure FilterGone(Outcome: Text)
     var
         P: TestPage "N12785 Cell VCard";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed(Outcome, false);
+        Seed(L, Outcome, false);
         P.Trap();
         L.VCard.Invoke();
         P.Sell.SetValue('Z9');
@@ -328,8 +330,9 @@ codeunit 54791 "N12785 Cells"
     procedure EmptyPartTrigger_Read()
     var
         P: TestPage "N12785 Cell TrigDoc";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed('', true);
+        Seed(L, '', true);
         P.Trap();
         L.TrigDoc.Invoke();
         Log.Add(P.Ship.Value);
@@ -341,8 +344,9 @@ codeunit 54791 "N12785 Cells"
     procedure EmptyPartTrigger_SetThenAction()
     var
         P: TestPage "N12785 Cell TrigDoc";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed('', true);
+        Seed(L, '', true);
         P.Trap();
         L.TrigDoc.Invoke();
         P.Ship.SetValue('S1');
@@ -354,9 +358,10 @@ codeunit 54791 "N12785 Cells"
     local procedure Plain(Steps: Text; BlankRow: Boolean)
     var
         P: TestPage "N12785 Cell Doc";
+        L: TestPage "N12785 Cell Launch";
         I: Integer;
     begin
-        Seed('', BlankRow);
+        Seed(L, '', BlankRow);
         P.Trap();
         L.PlainDoc.Invoke();
         for I := 1 to StrLen(Steps) do
@@ -415,8 +420,9 @@ codeunit 54791 "N12785 Cells"
     procedure List_GoToKey()
     var
         P: TestPage "N12785 Cell List";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed('', true);
+        Seed(L, '', true);
         P.Trap();
         L.DocList.Invoke();
         Log.Add(Format(P.GoToKey('D1')));
@@ -428,8 +434,9 @@ codeunit 54791 "N12785 Cells"
     var
         Doc: Record "N12785 Cell MDoc";
         P: TestPage "N12785 Cell List";
+        L: TestPage "N12785 Cell Launch";
     begin
-        Seed('', true);
+        Seed(L, '', true);
         Doc.Get('D1');
         P.Trap();
         L.DocList.Invoke();
