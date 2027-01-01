@@ -34,6 +34,12 @@ impl Session {
         host_refreshed: bool,
         before: &[PartWithoutRow],
     ) -> Result<(), Signal> {
+        // A part that was asked to `Update` is no longer one that showed no row since the open.
+        for &(asked, _) in part_updates {
+            if let Some(part) = Self::shown_part(host, asked) {
+                part.borrow_mut().provider_empty_since_open = false;
+            }
+        }
         // One `Update` of one part, with and without the save; more asks are not measured.
         if part_updates.is_empty() && !host_refreshed {
             return self.show_row_inserted_without_update(host, control, before);
@@ -195,6 +201,7 @@ impl Session {
             // An insert: the view had no row and no filter as the trigger began.
             let inserted = Self::found(before, part_control).is_some_and(|b| b.rows == 0 && !b.filtered);
             if !inserted
+                || !self.page_rec(&part).borrow().filters.is_empty()
                 || !self.card_host(host)
                 || Self::shown_part(host, part_control).is_none()
                 || !self.page_rec(&part).borrow().temporary
@@ -219,7 +226,11 @@ impl Session {
             if part.borrow().cursor != Cursor::Row {
                 continue;
             }
-            part.borrow_mut().provider_loaded_no_row = false;
+            {
+                let mut p = part.borrow_mut();
+                p.provider_loaded_no_row = false;
+                p.provider_empty_since_open = false;
+            }
             self.find_first_after_no_row(host, part_control, at_open);
             let synced = self.sync_dependents(&part);
             for (_, linked) in self.shown_and_hidden_parts(host) {
