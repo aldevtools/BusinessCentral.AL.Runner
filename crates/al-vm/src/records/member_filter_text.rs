@@ -164,24 +164,25 @@ impl Session {
         self.filter_value_with(v, form)
     }
 
-    /// The filter SetFilter takes for `text`, which the parser reads as `parsed`, on an Enum or Option field; every other field
-    /// and call keeps `parsed`. `from`: the call is Record.SetFilter from AL, it is FieldRef.SetFilter without placeholder
-    /// arguments; `arguments`: it has placeholder arguments.
+    /// The filter SetFilter takes for `text` on an Enum or Option field: what `option_caption_parse` reads with `parse`, which
+    /// every other field and call keeps. `from`: the call is Record.SetFilter from AL, it is FieldRef.SetFilter without
+    /// placeholder arguments; `args`: the call's arguments, placeholder arguments from the third on.
     ///
     /// Where the parser reads no member, the members `text` names as a filter text writes them: in Record.SetFilter without
     /// placeholder arguments, and for one caption without an operator, a quote or a wildcard also in the other calls. A caption
     /// that is a number comes before the ordinal on an Option field with an OptionCaption (cells of issue 12212).
     pub(crate) fn set_member_or(
         &self,
-        parsed: Result<FilterExpr, String>,
+        shape: Option<&super::measured_setfilter::MeasuredSetFilter>,
         from: (bool, bool),
-        arguments: bool,
-        t: &TableDef,
-        pos: usize,
+        args: &[Value],
+        (t, pos): (&TableDef, usize),
         text: &str,
+        parse: &dyn Fn(&str) -> Result<FilterExpr, String>,
     ) -> Result<FilterExpr, String> {
         let (record, fieldref) = from;
-        let record_alone = record && !arguments;
+        let record_alone = record && args.len() <= 2;
+        let parsed = self.option_caption_parse(shape, fieldref, t, pos, text, parse);
         // A caption in quotes is the caption (cells of issue 12212).
         let written = one_quoted(text).map_or_else(|| text.to_string(), written_member_text);
         let asked = match &parsed {

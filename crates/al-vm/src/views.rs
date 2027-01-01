@@ -742,9 +742,7 @@ impl Session {
             let text = match in_force {
                 true => self.filter_text_in_force(t, &f, FilterForm::Read)?,
                 // A Find error quotes a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
-                false => {
-                    self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::Read)?
-                }
+                false => self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::Read)?,
             };
             let caption = match crate::filter_order::shown_row_version(t.fields[f.field].id) {
                 Some((name, _)) => name.to_string(),

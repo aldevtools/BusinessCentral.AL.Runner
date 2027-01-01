@@ -1327,10 +1327,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => {
-                            let parsed = self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse);
-                            self.set_member_or(parsed, (from_al, fieldref), args.len() > 2, &t, pos, &text)
-                        }
+                        None => self.set_member_or(shape.as_ref(), (from_al, fieldref), args, (&t, pos), &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
