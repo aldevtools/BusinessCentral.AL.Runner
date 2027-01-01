@@ -231,6 +231,7 @@ closed_check! {
     hidden_ask: untouched(hidden_ask),
     host_refill: untouched(host_refill),
     reread_at_changes: reread_at_changes.is_none(),
+    row_at_host_action: row_at_host_action.is_none(),
     open_read_asks: untouched(open_read_asks),
     calls_after_open: untouched(calls_after_open),
     fields_typed_over: fields_typed_over.is_none(),

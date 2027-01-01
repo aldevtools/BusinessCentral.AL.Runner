@@ -1227,6 +1227,10 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        // A part that stood below its first row at a host action reads from that row (`part_row_at_host_action.rs`).
+        if self.read_part_from_action_row(host, child)? {
+            return Ok(());
+        }
         // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());

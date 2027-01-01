@@ -1017,6 +1017,8 @@ pub struct PageState {
     /// When the part last read its rows after a host control's OnValidate: its store change counter, and whether it stood
     /// below the first row, and how many calls the test had made on the host.
     pub reread_at_changes: Option<(u64, bool, usize)>,
+    /// The row a part stands on while an action of its host runs, until the read after it (`part_row_at_host_action.rs`).
+    pub row_at_host_action: Option<crate::pages::part_row_at_host_action::RowAtHostAction>,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,
