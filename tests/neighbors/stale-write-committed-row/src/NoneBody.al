@@ -307,6 +307,22 @@ codeunit 50140 "SWN Body Disabled Tests"
     begin
         Steps.StaleRename(false);
     end;
+}
+
+codeunit 50143 "SWN Body Rename Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Boundary: Codeunit "SWN Boundary";
+        Steps: Codeunit "SWN Body Steps";
+
+    [Test]
+    procedure M00_Seed()
+    begin
+        Steps.Seed();
+    end;
 
     [Test]
     [TransactionModel(TransactionModel::None)]
