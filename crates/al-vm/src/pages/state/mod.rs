@@ -790,6 +790,14 @@ pub struct PageState {
     /// The view held rows when the test's last field or action call on the page showing its blank record ended (`blank_record.rs`
     /// `page_code_ran`). Private: read it with `blank_view_filled()`; every `set_no_row` clears it.
     blank_view_filled: bool,
+    /// The blank record came from a measured landing of a list-like page opened for edit, where GoToKey of the test answers No
+    /// (`blank_record_filters.rs` `test_go_to_key`); false for a blank record of another origin (the row is gone). Private: read
+    /// it with `blank_go_to_key_no()`; every `set_no_row` clears it.
+    blank_go_to_key_no: bool,
+    /// The values `land_filtered_record` gave a Rec that was blank before. `page_get_record` hands them back after the result
+    /// OK and reads a Rec that still holds them as main read the blank one after another close.
+    /// `set_no_row(Off)` clears it (every open, and a move to a row).
+    pub(in crate::pages) blank_filled_rec: Option<super::blank_record_filters::LandedValues>,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -1237,6 +1245,8 @@ pub struct PageState {
     /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
     /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
     pub link_validate_failed: bool,
+    /// A `field()` entry of the part's link passed no filter, the host having none on its FlowFilter (`Session::link_filters`).
+    pub link_flow_unfiltered: bool,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,
@@ -1369,6 +1379,14 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A Provider part was filled, and its first fill passed no row: a later fill that passes none is another shape
+    /// (`provider_update_reread.rs` `show_row_inserted_without_update`).
+    pub provider_filled: bool,
+    pub provider_empty_since_open: bool,
+    /// A Provider part whose read after its `CurrPage.Update` found no row (`provider_update_reread.rs`).
+    pub update_reread_no_row: bool,
+    /// A linked part that shows no row finds its first row with OnFindRecord(`-`) as it fills again.
+    pub find_first_after_no_row: bool,
     /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
     /// the link sets it again.
     pub link_names_no_row: bool,
@@ -1691,10 +1709,23 @@ impl PageState {
         self.blank_view_filled = filled;
     }
 
+    /// GoToKey of the test answers No on the blank record the page shows, also for a row stored since; not once the view held
+    /// rows when a field or action call of the test ended.
+    pub(in crate::pages) fn blank_go_to_key_no(&self) -> bool {
+        self.blank_go_to_key_no && self.no_row() == NoRow::Blank && !self.blank_view_filled
+    }
+
+    pub(in crate::pages) fn set_blank_go_to_key_no(&mut self, no: bool) {
+        self.blank_go_to_key_no = no;
+    }
+
     /// Sets the state; a blank or held record is the page showing no row, with no draft.
     pub(in crate::pages) fn set_no_row(&mut self, v: NoRow) {
         self.blank_view_filled = false;
-        if v != NoRow::Off {
+        self.blank_go_to_key_no = false;
+        if v == NoRow::Off {
+            self.blank_filled_rec = None;
+        } else {
             self.cursor = Cursor::None;
             self.draft = false;
         }

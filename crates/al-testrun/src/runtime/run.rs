@@ -262,6 +262,9 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
+    let before_login = super::login_settled::Before::of(steps.lowered, session, |session| {
+        others_key(steps, session, skipped_installs, scratch, after_refusal)
+    });
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
@@ -319,6 +322,15 @@ fn open_company(
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
+    let hits = hits
+        | aside(|| {
+            let login =
+                |data: &_, as_: &_| fresh_login(start, data, Some(as_), skipped_installs, scratch, after_refusal);
+            let replay = |at_point: &mut dyn FnMut(&mut Session)| {
+                (scratch.installs).replay((steps.engine, steps.lowered), scratch, at_point)
+            };
+            before_login.settle(steps.lowered, session, &scratch.installs.logins, &replay, login)
+        })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -329,9 +341,34 @@ fn open_company(
     Ok((wrote, hits))
 }
 
+/// What decides what the other logins leave on the data `session` holds before its login ([`fresh_login`]). `None`: not
+/// known, as single instances moved in, install code ran in the session itself, or a table is not a baseline's.
+fn others_key(
+    steps: &Steps,
+    session: &Session,
+    skipped_installs: &[al_vm::SkippedInstall],
+    scratch: &Scratch,
+    after_refusal: bool,
+) -> Option<super::login_settled::Key> {
+    if steps.moved_in || matches!(steps.installs, super::install_once::FromBaseline::NotInstalled) {
+        return None;
+    }
+    let watched = crate::login::watched(session, steps.isolation == TestIsolation::Disabled);
+    Some(super::login_settled::Key {
+        data: session.baseline_origin()?,
+        at: session.time_stands_at(),
+        made: super::install_once::Key::of(steps.engine, scratch),
+        own: steps.own_session,
+        isolation: (steps.isolation, scratch.hub),
+        login: crate::login::decide(steps.engine, steps.lowered, steps.object, watched, after_refusal),
+        skipped: skipped_installs.to_vec(),
+        after_refusal,
+        numbers_unmeasured: scratch.numbers_unmeasured.clone(),
+    })
+}
+
 /// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and
-/// a login of its own on the data it holds now ([`fresh_login`]). The marks of this thread and the thread-locals the
-/// session keeps in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+/// a login of its own on the data it holds now ([`fresh_login`]), [`aside`].
 fn against_fresh_login(
     start: &Start,
     session: &mut Session,
@@ -341,14 +378,22 @@ fn against_fresh_login(
     scratch: &Scratch,
     after_refusal: bool,
 ) -> held_login::AgainstFresh {
+    aside(|| {
+        let data = session.capture_baseline();
+        let fresh = fresh_login(start, &data, None, skipped_installs, scratch, after_refusal);
+        held_login::against_fresh(session, held, wrote, fresh)
+    })
+}
+
+/// Runs `work`, which runs other sessions on this thread. The marks of the thread and the thread-locals the session keeps
+/// in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+fn aside<T>(work: impl FnOnce() -> T) -> T {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
-    let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let against = held_login::against_fresh(session, held, wrote, fresh);
+    let done = work();
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();
-    against
+    done
 }
 
 /// A new session on `data`, the data a session that took the held login's session state from its image starts from,
@@ -359,13 +404,22 @@ fn against_fresh_login(
 fn fresh_login(
     start: &Start,
     data: &al_vm::Baseline,
+    login_as: Option<&super::login_settled::LoginAs>,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
     after_refusal: bool,
 ) -> Option<(Session, crate::install::CompanyOpenWrites)> {
     let steps = &start.steps;
-    let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
+    let (host, own) = (session_host(scratch), steps.own_session);
+    let (host, own) = match login_as {
+        Some(login_as) => (login_as.host(host), login_as.own(own)),
+        None => (host, own),
+    };
+    let mut fresh = session_on(steps.engine, host, own, Some(data), None);
     scratch.flags.apply(&mut fresh);
+    if let Some(login_as) = login_as {
+        login_as.begin(&mut fresh);
+    }
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
     started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;
@@ -483,6 +537,7 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     session.mark_install_end();
     session.in_test_codeunit = true;
     session.isolation_from_hub = scratch.hub && isolation != TestIsolation::Codeunit;
+    session.on_test_runner_hub = scratch.hub_leg;
     // StartSession starts a session under Disabled isolation, from the hub (corpus:"LT RQ Disabled A"/RQ_D03_StartSession, corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession) and from a runner
     // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;

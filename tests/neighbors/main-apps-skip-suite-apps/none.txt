@@ -1,1 +1,0 @@
-Test tooling only, no AL code sees it: which corpus folders the golden test, the coverage maps, the perf budget and the examples compile with the main apps. The corpus run keeps the same list. Covered by the Rust test the_app_of_a_suite_of_another_pass_is_not_published_with_the_main_app (al-test-cli).

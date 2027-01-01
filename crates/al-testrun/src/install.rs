@@ -668,6 +668,7 @@ pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
     order: MethodOrder,
+    at_point: &mut crate::install_orders::AtPoint,
 ) -> Vec<al_vm::SkippedInstall> {
     let engine = session.engine.clone();
     ensure_facts(&engine, lowered, order);
@@ -687,25 +688,21 @@ pub(crate) fn run_apps_under_test(
         company: &company,
         skipped: &mut skipped,
     };
-    for app in plans.iter().filter(|a| microsoft.contains(&(a.app as u32))) {
-        if app.company.is_empty() && app.database.is_empty() {
-            continue;
-        }
-        // One app at a time: the apps under test after it are not installed yet (`InstallView`).
-        view.apply(session, app.app as u32, &microsoft, &partner);
-        crate::install_orders::AppInstalls::install(&mut inst, session, app.app as u32);
-    }
-    let group = crate::install_orders::PartnerGroup {
-        view: &view,
-        group: partner.clone(),
-        held: BTreeSet::new(),
-        apps: plans
+    // One app at a time: the apps under test after it are not installed yet (`InstallView`).
+    for (group, held) in [(microsoft, partner.clone()), (partner, BTreeSet::new())] {
+        let apps = plans
             .iter()
-            .filter(|a| partner.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
+            .filter(|a| group.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
             .map(|a| a.app as u32)
-            .collect(),
-    };
-    crate::install_orders::install_partner_apps(session, &group, &mut inst);
+            .collect();
+        let group = crate::install_orders::InstallGroup {
+            view: &view,
+            group,
+            held,
+            apps,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
     session.set_install_session_id(None);
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
@@ -719,7 +716,7 @@ pub(crate) fn run_apps_under_test(
     skipped
 }
 
-/// The apps under test, for `install_orders::install_partner_apps` and the Microsoft apps before them.
+/// The apps under test, for `install_orders::install_group`.
 struct UnderTestInstalls<'a> {
     lowered: &'a Lowered,
     plans: &'a [AppInstall],
@@ -2056,6 +2053,7 @@ fn own_login(
 /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
 /// application areas) is not here; the areas have their own step (`login_areas.rs`). No codeunit or client: no change.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
+    session.watch_login_touched();
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers
     // GuiAllowed with false is assumed (`no-client-session`): the session marks its WorkDate reads when there is login
     // code that a session with a client would have run.

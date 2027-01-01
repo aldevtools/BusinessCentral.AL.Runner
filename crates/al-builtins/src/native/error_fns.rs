@@ -56,6 +56,10 @@ pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &
         crate::assumptions::assume(a);
     }
     refuse_unpinned(&e, "GetLastErrorCode")?;
+    // Only the reader of the code sees this one: the other readers of `code` are unmeasured with it and keep main's.
+    if e.code_read_hit == Some(crate::assumptions::Assumption::RelationWhereSelfCode) && e.code == "DB:RecordNotFound" {
+        return Ok(Value::Text("DB:PrimRecordNotFound".into()));
+    }
     Ok(Value::Text(e.code.into()))
 }
 
