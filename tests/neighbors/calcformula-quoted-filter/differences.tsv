@@ -41,3 +41,5 @@ NQV Tests::CodeFlowFilterValueUnderTheUpperBound	ASSUMED calc-formula-quoted-fil
 NQV Tests::CodeQuotedValueUnderTheUpperBound	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 3191)
 NQV Tests::CodeUnionFollowsTheKeyOrder	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules,ran-after-refused-step (corpus PR 3191)
 NQV Tests::CodeFlowFilterUnionFollowsTheKeyOrder	ASSUMED calc-formula-quoted-filter-text,flowfield-sum-validate-rules,latin-accent-order,ran-after-refused-step (corpus PR 3191)
+NQV Tests::CodeParenthesizedTouchingUnionIsNotRun	REFUSED Validate on the Sum FlowField QParenTouch: a filter whose value for the new row is not measured
+NQV Tests::CodeParenthesizedValueAboveIsNotRun	REFUSED Validate on the Sum FlowField QParenAbove: a filter whose value for the new row is not measured
