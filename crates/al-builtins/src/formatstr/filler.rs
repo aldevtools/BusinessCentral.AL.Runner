@@ -125,7 +125,7 @@ fn measured_moment(v: &Value) -> bool {
     matches!(v, Value::Date(..)) || matches!(v, Value::Time(t) if *t != 0)
 }
 
-const DATE_ELEMENTS: [&str; 11] = [
+const DATE_ELEMENTS: [&str; 9] = [
     "Day",
     "Month",
     "Month Text",
@@ -135,8 +135,6 @@ const DATE_ELEMENTS: [&str; 11] = [
     "Weekday",
     "Weekday Text",
     "Quarter",
-    "Week Year",
-    "Week Year4",
 ];
 
 const TIME_ELEMENTS: [&str; 7] = [

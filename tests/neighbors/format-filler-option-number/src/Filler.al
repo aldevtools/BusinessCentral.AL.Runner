@@ -215,6 +215,8 @@ codeunit 50001 "NF Filler Tests"
         Check(D, '<Month Text,3><Filler Character,*>|', 'Mar|');
         Check(D, '<Month Text,7><Filler Character,#>|', 'March##|');
         Check(D, '<Quarter,3><Filler Character,#>|', '##1|');
+        Check(D, '<Day,3><Filler Character,#><Day,4><Filler Character,#>', '##5###5');
+        Check(143547T, '<Thousands,4><Filler Character,#>', '###0');
         Check(T,'<Seconds,4><Filler Character, >|', '   7|');
         Done();
     end;
