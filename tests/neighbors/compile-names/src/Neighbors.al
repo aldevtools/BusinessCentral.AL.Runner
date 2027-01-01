@@ -245,6 +245,29 @@ codeunit 50101 "Held Neighbors"
         Row.Value := V;
         Error(Row.Value);
     end;
+
+    // A name in parentheses was a Text before: a reader that is no kind test stays a clean pass.
+    [Test]
+    procedure EnuTextConst_Paren_IntoRecordField()
+    var
+        Row: Record "Held Row" temporary;
+        V: Variant;
+    begin
+        V := (Tc);
+        Row.Value := V;
+        if Row.Value <> 'HelloEn' then
+            Error(Row.Value);
+    end;
+
+    [Test]
+    procedure GlobalLabel_Helper_ReadAsText()
+    var
+        Read: Text;
+    begin
+        Read := Give();
+        if Read <> 'HelloLbl' then
+            Error(Read);
+    end;
 }
 
 table 50100 "Held Row"
