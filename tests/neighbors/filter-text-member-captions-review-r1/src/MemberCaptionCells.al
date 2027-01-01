@@ -458,6 +458,27 @@ codeunit 78710 "NFR Tests"
         Show(Other);
     end;
 
+    // Review round 3: a leading-blank caption beside an operator does not come back from its text, so GetView of the Option
+    // field keeps main's member names, also for the other terms of the same filter.
+    [Test]
+    procedure Lead_OptionViewOperators()
+    var
+        Views: Text;
+    begin
+        Fill();
+        Views := LeadViewOf('<>%1') + LeadViewOf('>%1') + LeadViewOf('>=%1') + LeadViewOf('<%1') + LeadViewOf('<=%1') +
+            LeadViewOf('%1..') + LeadViewOf('..%1') + LeadViewOf('%2..%1') + LeadViewOf('<>%1&<>%2') + LeadViewOf('>%2&<>%1');
+        Error('%1', Views);
+    end;
+
+    local procedure LeadViewOf(FilterText: Text): Text
+    var
+        Row: Record "NFR Row";
+    begin
+        Row.SetFilter(LeadO, FilterText, Row.LeadO::M2, Row.LeadO::M0);
+        exit('[' + Row.GetView() + ']');
+    end;
+
     local procedure Show(var Row: Record "NFR Row")
     var
         View: Text;
