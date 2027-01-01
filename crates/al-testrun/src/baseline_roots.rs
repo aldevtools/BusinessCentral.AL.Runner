@@ -394,21 +394,58 @@ impl RootRun<'_> {
     }
 }
 
-/// The partner apps' roots `roots[from..to]`, for `install_orders::install_partner_apps`.
+impl RootRun<'_> {
+    /// Installs the apps of `roots[from..]`, which a company recipe installs after the company is built: `group` is
+    /// that group, `held` what stays not installed beside it.
+    pub fn install_late_apps(
+        &mut self,
+        session: &mut Session,
+        from: usize,
+        (view, group, held): (&crate::install::InstallView, BTreeSet<u32>, BTreeSet<u32>),
+        at_point: &mut crate::install_orders::AtPoint,
+    ) {
+        let apps = self.roots[from..]
+            .iter()
+            .map(|r| self.lowered.program.objects[r.0].app)
+            .collect::<BTreeSet<_>>();
+        let group = crate::install_orders::InstallGroup {
+            view,
+            group,
+            held,
+            apps: apps.into_iter().collect(),
+        };
+        let mut inst = DependencyInstalls {
+            from,
+            to: self.roots.len(),
+            partner: false,
+            run: self,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
+}
+
+/// The roots `roots[from..to]` of a group of dependency apps, for `install_orders::install_group`.
 pub(crate) struct DependencyInstalls<'r, 'a> {
     pub run: &'r mut RootRun<'a>,
     pub from: usize,
     pub to: usize,
+    /// Whether they are the partner apps that install before the company is built, each in an install session of its own.
+    pub partner: bool,
 }
 
 impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
     fn install(&mut self, session: &mut Session, app: u32) {
-        // Each install of an app is an install session of its own.
-        self.run.install_app = None;
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
+        if !self.partner {
+            return self.run.run_app(session, &roots, false);
+        }
+        // Each install of an app is an install session of its own.
+        self.run.install_app = None;
+        session.set_dependency_install_session(Some(app));
         self.run.run_app(session, &roots, true);
+        session.set_dependency_install_session(None);
     }
 }
 

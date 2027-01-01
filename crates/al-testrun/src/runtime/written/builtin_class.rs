@@ -282,6 +282,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "FormatRecordId",
     "FormatVariant",
     "FormatXmlNode",
+    "FromFieldClass",
     "FromIsolationLevel",
     "GetCollectedErrors",
     "GetDocumentUrl",
