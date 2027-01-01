@@ -56,4 +56,5 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-ke
 # and RefreshFailsInCurrRecord_AsMain; these expect what BC gives (issue 12745).
 # After an action without an error whose save changed the link, main shows the first line of the new link.
 NB SR Round 16 Tests::SaveChangesLink_ActionWritesAndEnds_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 16 Tests::SaveChangesLink_LongPart_ActionEnds_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # SaveChangesLink_Action_LandsFromHeldLine expects what BC gives: the head lands on the same line, and the part loads at the save too, as on main (issue 12776).
