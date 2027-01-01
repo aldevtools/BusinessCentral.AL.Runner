@@ -31,3 +31,6 @@ link: operation	cells	none|read|Activate|SetValue
 link: call after Activate() outside	cells	Close
 link: part link value at the start	rule
 OnValidate outcome after the insert outside	cells	quiet
+part call: kind	cells	AssertEquals|Value|Caption|Previous|Visible|Enabled|Editable|First|Next|Last|New|SetValue|DrillDown|Lookup|AssistEdit|action|filter
+part call: placement	cells	content part of a Document|FactBox of a Document|FactBox of a List
+part call: lines for the blank key	no-shape	the gate does not read it; every cell has the same answer with and without them

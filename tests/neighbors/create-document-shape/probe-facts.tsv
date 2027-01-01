@@ -81,3 +81,27 @@ link: part link value at the start	blank	corpus-pr3173:"LT CDD Tests"/RunPageMod
 link: call after Activate() outside	value read	NOT MEASURED no cell reads after Activate() raised
 OnValidate outcome after the insert outside	quiet	corpus-pr3176:"LT CLV Tests"/RunPageModeCreate_Validate_V1_OwnExt
 OnValidate outcome after the insert outside	raises, writes or changes a field or filter	NOT MEASURED no validation code of the probe does so
+part call: kind	AssertEquals	corpus-pr3192:"RPM Create Part First Call"/DAEB
+part call: kind	Value	corpus-pr3192:"RPM Create Part First Call"/DVAB
+part call: kind	Caption	corpus-pr3192:"RPM Create Part First Call"/DCAB
+part call: kind	Previous	corpus-pr3192:"RPM Create Part First Call"/DPRB
+part call: kind	Visible	corpus-pr3192:"RPM Create Part First Call"/DVIB
+part call: kind	Enabled	corpus-pr3192:"RPM Create Part First Call"/DENB
+part call: kind	Editable	corpus-pr3192:"RPM Create Part First Call"/DEDB
+part call: kind	First	corpus-pr3192:"RPM Create Part Other Calls"/DFIB
+part call: kind	Next	corpus-pr3192:"RPM Create Part Other Calls"/DNXB
+part call: kind	Last	corpus-pr3192:"RPM Create Part Other Calls"/DLAB
+part call: kind	New	corpus-pr3192:"RPM Create Part Other Calls"/DNWB
+part call: kind	SetValue	corpus-pr3192:"RPM Create Part Other Calls"/DSVB
+part call: kind	DrillDown	corpus-pr3192:"RPM Create Part Other Calls"/DDDB
+part call: kind	Lookup	corpus-pr3192:"RPM Create Part Other Calls"/DLUB
+part call: kind	AssistEdit	corpus-pr3192:"RPM Create Part Other Calls"/DASB
+part call: kind	action	corpus-pr3192:"RPM Create Part Other Calls"/DACB
+part call: kind	GoToKey	corpus-pr3192:"RPM Create Part Other Calls"/DGKB
+part call: kind	filter	corpus-pr3192:"RPM Create Part Link"/NC_G
+part call: placement	content part of a Document	corpus-pr3192:"RPM Create Part First Call"/DAEB
+part call: placement	FactBox of a Document	corpus-pr3192:"RPM Create Part First Call"/FAEB
+part call: placement	FactBox of a List	corpus-pr3192:"RPM Create Part First Call"/LAEB
+part call: placement	part of a Card	NOT MEASURED no cell has a Card host with a part; the gate serves it as a Document
+part call: lines for the blank key	exist	corpus-pr3192:"RPM Create Part First Call"/DAEB
+part call: lines for the blank key	none	corpus-pr3192:"RPM Create Part First Call"/DAEE
