@@ -1039,7 +1039,6 @@
 70177 BW_GetRow28_FromRow25_RowBelowInView
 70177 BW_GetRow28_FromRow3_RowPastFirstWindow
 70181 PartLinkWithHostWithoutRow
-70181 PartReturnsToFirstRowWhenHostMoves
 70181 ReadOnlyPartNewAndNext
 70183 FilterMatchingNothingOtherShapes
 70183 SetCurrentKeyWithoutMatchingKey
@@ -5554,14 +5553,6 @@
 96003 InstallSession_WindowsLanguage_ReadsInEveryInstallStep
 96073 R7169_Test_ReadsPublishedAsOfDependency
 96205 WcPageOpen_UndisplayedFieldOfTheSameTable
-96249 WF3_Card_Line2_Action
-96249 WF3_Card_Line3_Action
-96249 WF3_Doc_Line2_Action
-96249 WF3_Doc_Line3_Action
-96249 WF3_PlusNoBoth_Line2_Action
-96249 WF3_PlusNoBoth_Line3_Action
-96249 WF3_Plus_Line2_Action
-96249 WF3_Plus_Line3_Action
 96382 BigInteger_Length
 96382 BigInteger_Length_Number
 96382 Byte_Length

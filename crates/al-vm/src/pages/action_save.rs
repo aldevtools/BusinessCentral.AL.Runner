@@ -22,6 +22,19 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
 
+/// What became of the edit the test typed before an action (`Session::save_typed_edit`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TypedEdit {
+    /// The page held no unsaved edit.
+    None,
+    /// The page reads its row once more before the trigger, as a clean page does.
+    RereadOnly,
+    /// The save read the page again and loaded its parts.
+    LoadedParts,
+    /// Any other edit: saved without a read, or left to the reads of OnFindRecord and OnNextRecord.
+    Other,
+}
+
 /// The row as the action's trigger found it.
 pub(super) struct ActionStart {
     /// Rec, after the save of a typed edit and the read before the trigger.
@@ -68,6 +81,76 @@ impl Session {
             typed,
             in_store,
         })
+    }
+
+    /// Saves the edit the client sends before action `idx` (a control SetValue left the page dirty), and says how.
+    pub(super) fn save_typed_edit(&mut self, st: &St, idx: usize, was_dirty: bool) -> Result<TypedEdit, Signal> {
+        if !was_dirty {
+            return Ok(TypedEdit::None);
+        }
+        let engine = self.engine();
+        let on_action = page_of(&engine, st).controls[idx].trigger("onaction").is_some();
+        let no_run_object = page_of(&engine, st).controls[idx].run_object.is_none();
+        let finds = self.declares(st, "onfindrecord");
+        let nexts = self.declares(st, "onnextrecord");
+        let on_row = self.has_source(st)
+            && st.borrow().open
+            && st.borrow().cursor == Cursor::Row
+            && !st.borrow().draft
+            && no_run_object
+            && on_action;
+        // The saved row is read again: OnAfterGetRecord of the base runs before the
+        // action (corpus:"Probe Page Ext Base Access"/ExtensionControls_BoundToBaseVariables_ReadAndWriteThem, where the base
+        // copies a variable an extension control set into a variable the action logs).
+        // A page with OnAfterGetRecord reads that row as a clean page does, and nothing more
+        // (corpus:"PC Reads Probe"/Card_DirtyPage_ReadsAfterEachAction and
+        // List_DirtyPage_ReadsAfterEachAction: one OnAfterGetRecord before the action body, no
+        // OnAfterGetCurrRecord); the reads after it follow in the caller.
+        // After a GoToKey that moved a list without OnAfterGetCurrRecord a SetValue before the action changes nothing in what it
+        // reads, also on a list with OnFindRecord and OnNextRecord (pages/list-order/QgGoToKeyNextCall.al:477
+        // Nav_GoToKey_ThenSetValue_ThenAction `action_log` as in Nav_GoToKey_ThenActionWithoutUpdate_Twice).
+        let goto_nav = st.borrow().after_goto.active()
+            && self.is_list(st)
+            && finds
+            && nexts
+            && !self.declares(st, "onaftergetcurrrecord");
+        if self.declares(st, "onaftergetrecord")
+            && (!finds && !nexts || finds && self.declares(st, "onaftergetcurrrecord") || goto_nav)
+            && on_row
+        {
+            if st.borrow().host.is_none() {
+                // The edit reaches the server with the action, so the rows read after it hold it
+                // (Name reads 'dirty' after the action in the same tests).
+                self.save_row(st)?;
+            }
+            return Ok(TypedEdit::RereadOnly);
+        }
+        // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
+        // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
+        // PgSave_ActionDeletesEditedRow_Card `invoke log` `P.OnModifyRecord:A/edited;T.OnModify:A/edited/No;P.Finish:A/edited;...`).
+        // The Documents that do the same: `saves_edit_before_action`.
+        if st.borrow().host.is_none()
+            && on_row
+            && (self.is_card(st)
+                && self.declares(st, "onaftergetcurrrecord")
+                && !self.declares(st, "onaftergetrecord")
+                && !finds
+                && !nexts
+                || self.saves_edit_before_action(st))
+        {
+            self.save_row(st)?;
+            return Ok(TypedEdit::Other);
+        }
+        if finds || nexts {
+            return Ok(TypedEdit::Other);
+        }
+        let runs_trigger = no_run_object
+            && (on_action
+                || !self.ext_action_triggers(st, idx, "onbeforeaction").is_empty()
+                || !self.ext_after_action(st, idx).is_empty());
+        self.save_edit_and_refresh(st, runs_trigger)?;
+        st.borrow_mut().refresh.cancel();
+        Ok(TypedEdit::LoadedParts)
     }
 
     /// Whether the client saves a typed edit before the action's trigger and reads nothing in between, on a Document that

@@ -498,6 +498,7 @@ impl Session {
             self.run_fn_controls_on_new_line(st)?;
         }
         self.note_part_rows_read_by_test_filter(st, set_filter)?;
+        self.note_last_row_after_test_filter(st, set_filter)?;
         // A page the filter left without a row shows a blank one, its key pre-filled from a
         // single-valued filter (corpus:"ALT Page Update Gone Test":
         // Card_OpenEdit_FilterMatchesNothing_NoOpAction_StaysOpen).

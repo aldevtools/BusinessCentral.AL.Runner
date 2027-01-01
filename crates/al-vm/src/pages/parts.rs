@@ -225,6 +225,7 @@ impl Session {
             return Ok(false);
         }
         self.land_on_new_line(st)?;
+        self.read_page_at_blank_line(st)?;
         Ok(true)
     }
 
@@ -475,7 +476,9 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+        // Of a host with only hidden parts the move is not measured: its parts read as after any other move.
+        let shown_parts = !st.borrow().parts.is_empty();
+        let how = if name == PageMethod::GoToKey && left_row && shown_parts && !st.borrow().walk_synced_parts {
             Sync::GoToKeyMoved
         } else {
             Sync::HostRows
@@ -1247,10 +1250,22 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
+        let held_line = self.part_line_to_land_from(host, control, child)?;
+        if held_line.is_some()
+            && (self.part_stays_over_action_save(host, control, child)?
+                || self.part_stays_over_host_move(host, control, child)?)
+        {
+            child.borrow_mut().landed_by_host = true;
+            return Ok(());
+        }
+        Self::note_part_loads(child);
+        child.borrow_mut().last_row_read = Default::default();
+        let mut same_link = true;
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
+            same_link = Self::rows_have_link(&self.page_rec(child), &fresh, &fields);
             self.note_link_host_value(host, link, child);
-            if self.part_keeps_same_link(host, child, &fresh, &fields)? {
+            if self.part_keeps_same_link(host, child, &fresh, same_link)? {
                 return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
@@ -1298,7 +1313,24 @@ impl Session {
         self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.load_first_row(child, mode, from_row),
+            None => {
+                let moved = !same_link;
+                let landed = match held_line {
+                    Some(held) if self.part_landing_measured(host, control, child, moved) => {
+                        self.land_part_from_held_line(host, control, child, held, moved)
+                    }
+                    _ => Ok(false),
+                };
+                child.borrow_mut().landed_by_host = matches!(landed, Ok(true));
+                match landed {
+                    Ok(false) => {
+                        let loaded = self.load_first_row(child, mode, from_row);
+                        self.note_read_passed_by(host, control, child, moved);
+                        loaded
+                    }
+                    r => r.map(|_| ()),
+                }
+            }
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;

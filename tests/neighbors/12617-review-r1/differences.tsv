@@ -1,0 +1,56 @@
+# key	entry
+NB SR Tests::ReadOnlyPart_HostMove_LandsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ReadOnlyPart_TestMovesAfterAction_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::TwoReadOnlyParts_BothReadBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::BesideFactBox_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithoutRowTriggers_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::HostWithOnFindRecord_DeletedLine_ReadsBetween	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Tests::ConstLink_HostMove_PartStays	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::ActionWithoutOnAction_BareHost_DeletedLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::ActionWithoutOnAction_BareHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::SortedViewOneLine_Action	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterList_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterNotEqual_HostMove_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::TestFilterRange_Action_DeletedLine_ShowsPrevious	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Differs from BC: the Provider part (Sub) shows the line main shows, BC shows another one (issue 12648). The Lines part is as BC.
+NB SR Round 3 Tests::DescendingProviderPart_Action_SubAsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# A chain, not a cell: the host moves with GoToKey and the part finds from the held line, as cells kRng_pre_next and
+# kRng_pre_prev measured for Next and Previous. Line 25, main 15. The host records BC walks are not read here (issue 12745).
+NB SR Round 3 Tests::TestFilterRange_HostMove	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::TestFilter_HostMove_FindsFromLastRowOfTheView	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::PageRange_HostMove_FindsFromLastRowRead	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 4 Tests::PageRangeInGroup4_Action_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Main's answer: the host walk loads the part without serving it. BC walks the host records and shows line 40 (issue 12745).
+NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+
+# Host with an unsaved edit, and a part whose saved link an error left unread (issue 12745 holds the rows still open).
+NB SR Tests::ReadOnlyPart_DirtyHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::DirtyBareHost_ReadsLineOnce	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::LongPart_HostMove_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3222)
+NB SR Round 3 Tests::DirtyBareHost_SecondAction_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_First_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_Next_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_GoToKey_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_SetFilter_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_First_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_Next_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_GoToKey_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_SetFilter_Both	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 10 Tests::Edited_ActionAfterHostLeftRow_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 12 Tests::FindHost_Action_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 12 Tests::FindHost_FirstLine_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 14 Tests::SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenEmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+# Refused by main and head; the head flags the CurrPage.Update whose action then fails (issue 12745).
+NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+
+# Rows named _AsMain where main and head answer the same and BC (28.5, December 31) differs. No entry unless the flag differs.
+# DescendingProviderPart_Action_ReadsTheDependentPart_AsMain: BC reads the dependent part again (issue 12648).
+# ConstLink_FirstLine_HostMove_AsMain: BC reads no line, the runner loads the part; the line shown is the same (issue 12745).
+# FilterLink_HostMove_AsMain: BC keeps line 20 and reads nothing, the runner shows line 10 (issue 12745).
+# FilterLink_Action_AsMain: BC reads r10 r10 c10 between the two host reads; the line shown is the same (issue 12745).
+# Refused by main and head: ActionWithoutOnAction_HostWithRowTriggers_AsMain (BC: r20 A E CD1 r20 r30 r20 r10, line 20) and, for
+# CurrPage.Update, SaveKeepsLink_UpdateRefreshFails_AsMain, UpdateAddsLines_MoreThanOneLoad_AsMain
+# and RefreshFailsInCurrRecord_AsMain; these expect what BC gives (issue 12745).
+# SaveChangesLink_Action_LandsFromHeldLine expects what BC gives; head and main both fail it, the save loads the part as on main (issue 12776).

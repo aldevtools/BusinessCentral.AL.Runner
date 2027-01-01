@@ -38,8 +38,14 @@ impl Session {
             let before = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().server_lag = Some(before.into_vec());
         }
+        if how == PageMethod::Last {
+            self.read_page_at_blank_line(st)?;
+        }
         // A trigger that runs during the move clears the lag (`page_call`).
         let moved = self.page_move_inner(st, how)?;
+        if moved && how == PageMethod::Last {
+            self.last_shows_the_end(st);
+        }
         if lagging && moved && self.write_mark() == writes {
             self.note_next_held_row(st)?;
         }

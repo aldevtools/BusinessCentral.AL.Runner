@@ -1,0 +1,26 @@
+# gate: al-vm/src/pages/part_reload_landing.rs, part_held_line (with open/part_rec_row.rs, part_in_order_of_its_views)
+part view	cells	sorting secondary, desc, where: action|SubPageView
+action effect	cells	delete shown line, desc view|rename out of desc view|delete shown line, sorting view|delete shown line, where view|rename out of asc view|rename out of asc view, last line|rename, line still listed|modifies shown line|inserts before|CurrPage.Update(false)|CurrPage.SaveRecord|delete shown 2 of 3|delete shown first|delete shown 3 of 5|delete only line|delete other line|changes the link, 1 down, 0 above|changes the link, 1 down, 1 above|changes the link, 2 down, 1 above|changes the link, 11 down, 9 above|changes the link, 11 down, 10 above|changes the link, 21 down, 20 above|changes the link, 1 down, 20 above|changes the link, 1 down, 21 above|changes the link, 1 down, 41 above|changes the link, 5 down, 20 above|changes the link, 5 down, 21 above|changes the link, 5 down, 40 above|changes the link, 5 down, 41 above|changes the link, 10 down, 50 above|changes the link, 19 down, 41 above|changes the link, 10 down, 41 above|changes the link, 11 down, 41 above
+host move	cells	desc view|sorting view, Next/Previous|GoToKey, repeating keys|GoToKey, distinct keys|Next, Previous|Previous, Next from header 2|Last, First|AGR-only part|same record|long part, 1 down, 20 above|long part, 1 down, 21 above|long part, 1 down, 40 above|long part, 1 down, 41 above|long part, 4 down, 21 above|long part, 5 down, 20 above|long part, 5 down, 21 above|long part, 5 down, 40 above|long part, 9 down, 21 above|long part, 10 down, 21 above|long part, 10 down, 41 above|long part, 11 down, 21 above|long part, 19 down, 21 above|long part, 19 down, 41 above
+part filter	cells	set by test, held line deleted in a range|set by test, held line kept in a list|set by test|removed by test|OnOpenPage group 2, line modified out
+step	cells	action doing nothing
+position	cells	last of 3
+line count	cells	25
+page type	cells	Card|ListPlus, OpenView
+open mode	cells	trapped Page.Run
+action origin	cells	page extension
+part triggers	cells	OnAfterGetRecord only|none
+sibling	cells	Provider part shown|Provider part hidden|second subform
+line key	cells	without header field|without header field, past the end
+target header	cells	no lines|no lines, Provider part
+sequence	cells	delete, then move host
+part link	cells	field() or const() without a Provider
+test move before a host move	cells	part with OnAfterGetCurrRecord
+action trigger	cells	no OnAction, page extension calls CurrPage.Update
+rows counted above the held line before the action	rule	0|19|150
+an end shown before the action	rule
+step before the action	cells	none|action that changes the link|action that changes the link back|host move|Next after an action|Last|Last, then back to the line
+rows counted above the blank line	rule	2|22|41
+way to the blank line	cells	Next|Last|Next, a second time
+lines counted above the line, second page downward	rule	1|2|3|4|5|6
+lines counted after a move up past the top line held	rule	1|5|6|19|20|100

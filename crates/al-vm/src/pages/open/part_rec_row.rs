@@ -122,17 +122,44 @@ impl Session {
         Ok(self.view_order(r, &raw)? == (r.key, r.ascending))
     }
 
+    /// A copy of `r` in the primary key ascending.
+    fn in_primary_order(r: &RecordState) -> Rec {
+        let mut c = r.working_copy();
+        c.key = 0;
+        c.ascending = true;
+        c.adhoc = None;
+        c.field_descending = 0;
+        Rc::new(RefCell::new(c))
+    }
+
+    /// Whether the record of part `st` is in the order the part opens in: the one its control's SubPageView names, then the
+    /// halves its own SourceTableView names (`open_page` applies them in that order), else the primary key ascending.
+    pub(in crate::pages) fn part_in_order_of_its_views(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let now = rec.borrow().working_copy();
+        if now.adhoc.is_some() || now.field_descending != 0 {
+            return Ok(false);
+        }
+        let object = st.borrow().object as usize;
+        let sub_view = self.sub_page_view(st).map(|v| crate::views::sub_page_view_text(&v));
+        let source_view = self.object_property(object, "SourceTableView");
+        let copy = Self::in_primary_order(&now);
+        let table = self.table(&copy)?;
+        if let Some(view) = &sub_view {
+            self.set_view_in(&copy, &table, view, Some(parts::LINK_GROUP), false, true, false)?;
+        }
+        if let Some(raw) = source_view {
+            let view = crate::views::page_source_view(&table, &crate::views::property_view(&raw))?.view;
+            self.set_view_in(&copy, &table, &view, Some(2), sub_view.is_some(), false, false)?;
+        }
+        let c = copy.borrow();
+        Ok(c.adhoc.is_none() && c.field_descending == 0 && (c.key, c.ascending) == (now.key, now.ascending))
+    }
+
     /// The key and direction view `raw` (a SourceTableView) gives a record like `r` that is in the primary key
     /// ascending, read off a copy of it.
     fn view_order(&mut self, r: &RecordState, raw: &str) -> Result<(usize, bool), Signal> {
-        let copy: Rec = Rc::new(RefCell::new(r.working_copy()));
-        {
-            let mut c = copy.borrow_mut();
-            c.key = 0;
-            c.ascending = true;
-            c.adhoc = None;
-            c.field_descending = 0;
-        }
+        let copy = Self::in_primary_order(r);
         let table = self.table(&copy)?;
         let view = crate::views::property_view(raw.trim());
         self.set_view_in(&copy, &table, &view, Some(2), false, false, false)?;

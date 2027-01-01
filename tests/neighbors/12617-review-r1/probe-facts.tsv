@@ -1,0 +1,113 @@
+# axis	value	cell
+part view	sorting secondary, desc, where: action	corpus-pr3123:"LT SL View Line Tests"/DescView_Action_KeepsLine
+action effect	delete shown line, desc view	corpus-pr3123:"LT SL View Line Tests"/DescView_DeletedLine_ShowsLineBeforeInView
+action effect	rename out of desc view	corpus-pr3123:"LT SL View Line Tests"/DescView_RenamedOutOfView_ShowsLineBeforeInView
+host move	desc view	corpus-pr3123:"LT SL View Line Tests"/DescView_HostMove_LandsByHeldKey
+part view	SubPageView	corpus-pr3123:"LT SL View Line Tests"/SubPageView_HostMove_LandsByHeldKey
+action effect	delete shown line, sorting view	corpus-pr3123:"LT SL View Line Tests"/SortedView_DeletedLine_ShowsLineBeforeInView
+host move	sorting view, Next/Previous	corpus-pr3123:"LT SL View Line Tests"/SortedView_HostMove_LandsByHeldKey
+action effect	delete shown line, where view	corpus-pr3123:"LT SL View Line Tests"/WhereView_DeletedLine_ShowsLineBefore
+action effect	rename out of asc view	corpus-pr3123:"LT SL View Line Tests"/WhereView_RenamedOutOfView_ShowsNextLine
+action effect	rename out of asc view, last line	corpus-pr3123:"LT SL View Line Tests"/WhereView_LastLineRenamed_ShowsLineBefore
+action effect	rename, line still listed	corpus-pr3123:"LT SL View Line Tests"/NoView_RenamedLineStillListed_ShowsNextLine
+part filter	set by test	corpus-pr3123:"LT SL View Line Tests"/TestFilter_Set_ShowsFirstLine
+part filter	removed by test	corpus-pr3123:"LT SL View Line Tests"/TestFilter_Removed_ShowsFirstLine
+part filter	OnOpenPage group 2, line modified out	corpus-pr3123:"LT SL View Line Tests"/OpenPageFilter_LineFilteredOut_ShowsNextLine
+step	action doing nothing	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
+position	last of 3	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line3Of3_KeepsLine
+line count	25	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of25_KeepsLine
+page type	Card	corpus-pr3123:"LT SL Subform Line Tests"/Action_Card_KeepsLine
+page type	ListPlus, OpenView	corpus-pr3123:"LT SL Subform Line Tests"/Action_ListPlusOpenView_KeepsLine
+open mode	trapped Page.Run	corpus-pr3123:"LT SL Subform Line Tests"/Action_TrappedPageRun_KeepsLine
+action origin	page extension	corpus-pr3123:"LT SL Subform Line Tests"/Action_FromPageExtension_KeepsLine
+part triggers	OnAfterGetRecord only	corpus-pr3123:"LT SL Subform Line Tests"/Action_PartWithAfterGetRecordOnly_KeepsLine
+part triggers	none	corpus-pr3123:"LT SL Subform Line Tests"/Action_PartWithoutRowTriggers_KeepsLine
+sibling	Provider part shown	corpus-pr3123:"LT SL Subform Line Tests"/Action_ProviderLinkedPart_KeepsLine
+sibling	Provider part hidden	corpus-pr3123:"LT SL Subform Line Tests"/Action_HiddenProviderLinkedPart_KeepsLine
+sibling	second subform	corpus-pr3123:"LT SL Subform Line Tests"/Action_TwoSubforms_EachKeepsItsLine
+host move	GoToKey, repeating keys	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_RepeatingLineNos_LandsByHeldKey
+host move	GoToKey, distinct keys	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_DistinctLineNos_LandsByHeldKey
+host move	Next, Previous	corpus-pr3123:"LT SL Subform Line Tests"/NextPrevious_LandsByHeldKey
+host move	Previous, Next from header 2	corpus-pr3123:"LT SL Subform Line Tests"/PreviousNext_FromSecondHeader_LandsByHeldKey
+host move	Last, First	corpus-pr3123:"LT SL Subform Line Tests"/LastFirst_LandsByHeldKey
+host move	Provider part follows	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_ProviderLinkedPart_FollowsTheLandedLine
+host move	AGR-only part	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_PartWithAfterGetRecordOnly_LandsByHeldKey
+host move	same record	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_SameRecord_KeepsLineWithoutRead
+line key	without header field	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_KeyWithoutHeaderField_Line3_LandsByHeldKey
+line key	without header field, past the end	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_KeyWithoutHeaderField_Line7_LandsByHeldKey
+target header	no lines	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_HeaderWithoutLines_ReturnsToLastLine
+target header	no lines, Provider part	corpus-pr3123:"LT SL Subform Line Tests"/GoToKey_HeaderWithoutLines_ProviderLinkedPart
+action effect	modifies shown line	corpus-pr3123:"LT SL Subform Line Tests"/Action_ModifiesShownLine_KeepsLine
+action effect	inserts before	corpus-pr3123:"LT SL Subform Line Tests"/Action_InsertsLineBefore_KeepsLine
+action effect	CurrPage.Update(false)	corpus-pr3123:"LT SL Subform Line Tests"/Action_CurrPageUpdateFalse_KeepsLine
+action effect	CurrPage.SaveRecord	corpus-pr3123:"LT SL Subform Line Tests"/Action_SaveRecord_KeepsLine_OneHostRead
+action effect	delete shown 2 of 3	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesShownLine2Of3_ShowsLineBefore
+action effect	delete shown first	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesShownFirstLine_ShowsNextLine
+action effect	delete shown 3 of 5	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesShownLine3Of5_ShowsLineBefore
+action effect	delete only line	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesOnlyLine_ShowsBlankLine
+action effect	delete other line	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesOtherLine_KeepsLine
+sequence	delete, then move host	corpus-pr3123:"LT SL Subform Line Tests"/Action_DeletesShownLine_ThenGoToKey_UsesTheNewLine
+action effect	delete and Commit	NOT MEASURED the write log is emptied, so delete and rename are not told apart
+action effect	rename and Commit	NOT MEASURED as for delete and Commit
+action effect	delete and rename of the shown line	NOT MEASURED no cell
+part view	SetCurrentKey or Ascending in a part trigger	NOT MEASURED probe header
+part view	temporary source table	NOT MEASURED probe header
+part view	filter() in SourceTableView or a field filter of more than one value	NOT MEASURED probe header
+part view	sorting by a non-key field	NOT MEASURED probe header
+part triggers	OnAfterGetRecord only in another key than the primary key	NOT MEASURED probe header
+part triggers	OnFindRecord or OnNextRecord	NOT MEASURED probe header
+part link	by Provider to the subform	NOT MEASURED 10 of 464 cells differ, the landing at a Provider move is not measured on its own
+page type	a host other than Document, Card, ListPlus, or a part inside a part	NOT MEASURED probe header
+part link	field() or const() without a Provider	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
+test move before a host move	part with OnAfterGetCurrRecord	corpus-pr3123:"LT SL Shape Tests"/NoAgr_move
+test move before a host move	part without OnAfterGetCurrRecord	NOT MEASURED no corpus case, a local observation gives main's answer
+part link	filter()	NOT MEASURED no cell
+part filter	set by test, held line deleted in a range	corpus-pr3123:"LT SL Walk Tests"/kRng_pre_del
+part filter	set by test, held line kept in a list	corpus-pr3123:"LT SL Walk Tests"/fLst_pre_out
+action trigger	no OnAction, page extension calls CurrPage.Update	corpus-pr3123:"LT SL Walk Tests"/NoRows_NBF_del
+line count	more than one load	NOT MEASURED measured, not served: main answer (issue 12668)
+host move	filter the test set, other than <>X	NOT MEASURED measured, not served: BC walks the host records (issue 12665)
+part filter	page filter of more than one value, host action	corpus-pr3123:"LT SL Saved Tests"/B_2XK_n_A
+host move	test or page filter, part with OnAfterGetRecord only	corpus-pr3123:"LT SL Saved Tests"/F_0XK_n_M
+host move	page filter, part with both row triggers	corpus-pr3123:"LT SL Saved Tests"/B_0RK_n_M
+sibling	Provider part, same link, descending	corpus-pr3123:"LT SL Saved Tests"/C_s2_d1_same
+host move	test walks past a row with a range test filter	NOT MEASURED in the corpus: local probe cell kRng_pre_goto, not served: main answer (issue 12665)
+host move	walks past a row with a page range	NOT MEASURED not served: main's answer (issue 12665)
+host edit	no unsaved edit as the action begins	corpus-pr3123:"LT SL Subform Line Tests"/Action_Document_Line2Of3_KeepsLine
+host edit	unsaved edit, link unchanged	corpus-pr3123:"LT SL Saved Tests"/B_2_unrel
+host edit	unsaved edit, link changed	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
+action end	no error	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
+action end	Error('') after a save that changed the link	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	error after a save that changed the link	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	error after a Commit	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	reading the Provider part after the error	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	a test move in the part after an error that followed a Commit	NOT MEASURED in the corpus: local BC cells of round 6, served as open in corpus PR 3123
+action end	error after CurrPage.Update, link changed	NOT MEASURED in the corpus: local BC cell TA_m_up_x_3_2_w differs, main refuses, kept (issue 12745)
+action end	error in the refresh after CurrPage.Update	NOT MEASURED in the corpus: local BC cells of round 9 (RWorkUpd_HG_P_N) differ, main refuses, kept (issue 12745)
+action effect	CurrPage.Update and more lines than one load	NOT MEASURED in the corpus: local BC cell A_a1_b2_gb19_ctl differs, main refuses, kept (issue 12668)
+part view	descending or filtered, action that ends with an error	NOT MEASURED not in corpus PR 3185
+part row triggers	none	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
+part row triggers	OnAfterGetCurrRecord	corpus-pr3185:"SKR Subform After Action"/H1_a_F_9
+part row triggers	OnAfterGetRecord	corpus-pr3185:"SKR Subform After Action"/H2_a_F_9
+host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_n
+action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
+action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_n
+error text	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
+error text	empty	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+error text	x	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+call from OnAction	GetKey	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+call from OnAction	GetRecord	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_R
+call from OnAction	SetSelectionFilter	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_S
+call from OnAction	Modify	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_M
+call from OnAction	part Update	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_U
+call from OnAction	host Update(false)	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_H
+call from OnAction	host Update(true)	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_T
+held line position	first	corpus-pr3185:"SKR Subform After Action"/H0_c_1_m_K
+held line position	later	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host edit before the action	changes link	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
+host edit before the action	keeps link	corpus-pr3185:"SKR Subform After Action"/H0_c_2_o_K
+host edit before the action	none	corpus-pr3185:"SKR Subform After Action"/H0_c_2_n_K
+BC version	28.5	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
+BC version	27.5	NOT MEASURED open until the CI of corpus PR 3185 runs
+BC version	29.0	NOT MEASURED open until the CI of corpus PR 3185 runs

@@ -189,6 +189,9 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/expr_set_value.rs`: expression control after `New`. Entry: `control_set_value_or_refuse`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
+- `pages/part_load.rs`: The rows a subform reads in one load around the line it lands on. Entry: `load_part`.
+- `pages/part_over_action_save.rs`: What the save of an edited host before an action leaves unread of a subform. Entry: `part_stays_over_action_save`.
+- `pages/part_reload_landing.rs`: The line a subform lands on when its host reads it again. Entry: `part_held_line`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.

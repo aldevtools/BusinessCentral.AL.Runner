@@ -914,6 +914,7 @@ impl Session {
                 cast_index,
             } => self.enum_implementation(v, by_ordinal, *unknown, *cast_index)?,
             AuxSite::Control { control, runtime } => self.page_control(v, *control, *runtime)?,
+            AuxSite::UpdatedPart { control } => self.updated_part_page(v, *control)?,
             // A field read off what a procedure returns is the field of the returned copy (corpus record/
             // corpus:"LT P98 RecResultField").
             AuxSite::FieldOf { pos } => self.read_record_field(v, *pos)?,

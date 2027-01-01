@@ -57,6 +57,7 @@ pub use tree_call_set::TreeCallSet;
 use window::Window;
 
 use crate::pages::blank_record::NoRow;
+use crate::pages::{LastRowRead, SkippedLoad};
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
 use std::cell::RefCell;
@@ -565,6 +566,18 @@ pub struct PageState {
     pub chain_refill: ChainRefill,
     /// The part does not read again when Close inserts its new host row (`draft.rs` `quiet_parts_at_new_host_close`).
     pub quiet_at_close: bool,
+    /// Whether the part read its line before the host action that runs now, and whether that action called `CurrPage.Update`
+    /// (`part_host_update.rs`); cleared as the action ends.
+    pub line_before_action: super::part_host_update::LineBeforeAction,
+    /// The save of an unsaved edit before an action that runs a trigger refreshes this page: a part that keeps its line reads
+    /// nothing then (`part_over_action_save.rs` `part_stays_over_action_save`).
+    pub saving_before_action: bool,
+    /// What the save before the running host action did to the part, when it changed its link
+    /// (`part_over_action_save.rs` `part_stays_over_action_save`, `note_links_saved_before_action`); cleared as the action ends.
+    pub link_saved_before_action: Option<super::part_over_action_save::LinkSaved>,
+    /// The save before the running host action loaded nothing of this part (`part_over_action_save.rs`
+    /// `part_stays_over_action_save`). Cleared as the action ends.
+    pub load_skipped_over_save: Option<SkippedLoad>,
     /// The fields of the new row once it started (after the filters stamped it and OnNewRecord ran): what the test typed since
     /// is what differs from it (`dirty_step.rs` `refuse_action_on_new_host_with_parts`).
     pub draft_start: Option<Vec<Value>>,
@@ -802,6 +815,12 @@ pub struct PageState {
     /// The part reads its rows last to first, once each, at its next fill: as it opens with its host (see
     /// `view_names_link_field`), or after its host moved back (see `sync_parts_after_move`).
     pub read_backwards: Option<ReadBackwards>,
+    /// The row a part read last, as the next move of its host finds from it (`part_reload_landing.rs`): the shown one, the
+    /// top one of the walk that read it again, or unknown after a test call that can move the part.
+    pub last_row_read: LastRowRead,
+    /// The part stands on its line because a read of its host kept it or landed it there (`part_reload_landing.rs`), and the
+    /// test did not move in it since.
+    pub landed_by_host: bool,
     /// `CurrPage.SetSelectionFilter(Rec)` ran on this page while it stood on no row: the part's next refresh with its host
     /// drops the filter (corpus:"LT HPSF Tests").
     pub selection_on_rec: bool,

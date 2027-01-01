@@ -3,6 +3,7 @@
 //! and 5780): what the client reads afterwards and which row it shows.
 
 use super::page_run_close::PageRunCall;
+use super::part_load::{PagesUp, PartLoad};
 use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
@@ -551,6 +552,49 @@ impl Session {
         self.read_refilled_rows_as(st, rows, at, Walk::OtherPart)
     }
 
+    /// A linked part its host reads again (`part_reload_landing.rs`): the walk of `read_other_part_rows_around` without the read
+    /// of the row before it, over the rows of one load (`part_load.rs`).
+    /// `kept`: the part held this row already; one in another key then reads it once more before the walk.
+    pub(super) fn read_reloaded_part_rows_around(
+        &mut self,
+        st: &St,
+        load: &PartLoad,
+        kept: bool,
+    ) -> Result<(), Signal> {
+        let pages_up = load.pages_up;
+        self.read_refilled_rows_as(st, &load.rows, load.at, Walk::Reload { kept, pages_up })?;
+        let window = &mut st.borrow_mut().window;
+        if load.more_above {
+            window.from_start = false;
+        }
+        if load.shows_end {
+            window.note_short_fill();
+        }
+        if let Some(counted) = load.counted_above {
+            window.keep_count_above(load.at, counted);
+        }
+        window.page_above_open = load.more_above;
+        Ok(())
+    }
+
+    /// Reads the rows from `next` on, the second page downward of a reload: the landed line and the last row read come first
+    /// (`r701 r739..741`, corpus PR 3222 cell HXWV_1_0_50_20).
+    fn read_page_down(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        rows: &[Vec<Value>],
+        at: usize,
+        next: usize,
+    ) -> Result<Vec<WindowRow>, Signal> {
+        self.read_refilled_row(st, rec, &rows[at])?;
+        self.read_refilled_row(st, rec, &rows[next - 1])?;
+        rows[next..]
+            .iter()
+            .map(|r| self.read_refilled_row(st, rec, r))
+            .collect()
+    }
+
     fn read_refilled_rows_as(&mut self, st: &St, rows: &[Vec<Value>], at: usize, walk: Walk) -> Result<(), Signal> {
         let part = walk != Walk::Plain;
         // `drives`: the walk in which OnNextRecord steps. Without OnAfterGetCurrRecord it and a `Plain` walk
@@ -558,7 +602,7 @@ impl Session {
         let (which, drives) = match walk {
             Walk::Plain | Walk::Part => ("=>", false),
             Walk::NewRow(which) => (which, true),
-            Walk::OtherPart => ("=>", true),
+            Walk::OtherPart | Walk::Reload { .. } => ("=>", true),
         };
         let steps = drives && self.declares(st, "onnextrecord");
         let ends_unread = walk != Walk::Part && !self.declares(st, "onaftergetcurrrecord");
@@ -577,10 +621,12 @@ impl Session {
             self.part_find_on_row(st, &rec, &rows[at], which)?;
         }
         // A part whose view is sorted by a key other than the primary key reads the row once more at the start, once more after the
-        // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below).
-        let by_order_key = part && self.part_reads_once_more_at(st, &rec, rows.len(), at);
+        // rows below it (also on its first row) and once more before the last pair (pinned for the two shapes below). A reload
+        // reads so on any place of the view; the read at the start only when the part held this row (`Walk::Reload`).
+        let reload = matches!(walk, Walk::Reload { .. });
+        let by_order_key = part && self.part_reads_once_more_at(st, &rec, (!reload).then_some((rows.len(), at)));
         let mut held = Vec::new();
-        if (at > 0 && !part) || by_order_key {
+        if (at > 0 && !part) || by_order_key && !matches!(walk, Walk::Reload { kept: false, .. }) {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         for (n, r) in rows[at..window_end].iter().enumerate() {
@@ -597,9 +643,13 @@ impl Session {
         }
         if at > 0 || by_order_key || ends_unread {
             let mut above = Vec::new();
-            for r in rows[..at].iter().rev() {
+            for (n, r) in rows[..at].iter().rev().enumerate() {
                 if steps {
                     self.nav_next(st, -1)?;
+                }
+                if matches!(walk, Walk::Reload { pages_up, .. } if pages_up.begins_at(n)) {
+                    self.read_refilled_row(st, &rec, &rows[at])?;
+                    self.read_refilled_row(st, &rec, &rows[at - n])?;
                 }
                 above.push(self.read_refilled_row(st, &rec, r)?);
             }
@@ -610,7 +660,19 @@ impl Session {
             above.extend(held);
             held = above;
         }
-        if !(part && at == 0 && window_end == 1) && !ends_unread {
+        if reload && window_end < rows.len() {
+            held.extend(self.read_page_down(st, &rec, rows, at, window_end)?);
+        }
+        // A page that finds no row reads the line and the top row, and the line once less after it (corpus PR 3222, cell
+        // X_D1_A40: `r200 r120 r200 c200`).
+        let empty_page = matches!(walk, Walk::Reload { pages_up, .. } if pages_up.third_finds_nothing(at));
+        if empty_page {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+            self.read_refilled_row(st, &rec, &rows[0])?;
+        }
+        // On its first row such a reload has one read less (corpus PR 3123: `r60 r20 r40 r10 r50 r30 r60 r60 r60 c60`).
+        let one_less = part && at == 0 && (window_end == 1 || reload && by_order_key);
+        if !one_less && !empty_page && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if by_order_key {
@@ -634,6 +696,10 @@ impl Session {
             }
             hold_refilled_rows(&mut s, held, whole);
             s.cursor = Cursor::Row;
+            if reload && ends_unread {
+                // The walk ends with the rows above the line, nearest first: the top row is the last one read.
+                s.last_row_read = rows.first().cloned().map_or_else(Default::default, LastRowRead::Row);
+            }
         }
         self.current_record_trigger(st, before)
     }
@@ -643,7 +709,9 @@ impl Session {
     /// or OnNextRecord (corpus:"PG R6889 RS Probe"/PG6889RS_Step2_OrderKeyTreeAutoSplitKeyInlineRenumber PG6889RS_Step2_ and corpus:"PG R6889 RS Probe"/PG6889RS_Step2a_OrderKeySortOnly _Step2a_, rows 10000, 30000, 20000 in key
     /// order, standing on 30000: `R30;R30;R20;R30;R10;R30;R30;R30;C30` after the action's own read; corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields _Step4_, rows 10000,
     /// 20000 standing on 10000: `R10;R10;R20;R10;R10;R10;C10`). Another place keeps the reads of the primary key (not pinned).
-    pub(super) fn part_reads_once_more_at(&self, st: &St, rec: &Rec, len: usize, at: usize) -> bool {
+    /// `place`: the number of rows and the row the part stands on; `None` for a reload, whose cells hold any place (corpus PR 3123,
+    /// `SubformShownLineViewTests.al`: `r40 r40 r10 r50 r30 r40 r20 r60 r40 r40 r40 c40`).
+    fn part_reads_once_more_at(&self, st: &St, rec: &Rec, place: Option<(usize, usize)>) -> bool {
         let other_key = {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()
@@ -651,7 +719,7 @@ impl Session {
         other_key
             && st.borrow().host.is_some()
             && self.is_list(st)
-            && matches!((len, at), (3, 1) | (2, 0))
+            && matches!(place, None | Some((3, 1) | (2, 0)))
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
             && self.declares(st, "onaftergetrecord")
@@ -666,7 +734,7 @@ impl Session {
         let rows = self.view_rows(rec, load_size() + 1)?;
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
-        let once_more = at.is_some_and(|at| self.part_reads_once_more_at(st, rec, rows.len(), at));
+        let once_more = at.is_some_and(|at| self.part_reads_once_more_at(st, rec, Some((rows.len(), at))));
         // A tree part in another key whose action leaves it on another place of its view (or on none: corpus:"PG R6889 RS Probe"/RunStep4
         // RunStep4 starts on an empty part and the reads of corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields `R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10` are a different
         // walk) is not pinned.
@@ -705,6 +773,8 @@ enum Walk {
     NewRow(&'static str),
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
+    /// A linked part that lands from the key it held (`read_reloaded_part_rows_around`); `kept`: on that key.
+    Reload { kept: bool, pages_up: PagesUp },
 }
 
 /// The client holds `held`, read from the start of the view; `whole`: these are all its rows.

@@ -1060,6 +1060,16 @@ impl<'a> Compiler<'a> {
                 let how = PlaceRead::MediaReceiver(receiver_of.expect("checked"));
                 self.ref_reg(p, how)
             }
+            // `CurrPage.<part>.Page.Update`: the part's page is taken for a call that reads nothing back.
+            ir::Arg::Value(ir::Expr::Control {
+                control, runtime: true, ..
+            }) if receiver_of.is_some_and(crate::pages::updates_a_page) => {
+                let r = self.arg_reg(a, rest_pure)?;
+                if let Some(site) = self.chunk.aux.last_mut() {
+                    *site = AuxSite::UpdatedPart { control: *control };
+                }
+                Ok(r)
+            }
             _ => self.arg_reg(a, rest_pure),
         }
     }

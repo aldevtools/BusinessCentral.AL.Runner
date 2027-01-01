@@ -17,15 +17,20 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 /// The page properties of the cells' host and parts (a part also `Editable = false`).
 const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
 
+/// Whether the link has a const() entry: whether a part reads nothing then is not measured, it reads again.
+fn has_const_entry(fresh: &[FieldFilter]) -> bool {
+    fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)))
+}
+
 impl Session {
-    /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
-    /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
+    /// Whether `child`, about to be filtered by `fresh`, keeps its rows and runs nothing: `same_link` says the filters are
+    /// the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
     pub(super) fn part_keeps_same_link(
         &mut self,
         host: &St,
         child: &St,
         fresh: &[FieldFilter],
-        fields: &[usize],
+        same_link: bool,
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
         // Whether the host stands on another row than at the part's last read, however it got there (a move, a walk, a
@@ -46,7 +51,7 @@ impl Session {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        let same = self.same_link_filters(child, fresh, fields);
+        let same = same_link && !has_const_entry(fresh);
         let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
         // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
         // (`no_source_part_row_triggers.rs`).
@@ -70,30 +75,6 @@ impl Session {
         Ok(keeps)
     }
 
-    /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
-    fn same_link_filters(&mut self, child: &St, fresh: &[FieldFilter], fields: &[usize]) -> bool {
-        let rec = self.page_rec(child);
-        let r = rec.borrow();
-        let old: Vec<&FieldFilter> = r
-            .filters
-            .iter()
-            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-            .collect();
-        old.len() == fresh.len()
-            && old.iter().zip(fresh).all(|(a, b)| {
-                a.field == b.field
-                    && match (&a.expr, &b.expr) {
-                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                        }
-                        // Both name no row: the Provider still passes none.
-                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                        _ => false,
-                    }
-            })
-    }
-
     /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
     /// has, outside the shape that leaves it alone: it would then run triggers BC may not.
     pub(super) fn will_reread_unchanged_link(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
@@ -112,7 +93,8 @@ impl Session {
             return Ok(false);
         };
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        Ok(self.same_link_filters(child, &fresh, &fields) && !self.goto_record_link_shape(host, control, child)?)
+        let same = !has_const_entry(&fresh) && Self::rows_have_link(&self.page_rec(child), &fresh, &fields);
+        Ok(same && !self.goto_record_link_shape(host, control, child)?)
     }
 
     /// Notes the state of `child`'s table: its link is about to make the part read its rows.

@@ -363,6 +363,7 @@ mod static_runmodal_find_record;
 mod step_time_guard;
 mod stored_rec_temp_card;
 mod sub_page_link_quoted_option_member;
+mod subform_line_flags;
 mod subpagelink_field_filter;
 mod system_flowfield_permission;
 mod system_table_permission_answer;

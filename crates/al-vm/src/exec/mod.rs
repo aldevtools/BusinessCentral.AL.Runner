@@ -596,6 +596,10 @@ pub(crate) enum AuxSite {
         control: usize,
         runtime: bool,
     },
+    /// The page of a part as the receiver of its `Update` (`Session::updated_part_page`).
+    UpdatedPart {
+        control: usize,
+    },
     FieldOf {
         pos: usize,
     },

@@ -29,12 +29,12 @@ impl Session {
 
     /// The `OnAfterAction` triggers that `modify(action)` blocks of page extensions add to action `idx`, in the order the
     /// extensions apply: (extension object, routine).
-    fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
+    pub(super) fn ext_after_action(&self, st: &St, idx: usize) -> Vec<(usize, usize)> {
         self.ext_action_triggers(st, idx, "onafteraction")
     }
 
     /// The triggers `name` that `modify(action)` blocks of page extensions add to action `idx`: (extension object, routine).
-    fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
+    pub(super) fn ext_action_triggers(&self, st: &St, idx: usize, name: &str) -> Vec<(usize, usize)> {
         let engine = self.engine();
         page_of(&engine, st).controls[idx]
             .ext_triggers
@@ -857,6 +857,7 @@ impl Session {
             s.gone_new_line_settled = false;
             std::mem::take(&mut s.marked_rows_held)
         };
+        let r = self.host_action_ended(st, r);
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         // An action that turned MarkedOnly on for a list with row triggers: the moves after it walk only the marked rows
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
@@ -897,8 +898,8 @@ impl Session {
         }
     }
 
-    /// Saves the edit before an action and refreshes the page.
-    fn save_edit_and_refresh(&mut self, st: &St) -> Result<(), Signal> {
+    /// Saves the edit before an action (`runs_trigger`: one that runs an action trigger of the page or of a page extension) and refreshes the page.
+    pub(super) fn save_edit_and_refresh(&mut self, st: &St, runs_trigger: bool) -> Result<(), Signal> {
         // On a Document page this save runs the host's CaptionClass expressions and not the part's
         // (`fill_field_caption_expressions`, QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps).
         let doc = st.borrow().host.is_none()
@@ -908,7 +909,9 @@ impl Session {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
         }
         self.save_edit_before_action_read(st)?;
+        st.borrow_mut().saving_before_action = runs_trigger;
         let r = self.run_refresh(st);
+        st.borrow_mut().saving_before_action = false;
         if doc {
             st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
         }
@@ -945,66 +948,10 @@ impl Session {
         }
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
-        // An edit the client sends before the action (a control SetValue left the page dirty) is
-        // saved, and the saved row is read again: OnAfterGetRecord of the base runs before the
-        // action (corpus:"Probe Page Ext Base Access"/ExtensionControls_BoundToBaseVariables_ReadAndWriteThem, where the base
-        // copies a variable an extension control set into a variable the action logs).
-        // A page with OnAfterGetRecord reads that row as a clean page does, and nothing more
-        // (corpus:"PC Reads Probe"/Card_DirtyPage_ReadsAfterEachAction and
-        // List_DirtyPage_ReadsAfterEachAction: one OnAfterGetRecord before the action body, no
-        // OnAfterGetCurrRecord); the reads after it follow below.
-        // After a GoToKey that moved a list without OnAfterGetCurrRecord a SetValue before the action changes nothing in what it
-        // reads, also on a list with OnFindRecord and OnNextRecord (pages/list-order/QgGoToKeyNextCall.al:477
-        // Nav_GoToKey_ThenSetValue_ThenAction `action_log` as in Nav_GoToKey_ThenActionWithoutUpdate_Twice).
-        let goto_nav = st.borrow().after_goto.active()
-            && self.is_list(st)
-            && self.declares(st, "onfindrecord")
-            && self.declares(st, "onnextrecord")
-            && !self.declares(st, "onaftergetcurrrecord");
-        let dirty_reread_only = was_dirty
-            && self.declares(st, "onaftergetrecord")
-            && (!self.declares(st, "onfindrecord") && !self.declares(st, "onnextrecord")
-                || self.declares(st, "onfindrecord") && self.declares(st, "onaftergetcurrrecord")
-                || goto_nav)
-            && self.has_source(st)
-            && st.borrow().open
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && page_of(&engine, st).controls[idx].run_object.is_none()
-            && page_of(&engine, st).controls[idx].trigger("onaction").is_some();
-        if dirty_reread_only && st.borrow().host.is_none() {
-            // The edit reaches the server with the action, so the rows read after it hold it
-            // (Name reads 'dirty' after the action in the same tests).
-            self.save_row(st)?;
-        }
-        // A top-level card with OnAfterGetCurrRecord and without OnAfterGetRecord saves the edit before the action and reads
-        // nothing before its trigger (corpus master 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card
-        // PgSave_ActionDeletesEditedRow_Card `invoke log` `P.OnModifyRecord:A/edited;T.OnModify:A/edited/No;P.Finish:A/edited;...`).
-        // The Documents that do the same: `saves_edit_before_action`.
-        let saves_first = was_dirty
-            && !dirty_reread_only
-            && st.borrow().host.is_none()
-            && self.has_source(st)
-            && st.borrow().open
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && page_of(&engine, st).controls[idx].run_object.is_none()
-            && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-            && (self.is_card(st)
-                && self.declares(st, "onaftergetcurrrecord")
-                && !self.declares(st, "onaftergetrecord")
-                && !self.declares(st, "onfindrecord")
-                && !self.declares(st, "onnextrecord")
-                || self.saves_edit_before_action(st));
-        if saves_first {
-            self.save_row(st)?;
-        } else if was_dirty
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-            && !dirty_reread_only
-        {
-            self.save_edit_and_refresh(st)?;
-            st.borrow_mut().refresh.cancel();
+        let edit = self.save_typed_edit(st, idx, was_dirty)?;
+        let dirty_reread_only = edit == super::action_save::TypedEdit::RereadOnly;
+        if was_dirty {
+            self.note_links_saved_before_action(st)?;
         }
         if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
             self.filter_line_reload_after_error(st)?;
@@ -1037,6 +984,9 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        if page_of(&engine, st).controls[idx].trigger("onaction").is_some() {
+            self.read_later_part_rows_before_action(st, true, edit)?;
+        }
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1059,7 +1009,7 @@ impl Session {
         if page_of(&engine, st).controls[idx].run_object.is_none()
             && page_of(&engine, st).controls[idx].trigger("onaction").is_none()
         {
-            return self.triggerless_action(st, &element, &before_ext, &after);
+            return self.triggerless_action(st, &element, &before_ext, &after, edit);
         }
         if !before_ext.is_empty() {
             if before_ext.len() > 1 {
@@ -1390,6 +1340,7 @@ impl Session {
                 // the refresh's `Find:=`. Without CurrPage.Update and without OnAfterGetCurrRecord the refresh is pinned
                 // by corpus:"LT BE Card OnFindRecord Tests" (above), not assumed.
                 self.read_page_again(st)?;
+                self.read_parts_between_host_reads(st)?;
                 self.modal_card_blank_read_after_update(st)?;
                 let pinned = !refresh_asked && !self.declares(st, "onaftergetcurrrecord");
                 st.borrow_mut().refresh.ask_after_action_pinned(pinned);
@@ -1408,7 +1359,14 @@ impl Session {
                 st.borrow_mut().refresh.ask_after_action();
             }
             if !find_pinned {
+                // Of a page with OnFindRecord or OnNextRecord only the refresh of a CurrPage.Update with row triggers reads the parts.
+                let reads_parts = !find_page
+                    || st.borrow().refresh.asked()
+                        && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"));
                 self.run_refresh(st)?;
+                if !reads_parts {
+                    self.load_parts_after_action(st)?;
+                }
             }
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in
             // another way is refused.
@@ -1471,7 +1429,12 @@ impl Session {
     }
 
     /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
-    fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+    pub(super) fn ask_refresh_after_action(
+        &mut self,
+        st: &St,
+        refresh_asked: bool,
+        reads_rows: bool,
+    ) -> Result<(), Signal> {
         // A page a subscriber kept open over its deleted row has read what it shows (`forced_close_events.rs`).
         if std::mem::take(&mut st.borrow_mut().forced_close_vetoed_in_action) {
             return Ok(());
@@ -1490,6 +1453,9 @@ impl Session {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
         if reads_rows && !saved && !read {
             self.read_page_again_after_gone(st)?;
+        }
+        if !saved && !read {
+            self.read_parts_between_host_reads(st)?;
         }
         // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
         // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave

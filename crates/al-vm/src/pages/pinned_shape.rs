@@ -499,8 +499,25 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
+        let last_read = self.last_row_read_after_call(st, m);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
+        // The calls that cannot move the page.
+        if !matches!(
+            (call, m),
+            (TestCall::Read, _)
+                | (
+                    _,
+                    PageMethod::AssertEquals
+                        | PageMethod::Caption
+                        | PageMethod::Editable
+                        | PageMethod::Enabled
+                        | PageMethod::Visible
+                )
+        ) {
+            s.last_row_read = last_read;
+            s.landed_by_host = false;
+        }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {
