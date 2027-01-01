@@ -171,8 +171,8 @@ Decision:
    The first run also holds these unlisted codeunits of the selection that run before a listed one: those under Disabled
    isolation; those whose OnRun keeps rows, isolated storage or numbers (the carry chain); and those whose OnRun or tests
    reach code that writes a global of a SingleInstance codeunit that a later listed codeunit under Disabled isolation
-   reads, both without the code of the database events (see the limit). A listed case still takes the outcome of the run in BC's order. An unlisted case never does: its outcome is the
-   one of the default run.
+   reads, both without the code of the database events (see the limit). A listed case still takes the outcome of the run
+   in BC's order. An unlisted case never does: its outcome is the one of the default run.
 2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
    isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and uses
    no number sequence. When a codeunit before it was refused or did not end, or part of the code it reaches is not known,
@@ -199,8 +199,7 @@ every codeunit. What only that code reads or writes does not count, for a listed
 - So a listed codeunit can run in BC's order with another value in such a global than on BC. When that value decides whether
   it changes a table, directly or through a subscriber, the record misses the table. The default run then gives later
   readers of that table a result, where it would have refused them. Measured with a scratch codeunit 85612 that turns the
-  change log on: when it is held, the record of codeunit 85633 also has table 405 (Change Log Entry).
-- A `writes-for` line for the unlisted codeunit closes such a case.
+  change log on: when it is held, codeunit 85633 also changes table 405 (Change Log Entry), and when it is not, 85633 does not.
 
 Why: with such code counted for the unlisted codeunits, the run in BC's order held 2,835 more codeunits of the corpus on
 BC 29, all of them only for the counter in codeunit 85628. Some of them are refused at a step, and no codeunit after that has
