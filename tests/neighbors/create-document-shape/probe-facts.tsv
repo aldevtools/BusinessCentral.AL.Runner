@@ -105,3 +105,11 @@ part call: placement	FactBox of a List	corpus-pr3192:"RPM Create Part First Call
 part call: placement	part of a Card	NOT MEASURED in the corpus; a local standalone run shows it: the 82 cells of "RPM Create Part Other Calls" and "RPM Create Part First Call" with the target pages declared PageType = Card give on BC the same log as the Document cells; the gate serves it as a Document
 part call: lines for the blank key	exist	corpus-pr3192:"RPM Create Part First Call"/DAEB
 part call: lines for the blank key	none	corpus-pr3192:"RPM Create Part First Call"/DAEE
+part call: place in the test	first call	corpus-pr3192:"RPM Create Part Typed Later"/T_D_INT_0
+part call: place in the test	after a read	corpus-pr3192:"RPM Create Part Typed Later"/S_F_NX
+part call: place in the test	after a typed host field	corpus-pr3192:"RPM Create Part Typed Later"/H_D_RD
+part call: host value at the call	started	corpus-pr3192:"RPM Create Part Typed Later"/S_F_LA
+part call: host value at the call	typed	corpus-pr3192:"RPM Create Part Typed Later"/H_F_H2
+part move: from	stored row	corpus-pr3192:"RPM Create Part Typed Later"/S_F_GK
+part move: from	stored row with a typed value	corpus-pr3192:"RPM Create Part Typed Later"/S_F_SV
+part move: from	untouched line of New()	corpus-pr3192:"RPM Create Part Typed Later"/H_D_NW

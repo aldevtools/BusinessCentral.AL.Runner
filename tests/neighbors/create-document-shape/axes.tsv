@@ -34,3 +34,6 @@ OnValidate outcome after the insert outside	cells	quiet
 part call: kind	cells	AssertEquals|Value|Caption|Previous|Visible|Enabled|Editable|First|Next|Last|New|SetValue|DrillDown|Lookup|AssistEdit|action|filter
 part call: placement	cells	content part of a Document|FactBox of a Document|FactBox of a List
 part call: lines for the blank key	no-shape	the gate does not read it; every cell has the same answer with and without them
+part call: place in the test	cells	first call|after a read|after a typed host field
+part call: host value at the call	cells	started|typed
+part move: from	cells	stored row|stored row with a typed value|untouched line of New()
