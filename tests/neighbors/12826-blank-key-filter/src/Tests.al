@@ -47,6 +47,7 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    [HandlerFunctions('ListRunH')]
     procedure Served_TestFieldUnderPageRun()
     begin
         Init(2);
@@ -154,6 +155,9 @@ codeunit 50101 "NB Tests"
     procedure Served_DuplicateInsertIsRaisedByTheOpen()
     begin
         Init(3);
+        L."Doc No." := 'Z';
+        L.Insert();
+        Commit();
         L.SetRange("Doc No.", 'D');
         asserterror Page.RunModal(Page::"NB List", L);
         if GetLastErrorCode() <> 'DB:RecordExists' then

@@ -82,18 +82,18 @@ codeunit 50100 "NB Log"
             2:
                 Line.TestField(Flag);
             3:
-                InsertTwice();
+                InsertExisting();
             4:
                 Codeunit.Run(50199);
         end;
     end;
 
-    local procedure InsertTwice()
+    // The test commits row Z before the open.
+    local procedure InsertExisting()
     var
         Row: Record "NB Line";
     begin
         Row."Doc No." := 'Z';
-        Row.Insert();
         Row.Insert();
     end;
 }
