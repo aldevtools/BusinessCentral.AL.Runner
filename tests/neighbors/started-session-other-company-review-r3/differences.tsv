@@ -1,0 +1,5 @@
+# key	entry
+# The start runs before the wrong read, so the refused test carries the id of the start. Main refuses the start itself.
+NB WR Tests::Area_After	REFUSED StartSession under Disabled test isolation: a session in another company in a test in which ApplicationArea() answered an empty text	29
+NB WR Tests::German_Record_Error_After	REFUSED StartSession under Disabled test isolation: a session in another company in a test in which a record error was built in English	29
+NB WR Tests::German_Record_Error_In_Own_Session_After	REFUSED StartSession under Disabled test isolation: a session in another company in a test in which a record error was built in English	29

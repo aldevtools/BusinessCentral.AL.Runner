@@ -14,6 +14,6 @@ call form	function	corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_ORDER
 call form	statement	corpus-pr2935:"LT CO App Order Other Co Tests"/StartedSessionOfAnotherCompanyRunsTheSameOrder
 new session ends	without an error	corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_ORDER
 new session ends	with an error	NOT MEASURED a standalone app only, no corpus test
-read known to be wrong before the start	none	corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_ORDER
-read known to be wrong before the start	ApplicationArea() empty	NOT MEASURED the read is wrong on main (issue 12841): refused
-read known to be wrong before the start	record error under another language	NOT MEASURED the text is wrong on main (issue 11772): refused
+read known to be wrong in the same test	none	corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_ORDER
+read known to be wrong in the same test	ApplicationArea() empty	NOT MEASURED the read is wrong on main (issue 12841): refused
+read known to be wrong in the same test	record error under another language	NOT MEASURED the text is wrong on main (issue 11772): refused

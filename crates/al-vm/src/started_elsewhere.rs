@@ -41,7 +41,10 @@ impl Session {
             return refuse("a session started from a session in another company");
         }
         let Some(company) = company.filter(|c| c != &*self.cx.company) else {
-            return self.start_background_session(codeunit, record, timeout_ms);
+            let started = self.start_background_session(codeunit, record, timeout_ms);
+            // A company open that is not served swallows the refusal of a read in it.
+            self.no_wrong_read_beside_it()?;
+            return started;
         };
         // No cell starts a session in a company that Database.CopyCompany made from the one of the test.
         let declared = self.companies.contains(&company)
@@ -51,9 +54,8 @@ impl Session {
         if self.background_session || !plain_call || !declared {
             return refuse("a session in another company");
         }
-        if let Some(what) = self.started_open.wrong_read.get() {
-            return refuse(&format!("a session in another company after {what}"));
-        }
+        self.started_open.started_elsewhere = true;
+        self.no_wrong_read_beside_it()?;
         // A declared company that AL code deleted and inserted again takes the session too: BC was measured on a company
         // that existed, was deleted and inserted again by AL (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
         assume(Assumption::StartedSessionOtherCompany);
@@ -72,17 +74,29 @@ impl Session {
         self.started_open.elsewhere
     }
 
-    /// The running code gets a value (`what`) of which a cell shows that BC answers another one. Main answers it in the company of
-    /// the test and does not run a session in another company, so a test that gets it there, or before it starts such a session, is
-    /// not run.
+    /// The running code gets a value (`what`) of which a cell shows that BC answers another one. A test keeps it, whether the test
+    /// itself or a session it started gets it, unless the test also starts a session in another company.
     pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
-        if self.works_elsewhere() {
-            return refuse(&format!("a session in another company in which {what}"));
-        }
-        if self.in_test_codeunit && self.hub_disabled {
+        if self.background_session || (self.in_test_codeunit && self.hub_disabled) {
             self.started_open.wrong_read.set(Some(what));
         }
-        Ok(())
+        self.no_wrong_read_beside_it()
+    }
+
+    /// A test method starts: what an earlier one read or started is not its own.
+    pub(crate) fn forget_wrong_reads(&mut self) {
+        self.started_open.started_elsewhere = false;
+        self.started_open.wrong_read.set(None);
+    }
+
+    /// Refuses a test that both started a session in another company and got a known wrong value, in any order.
+    fn no_wrong_read_beside_it(&self) -> Result<(), Signal> {
+        match self.started_open.wrong_read.get() {
+            Some(what) if self.started_open.started_elsewhere => {
+                refuse(&format!("a session in another company in a test in which {what}"))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn enter_company(&mut self, company: &str) -> Left {

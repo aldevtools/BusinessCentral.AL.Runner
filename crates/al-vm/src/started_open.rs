@@ -112,7 +112,9 @@ pub struct StartedOpen {
     pub(crate) chain: crate::bgsession::Chain,
     /// The running session works in another company than the test's (`started_elsewhere.rs`).
     pub(crate) elsewhere: bool,
-    /// The running test read a value of which BC is known to answer another one: no session in another company starts after it
+    /// The running test started a session in another company. Together with `wrong_read` the test is not run.
+    pub(crate) started_elsewhere: bool,
+    /// The running test, or a session it started, got a value of which BC is known to answer another one
     /// (`Session::known_wrong_read`).
     pub(crate) wrong_read: std::cell::Cell<Option<&'static str>>,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,

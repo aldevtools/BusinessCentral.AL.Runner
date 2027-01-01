@@ -553,7 +553,7 @@ impl Session {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
                 } else if self.application_areas.is_empty() {
                     // BC answers the list the login set (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST, issue 12841).
-                    self.known_wrong_read("ApplicationArea() answered an empty text in this test")?;
+                    self.known_wrong_read("ApplicationArea() answered an empty text")?;
                 }
                 Ok(Value::Text(self.application_areas.clone().into()))
             }

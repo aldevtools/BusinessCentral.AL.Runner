@@ -6,6 +6,7 @@ isolation of the test codeunit	Codeunit	corpus-pr3215:"LT SSI Unit Tests"/Sessio
 isolation of the test codeunit	Function	NOT MEASURED keeps main's answer
 client	with	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
 client	without	NOT MEASURED keeps main's answer
+client	the worker of a page background task	NOT MEASURED keeps main's answer
 state of the own change	uncommitted	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_UncommittedRowNotReadBefore_ReadsTheNewRow
 state of the own change	committed	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_OwnRowChange_ReadsTheRowUncommittedAndCommitted
 state of the own change	rolled back	corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_ChangeRolledBackByAssertError_ReadsTheOldRow

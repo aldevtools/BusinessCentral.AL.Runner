@@ -1795,7 +1795,7 @@ impl Session {
         self.shadow_begin();
         self.application_areas.clear();
         self.global_language.update_requested = false;
-        self.started_open.wrong_read.set(None);
+        self.forget_wrong_reads();
         self.isolated_set_in_test.clear();
         self.demo_written.clear();
         self.gl_setup_written = false;

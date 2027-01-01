@@ -780,8 +780,8 @@ impl Session {
 
     /// Whether a session `StartSession` starts here has host values of its own as the cells measured them
     /// (corpus-pr2924:"LT SHV Tests"): the starting session has a client. Without one, main's answer: `ApplicationArea` is the
-    /// starter's, the other four are refused.
+    /// starter's, the other four are refused. The worker of a page background task has no client either.
     pub(crate) fn started_with_client(&self) -> bool {
-        !self.ui_state.clientless
+        !self.without_client()
     }
 }

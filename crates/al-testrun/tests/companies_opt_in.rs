@@ -533,6 +533,7 @@ fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
         codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
         codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
         codeunit 60116 German {{ trigger OnRun() var S: Record Seen; begin GlobalLanguage(1031); asserterror S.Get('none'); end; }}
+        codeunit 60117 Copying {{ trigger OnRun() begin Database.CopyCompany('{SESSION}', 'My Company'); end; }}
         codeunit 60114 T {{ Subtype = Test;
             [Test] procedure Start() var C: Record Company; S: Record Seen; Id: Integer; begin {body} end; }}"
     );
@@ -577,22 +578,29 @@ fn an_unmeasured_start_around_a_session_in_another_company_is_refused() {
 }
 
 // Two reads of which a cell shows that BC answers another value (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST,
-// issue 12841; corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772): a test that made one does not start a
-// session in another company, as on main. Without the start, or with a start in its own company, the read stays main's.
+// issue 12841; corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772): a test that makes one, itself or in a
+// session it starts in its own company, and starts a session in another company is not run, as on main, whichever comes
+// first. Without the start, or with a start in its own company only, the read stays main's.
 #[test]
 fn a_test_with_a_known_wrong_read_starts_no_session_in_another_company() {
     let missing_row = "Id := GlobalLanguage(); GlobalLanguage(1031); asserterror S.Get('none'); GlobalLanguage(Id);";
+    let english = "a record error was built in English";
+    let elsewhere = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
     for (read, why) in [
         (
             "if ApplicationArea() = '' then;",
-            "after ApplicationArea() answered an empty text",
+            "ApplicationArea() answered an empty text",
         ),
-        (missing_row, "after a record error was built in English"),
+        (missing_row, english),
+        ("Commit(); StartSession(Id, Codeunit::German);", english),
     ] {
-        let (o, _) = start_sessions(&format!(
-            "{read} Commit(); StartSession(Id, Codeunit::Worker, 'My Company');"
-        ));
-        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{why}: {o:?}");
+        for body in [format!("{read} {elsewhere}"), format!("{elsewhere} {read}")] {
+            let (o, _) = start_sessions(&body);
+            assert!(
+                matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company") && r.contains(why)),
+                "{body}: {o:?}"
+            );
+        }
         let (o, _) = start_sessions(&format!("{read} Commit(); StartSession(Id, Codeunit::Worker);"));
         assert_eq!(o, Outcome::Pass, "{why}, own company");
     }
@@ -606,16 +614,28 @@ fn a_record_error_under_another_language_in_a_session_in_another_company_is_refu
     assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{o:?}");
 }
 
-// No cell starts a session in a company that Database.CopyCompany made from the company of the test. A test does not get that
-// far: the CopyCompany is refused.
+// No cell starts a session in a company that Database.CopyCompany made from the company of the test. The test itself cannot
+// make the copy, a session it starts can.
 #[test]
 fn a_copy_of_the_company_of_the_test_takes_no_session() {
-    let (o, _) = start_sessions(&format!(
-        "C.Get('My Company'); C.Delete(); Commit(); CopyCompany('{SESSION}', 'My Company'); Commit();
-         StartSession(Id, Codeunit::Worker, 'My Company');"
-    ));
-    let why = "Database.CopyCompany of the session company while a test runs";
-    assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{o:?}");
+    let gone = "C.Get('My Company'); C.Delete(); Commit();";
+    let start = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    let copied = format!("{gone} StartSession(Id, Codeunit::Copying);");
+    let (o, _) = start_sessions(&format!("{copied} C.Get('My Company');"));
+    assert_eq!(o, Outcome::Pass, "the copy is there");
+    for (body, why) in [
+        (
+            format!("{gone} CopyCompany('{SESSION}', 'My Company'); {start}"),
+            "Database.CopyCompany of the session company while a test runs",
+        ),
+        (
+            format!("{copied} {start}"),
+            "StartSession under Disabled test isolation: a session in another company (not pinned)",
+        ),
+    ] {
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{body}: {o:?}");
+    }
 }
 
 fn refused_as_not_known(o: &Outcome) -> bool {

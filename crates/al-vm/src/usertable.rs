@@ -125,8 +125,8 @@ impl Session {
     /// (corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN). It is the row as this session reads it now: its own change counts
     /// before the Commit and no longer after a rollback, another session's only once committed, and a blank value is read as
     /// it is; without a row, the running session's. Measured in a test session with a client under Disabled or Codeunit
-    /// isolation and in the sessions it starts; anywhere else (Function isolation too), and after a RequestSessionUpdate of the
-    /// same test, the running session's.
+    /// isolation and in the sessions it starts; anywhere else (Function isolation and the worker of a page background
+    /// task too), and after a RequestSessionUpdate of the same test, the running session's.
     pub(crate) fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
         let running = Ctx::session_locale(self)?;
         let in_measured_test = self.in_test_codeunit && (self.hub_disabled || self.isolation_codeunit());
