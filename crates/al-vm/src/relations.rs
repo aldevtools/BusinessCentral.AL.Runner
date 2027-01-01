@@ -605,7 +605,14 @@ impl Session {
         let one_const = |on: &dyn Fn(usize) -> bool| matches!(wheres, [ir::RelationWhere::Value { related, filter: false, .. }] if on(*related));
         let pk = related.keys[0].as_slice();
         let field_table = self.engine.program.objects[related.object as usize].id == Some(2_000_000_041);
-        if self.relation_is_conditional(t, pos) {
+        let on_other_key_field = |w: &ir::RelationWhere| matches!(w, ir::RelationWhere::Value { related: f, filter: false, .. } if *f != rel_pos && pk.contains(f));
+        let key_partly_named = !wheres.is_empty()
+            && wheres.iter().all(on_other_key_field)
+            && pk.contains(&rel_pos)
+            && 1 + wheres.len() < pk.len();
+        if key_partly_named && !field_table {
+            RelationShape::KeyPartlyNamedByConst
+        } else if self.relation_is_conditional(t, pos) {
             RelationShape::Other
         } else if field_table && one_const(&|_| true) {
             RelationShape::ToFieldTableByOneConst

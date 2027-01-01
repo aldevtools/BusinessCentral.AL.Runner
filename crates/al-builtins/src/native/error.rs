@@ -106,7 +106,7 @@ pub struct RaisedOnRecord {
 }
 
 /// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
-/// condition unless `Other`.
+/// condition unless `KeyPartlyNamedByConst` or `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationShape {
     /// No where(): the related field is the related table's one-field primary key.
@@ -115,6 +115,9 @@ pub enum RelationShape {
     ToFieldTableByOneConst,
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
+    /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
+    /// related field is another field of that key, and at least one key field has neither.
+    KeyPartlyNamedByConst,
     Other,
 }
 

@@ -144,6 +144,8 @@ closed_check! {
     ext_columns_shown: ext_columns_shown.is_empty(),
     no_row: untouched(no_row),
     blank_view_filled: !*blank_view_filled,
+    blank_go_to_key_no: !*blank_go_to_key_no,
+    blank_filled_rec: blank_filled_rec.is_none(),
     empty_open_fields: empty_open_fields.is_none(),
     empty_open_silent: !*empty_open_silent,
     empty_open_line_lookup: !*empty_open_line_lookup,
