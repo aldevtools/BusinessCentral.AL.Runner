@@ -37,3 +37,6 @@ NB XDM Declaration::Quote_NeverClosed_Utf16	ASSUMED xml-read-declaration
 NB XDM Declaration::Standalone_Tab	ASSUMED xml-read-declaration
 NB XDM Declaration::Version_NameWithoutBlank	ASSUMED xml-read-declaration
 NB XDM Declaration::Version_Tab	ASSUMED xml-read-declaration
+NB XDM Declaration::NameNotQuoted_Utf16	ASSUMED xml-read-declaration
+NB XDM Declaration::OtherVersion_NameWithoutBlank	ASSUMED xml-read-declaration
+NB XDM Declaration::OtherVersion_Utf16	ASSUMED xml-read-declaration

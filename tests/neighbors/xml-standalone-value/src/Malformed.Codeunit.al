@@ -123,8 +123,13 @@ codeunit 54873 "NB XDM Declaration"
         Refused(Attributes, 'Syntax for an XML declaration is invalid.', Position);
     end;
 
-    // InStream forms on UTF-16 bytes, without and with a byte order mark.
     local procedure Utf16Syntax(Attributes: Text; Position: Integer)
+    begin
+        Utf16Refused(Attributes, 'Syntax for an XML declaration is invalid.', Position);
+    end;
+
+    // InStream forms on UTF-16 bytes, without and with a byte order mark.
+    local procedure Utf16Refused(Attributes: Text; What: Text; Position: Integer)
     var
         TempBlob: Codeunit "Temp Blob";
         Doc: XmlDocument;
@@ -148,8 +153,26 @@ codeunit 54873 "NB XDM Declaration"
             Old(Doc);
             if XmlDocument.ReadFrom(InS, Doc) then
                 Error('Byte order mark %1: read the document', Marked);
-            Check(2, Doc, 'Syntax for an XML declaration is invalid.', Position);
+            Check(2, Doc, What, Position);
         end;
+    end;
+
+    [Test]
+    procedure NameNotQuoted_Utf16()
+    begin
+        Utf16Refused('version=1.0 encoding="abc', '''1.0'' is an unexpected token. The expected token is ''"'' or ''''''.', 15);
+    end;
+
+    [Test]
+    procedure OtherVersion_Utf16()
+    begin
+        Utf16Refused('version="9.9" encoding="abc', 'Version number ''9.9'' is invalid.', 16);
+    end;
+
+    [Test]
+    procedure OtherVersion_NameWithoutBlank()
+    begin
+        Refused('version="9.9"encoding="utf-8"', 'Version number ''9.9'' is invalid.', 16);
     end;
 
     [Test]
@@ -207,5 +230,13 @@ codeunit 54873 "NB XDM Declaration"
     procedure Version_NameWithoutBlank()
     begin
         Refused('version="1.0 encoding="utf-8"', '''utf-8'' is an unexpected token. The expected token is ''?>''.', 30);
+    end;
+
+    // Refused by main and by this change: no order rule serves a name without '=' in UTF-16 bytes. Last in
+    // the codeunit, so that no later test is flagged as ran after a refused one.
+    [Test]
+    procedure Name_WithoutEquals_Utf16()
+    begin
+        Utf16Syntax('version="1.0" standalone encoding="utf-8"', 32);
     end;
 }

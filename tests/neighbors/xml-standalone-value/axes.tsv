@@ -14,3 +14,6 @@ blank around equals and line breaks	rule
 stream encoding name	cells	absent|names the bytes|empty
 Text encoding name	rule
 reader	cells	ReadFrom
+fault order in UTF-16 bytes	cells	before or at the named encoding
+value without an opening quote	cells	UTF-16 bytes
+version start with a name after it	cells	not 1.0
