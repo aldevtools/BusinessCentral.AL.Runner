@@ -1,5 +1,6 @@
 //! XmlNamespaceManager scopes, RemoveNamespace and LookupPrefix (corpus:"LT P104 NsManager").
 
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -64,102 +65,48 @@ codeunit 69799 C
         exit(Format(F) + ':[' + U + '];');
     end;
 
-    procedure OwnXmlnsPopped(): Text
-    var M: XmlNamespaceManager;
-    begin
-        M.PushScope();
-        M.AddNamespace('xmlns', 'urn:own');
-        M.PopScope();
-        exit(Xmlns(M));
-    end;
-
-    procedure OwnXmlnsLostToTable(): Text
-    var M: XmlNamespaceManager; Doc: XmlDocument;
-    begin
-        Doc := XmlDocument.Create();
-        M.AddNamespace('xmlns', 'urn:own');
-        M.NameTable(Doc.NameTable());
-        exit(Xmlns(M));
-    end;
-
-    procedure OwnXmlnsCopied(): Text
-    var M: XmlNamespaceManager; Other: XmlNamespaceManager;
-    begin
-        M.PushScope();
-        M.AddNamespace('xmlns', 'urn:own');
-        Other := M;
-        M.PopScope();
-        exit(Xmlns(Other));
-    end;
-
-    procedure OwnXmlnsCleared(): Text
+    procedure DeclaresXmlns(): Text
     var M: XmlNamespaceManager;
     begin
         M.AddNamespace('xmlns', 'urn:own');
-        Clear(M);
-        exit(Xmlns(M));
+        exit('ran');
     end;
 
-    procedure OwnXmlnsOtherElement(): Text
+    procedure DeclaresXmlnsThroughAnElement(): Text
     var A: array[2] of XmlNamespaceManager;
     begin
-        A[1].AddNamespace('xmlns', 'urn:own');
-        exit(Xmlns(A[2]));
+        asserterror A[1].AddNamespace('xmlns', '');
+        exit('ran');
     end;
 
-    procedure OwnXmlnsElementHandedOn(): Text
-    var A: array[2, 2] of XmlNamespaceManager; M: XmlNamespaceManager; L: List of [XmlNamespaceManager];
+    procedure KnowsXmlnsOnEveryManager(): Text
+    var A: array[2] of XmlNamespaceManager; M: XmlNamespaceManager; Other: XmlNamespaceManager;
     begin
-        M := A[1, 1];
-        L.Add(A[1, 2]);
-        A[2, 2].AddNamespace('xmlns', 'urn:own');
-        M := A[1, 1];
-        exit(Xmlns(M) + Xmlns(A[2, 1]) + ListedXmlns(L));
-    end;
-
-    local procedure ListedXmlns(L: List of [XmlNamespaceManager]): Text
-    var M: XmlNamespaceManager;
-    begin
-        M := L.Get(1);
-        exit(Xmlns(M));
-    end;
-
-    procedure ElementsOfTwoArrays(): Text
-    var A: array[2] of XmlNamespaceManager; B: array[2] of XmlNamespaceManager;
-    begin
-        A[1].AddNamespace('xmlns', 'urn:own');
-        B[1].AddNamespace('p', 'urn:p');
-        exit(Xmlns(B[2]));
+        Other := A[1];
+        M.AddNamespace('XMLNS', 'urn:upper');
+        A[1] := M;
+        exit(Xmlns(M) + Xmlns(A[1]) + Xmlns(A[2]) + Xmlns(Other));
     end;
 }
 "#;
 
-// BC gives the elements of an array one manager, so a declaration through one element counts for all of them, also for
-// an element that was handed on. An array that never declared `xmlns` keeps the measured answer.
+// BC raises a System.ArgumentException AL cannot catch (measured with asserterror and a TryFunction), so no manager
+// ever declared `xmlns` and the declaration stops the run.
 #[test]
-fn a_declaration_of_xmlns_through_one_array_element_counts_for_all_of_them() {
-    let got = ["OwnXmlnsOtherElement", "OwnXmlnsElementHandedOn", "ElementsOfTwoArrays"]
-        .map(|routine| text(al_testkit::run_in(SRC, "C", routine)));
-    assert_eq!(
-        got,
-        ["No:[];", "No:[];No:[];No:[];", "Yes:[http://www.w3.org/2000/xmlns/];"]
-    );
+fn a_declaration_of_xmlns_is_refused() {
+    for routine in ["DeclaresXmlns", "DeclaresXmlnsThroughAnElement"] {
+        let Err(Signal::Unsupported(why)) = al_testkit::run_in(SRC, "C", routine) else {
+            panic!("{routine} ran");
+        };
+        assert!(why.contains("the prefix xmlns"), "{routine}: {why}");
+    }
 }
 
-// A manager that declared `xmlns` itself and lost the declaration is not measured: it keeps answering false, until
-// `Clear` makes it a never-used one.
 #[test]
-fn a_manager_that_declared_xmlns_does_not_know_it_again_before_clear() {
-    let got = [
-        "OwnXmlnsPopped",
-        "OwnXmlnsLostToTable",
-        "OwnXmlnsCopied",
-        "OwnXmlnsCleared",
-    ]
-    .map(|routine| text(al_testkit::run_in(SRC, "C", routine)));
+fn every_manager_knows_xmlns() {
     assert_eq!(
-        got,
-        ["No:[];", "No:[];", "No:[];", "Yes:[http://www.w3.org/2000/xmlns/];"]
+        text(al_testkit::run_in(SRC, "C", "KnowsXmlnsOnEveryManager")),
+        "Yes:[http://www.w3.org/2000/xmlns/];".repeat(4)
     );
 }
 

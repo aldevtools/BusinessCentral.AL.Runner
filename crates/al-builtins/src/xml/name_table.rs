@@ -149,9 +149,9 @@ pub fn note_stored(v: &Value, assign: bool, element: bool) {
 /// measured, so `Add` on it refuses, and it stays without a name for every element whichever way it is. The probe reads such an
 /// element beside an assigned one (corpus PR 2676, XmlNameTable_Copy_SharesTheTable `ArrayElement`).
 pub fn share_array_elements(cells: &mut [Value]) {
-    // Managers keep a cell each here ([`super::manager::mark_new_elements`]).
+    // Managers keep a cell each here and are marked as elements ([`super::manager::mark_element`]).
     if let Some(Value::Library(LibraryKind::XmlNamespaceManager, _)) = cells.first() {
-        super::manager::mark_new_elements(cells);
+        cells.iter().for_each(super::manager::mark_element);
     }
     if let Some(Value::Library(LibraryKind::XmlNameTable, _)) = cells.first() {
         let mut table = NameTable::new([""], true);

@@ -2,8 +2,6 @@
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
-use std::cell::Cell;
-use std::rc::Rc;
 
 /// One namespace declaration of an `XmlNamespaceManager`: its prefix, its namespace (None once RemoveNamespace dropped it) and
 /// the scope it was made in.
@@ -38,9 +36,6 @@ pub struct NsScopes {
     element: bool,
     /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).
     cleared: bool,
-    /// Whether `AddNamespace` ever declared the prefix `xmlns` on it. PopScope, RemoveNamespace and a new table keep it;
-    /// only `Clear` gives a manager without it. The elements of an array share it ([`mark_new_elements`]).
-    declared_xmlns: Rc<Cell<bool>>,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -69,7 +64,6 @@ impl NsScopes {
             untouched: false,
             element: false,
             cleared: false,
-            declared_xmlns: Rc::default(),
         }
     }
 
@@ -91,13 +85,6 @@ impl NsScopes {
         if self.dropped != Dropped::Nothing {
             assume(Assumption::XmlManagerTakesTable);
         }
-    }
-
-    /// It never declared the prefix `xmlns` itself. BC knows that prefix in every other state measured: never used,
-    /// given any table, after scopes, removals, other declarations and lost ones (corpus PR 3211, "LT UL Xmlns Prefix").
-    /// After `AddNamespace` of it the answer is not measured, also once the declaration is gone.
-    fn declares_nothing(&self) -> bool {
-        !self.declared_xmlns.get()
     }
 
     /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
@@ -233,20 +220,6 @@ pub(super) fn mark_element(v: &Value) {
     }
 }
 
-/// The managers of a new array. BC gives them one manager; each has its own here, but they share whether `xmlns` was
-/// declared, so that a declaration through one element keeps main's answer on all of them.
-pub(super) fn mark_new_elements(cells: &[Value]) {
-    let declared = Rc::<Cell<bool>>::default();
-    for v in cells {
-        mark_element(v);
-        if let Value::Library(_, h) = v
-            && let LibraryValue::XmlNamespaces(m) = &mut *h.borrow_mut()
-        {
-            m.declared_xmlns = Rc::clone(&declared);
-        }
-    }
-}
-
 /// Whether `Clear` of the manager in `h` leaves a never-used one: not for one that is or was an array element.
 pub fn is_clearable(h: &Handle) -> bool {
     !matches!(&*h.borrow(), LibraryValue::XmlNamespaces(m) if m.element)
@@ -309,7 +282,6 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             collected: m.collected,
             element: m.element,
             cleared: m.cleared,
-            declared_xmlns: m.declared_xmlns.clone(),
             ..NsScopes::on(table)
         };
         if m.collected {
@@ -323,15 +295,21 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 /// the old namespace finds the next prefix that still stands for it (corpus:"LT P104 NsManager"/P104_LookupPrefix `redefined_old`
 /// `q`, `redefined_new` `p`; P104_RemoveNamespace_InScope `p_redefined_remove_old`); otherwise it is a new declaration of the
 /// current scope.
+///
+/// The prefix `xmlns` is reserved: BC raises a System.ArgumentException that neither `asserterror` nor a TryFunction
+/// catches, so no test that declares it passes there and no manager has ever declared it (measured on a local service
+/// tier of the 28 series, al-runner issue 10605; no corpus case can pin an uncatchable error). The run stops here.
 pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
+    if prefix == "xmlns" {
+        return unsupported(
+            "XmlNamespaceManager.AddNamespace of the prefix xmlns (Business Central raises a System.ArgumentException that AL cannot catch)",
+        );
+    }
     with_manager(r, |m| {
         let scope = m.scope;
         m.change();
         add_declared(&m.table, &prefix, &uri)?;
-        if prefix == "xmlns" {
-            m.declared_xmlns.set(true);
-        }
         match m
             .decls
             .iter_mut()
@@ -356,13 +334,15 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     let found = with_manager(r, |m| {
-        let mut found = m.lookup(&prefix)?;
-        if found.is_none() && prefix == "xmlns" && m.declares_nothing() {
+        // Every manager knows `xmlns`: none can have declared it ([`manager_add_namespace`]).
+        let found = if prefix == "xmlns" {
             assume(Assumption::XmlNamespaceManagerKnowsXmlns);
-            found = Some(XMLNS_URI.to_string());
-        }
+            Some(XMLNS_URI.to_string())
+        } else {
+            m.lookup(&prefix)?
+        };
         // The pinned read finds nothing; `xml`, `xmlns` and the empty prefix are not what it asks for.
-        if found.is_some() || prefix == "xmlns" {
+        if found.is_some() {
             m.assume_if_dropped();
         } else {
             m.assume_unless_pinned();
