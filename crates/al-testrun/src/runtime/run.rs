@@ -1512,7 +1512,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::listed(session.take_marks_for_later());
+            let marks = al_builtins::assumptions::listed(session.take_marks_for_later() | scratch.leg_marks);
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
