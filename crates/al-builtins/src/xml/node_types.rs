@@ -389,7 +389,10 @@ pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
     let name = arg_text(a, 0)?;
     verify_name(&name)?;
     if !(1..=4).contains(&a.len()) {
-        return unsupported(format!("XmlDocumentType.Create with {} arguments (not pinned)", a.len()));
+        return unsupported(format!(
+            "XmlDocumentType.Create with {} arguments (not pinned)",
+            a.len()
+        ));
     }
     let optional = |i| (i < a.len()).then(|| arg_text(a, i)).transpose();
     Ok(tagged(

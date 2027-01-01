@@ -418,7 +418,9 @@ impl Writer {
                 subset,
                 args,
             } => {
-                let quote = [&public, &system].iter().any(|i| i.as_ref().is_some_and(|i| i.contains('"')));
+                let quote = [&public, &system]
+                    .iter()
+                    .any(|i| i.as_ref().is_some_and(|i| i.contains('"')));
                 if quote {
                     // A quote cannot be written inside the quoted identifiers; measured with all three present
                     // (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).

@@ -1,0 +1,23 @@
+# key	entry
+XDT Neighbors::Create1_NothingPresent	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create2_PublicPresent	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create3_PublicAndSystemPresent	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create2_EmptyPublicIsPresent	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create3_EmptyIdentifiersArePresent	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetName	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetPublicId	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetSystemId	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetSubset	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetPublicIdEmpty	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create1_SetSubsetEmpty	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create2_SetSystemId	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create3_SetName	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create3_SetPublicId	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::Create3_SetSubset	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::AbsentGetterAfterCreate2AsStatementRaises	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::TypeReadBackFromADocument	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::TypeThroughXmlNode	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Neighbors::FiveCallsInADocumentWrite	ASSUMED xml-document-type-optional-parts (corpus PR 3237)
+XDT Refused::PublicAndSubsetIsNotWritten	REFUSED serialising XmlDocumentType as markup
+XDT Refused::SystemAndSubsetIsNotWritten	REFUSED serialising XmlDocumentType as markup
+XDT Refused::QuotedIdentifierAfterASetter	REFUSED serialising XmlDocumentType as markup

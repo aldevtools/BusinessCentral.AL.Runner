@@ -1,0 +1,7 @@
+# gate: al-builtins/src/xml/node_types.rs, doctype_create, doctype_get and doctype_markup
+create arguments	cells	1|2|3|4
+identifier value	cells	text|empty
+setter	cells	none|name|public|system|subset
+written parts	cells	none|public|system|public and system|subset|all three
+getter of an absent property	cells	result used|statement
+type reached by	rule
