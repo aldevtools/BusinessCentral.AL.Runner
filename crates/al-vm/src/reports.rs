@@ -3461,7 +3461,9 @@ impl Session {
             // `ReportFormat::Xml`: an enum value of a column of the report itself whose source is no field of its own data
             // item is written as its member name, the ordinal where no member has it (assumption
             // `report-column-enum-member-name`). A value whose name and caption are the same text does not depend on it.
-            Value::Enum(id, n) if own && c.writes_member_name && self.report.dataset.as_ref().is_some_and(|d| d.xml) => {
+            Value::Enum(id, n)
+                if own && c.writes_member_name && self.report.dataset.as_ref().is_some_and(|d| d.xml) =>
+            {
                 let name = self.enum_member_name(*id, *n);
                 if al_builtins::format::try_format(&value, 0, 0, self).ok().as_ref() != Some(&name) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportColumnEnumMemberName);

@@ -1349,11 +1349,11 @@ impl<'a> Owner<'a> {
                     // By the source as written: `(Field)`, a variable, a call, `Global.Field` and another item's field are
                     // no field of the own item.
                     writes_member_name: field.is_none()
-                        && source
-                            .qualified()
-                            .is_none_or(|(q, _)| !q.eq_ignore_ascii_case(&crate::scan::unquote_double(
+                        && source.qualified().is_none_or(|(q, _)| {
+                            !q.eq_ignore_ascii_case(&crate::scan::unquote_double(
                                 sec.args().first().map_or("", String::as_str),
-                            ))),
+                            ))
+                        }),
                     include_caption,
                     stated_properties: c.properties().map(|p| p.name().to_ascii_lowercase()).collect(),
                     // A bare field or one written with the own data item's name (also one named like its table,
