@@ -901,10 +901,81 @@ codeunit 50122 "NSE Second Variable Tests"
         AreEqual('a01', Row.Read());
     end;
 
+    [Test]
+    procedure ClearAll_SharedCodeunitWithARecordHolder_KeepsTheObject()
+    var
+        Owner: Codeunit "NSE Two Holders";
+    begin
+        // Both variables read the array's object after ClearAll (cells of corpus PR 2811, record holder and second variable).
+        AreEqual('ax|aa|aa', Owner.FillClearAllRead());
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
             Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+// A held codeunit that reaches the array through a record, shared by a second variable.
+table 50129 "NSE Array Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    var
+        G: array[2] of TextBuilder;
+
+    procedure Fill()
+    var
+        X: TextBuilder;
+    begin
+        G[1].Append('a');
+        X.Append('x');
+        G[2] := X;
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+}
+
+codeunit 50130 "NSE Record Holder"
+{
+    var
+        R: Record "NSE Array Row";
+
+    procedure Fill()
+    begin
+        R.Fill();
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(R.Read());
+    end;
+}
+
+codeunit 50131 "NSE Two Holders"
+{
+    var
+        Store: Codeunit "NSE Record Holder";
+        Store2: Codeunit "NSE Record Holder";
+
+    procedure FillClearAllRead() Result: Text
+    begin
+        Store.Fill();
+        Store2 := Store;
+        Result := Store.Read();
+        ClearAll();
+        Result += '|' + Store.Read() + '|' + Store2.Read();
     end;
 }
 
