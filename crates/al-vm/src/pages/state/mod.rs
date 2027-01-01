@@ -519,7 +519,7 @@ pub struct PageState {
     /// fetch that ran it: (control index, value); a read of the control takes it (`format_procedure.rs`).
     pub field_format_texts: Vec<(usize, Value)>,
     /// A TestPage GoToRecord is moving the page (`format_procedure.rs`).
-    pub format_procedure_goto: bool,
+    pub goto_record_moving: bool,
     /// Where a page whose open ran an AutoFormatExpression procedure stands in the probe's steps (`format_procedure.rs`).
     pub format_procedure_step: FormatProcedureStep,
     /// The open ran the CaptionClass expressions of the source table's fields with an empty record (`field_captions`).
@@ -911,6 +911,10 @@ pub struct PageState {
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
+    /// A part's: the host value its one `field()` link entry was last built from (`goto_record_same_link.rs`).
+    pub link_host_value: Option<Value>,
+    /// A part's: its table's stamp and the rollbacks so far when its link last made it read (`goto_record_same_link.rs`).
+    pub link_read_stamp: Option<(u64, u64)>,
     /// A SetValue on a control of this page is running its validation (CurrPage.SaveRecord inside it keeps xRec).
     pub validating_control: bool,
     /// Rec before the control was typed whose validation runs now (`pages/part_insert_xrec.rs`).
@@ -1437,9 +1441,9 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
-    /// The Page variable that ran the page (with a trap, or by RunModal) had an instance already, so code of the page ran on
-    /// it before (a procedure of the page, which `code_calls` does not count), or an earlier run used it.
-    pub built_before_run: bool,
+    /// What ran on the Page variable before this run that the cells of a denied open do not cover. RunModal: the variable had
+    /// an instance or ran before. A Run a Trap() takes: code of the page left values in its Rec.
+    pub unmeasured_before_run: bool,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,

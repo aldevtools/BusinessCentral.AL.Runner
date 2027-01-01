@@ -4517,7 +4517,7 @@ fn issue_7410_second_caption_read_of_a_resolved_field() {
 }
 
 #[test]
-fn report_xml_column_line_breaks_are_limited_to_static_save_as() {
+fn report_xml_column_line_breaks_need_a_plain_xml_save() {
     let fixture = r#"
 table 52010 LineBreakRow {
     fields { field(1; Id; Integer) { } field(2; Payload; Text[100]) { } field(3; Bytes; Blob) { } }
@@ -4568,19 +4568,16 @@ codeunit 52013 T {
 }
 codeunit 52013 T {",
     );
-    for (shape, src) in [
-        (
-            "variable SaveAs",
-            fixture.replace("Report.SaveAs(Report::LineBreakReport, ", "R.SaveAs("),
-        ),
-        ("RecordRef argument", with_ref),
-        ("parameters", with_parameters),
-        (
-            "text expression column",
-            fixture.replace("column(Payload; Payload)", "column(Payload; Payload + '')"),
-        ),
-        ("report extension column", extension_column),
+    // A Text value writes CR LF in any plain Xml stream save, wherever the column reads it from (corpus PR 3166,
+    // W3ReportDataset.al `Column_LineBreaks`; assumption report-dataset-control-characters).
+    for src in [
+        fixture.replace("Report.SaveAs(Report::LineBreakReport, ", "R.SaveAs("),
+        fixture.replace("column(Payload; Payload)", "column(Payload; Payload + '')"),
+        extension_column,
     ] {
+        all_pass(run_with_deps(&[], &src));
+    }
+    for (shape, src) in [("RecordRef argument", with_ref), ("parameters", with_parameters)] {
         let result = run_with_deps(&[], &src);
         assert!(matches!(&result[0].1, Outcome::NotRun(_)), "{shape}: {result:?}");
     }

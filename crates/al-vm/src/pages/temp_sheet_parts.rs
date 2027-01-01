@@ -240,7 +240,7 @@ impl Session {
     pub(super) fn sheet_walk_measured(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.format_procedure_goto
+            s.cursor == Cursor::Row && !s.draft && !s.goto_record_moving
         };
         if !on_row || !self.temp_sheet(st)? {
             return Ok(false);

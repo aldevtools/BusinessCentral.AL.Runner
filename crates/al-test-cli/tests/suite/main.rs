@@ -127,6 +127,7 @@ mod global_language_reported;
 mod go_to_key_read_up_rows;
 mod gone_card_modal_close_action;
 mod gone_card_no_query_modal;
+mod goto_record_same_link;
 mod group1_runtime_reads;
 mod handed_card_row;
 mod header_filter_reads_without_cell;

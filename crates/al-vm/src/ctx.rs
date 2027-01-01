@@ -381,7 +381,7 @@ impl al_builtins::native::Ctx for Session {
                     temporary: rc.borrow().temporary,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, false, args)?;
+                    s.held_options_into_record(&rc, None, args)?;
                     Session::record_validate_variant(s, &rc, args)
                 })
             }
@@ -1275,7 +1275,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
-                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
+                    s.held_options_into_record(&rc, call, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

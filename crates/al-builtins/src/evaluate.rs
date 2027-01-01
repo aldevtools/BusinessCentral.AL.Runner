@@ -2260,11 +2260,7 @@ fn evaluate_with_max(
     let Some(text) = text else {
         return unsupported("Evaluate of a source that is not text");
     };
-    let number = match a.get(2) {
-        None => 0,
-        Some(Value::Integer(n)) => i64::from(*n),
-        Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
-    };
+    let number = format_number::given_number(a.get(2))?;
     // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
     // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
     if place == Place::Variable
@@ -2396,6 +2392,9 @@ fn evaluate_with_max(
         // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
         Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
+            if let Some(answer) = crate::datefns::sign_only::evaluate(c, &text, number) {
+                return answer;
+            }
             match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
                 crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
                 // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
