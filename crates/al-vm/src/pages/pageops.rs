@@ -1389,8 +1389,8 @@ impl Session {
                 if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
                     return Ok(Value::Null);
                 }
-                if Self::holds_refused_row(st) {
-                    return self.save_or_update_on_frozen_page(st, method, save);
+                if let Some(answer) = self.save_or_update_on_frozen_page(st, method, save)? {
+                    return Ok(answer);
                 }
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {

@@ -9,13 +9,23 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page.
+    /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page; `None`: no frozen page, or an `Update` in an
+    /// order that no cell has. Such an `Update` keeps the answer of a page that is not frozen.
     pub(in crate::pages) fn save_or_update_on_frozen_page(
         &mut self,
         st: &St,
         op: PageOp,
         save: bool,
-    ) -> Result<Value, Signal> {
+    ) -> Result<Option<Value>, Signal> {
+        if !Self::holds_refused_row(st) {
+            return Ok(None);
+        }
+        if op != PageOp::PageSaveRecord && !self.update_read_measured(st) {
+            let mut s = st.borrow_mut();
+            s.changed_row = None;
+            s.save_aborted = true;
+            return Ok(None);
+        }
         assume(Assumption::PageKeepsRowOfControlTrigger);
         if save {
             self.save_frozen_row(st)?;
@@ -24,7 +34,16 @@ impl Session {
             h.page_saved |= save;
             h.update_asked |= op != PageOp::PageSaveRecord;
         }
-        Ok(Value::Null)
+        Ok(Some(Value::Null))
+    }
+
+    /// Whether the cells have the order in which an `Update` of a frozen page reads the rows: the primary key, ascending, or
+    /// another key, ascending, on a List over temporary rows whose row trigger is OnAfterGetRecord.
+    fn update_read_measured(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        Self::in_primary_key_ascending(&r)
+            || r.temporary && r.ascending && !r.marked_only && self.is_list_with_get_record_alone(st)
     }
 
     /// Stores the row and runs OnModifyRecord of the page and its extensions, although ModifyAllowed is false. A temporary row
@@ -132,18 +151,18 @@ impl Session {
         let on_page = match recv {
             Some(Value::TestControl(c)) => match (&control_of(c).target, m) {
                 (_, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup)
-                | (state::ControlTarget::Control(_), PageMethod::Invoke) => true,
-                (state::ControlTarget::BuiltIn(name), PageMethod::Invoke) => name.as_str() == "OK",
-                _ => false,
+                | (state::ControlTarget::Control(_), PageMethod::Invoke) => Some(true),
+                (state::ControlTarget::BuiltIn(name), PageMethod::Invoke) if name.as_str() == "OK" => Some(false),
+                _ => None,
             },
-            _ => false,
+            _ => None,
         };
         if m == PageMethod::New {
             return self.step_on_refused_row(st, op, recv, args);
         }
-        if on_page {
+        if let Some(declared) = on_page {
             self.read_frozen_row(st)?;
-            self.step_after_frozen_list_read(st, op, true)?;
+            self.step_after_frozen_list_read(st, op, declared)?;
             return Ok(None);
         }
         if let Some(key) = self.gate_read(|s| s.later_row_of_search(st, m, args))? {
