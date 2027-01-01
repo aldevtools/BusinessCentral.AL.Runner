@@ -76,6 +76,11 @@ impl NsScopes {
         }
     }
 
+    /// No declaration, no removal, no open scope and nothing lost to a table: the state in which `xmlns` was measured.
+    fn declares_nothing(&self) -> bool {
+        self.decls.is_empty() && self.scope == 0 && self.dropped == Dropped::Nothing
+    }
+
     /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
     fn assume_unless_pinned(&self) {
         if self.dropped == Dropped::Probed || self.copied {
@@ -299,7 +304,11 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     let found = with_manager(r, |m| {
-        let found = m.lookup(&prefix)?;
+        let mut found = m.lookup(&prefix)?;
+        if found.is_none() && prefix == "xmlns" && m.declares_nothing() {
+            assume(Assumption::XmlNamespaceManagerKnowsXmlns);
+            found = Some(XMLNS_URI.to_string());
+        }
         // The pinned read finds nothing; `xml`, `xmlns` and the empty prefix are not what it asks for.
         if found.is_some() || prefix == "xmlns" {
             m.assume_if_dropped();
