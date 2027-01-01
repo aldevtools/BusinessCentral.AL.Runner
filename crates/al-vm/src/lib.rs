@@ -46,6 +46,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
+pub use globaltriggers::SETUP_ASK;
 pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;

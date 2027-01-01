@@ -16,6 +16,8 @@ impl SessionSettings {
     pub const LANGUAGE: SessionSettings = SessionSettings(2);
     pub const BINDINGS: SessionSettings = SessionSettings(4);
     pub const RANDOM: SessionSettings = SessionSettings(8);
+    /// Files, .NET objects and HTTP servers. No read of one is noted here: al-testrun asks the static reach.
+    pub const OUTSIDE: SessionSettings = SessionSettings(16);
 
     /// These kinds and, when `on`, those of `other`.
     pub fn with_if(self, other: SessionSettings, on: bool) -> SessionSettings {

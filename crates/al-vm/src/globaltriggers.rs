@@ -103,7 +103,7 @@ const MASK_RENAME: i32 = 8;
 const MASK_DELETE: i32 = 4;
 const MASK_ALL: i32 = 15;
 /// The trigger setup ask of "Global Triggers", by its lowercase event name.
-pub(crate) const SETUP_ASK: &str = "getdatabasetabletriggersetup";
+pub const SETUP_ASK: &str = "getdatabasetabletriggersetup";
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()

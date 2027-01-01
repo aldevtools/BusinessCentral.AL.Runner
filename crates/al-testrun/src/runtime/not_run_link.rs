@@ -243,12 +243,32 @@ pub(super) fn session_written(
         (SessionSettings::LANGUAGE, state::LANGUAGE),
         (SessionSettings::BINDINGS, state::BINDING),
         (SessionSettings::RANDOM, state::RANDOM),
+        (SessionSettings::OUTSIDE, OUTSIDE),
     ]
     .into_iter()
     .fold(SessionSettings::default(), |all, (kind, bit)| {
         all.with_if(kind, f.state_writes & bit != 0)
     });
     (f.unknown.is_none()).then(|| (f.globals_written.into_iter().filter(single).collect(), settings))
+}
+
+/// The bits of [`state`] of what is kept outside the session's rows, stores and settings.
+const OUTSIDE: u16 = state::FILES | state::HTTP | state::OTHER;
+
+/// Whether the subscribers of the `Global Triggers` setup can touch [`OUTSIDE`]. Made once per engine.
+struct SetupTouchesOutside(bool);
+
+/// [`SessionSettings::OUTSIDE`] when [`SetupTouchesOutside`]: no run notes a read of it, so the setup's static reach says it.
+fn setup_reads_outside(engine: &Arc<al_vm::Engine>, lowered: &Lowered) -> SessionSettings {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let touches = engine.derived(|| {
+        let ask = (engine.events.global_key, al_vm::SETUP_ASK.to_string());
+        let subscribers = engine.events.subscribers.get(&ask).into_iter().flatten();
+        let roots: Vec<_> = subscribers.map(|s| (s.object, s.routine)).collect();
+        let f = reach_with_related_rows(&engine.events, lowered, &index, &roots, false);
+        SetupTouchesOutside(f.unknown.is_some() || (f.state_reads | f.state_writes) & OUTSIDE != 0)
+    });
+    SessionSettings::default().with_if(SessionSettings::OUTSIDE, touches.0)
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
@@ -355,8 +375,11 @@ fn asks_all_off(
         && !s.transaction_type_used()
         && (s.single_out()).is_some_and(|o| {
             !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0))
-                && !(before.as_ref())
-                    .is_some_and(|l| l.before.may_hold(engine, lowered, o.observed.keys(), s.settings_read()))
+                && !(before.as_ref()).is_some_and(|l| {
+                    let outside = setup_reads_outside(engine, lowered);
+                    let read = s.settings_read().with_if(outside, true);
+                    l.before.may_hold(engine, lowered, o.observed.keys(), read)
+                })
         })
         && take_hit_bits() == HitBits::EMPTY
 }

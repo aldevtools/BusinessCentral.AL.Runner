@@ -157,6 +157,8 @@ fn a_single_instance_global_an_earlier_codeunit_can_write_is_uncertain_for_the_a
 
 const READS_WORK_DATE: &str =
     "if TableId = Database::\"Asked Row\" then if WorkDate() = 20300101D then OnDatabaseInsert := true;";
+const READS_FILE: &str =
+    "if TableId = Database::\"Asked Row\" then if 1 = 2 then if File.Exists('x') then OnDatabaseInsert := true;";
 const RAISES: &str = "if TableId = Database::\"Asked Row\" then OnAsk(OnDatabaseInsert);";
 /// A manual subscriber of an event the setup raises, which a SingleInstance codeunit can keep bound.
 const MANUAL: &str = r#"[IntegrationEvent(false, false)] local procedure OnAsk(var On: Boolean) begin end;
@@ -196,11 +198,16 @@ fn session_state_an_earlier_codeunit_can_write_is_uncertain_for_the_ask() {
         ("Disabled", "", RAISES, MANUAL, true),
         // The language: any subscriber can read it.
         ("Disabled", "GlobalLanguage(1031);", READS_SECOND, "", false),
+        // A file: the setup counts as reading it when its code can.
+        ("Disabled", "if f.Create('x') then f.Close();", READS_FILE, "", false),
+        ("Function", "if f.Create('x') then f.Close();", READS_FILE, "", false),
+        ("Disabled", "", READS_FILE, "", true),
+        ("Disabled", "if f.Create('x') then f.Close();", READS_SECOND, "", true),
     ] {
-        let source = if first == binds {
-            "Holder: Codeunit \"Holder\";"
-        } else {
-            ""
+        let source = match first {
+            _ if first == binds => "Holder: Codeunit \"Holder\";",
+            _ if first.contains("f.Create") => "f: File;",
+            _ => "",
         };
         let app = [
             ("{isolation}", isolation),
