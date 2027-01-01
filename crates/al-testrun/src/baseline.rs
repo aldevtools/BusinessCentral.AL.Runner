@@ -240,6 +240,22 @@ pub fn run_traced_halting(
     clock: crate::host::RunClock,
     halt: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> Option<BaselineRun> {
+    run_with_points(engine, lowered, trace, company, perturb, clock, halt, None)
+}
+
+/// [`run_traced_halting`]; with `at_point`, the replay of it aside that has logins after each partner app
+/// (`runtime/login_points.rs`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_with_points(
+    engine: &Arc<Engine>,
+    lowered: &Lowered,
+    trace: bool,
+    company: Option<&CompanyData>,
+    perturb: &crate::stability::Perturb,
+    clock: crate::host::RunClock,
+    halt: Option<Arc<std::sync::atomic::AtomicBool>>,
+    mut at_point: crate::install_orders::AtPoint,
+) -> Option<BaselineRun> {
     let objs = &lowered.program.objects;
     // (object, routine, keep what it wrote when it stops early, no company chosen)
     //
@@ -345,7 +361,15 @@ pub fn run_traced_halting(
     // Where the apps installed after the company is built begin.
     let late_from = late_apps.as_ref().map(|_| roots.len());
     roots.extend(late_roots);
-    if roots.is_empty() && company_missing.is_none() {
+    if roots.is_empty() && company_missing.is_none() && at_point.is_none() {
+        return None;
+    }
+    // No point among the apps that install before the partner apps: a login of one of them (a partner app that one of
+    // Microsoft's needs, `split_microsoft`) is not replayed.
+    let among_first = |&(o, _): &(usize, usize)| app_group.contains(&objs[o].app);
+    if at_point.is_some()
+        && (crate::partner_login::subscribers(lowered, &engine.events, false, None).iter()).any(among_first)
+    {
         return None;
     }
 
@@ -378,6 +402,10 @@ pub fn run_traced_halting(
     // The company is built on the server kind its recipe names; the apps under test install, and the tests run, on the
     // run's own.
     if let Some(e) = company.and_then(|c| c.environment) {
+        // The logins of a replay have the run's kind only: it does not stand for a company built on another.
+        if at_point.is_some() && e != run_environment {
+            return None;
+        }
         session.set_environment(e);
     }
     // The apps under test install after the company exists: while the dependency apps install, Company-Initialize and the
@@ -421,9 +449,13 @@ pub fn run_traced_halting(
         install_app: None,
     };
     let mut k = 0;
-    while k < roots.len() {
-        if k == partner_from && partner_from < early_installs {
-            let group = crate::install_orders::PartnerGroup {
+    // A replay has points at partner apps without install code too.
+    let mut partner_due = partner_from < early_installs || (at_point.is_some() && !partner_group.is_empty());
+    let company_end = late_from.unwrap_or(roots.len());
+    while k < company_end || (partner_due && k == partner_from) {
+        if k == partner_from && partner_due {
+            partner_due = false;
+            let group = crate::install_orders::InstallGroup {
                 view: &view,
                 group: partner_group.clone(),
                 held: held.clone(),
@@ -433,22 +465,14 @@ pub fn run_traced_halting(
                 run: &mut st,
                 from: partner_from,
                 to: early_installs,
+                partner: true,
             };
-            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst);
+            crate::install_orders::install_group(&mut session, &group, &mut inst, &mut at_point);
             k = early_installs;
             continue;
         }
-        let is_late_root = late_from.is_some_and(|f| k >= f);
-        if k < early_installs || is_late_root {
-            let group_end = if k < toolkit_from {
-                toolkit_from
-            } else if k < partner_from {
-                partner_from
-            } else if k < early_installs {
-                early_installs
-            } else {
-                roots.len()
-            };
+        if k < early_installs {
+            let group_end = if k < toolkit_from { toolkit_from } else { partner_from };
             let app = objs[roots[k].0].app;
             let mut end = k + 1;
             while end < group_end && objs[roots[end].0].app == app {
@@ -456,10 +480,8 @@ pub fn run_traced_halting(
             }
             if k < toolkit_from {
                 view.apply(&mut session, app, &app_group, &held_for_apps);
-            } else if k < early_installs {
-                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             } else {
-                view.apply(&mut session, app, &late_group, &under_test);
+                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             }
             st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
             k = end;
@@ -469,7 +491,13 @@ pub fn run_traced_halting(
         session.set_apps_not_installed(Some(held.clone()));
         session.set_installing_app(None);
         st.run_root(&mut session, k);
+        if let Some(at_point) = &mut at_point {
+            at_point(&mut session);
+        }
         k += 1;
+    }
+    if let Some(from) = late_from {
+        st.install_late_apps(&mut session, from, (&view, late_group, under_test), &mut at_point);
     }
     let ran = st.roots_ran();
     let steps_built = st.steps_built;
@@ -488,8 +516,13 @@ pub fn run_traced_halting(
     }
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
-    let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
-    let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
+    let workspace_installs =
+        crate::install::run_apps_under_test(lowered, &mut session, perturb.install_order, &mut at_point);
+    // The engine keeps the first marks it is given: a replay, which nothing of the run may see, gives none.
+    let company_triggers_marks = match at_point {
+        Some(_) => None,
+        None => crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order),
+    };
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
     // apps under test's install code included). Those of an assumed table are on the tables each routine wrote already
     // (`Session::mark_tables_written_by`).
