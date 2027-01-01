@@ -24,6 +24,7 @@ table 77322 "NB RC Source"
     {
         field(1; PK; Code[10]) { }
         field(20; Kind; Code[10]) { }
+        field(21; Sort; Option) { OptionMembers = A,B; }
         field(2; PlainConst; Code[20]) { TableRelation = "NB RC Target".Code where(Code = const('ZZZ')); }
         field(3; PlainFilter; Code[20]) { TableRelation = "NB RC Target".Code where(Code = filter('ZZZ')); }
         field(4; ElseConst; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
@@ -33,6 +34,7 @@ table 77322 "NB RC Source"
         field(8; BlankConst; Code[20]) { TableRelation = "NB RC Target".Code where(Code = const('')); }
         field(10; ThreeArms; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target".Code else if (Kind = const('B')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
         field(11; TempTarget; Code[20]) { TableRelation = "NB RC Temp Target".Code where(Code = const('ZZZ')); }
+        field(12; OptionElse; Code[20]) { TableRelation = if (Sort = const(B)) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
         field(9; TwoKey; Code[20]) { TableRelation = "NB RC Pair".Code where(Code = const('ZZZ'), Loc = const('L')); }
     }
     keys { key(PK; PK) { } }
@@ -58,6 +60,37 @@ codeunit 77323 "NB RC Tests"
     begin
         asserterror Source.Validate(PlainFilter, 'NOPE');
         Expect('DB:PrimRecordNotFound');
+    end;
+
+    [Test]
+    procedure InsertedRecord_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        Source.PK := '1';
+        Source.Insert();
+        Commit();
+        asserterror Source.Validate(PlainConst, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure OtherCompany_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        Source.ChangeCompany('Other');
+        asserterror Source.Validate(PlainConst, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure OptionElse_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(OptionElse, 'NOPE');
+        Expect('DB:RecordNotFound');
     end;
 
     [Test]

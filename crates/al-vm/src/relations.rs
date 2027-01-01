@@ -49,6 +49,12 @@ pub(crate) fn quote_value_shape(field: &ir::Field, pos: usize, c: &ir::RelationC
     normal(field) && matches!(&field.relation_runtime[..], [a] if a.conditions.len() == 1) && c.field == pos
 }
 
+/// A record of the session's company that was never read or inserted and is not temporary: the only state the cells of
+/// assumption relation-where-self-code use.
+fn fresh_own_company_record(r: &RecordState) -> bool {
+    !r.temporary && r.company.is_none() && r.row_origin.is_none() && r.position.is_none()
+}
+
 /// A stored field: neither new reading is measured on a FlowField or a FlowFilter.
 fn normal(field: &ir::Field) -> bool {
     ir::FieldFacts::of(field).class == ir::FieldClass::Normal
@@ -573,7 +579,7 @@ impl Session {
         // The code stays DB:RecordNotFound for every internal reader; `GetLastErrorCode` answers for the assumption.
         let code_read_hit = (given
             && site == Some(ValidateSite::AlRecordValidate)
-            && !rec.borrow().temporary
+            && fresh_own_company_record(&rec.borrow())
             && self.where_self_code_shape(t, pos, &arm, &related, rel_pos))
         .then_some(al_builtins::assumptions::Assumption::RelationWhereSelfCode);
         Err(Signal::Error(Box::new(AlError {
@@ -801,7 +807,8 @@ impl Session {
     /// Whether the one where() condition of `arm` is a plain constant on the related field itself, that field being the whole
     /// primary key of the normal table `related`, in a measured arm (assumption relation-where-self-code): the one arm of a
     /// relation without conditions, as const() or filter(), or the else arm after one arm with one condition and no where() to
-    /// the same table, as const(). There `GetLastErrorCode` answers DB:PrimRecordNotFound, not the DB:RecordNotFound of
+    /// the same table and related field, that condition a const() on another Code field or a filter() on the field itself, as
+    /// const(). There `GetLastErrorCode` answers DB:PrimRecordNotFound, not the DB:RecordNotFound of
     /// conditions on other key fields ([`Session::relation_error_code`]).
     fn where_self_code_shape(
         &self,
@@ -835,7 +842,12 @@ impl Session {
                 arm.conditions.is_empty()
                     && !filter
                     && other.conditions.is_empty()
-                    && first.conditions.len() == 1
+                    && matches!(&first.conditions[..], [c] if if c.filter {
+                        c.field == pos
+                    } else {
+                        c.field != pos && matches!(t.fields[c.field].ty, RtType::Code(_))
+                    })
+                    && first.field == other.field
                     && first.wheres.as_ref().is_some_and(Vec::is_empty)
                     && first.table == other.table
             }

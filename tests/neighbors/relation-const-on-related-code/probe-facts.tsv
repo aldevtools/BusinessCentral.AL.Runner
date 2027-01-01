@@ -17,3 +17,8 @@ value	the constant	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_
 source record	not temporary	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
 source field class	Normal	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
 related table	normal	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+source company	the session's	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+source record read or inserted	no	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+first arm condition	none	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
+first arm condition	const on another Code field	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfElseArmConst_OtherValuesFailWithPrimRecordNotFound
+first arm condition	filter on the field itself	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue

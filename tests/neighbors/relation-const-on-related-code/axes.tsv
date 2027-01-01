@@ -10,5 +10,8 @@ relation mixed by table extensions	cells	no
 source record	cells	not temporary
 source field class	cells	Normal
 related table	cells	normal
+source company	cells	the session's
+source record read or inserted	cells	no
+first arm condition	cells	none|const on another Code field|filter on the field itself
 target row of the constant	rule
 value	rule
