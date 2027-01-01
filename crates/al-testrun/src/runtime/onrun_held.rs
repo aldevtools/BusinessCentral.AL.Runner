@@ -1,0 +1,143 @@
+//! The single instances that the two runs of a test codeunit's OnRun find (`onrun.rs`) in the sequential walk
+//! (`run.rs` `LANE_SINGLES`). BC makes the first run of every codeunit when it lists the tests, in one session: it finds the
+//! single instances as the first runs of the earlier codeunits left them, without what their tests did. The second run finds
+//! what the test run so far left: both runs of no codeunit, its second OnRun and its tests, with the temporary tables and the
+//! manual bindings of the single instances (assumption `test-codeunit-onrun-second-run`).
+//!
+//! [`FirstRuns`] keeps the single instances of the listing session beside those of the walk. A global of them that can differ
+//! from BC's is in `unlike`: a codeunit whose first OnRun reads one gets no second run and keeps the answer of its one run.
+
+use super::carry_after::After;
+use super::onrun::{OnRunLeft, OnRunPass, pass, runs_twice, second_can_answer, take_left};
+use super::run::{CARRIED, LANE_SINGLES};
+use super::*;
+use al_vm::single_track::{GlobalKey, MovedSingles, SingleOut};
+
+/// The single instances that the first runs of OnRun left in the session in which BC lists the tests.
+#[derive(Default)]
+pub(super) struct FirstRuns {
+    /// The BC session of the walk (suite, hub leg) they belong to.
+    session: Option<(usize, bool)>,
+    singles: Option<MovedSingles>,
+    /// The globals that can hold another value than in BC: a test wrote it, or the OnRun of a codeunit that ran once did.
+    unlike: BTreeSet<GlobalKey>,
+    /// A codeunit ran to no result: what its first OnRun left is not known.
+    lost: bool,
+}
+
+/// A codeunit's run in the walk ([`FirstRuns::run`]).
+pub(super) struct Ran {
+    pub r: UnitResult,
+    /// What its first OnRun left, when a second one is to answer for its tests.
+    pub left: Option<al_vm::Baseline>,
+    /// The second run finds other single instances than this one did.
+    pub held: bool,
+}
+
+/// What [`FirstRuns::run`] asks about the codeunit.
+pub(super) struct Member<'a> {
+    pub lowered: &'a Lowered,
+    pub after: Option<&'a After<'a>>,
+    /// The single instance globals that earlier codeunits of the session wrote.
+    pub written: &'a std::collections::BTreeMap<GlobalKey, usize>,
+    /// As `onrun.rs` `serve`.
+    pub whole: &'a dyn Fn(&UnitResult) -> bool,
+}
+
+impl FirstRuns {
+    /// The next codeunit belongs to BC session `key`. A codeunit that is not run (`None`) ends no listing session.
+    pub(super) fn enter(&mut self, key: Option<(usize, bool)>) {
+        if key.is_some() && key != self.session {
+            *self = FirstRuns {
+                session: key,
+                ..Default::default()
+            };
+        }
+    }
+
+    /// Runs codeunit `u` with `run`. One that can need BC's second OnRun runs first from the single instances of the listing
+    /// session. When a second run can answer for it, `LANE_SINGLES` holds what that one starts with; else it runs again, once,
+    /// with the single instances of the walk.
+    pub(super) fn run(&mut self, u: &mut Unit, member: &Member, run: &mut dyn FnMut(&Unit) -> UnitResult) -> Ran {
+        u.onrun_pass = pass(u, member.after);
+        let lane = LANE_SINGLES.with(|c| c.borrow().is_some());
+        if !lane || u.onrun_pass == OnRunPass::Only {
+            let r = run(u);
+            let left = take_left().map(|l| l.baseline);
+            if lane && runs_twice(member.lowered, u.oi) {
+                self.ran_once(&r);
+            }
+            return Ran { r, left, held: false };
+        }
+        let held = super::strict_walk::hands_on_singles() || self.singles.as_ref().is_some_and(|s| !s.is_empty());
+        let bound = self.singles.as_ref().is_some_and(MovedSingles::has_bindings);
+        let walk = LANE_SINGLES.replace(Some(self.singles.take()));
+        let r = run(u);
+        let left = take_left();
+        let serves = member.after.is_some_and(|after| {
+            left.is_some()
+                && second_can_answer(after, &r, member.whole)
+                && (!held || !bound && self.stands(u, member, after, &r))
+        });
+        if !held && !serves {
+            // The walk goes on from this one run.
+            self.ran_once(&r);
+            return Ran { r, left: None, held };
+        }
+        self.singles = LANE_SINGLES.replace(walk).flatten();
+        self.ran_first(&r, left.as_ref());
+        if serves {
+            let left = left.map(|l| l.baseline);
+            return Ran { r, left, held };
+        }
+        CARRIED.take();
+        u.onrun_pass = OnRunPass::Only;
+        Ran {
+            r: run(u),
+            left: None,
+            held: false,
+        }
+    }
+
+    /// Whether `r`, which ran from the single instances of the listing session, did what BC's first run does as far as anything
+    /// outlives it. Its OnRun read no global that can differ from BC's. What its tests leave counts only under
+    /// RequiredTestIsolation = Disabled: they read no global an earlier codeunit wrote. And the tests before the first one
+    /// that needs the second run pass, so that they do not rest on it.
+    fn stands(&self, u: &Unit, member: &Member, after: &After, r: &UnitResult) -> bool {
+        let Ok(done) = &r.result else { return false };
+        let Some(out) = &done.5.singles_out else { return false };
+        let first = after.one_run(r).map_or(0, |one| one.first());
+        !self.lost
+            && out.observed.keys().all(|g| match out.read_in.get(g) {
+                Some(0) => !self.unlike.contains(g),
+                _ => u.isolation != TestIsolation::Disabled || !member.written.contains_key(g),
+            })
+            && done.0.iter().take(first).all(|(_, o)| matches!(o, Outcome::Pass))
+    }
+
+    /// A codeunit whose OnRun BC runs twice ran once (`r`), from the single instances of the walk.
+    fn ran_once(&mut self, r: &UnitResult) {
+        match singles_out(r) {
+            Some(out) => self.unlike.extend(&out.wrote),
+            None => self.lost = true,
+        }
+    }
+
+    /// Run `r` was the first run of a codeunit: BC's ends with OnRun (`left`), so what the tests wrote differs from BC's.
+    fn ran_first(&mut self, r: &UnitResult, left: Option<&OnRunLeft>) {
+        let (Some(out), Some(at)) = (singles_out(r), left.and_then(|l| l.singles.as_ref())) else {
+            self.lost = true;
+            return;
+        };
+        let by_tests = (out.wrote.iter()).filter(|g| match (at.ends.get(g), out.ends.get(g)) {
+            (Some(at), Some(end)) => at != end,
+            _ => true,
+        });
+        self.unlike.extend(by_tests);
+    }
+}
+
+/// What run `r` did with the single instances; `None` when it has no result or noted nothing.
+fn singles_out(r: &UnitResult) -> Option<&SingleOut> {
+    r.result.as_ref().ok()?.5.singles_out.as_ref()
+}

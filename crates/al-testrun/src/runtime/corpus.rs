@@ -1644,6 +1644,7 @@ impl CorpusRuntime {
                             unit: &units[k],
                             limit,
                             trace: opts.trace,
+                            held: false,
                             details: &mut details,
                         };
                         r = rerun.after(&after, c.baseline.as_ref());

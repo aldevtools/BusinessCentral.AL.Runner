@@ -144,6 +144,7 @@ impl ChainWalk<'_> {
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();
+        let mut first_runs = super::onrun_held::FirstRuns::default();
         // Sequential: the first member that stopped the session (a test refused while it ran, a time-limit stop, a codeunit
         // not run as a whole); every later member is flagged (ADR-083, `strict_walk::Stopped`).
         let mut taint = super::strict_walk::Stopped::default();
@@ -160,6 +161,7 @@ impl ChainWalk<'_> {
                     // BC runs it and it may change the single instances: what it would leave is not known (R3).
                     Link::Refused(..) => None,
                 });
+                first_runs.enter(singles.session);
             }
             let before = carried.iter().rev().find(|(s, _, _, _)| *s == si);
             let hub_oi = match &link {
@@ -202,36 +204,60 @@ impl ChainWalk<'_> {
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
                     let after = before.map(|(_, _, leg, b)| After::new(engine, lowered, b, units[k].oi, *leg));
-                    u.onrun_pass = super::onrun::pass(&u, after.as_ref(), super::strict_walk::hands_on_singles());
+                    // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
+                    // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
+                    let unplaced = |r: &UnitResult| {
+                        (self.unpinned.and_then(|u| u.get(&id)))
+                            .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, r))
+                    };
+                    let login_only = |r: &UnitResult| after.as_ref().is_some_and(|a| a.login_only(r).is_some());
+                    let all = |r: &UnitResult| login_only(r) || unplaced(r).is_some();
                     // `--explain` names where a test of the chain failed too (al-runner issue 6924).
                     let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
                         details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
                     };
-                    let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
                     // The walk's own run counts as a running codeunit (ADR-066 amendment 10): its growth is the cost of
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
-                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
-                    let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
-                    let onrun_left = super::onrun::take_left();
+                    let member = super::onrun_held::Member {
+                        lowered,
+                        after: after.as_ref(),
+                        written: &singles.last,
+                        whole: &all,
+                    };
+                    let ran = first_runs.run(&mut u, &member, &mut |u| {
+                        let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
+                        super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
+                        run_unit(engine, lowered, start, u, trace, self.limit)
+                    });
+                    let mut r = ran.r;
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
                     let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
+                    // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
+                    // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
+                    if plain && left.is_none() {
+                        left = Some(super::run::Carried::nothing());
+                    }
+                    let served = after.as_ref().map(|after| {
+                        let rerun = super::onrun::Rerun {
+                            engine,
+                            lowered,
+                            unit: &u,
+                            limit: self.limit,
+                            trace: self.trace,
+                            held: ran.held,
+                            details,
+                        };
+                        super::onrun::serve(after, &mut r, ran.left, &all, rerun)
+                    });
                     if self.sequential {
+                        // After the second run, whose results the flag holds for too.
                         let dropped = held && !super::strict_walk::singles_held();
-                        super::strict_walk::after_run(
-                            &mut taint,
-                            &lowered.program.objects[units[k].oi].name,
-                            &mut r,
-                            dropped,
-                        );
-                        // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
-                        // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
-                        if plain && left.is_none() {
-                            left = Some(super::run::Carried::nothing());
-                        }
+                        let name = &lowered.program.objects[units[k].oi].name;
+                        super::strict_walk::after_run(&mut taint, name, &mut r, dropped);
                     }
                     let reads = if keep {
                         singles.left(k, &r, super::strict_walk::singles_held(), report)
@@ -259,27 +285,11 @@ impl ChainWalk<'_> {
                     if let Some(l) = left.as_mut().filter(|l| l.baseline.is_none()) {
                         l.baseline = start.cloned();
                     }
-                    if let (Some((_, _, _, b)), Some(after)) = (before, &after) {
-                        // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
-                        // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
-                        let unplaced = |r: &UnitResult| {
-                            (self.unpinned.and_then(|u| u.get(&id)))
-                                .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, r))
-                        };
+                    if let (Some((_, _, _, b)), Some(after), Some(served)) = (before, &after, served) {
                         let unpinned = unplaced(&r);
                         let whole = after.login_only(&r).or(unpinned.as_ref());
                         called_sequences = (r.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
-                        let rerun = super::onrun::Rerun {
-                            engine,
-                            lowered,
-                            unit: &u,
-                            limit: self.limit,
-                            trace: self.trace,
-                            details,
-                        };
-                        let all = |r: &UnitResult| after.login_only(r).is_some() || unplaced(r).is_some();
-                        let served = super::onrun::serve(after, &mut r, onrun_left, &all, rerun);
                         let refused = super::carry_after::Refused::with_whole(served.refused, whole);
                         known_run = r.result.is_ok() && refused.is_none() && served.run_known;
                         super::onrun::count_second(left.as_mut(), served.second);

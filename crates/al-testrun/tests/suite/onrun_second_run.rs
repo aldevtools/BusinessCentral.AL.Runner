@@ -880,6 +880,69 @@ fn a_data_source_that_reads_a_key_of_on_run_counts_as_a_test_that_reads_it() {
     }
 }
 
+/// A codeunit before the others leaves a single instance ("OS State"): its test adds 'A'; `early`: its OnRun. The writer's
+/// OnRun toggles `K`, inserts a row with what the single instance holds and adds 'O'; its test wants `view` and the rows.
+fn after_a_single_instance(early: &str, view: &str) -> Vec<Row> {
+    let members = format!(
+        "[Test] procedure WriterReads() var S: Codeunit \"OS State\"; Row: Record \"OS Row\"; begin \
+         if S.View() <> '{view}' then Error('view %1', S.View()); S.Add('W'); Row.Get('V'); Row.Get('VA'); \
+         if not IsolatedStorage.Contains('K', DataScope::Module) then Error('K'); end;"
+    );
+    let objects = format!(
+        r#"
+codeunit 50899 "OS Leaves"
+{{
+    Subtype = Test;
+    {early}
+    [Test] procedure Leaves() var S: Codeunit "OS State"; begin S.Add('A'); end;
+}}
+codeunit 50904 "OS State"
+{{
+    SingleInstance = true;
+    var Seen: Text;
+    procedure Add(T: Text) begin Seen += T; end;
+    procedure View(): Text begin exit(Seen); end;
+}}
+codeunit 50905 "OS Notes"
+{{
+    trigger OnRun() var S: Codeunit "OS State"; Row: Record "OS Row"; begin
+        Row.K := CopyStr('V' + S.View(), 1, 20); Row.Insert(); S.Add('O');
+    end;
+}}
+codeunit 50906 "OS Finds"
+{{
+    Subtype = Test;
+    [Test] procedure Finds() var S: Codeunit "OS State"; begin if S.View() <> 'AOW' then Error('finds %1', S.View()); end;
+}}"#
+    );
+    let on_run = format!("{TOGGLE} Codeunit.Run(50905);");
+    Case {
+        properties: "",
+        on_run: &on_run,
+        members: &members,
+        objects: &objects,
+        ..Default::default()
+    }
+    .run()
+}
+
+/// The cells "B None" of the probe app C12189S (28.5): the first OnRun finds nothing of what the tests of an earlier codeunit
+/// wrote in a single instance, the second finds it, and the tests and later codeunits find what the second left.
+#[test]
+fn the_second_run_finds_the_single_instance_an_earlier_codeunit_left() {
+    let o = after_a_single_instance("", "AO");
+    passes_by_second_run(&o, "WriterReads");
+    passes_by_one_run(&o, "Finds");
+}
+
+/// BC's first OnRun finds what the first OnRun of the earlier codeunit wrote, which ran here only once: main's answer.
+#[test]
+fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {
+    let early = "trigger OnRun() var S: Codeunit \"OS State\"; begin S.Add('E'); end;";
+    let o = after_a_single_instance(early, "EAO");
+    assert!(not_run(&o), "{o:?}");
+}
+
 /// A change made in a session that `StartSession` started is no test's change and no OnRun change: the cells of
 /// `disabled-test-isolated-key-next-codeunit` start no session. Main's answer.
 #[test]
