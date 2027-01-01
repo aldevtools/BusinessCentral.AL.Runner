@@ -850,9 +850,9 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
-                        let replaced = match (stored_row.as_deref(), rec.borrow().temporary) {
-                            (Some(old), false) => self.media_replaced_by_modify(&cx, &t, old, &row)?,
-                            _ => Default::default(),
+                        let let_go = match stored_row.as_deref() {
+                            Some(old) => self.media_let_go_by_modify(&cx, &t, rec, old, &row)?,
+                            None => Default::default(),
                         };
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename
                         // (corpus:"Test Blob Rename Isolation"/TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue);
@@ -868,7 +868,7 @@ impl Session {
                             self.run_ext_trigger(&t, "OnAfterModify", rec, xrec.as_ref())?;
                         }
                         self.table_event(&t, "onaftermodifyevent", rec, xrec.as_ref(), run, None)?;
-                        self.release_pending(&cx, &t, replaced)?;
+                        self.release_pending(&cx, &t, let_go)?;
                         Ok(Value::Boolean(true))
                     }
                     WriteOutcome::NotFound => {

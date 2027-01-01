@@ -37,7 +37,7 @@ pub(super) struct MediaHeld {
 
 impl MediaHeld {
     /// The Media and MediaSet values `row` of `t` holds.
-    fn of_row(t: &TableDef, row: &[Value]) -> Self {
+    pub(super) fn of_row(t: &TableDef, row: &[Value]) -> Self {
         let held = |i: usize| match &row[i] {
             Value::Guid(g) if *g != [0; 16] => Some((i, *g)),
             _ => None,
@@ -71,8 +71,8 @@ pub(super) struct StatementMedia {
     /// The statement is the shape of the pinned cell (an empty OnDelete, no load list, unfiltered, the primary key,
     /// ascending).
     pinned_shape: bool,
-    /// Delete event subscribers or an extension's OnAfterDelete run for its rows (al-runner issue 12828; assumption
-    /// `media-released-after-delete-events`).
+    /// AL code runs for its rows and the statement is not one `delete-all-media-set-first-row` measures on its own
+    /// (al-runner issue 12828; assumption `media-released-after-delete-events`): reads of what it keeps carry the mark.
     pub(super) runs_after_code: bool,
     rows: Cell<usize>,
     /// Every row held one Media and a set of one item.
@@ -149,7 +149,9 @@ impl Session {
     ///   a table of an app of the normal type with one stored Media and one stored MediaSet field (`LT DAM Plain`,
     ///   `LT DAM Trig`, `REC RPU Media`), no delete event subscriber, no OnDatabaseDelete, not the User table, no MarkedOnly,
     ///   no table extension delete trigger, no OnDelete or an OnDelete that `on_delete_measured` accepts (the matrix `B*` cells and the `Combinations_*`,
-    ///   `Load_*` and `Shared_*` cells of `DeleteAllMediaSetHoldersTests.al`; any other body is not measured);
+    ///   `Load_*` and `Shared_*` cells of `DeleteAllMediaSetHoldersTests.al`);
+    /// - or, in place of the fields, subscribers and triggers above: AL code that runs for the rows, with any body, on a
+    ///   table with any number of those fields (`runs_after_code`);
     /// - a primary key of one Integer field, read in the order of it or of a key of one Integer or Time field, ascending or
     ///   with `Ascending(false)`, no `SetAscending`, no ad hoc key; filters only on the primary key field, in the groups of `VIEW_GROUPS`.
     ///
@@ -189,14 +191,13 @@ impl Session {
         // A table with only a Media field, and sets no row of the table holds, are not read (`Holders_UnrelatedTables`).
         // It is asked last: it reads tables, so a DeleteAll that fails a cheap fact does not pay for it.
         let shared_unknown = || !self.holders_known(true) && self.set_shares_item(t).unwrap_or(true);
-        // With delete events, or an extension's OnAfterDelete, the statement lets go after its last row too, also for a
-        // table with only one of the two fields, whatever the table's OnDelete does (al-runner issue 12828).
-        let after_code = facts.events || facts.run && !self.ext_triggers(t, "OnAfterDelete").is_empty();
-        let fields = if after_code {
-            media.len() <= 1 && sets.len() <= 1 && !(media.is_empty() && sets.is_empty())
-        } else {
-            media.len() == 1 && sets.len() == 1 && own_extensions_only && body_measured
-        };
+        // Any AL code that runs for the rows (delete events, or with DeleteAll(true) a trigger of the table or of an
+        // extension) sees every item, and the statement lets go after its last row, whatever that code does and however
+        // many Media and MediaSet fields the table has (corpus-pr3212:"LT MRM Tests"/B_Ext_none,
+        // corpus-pr3212:"LT MRM Tests"/D_TwoMedia_DeleteAll, corpus-pr3212:"LT MRM Tests"/D_TwoSets_DeleteAll).
+        let without_code = !facts.events && media.len() == 1 && sets.len() == 1 && own_extensions_only && body_measured;
+        let row_code = facts.events || facts.run && (on_delete.is_some() || !own_extensions_only);
+        let after_code = !without_code && row_code && !(media.is_empty() && sets.is_empty());
         let measured = facts.rows_of_al
             && VIEW_GROUPS.contains(&r.filter_group)
             && !r.temporary
@@ -204,7 +205,7 @@ impl Session {
             && !r.change_company_called
             && table_of_an_app
             && normal_table
-            && fields
+            && (without_code || after_code)
             && !facts.global
             && !facts.user_rows
             && !r.marked_only
@@ -259,7 +260,7 @@ impl Session {
         }))
     }
 
-    /// The set `set` holds items: the first of the rows with such a set is the one that lets its items go.
+    /// How many items `set` holds.
     fn items_in(&self, set: [u8; 16]) -> usize {
         self.media.sets.borrow().get(&set).map_or(0, Vec::len)
     }
@@ -305,24 +306,22 @@ impl Session {
         for &(i, id) in &media {
             self.release_media(cx, t, i, id)?;
         }
-        let mut released = None;
         // A set that a surviving row of the table holds is skipped as an emptied one is: the next set lets go (corpus PR 2262
         // `Holders_SurvivingRow`, the `da` and `dat` cells of "set id of row 1 survives").
-        let mut kept_by_holder = false;
         let candidates = rule.candidates.take();
-        // With code behind the rows and no set holding items, every Media is gone as after a release per row: nothing of
-        // this rule shows, and a read before it is `MediaStore::note_read`'s.
-        let nothing_shows = rule.runs_after_code && candidates.is_empty();
-        for (pos, set) in candidates {
-            if self.row_holds_guid(cx, t, pos, set)? {
-                kept_by_holder = true;
-                continue;
+        let (released, mut kept_by_holder) = self.first_free_set(cx, t, &candidates)?;
+        if let Some(set) = released {
+            let shares = self.release_first_set(set)?;
+            kept_by_holder |= shares;
+            if rule.runs_after_code {
+                self.media.emptied_sets.borrow_mut().insert(set);
+                if shares {
+                    assume(Assumption::MediaReleasedAfterDeleteEvents);
+                }
             }
-            kept_by_holder |= self.release_first_set(set)?;
-            released = Some(set);
-            break;
         }
-        if rule.held_any.get() && !nothing_shows {
+        // With code behind the rows the reads carry the mark (`media_release.rs`).
+        if rule.held_any.get() && !rule.runs_after_code {
             let pinned = rule.pinned_shape
                 && rule.rows.get() == 2
                 && rule.one_each.get()
@@ -354,15 +353,8 @@ impl Session {
     /// another table that holds `set` itself does not keep it, `Holders_OtherTable`; a set of a deleted row holds nothing,
     /// `Combinations_SharedItems`; another company's rows do not count, `Holders_OtherCompany`). Whether a holder kept one.
     fn release_first_set(&mut self, set: [u8; 16]) -> Result<bool, Signal> {
-        let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        let sharing: Vec<[u8; 16]> = self
-            .media
-            .sets
-            .borrow()
-            .iter()
-            .filter(|(s, members)| **s != set && items.iter().any(|i| members.contains(i)))
-            .map(|(s, _)| *s)
-            .collect();
+        let items = self.set_items(set);
+        let sharing = self.sets_sharing(set, &items);
         let held = if sharing.is_empty() {
             None
         } else {

@@ -64,8 +64,9 @@ struct MediaPart {
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
-    emptied_by_delete: HashSet<Id>,
+    emptied_sets: HashSet<Id>,
     held_back: HashMap<Id, bool>,
+    gone_by_modify: HashSet<Id>,
     removed_by_writes: Vec<crate::RemovedMedia>,
 }
 
@@ -202,12 +203,14 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
-            emptied_by_delete,
+            emptied_sets,
             held_back,
+            gone_by_modify,
         } = &s.media;
         MediaPart {
             held_back: held_back.borrow().clone(),
-            emptied_by_delete: emptied_by_delete.borrow().clone(),
+            emptied_sets: emptied_sets.borrow().clone(),
+            gone_by_modify: gone_by_modify.borrow().clone(),
             objects: objects.borrow().clone(),
             sets: sets.borrow().clone(),
             removed: removed.borrow().clone(),
@@ -223,11 +226,13 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
-            emptied_by_delete,
+            emptied_sets,
             held_back,
+            gone_by_modify,
         } = &s.media;
         held_back.borrow_mut().clone_from(&self.held_back);
-        emptied_by_delete.borrow_mut().clone_from(&self.emptied_by_delete);
+        emptied_sets.borrow_mut().clone_from(&self.emptied_sets);
+        gone_by_modify.borrow_mut().clone_from(&self.gone_by_modify);
         objects.borrow_mut().clone_from(&self.objects);
         sets.borrow_mut().clone_from(&self.sets);
         removed.borrow_mut().clone_from(&self.removed);

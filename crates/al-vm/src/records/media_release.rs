@@ -1,29 +1,37 @@
-//! WHEN a Delete or a Modify lets go of Media and MediaSet items (al-runner issue 12828; assumption
-//! `media-released-after-delete-events`). BC lets go after the code that runs behind the write: a `Delete` of one row after
-//! the extensions' OnAfterDelete and OnAfterDeleteEvent, a `Modify` that replaced a media after OnAfterModifyEvent, a
-//! `DeleteAll` after its last row (`delete_all_media.rs`). Who holds a media or set is asked at that moment, and an error
-//! before it releases nothing. The refusals of a release stay where the row is written.
+//! WHEN and WHAT a Delete or a Modify lets go of (al-runner issue 12828; assumption `media-released-after-delete-events`).
+//! One rule for every write of AL code (corpus-pr3212:"LT MRM Tests"/A00_Base and its 65 sibling cells):
+//! - a write lets go after all its AL code has run: a `Delete` after the extensions' OnAfterDelete and OnAfterDeleteEvent,
+//!   a `Modify` after OnAfterModifyEvent, a `DeleteAll` after its last row (`delete_all_media.rs`). Who holds a media or
+//!   set is asked at that moment, and an error before it releases nothing;
+//! - a delete lets go of every Media, and of one MediaSet: the first that holds items and that no row holds
+//!   (`first_free_set`). The items of its other sets stay;
+//! - a `Modify` lets go of a Media or MediaSet it replaced or cleared (`media_let_go_by_modify`).
 //!
 //! A deleted row of any other route (a RecordRef or FlowField-filtered `DeleteAll`, a statement `Session::set_rule` does
 //! not take) releases at its store delete, as before: those shapes are not measured.
 //!
-//! The assumption is noted where the later release shows: at a read of a held back media (`hold_back`,
-//! `MediaStore::note_read`) or of a set this emptied (`MediaStore::note_members_read`), not at the write.
+//! The assumption is noted where the result shows: at a read of a media that is still there or gone because of it
+//! (`MediaStore::note_read`, `note_table_read`) or of a set it emptied (`note_members_read`), not at the write. A delete
+//! of a row whose set another row holds notes it at once.
 
-use super::delete_all_media::{MediaHeld, StatementMedia};
+use super::delete_all_media::{MediaHeld, StatementMedia, media_fields};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 /// What one row's write still has to let go of once the code behind it has run.
 #[derive(Default)]
 pub(super) struct PendingMedia {
     media: Vec<(usize, [u8; 16])>,
     sets: Vec<(usize, [u8; 16])>,
+    /// A Modify cleared these Media, and it let go of `sets`: reads of what leaves carry the assumption.
+    cleared: Vec<(usize, [u8; 16])>,
+    by_modify: bool,
 }
 
 impl Session {
     /// The store deleted a row of `t` that held `held`. A row of a `DeleteAll` with `rule` is noted for the end of the
-    /// statement. A `Delete` of one row (`own_delete`, `Delete(run)`) checks the refusals now and gives back what
-    /// `release_pending` lets go of. Any other row releases at once.
+    /// statement. A `Delete` of one row (`own_delete`, `Delete(run)`) gives back what `release_pending` lets go of. Any
+    /// other row releases at once.
     pub(super) fn media_at_store_delete(
         &mut self,
         cx: &al_data::AccessContext,
@@ -45,7 +53,7 @@ impl Session {
             }
             for (i, set) in held.sets {
                 self.refuse_shared_set(cx, t, i, set)?;
-                let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
+                let items = self.set_items(set);
                 self.remove_media_items(items);
             }
             return Ok(PendingMedia::default());
@@ -53,18 +61,17 @@ impl Session {
         for &(_, id) in &held.media {
             self.refuse_stored_tenant_media(id)?;
         }
-        for &(i, set) in &held.sets {
-            self.refuse_shared_set(cx, t, i, set)?;
-        }
         self.hold_back(cx, t, &held.media, &held.sets)?;
         Ok(PendingMedia {
             media: held.media,
             sets: held.sets,
+            ..Default::default()
         })
     }
 
-    /// Marks the media and the set items of a written row that no row holds any more: a release at this write would take
-    /// them out here, so a read of one until they go (or after, when they stay) is a flagged pass (`MediaStore::note_read`).
+    /// Marks the media and the set items of a written row that no row holds any more: a release of each of them at this
+    /// write would take them out here, so a read of one that is still there is a flagged pass (`MediaStore::note_read`).
+    /// A set that another row still holds is the assumption's own answer, whatever is read.
     fn hold_back(
         &mut self,
         cx: &al_data::AccessContext,
@@ -79,8 +86,10 @@ impl Session {
             }
         }
         for &(i, set) in sets {
-            if !self.row_holds_guid(cx, t, i, set)? {
-                gone.extend(self.media.sets.borrow().get(&set).into_iter().flatten());
+            if self.row_holds_guid(cx, t, i, set)? {
+                assume(Assumption::MediaReleasedAfterDeleteEvents);
+            } else {
+                gone.extend(self.set_items(set));
             }
         }
         let mut held_back = self.media.held_back.borrow_mut();
@@ -91,30 +100,72 @@ impl Session {
     }
 
     /// Lets go of `pending`: a media or set that a row holds by now stays (a copy or re-insert of the row by the code
-    /// behind the write). The items of a released set leave its membership too, which `MediaStore` marks.
+    /// behind the write). The items of the released set leave its membership too, which `MediaStore` marks.
     pub(super) fn release_pending(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         pending: PendingMedia,
     ) -> Result<(), Signal> {
-        for (i, id) in pending.media {
+        for &(i, id) in pending.media.iter().chain(&pending.cleared) {
             self.release_media(cx, t, i, id)?;
         }
-        for (i, set) in pending.sets {
-            if self.row_holds_guid(cx, t, i, set)? {
-                continue;
-            }
-            let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-            if !items.is_empty() {
+        let mut let_go: Vec<_> = pending.cleared.iter().map(|&(_, id)| id).collect();
+        if let (Some(set), _) = self.first_free_set(cx, t, &pending.sets)? {
+            let items = self.set_items(set);
+            if !pending.by_modify {
                 self.release_set_items(set, items);
-                self.media.emptied_by_delete.borrow_mut().insert(set);
+                self.media.emptied_sets.borrow_mut().insert(set);
+            } else if self.sets_sharing(set, &items).is_empty() {
+                let_go.extend(&items);
+                self.release_set_items(set, items);
+                self.media.emptied_sets.borrow_mut().insert(set);
             }
         }
+        let objects = self.media.objects.borrow();
+        let gone = let_go.into_iter().filter(|id| !objects.contains_key(id));
+        self.media.gone_by_modify.borrow_mut().extend(gone);
         Ok(())
     }
 
-    /// A Delete of a row whose MediaSet another row still holds: what happens to its items is not pinned.
+    /// The one MediaSet a delete lets go of: the first of `sets` (the order of the rows, then of the fields) that holds
+    /// items and that no row of `t` holds (corpus-pr3212:"LT MRM Tests"/D_TwoSets,
+    /// corpus-pr3212:"LT MRM Tests"/D_TwoSets_FirstHeld). And whether a held one was passed over.
+    pub(super) fn first_free_set(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        sets: &[(usize, [u8; 16])],
+    ) -> Result<(Option<[u8; 16]>, bool), Signal> {
+        let mut passed_held = false;
+        for &(pos, set) in sets {
+            if self.set_items(set).is_empty() {
+                continue;
+            }
+            if !self.row_holds_guid(cx, t, pos, set)? {
+                return Ok((Some(set), passed_held));
+            }
+            passed_held = true;
+        }
+        Ok((None, passed_held))
+    }
+
+    /// The items `set` lists.
+    pub(super) fn set_items(&self, set: [u8; 16]) -> Vec<[u8; 16]> {
+        self.media.sets.borrow().get(&set).cloned().unwrap_or_default()
+    }
+
+    /// The other sets that list one of `items`.
+    pub(super) fn sets_sharing(&self, set: [u8; 16], items: &[[u8; 16]]) -> Vec<[u8; 16]> {
+        let sets = self.media.sets.borrow();
+        sets.iter()
+            .filter(|(s, members)| **s != set && items.iter().any(|i| members.contains(i)))
+            .map(|(s, _)| *s)
+            .collect()
+    }
+
+    /// A row of a `DeleteAll` that `Session::set_rule` does not take, whose MediaSet another row still holds: what happens
+    /// to its items is not pinned.
     fn refuse_shared_set(
         &mut self,
         cx: &al_data::AccessContext,
@@ -130,29 +181,48 @@ impl Session {
         Ok(())
     }
 
-    /// The media a Modify that stored `row` over `old` replaced, which `release_pending` lets go of after the code behind
-    /// the Modify (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField). Only a media replaced by another is
-    /// pinned; a cleared field keeps it, and the caller leaves a temporary record out.
-    pub(super) fn media_replaced_by_modify(
+    /// What a Modify that stored `row` over `old` stopped holding, which `release_pending` lets go of after the code behind
+    /// the Modify: a Media it replaced (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField), a Media it cleared
+    /// (corpus-pr3212:"LT MRM Tests"/K_ClearMedia), a MediaSet it cleared (corpus-pr3212:"LT MRM Tests"/K_ClearSet) or
+    /// replaced. Not measured, so the value stays as before: a cleared Media or a MediaSet of a platform table or of a
+    /// record of another company, a cleared Media whose Tenant Media row an AL Insert stored, two MediaSets let go of by
+    /// one Modify, and a set that shares an item with another set (`release_pending`).
+    pub(super) fn media_let_go_by_modify(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
+        rec: &Rec,
         old: &[Value],
         row: &[Value],
     ) -> Result<PendingMedia, Signal> {
-        let mut pending = PendingMedia::default();
-        for (i, f) in t.fields.iter().enumerate() {
-            if !matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Media)) {
-                continue;
+        let mut pending = PendingMedia {
+            by_modify: true,
+            ..Default::default()
+        };
+        let (media, sets) = media_fields(t);
+        if rec.borrow().temporary || (media.is_empty() && sets.is_empty()) {
+            return Ok(pending);
+        }
+        let app_table = self.engine.program.objects[t.object as usize]
+            .id
+            .is_some_and(|id| id < 2_000_000_000);
+        let measured = app_table && rec.borrow().company.is_none();
+        let (was, now) = (MediaHeld::of_row(t, old), MediaHeld::of_row(t, row));
+        for (i, id) in was.media {
+            match now.media.iter().find(|(n, _)| *n == i) {
+                Some((_, new)) if *new == id => {}
+                Some(_) => {
+                    self.refuse_stored_tenant_media(id)?;
+                    pending.media.push((i, id));
+                }
+                None if measured && !self.is_stored_tenant_media_id(id) => pending.cleared.push((i, id)),
+                None => {}
             }
-            if let (Value::Guid(was), Value::Guid(now)) = (&old[i], &row[i])
-                && was != now
-                && *was != [0; 16]
-                && *now != [0; 16]
-            {
-                self.refuse_stored_tenant_media(*was)?;
-                pending.media.push((i, *was));
-            }
+        }
+        pending.sets = was.sets;
+        pending.sets.retain(|held| measured && !now.sets.contains(held));
+        if pending.sets.len() > 1 {
+            pending.sets.clear();
         }
         self.hold_back(cx, t, &pending.media, &[])?;
         Ok(pending)

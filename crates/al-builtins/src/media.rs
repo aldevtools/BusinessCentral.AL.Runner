@@ -289,34 +289,47 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Sets whose items a `Delete` of one row let go of, out of the membership too (al-vm `records/media_release.rs`).
-    pub emptied_by_delete: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Media a write would have taken out at once, but keeps until the code behind it has run (al-vm
+    /// Sets whose items a write let go of, out of the membership too (al-vm `records/media_release.rs`).
+    pub emptied_sets: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// Media a write would have taken out at once, but keeps until the code behind it has run, or for good (al-vm
     /// `records/media_release.rs`): only a read of one sees the difference. The flag: a Commit keeps the mark, which a
     /// rollback would take away.
     pub held_back: Rc<RefCell<HashMap<Id, bool>>>,
+    /// Media that left because a `Modify` cleared its field or let go of its set (al-vm `records/media_release.rs`).
+    /// A rollback that brings the object back ends the mark: it counts only while the object is absent.
+    pub gone_by_modify: Rc<RefCell<std::collections::HashSet<Id>>>,
 }
 
 impl MediaStore {
-    /// Every read of the members of `set` asks here first: one a `Delete` emptied answers under the assumption (al-runner
+    /// Every read of the members of `set` asks here first: one a write emptied answers under the assumption (al-runner
     /// issue 12828).
     pub fn note_members_read(&self, set: Id) {
-        if self.emptied_by_delete.borrow().contains(&set) && self.sets.borrow().get(&set).is_none_or(Vec::is_empty) {
+        if self.emptied_sets.borrow().contains(&set) && self.sets.borrow().get(&set).is_none_or(Vec::is_empty) {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
     }
 
-    /// Every read of the media object `id` asks here first: one that is held back is there only under the assumption.
+    /// Every read of the media object `id` asks here first: one that is held back is there only under the assumption, and
+    /// one a Modify let go of is absent only under it.
     pub fn note_read(&self, id: Id) {
-        if self.held_back.borrow().contains_key(&id) && self.objects.borrow().contains_key(&id) {
+        let present = self.objects.borrow().contains_key(&id);
+        let marked = if present {
+            self.held_back.borrow().contains_key(&id)
+        } else {
+            self.gone_by_modify.borrow().contains(&id)
+        };
+        if marked {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
     }
 
-    /// Every read of the Tenant Media table asks here first: it lists the held back media too.
+    /// Every read of the Tenant Media table asks here first: it lists the held back media, and misses those a Modify let
+    /// go of.
     pub fn note_table_read(&self) {
         let objects = self.objects.borrow();
-        if self.held_back.borrow().keys().any(|id| objects.contains_key(id)) {
+        if self.held_back.borrow().keys().any(|id| objects.contains_key(id))
+            || self.gone_by_modify.borrow().iter().any(|id| !objects.contains_key(id))
+        {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
     }
