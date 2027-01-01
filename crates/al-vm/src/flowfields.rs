@@ -571,7 +571,7 @@ impl Session {
         self.note_indirect_read(src_t.object);
         // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
         self.note_early_stored_access(src_t.object);
-        self.note_flowfield_read(rec, src_t.object, stack.len());
+        self.note_flowfield_read(rec, src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
         self.group1_table_read(src_t.object)?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
@@ -1296,7 +1296,7 @@ impl Session {
             .collect::<Result<_, _>>()?;
         match method {
             RecordOp::CalcFields => {
-                self.calc_fields_asked(rec, &positions, asked)?;
+                self.on_measured_flow_route(|s| s.calc_fields_asked(rec, &positions, asked))?;
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
@@ -1353,7 +1353,8 @@ impl Session {
         // A temporary record loads an auto-calculated Blob like a stored row (corpus:"LT TB Temporary Blob":
         // Temporary_SetAutoCalcFields_ThenFind).
         self.permission_autocalc = true;
-        let r = self.calc_fields_asked(rec, &auto, self.asked_by_auto_calc(rec));
+        let asked = self.asked_by_auto_calc(rec);
+        let r = self.on_measured_flow_route(|s| s.calc_fields_asked(rec, &auto, asked));
         self.permission_autocalc = false;
         r
     }

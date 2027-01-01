@@ -70,15 +70,24 @@ impl OpenChange {
 }
 
 impl Session {
-    /// A FlowField of `holder` reads the rows of `source`, `depth` FlowFields deep: every such read of AL code passes here. The
-    /// measured one changes no answer of the started session, before the Get, between it and the write, and after the write
-    /// (the FlowField cells of the assumption); any other is a read no cell measured.
-    pub(crate) fn note_flowfield_read(&mut self, holder: &Rec, source: u32, depth: usize) {
+    /// Runs `read`, which calculates FlowFields by a route the FlowField cells of the assumption measure: `Record.CalcFields`,
+    /// the fields of `SetAutoCalcFields`, `FieldRef.CalcField` and a sort by a FlowField. A FlowField those formulas read on
+    /// the way is part of the same route.
+    pub(crate) fn on_measured_flow_route<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.started_open.measured_flow_route, true);
+        let result = read(self);
+        self.started_open.measured_flow_route = was;
+        result
+    }
+
+    /// A FlowField of `holder` reads the rows of `source`: every such read of AL code passes here. The measured one changes no
+    /// answer of the started session, before the Get, between it and the write, and after the write (the FlowField cells of
+    /// the assumption); any other is a read no cell measured.
+    pub(crate) fn note_flowfield_read(&mut self, holder: &Rec, source: u32) {
         let r = holder.borrow();
-        let measured = depth == 1
+        let measured = self.started_open.measured_flow_route
             && r.company.is_none()
             && r.filters.is_empty()
-            && !r.marked_only
             && r.read_isolation.assigned() == 0
             && r.security_filtering == 0;
         if !measured {

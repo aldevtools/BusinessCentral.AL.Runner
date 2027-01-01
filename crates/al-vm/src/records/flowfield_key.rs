@@ -163,7 +163,7 @@ impl Session {
                     }
                 }
             };
-            row[p] = self.calc_value_in(&probe, p, &mut Vec::new(), asked)?;
+            row[p] = self.on_measured_flow_route(|s| s.calc_value_in(&probe, p, &mut Vec::new(), asked))?;
         }
         Ok(row)
     }
