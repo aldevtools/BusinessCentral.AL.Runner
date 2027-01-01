@@ -60,6 +60,18 @@ codeunit 78620 "XDT Neighbors"
         Check('[n][p2][s2][i2]<!DOCTYPE n PUBLIC "p2" "s2"[i2]>');
     end;
 
+    // Main writes this one without a flag; also first.
+    [Test]
+    procedure SystemEmptyByCreateOfThree()
+    var
+        M: Text;
+    begin
+        Dt := XmlDocumentType.Create('r', 'p', '');
+        Dt.WriteTo(M);
+        if M <> '<!DOCTYPE r PUBLIC "p" "">' then
+            Error('got %1', M);
+    end;
+
     // Raised on main too; also first.
     [Test]
     procedure AbsentGetterAsStatementRaises()
@@ -406,13 +418,6 @@ codeunit 78620 "XDT Neighbors"
     begin
         Dt := XmlDocumentType.Create('r', 'p', 's');
         Dt.SetSystemId('');
-        Written('<!DOCTYPE r PUBLIC "p" "">');
-    end;
-
-    [Test]
-    procedure SystemEmptyByCreateOfThree()
-    begin
-        Dt := XmlDocumentType.Create('r', 'p', '');
         Written('<!DOCTYPE r PUBLIC "p" "">');
     end;
 }
