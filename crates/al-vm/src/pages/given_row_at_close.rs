@@ -65,13 +65,15 @@ impl Session {
             GoneRowRule::MovesOn => self.neighbor_of_gone_row(&rec)?,
             _ => None,
         };
-        // No cell has the given row right beside the deleted one of a page that moves on: how often it is read is not known.
-        let is_beside = match beside {
-            Some(beside) => Self::same_values(&opened_on, &self.row_key(&beside)?),
-            None => false,
-        };
-        if !matches!(found, Value::Boolean(true)) || is_beside {
+        if !matches!(found, Value::Boolean(true)) {
             return Ok((GoneRowRule::Before, None));
+        }
+        // A page that moves on to the given row itself reads it once, by the move (`did;r1;q` of cells 2.1.2, 2.2.1 and 3.3.2
+        // of the standalone probe "Beside" of the entry).
+        if let Some(beside) = beside
+            && Self::same_values(&opened_on, &self.row_key(&beside)?)
+        {
+            return Ok((rule, None));
         }
         Ok((rule, Some(row)))
     }

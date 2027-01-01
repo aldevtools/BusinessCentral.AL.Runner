@@ -145,6 +145,34 @@ codeunit 93552 "GP Subs"
     begin
         T.Add('Ec ' + T.State(Rec));
     end;
+
+    [EventSubscriber(ObjectType::Page, Page::"GP Db Move", 'OnClosePageEvent', '', false, false)]
+    local procedure CloseDbMove(var Rec: Record "GP Row")
+    begin
+        T.Add('Ec ' + T.State(Rec));
+    end;
+}
+
+page 93555 "GP Db Move"
+{
+    PageType = Card;
+    SourceTable = "GP Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { ApplicationArea = All; } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(DelA) { ApplicationArea = All; trigger OnAction() begin T.Delete(Rec); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FindLast();
+    end;
+
+    var
+        T: Codeunit "GP Trace";
 }
 
 page 93550 "GP Lines"

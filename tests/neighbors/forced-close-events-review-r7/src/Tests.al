@@ -26,10 +26,67 @@ codeunit 93553 "GP Cells"
     [Test] [HandlerFunctions('H_Read')] procedure Read_3_3() begin Read(3, 3, 'a OK;g 2:7c2;'); end;
 
     // Given row 1 by SetRecord, moved to row 3 by GoToKey, row 3 deleted: BC closes on row 1 (corpus PR 3203, SR_*). The row
-    // given right beside the deleted one (2 and 3) is not measured: the answer before the rule.
+    // given right beside the deleted one (2 and 3) is the row the page moves on to (standalone probe "Beside").
     [Test] [HandlerFunctions('H_Db')] procedure Csr_3_3_from_1() begin DbGiven(1, 3, false, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
     [Test] [HandlerFunctions('H_Db')] procedure Rsr_3_3_from_1() begin DbGiven(1, 3, true, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
-    [Test] [HandlerFunctions('H_Db')] procedure Csr_3_3_from_2() begin DbGiven(2, 3, false, 'a OK;g 2:7c2;'); end;
+    [Test] [HandlerFunctions('H_Db')] procedure Csr_3_3_from_2() begin DbGiven(2, 3, false, 'Ec 2:7c2;a OK;g 2:7c2;'); end;
+    [Test] [HandlerFunctions('H_Db')] procedure Rsr_3_3_from_2() begin DbGiven(2, 3, true, 'Ec 2:7c2;a OK;g 2:7c2;'); end;
+
+    // OnOpenPage moves Rec to the last row, off the given one: BC closes by the same rules (standalone probe "Beside").
+    [Test] [HandlerFunctions('H_Move')] procedure Mov_invoke_3_1() begin Moved(1, 0, 'Ec 2:7c2;a OK;g 2:7c2;'); end;
+    [Test] [HandlerFunctions('H_Move')] procedure Mov_goto_3_1_2() begin Moved(1, 2, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
+
+    // Moves off the given row that no cell has: main's answer.
+    [Test] [HandlerFunctions('H_Moves')] procedure Keep_next() begin How := 'next'; DbGiven(1, 3, false, 'a OK;g 2:7c2;'); end;
+    [Test] [HandlerFunctions('H_Moves')] procedure Keep_read() begin How := 'read'; DbGiven(1, 3, false, 'a OK;g 3:7c2;'); end;
+    [Test] [HandlerFunctions('H_Moves')] procedure Keep_static()
+    var
+        Row: Record "GP Row";
+    begin
+        How := 'next';
+        T.Start('none', 3, 3, false);
+        Row.Get(1);
+        T.Add('a ' + Format(Page.RunModal(Page::"GP Db", Row)));
+        T.Add('g ' + T.State(Row));
+        T.Check('a LookupCancel;g 2:7c2;');
+    end;
+
+    local procedure Moved(Given: Integer; GoTo: Integer; Want: Text)
+    var
+        Card: Page "GP Db Move";
+        Row: Record "GP Row";
+        Got: Record "GP Row";
+    begin
+        T.Start('none', 3, GoTo, false);
+        Target := GoTo;
+        Row.Get(Given);
+        Card.SetRecord(Row);
+        T.Add('a ' + Format(Card.RunModal()));
+        Card.GetRecord(Got);
+        T.Add('g ' + T.State(Got));
+        T.Check(Want);
+    end;
+
+    [ModalPageHandler]
+    procedure H_Move(var P: TestPage "GP Db Move")
+    begin
+        if Target <> 0 then
+            P.GoToKey(Target);
+        P.DelA.Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure H_Moves(var P: TestPage "GP Db")
+    var
+        Shown: Text;
+    begin
+        P.GoToKey(2);
+        if How = 'next' then
+            P.Next();
+        if How = 'read' then
+            Shown := P.IdCtl.Value;
+        P.DelA.Invoke();
+    end;
 
     local procedure DbGiven(Given: Integer; Pos: Integer; Run: Boolean; Want: Text)
     var
@@ -162,4 +219,6 @@ codeunit 93553 "GP Cells"
 
     var
         RunObj: Boolean;
+        How: Text;
+        Target: Integer;
 }
