@@ -285,17 +285,21 @@ impl Session {
             AtOpen::PageAbort if run_modal && e.code == "AL:MetadataNotFound" => return Ok(false),
             AtOpen::PageAbort if run_modal => e.code = "ClientPageAbort:FormAbort".into(),
             // BC answers by the form of the call; the other forms keep main's answer.
-            AtOpen::PageAbort if !self.opened_below_asserterror() => return Ok(false),
-            AtOpen::PageAbort => {
-                let Some(shown) = self.name_of_closed_page(object) else {
-                    return Ok(false);
-                };
-                e = AlError {
-                    message: format!("Page {shown} has to close."),
-                    code: format!("FormAbort:{class}"),
-                    ..Default::default()
-                };
-            }
+            AtOpen::PageAbort => match self.open_below_asserterror() {
+                None => return Ok(false),
+                // The open is the asserterror statement itself: the error's own text (corpus PR 3239 DirectOpenKeepsTheError).
+                Some(false) => e.code = format!("{class}:TargetInvocation"),
+                Some(true) => {
+                    let Some(shown) = self.name_of_closed_page(object) else {
+                        return Ok(false);
+                    };
+                    e = AlError {
+                        message: format!("Page {shown} has to close."),
+                        code: format!("FormAbort:{class}"),
+                        ..Default::default()
+                    };
+                }
+            },
             AtOpen::Wrapped => e.code = format!("{class}:TargetInvocation"),
             AtOpen::Raised => {}
             AtOpen::NotMeasured => return Ok(false),
@@ -304,12 +308,13 @@ impl Session {
         Err(Signal::Error(Box::new(e)))
     }
 
-    /// Whether the open runs in a procedure that the body of the innermost `asserterror` called, with no TryFunction and no guarded
-    /// `Codeunit.Run` running: there `Page <name> has to close.` is measured (corpus PR 3239 ErrorCodesUnderPageRun,
-    /// ErrorCodesOnATrappedPage). An open in the asserterror statement itself gives the error's own text on BC.
-    fn opened_below_asserterror(&self) -> bool {
-        let below = |asserted: &usize| *asserted < self.call_stack.len();
-        self.tx.assert_frames.last().is_some_and(below) && self.tx.try_depth == 0 && self.tx.guarded_runs.is_empty()
+    /// Where the open sits under the innermost `asserterror`: `Some(true)` in a procedure its body called, where `Page <name> has
+    /// to close.` is measured (corpus PR 3239 ErrorCodesUnderPageRun, ErrorCodesOnATrappedPage); `Some(false)` the open is the
+    /// statement itself. `None`, not measured: no `asserterror`, or a TryFunction or a guarded `Codeunit.Run` is running.
+    fn open_below_asserterror(&self) -> Option<bool> {
+        let guarded = self.tx.try_depth != 0 || !self.tx.guarded_runs.is_empty();
+        let asserted = self.tx.assert_frames.last().filter(|_| !guarded)?;
+        Some(*asserted < self.call_stack.len())
     }
 
     /// The name in `Page <name> has to close.`: the Caption, else the ENU text of CaptionML, else the page's name (corpus PR 3239
