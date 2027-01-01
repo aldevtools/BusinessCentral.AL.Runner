@@ -34,7 +34,7 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L()
             var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal; Fields: Record Field; Ref: RecordRef;
-                Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text]; Pub: Codeunit Pub; Version: BigInteger;
+                Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text]; Pub: Codeunit Pub; Version: BigInteger; Id: RecordId;
             begin {login} end; }}"
     );
     let src = format!(
@@ -402,6 +402,15 @@ fn a_login_that_meets_an_app_installed_later() {
                 trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'SETUP'; R.Insert(); end; }",
             &stage("R.Get('SETUP')"),
         ),
+        (
+            "codeunit 60950 Inst { Subtype = Install;
+                trigger OnInstallAppPerCompany() var Ref: RecordRef; begin Ref.Open(60900); Ref.Field(1).Value('SETUP'); Ref.Insert(); end; }",
+            &stage("R.Get('SETUP')"),
+        ),
+        (
+            "table 60950 Late { fields { field(1; K; Code[10]) { } } }",
+            &stage("Evaluate(Id, 'Late: A')"),
+        ),
     ];
     let ran = that_ran(&shapes);
     assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
@@ -417,7 +426,8 @@ fn a_login_that_meets_nothing_of_an_app_installed_later_runs() {
         tableextension 60954 RowLate extends Row { fields { field(60954; Added; Integer) { } } }
         codeunit 60955 Late { [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnProbe', '', false, false)]
             local procedure P(var Hits: Text) begin Hits := 'test'; end; }";
-    let login = "R.K := 'E'; if R.Insert(true) then; Ref.Open(Database::Row); Ref.Field(2).Value(1); Kind := Enum::Kind::One;
+    let login =
+        "R.K := 'E'; if R.Insert(true) then; Ref.Open(Database::Row); Ref.Field(2).Value(1); Kind := Enum::Kind::One;
         IsolatedStorage.Set('K', Format(Ref.Field(2).Value()) + Format(Kind));";
     assert_passes(&run_with(objects, login, ""));
 }

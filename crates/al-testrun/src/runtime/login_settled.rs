@@ -30,11 +30,12 @@
 //! tasks, the encryption key, the media store, a DotNet member, ...) is not settled either: that state is neither compared
 //! nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
 //!
+//! Nor is a login that met anything of an app installed after its own, which an earlier login did not find
+//! (`login_later_apps.rs`).
+//!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
-//! here meets; a login that compares the SystemRowVersion of a row it makes and deletes again with a constant (a field
-//! read is no call; a row that stays is compared); a login that does otherwise, through an event subscriber or a
-//! declaration, while an app installed after it is missing; code that computes the id of an earlier session, or reads it from the platform table Session Event, and asks
-//! for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose own
+//! here meets; rows that an Extension Triggers subscriber of a later app wrote at its install; code that computes the id of
+//! an earlier session, or reads it from the platform table Session Event, and asks for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose own
 //! reach does not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
@@ -268,10 +269,10 @@ impl Before {
             return Err(not_run());
         };
         let (installed, at, key) = *installed;
-        if session.login_touched_other() {
+        if not_compared(lowered, session) {
             return Err(not_run());
         }
-        let run = || run_others(&installed, at, &login);
+        let run = || run_others(lowered, &installed, at, &login);
         let others = match key {
             Some(key) => kept.get(key, &session.engine.clone(), run),
             None => run().map(|(others, _)| Arc::new(others)),
@@ -299,9 +300,16 @@ impl Before {
     }
 }
 
+/// Whether the login of `session`, which just ran, met what the comparison cannot show: state that is not compared, or an
+/// app installed later.
+fn not_compared(lowered: &Lowered, session: &Session) -> bool {
+    session.login_touched_other() || super::login_later_apps::meets(lowered, session)
+}
+
 /// Runs [`SECOND`] on `installed` and after [`FIRST`], and the test session's login after both where the two leave the
 /// same; also whether another codeunit may take what they left. `None`: one did not end.
 fn run_others(
+    lowered: &Lowered,
     installed: &Baseline,
     at: TimeAt,
     login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
@@ -309,7 +317,7 @@ fn run_others(
     let (mut read, mut shared) = (Vec::new(), true);
     let mut run = |data: &Baseline, other| {
         let (session, _) = login(data, &LoginAs { other, at })?;
-        if session.login_touched_other() {
+        if not_compared(lowered, &session) {
             return None;
         }
         read.push(TextsRead::now(session.resource_reads(), &session.engine));

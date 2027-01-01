@@ -12,9 +12,10 @@
 //!
 //! Not listed, because a login before the last app was installed may find it otherwise: which apps and objects there are
 //! (`NavApp.GetModuleInfo`, the platform tables of objects and permissions), the fields and keys of a table by position, the
-//! values of an enum, `ModuleInfo.DataVersion` and the execution context.
+//! values of an enum, `ModuleInfo.DataVersion` and the execution context. A method that is listed and can tell a value of an
+//! enum or a property of a field which another app declares is noted apart ([`names_declared`]).
 //!
-//! No call, so not seen: a read of the field SystemRowVersion.
+//! Which apps, tables and fields the login met, and whether it read the field SystemRowVersion: `login_routines.rs`.
 //!
 //! Entry points: [`LoginTouched::note_builtin`], [`LoginTouched::note_table`], `Session::login_touched_other`.
 
@@ -201,6 +202,41 @@ fn builtin_listed(id: BuiltinId) -> bool {
     }
 }
 
+/// Whether the answer of `id`, which is listed, can differ with the values an app adds to an enum or the properties it
+/// changes of a field (caption, table relation). A FieldRef on a field of an enum type is noted where it is made
+/// (`login_routines.rs`).
+fn names_declared(id: BuiltinId) -> bool {
+    let base = id.written_base();
+    let (class, _) = base.name().split_once('.').unwrap_or(("", base.name()));
+    match class {
+        // The ids of a number, a Boolean or a Date target are other ones.
+        "System" => matches!(
+            id.method(),
+            "Evaluate" | "EvaluateEnumField" | "EvaluateEnumTarget" | "EvaluateEnumVariable"
+        ),
+        "Enum" => base.method() == "FromInteger",
+        "Record" | "RecordRef" | "FieldRef" => matches!(
+            base.method(),
+            "Caption"
+                | "FieldCaption"
+                | "FieldError"
+                | "FieldErrorComputed"
+                | "FieldErrorConstant"
+                | "FieldErrorLiteral"
+                | "GetFilters"
+                | "GetPosition"
+                | "GetView"
+                | "Relation"
+                | "SetPosition"
+                | "SetView"
+                | "TestField"
+                | "Validate"
+                | "ValidateVariant"
+        ),
+        _ => false,
+    }
+}
+
 /// Whether the rows of `kind` are the same in every session of one server, whatever is installed.
 fn table_listed(kind: Virtual) -> bool {
     matches!(
@@ -214,14 +250,38 @@ fn table_listed(kind: Virtual) -> bool {
 pub(crate) struct LoginTouched {
     on: Cell<bool>,
     other: Cell<bool>,
+    /// A call that [`names_declared`].
+    declared: Cell<bool>,
+    pub(crate) met: crate::login_routines::Met,
 }
 
 impl LoginTouched {
+    /// Whether a login runs that is watched.
+    #[inline]
+    pub(crate) fn watched(&self) -> bool {
+        self.on.get()
+    }
+
+    /// The login read or changed what is not listed.
+    pub(crate) fn note_other(&self) {
+        self.other.set(true);
+    }
+
+    /// The login can tell what another app declares for an enum or a field.
+    pub(crate) fn note_declared(&self) {
+        self.declared.set(true);
+    }
+
     /// AL code calls `id` (`None`: a DotNet member).
     #[inline]
     pub(crate) fn note_builtin(&self, id: Option<BuiltinId>) {
-        if self.on.get() && !id.is_some_and(builtin_listed) {
-            self.other.set(true);
+        if self.on.get() {
+            if !id.is_some_and(builtin_listed) {
+                self.note_other();
+            }
+            if id.is_some_and(names_declared) {
+                self.note_declared();
+            }
         }
     }
 
@@ -240,6 +300,8 @@ impl Session {
         let touched = &self.events.event_stats.login_touched;
         touched.on.set(true);
         touched.other.set(false);
+        touched.declared.set(false);
+        touched.met.clear();
     }
 
     pub(crate) fn end_login_touched(&mut self) {
@@ -249,5 +311,11 @@ impl Session {
     /// Whether this session's login read or changed what is neither compared nor handed on to the next login.
     pub fn login_touched_other(&self) -> bool {
         self.events.event_stats.login_touched.other.get()
+    }
+
+    /// Whether this session's login called a method that can tell a value an app adds to an enum, or a property it changes of
+    /// a field.
+    pub fn login_names_declared(&self) -> bool {
+        self.events.event_stats.login_touched.declared.get()
     }
 }

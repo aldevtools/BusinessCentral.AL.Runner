@@ -151,6 +151,7 @@ mod install_left;
 mod install_session;
 mod login_image;
 mod login_left_storage;
+mod login_routines;
 mod login_touched;
 mod option_captions;
 mod page_held_bindings;

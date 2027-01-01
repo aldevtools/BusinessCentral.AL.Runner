@@ -1429,6 +1429,7 @@ mod login_enum_list_cache_tests;
 mod login_explain_tests;
 #[cfg(test)]
 mod login_image_tests;
+mod login_later_apps;
 #[cfg(test)]
 mod login_memo_tests;
 #[cfg(test)]
